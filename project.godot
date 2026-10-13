@@ -42,6 +42,42 @@ world_origin={
 "type": "vec2",
 "value": Vector2(0, 0)
 }
+meadow_dryness={
+"type": "float",
+"value": 1.0
+}
+meadow_variation_scale_low={
+"type": "float",
+"value": 0.012
+}
+meadow_variation_scale_high={
+"type": "float",
+"value": 0.11
+}
+meadow_hue_low={
+"type": "float",
+"value": 0.02
+}
+meadow_hue_high={
+"type": "float",
+"value": 0.01
+}
+meadow_saturation_low={
+"type": "float",
+"value": 0.15
+}
+meadow_saturation_high={
+"type": "float",
+"value": 0.08
+}
+meadow_lightness_low={
+"type": "float",
+"value": 0.12
+}
+meadow_lightness_high={
+"type": "float",
+"value": 0.08
+}
 wind_direction={
 "type": "vec2",
 "value": Vector2(0.8, 0.6)

@@ -45,7 +45,7 @@ void fragment() {
 	float gust = texture(wind_noise, wind_uv(xz)).r;
 	far_col *= 1.0 + clamp(gust * gust * wind_strength, 0.0, 1.5) * wind_sheen * 0.75;
 
-	ALBEDO = mix(near_col, far_col, far);
+	ALBEDO = meadow_apply_variation(mix(near_col, far_col, far), meadow_variation(xz));
 	ROUGHNESS = mix(0.95, 0.85, far);
 	SPECULAR = mix(0.2, 0.15, far);
 	BACKLIGHT = vec3(0.3, 0.38, 0.12) * far_col * far;

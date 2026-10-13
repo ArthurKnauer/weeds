@@ -1,0 +1,69 @@
+using Godot;
+
+namespace Meadow;
+
+/// <summary>
+/// Camera motion blur (Godot has none built in): a full-screen quad, child of
+/// the camera, running <c>shaders/motion_blur.gdshader</c>, which reprojects
+/// every pixel with last frame's camera and smears it along the difference.
+///
+/// The blur length follows a camera shutter: <see cref="ShutterSeconds"/> of
+/// motion is smeared, so it looks the same at any frame rate. It is drawn
+/// first among transparent objects, so the motes stay sharp, and before the 2D
+/// layer, so the HUD does. Hide the node to switch it off.
+/// </summary>
+public partial class MotionBlur : MeshInstance3D
+{
+    [Export] public Camera3D? Camera { get; set; }
+    /// <summary>Exposure time: 1/120 s is a "180 degree shutter" at 60 fps; 0 is off.</summary>
+    [Export(PropertyHint.Range, "0,0.05,0.0005")] public float ShutterSeconds { get; set; } = 1f / 120f;
+    [Export(PropertyHint.Range, "2,48")] public int Samples { get; set; } = 12;
+    /// <summary>Longest blur in pixels, so fast turns stay readable.</summary>
+    [Export(PropertyHint.Range, "1,256")] public float MaxBlurPixels { get; set; } = 64f;
+
+    private const string ShaderPath = "res://shaders/motion_blur.gdshader";
+
+    private ShaderMaterial? _material;
+    private Transform3D _previousCamera;
+    private bool _hasPrevious;
+
+    public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
+
+    public override void _ExitTree() => WorldOrigin.Shifted -= OnOriginShifted;
+
+    // The camera's position from last frame lives in the old scene coordinates.
+    private void OnOriginShifted(Vector3 shift) => _previousCamera.Origin -= shift;
+
+    public override void _Ready()
+    {
+        // After everything that moves the camera this frame.
+        ProcessPriority = 1000;
+        _material = new ShaderMaterial { Shader = GD.Load<Shader>(ShaderPath), RenderPriority = (int)Material.RenderPriorityMin };
+        Mesh = new QuadMesh { Size = new Vector2(2f, 2f) };
+        MaterialOverride = _material;
+        CastShadow = ShadowCastingSetting.Off;
+        GIMode = GIModeEnum.Disabled;
+        // The vertex shader covers the screen wherever the quad is: never cull it.
+        ExtraCullMargin = 16384f;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_material == null || Camera == null)
+            return;
+        Transform3D camera = Camera.GlobalTransform;
+        if (!_hasPrevious)
+        {
+            _previousCamera = camera;
+            _hasPrevious = true;
+        }
+
+        // Exposure as a share of this frame's motion; a long frame (hitch) blurs less, not more.
+        float frame = Mathf.Max((float)delta, 1e-3f);
+        _material.SetShaderParameter("blur_scale", Mathf.Clamp(ShutterSeconds / frame, 0f, 4f));
+        _material.SetShaderParameter("previous_view", new Projection(_previousCamera.AffineInverse()));
+        _material.SetShaderParameter("max_blur_pixels", MaxBlurPixels);
+        _material.SetShaderParameter("samples", Samples);
+        _previousCamera = camera;
+    }
+}

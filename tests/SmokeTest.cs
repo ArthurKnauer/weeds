@@ -144,10 +144,18 @@ public partial class SmokeTest : Node
         var bounds = _motes.CaptureAabb();
         Vector3 centre = _motes.GlobalTransform * (bounds.Position + bounds.Size * 0.5f) - _motes.GlobalPosition;
         float downwind = new Vector2(centre.X, centre.Z).Dot(_wind.Direction);
-        float spawnOffset = 1.6f * _wind.CurrentStrength * (float)_motes.Lifetime * 0.5f;
+        var moteMaterial = (ShaderMaterial)_motes.ProcessMaterial;
+        Variant drift = moteMaterial.GetShaderParameter("drift_speed");
+        if (drift.VariantType == Variant.Type.Nil) // left at the shader default
+            drift = RenderingServer.ShaderGetParameterDefault(moteMaterial.Shader.GetRid(), "drift_speed");
+        float spawnOffset = (float)drift.AsDouble() * _wind.CurrentStrength * (float)_motes.Lifetime * 0.5f;
         Check(downwind > -spawnOffset * 0.5f, $"motes are not drifting with the wind (cloud centre {downwind:0.0} m downwind, born {spawnOffset:0.0} m upwind)");
         Step($"motes ride the wind: cloud centre {downwind:0.0} m downwind of the player (born {spawnOffset:0.0} m upwind)");
+        float top = (_motes.GlobalTransform * bounds.End).Y - _player.GlobalPosition.Y;
+        Check(top > 3.5f, $"motes must fill the air well above eye height (top {top:0.0} m above the player)");
+        Step($"motes reach {top:0.0} m above the player");
 
+        await MotionBlurWhileTurning();
         await Movement();
         await WalkAcrossOriginShift();
         await Teleports();
@@ -156,6 +164,52 @@ public partial class SmokeTest : Node
         await LightingPresets();
         await Menu();
         ReportFrameTimes();
+    }
+
+    /// <summary>Mean horizontal pixel difference in the lower half of the screen: fine detail.</summary>
+    private float ScreenDetail()
+    {
+        Image image = GetViewport().GetTexture().GetImage();
+        image.Convert(Image.Format.L8);
+        byte[] pixels = image.GetData();
+        int width = image.GetWidth(), height = image.GetHeight();
+        double sum = 0;
+        int count = 0;
+        for (int y = height * 2 / 3; y < height - 60; y += 2)
+        {
+            for (int x = 1; x < width; x++)
+            {
+                sum += Math.Abs(pixels[y * width + x] - pixels[y * width + x - 1]);
+                count++;
+            }
+        }
+        return (float)(sum / Math.Max(count, 1));
+    }
+
+    /// <summary>Detail on screen after half a second of turning quickly (about 500 degrees/s).</summary>
+    private async Task<float> DetailWhileTurning()
+    {
+        for (int i = 0; i < 30; i++)
+        {
+            _player.RotateY(8.6f * (float)GetProcessDeltaTime());
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        }
+        return ScreenDetail();
+    }
+
+    private async Task MotionBlurWhileTurning()
+    {
+        var blur = FindChild("MotionBlur", true, false) as Node3D;
+        Check(blur != null && blur.Visible, "motion blur must be on by default");
+        float still = ScreenDetail();
+        float blurred = await DetailWhileTurning();
+        blur!.Visible = false;
+        float sharp = await DetailWhileTurning();
+        blur.Visible = true;
+        await Frames(2);
+        Check(ScreenDetail() > still * 0.8f, "motion blur must leave a still view sharp");
+        Check(blurred < sharp * 0.7f, $"turning with motion blur must blur the view (detail {blurred:0.0} vs {sharp:0.0} without)");
+        Step($"motion blur: detail while turning {blurred / sharp:P0} of the unblurred view");
     }
 
     private async Task Movement()

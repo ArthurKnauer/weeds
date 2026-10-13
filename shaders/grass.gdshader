@@ -65,6 +65,7 @@ varying float v_sheen;
 varying vec3 v_blade_normal;
 varying vec3 v_field_normal;
 varying float v_far;
+varying vec3 v_meadow; // hue, saturation, lightness offsets (meadow_variation)
 
 // World cell of this chunk, set per chunk by GrassField.cs.
 instance uniform ivec2 chunk_cell;
@@ -118,6 +119,7 @@ void vertex() {
 	v_far = smoothstep(filter_start, filter_end, dist);
 	NORMAL = blade_n;
 
+	v_meadow = meadow_variation(world_xz);
 	v_height = t;
 	v_dryness = dryness;
 	v_variation = r1 * 0.6 + clump * 0.4;
@@ -127,7 +129,7 @@ void vertex() {
 void fragment() {
 	float t = v_height;
 	vec3 tip = meadow_tip_color(v_dryness, v_variation);
-	vec3 col = mix(MEADOW_ROOT, tip, smoothstep(-0.15, 0.7, t));
+	vec3 col = meadow_apply_variation(mix(MEADOW_ROOT, tip, smoothstep(-0.15, 0.7, t)), v_meadow);
 	// Gusts flatten blades and expose their lighter sides: visible waves.
 	col *= 1.0 + v_sheen * wind_sheen * t;
 

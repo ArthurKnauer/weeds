@@ -15,9 +15,18 @@ public static class ShaderGlobals
     private static readonly Dictionary<string, Variant> Values = new();
 
     public static Variant Get(string name) =>
-        Values.TryGetValue(name, out Variant value)
-            ? value
-            : ProjectSettings.GetSetting($"shader_globals/{name}").AsGodotDictionary()["value"];
+        Values.TryGetValue(name, out Variant value) ? value : ProjectValue(name);
+
+    /// <summary>The value set in project.godot.</summary>
+    public static Variant ProjectValue(string name) =>
+        ProjectSettings.GetSetting($"shader_globals/{name}").AsGodotDictionary()["value"];
+
+    /// <summary>Back to the project.godot value.</summary>
+    public static void Reset(string name)
+    {
+        Values.Remove(name);
+        RenderingServer.GlobalShaderParameterSet(name, ProjectValue(name));
+    }
 
     public static void Set(string name, Variant value)
     {

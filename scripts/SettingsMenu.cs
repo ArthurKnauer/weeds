@@ -23,6 +23,7 @@ public partial class SettingsMenu : Control
     [Export] public Hud? Hud { get; set; }
     [Export] public PerfPanel? Perf { get; set; }
     [Export] public TuningPanel? Tuning { get; set; }
+    [Export] public Node3D? MotionBlur { get; set; }
     [Export] public int FontSize { get; set; } = 15;
     /// <summary>Open the menu when the window loses focus (off for automated runs).</summary>
     [Export] public bool PauseOnFocusLoss { get; set; } = true;
@@ -35,7 +36,7 @@ public partial class SettingsMenu : Control
 
     private OptionButton? _detail, _lighting, _grassType;
     private HSlider? _wind, _volume, _sensitivity;
-    private CheckButton? _sound, _headBob, _fly, _stats, _perf, _fullscreen;
+    private CheckButton? _sound, _headBob, _fly, _stats, _perf, _fullscreen, _motionBlur;
 
     public event Action<bool>? OpenChanged;
 
@@ -118,6 +119,7 @@ public partial class SettingsMenu : Control
         }
         if (Wind != null)
             _wind!.Value = Wind.Strength;
+        _motionBlur!.ButtonPressed = MotionBlur?.Visible ?? false;
         _volume!.Value = Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus));
         _sound!.ButtonPressed = !AudioServer.IsBusMute(MasterBus);
         if (Player != null)
@@ -185,6 +187,7 @@ public partial class SettingsMenu : Control
         _detail = AddOption(rows, "Detail", DetailPreset.All.Select(p => p.Name), i => Settings?.ApplyDetail(i));
         _lighting = AddOption(rows, "Lighting", Enumerable.Empty<string>(), i => Settings?.ApplyLighting(i));
         _grassType = AddOption(rows, "Grass type  (F6)", Enumerable.Empty<string>(), i => Grass?.Activate(i));
+        _motionBlur = AddCheck(rows, "Motion blur", on => { if (MotionBlur != null) MotionBlur.Visible = on; });
         _wind = AddSlider(rows, "Wind  (+/-)", 0.0, 3.0, 0.05, v => { if (Wind != null) Wind.Strength = (float)v; });
 
         AddHeader(rows, "Sound");

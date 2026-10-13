@@ -51,6 +51,7 @@ varying float v_sheen;
 varying float v_edge_visibility;
 varying vec3 v_card_normal;
 varying vec3 v_ground_normal;
+varying vec3 v_meadow; // hue, saturation, lightness offsets (meadow_variation)
 
 // World cell of this chunk, set per chunk by GrassField.cs.
 instance uniform ivec2 chunk_cell;
@@ -117,6 +118,7 @@ void vertex() {
 	v_ground_normal = world_normal(root_xz + world_origin);
 	NORMAL = v_card_normal;
 
+	v_meadow = meadow_variation(world_xz);
 	v_height = t;
 	v_dryness = dryness;
 	v_variation = r1 * 0.6 + clump * 0.4;
@@ -144,7 +146,7 @@ void fragment() {
 
 	float t = v_height;
 	vec3 tip = meadow_tip_color(v_dryness, v_variation);
-	vec3 palette = mix(MEADOW_ROOT, tip, smoothstep(-0.15, 0.7, t));
+	vec3 palette = meadow_apply_variation(mix(MEADOW_ROOT, tip, smoothstep(-0.15, 0.7, t)), v_meadow);
 	// The smallest mip is the atlas average (colour under transparency is
 	// bled from the blades), a stable reference for the texture's brightness.
 	const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);

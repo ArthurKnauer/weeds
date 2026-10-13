@@ -23,6 +23,7 @@
 [ext_resource type="Script" uid="uid://dca3i4rd72sq" path="res://scripts/SceneSettings.cs" id="23_settings"]
 [ext_resource type="Script" uid="uid://58x8e1yo51xc" path="res://scripts/SettingsMenu.cs" id="24_menu"]
 [ext_resource type="Shader" path="res://shaders/motes.gdshader" id="25_motes"]
+[ext_resource type="Script" path="res://scripts/MotionBlur.cs" id="27_motion_blur"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -227,7 +228,7 @@ particles_anim_loop = false
 
 [sub_resource type="QuadMesh" id="Mesh_mote"]
 material = SubResource("Mat_mote")
-size = Vector2(0.045, 0.045)
+size = Vector2(0.09, 0.09)
 
 [node name="Main" type="Node3D" unique_id=1293623921]
 
@@ -311,10 +312,14 @@ current = true
 fov = 72.0
 far = 900.0
 
+[node name="MotionBlur" type="MeshInstance3D" parent="Player/Head/Camera3D" node_paths=PackedStringArray("Camera")]
+script = ExtResource("27_motion_blur")
+Camera = NodePath("..")
+
 [node name="Motes" type="GPUParticles3D" parent="Player" unique_id=107237702]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
 cast_shadow = 0
-amount = 1600
+amount = 3200
 lifetime = 12.0
 preprocess = 12.0
 visibility_aabb = AABB(-50, -15, -50, 100, 30, 100)
@@ -384,7 +389,7 @@ Sun = NodePath("../../Sun")
 WorldEnvironment = NodePath("../../WorldEnvironment")
 Clouds = NodePath("../../Clouds")
 
-[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass")]
+[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -394,8 +399,9 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("16_tuning")
 Grass = NodePath("../../Grass")
+Motes = NodePath("../../Player/Motes")
 
-[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Grass", "Wind", "Settings", "Hud", "Perf", "Tuning")]
+[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Grass", "Wind", "Settings", "Hud", "Perf", "Tuning", "MotionBlur")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -410,6 +416,7 @@ Settings = NodePath("../../SceneSettings")
 Hud = NodePath("..")
 Perf = NodePath("../PerfPanel")
 Tuning = NodePath("../TuningPanel")
+MotionBlur = NodePath("../../Player/Head/Camera3D/MotionBlur")
 
 [node name="FootstepAudio" type="Node" parent="." unique_id=941088442 node_paths=PackedStringArray("Player")]
 script = ExtResource("22_footsteps")

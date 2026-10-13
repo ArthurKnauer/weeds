@@ -1,0 +1,123 @@
+// Meadow colour and height variation, shared by the terrain, the grass blades
+// and the grass cards so distant terrain blends seamlessly into the grass.
+// Requires world.gdshaderinc to be included first.
+#ifndef MEADOW_GDSHADERINC
+#define MEADOW_GDSHADERINC
+
+// tools/build_ground_textures.py: four independent smooth N(0, 1) noise
+// fields (hue, saturation, lightness, grass height), tiling, one feature per
+// texel. Mipmapped, so fine octaves average out where they are sub-pixel.
+uniform sampler2D meadow_noise : hint_default_black, filter_linear_mipmap, repeat_enable;
+
+// Global shader parameters (project.godot, live in the F7 tuning panel).
+global uniform float meadow_dryness;       // strength of the green -> gold patches (1: full)
+// Living grass varies in hue between these two (degrees on the colour wheel of
+// sRGB HSV): bluish green and greenish yellow.
+global uniform float meadow_hue_cool;
+global uniform float meadow_hue_warm;
+global uniform float meadow_hue_amount;     // 0: palette hues, 1: the full cool..warm range
+global uniform float meadow_saturation_amount; // standard deviation of the relative saturation
+global uniform float meadow_lightness_amount;  // standard deviation of the relative lightness
+// Weights of the noise octaves, by the size of one noise texel.
+global uniform float meadow_octave_10cm;
+global uniform float meadow_octave_1m;
+global uniform float meadow_octave_10m;
+global uniform float meadow_octave_100m;
+
+// Meadow palette (linear albedo).
+const vec3 MEADOW_ROOT = vec3(0.03, 0.07, 0.015);
+const vec3 MEADOW_LUSH = vec3(0.09, 0.28, 0.025);
+const vec3 MEADOW_LUSH_ALT = vec3(0.17, 0.33, 0.035);
+const vec3 MEADOW_DRY = vec3(0.50, 0.42, 0.16);
+
+// Decodes a meadow_noise channel to its N(0, 1) value (GAUSSIAN_RANGE in the tool).
+float meadow_gaussian(float encoded) {
+	return (encoded - 0.5) * 8.0;
+}
+
+vec4 meadow_gaussian4(vec4 encoded) {
+	return (encoded - 0.5) * 8.0;
+}
+
+// Noise at a scene position with texel_m metres per texel. Each scale reads
+// the texture with its axes turned differently and offset, so the octaves are
+// not aligned copies of each other.
+vec4 meadow_noise_at(vec2 scene_xz, float texel_m, int turn) {
+	vec2 uv = world_tile_uv(scene_xz, texel_m * float(textureSize(meadow_noise, 0).x));
+	uv = turn == 1 ? vec2(-uv.y, uv.x) : turn == 2 ? -uv : turn == 3 ? vec2(uv.y, -uv.x) : uv;
+	return meadow_gaussian4(texture(meadow_noise, uv + vec2(0.37, 0.71) * float(turn)));
+}
+
+// Large-scale meadow variation: 0 = lush green, 1 = dry, golden grass.
+float world_dryness(vec2 world_xz) {
+	float n = world_value_noise(world_xz * 0.018 + vec2(-53.1, 11.9)) * 0.7
+			+ world_value_noise(world_xz * 0.07 + vec2(5.3, -21.7)) * 0.3;
+	return smoothstep(0.42, 0.78, n) * meadow_dryness;
+}
+
+// Colour variation at a scene position: x the hue shift (degrees) of living
+// grass, y the saturation factor, z the lightness factor. Sums four octaves
+// of the noise (0.1, 1, 10 and 100 m per texel), normalised so the sum is
+// N(0, 1) again whatever the weights.
+vec3 meadow_variation(vec2 scene_xz) {
+	vec4 w = max(vec4(meadow_octave_10cm, meadow_octave_1m, meadow_octave_10m, meadow_octave_100m), vec4(0.0));
+	vec3 n = meadow_noise_at(scene_xz, 0.1, 0).rgb * w.x
+			+ meadow_noise_at(scene_xz, 1.0, 1).rgb * w.y
+			+ meadow_noise_at(scene_xz, 10.0, 2).rgb * w.z
+			+ meadow_noise_at(scene_xz, 100.0, 3).rgb * w.w;
+	n /= max(length(w), 1e-4);
+
+	// +-2 standard deviations span the cool..warm range.
+	float target = mix(meadow_hue_cool, meadow_hue_warm, clamp(0.5 + 0.25 * n.x, 0.0, 1.0));
+	float reference = (meadow_hue_cool + meadow_hue_warm) * 0.5;
+	return vec3((target - reference) * meadow_hue_amount,
+			max(1.0 + meadow_saturation_amount * n.y, 0.0),
+			max(1.0 + meadow_lightness_amount * n.z, 0.0));
+}
+
+vec3 meadow_rgb_to_hsv(vec3 c) {
+	vec4 k = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+	vec4 p = mix(vec4(c.bg, k.wz), vec4(c.gb, k.xy), step(c.b, c.g));
+	vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+	float d = q.x - min(q.w, q.y);
+	return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x);
+}
+
+vec3 meadow_hsv_to_rgb(vec3 c) {
+	vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+	return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
+}
+
+// Hue of a linear colour in degrees (sRGB HSV, as colour pickers show it).
+float meadow_hue(vec3 linear) {
+	return meadow_rgb_to_hsv(pow(max(linear, vec3(0.0)), vec3(1.0 / 2.2))).x * 360.0;
+}
+
+// Sets a living-grass colour's hue to the hue its reference green would take
+// under the variation: the reference (the middle of the lush palette) lands
+// on reference + shift, other greens keep their offset from it.
+vec3 meadow_living(vec3 linear, float shift) {
+	vec3 hsv = meadow_rgb_to_hsv(pow(max(linear, vec3(0.0)), vec3(1.0 / 2.2)));
+	float reference = meadow_hue(mix(MEADOW_LUSH, MEADOW_LUSH_ALT, 0.5));
+	float centre = (meadow_hue_cool + meadow_hue_warm) * 0.5;
+	hsv.x = fract(hsv.x + (centre - reference) / 360.0 * meadow_hue_amount + shift / 360.0);
+	return pow(meadow_hsv_to_rgb(hsv), vec3(2.2));
+}
+
+// Saturation and lightness variation, for any meadow colour.
+vec3 meadow_tone(vec3 col, vec3 variation) {
+	float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+	return max(mix(vec3(luma), col, variation.y), vec3(0.0)) * variation.z;
+}
+
+vec3 meadow_root_color(vec3 variation) {
+	return meadow_tone(meadow_living(MEADOW_ROOT, variation.x), variation);
+}
+
+// Colour of grass tips: lush green (hue varied) turning to dry gold.
+vec3 meadow_tip_color(float dryness, float variation, vec3 meadow) {
+	vec3 lush = meadow_living(mix(MEADOW_LUSH, MEADOW_LUSH_ALT, variation), meadow.x);
+	return meadow_tone(mix(lush, MEADOW_DRY, dryness * mix(0.75, 1.0, variation)), meadow);
+}
+
+#endif

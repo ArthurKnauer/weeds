@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx, alpha_to_coverage;
 
 #include "res://shaders/world.gdshaderinc"
+#include "res://shaders/meadow.gdshaderinc"
 #include "res://shaders/grass_common.gdshaderinc"
 
 group_uniforms card;
@@ -45,13 +46,12 @@ uniform float wind_sheen = 0.45;
 uniform float ground_normal_blend : hint_range(0.0, 1.0) = 0.45;
 
 varying float v_height;
-varying float v_dryness;
-varying float v_variation;
+varying vec3 v_root_color;
+varying vec3 v_tip_color;
 varying float v_sheen;
 varying float v_edge_visibility;
 varying vec3 v_card_normal;
 varying vec3 v_ground_normal;
-varying vec3 v_meadow; // hue, saturation, lightness offsets (meadow_variation)
 
 // World cell of this chunk, set per chunk by GrassField.cs.
 instance uniform ivec2 chunk_cell;
@@ -82,7 +82,7 @@ void vertex() {
 	float dryness = world_dryness(world_xz);
 	float clump = world_value_noise(world_xz * 0.13 + vec2(3.1, 8.7));
 	float scale = (1.0 + (r0 - 0.5) * 2.0 * card_scale_variation)
-			* mix(0.85, 1.15, clump)
+			* grass_height_noise(origin.xz)
 			* mix(1.0, 1.1, dryness);
 
 	// Random yaw per card; each column of the card is rooted on the terrain
@@ -118,10 +118,10 @@ void vertex() {
 	v_ground_normal = world_normal(root_xz + world_origin);
 	NORMAL = v_card_normal;
 
-	v_meadow = meadow_variation(world_xz);
+	vec3 meadow = meadow_variation(origin.xz);
+	v_root_color = meadow_root_color(meadow);
+	v_tip_color = meadow_tip_color(dryness, r1 * 0.6 + clump * 0.4, meadow);
 	v_height = t;
-	v_dryness = dryness;
-	v_variation = r1 * 0.6 + clump * 0.4;
 	v_sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
 
 	if (v_edge_visibility <= 0.0) {
@@ -145,8 +145,7 @@ void fragment() {
 	ALPHA_TEXTURE_COORDINATE = texel;
 
 	float t = v_height;
-	vec3 tip = meadow_tip_color(v_dryness, v_variation);
-	vec3 palette = meadow_apply_variation(mix(MEADOW_ROOT, tip, smoothstep(-0.15, 0.7, t)), v_meadow);
+	vec3 palette = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));
 	// The smallest mip is the atlas average (colour under transparency is
 	// bled from the blades), a stable reference for the texture's brightness.
 	const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);

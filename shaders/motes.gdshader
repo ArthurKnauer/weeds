@@ -31,6 +31,12 @@ uniform float size : hint_range(0.05, 5.0, 0.05) = 1.0;
 uniform float size_min : hint_range(0.05, 4.0, 0.05) = 0.5;
 uniform float size_max : hint_range(0.05, 4.0, 0.05) = 1.3;
 
+group_uniforms opacity;
+// Each mote's random opacity is between these (times the mote material's
+// alpha and the fade over its lifetime); applies to new motes.
+uniform float alpha_min : hint_range(0.0, 1.0, 0.01) = 0.5;
+uniform float alpha_max : hint_range(0.0, 1.0, 0.01) = 1.0;
+
 group_uniforms drift;
 // Wind speed multiplier: drift speed (m/s) in typical wind at wind strength 1;
 // scales with the strength.
@@ -93,8 +99,9 @@ void start() {
 		VELOCITY = vec3(0.0);
 	}
 	if (RESTART_CUSTOM) {
-		// x: size, y: age (0..1), z: swirl phase.
-		CUSTOM = vec4(mix(size_min, size_max, mote_rand(state)), 0.0, mote_rand(state) * TAU, 0.0);
+		// x: size, y: age (0..1), z: swirl phase, w: opacity.
+		CUSTOM = vec4(mix(size_min, size_max, mote_rand(state)), 0.0, mote_rand(state) * TAU,
+				mix(alpha_min, alpha_max, mote_rand(state)));
 	}
 }
 
@@ -123,7 +130,7 @@ void process() {
 
 	// Fade in and out over the lifetime.
 	float age = CUSTOM.y;
-	COLOR = vec4(1.0, 1.0, 1.0, smoothstep(0.0, 0.2, age) * (1.0 - smoothstep(0.8, 1.0, age)));
+	COLOR = vec4(1.0, 1.0, 1.0, CUSTOM.w * smoothstep(0.0, 0.2, age) * (1.0 - smoothstep(0.8, 1.0, age)));
 	float scale = size * CUSTOM.x;
 	TRANSFORM[0].xyz = vec3(scale, 0.0, 0.0);
 	TRANSFORM[1].xyz = vec3(0.0, scale, 0.0);

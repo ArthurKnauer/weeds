@@ -154,6 +154,7 @@ public partial class SmokeTest : Node
         float top = (_motes.GlobalTransform * bounds.End).Y - _player.GlobalPosition.Y;
         Check(top > 3.5f, $"motes must fill the air well above eye height (top {top:0.0} m above the player)");
         Step($"motes reach {top:0.0} m above the player");
+        await MoteSizeShows(moteMaterial);
 
         await MotionBlurWhileTurning();
         await Movement();
@@ -195,6 +196,34 @@ public partial class SmokeTest : Node
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         }
         return ScreenDetail();
+    }
+
+    /// <summary>Mean brightness of the upper half of the screen (sky and motes).</summary>
+    private float SkyBrightness()
+    {
+        Image image = GetViewport().GetTexture().GetImage();
+        image.Convert(Image.Format.L8);
+        byte[] pixels = image.GetData();
+        double sum = 0;
+        for (int i = 0; i < pixels.Length / 2; i++)
+            sum += pixels[i];
+        return (float)(sum / (pixels.Length / 2));
+    }
+
+    /// <summary>The size uniform must reach the screen (particle billboards drop the
+    /// particle's scale unless the draw material keeps it).</summary>
+    private async Task MoteSizeShows(ShaderMaterial moteMaterial)
+    {
+        Variant before = moteMaterial.GetShaderParameter("size");
+        moteMaterial.SetShaderParameter("size", 0.05f);
+        await Frames(3);
+        float tiny = SkyBrightness();
+        moteMaterial.SetShaderParameter("size", 4f);
+        await Frames(3);
+        float large = SkyBrightness();
+        moteMaterial.SetShaderParameter("size", before);
+        Check(large > tiny + 1f, $"mote size must change the motes on screen (sky brightness {tiny:0.0} at size 0.05, {large:0.0} at size 4)");
+        Step($"mote size shows: sky brightness {tiny:0.0} at size 0.05, {large:0.0} at size 4");
     }
 
     private async Task MotionBlurWhileTurning()

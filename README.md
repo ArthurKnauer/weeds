@@ -12,7 +12,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 ## Controls
 WASD move · Shift sprint · Space jump · F fly mode (Space up, Ctrl or C down, Shift fast) · Mouse look · +/- wind strength ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
-F6 grass type (blades / star cards / triangle cards) · F7 live shader tuning (Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
+F6 grass type (blades / star cards / triangle cards) · F7 live shader tuning (tabs, per-setting reset; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
 Esc opens the pause menu (it also opens when the window loses focus): detail preset
 (Performance / Balanced / Ultra), lighting (golden hour / morning), grass type, wind,
@@ -37,19 +37,21 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 ## Layout
 | Path | Purpose |
 | --- | --- |
-| `shaders/world.gdshaderinc` | Shared noise, terrain height, meadow palette (mirrored by `scripts/WorldNoise.cs`); all in world coordinates |
+| `shaders/world.gdshaderinc` | Shared noise and terrain height (mirrored by `scripts/WorldNoise.cs`), in world coordinates; `world_tile_uv` for tiling textures that stay exact far from the start |
+| `shaders/meadow.gdshaderinc` | Meadow palette and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |
+| `tools/build_ground_textures.py` | Bakes `assets/ground/`: the meadow noise (four tiling Gaussian fields) and the ground detail seen between the grass (soil, moss, thatch masks + normal map) |
 | `scripts/WorldOrigin.cs`, `scripts/FloatingOrigin.cs` | Floating origin: scene = world - offset; shifts by whole 256 m steps once the player is 1 km out |
 | `shaders/grass.gdshader` | Blade shape and shading |
-| `shaders/grass_common.gdshaderinc` | LOD thinning, wind, player interaction and bending shared by every grass variant |
+| `shaders/grass_common.gdshaderinc` | LOD thinning, wind, player interaction, bending and the Gaussian height noise (`height_spread`, `height_noise_size`) shared by every grass variant |
 | `shaders/grass_cards.gdshader` | Alpha-tested cards: the grass comparison variants and the flowers (optional patch mask) |
-| `shaders/terrain.gdshader` | Displaced ground that blends into a "grass carpet" colour with distance |
+| `shaders/terrain.gdshader` | Displaced ground: detail texture up close, coloured with the meadow palette, blending into a "grass carpet" colour with distance |
 | `shaders/sky_common.gdshaderinc` | Sky colour gradient (global shader parameters), shared by the sky and the grass fuzz |
 | `shaders/wind.gdshaderinc` | The travelling gust field (`wind_amount`), shared by grass and terrain |
 | `scripts/WindController.cs` | Wind direction, strength, gust speed and scale; integrates the gust offset |
 | `scripts/WindField.cs` | CPU mirror of `wind_amount` (GPU parity test), so the CPU knows every gust |
 | `scripts/WindSynth.cs` | Procedural wind sound: rumble, whoosh (pitch follows gusts), stereo grass rustle |
 | `scripts/WindAudio.cs` | Drives the synth from the gusts at the ears and in the grass around the listener |
-| `scripts/TuningPanel.cs` | F7 overlay: sliders for the active grass material's uniforms and the sky colour globals |
+| `scripts/TuningPanel.cs` | F7 overlay, one tab each for grass, terrain, motes, meadow colour and sky: a slider per uniform or global, each resettable to its scene / project default; Copy puts the changed values on the clipboard |
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
 | `shaders/sky.gdshader` | Gradient sky, sun disk/glow, optional procedural layer, re-lit photo clouds |
 | `scripts/CloudLayout.cs` | Physical cloud placement: distance, base altitude, Earth curvature, wrapping drift |

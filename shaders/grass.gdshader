@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/world.gdshaderinc"
+#include "res://shaders/meadow.gdshaderinc"
 #include "res://shaders/grass_common.gdshaderinc"
 #include "res://shaders/sky_common.gdshaderinc"
 
@@ -14,7 +15,7 @@ global uniform vec3 sun_direction;
 group_uniforms blade;
 uniform float blade_height = 0.825;
 uniform float blade_height_variation : hint_range(0.0, 0.9) = 0.35;
-uniform float blade_width = 0.05;
+uniform float blade_width = 0.035;
 // Width profile (1 - t)^blade_taper from root (t = 0) to tip (t = 1):
 // below 1 keeps the blade full through the middle, 1 is a straight
 // triangle, above 1 a needle.
@@ -28,7 +29,7 @@ uniform float wind_sheen = 0.45;
 uniform float ground_normal_blend : hint_range(0.0, 1.0) = 0.45;
 // Waxy blades: glossier than a diffuse leaf, so sky and sun reflect in sheets.
 uniform float blade_roughness : hint_range(0.0, 1.0) = 0.46;
-uniform float blade_specular : hint_range(0.0, 1.0) = 0.1;
+uniform float blade_specular : hint_range(0.0, 1.0) = 0.0;
 // How far gusts tilt the field normal (travelling waves of shine).
 uniform float field_tilt = 0.8;
 // Highlights stretched along the blade (parallel veins), as streaks.
@@ -46,8 +47,8 @@ uniform float fuzz_sun = 0.2;
 group_uniforms occlusion;
 // Neighbouring blades hide the sky from the lower blade: reflections and
 // fuzz fade toward the root (full above blade fraction occlusion_top).
-uniform float root_occlusion : hint_range(0.0, 1.0) = 0.85;
-uniform float occlusion_top : hint_range(0.05, 1.0) = 0.8;
+uniform float root_occlusion : hint_range(0.0, 1.0) = 0.55;
+uniform float occlusion_top : hint_range(0.05, 1.0) = 0.5;
 
 group_uniforms distance_filter;
 // Past these distances per-blade normals are blended into the smooth field
@@ -59,13 +60,12 @@ uniform float far_normal_blend : hint_range(0.0, 1.0) = 0.85;
 uniform float far_roughness : hint_range(0.0, 1.0) = 0.55;
 
 varying float v_height;
-varying float v_dryness;
-varying float v_variation;
+varying vec3 v_root_color;
+varying vec3 v_tip_color;
 varying float v_sheen;
 varying vec3 v_blade_normal;
 varying vec3 v_field_normal;
 varying float v_far;
-varying vec3 v_meadow; // hue, saturation, lightness offsets (meadow_variation)
 
 // World cell of this chunk, set per chunk by GrassField.cs.
 instance uniform ivec2 chunk_cell;
@@ -92,7 +92,7 @@ void vertex() {
 	float clump = world_value_noise(world_xz * 0.13 + vec2(3.1, 8.7));
 	float height = blade_height
 			* (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
-			* mix(0.75, 1.3, clump)
+			* grass_height_noise(origin.xz)
 			* mix(1.0, 1.15, dryness)
 			* keep;
 	// Widen against the base density only: the extra near blades stay thin.
@@ -119,17 +119,17 @@ void vertex() {
 	v_far = smoothstep(filter_start, filter_end, dist);
 	NORMAL = blade_n;
 
-	v_meadow = meadow_variation(world_xz);
+	// Per plant, so the palette (hue shifts are costly) is worked out per vertex.
+	vec3 meadow = meadow_variation(origin.xz);
+	v_root_color = meadow_root_color(meadow);
+	v_tip_color = meadow_tip_color(dryness, r1 * 0.6 + clump * 0.4, meadow);
 	v_height = t;
-	v_dryness = dryness;
-	v_variation = r1 * 0.6 + clump * 0.4;
 	v_sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
 }
 
 void fragment() {
 	float t = v_height;
-	vec3 tip = meadow_tip_color(v_dryness, v_variation);
-	vec3 col = meadow_apply_variation(mix(MEADOW_ROOT, tip, smoothstep(-0.15, 0.7, t)), v_meadow);
+	vec3 col = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));
 	// Gusts flatten blades and expose their lighter sides: visible waves.
 	col *= 1.0 + v_sheen * wind_sheen * t;
 

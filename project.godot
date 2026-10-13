@@ -44,39 +44,43 @@ world_origin={
 }
 meadow_dryness={
 "type": "float",
-"value": 1.0
+"value": 0.3
 }
-meadow_variation_scale_low={
+meadow_hue_cool={
 "type": "float",
-"value": 0.012
+"value": 135.0
 }
-meadow_variation_scale_high={
+meadow_hue_warm={
 "type": "float",
-"value": 0.11
+"value": 10.0
 }
-meadow_hue_low={
+meadow_hue_amount={
 "type": "float",
-"value": 0.02
+"value": 0.55
 }
-meadow_hue_high={
+meadow_saturation_amount={
 "type": "float",
-"value": 0.01
+"value": 0.25
 }
-meadow_saturation_low={
+meadow_lightness_amount={
 "type": "float",
 "value": 0.15
 }
-meadow_saturation_high={
+meadow_octave_10cm={
 "type": "float",
-"value": 0.08
+"value": 0.5
 }
-meadow_lightness_low={
+meadow_octave_1m={
 "type": "float",
-"value": 0.12
+"value": 0.6
 }
-meadow_lightness_high={
+meadow_octave_10m={
 "type": "float",
-"value": 0.08
+"value": 1.0
+}
+meadow_octave_100m={
+"type": "float",
+"value": 1.6
 }
 wind_direction={
 "type": "vec2",

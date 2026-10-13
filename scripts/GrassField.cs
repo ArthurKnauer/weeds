@@ -36,7 +36,7 @@ public partial class GrassField : Node3D
 	[Export(PropertyHint.Range, "0.5,4,or_greater")] public float CardStretch { get; set; } = 2f;
 	/// <summary>How far instances may reach beyond their chunk, so chunk culling bounds stay
 	/// conservative: scatter jitter (<c>scatter_jitter_max</c>, 0.6 m) plus the bent reach
-	/// (blades up to ~1.7 m tall bend up to ~1.6 m) or half a card's width.</summary>
+	/// (blades up to ~2.05 m tall bend up to ~1.9 m) or half a card's width.</summary>
 	[Export(PropertyHint.Range, "0,10,or_greater")] public float BoundsMargin { get; set; } = 2.5f;
 	[Export] public int Seed { get; set; } = 1337;
 
@@ -59,7 +59,11 @@ public partial class GrassField : Node3D
 		"instance_seed",
 	};
 
-	private const float MaxBladeHeight = 2.2f;
+	private const float MaxBladeHeight = 2.6f;
+	/// <summary>Upper bound of the height noise factor (<c>HEIGHT_NOISE_MAX</c> in grass_common.gdshaderinc).</summary>
+	public const float MaxHeightNoiseFactor = 1.6f;
+	/// <summary>Largest card scale in grass_cards.gdshader: variation (1.2), height noise, dryness (1.1).</summary>
+	private const float MaxCardScale = 1.2f * MaxHeightNoiseFactor * 1.1f;
 	/// <summary>Caps the per-chunk instance buffer (64 MB of floats at this size).</summary>
 	private const int MaxBladesPerChunk = 1 << 20;
 
@@ -200,9 +204,8 @@ public partial class GrassField : Node3D
 			errors.Add($"UpdateDistance must not be negative (is {UpdateDistance}).");
 		if (Shape != GrassShape.Blades)
 		{
-			// grass_cards.gdshader scales cards by up to ~1.52 (variation, clumps, dryness).
-			if (!(CardHeight > 0f && CardHeight * 1.52f <= MaxBladeHeight))
-				errors.Add($"CardHeight must be in (0, {MaxBladeHeight / 1.52f:0.##}] to fit the chunk bounds (is {CardHeight}).");
+			if (!(CardHeight > 0f && CardHeight * MaxCardScale <= MaxBladeHeight))
+				errors.Add($"CardHeight must be in (0, {MaxBladeHeight / MaxCardScale:0.##}] to fit the chunk bounds (is {CardHeight}).");
 			if (!(CardStretch > 0f))
 				errors.Add($"CardStretch must be positive (is {CardStretch}).");
 		}

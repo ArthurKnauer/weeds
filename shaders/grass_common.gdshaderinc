@@ -1,6 +1,6 @@
 // Shared by every grass representation (grass.gdshader blades and
 // grass_cards.gdshader alpha cards) so they thin, sway and part identically.
-// Requires world.gdshaderinc to be included first.
+// Requires world.gdshaderinc and meadow.gdshaderinc to be included first.
 
 #include "res://shaders/wind.gdshaderinc"
 
@@ -26,11 +26,31 @@ uniform int instance_seed = 0;
 group_uniforms wind;
 uniform float flutter = 0.1;
 
+group_uniforms height_noise;
+// Plants grow taller and shorter in patches: their height is multiplied by
+// 1 + height_spread * n, n a smooth Gaussian noise (meadow_noise alpha) with
+// height_noise_size metres per texel, about the size of a patch.
+uniform float height_noise_size : hint_range(0.05, 20.0, 0.05) = 1.5;
+// Standard deviation of that factor (its variance is the square).
+uniform float height_spread : hint_range(0.0, 0.5, 0.01) = 0.35;
+
 group_uniforms interaction;
 uniform float push_radius = 1.3;
 uniform float push_strength = 1.0;
 
 group_uniforms;
+
+// Bounds of the height noise factor; GrassField.MaxHeightNoiseFactor mirrors
+// the maximum for the chunk bounds.
+const float HEIGHT_NOISE_MIN = 0.3;
+const float HEIGHT_NOISE_MAX = 1.6;
+
+// Height factor of a plant rooted at a scene position (see height_spread).
+float grass_height_noise(vec2 scene_xz) {
+	vec2 uv = world_tile_uv(scene_xz, height_noise_size * float(textureSize(meadow_noise, 0).x));
+	float n = meadow_gaussian(textureLod(meadow_noise, uv, 0.0).a);
+	return clamp(1.0 + height_spread * n, HEIGHT_NOISE_MIN, HEIGHT_NOISE_MAX);
+}
 
 // Base density (relative to the far-field reference): full up close, then
 // ~1/d^2 so the on-screen density stays roughly constant.

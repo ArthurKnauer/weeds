@@ -56,65 +56,24 @@ float world_height(vec2 xz) {
 	return hills * 34.0 + swell * 1.6;
 }
 
+// UV (in tiles; sample with repeat) of a texture that tiles every period_m
+// metres, at a SCENE position. World xz itself loses precision far from the
+// start (1.6 cm steps at 250 km), too coarse for fine textures, so instead the
+// floating origin (whole metres) is reduced modulo the period in integer
+// centimetres: exact up to about 21,000 km. period_m is rounded to whole cm.
+vec2 world_tile_uv(vec2 scene_xz, float period_m) {
+	int period_cm = max(int(round(period_m * 100.0)), 1);
+	ivec2 origin_cm = ivec2(world_origin) * 100;
+	ivec2 wrapped = abs(origin_cm) % period_cm; // % is only defined for non-negative operands
+	wrapped.x = origin_cm.x < 0 ? (period_cm - wrapped.x) % period_cm : wrapped.x;
+	wrapped.y = origin_cm.y < 0 ? (period_cm - wrapped.y) % period_cm : wrapped.y;
+	float period = float(period_cm) * 0.01;
+	return (scene_xz + vec2(wrapped) * 0.01) / period;
+}
+
 vec3 world_normal(vec2 xz) {
 	const float e = 0.6;
 	float hx = world_height(xz + vec2(e, 0.0)) - world_height(xz - vec2(e, 0.0));
 	float hz = world_height(xz + vec2(0.0, e)) - world_height(xz - vec2(0.0, e));
 	return normalize(vec3(-hx, 2.0 * e, -hz));
-}
-
-// Meadow colour variation, as global shader parameters (project.godot,
-// live in the F7 tuning panel), shared by grass, cards and terrain.
-global uniform float meadow_dryness;            // strength of the green -> gold patches (1: full)
-global uniform float meadow_variation_scale_low;  // noise per metre of the large layer
-global uniform float meadow_variation_scale_high; // noise per metre of the small layer
-global uniform float meadow_hue_low;            // +- hue shift (turns of the colour wheel) per layer
-global uniform float meadow_hue_high;
-global uniform float meadow_saturation_low;     // +- relative saturation per layer
-global uniform float meadow_saturation_high;
-global uniform float meadow_lightness_low;      // +- relative lightness per layer
-global uniform float meadow_lightness_high;
-
-// Large-scale meadow variation: 0 = lush green, 1 = dry, golden grass.
-float world_dryness(vec2 xz) {
-	float n = world_value_noise(xz * 0.018 + vec2(-53.1, 11.9)) * 0.7
-			+ world_value_noise(xz * 0.07 + vec2(5.3, -21.7)) * 0.3;
-	return smoothstep(0.42, 0.78, n) * meadow_dryness;
-}
-
-// Hue, saturation and lightness offsets at a world position: three
-// independent noise maps, each a large and a small layer, in [-amount, amount].
-vec3 meadow_variation(vec2 xz) {
-	vec2 low = xz * meadow_variation_scale_low;
-	vec2 high = xz * meadow_variation_scale_high;
-	float hue = (world_value_noise(low + vec2(71.3, -12.9)) - 0.5) * 2.0 * meadow_hue_low
-			+ (world_value_noise(high + vec2(-5.1, 33.7)) - 0.5) * 2.0 * meadow_hue_high;
-	float saturation = (world_value_noise(low + vec2(-44.7, 90.2)) - 0.5) * 2.0 * meadow_saturation_low
-			+ (world_value_noise(high + vec2(18.9, -61.3)) - 0.5) * 2.0 * meadow_saturation_high;
-	float lightness = (world_value_noise(low + vec2(12.4, 57.8)) - 0.5) * 2.0 * meadow_lightness_low
-			+ (world_value_noise(high + vec2(-83.6, -7.2)) - 0.5) * 2.0 * meadow_lightness_high;
-	return vec3(hue, saturation, lightness);
-}
-
-// Applies meadow_variation offsets to a linear colour: hue turns about the
-// grey axis, saturation moves away from or toward grey, lightness scales.
-vec3 meadow_apply_variation(vec3 col, vec3 variation) {
-	float angle = variation.x * TAU;
-	const vec3 GREY = vec3(0.57735027);
-	col = col * cos(angle) + cross(GREY, col) * sin(angle) + GREY * dot(GREY, col) * (1.0 - cos(angle));
-	float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-	col = max(mix(vec3(luma), col, 1.0 + variation.y), vec3(0.0));
-	return col * max(1.0 + variation.z, 0.0);
-}
-
-// Meadow palette (linear albedo). Shared so distant terrain blends seamlessly
-// into the grass blades that fade out over distance.
-const vec3 MEADOW_ROOT = vec3(0.03, 0.07, 0.015);
-const vec3 MEADOW_LUSH = vec3(0.09, 0.28, 0.025);
-const vec3 MEADOW_LUSH_ALT = vec3(0.17, 0.33, 0.035);
-const vec3 MEADOW_DRY = vec3(0.50, 0.42, 0.16);
-
-vec3 meadow_tip_color(float dryness, float variation) {
-	vec3 lush = mix(MEADOW_LUSH, MEADOW_LUSH_ALT, variation);
-	return mix(lush, MEADOW_DRY, dryness * mix(0.75, 1.0, variation));
 }

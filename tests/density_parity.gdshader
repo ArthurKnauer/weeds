@@ -6,6 +6,7 @@ shader_type canvas_item;
 render_mode blend_disabled, unshaded;
 
 #include "res://shaders/world.gdshaderinc"
+#include "res://shaders/meadow.gdshaderinc"
 #include "res://shaders/grass_common.gdshaderinc"
 
 uniform float sample_origin;

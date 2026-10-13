@@ -24,9 +24,11 @@ public partial class TestRunner : Node
         Run("LOD plan halves down to the minimum fraction", LodPlanHalvesToMinimum);
         Run("LOD plan is empty without blades", LodPlanEmptyWithoutBlades);
         Run("Grass settings reject degenerate values", GrassSettingsRejectDegenerateValues);
+        Run("Grass height noise bound matches the chunk bounds", HeightNoiseBoundMatches);
         await RunAsync("Zero grass density streams no chunks", ZeroDensityStreamsNothing);
         await RunAsync("Player stands on any IGround", PlayerStandsOnInjectedGround);
         await RunAsync("GPU world_height matches WorldNoise.Height", HeightParity);
+        await RunAsync("GPU world_tile_uv stays exact far from the start", TileUvExactFarAway);
         Run("Near density boost doubles only the near field", NearDensityBoost);
         await RunAsync("GPU density_fraction matches GrassField.DensityFraction", DensityParity);
         Run("Grass star cards cross at the centre, 60 degrees apart", GrassStarCardGeometry);
@@ -136,6 +138,16 @@ public partial class TestRunner : Node
             Check(field.ValidateSettings().Count > 0, $"{name} should be rejected");
             field.Free();
         }
+    }
+
+    private static void HeightNoiseBoundMatches()
+    {
+        string source = FileAccess.GetFileAsString("res://shaders/grass_common.gdshaderinc");
+        var match = System.Text.RegularExpressions.Regex.Match(source, @"const float HEIGHT_NOISE_MAX = ([0-9.]+);");
+        Check(match.Success, "HEIGHT_NOISE_MAX not found in grass_common.gdshaderinc");
+        float shader = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Check(shader == GrassField.MaxHeightNoiseFactor,
+            $"HEIGHT_NOISE_MAX is {shader} but GrassField.MaxHeightNoiseFactor is {GrassField.MaxHeightNoiseFactor}: chunk bounds would clip tall grass");
     }
 
     private async Task ZeroDensityStreamsNothing()
@@ -288,6 +300,56 @@ public partial class TestRunner : Node
                     $"height mismatch of {maxError} m at {worst} (tolerance {HeightTolerance} m); " +
                     "shaders/world.gdshaderinc and scripts/WorldNoise.cs have drifted apart");
             });
+    }
+
+    private async Task TileUvExactFarAway()
+    {
+        // Floating origins up to the 16,700 km limit, and tile periods of the
+        // meadow noise octaves (0.1 .. 100 m texels x 256), the ground detail
+        // and an odd one (grass height noise at 0.37 m per texel).
+        var origins = new[] { new Vector2I(0, 0), new Vector2I(250_112, -199_936), new Vector2I(-16_000_000, 16_700_000) };
+        var periods = new[] { 25.6f, 256f, 2560f, 25600f, 2f, 94.72f };
+        var cases = (from o in origins from p in periods from c in new[] { 0, 1 } select (Origin: o, Period: p, Component: c)).ToArray();
+        var sampleOrigin = new Vector2(-30.3f, 17.9f);
+        const float spacing = 0.613f;
+        Vector2I previous = WorldOrigin.Offset;
+
+        try
+        {
+            await GpuFloatGrid("res://tests/tile_uv_parity.gdshader",
+                cases.Select(k => (Action<ShaderMaterial>)(m =>
+                {
+                    RenderingServer.GlobalShaderParameterSet(WorldOrigin.ShaderGlobal, new Vector2(k.Origin.X, k.Origin.Y));
+                    m.SetShaderParameter("sample_origin", sampleOrigin);
+                    m.SetShaderParameter("sample_spacing", spacing);
+                    m.SetShaderParameter("period", k.Period);
+                    m.SetShaderParameter("component", k.Component);
+                })),
+                (index, values) =>
+                {
+                    var k = cases[index];
+                    double worst = 0.0;
+                    for (int y = 0; y < Grid; y++)
+                    {
+                        for (int x = 0; x < Grid; x++)
+                        {
+                            // Same float scene position as the shader, then exact world maths.
+                            float scene = k.Component == 0 ? sampleOrigin.X + x * spacing : sampleOrigin.Y + y * spacing;
+                            double world = (double)scene + (k.Component == 0 ? k.Origin.X : k.Origin.Y);
+                            double period = Math.Round(k.Period * 100.0) / 100.0; // whole cm, as the shader
+                            double expected = world / period - Math.Floor(world / period);
+                            double error = Math.Abs(values[y * Grid + x] - expected);
+                            worst = Math.Max(worst, Math.Min(error, 1.0 - error)); // circular: 0 and 1 are one place
+                        }
+                    }
+                    Check(worst <= 2e-5,
+                        $"origin {k.Origin}, period {k.Period} m, uv.{(k.Component == 0 ? 'x' : 'y')}: off by {worst:G3} tiles");
+                });
+        }
+        finally
+        {
+            RenderingServer.GlobalShaderParameterSet(WorldOrigin.ShaderGlobal, new Vector2(previous.X, previous.Y));
+        }
     }
 
     private async Task DensityParity()

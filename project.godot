@@ -1,0 +1,80 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="Endless Meadow"
+config/description="An endless, wind-swept field of grass to wander through."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "C#", "Forward Plus")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+
+[dotnet]
+
+project/assembly_name="GrassField"
+
+[rendering]
+
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+textures/default_filters/anisotropic_filtering_level=3
+anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/use_debanding=true
+
+[shader_globals]
+
+player_position={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+world_origin={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+wind_direction={
+"type": "vec2",
+"value": Vector2(0.8, 0.6)
+}
+wind_strength={
+"type": "float",
+"value": 1.0
+}
+wind_offset={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+wind_scale={
+"type": "float",
+"value": 0.011
+}
+sky_zenith_color={
+"type": "vec3",
+"value": Vector3(0.16, 0.38, 0.78)
+}
+sky_horizon_color={
+"type": "vec3",
+"value": Vector3(0.74, 0.84, 0.92)
+}
+sky_sunset_color={
+"type": "vec3",
+"value": Vector3(1, 0.78, 0.52)
+}
+sky_horizon_falloff={
+"type": "float",
+"value": 0.45
+}
+sun_direction={
+"type": "vec3",
+"value": Vector3(0.454, 0.242, -0.858)
+}

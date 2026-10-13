@@ -1,0 +1,241 @@
+using System;
+using Godot;
+
+namespace Meadow;
+
+/// <summary>
+/// First-person walker. Instead of physics collision the controller samples
+/// the height of an <see cref="IGround"/> (in the meadow, the analytic terrain
+/// height field): cheap, exact and infinite.
+///
+/// The gait (one phase per footfall) drives both the head bob and the
+/// <see cref="Footstep"/> event, so what you see matches what you hear.
+/// </summary>
+public partial class PlayerController : Node3D
+{
+    /// <summary>Node implementing <see cref="IGround"/> to walk on.</summary>
+    [Export] public Node? Ground { get; set; }
+    [Export] public Node3D? Head { get; set; }
+    [Export] public Camera3D? Camera { get; set; }
+
+    [ExportGroup("Movement")]
+    [Export] public float WalkSpeed { get; set; } = 4.2f;
+    [Export] public float SprintSpeed { get; set; } = 9f;
+    [Export] public float GroundAcceleration { get; set; } = 10f;
+    [Export] public float AirAcceleration { get; set; } = 2f;
+    [Export] public float JumpVelocity { get; set; } = 5f;
+    [Export] public float Gravity { get; set; } = 15f;
+
+    [ExportGroup("Fly")]
+    [Export] public float FlySpeed { get; set; } = 12f;
+    [Export] public float FlySprintSpeed { get; set; } = 60f;
+    [Export] public float FlyAcceleration { get; set; } = 4f;
+
+    [ExportGroup("Camera")]
+    [Export] public float EyeHeight { get; set; } = 1.65f;
+    [Export] public float MouseSensitivity { get; set; } = 0.0022f;
+    [Export] public float BaseFov { get; set; } = 72f;
+    [Export] public float SprintFovBoost { get; set; } = 6f;
+    [Export] public float HeadBobAmount { get; set; } = 0.035f;
+
+    private Vector3 _velocity;
+    private float _pitch;
+    private bool _grounded;
+    private float _gaitPhase; // footfalls; wraps at 2 (a left and a right step)
+    private IGround? _ground;
+
+    public bool Flying { get; private set; }
+
+    public void SetFlying(bool flying)
+    {
+        Flying = flying;
+        _grounded = false;
+    }
+
+    /// <summary>False while a menu has the controls: no movement or looking (gravity still applies).</summary>
+    public bool InputEnabled { get; set; } = true;
+
+    /// <summary>A foot touches the ground; the argument is its strength, about 0.3 (gentle) to 1.2 (hard landing).</summary>
+    public event Action<float>? Footstep;
+
+    /// <summary>Metres covered per footfall at a speed: longer strides when running.</summary>
+    public static float StrideLength(float speed) => 0.9f + 0.2f * speed;
+
+    /// <summary>Footfalls the gait passes moving from phase <paramref name="from"/> to <paramref name="to"/>
+    /// (a footfall lands on every whole phase).</summary>
+    public static int FootfallsBetween(float from, float to) => Mathf.FloorToInt(to) - Mathf.FloorToInt(from);
+
+    public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
+
+    public override void _ExitTree() => WorldOrigin.Shifted -= OnOriginShifted;
+
+    private void OnOriginShifted(Vector3 shift)
+    {
+        GlobalPosition -= shift;
+        RenderingServer.GlobalShaderParameterSet("player_position", GlobalPosition);
+    }
+
+    public override void _Ready()
+    {
+        InputActions.Register();
+        Input.MouseMode = Input.MouseModeEnum.Captured;
+
+        _ground = Ground as IGround;
+        if (_ground == null)
+            GD.PushError("PlayerController: Ground must be a node implementing IGround; the player will fall.");
+        if (Head != null)
+            Head.Position = new Vector3(0f, EyeHeight, 0f);
+        if (Camera != null)
+            Camera.Fov = BaseFov;
+
+        // Optional start pose, e.g. `-- --pos=120,-40 --yaw=180 --pitch=-10`
+        // (world metres, degrees).
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        foreach (string arg in OS.GetCmdlineUserArgs())
+        {
+            if (arg.StartsWith("--yaw=") && float.TryParse(arg[6..], invariant, out float yaw))
+                RotateY(Mathf.DegToRad(yaw));
+            else if (arg.StartsWith("--pitch=") && float.TryParse(arg[8..], invariant, out float pitch))
+                _pitch = Mathf.DegToRad(pitch);
+            else if (arg.StartsWith("--pos=") && arg[6..].Split(',') is [string xs, string zs]
+                     && double.TryParse(xs, invariant, out double x) && double.TryParse(zs, invariant, out double z))
+                GlobalPosition = WorldOrigin.ToScene(x, GlobalPosition.Y, z);
+        }
+        if (_ground != null && _ground.TryGetHeight(GlobalPosition, out float spawnHeight))
+            GlobalPosition = GlobalPosition with { Y = spawnHeight };
+        if (Head != null)
+            Head.Rotation = new Vector3(_pitch, 0f, 0f);
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (!InputEnabled)
+            return;
+        if (@event is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured)
+        {
+            RotateY(-motion.ScreenRelative.X * MouseSensitivity);
+            _pitch = Mathf.Clamp(_pitch - motion.ScreenRelative.Y * MouseSensitivity, -1.5f, 1.5f);
+            if (Head != null)
+                Head.Rotation = new Vector3(_pitch, 0f, 0f);
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleFly))
+        {
+            SetFlying(!Flying);
+        }
+        else if (@event is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured)
+        {
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+        }
+    }
+
+    // Movement runs per rendered frame: there is no physics body, and this
+    // keeps the camera perfectly smooth on high refresh rate displays.
+    public override void _Process(double delta)
+    {
+        using var _ = FrameProfiler.Measure("Player controller");
+
+        float dt = Mathf.Min((float)delta, 0.1f);
+
+        Vector2 input = InputEnabled
+            ? Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack)
+            : Vector2.Zero;
+        bool sprinting = InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
+        Vector3 position = Flying ? Fly(dt, input) : Walk(dt, input, sprinting);
+        bool wasGrounded = _grounded;
+        float fallSpeed = -_velocity.Y;
+
+        // Never below the ground; walking also snaps to it (glued downhill).
+        float ground = 0f;
+        bool hasGround = _ground != null && _ground.TryGetHeight(position, out ground);
+        if (hasGround && (position.Y <= ground || (!Flying && _grounded && _velocity.Y <= 0f && position.Y - ground < 0.35f)))
+        {
+            position.Y = ground;
+            _velocity.Y = Mathf.Max(_velocity.Y, 0f);
+            _grounded = !Flying;
+        }
+        else
+        {
+            _grounded = false;
+        }
+
+        var horizontal = new Vector2(_velocity.X, _velocity.Z);
+        GlobalPosition = position;
+        AdvanceGait(dt, horizontal.Length(), wasGrounded, fallSpeed);
+        UpdateCamera(dt, horizontal.Length(), sprinting);
+
+        RenderingServer.GlobalShaderParameterSet("player_position", GlobalPosition);
+    }
+
+    private Vector3 Walk(float dt, Vector2 input, bool sprinting)
+    {
+        float speed = sprinting ? SprintSpeed : WalkSpeed;
+        Vector3 forward = -GlobalBasis.Z;
+        Vector3 right = GlobalBasis.X;
+        Vector3 wish = (right * input.X - forward * input.Y) with { Y = 0f };
+        wish = wish.LimitLength(1f) * speed;
+
+        float accel = _grounded ? GroundAcceleration : AirAcceleration;
+        var horizontal = new Vector2(_velocity.X, _velocity.Z);
+        horizontal = horizontal.Lerp(new Vector2(wish.X, wish.Z), 1f - Mathf.Exp(-accel * dt));
+        _velocity.X = horizontal.X;
+        _velocity.Z = horizontal.Y;
+
+        if (_grounded && InputEnabled && Input.IsActionJustPressed(InputActions.Jump))
+        {
+            _velocity.Y = JumpVelocity;
+            _grounded = false;
+        }
+
+        _velocity.Y -= Gravity * dt;
+        return GlobalPosition + _velocity * dt;
+    }
+
+    /// <summary>Moves where the camera looks; Space / Ctrl move straight up / down.</summary>
+    private Vector3 Fly(float dt, Vector2 input)
+    {
+        float speed = InputEnabled && Input.IsActionPressed(InputActions.Sprint) ? FlySprintSpeed : FlySpeed;
+        Basis look = Head?.GlobalBasis ?? GlobalBasis;
+        float vertical = InputEnabled
+            ? (Input.IsActionPressed(InputActions.Jump) ? 1f : 0f) - (Input.IsActionPressed(InputActions.Descend) ? 1f : 0f)
+            : 0f;
+        Vector3 wish = look.X * input.X + look.Z * input.Y + Vector3.Up * vertical;
+        wish = wish.LimitLength(1f) * speed;
+
+        _velocity = _velocity.Lerp(wish, 1f - Mathf.Exp(-FlyAcceleration * dt));
+        return GlobalPosition + _velocity * dt;
+    }
+
+    private void AdvanceGait(float dt, float horizontalSpeed, bool wasGrounded, float fallSpeed)
+    {
+        if (Flying)
+            return;
+        if (_grounded && !wasGrounded && fallSpeed > 2.5f)
+        {
+            Footstep?.Invoke(Mathf.Clamp(fallSpeed / 9f, 0.4f, 1.2f));
+            return;
+        }
+        if (!_grounded || horizontalSpeed < 0.5f)
+            return;
+
+        float before = _gaitPhase;
+        _gaitPhase += dt * horizontalSpeed / StrideLength(horizontalSpeed);
+        if (FootfallsBetween(before, _gaitPhase) > 0)
+            Footstep?.Invoke(Mathf.Clamp(horizontalSpeed / SprintSpeed, 0.35f, 1f));
+        _gaitPhase = Mathf.PosMod(_gaitPhase, 2f);
+    }
+
+    private void UpdateCamera(float dt, float horizontalSpeed, bool sprinting)
+    {
+        if (Head == null || Camera == null)
+            return;
+
+        // Lowest as a foot lands (whole phases); swaying once per left/right pair.
+        float bobWeight = _grounded ? Mathf.Clamp(horizontalSpeed / WalkSpeed, 0f, 1.6f) : 0f;
+        float angle = _gaitPhase * Mathf.Tau;
+        float bob = -Mathf.Cos(angle) * HeadBobAmount * bobWeight;
+        Camera.Position = Camera.Position.Lerp(new Vector3(Mathf.Cos(angle * 0.5f) * bob * 0.5f, bob, 0f), 1f - Mathf.Exp(-12f * dt));
+
+        float targetFov = BaseFov + (sprinting && horizontalSpeed > WalkSpeed ? SprintFovBoost : 0f);
+        Camera.Fov = Mathf.Lerp(Camera.Fov, targetFov, 1f - Mathf.Exp(-6f * dt));
+    }
+}

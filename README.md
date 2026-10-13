@@ -1,0 +1,106 @@
+# Endless Meadow
+
+An endless, wind-swept field of grass at golden hour, explorable in first person.
+Godot 4.7 (.NET), Forward+ renderer. The only external assets are photographed
+clouds, preprocessed into `assets/clouds/` (see below).
+
+## Run
+Open the folder in Godot 4.7 .NET and press F5, or:
+
+    Godot_v4.7.2-stable_mono_linux.x86_64 --path .
+
+## Controls
+WASD move · Shift sprint · Space jump · F fly mode (Space up, Ctrl or C down, Shift fast) · Mouse look · +/- wind strength ·
+F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
+F6 grass type (blades / star cards / triangle cards) · F7 live shader tuning (Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
+
+Esc opens the pause menu (it also opens when the window loses focus): detail preset
+(Performance / Balanced / Ultra), lighting (golden hour / morning), grass type, wind,
+sound, mouse sensitivity, head bob, and a button for every F-key tool. Settings last for the session.
+
+Tests (need a display; exit code 0 on success):
+
+    Godot_v4.7.2-stable_mono_linux.x86_64 --path . res://tests/run_tests.tscn     # unit + GPU parity tests
+    Godot_v4.7.2-stable_mono_linux.x86_64 --path . res://tests/smoke_test.tscn    # end-to-end: plays the main scene
+    python3 -m unittest discover tools                                             # asset tools
+
+The smoke test drives the real scene through input actions: walking, sprinting, jumping,
+flying, footsteps, walking across a floating-origin shift, teleports up to 250 km away
+(bounded chunk counts, chunks placed around the player), every grass type, detail and
+lighting preset, and the menu through its widgets. It prints frame-time percentiles while moving.
+
+Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start pose in world metres and degrees; captures a frame after 4 s and quits),
+`--grass=StarCards` (start with a grass variant: `Blades`, `StarCards`, `TriangleCards`),
+`--detail=Ultra`, `--lighting=Morning` (start with a preset), `--menu` (start with the pause menu open).
+`-- --wind-wav=out.wav` records 15 s of the wind sound (plus its driving levels in out.wav.csv) and quits; `-- --tune` opens the tuning panel at start; `-- --perf` opens the perf panel at start; `-- --perf-dump` runs the per-feature GPU breakdown, prints the panel and quits.
+
+## Layout
+| Path | Purpose |
+| --- | --- |
+| `shaders/world.gdshaderinc` | Shared noise, terrain height, meadow palette (mirrored by `scripts/WorldNoise.cs`); all in world coordinates |
+| `scripts/WorldOrigin.cs`, `scripts/FloatingOrigin.cs` | Floating origin: scene = world - offset; shifts by whole 256 m steps once the player is 1 km out |
+| `shaders/grass.gdshader` | Blade shape and shading |
+| `shaders/grass_common.gdshaderinc` | LOD thinning, wind, player interaction and bending shared by every grass variant |
+| `shaders/grass_cards.gdshader` | Alpha-tested cards: the grass comparison variants and the flowers (optional patch mask) |
+| `shaders/terrain.gdshader` | Displaced ground that blends into a "grass carpet" colour with distance |
+| `shaders/sky_common.gdshaderinc` | Sky colour gradient (global shader parameters), shared by the sky and the grass fuzz |
+| `shaders/wind.gdshaderinc` | The travelling gust field (`wind_amount`), shared by grass and terrain |
+| `scripts/WindController.cs` | Wind direction, strength, gust speed and scale; integrates the gust offset |
+| `scripts/WindField.cs` | CPU mirror of `wind_amount` (GPU parity test), so the CPU knows every gust |
+| `scripts/WindSynth.cs` | Procedural wind sound: rumble, whoosh (pitch follows gusts), stereo grass rustle |
+| `scripts/WindAudio.cs` | Drives the synth from the gusts at the ears and in the grass around the listener |
+| `scripts/TuningPanel.cs` | F7 overlay: sliders for the active grass material's uniforms and the sky colour globals |
+| `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
+| `shaders/sky.gdshader` | Gradient sky, sun disk/glow, optional procedural layer, re-lit photo clouds |
+| `scripts/CloudLayout.cs` | Physical cloud placement: distance, base altitude, Earth curvature, wrapping drift |
+| `scripts/CloudField.cs` | Scatters photo clouds and streams their cards to the sky shader each frame |
+| `tools/build_clouds.py` | Turns the cloud photo pack into `assets/clouds/` (texture array + metadata) |
+| `scripts/GrassField.cs` | Chunk streaming + shared LOD MultiMeshes, for blades or cards |
+| `scripts/GrassCardMesh.cs` | Star / triangle card clumps built from the strip atlas |
+| `scripts/GrassComparison.cs` | Switches between grass variants (F6) |
+| `tools/build_grass_cards.py` | Extracts the grass strips from `grasses.png` into `assets/grass_cards/` |
+| `tools/build_flower_cards.py` | Paints the wildflower strips (daisy, buttercup, cornflower, poppy) into `assets/flower_cards/` |
+| `scripts/Terrain.cs` | Grid mesh that follows the player (snapped, so no vertex swimming) |
+| `scripts/PlayerController.cs` | Kinematic first-person controller grounded on any `IGround`; its gait drives head bob and footsteps |
+| `scripts/FootstepSynth.cs`, `scripts/FootstepAudio.cs` | Synthesised footsteps in grass (thud, swish, crackle), played on each footfall |
+| `scripts/SettingsMenu.cs` | Esc pause menu |
+| `scripts/SceneSettings.cs`, `scripts/Presets.cs` | Detail and lighting presets (Balanced and golden hour are the scene as authored) |
+| `scripts/ShaderGlobals.cs` | Global shader parameters with their current values (Godot cannot read them back at runtime) |
+| `scripts/IGround.cs` | Walkable-surface interface; `Terrain` implements it via `WorldNoise` |
+| `scripts/WindController.cs` | Global wind direction/strength shader parameters |
+| `scripts/Hud.cs`, `scripts/InputActions.cs` | Overlay, input bindings |
+| `scripts/PerfPanel.cs` | F4 per-frame ms breakdown (CPU sections, physics, render, GPU passes, per-feature GPU cost) |
+| `scripts/FrameProfiler.cs` | `using var _ = FrameProfiler.Measure("Name");` CPU section timing |
+| `scripts/GpuCostProbe.cs` | Per-feature GPU cost by switching features off one at a time |
+| `tests/` | In-engine tests, incl. GPU/CPU height parity, and the end-to-end smoke test |
+
+## Photo clouds
+Source: the *Resource Boy – Cloud Textures* pack (kept outside the project; check its
+licence before redistributing). The sprites store the photo's luminance in alpha, so
+`tools/build_clouds.py` splits each one into opacity (R) and opacity × brightness (G);
+the sky shader re-lights them with the scene's sun and sky colours. To rebuild after
+changing the curated list in the script (needs numpy, opencv-python, pillow):
+
+    python3 tools/build_clouds.py "/path/to/Resource Boy - Cloud Textures" --preview /tmp/clouds.jpg
+    python3 -m unittest discover tools
+
+Cloud counts, distances, altitudes and widths live in `CloudField.DefaultBands`; the
+shader limit `MAX_CLOUDS` must match `CloudField.MaxClouds` (a test checks it).
+
+## Floating origin
+Scene coordinates are kept small so the camera and vertices stay steady however far you
+go: once the player is more than 1024 m from the scene origin, `FloatingOrigin` shifts the
+world by whole 256 m steps. Everything sampled in world space (terrain, meadow noise, wind,
+flower patches, cloud placement) adds `WorldOrigin.Offset`, in shaders the `world_origin`
+global; nodes that hold scene positions move themselves on `WorldOrigin.Shifted`. Grass
+chunks are keyed by world cell and each instance's randoms come from integers (chunk cell,
+field seed, instance index), so nothing re-rolls when the origin moves. GPU particles can't
+be moved, so the motes restart (pre-warmed) on a shift. The offset is exact as a shader
+float up to about 16,700 km from the start.
+
+## Flowers
+`Flowers` in `main.tscn` is a second `GrassField` of star cards textured with
+`assets/flower_cards/` (palette off, so the petals keep their colours). They grow in drifts
+(`patch_cover`, `patch_scale` on its material) and scale with the detail presets. To change
+the flowers, edit `STRIPS` or the drawing functions in `tools/build_flower_cards.py` and run it.
+

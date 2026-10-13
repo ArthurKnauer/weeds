@@ -1,0 +1,378 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+
+namespace Meadow.Tests;
+
+/// <summary>
+/// End-to-end check of the real main scene, driven like a player would:
+/// input actions for walking, sprinting, jumping and flying, footsteps,
+/// walking across a floating-origin shift, long teleports (also to negative
+/// and very large coordinates) with bounded streaming, every grass type,
+/// detail and lighting preset, and the settings menu through its widgets.
+/// Needs a display:
+///
+///     godot --path . res://tests/smoke_test.tscn
+///
+/// Prints frame-time percentiles while moving. Exits with 0 on success,
+/// 1 on the first failure or when the watchdog fires.
+/// </summary>
+public partial class SmokeTest : Node
+{
+    private const double TimeoutSeconds = 180.0;
+
+    private readonly List<double> _frameMs = new();
+    private bool _recording;
+    private bool _finished;
+
+    private PlayerController _player = null!;
+    private Terrain _terrain = null!;
+    private GrassComparison _grass = null!;
+    private GrassField _flowers = null!;
+    private FloatingOrigin _origin = null!;
+    private FootstepAudio _footsteps = null!;
+    private SceneSettings _settings = null!;
+    private SettingsMenu _menu = null!;
+    private Hud _hud = null!;
+    private PerfPanel _perf = null!;
+    private DirectionalLight3D _sun = null!;
+    private GpuParticles3D _motes = null!;
+    private WindController _wind = null!;
+
+    public override async void _Ready()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        _player = main.GetNode<PlayerController>("Player");
+        _terrain = main.GetNode<Terrain>("Terrain");
+        _grass = main.GetNode<GrassComparison>("Grass");
+        _flowers = main.GetNode<GrassField>("Flowers");
+        _origin = main.GetNode<FloatingOrigin>("FloatingOrigin");
+        _footsteps = main.GetNode<FootstepAudio>("FootstepAudio");
+        _settings = main.GetNode<SceneSettings>("SceneSettings");
+        _menu = main.GetNode<SettingsMenu>("Hud/SettingsMenu");
+        _hud = main.GetNode<Hud>("Hud");
+        _perf = main.GetNode<PerfPanel>("Hud/PerfPanel");
+        _sun = main.GetNode<DirectionalLight3D>("Sun");
+        _motes = main.GetNode<GpuParticles3D>("Player/Motes");
+        _wind = main.GetNode<WindController>("Wind");
+
+        // The test window may lose focus; don't let the menu pop up, and leave the cursor alone.
+        _menu.PauseOnFocusLoss = false;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+
+        GetTree().CreateTimer(TimeoutSeconds).Timeout += () => Fail($"timed out after {TimeoutSeconds} s");
+
+        try
+        {
+            await Run();
+            _finished = true;
+            GD.Print("SMOKE TEST PASSED");
+            GetTree().Quit(0);
+        }
+        catch (Exception e)
+        {
+            Fail(e.Message);
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_recording)
+            _frameMs.Add(delta * 1000.0);
+    }
+
+    private void Fail(string message)
+    {
+        if (_finished)
+            return;
+        _finished = true;
+        GD.PrintErr("SMOKE TEST FAILED: " + message);
+        GetTree().Quit(1);
+    }
+
+    private static void Check(bool condition, string message)
+    {
+        if (!condition)
+            throw new Exception(message);
+    }
+
+    private async Task Seconds(double seconds) => await ToSignal(GetTree().CreateTimer(seconds), Timer.SignalName.Timeout);
+
+    private async Task Frames(int count)
+    {
+        for (int i = 0; i < count; i++)
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    private static void Step(string message) => GD.Print("  ok   " + message);
+
+    private (double X, double Z) World => WorldOrigin.ToWorldPrecise(_player.GlobalPosition);
+
+    private float GroundHeight()
+    {
+        _terrain.TryGetHeight(_player.GlobalPosition, out float height);
+        return height;
+    }
+
+    private bool Grounded() => Mathf.Abs(_player.GlobalPosition.Y - GroundHeight()) < 0.02f;
+
+    private static double Distance((double X, double Z) a, (double X, double Z) b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
+
+    private async Task Hold(double seconds, params string[] actions)
+    {
+        foreach (string action in actions)
+            Input.ActionPress(action);
+        await Seconds(seconds);
+        foreach (string action in actions)
+            Input.ActionRelease(action);
+    }
+
+    private async Task Run()
+    {
+        await Seconds(2.5);
+        Check(Grounded(), "player must start on the ground");
+        Check(_grass.Active!.ActiveChunkCount > 0, "grass must stream at startup");
+        Check(_flowers.ActiveChunkCount > 0, "flowers must stream at startup");
+        Check(WorldOrigin.Offset == Vector2I.Zero, "origin must start at zero");
+        Step("startup: grounded, grass and flowers streaming");
+
+        // Motes are born half a lifetime's drift upwind; only if they really ride
+        // the wind does the cloud end up centred on the player instead.
+        var bounds = _motes.CaptureAabb();
+        Vector3 centre = _motes.GlobalTransform * (bounds.Position + bounds.Size * 0.5f) - _motes.GlobalPosition;
+        float downwind = new Vector2(centre.X, centre.Z).Dot(_wind.Direction);
+        float spawnOffset = 1.6f * _wind.CurrentStrength * (float)_motes.Lifetime * 0.5f;
+        Check(downwind > -spawnOffset * 0.5f, $"motes are not drifting with the wind (cloud centre {downwind:0.0} m downwind, born {spawnOffset:0.0} m upwind)");
+        Step($"motes ride the wind: cloud centre {downwind:0.0} m downwind of the player (born {spawnOffset:0.0} m upwind)");
+
+        await Movement();
+        await WalkAcrossOriginShift();
+        await Teleports();
+        await GrassTypes();
+        await DetailPresets();
+        await LightingPresets();
+        await Menu();
+        ReportFrameTimes();
+    }
+
+    private async Task Movement()
+    {
+        _recording = true;
+        int steps = _footsteps.StepsPlayed;
+        var start = World;
+        await Hold(2.0, InputActions.MoveForward);
+        double walked = Distance(start, World);
+        Check(walked > 0.6 * _player.WalkSpeed * 2.0 && walked < 1.1 * _player.WalkSpeed * 2.0, $"walked {walked:0.0} m in 2 s");
+        Check(_footsteps.StepsPlayed - steps >= 3, $"only {_footsteps.StepsPlayed - steps} footsteps while walking");
+        Step($"walk: {walked:0.0} m, {_footsteps.StepsPlayed - steps} footsteps");
+
+        start = World;
+        await Hold(2.0, InputActions.MoveForward, InputActions.Sprint);
+        double sprinted = Distance(start, World);
+        Check(sprinted > walked * 1.5, $"sprinted {sprinted:0.0} m vs walked {walked:0.0} m");
+        Step($"sprint: {sprinted:0.0} m");
+        await Seconds(0.6);
+
+        steps = _footsteps.StepsPlayed;
+        float ground = GroundHeight();
+        // As an input event, like a key: "just pressed" then holds for the frame that handles it.
+        Input.ParseInputEvent(new InputEventAction { Action = InputActions.Jump, Pressed = true });
+        await Frames(3);
+        Input.ParseInputEvent(new InputEventAction { Action = InputActions.Jump, Pressed = false });
+        await Seconds(0.15);
+        float lift = _player.GlobalPosition.Y - GroundHeight();
+        Check(lift > 0.4f, $"jump rose only {lift:0.00} m (ground {ground:0.0})");
+        await Seconds(1.0);
+        Check(Grounded(), "must land after jumping");
+        Check(_footsteps.StepsPlayed > steps, "landing must make a footstep");
+        Step($"jump: {lift:0.00} m, landed");
+
+        SettingsMenu.Trigger(InputActions.ToggleFly);
+        await Frames(2);
+        Check(_player.Flying, "F must toggle fly mode");
+        await Hold(1.0, InputActions.Jump);
+        float altitude = _player.GlobalPosition.Y - GroundHeight();
+        Check(altitude > 3f, $"flew up only {altitude:0.0} m");
+        SettingsMenu.Trigger(InputActions.ToggleFly);
+        await Seconds(2.5);
+        Check(!_player.Flying && Grounded(), "must fall back to the ground after flying");
+        Step($"fly: rose {altitude:0.0} m, landed");
+        _recording = false;
+    }
+
+    private async Task WalkAcrossOriginShift()
+    {
+        // Face -Z and start just short of the rebase distance.
+        _player.Rotation = Vector3.Zero;
+        Vector3 p = _player.GlobalPosition;
+        _player.GlobalPosition = new Vector3(0f, p.Y, -(_origin.RebaseDistance - 8f));
+        _player.GlobalPosition = _player.GlobalPosition with { Y = GroundHeight() };
+        await Frames(3);
+
+        int shifts = _origin.ShiftCount;
+        var previous = World;
+        double worst = 0;
+        Input.ActionPress(InputActions.MoveForward);
+        Input.ActionPress(InputActions.Sprint);
+        for (int i = 0; i < 240; i++)
+        {
+            await Frames(1);
+            var now = World;
+            double moved = Distance(previous, now) / Math.Max(GetProcessDeltaTime(), 1e-3);
+            worst = Math.Max(worst, moved);
+            previous = now;
+            Check(Grounded(), $"left the ground at frame {i} while crossing the shift");
+        }
+        Input.ActionRelease(InputActions.MoveForward);
+        Input.ActionRelease(InputActions.Sprint);
+
+        Check(_origin.ShiftCount > shifts, "walking past the rebase distance must shift the origin");
+        Check(worst < _player.SprintSpeed * 1.5, $"the player jumped in the world: {worst:0.0} m/s at worst");
+        Check(Mathf.Abs(_player.GlobalPosition.Z) < _origin.RebaseDistance, "player must be near the scene origin after the shift");
+        Step($"origin shift while walking: offset {WorldOrigin.Offset}, top speed {worst:0.0} m/s, grounded throughout");
+        await Seconds(1.0); // come to rest before teleporting
+    }
+
+    private async Task Teleports()
+    {
+        var destinations = new (double X, double Z)[] { (5000.5, -3000.25), (-12345.0, 8000.0), (100000.0, -100000.0), (-250000.0, 250000.0) };
+        foreach (var (x, z) in destinations)
+        {
+            _player.GlobalPosition = WorldOrigin.ToScene(x, WorldNoise.Height((float)x, (float)z), z);
+            await Seconds(1.0);
+
+            Vector3 scene = _player.GlobalPosition;
+            Check(Mathf.Abs(scene.X) <= _origin.RebaseDistance && Mathf.Abs(scene.Z) <= _origin.RebaseDistance,
+                $"({x}, {z}): player still far from the scene origin at {scene}");
+            Check(Distance(World, (x, z)) < 0.05, $"({x}, {z}): player drifted to {World}");
+            Check(Grounded(), $"({x}, {z}): not on the ground");
+
+            foreach (GrassField field in new[] { _grass.Active!, _flowers })
+            {
+                Check(field.ActiveChunkCount > 0 && field.ActiveChunkCount <= field.MaxChunkCount,
+                    $"({x}, {z}): {field.Name} streams {field.ActiveChunkCount} chunks (bound {field.MaxChunkCount})");
+                float reach = field.MaxDistance * field.DistanceScale + field.ChunkSize * 1.5f;
+                foreach (Vector2I cell in field.ActiveCells)
+                {
+                    Vector3 chunk = field.ChunkInstance(cell)!.GlobalPosition;
+                    Check(new Vector2(chunk.X - scene.X, chunk.Z - scene.Z).Length() <= reach,
+                        $"({x}, {z}): {field.Name} chunk {cell} placed at {chunk}, far from the player");
+                }
+            }
+            Check(new Vector2(_terrain.GlobalPosition.X - scene.X, _terrain.GlobalPosition.Z - scene.Z).Length() < 5f, "terrain must follow the player");
+            Step($"teleport to ({x}, {z}): origin {WorldOrigin.Offset}, {_grass.Active!.ActiveChunkCount} grass chunks");
+        }
+    }
+
+    private async Task GrassTypes()
+    {
+        int count = _grass.Variants.Count;
+        for (int k = 1; k <= count; k++)
+        {
+            SettingsMenu.Trigger(InputActions.CycleGrass);
+            await Seconds(0.5);
+            Check(_grass.ActiveIndex == k % count, $"F6 must cycle the grass type (at {_grass.ActiveIndex}, expected {k % count})");
+            Check(_grass.Active!.ActiveChunkCount > 0, $"{_grass.ActiveName} streams no chunks after switching");
+        }
+        Step($"grass types: cycled through all {count}");
+    }
+
+    private async Task DetailPresets()
+    {
+        var blades = new List<long>();
+        for (int i = 0; i < DetailPreset.All.Length; i++)
+        {
+            _settings.ApplyDetail(i);
+            await Seconds(0.5);
+            Check(_flowers.ActiveChunkCount > 0, $"{DetailPreset.All[i].Name}: no flowers");
+            blades.Add(_grass.Active!.ActiveBladeCount);
+        }
+        Check(blades.Zip(blades.Skip(1)).All(pair => pair.First < pair.Second), $"detail presets must add grass: {string.Join(" < ", blades)}");
+        _settings.ApplyDetail(DetailPreset.Default);
+        await Seconds(0.5);
+        Step($"detail presets: {string.Join(" < ", blades)} grass instances");
+    }
+
+    private async Task LightingPresets()
+    {
+        Vector3 golden = _sun.GlobalBasis.Z;
+        _settings.ApplyLighting(1);
+        await Frames(2);
+        Check(_sun.GlobalBasis.Z.DistanceTo(_settings.Lightings[1].SunDirection) < 1e-3f, "lighting preset must turn the sun");
+        _settings.ApplyLighting(0);
+        await Frames(2);
+        Check(_sun.GlobalBasis.Z.DistanceTo(golden) < 1e-3f, "golden hour must restore the authored sun");
+        Step("lighting presets: morning and back");
+    }
+
+    private T Widget<T>(string text) where T : BaseButton
+    {
+        foreach (Node node in _menu.FindChildren("*", typeof(T).Name, true, false))
+            if (node is T button && button is Button { Text: string label } && label.StartsWith(text, StringComparison.Ordinal))
+                return button;
+        foreach (Node node in _menu.FindChildren("*", "HBoxContainer", true, false))
+            if (node.GetChild(0) is Label label && label.Text.StartsWith(text, StringComparison.Ordinal) && node.GetChild(1) is T widget)
+                return widget;
+        throw new Exception($"menu has no {typeof(T).Name} '{text}'");
+    }
+
+    private async Task Menu()
+    {
+        SettingsMenu.Trigger(InputActions.PauseMenu);
+        await Frames(2);
+        Check(_menu.Visible && !_player.InputEnabled && Input.MouseMode == Input.MouseModeEnum.Visible, "Esc must open the menu, free the cursor and stop the controls");
+
+        var start = World;
+        await Hold(0.5, InputActions.MoveForward);
+        Check(Distance(start, World) < 0.05, "the player must not walk while the menu is open");
+
+        var toggles = new (string Label, Func<bool> State)[]
+        {
+            ("Stats overlay", () => _hud.Stats!.Visible),
+            ("Performance panel", () => _perf.Visible),
+            ("Fly mode", () => _player.Flying),
+        };
+        foreach (var (label, state) in toggles)
+        {
+            var check = Widget<CheckButton>(label);
+            check.ButtonPressed = true;
+            await Frames(2);
+            Check(state(), $"menu '{label}' did not switch it on");
+            check.ButtonPressed = false;
+            await Frames(2);
+            Check(!state(), $"menu '{label}' did not switch it off");
+        }
+
+        var grassType = Widget<OptionButton>("Grass type");
+        grassType.Select(1);
+        grassType.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
+        Check(_grass.ActiveIndex == 1, "menu grass type must switch the grass");
+        grassType.Select(0);
+        grassType.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
+
+        var lighting = Widget<OptionButton>("Lighting");
+        lighting.Select(1);
+        lighting.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
+        Check(_settings.Lighting == 1, "menu lighting must switch the preset");
+        lighting.Select(0);
+        lighting.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
+
+        Widget<Button>("Resume").EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames(1);
+        Check(!_menu.Visible && _player.InputEnabled, "Resume must close the menu and give back the controls");
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        Step("menu: opens, blocks movement, toggles tools, switches grass and lighting, resumes");
+    }
+
+    private void ReportFrameTimes()
+    {
+        if (_frameMs.Count == 0)
+            return;
+        var sorted = _frameMs.OrderBy(v => v).ToList();
+        double P(double q) => sorted[Math.Min(sorted.Count - 1, (int)(q * sorted.Count))];
+        GD.Print($"  frame time while moving: median {P(0.5):0.00} ms, p95 {P(0.95):0.00} ms, p99 {P(0.99):0.00} ms, worst {sorted[^1]:0.00} ms ({sorted.Count} frames)");
+    }
+}

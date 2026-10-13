@@ -1,0 +1,146 @@
+// Stylised golden-hour sky: gradient, Mie-like sun glow, sun disk, a thin
+// procedural cloud layer and photographed clouds scattered to the horizon.
+// Sun direction and colour come from the scene's DirectionalLight3D.
+shader_type sky;
+
+#include "res://shaders/sky_common.gdshaderinc"
+
+// Keep in sync with CloudField.MaxClouds (checked by a test).
+#define MAX_CLOUDS 192
+
+group_uniforms atmosphere;
+uniform vec3 ground_color : source_color = vec3(0.32, 0.34, 0.26);
+uniform float sun_glow = 1.0;
+
+group_uniforms sun;
+uniform float sun_angular_radius = 1.3; // degrees
+uniform float sun_disk_intensity = 18.0;
+
+group_uniforms clouds;
+uniform sampler2D cloud_noise : hint_default_black, filter_linear_mipmap, repeat_enable;
+uniform float cloud_coverage : hint_range(0.0, 1.0) = 0.48;
+uniform float cloud_softness : hint_range(0.01, 1.0) = 0.28;
+uniform float cloud_scale = 0.32;
+uniform vec2 cloud_velocity = vec2(0.0035, 0.0012);
+uniform vec3 cloud_shadow_color : source_color = vec3(0.42, 0.44, 0.55);
+
+// Photo clouds: cards placed by CloudField.cs. Each slice of the array holds
+// R = opacity, G = opacity * brightness (see tools/build_clouds.py).
+group_uniforms photo_clouds;
+uniform sampler2DArray cloud_sprites : filter_linear_mipmap, repeat_disable;
+uniform float cloud_layer_width = 1024.0; // texels per slice row
+uniform vec3 photo_lit_tint : source_color = vec3(1.0, 0.93, 0.85);
+uniform float photo_lit_strength = 0.62;
+uniform float photo_ambient = 0.55;     // skylight in the shadowed parts
+uniform float photo_shade_gamma = 1.4;  // contrast of the photographed shading
+uniform float photo_backlight = 0.35;   // how much clouds near the sun darken
+uniform float photo_silver = 1.8;       // thin edges glowing near the sun
+uniform float horizon_dip = 0.0; // radians the true horizon lies below eye level
+uniform int cloud_count = 0;
+uniform vec4 cloud_dir[MAX_CLOUDS];  // xyz: unit direction to card centre, w: slice
+uniform vec4 cloud_size[MAX_CLOUDS]; // xy: half extents as tangents (x < 0 mirrors), z: fade, w: haze
+uniform vec4 cloud_rect[MAX_CLOUDS]; // content rect in slice UV: x0, y0, x1, y1
+
+// Composites the photo clouds back to front over col; returns their coverage.
+float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3 horizon, inout vec3 col) {
+	float mu = dot(dir, sun_dir);
+	float back = smoothstep(0.4, 0.97, mu);
+	vec3 skylight = mix(horizon, sky_zenith(), 0.45) * photo_ambient;
+	vec3 sunlight = sun_col * photo_lit_tint * photo_lit_strength;
+	float cover = 0.0;
+	for (int i = 0; i < cloud_count; i++) {
+		vec3 f = cloud_dir[i].xyz;
+		float c = dot(dir, f);
+		// Cheap reject: outside the cone through the card's corners.
+		if (c < inversesqrt(1.0 + dot(cloud_size[i].xy, cloud_size[i].xy))) {
+			continue;
+		}
+		// Gnomonic projection onto the card's plane: undistorted at any elevation.
+		vec3 right = normalize(cross(f, vec3(0.0, 1.0, 0.0)));
+		vec3 up = cross(right, f);
+		vec3 p = dir / c;
+		vec2 local = vec2(dot(p, right), dot(p, up)) / cloud_size[i].xy;
+		if (abs(local.x) >= 1.0 || abs(local.y) >= 1.0) {
+			continue;
+		}
+		vec4 rect = cloud_rect[i];
+		vec2 t = local * 0.5 + 0.5;
+		vec2 uv = vec2(mix(rect.x, rect.z, t.x), mix(rect.w, rect.y, t.y));
+		// Explicit LOD: derivatives are unreliable inside this divergent loop.
+		float texels_per_radian = (rect.z - rect.x) * cloud_layer_width / (2.0 * abs(cloud_size[i].x));
+		float lod = log2(max(pixel_angle * texels_per_radian, 1e-4));
+		vec2 s = textureLod(cloud_sprites, vec3(uv, cloud_dir[i].w), lod).rg;
+		float opacity = s.r * cloud_size[i].z;
+		if (opacity <= 0.002) {
+			continue;
+		}
+		float bright = pow(clamp(s.g / max(s.r, 1e-3), 0.0, 1.0), photo_shade_gamma);
+		// Tops catch more sun than bases; seen against the sun, the facing side is in shadow.
+		float lit = bright * mix(0.7, 1.0, t.y) * (1.0 - back * photo_backlight);
+		vec3 cloud = skylight * mix(0.85, 1.1, t.y) + sunlight * lit;
+		// Thin, translucent parts forward-scatter sunlight: silver lining. Thinness
+		// comes from a blurrier mip so the glow spreads inward instead of outlining.
+		float silver = pow(max(mu, 0.0), 10.0);
+		if (silver > 0.01) {
+			float thick = textureLod(cloud_sprites, vec3(uv, cloud_dir[i].w), lod + 3.0).r;
+			cloud += sun_col * photo_silver * silver * (1.0 - thick) * (1.0 - 0.5 * s.r);
+		}
+		// Aerial perspective, stronger lower down where the line of sight is longer.
+		cloud = mix(cloud, horizon, cloud_size[i].w * mix(1.0, 0.75, t.y));
+		col = mix(col, cloud, opacity);
+		cover = 1.0 - (1.0 - cover) * (1.0 - opacity);
+	}
+	return cover;
+}
+
+void sky() {
+	vec3 dir = normalize(EYEDIR);
+	float pixel_angle = length(fwidth(dir));
+	vec3 sun_dir = normalize(LIGHT0_DIRECTION);
+	vec3 sun_col = LIGHT0_ENABLED ? LIGHT0_COLOR * LIGHT0_ENERGY : vec3(0.0);
+	float mu = max(dot(dir, sun_dir), 0.0);
+	float up = dir.y;
+
+	// Sky gradient, warmed towards the sun.
+	// The horizon turns warm only in the sun's half of the sky.
+	vec3 horizon = sky_horizon(dir, sun_dir);
+	vec3 col = sky_gradient(dir, horizon);
+	vec3 warm = vec3(1.0, 0.62, 0.32);
+	col += sun_col * warm * sun_glow * (0.05 * pow(mu, 4.0) + 0.25 * pow(mu, 24.0) + 0.6 * pow(mu, 400.0));
+
+	// Clouds on a virtual plane above the camera.
+	float cover = 0.0;
+	if (up > 0.0 && cloud_coverage > 0.0) {
+		vec2 uv = dir.xz / (up + 0.1) * cloud_scale + TIME * cloud_velocity;
+		float n = texture(cloud_noise, uv).r * 0.7 + texture(cloud_noise, uv * 2.9 + vec2(0.31, 0.17)).r * 0.3;
+		float threshold = 1.0 - cloud_coverage;
+		cover = smoothstep(threshold, threshold + cloud_softness, n);
+		cover *= smoothstep(0.0, 0.2, up);
+
+		// Cheap self-shadowing: compare density a step towards the sun.
+		vec2 to_sun = normalize(sun_dir.xz + vec2(1e-4)) * 0.035;
+		float n_sun = texture(cloud_noise, uv + to_sun).r * 0.7 + texture(cloud_noise, (uv + to_sun) * 2.9 + vec2(0.31, 0.17)).r * 0.3;
+		float lit = clamp(0.6 + (n - n_sun) * 4.0, 0.0, 1.0);
+
+		vec3 cloud_col = mix(cloud_shadow_color, vec3(1.0, 0.9, 0.78) * (0.55 + sun_col * 0.35), lit);
+		cloud_col += sun_col * warm * pow(mu, 12.0) * (1.0 - cover) * 1.5; // silver lining
+		cloud_col = mix(cloud_col, horizon, smoothstep(0.35, 0.0, up) * 0.6); // haze
+		col = mix(col, cloud_col, cover * 0.92);
+	}
+	// Below the true horizon the Earth hides every cloud, however tall.
+	float above_horizon = smoothstep(-pixel_angle, pixel_angle, up + horizon_dip);
+	vec3 clouded = col;
+	float photo_cover = photo_clouds(dir, pixel_angle, sun_dir, sun_col, horizon, clouded) * above_horizon;
+	col = mix(col, clouded, above_horizon);
+	cover = 1.0 - (1.0 - cover) * (1.0 - photo_cover);
+
+	// Sun disk.
+	float disk_cos = cos(radians(sun_angular_radius));
+	float disk = smoothstep(disk_cos - 0.00004, disk_cos + 0.00004, dot(dir, sun_dir));
+	col += sun_col * vec3(1.0, 0.85, 0.65) * disk * sun_disk_intensity * (1.0 - cover);
+
+	// Below the horizon, fade into hazy ground (mostly hidden by fog).
+	col = mix(col, ground_color * (0.4 + 0.6 * horizon), smoothstep(0.0, -0.06, up));
+
+	COLOR = col;
+}

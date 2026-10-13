@@ -1,0 +1,122 @@
+// Shared by every grass representation (grass.gdshader blades and
+// grass_cards.gdshader alpha cards) so they thin, sway and part identically.
+// Requires world.gdshaderinc to be included first.
+
+#include "res://shaders/wind.gdshaderinc"
+
+global uniform vec3 player_position;
+
+// Driven by GrassField.cs so CPU chunk LOD and GPU thinning always agree.
+group_uniforms lod;
+uniform float lod_full_distance = 16.0;
+uniform float lod_min_fraction = 0.04;
+uniform float max_distance = 180.0;
+uniform float max_widen = 4.0;
+// Extra density close to the viewer: lod_near_multiplier times the base
+// density up to lod_near_distance, blending back to the base by 1.5x that.
+uniform float lod_near_multiplier = 1.0;
+uniform float lod_near_distance = 5.0;
+// Instances per square metre of the full set (GrassField.cs), for scatter.
+uniform float instance_density = 88.0;
+// Cap on scatter jitter; GrassField.BoundsMargin must cover it.
+uniform float scatter_jitter_max = 0.6;
+// GrassField.Seed: fields sharing chunk cells still get their own randoms.
+uniform int instance_seed = 0;
+
+group_uniforms wind;
+uniform float flutter = 0.1;
+
+group_uniforms interaction;
+uniform float push_radius = 1.3;
+uniform float push_strength = 1.0;
+
+group_uniforms;
+
+// Base density (relative to the far-field reference): full up close, then
+// ~1/d^2 so the on-screen density stays roughly constant.
+float density_base(float d) {
+	float f = lod_full_distance / max(d, lod_full_distance);
+	return max(f * f, lod_min_fraction);
+}
+
+// Fraction of all instances kept at a given distance (the full instance set
+// carries the near multiplier). Mirrored by GrassField.DensityFraction.
+float density_fraction(float d) {
+	float near = 1.0 - smoothstep(lod_near_distance, lod_near_distance * 1.5 + 1e-3, d);
+	return density_base(d) * (1.0 + (lod_near_multiplier - 1.0) * near) / lod_near_multiplier;
+}
+
+// Random seed of one instance, made only of exact integers: the chunk's
+// world cell (an instance uniform set by GrassField.cs), the field's seed and
+// the instance's index in the shared layout (INSTANCE_ID). Hashing positions
+// instead would re-roll instances near cell edges whenever the floating
+// origin shifts and float rounding of their position changes.
+ivec2 grass_seed(ivec2 chunk_cell, int instance_id) {
+	uint chunk = world_hash_bits(chunk_cell + ivec2(instance_seed * 7919, instance_seed * -4513));
+	return ivec2(instance_id, int(chunk >> 1u));
+}
+
+// Offset of an instance from its point in the shared low-discrepancy layout.
+// A sparse prefix of that layout is nearly a lattice and every chunk repeats
+// it, which reads as crop rows in the distance. Jitter each instance by about
+// half the spacing of the sparsest LOD level containing it (rank ~ its
+// fraction): far survivors move freely, the dense near set barely changes,
+// and since it depends on rank, not distance, nothing swims as you walk.
+vec2 grass_scatter(ivec2 seed, float rank) {
+	float angle = world_hash(seed + ivec2(4271, -887)) * TAU;
+	float radius = sqrt(world_hash(seed + ivec2(-3301, 1597)));
+	float spacing = inversesqrt(instance_density * max(rank, 1e-4));
+	return vec2(cos(angle), sin(angle)) * radius * min(0.5 * spacing, scatter_jitter_max);
+}
+
+// Smooth normal of the grass surface as a whole: the ground normal tilted by
+// the travelling gusts only (no per-blade flutter), so it varies slowly and
+// cannot alias. Bent blades expose their upper sides, tilted upwind.
+vec3 grass_field_normal(vec3 ground_n, float gust, float tilt) {
+	vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
+	float bend = clamp(wind_strength * gust * gust, 0.0, 1.5) * tilt;
+	return normalize(ground_n - vec3(wdir.x, 0.0, wdir.y) * bend);
+}
+
+// 1 for instances the LOD keeps, falling to 0 just before one is culled.
+float lod_keep(float rank, float frac, float dist) {
+	float keep = clamp((frac - rank) / (frac * 0.3), 0.0, 1.0);
+	return keep * (1.0 - smoothstep(max_distance * 0.7, max_distance, dist));
+}
+
+// Horizontal tip displacement (in units of plant height) at a root position
+// (scene coordinates, like player_position): the plant's own lean, travelling
+// gusts, a per-plant flutter and the player parting the grass. r0, r1 are
+// per-plant randoms; gust returns the gust strength for wind sheen.
+vec2 grass_bend(vec2 root_xz, float root_y, vec2 lean, float r0, float r1, out float gust) {
+	vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
+	vec2 world_xz = root_xz + world_origin;
+	float wind = wind_amount(world_xz, gust);
+	float flick = sin(TIME * (2.0 + r1 * 1.6) + r0 * TAU + dot(world_xz, wdir) * 0.8)
+			* flutter * (0.35 + wind_strength * 0.65);
+
+	vec2 bend = lean + wdir * (wind + flick) + vec2(-wdir.y, wdir.x) * flick * 0.35;
+
+	vec2 away = root_xz - player_position.xz;
+	float away_len = length(away);
+	float vertical = abs(root_y - player_position.y);
+	float push = (1.0 - smoothstep(push_radius * 0.25, push_radius, away_len))
+			* (1.0 - smoothstep(0.5, 1.5, vertical)) * push_strength;
+	bend += away / max(away_len, 1e-3) * push * 1.4;
+
+	float len = length(bend);
+	return len > 1.25 ? bend * (1.25 / len) : bend;
+}
+
+// Position along a bent stem at height fraction t, roughly preserving length.
+vec3 grass_bent_point(vec3 root, float height, vec2 bend, float t) {
+	float sag = 0.28 * dot(bend, bend);
+	return root + vec3(0.0, height * t * (1.0 - sag * t * t), 0.0)
+			+ vec3(bend.x, 0.0, bend.y) * height * 0.75 * t * t;
+}
+
+// Tangent of grass_bent_point (unnormalised, per unit height).
+vec3 grass_bent_tangent(vec2 bend, float t) {
+	float sag = 0.28 * dot(bend, bend);
+	return vec3(0.0, 1.0 - 3.0 * sag * t * t, 0.0) + vec3(bend.x, 0.0, bend.y) * 1.5 * t;
+}

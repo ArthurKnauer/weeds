@@ -1,0 +1,138 @@
+using System.Collections.Generic;
+using Godot;
+
+namespace Meadow;
+
+/// <summary>
+/// Scatters the photo-cloud sprites built by <c>tools/build_clouds.py</c>
+/// through the sky and streams their cards to <c>shaders/sky.gdshader</c>.
+/// Clouds drift with the upper wind and wrap around the viewer, so the
+/// field never runs out; near clouds visibly move, distant ones barely.
+/// </summary>
+public partial class CloudField : Node
+{
+    /// <summary>Must match <c>MAX_CLOUDS</c> in <c>shaders/sky.gdshader</c> (checked by a test).</summary>
+    public const int MaxClouds = 192;
+
+    [Export] public WorldEnvironment? WorldEnvironment { get; set; }
+    [Export] public Node3D? Viewer { get; set; }
+    [Export(PropertyHint.File, "*.json")] public string MetadataPath { get; set; } = "res://assets/clouds/clouds.json";
+    [Export] public int Seed { get; set; } = 11;
+    /// <summary>Upper-level wind in metres per second (x, z).</summary>
+    [Export] public Vector2 DriftVelocity { get; set; } = new(6f, 2.5f);
+    /// <summary>Distance at which aerial perspective has absorbed ~63% of a cloud's contrast.</summary>
+    [Export] public float HazeDistance { get; set; } = 150_000f;
+    /// <summary>Metres over which a cloud dissolves when it drifts out of its band.</summary>
+    [Export] public float FadeDistance { get; set; } = 2_500f;
+
+    /// <summary>Hides the photo clouds (e.g. for GPU cost measurements).</summary>
+    [Export] public bool CloudsVisible { get; set; } = true;
+
+    /// <summary>Distances, altitudes and widths in metres. Fair-weather cumulus share
+    /// one base altitude; the photos are cloud clusters, hence the widths.
+    /// Within a band clouds are spread evenly over the ground, so most land far
+    /// away and perspective packs them into a dense band along the horizon. The
+    /// far band reaches past the ~140 km at which Earth's curvature starts hiding
+    /// a 1.5 km cloud base; at that range whole cloud fields merge, so its clouds
+    /// are wider and fewer than an even density would ask for.</summary>
+    public static readonly CloudBand[] DefaultBands =
+    {
+        new(CloudKind.Horizon, 50, 70_000f, 200_000f, 1_400f, 1_800f, 8_000f, 18_000f),
+        new(CloudKind.Horizon, 96, 10_000f, 70_000f, 1_400f, 1_700f, 3_500f, 9_000f),
+        new(CloudKind.Puff, 16, 5_000f, 12_000f, 1_400f, 1_700f, 1_200f, 2_800f),
+        new(CloudKind.Wisp, 30, 4_000f, 18_000f, 2_500f, 5_000f, 1_500f, 4_500f),
+    };
+
+    private readonly List<CloudSprite> _sprites = new();
+    private List<CloudInstance> _clouds = new();
+    private ShaderMaterial? _sky;
+    private Vector2 _drift;
+
+    private readonly Vector4[] _dir = new Vector4[MaxClouds];
+    private readonly Vector4[] _size = new Vector4[MaxClouds];
+    private readonly Vector4[] _rect = new Vector4[MaxClouds];
+    private readonly List<(float Distance, int Index)> _order = new();
+
+    public int VisibleCount { get; private set; }
+
+    public override void _Ready()
+    {
+        _sky = WorldEnvironment?.Environment?.Sky?.SkyMaterial as ShaderMaterial;
+        if (_sky == null)
+        {
+            GD.PushError("CloudField: WorldEnvironment must use a ShaderMaterial sky.");
+            return;
+        }
+
+        _sprites.AddRange(LoadSprites(MetadataPath));
+        _clouds = CloudLayout.Scatter(_sprites, DefaultBands, Seed);
+        if (_clouds.Count > MaxClouds)
+        {
+            GD.PushWarning($"CloudField: {_clouds.Count} clouds exceed the shader limit of {MaxClouds}; extras are dropped.");
+            _clouds.RemoveRange(MaxClouds, _clouds.Count - MaxClouds);
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_sky == null)
+            return;
+        using var _ = FrameProfiler.Measure("Clouds");
+
+        _drift += DriftVelocity * (float)delta;
+        // World position: clouds stay put when the floating origin shifts.
+        Vector3 eye = Viewer?.GlobalPosition ?? Vector3.Zero;
+        Vector2 viewer = WorldOrigin.ToWorld(eye);
+
+        // Back to front, so the shader can composite with a plain "over".
+        _order.Clear();
+        for (int i = 0; i < _clouds.Count; i++)
+            _order.Add((CloudLayout.Relative(_clouds[i], _drift, viewer).Length(), i));
+        _order.Sort((a, b) => b.Distance.CompareTo(a.Distance));
+
+        int count = 0;
+        foreach (var (distance, index) in _order)
+        {
+            CloudInstance cloud = _clouds[index];
+            float fade = CloudLayout.BandFade(cloud, distance, FadeDistance);
+            if (fade <= 0f)
+                continue;
+
+            CloudSprite sprite = _sprites[cloud.Sprite];
+            CloudCard card = CloudLayout.Project(cloud, sprite, CloudLayout.Relative(cloud, _drift, viewer), eye.Y);
+            float haze = 1f - Mathf.Exp(-card.Distance / HazeDistance);
+            _dir[count] = new Vector4(card.Direction.X, card.Direction.Y, card.Direction.Z, sprite.Layer);
+            _size[count] = new Vector4(cloud.Flip ? -card.HalfSize.X : card.HalfSize.X, card.HalfSize.Y, fade, haze);
+            _rect[count] = sprite.Rect;
+            count++;
+        }
+
+        VisibleCount = CloudsVisible ? count : 0;
+        _sky.SetShaderParameter("cloud_count", VisibleCount);
+        _sky.SetShaderParameter("horizon_dip", CloudLayout.HorizonDip(eye.Y));
+        _sky.SetShaderParameter("cloud_dir", _dir);
+        _sky.SetShaderParameter("cloud_size", _size);
+        _sky.SetShaderParameter("cloud_rect", _rect);
+    }
+
+    public static List<CloudSprite> LoadSprites(string path)
+    {
+        var sprites = new List<CloudSprite>();
+        var root = Json.ParseString(FileAccess.GetFileAsString(path)).AsGodotDictionary();
+        var layers = root["layers"].AsGodotArray();
+        for (int i = 0; i < layers.Count; i++)
+        {
+            var layer = layers[i].AsGodotDictionary();
+            float[] r = layer["rect"].AsFloat32Array();
+            CloudKind kind = layer["kind"].AsString() switch
+            {
+                "horizon" => CloudKind.Horizon,
+                "puff" => CloudKind.Puff,
+                _ => CloudKind.Wisp,
+            };
+            sprites.Add(new CloudSprite(i, kind, new Vector4(r[0], r[1], r[2], r[3]),
+                (float)layer["base_v"].AsDouble(), (float)layer["aspect"].AsDouble()));
+        }
+        return sprites;
+    }
+}

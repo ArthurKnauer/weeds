@@ -198,9 +198,9 @@ Measured where possible (2026-10-14, notes in
 pixel shading is about 0.23 ms and shadows about 0.19 ms; the rest is
 vertex work in the depth prepass, the colour pass and the shadow pass.
 
-1. **Voronoi clumping (G7).** Replace the scalar clump noise with a cell lookup that
-   also drives facing and lean toward the cell centre. This is the biggest
-   realism gain, and the source most implementations credit. Not a speed-up.
+1. **Voronoi clumping (G7):** done. Blades of a tuft share height, facing,
+   an outward lean and colour, fading out by 40 m; +0.085 ms
+   (`docs/visual/2026-10-14-tufts`).
 2. **Variable-rate shading (G6).** Godot 4 can drive hardware VRS from a
    texture (`Viewport.vrs_mode`), and RDNA2 supports it. Shading the grass at a
    coarser rate where that doesn't show is what won back 0.2–0.5 ms in *#2*.
@@ -208,11 +208,13 @@ vertex work in the depth prepass, the colour pass and the shadow pass.
 3. **Streak highlights (`ANISOTROPY`).** They cost 0.085 ms, because they switch
    every grass pixel to anisotropic lighting. Dropping them removes the
    glossy streaks toward the sun, so this is an artistic choice.
-4. **Edge-on handling (G5).** Culling blades seen edge-on beyond 12 m saved
-   only 0.047 ms and thins the far field by 29 %. View-space thickening would
-   still help aliasing.
-5. **Pixel-width shape correction (G5).** Far blades should become quads, not
-   sub-pixel triangle tips. That means fewer aliasing artifacts and less need for MSAA.
+4. **Edge-on handling (G5):** view-space thickening is done. It cut the
+   far-field flicker by two thirds and costs nothing
+   (`docs/visual/2026-10-14-view-thickening`). Culling edge-on blades
+   instead saved only 0.047 ms and thins the far field by 29 %.
+5. **Pixel-width shape correction (G5):** tried and not applied. After the
+   thickening it added flicker rather than removing it
+   (`docs/visual/2026-10-14-pixel-width-strips`).
 6. **GPU-driven per-blade culling (G1, G10).** Godot 4.7 *does* expose what this needs.
    We verified it in the 4.7 C# API docs:
    - `RenderingServer.MultimeshAllocateData(..., useIndirect: true)` creates an indirect command buffer.

@@ -62,6 +62,7 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | `scripts/CloudField.cs` | Scatters photo clouds and streams their cards to the sky shader each frame |
 | `tools/build_clouds.py` | Turns the cloud photo pack into `assets/clouds/` (texture array + metadata) |
 | `scripts/GrassField.cs` | Chunk streaming + shared LOD MultiMeshes, for blades or cards |
+| `scripts/GrassLod.cs`, `scripts/GrassInstances.cs` | The density curve and LOD plan; the shared low-discrepancy instance buffer |
 | `scripts/GrassDistances.cs` | Every distance that changes how a grass field renders (LOD switches, thinning, widening, shading filter, shadows, fade), derived live from the field and its material |
 | `scripts/GrassDistanceMarkers.cs` | Overlay (Esc menu → Debug, or the F7 panel header): a labelled vertical line at each of those distances, fanned out ahead of the view |
 | `scripts/GrassCardMesh.cs` | Star card clumps (the flowers) built from the strip atlas |
@@ -76,7 +77,7 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | `scripts/ShaderGlobals.cs` | Global shader parameters with their current values (Godot cannot read them back at runtime) |
 | `scripts/IGround.cs` | Walkable-surface interface; `Terrain` implements it via `WorldNoise` |
 | `scripts/WindController.cs` | Global wind direction/strength shader parameters |
-| `scripts/Hud.cs`, `scripts/InputActions.cs` | Overlay, input bindings |
+| `scripts/Hud.cs`, `scripts/InputActions.cs` | Overlay; input bindings (an autoload) |
 | `scripts/MouseCapture.cs` | Owns the mouse mode: free while the menu or tuning panel is open, else captured for mouse look |
 | `scripts/PerfPanel.cs` | F4 per-frame ms breakdown (CPU sections, physics, render, GPU passes, per-feature GPU cost) |
 | `scripts/FrameProfiler.cs` | `using var _ = FrameProfiler.Measure("Name");` CPU section timing |

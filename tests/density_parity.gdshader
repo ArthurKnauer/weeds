@@ -1,7 +1,7 @@
 // Test-only: evaluates density_fraction on the GPU at distances
 // sample_origin + cell.x * sample_spacing (one row per cell.y offset of
 // sample_spacing * grid_size) and writes the raw float bits into RGBA8, so
-// tests can compare them with GrassField.DensityFraction.
+// tests can compare them with GrassLod.DensityFraction.
 shader_type canvas_item;
 render_mode blend_disabled, unshaded;
 

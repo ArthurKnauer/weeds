@@ -29,7 +29,7 @@ public partial class TestRunner : Node
         Run("Far LOD levels get the coarse blade mesh", FarLevelsGetCoarseBlades);
         Run("Grass settings reject degenerate values", GrassSettingsRejectDegenerateValues);
         Run("Grass height noise bound matches the chunk bounds", HeightNoiseBoundMatches);
-        Run("Grass fade start matches GrassField.FadeStartFraction", FadeStartMatches);
+        Run("Grass fade start matches GrassLod.FadeStartFraction", FadeStartMatches);
         Run("Terrain copies every canopy uniform", CanopyParametersMatch);
         Run("Terrain copies canopy changes from the grass", TerrainCopiesCanopyChanges);
         Run("Player settings round-trip through a config file", PlayerSettingsRoundTrip);
@@ -42,7 +42,7 @@ public partial class TestRunner : Node
         await RunAsync("GPU world_height_d slope matches finite differences", GradientParity);
         await RunAsync("GPU world_tile_uv stays exact far from the start", TileUvExactFarAway);
         Run("Near density boost doubles only the near field", NearDensityBoost);
-        await RunAsync("GPU density_fraction matches GrassField.DensityFraction", DensityParity);
+        await RunAsync("GPU density_fraction matches GrassLod.DensityFraction", DensityParity);
         Run("Grass star cards cross at the centre, 60 degrees apart", GrassStarCardGeometry);
         Run("Grass card stretch keeps width", GrassCardStretch);
         Run("Grass card UVs map roots to the strip bottom", GrassCardUvs);
@@ -113,7 +113,7 @@ public partial class TestRunner : Node
 
     private static void LodPlanHalvesToMinimum()
     {
-        var plan = GrassField.PlanLods(100, 0.1f, 0.5f);
+        var plan = GrassLod.PlanLods(100, 0.1f, 0.5f);
         int[] expected = { 100, 50, 25, 13, 10 };
         Check(plan.Count == expected.Length, $"expected {expected.Length} levels, got {plan.Count}");
         for (int i = 0; i < expected.Length; i++)
@@ -121,13 +121,13 @@ public partial class TestRunner : Node
         // Far chunks (most of the field) need exactly the minimum: a coarsest level
         // above it submits more than they show, one below could never be selected.
         Check(plan[^1].Fraction == 0.1f, "coarsest level must be exactly the minimum fraction");
-        Check(GrassField.PlanLods(100, 0.125f, 0.5f).Count == 4, "a step landing on the minimum adds no extra level");
-        Check(GrassField.PlanLods(100, 1f, 0.5f).Count == 1, "minimum fraction 1 needs only the full level");
+        Check(GrassLod.PlanLods(100, 0.125f, 0.5f).Count == 4, "a step landing on the minimum adds no extra level");
+        Check(GrassLod.PlanLods(100, 1f, 0.5f).Count == 1, "minimum fraction 1 needs only the full level");
     }
 
     private static void LodPlanStepsByRatio()
     {
-        var plan = GrassField.PlanLods(1000, 0.2f, 0.7f);
+        var plan = GrassLod.PlanLods(1000, 0.2f, 0.7f);
         int[] expected = { 1000, 700, 490, 343, 241, 200 }; // 0.7^4 = 0.2401, then the 0.2 minimum
         Check(plan.Count == expected.Length, $"expected {expected.Length} levels, got {plan.Count}");
         for (int i = 0; i < Math.Min(plan.Count, expected.Length); i++)
@@ -139,24 +139,24 @@ public partial class TestRunner : Node
 
     private static void LodPlanEmptyWithoutBlades()
     {
-        Check(GrassField.PlanLods(0, 0.03f, 0.7f).Count == 0, "zero blades must produce no LODs");
+        Check(GrassLod.PlanLods(0, 0.03f, 0.7f).Count == 0, "zero blades must produce no LODs");
     }
 
     private static void LodStartDistanceInvertsDensity()
     {
         // Base density (full / d)^2: a quarter of the blades at twice the full distance.
-        float d = GrassField.LodStartDistance(0.25f, 16f, 0.03f, 1f, 5f, 180f);
+        float d = GrassLod.StartDistance(0.25f, 16f, 0.03f, 1f, 5f, 180f);
         Check(Mathf.Abs(d - 32f) < 0.01f, $"25 % should start at 32 m, got {d}");
-        Check(GrassField.LodStartDistance(1f, 16f, 0.03f, 1f, 5f, 180f) == 0f, "the full level starts at the viewer");
-        Check(GrassField.LodStartDistance(0.01f, 16f, 0.03f, 1f, 5f, 180f) < 0f, "a level below the density floor is never used");
+        Check(GrassLod.StartDistance(1f, 16f, 0.03f, 1f, 5f, 180f) == 0f, "the full level starts at the viewer");
+        Check(GrassLod.StartDistance(0.01f, 16f, 0.03f, 1f, 5f, 180f) < 0f, "a level below the density floor is never used");
     }
 
     private static void FarLevelsGetCoarseBlades()
     {
-        int[] segments = GrassField.PlanSegments(new[] { 0f, 20f, 25f, 40f }, 5, 2, 25f);
+        int[] segments = GrassLod.PlanSegments(new[] { 0f, 20f, 25f, 40f }, 5, 2, 25f);
         Check(segments.SequenceEqual(new[] { 5, 5, 2, 2 }), $"expected 5, 5, 2, 2, got {string.Join(", ", segments)}");
-        Check(GrassField.PlanSegments(new[] { 0f, 30f }, 5, 7, 25f).All(n => n == 5), "far blades are never finer than near ones");
-        Check(GrassField.PlanSegments(new[] { 0f, -1f }, 5, 2, 25f)[1] == 2, "an unused level may use the coarse mesh");
+        Check(GrassLod.PlanSegments(new[] { 0f, 30f }, 5, 7, 25f).All(n => n == 5), "far blades are never finer than near ones");
+        Check(GrassLod.PlanSegments(new[] { 0f, -1f }, 5, 2, 25f)[1] == 2, "an unused level may use the coarse mesh");
     }
 
     private static void GrassSettingsRejectDegenerateValues()
@@ -204,8 +204,8 @@ public partial class TestRunner : Node
         var match = System.Text.RegularExpressions.Regex.Match(source, @"const float FADE_START = ([0-9.]+);");
         Check(match.Success, "FADE_START not found in grass_common.gdshaderinc");
         float shader = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-        Check(shader == GrassField.FadeStartFraction,
-            $"FADE_START is {shader} but GrassField.FadeStartFraction is {GrassField.FadeStartFraction}: the distance markers would lie");
+        Check(shader == GrassLod.FadeStartFraction,
+            $"FADE_START is {shader} but GrassLod.FadeStartFraction is {GrassLod.FadeStartFraction}: the distance markers would lie");
     }
 
     private static void TuningLayoutComplete()
@@ -600,21 +600,21 @@ public partial class TestRunner : Node
                 for (int i = 0; i < values.Length; i++)
                 {
                     float d = i * spacing;
-                    float cpu = GrassField.DensityFraction(d, c.Full, c.Min, c.Mult, c.Near);
+                    float cpu = GrassLod.DensityFraction(d, c.Full, c.Min, c.Mult, c.Near);
                     Check(float.IsFinite(values[i]) && Mathf.Abs(values[i] - cpu) <= 1e-4f,
                         $"settings {index}, d = {d} m: gpu {values[i]}, cpu {cpu}; " +
-                        "density_fraction (grass_common.gdshaderinc) and GrassField.DensityFraction have drifted apart");
+                        "density_fraction (grass_common.gdshaderinc) and GrassLod.DensityFraction have drifted apart");
                 }
             });
     }
 
     private static void NearDensityBoost()
     {
-        static float F(float d) => GrassField.DensityFraction(d, 16f, 0.03f, 2f, 5f);
+        static float F(float d) => GrassLod.DensityFraction(d, 16f, 0.03f, 2f, 5f);
         Check(Mathf.IsEqualApprox(F(0f), 1f) && Mathf.IsEqualApprox(F(5f), 1f), "all instances shown within the near distance");
         Check(Mathf.IsEqualApprox(F(7.6f), 0.5f) && Mathf.IsEqualApprox(F(16f), 0.5f), "base density (half the instances) past 1.5x the near distance");
         Check(Mathf.IsEqualApprox(F(64f), 0.5f / 16f), "far falloff matches the base curve");
-        Check(Mathf.IsEqualApprox(GrassField.DensityFraction(64f, 16f, 0.03f, 1f, 5f), 1f / 16f), "multiplier 1 keeps the plain curve");
+        Check(Mathf.IsEqualApprox(GrassLod.DensityFraction(64f, 16f, 0.03f, 1f, 5f), 1f / 16f), "multiplier 1 keeps the plain curve");
         for (float d = 0f; d < 200f; d += 0.25f)
             Check(F(d + 0.25f) <= F(d) + 1e-6f, $"density must not grow with distance (at {d} m)");
     }

@@ -52,7 +52,7 @@ const float HEIGHT_NOISE_MIN = 0.3;
 const float HEIGHT_NOISE_MAX = 1.6;
 
 // Plants fade out from this fraction of max_distance to all of it
-// (mirrored by GrassField.FadeStartFraction).
+// (mirrored by GrassLod.FadeStartFraction).
 const float FADE_START = 0.7;
 
 // Height factor of a plant rooted at a scene position (see height_spread).
@@ -70,7 +70,7 @@ float density_base(float d) {
 }
 
 // Fraction of all instances kept at a given distance (the full instance set
-// carries the near multiplier). Mirrored by GrassField.DensityFraction.
+// carries the near multiplier). Mirrored by GrassLod.DensityFraction.
 float density_fraction(float d) {
 	float near = 1.0 - smoothstep(lod_near_distance, lod_near_distance * 1.5 + 1e-3, d);
 	return density_base(d) * (1.0 + (lod_near_multiplier - 1.0) * near) / lod_near_multiplier;

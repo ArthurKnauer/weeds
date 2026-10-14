@@ -38,7 +38,7 @@ public static class GrassDistances
         field.MaterialFloat("root_lift_start", 12f), field.MaterialFloat("root_lift_end", 60f),
         field.MaterialFloat("specular_fade_start", 10f), field.MaterialFloat("specular_fade_end", 60f),
         field.MaterialFloat("push_radius", 1.3f),
-        terrain == null ? null : (GrassField.MaterialFloat(terrain, "blend_start", 6f), GrassField.MaterialFloat(terrain, "blend_end", 40f)),
+        terrain == null ? null : (MaterialValues.Float(terrain, "blend_start", 6f), MaterialValues.Float(terrain, "blend_end", 40f)),
         field.LodSegments);
 
     public static List<GrassDistance> Of(GrassField field, ShaderMaterial? terrain = null) => Compute(InputsOf(field, terrain));
@@ -58,7 +58,7 @@ public static class GrassDistances
         if (s.NearDensityMultiplier > 1f)
         {
             Add($"near density x{s.NearDensityMultiplier:0.#} ends", s.NearDensityDistance, GrassDistanceKind.Density);
-            Add("near density blended out", s.NearDensityDistance * GrassField.NearBlendFactor, GrassDistanceKind.Density);
+            Add("near density blended out", s.NearDensityDistance * GrassLod.NearBlendFactor, GrassDistanceKind.Density);
         }
 
         // Past the full-density distance the base density falls as (full / d)^2
@@ -101,7 +101,7 @@ public static class GrassDistances
             Add("ground fully grass colour", blendEnd, GrassDistanceKind.Ground);
         }
         Add("grass shadows end", s.ShadowDistance, GrassDistanceKind.Range);
-        Add("grass fade starts", s.DrawDistance * GrassField.FadeStartFraction, GrassDistanceKind.Range);
+        Add("grass fade starts", s.DrawDistance * GrassLod.FadeStartFraction, GrassDistanceKind.Range);
         Add("max grass render", s.DrawDistance, GrassDistanceKind.Range);
 
         list.Sort((a, b) => a.Meters.CompareTo(b.Meters));
@@ -109,10 +109,10 @@ public static class GrassDistances
     }
 
     /// <summary>
-    /// Nearest distance at which <see cref="GrassField.DensityFraction(float, float, float, float, float)"/>
+    /// Nearest distance at which <see cref="GrassLod.DensityFraction(float, float, float, float, float)"/>
     /// falls to <paramref name="fraction"/> or below (it never grows with distance);
     /// -1 if it never does within the draw distance.
     /// </summary>
     private static float InverseDensityFraction(Inputs s, float fraction) =>
-        GrassField.LodStartDistance(fraction, s.FullDensityDistance, s.MinDensityFraction, s.NearDensityMultiplier, s.NearDensityDistance, s.DrawDistance);
+        GrassLod.StartDistance(fraction, s.FullDensityDistance, s.MinDensityFraction, s.NearDensityMultiplier, s.NearDensityDistance, s.DrawDistance);
 }

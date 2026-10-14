@@ -64,7 +64,7 @@ public partial class Terrain : MeshInstance3D, IGround
             // Setting a uniform re-uploads the material, so only copy changes.
             for (int i = 0; i < CanopyParameters.Length; i++)
             {
-                Variant value = GrassField.MaterialValue(grass, CanopyParameters[i]);
+                Variant value = MaterialValues.Value(grass, CanopyParameters[i]);
                 if (SameValue(value, _copied[i]))
                     continue;
                 TerrainMaterial.SetShaderParameter(CanopyParameters[i], value);

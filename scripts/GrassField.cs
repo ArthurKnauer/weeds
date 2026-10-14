@@ -72,12 +72,6 @@ public partial class GrassField : Node3D
 
     /// <summary>Upper bound of the height noise factor (<c>HEIGHT_NOISE_MAX</c> in grass_common.gdshaderinc).</summary>
     public const float MaxHeightNoiseFactor = 1.6f;
-    /// <summary>Near density boost blends out between NearDensityDistance and this multiple of it
-    /// (mirrored in <c>density_fraction</c>, guarded by the GPU parity test).</summary>
-    public const float NearBlendFactor = 1.5f;
-    /// <summary>Plants fade out from this fraction of the draw distance to all of it
-    /// (<c>FADE_START</c> in grass_common.gdshaderinc).</summary>
-    public const float FadeStartFraction = 0.7f;
     /// <summary>Caps the per-chunk instance buffer (64 MB of floats at this size).</summary>
     private const int MaxBladesPerChunk = 1 << 20;
 
@@ -247,23 +241,7 @@ public partial class GrassField : Node3D
         : CardHeight * MaterialFloat("scale_max", 1.2f) * MaxHeightNoiseFactor * 1.1f;
 
     /// <summary>A float parameter of the material, or the shader's default, or <paramref name="fallback"/>.</summary>
-    public float MaterialFloat(string name, float fallback) => MaterialFloat(GrassMaterial, name, fallback);
-
-    /// <summary>A float parameter of any material, or its shader's default, or <paramref name="fallback"/>.</summary>
-    public static float MaterialFloat(ShaderMaterial? material, string name, float fallback)
-    {
-        Variant value = MaterialValue(material, name);
-        return value.VariantType == Variant.Type.Nil ? fallback : (float)value.AsDouble();
-    }
-
-    /// <summary>A parameter of a material as it renders: its own value, else its shader's default (Nil if neither).</summary>
-    public static Variant MaterialValue(ShaderMaterial? material, string name)
-    {
-        if (material?.Shader is not Shader shader)
-            return default;
-        Variant value = material.GetShaderParameter(name);
-        return value.VariantType == Variant.Type.Nil ? RenderingServer.ShaderGetParameterDefault(shader.GetRid(), name) : value;
-    }
+    public float MaterialFloat(string name, float fallback) => MaterialValues.Float(GrassMaterial, name, fallback);
 
     private int BladeCountPerChunk() => Mathf.CeilToInt(Density * NearDensityMultiplier * ChunkSize * ChunkSize);
 
@@ -293,94 +271,13 @@ public partial class GrassField : Node3D
     }
 
     private float DensityFraction(float distance) =>
-        DensityFraction(distance, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance);
-
-    /// <summary>
-    /// Fraction of a chunk's instances shown at a distance. Mirrors
-    /// <c>density_fraction</c> in grass_common.gdshaderinc (guarded by a GPU parity test).
-    /// </summary>
-    public static float DensityFraction(float distance, float fullDistance, float minFraction, float nearMultiplier, float nearDistance)
-    {
-        float f = fullDistance / Mathf.Max(distance, fullDistance);
-        float baseFraction = Mathf.Max(f * f, minFraction);
-        float near = 1f - Mathf.SmoothStep(nearDistance, nearDistance * NearBlendFactor + 1e-3f, distance);
-        return baseFraction * (1f + (nearMultiplier - 1f) * near) / nearMultiplier;
-    }
-
-    /// <summary>
-    /// Blade count and density fraction per LOD, finest first: the count shrinks
-    /// by <paramref name="step"/> (in (0, 1)) per level, and the last level is
-    /// exactly <paramref name="minFraction"/> (which must be in (0, 1]): the
-    /// shader never shows fewer, and far chunks, most of the field, need no more.
-    /// Empty when there are no blades.
-    /// </summary>
-    public static List<(int Count, float Fraction)> PlanLods(int fullCount, float minFraction, float step)
-    {
-        var levels = new List<(int, float)>();
-        if (fullCount <= 0)
-            return levels;
-
-        float fraction = 1f;
-        while (true)
-        {
-            levels.Add(Level(fraction));
-            if (fraction * step < minFraction)
-            {
-                if (fraction > minFraction)
-                    levels.Add(Level(minFraction));
-                return levels;
-            }
-            fraction *= step;
-        }
-
-        (int, float) Level(float f) => (Mathf.Max(1, Mathf.CeilToInt(fullCount * f)), f);
-    }
-
-    /// <summary>
-    /// Nearest distance at which <see cref="DensityFraction(float, float, float, float, float)"/>
-    /// drops to <paramref name="fraction"/>: where a LOD level holding that
-    /// fraction starts to be used. 0 if it already is at the viewer, -1 if it
-    /// never is within <paramref name="maxDistance"/>.
-    /// </summary>
-    public static float LodStartDistance(float fraction, float fullDistance, float minFraction, float nearMultiplier, float nearDistance, float maxDistance)
-    {
-        float F(float d) => DensityFraction(d, fullDistance, minFraction, nearMultiplier, nearDistance);
-        float lo = 0f, hi = maxDistance;
-        if (F(lo) <= fraction)
-            return 0f;
-        if (F(hi) > fraction)
-            return -1f;
-        for (int i = 0; i < 40; i++)
-        {
-            float mid = (lo + hi) * 0.5f;
-            if (F(mid) <= fraction)
-                hi = mid;
-            else
-                lo = mid;
-        }
-        return hi;
-    }
-
-    /// <summary>
-    /// Blade segments per LOD level from where each level starts (see
-    /// <see cref="LodStartDistance"/>): levels never used closer than
-    /// <paramref name="farDistance"/> get <paramref name="farSegments"/>, but
-    /// never more than <paramref name="segments"/>.
-    /// </summary>
-    public static int[] PlanSegments(IReadOnlyList<float> startDistances, int segments, int farSegments, float farDistance)
-    {
-        int far = Mathf.Min(farSegments, segments);
-        var plan = new int[startDistances.Count];
-        for (int i = 0; i < plan.Length; i++)
-            plan[i] = startDistances[i] < 0f || startDistances[i] >= farDistance ? far : segments;
-        return plan;
-    }
+        GrassLod.DensityFraction(distance, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance);
 
     private void BuildLods()
     {
         int fullCount = BladeCountPerChunk();
-        float[] full = GenerateInstanceBuffer(fullCount);
-        var levels = PlanLods(fullCount, MinDensityFraction / NearDensityMultiplier, LodStep);
+        float[] full = GrassInstances.Generate(fullCount, ChunkSize, Seed);
+        var levels = GrassLod.PlanLods(fullCount, MinDensityFraction / NearDensityMultiplier, LodStep);
 
         Func<int, Mesh> meshOf;
         if (Shape == GrassShape.StarCards)
@@ -392,8 +289,8 @@ public partial class GrassField : Node3D
         else
         {
             // SelectLod never uses a level before its start distance (it subtracts the update margin).
-            var starts = levels.ConvertAll(l => LodStartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance, Range));
-            _lodSegments.AddRange(PlanSegments(starts, BladeSegments, FarBladeSegments, FarBladeDistance));
+            var starts = levels.ConvertAll(l => GrassLod.StartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance, Range));
+            _lodSegments.AddRange(GrassLod.PlanSegments(starts, BladeSegments, FarBladeSegments, FarBladeDistance));
             var meshes = new Dictionary<int, Mesh>();
             meshOf = level =>
             {
@@ -418,43 +315,11 @@ public partial class GrassField : Node3D
                 Mesh = meshOf(level),
             };
             multiMesh.InstanceCount = count;
-            multiMesh.Buffer = full[..(count * FloatsPerInstance)];
+            multiMesh.Buffer = full[..(count * GrassInstances.FloatsPerInstance)];
 
             _lods.Add(multiMesh);
             _lodFractions.Add(fraction);
         }
-    }
-
-    private const int FloatsPerInstance = 16; // 3x4 transform + 4 custom floats
-
-    /// <summary>
-    /// Points from the R2 low-discrepancy sequence (every prefix is evenly
-    /// spread) with a little jitter, centred on the chunk origin.
-    /// </summary>
-    private float[] GenerateInstanceBuffer(int count)
-    {
-        const float a1 = 0.7548776662f;
-        const float a2 = 0.5698402910f;
-        var rng = new RandomNumberGenerator { Seed = (ulong)Seed };
-        float jitter = 0.35f / Mathf.Sqrt(count);
-
-        var buffer = new float[count * FloatsPerInstance];
-        for (int i = 0; i < count; i++)
-        {
-            float u = Mathf.PosMod(0.5f + a1 * i + rng.RandfRange(-jitter, jitter), 1f);
-            float v = Mathf.PosMod(0.5f + a2 * i + rng.RandfRange(-jitter, jitter), 1f);
-
-            int o = i * FloatsPerInstance;
-            // Row-major 3x4 transform: identity basis, origin in the last column.
-            buffer[o + 0] = 1f;
-            buffer[o + 3] = (u - 0.5f) * ChunkSize;
-            buffer[o + 5] = 1f;
-            buffer[o + 10] = 1f;
-            buffer[o + 11] = (v - 0.5f) * ChunkSize;
-            // Custom data: r = density rank.
-            buffer[o + 12] = (float)i / count;
-        }
-        return buffer;
     }
 
     /// <param name="center">Target position in world XZ.</param>
@@ -517,17 +382,7 @@ public partial class GrassField : Node3D
             _active.Remove(key);
     }
 
-    private int SelectLod(float distance)
-    {
-        float required = DensityFraction(distance);
-        // Coarsest level that still contains every blade the shader may show.
-        for (int i = _lodFractions.Count - 1; i >= 0; i--)
-        {
-            if (_lodFractions[i] >= required)
-                return i;
-        }
-        return 0;
-    }
+    private int SelectLod(float distance) => GrassLod.SelectLevel(_lodFractions, DensityFraction(distance));
 
     private float DistanceToChunk(Vector2 point, int cx, int cz)
     {

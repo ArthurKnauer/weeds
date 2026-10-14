@@ -182,4 +182,149 @@ public partial class TestRunner
             RenderingServer.GlobalShaderParameterSet(WorldOrigin.ShaderGlobal, new Vector2(previous.X, previous.Y));
         }
     }
+
+    private static void CpuSlopeMatchesHeight()
+    {
+        const float e = 0.1f;
+        var rng = new RandomNumberGenerator { Seed = 7 };
+        for (int i = 0; i < 500; i++)
+        {
+            float x = rng.RandfRange(-5000f, 5000f), z = rng.RandfRange(-5000f, 5000f);
+            Vector2 slope = WorldNoise.Slope(x, z);
+            var expected = new Vector2(
+                (WorldNoise.Height(x + e, z) - WorldNoise.Height(x - e, z)) / (2f * e),
+                (WorldNoise.Height(x, z + e) - WorldNoise.Height(x, z - e)) / (2f * e));
+            Check((slope - expected).Length() <= 2e-3f + 0.01f * expected.Length(), $"slope at ({x}, {z}) is {slope}, finite differences give {expected}");
+        }
+    }
+
+    /// <summary>Samples of <c>world_sample</c> (tests/world_data_parity.gdshader) on the grid
+    /// from <paramref name="origin"/> (scene xz), compared with <paramref name="expected"/>
+    /// at the same scene position per component.</summary>
+    private async Task WorldSampleGrid(Vector2 origin, float spacing, string label, Func<int, Vector2, float> expected, Func<int, float> tolerance)
+    {
+        string[] names = { "height", "dh/dx", "dh/dz", "dryness noise", "clump" };
+        await GpuFloatGrid("res://tests/world_data_parity.gdshader",
+            Enumerable.Range(0, names.Length).Select(c => (Action<ShaderMaterial>)(m =>
+            {
+                m.SetShaderParameter("sample_origin", origin);
+                m.SetShaderParameter("sample_spacing", spacing);
+                m.SetShaderParameter("component", c);
+            })),
+            (component, values) =>
+            {
+                float worst = 0f;
+                Vector2 at = default;
+                for (int y = 0; y < Grid; y++)
+                {
+                    for (int x = 0; x < Grid; x++)
+                    {
+                        var p = new Vector2(origin.X + x * spacing, origin.Y + y * spacing);
+                        float gpu = values[y * Grid + x];
+                        float error = float.IsFinite(gpu) ? Mathf.Abs(gpu - expected(component, p)) : float.PositiveInfinity;
+                        if (error > worst)
+                            (worst, at) = (error, p);
+                    }
+                }
+                Check(worst <= tolerance(component), $"{label}: {names[component]} off by {worst:G3} at scene {at} (tolerance {tolerance(component)})");
+            });
+    }
+
+    private static float Analytic(int component, Vector2 world) => component switch
+    {
+        0 => WorldNoise.Height(world.X, world.Y),
+        1 => WorldNoise.Slope(world.X, world.Y).X,
+        2 => WorldNoise.Slope(world.X, world.Y).Y,
+        3 => WorldNoise.DrynessNoise(world.X, world.Y),
+        _ => WorldNoise.Clump(world.X, world.Y),
+    };
+
+    private async Task WorldNoiseParity()
+    {
+        // Nothing baked (world_data_nodes is 0 in project.godot): the analytic fallback.
+        foreach (var (origin, spacing) in new[] { (new Vector2(-37.1f, -12.9f), 0.731f), (new Vector2(9000.5f, -15000.25f), 7.9f) })
+            await WorldSampleGrid(origin, spacing, $"analytic from {origin}", Analytic, c => c == 0 ? HeightTolerance : 1e-3f);
+    }
+
+    private static void TerrainMeshDiagonal()
+    {
+        // A small grid like Terrain's (centred, even cell count): every triangle
+        // must lie on one side of the cell's (0, 1)-(1, 0) diagonal.
+        const float step = 3f;
+        PlaneMesh mesh = Terrain.CreateMesh(4 * step, 4);
+        var arrays = mesh.GetMeshArrays();
+        Vector3[] vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        int[] indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        Check(indices.Length == 4 * 4 * 6, $"expected two triangles per cell, got {indices.Length / 3} triangles");
+        for (int t = 0; t < indices.Length; t += 3)
+        {
+            Vector3 a = vertices[indices[t]], b = vertices[indices[t + 1]], c = vertices[indices[t + 2]];
+            Vector3 centroid = (a + b + c) / 3f;
+            Vector2 cell = new(Mathf.Floor(centroid.X / step), Mathf.Floor(centroid.Z / step));
+            foreach (Vector3 v in new[] { a, b, c })
+            {
+                Vector2 local = new Vector2(v.X, v.Z) / step - cell;
+                Check(Mathf.IsEqualApprox(local.X, Mathf.Round(local.X)) && Mathf.IsEqualApprox(local.Y, Mathf.Round(local.Y)),
+                    $"vertex {v} is not on the {step} m grid");
+            }
+            float side = (centroid.X / step - cell.X) + (centroid.Z / step - cell.Y) - 1f;
+            foreach (Vector3 v in new[] { a, b, c })
+            {
+                float vertexSide = (v.X / step - cell.X) + (v.Z / step - cell.Y) - 1f;
+                Check(vertexSide * side >= -1e-4f, $"triangle {a} {b} {c} crosses the (0, 1)-(1, 0) diagonal of its cell");
+            }
+        }
+    }
+
+    private async Task WorldDataParity()
+    {
+        // A bake far from the start, seen through a shifted floating origin; the
+        // sampled square reaches past the bake on two sides (the fallback).
+        var data = new WorldData();
+        WorldData.Bake bake = WorldData.Compute(WorldData.OriginFor(new Vector2(1000f, -2000f), 3, 41), 3, 41);
+        var offset = new Vector2I(900, -2100);
+        try
+        {
+            WorldOrigin.Shift(offset);
+            data.Use(bake);
+            Vector2 sceneOrigin = bake.Origin - offset + new Vector2(-20.3f, -15.1f);
+            float Expected(int component, Vector2 scene)
+            {
+                Vector2 world = scene + offset;
+                Vector2 rel = world - bake.Origin;
+                bool inside = rel.X >= 0f && rel.Y >= 0f && rel.X < (bake.Nodes - 1) * bake.Step && rel.Y < (bake.Nodes - 1) * bake.Step;
+                if (!inside)
+                    return Analytic(component, world);
+                return component == 0 ? WorldData.TerrainHeight(world.X, world.Y, bake.Step) : Analytic(component, world);
+            }
+            // Inside, the field is bilinear over 1 m texels of half floats: close, not exact.
+            await WorldSampleGrid(sceneOrigin, 1.53f, "baked", Expected, c => c == 0 ? HeightTolerance : c < 3 ? 0.01f : 0.02f);
+        }
+        finally
+        {
+            WorldOrigin.Reset();
+            ShaderGlobals.ResetAll();
+            data.Free();
+        }
+    }
+
+    private static void WorldDataReachesFarthestGrass()
+    {
+        // Past the baked square plants fall back to the analytic functions:
+        // correct, but their roots leave the terrain mesh by a few centimetres.
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        try
+        {
+            var data = main.GetNode<WorldData>("WorldData");
+            var terrain = main.GetNode<Terrain>("Terrain");
+            float farthest = DetailPreset.All.Max(p => p.GrassDistance)
+                * new[] { "Grass", "Flowers" }.Max(n => main.GetNode<GrassField>(n).MaxDistance);
+            Check(data.Reach(terrain.GridStep) >= farthest,
+                $"the world data reaches {data.Reach(terrain.GridStep)} m, the grass up to {farthest} m on the farthest preset");
+        }
+        finally
+        {
+            main.Free();
+        }
+    }
 }

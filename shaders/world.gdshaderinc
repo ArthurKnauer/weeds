@@ -75,6 +75,18 @@ float world_height(vec2 xz) {
 	return world_height_d(xz).x;
 }
 
+// Large-scale meadow dryness before its curve (meadow.gdshaderinc), roughly
+// in [0, 1]. Mirrored by WorldNoise.DrynessNoise.
+float world_dryness_noise(vec2 xz) {
+	return world_value_noise(xz * 0.018 + vec2(-53.1, 11.9)) * 0.7
+			+ world_value_noise(xz * 0.07 + vec2(5.3, -21.7)) * 0.3;
+}
+
+// Clumps of plants sharing a tip colour, in [0, 1]. Mirrored by WorldNoise.Clump.
+float world_clump(vec2 xz) {
+	return world_value_noise(xz * 0.13 + vec2(3.1, 8.7));
+}
+
 // Surface normal from a slope (world_height_d(xz).yz).
 vec3 world_slope_normal(vec2 slope) {
 	return normalize(vec3(-slope.x, 1.0, -slope.y));

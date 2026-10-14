@@ -30,6 +30,9 @@ public partial class Terrain : MeshInstance3D, IGround
         "filter_start", "filter_end", "far_normal_blend", "far_roughness",
     };
 
+    /// <summary>Spacing of the grid nodes; nodes sit on its multiples in world space.</summary>
+    public float GridStep => Size / Subdivisions;
+
     private float _step;
     private readonly Variant[] _copied = new Variant[CanopyParameters.Length];
 
@@ -41,14 +44,9 @@ public partial class Terrain : MeshInstance3D, IGround
 
     public override void _Ready()
     {
-        Mesh = new PlaneMesh
-        {
-            Size = new Vector2(Size, Size),
-            SubdivideWidth = Subdivisions - 1,
-            SubdivideDepth = Subdivisions - 1,
-            Material = TerrainMaterial,
-        };
-        _step = Size / Subdivisions;
+        Mesh = CreateMesh(Size, Subdivisions);
+        ((PlaneMesh)Mesh).Material = TerrainMaterial;
+        _step = GridStep;
 
         // Vertices are displaced on the GPU; give culling generous vertical bounds.
         CustomAabb = new Aabb(new Vector3(-Size * 0.5f, -100f, -Size * 0.5f), new Vector3(Size, 200f, Size));
@@ -78,6 +76,14 @@ public partial class Terrain : MeshInstance3D, IGround
         var (x, z) = WorldOrigin.ToWorldPrecise(Target.GlobalPosition);
         GlobalPosition = WorldOrigin.ToScene(Math.Round(x / _step) * _step, 0f, Math.Round(z / _step) * _step);
     }
+
+    /// <summary>The flat grid, centred on the node: <paramref name="subdivisions"/> cells per side.</summary>
+    public static PlaneMesh CreateMesh(float size, int subdivisions) => new()
+    {
+        Size = new Vector2(size, size),
+        SubdivideWidth = subdivisions - 1,
+        SubdivideDepth = subdivisions - 1,
+    };
 
     /// <summary>Equal canopy uniform values (floats and colours); anything else counts as changed.</summary>
     public static bool SameValue(Variant a, Variant b) => a.VariantType == b.VariantType && a.VariantType switch

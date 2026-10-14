@@ -46,6 +46,26 @@ world_origin={
 "type": "vec2",
 "value": Vector2(0, 0)
 }
+world_data_heights={
+"type": "sampler2D",
+"value": ""
+}
+world_data_field={
+"type": "sampler2D",
+"value": ""
+}
+world_data_origin={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+world_data_step={
+"type": "float",
+"value": 3.0
+}
+world_data_nodes={
+"type": "int",
+"value": 0
+}
 meadow_dryness={
 "type": "float",
 "value": 0.3

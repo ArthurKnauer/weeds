@@ -28,6 +28,7 @@
 [ext_resource type="Texture2D" path="res://assets/ground/meadow_noise.png" id="28_meadow_noise"]
 [ext_resource type="Texture2D" path="res://assets/ground/ground_detail.png" id="29_ground_detail"]
 [ext_resource type="Texture2D" path="res://assets/ground/ground_detail_normal.png" id="30_ground_normal"]
+[ext_resource type="Script" uid="uid://dtvhacfvrqn0v" path="res://scripts/WorldData.cs" id="31_world_data"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -239,6 +240,11 @@ script = ExtResource("2_terrain")
 Target = NodePath("../Player")
 Grass = NodePath("../Grass")
 TerrainMaterial = SubResource("Mat_terrain")
+
+[node name="WorldData" type="Node" parent="." node_paths=PackedStringArray("Target", "Terrain")]
+script = ExtResource("31_world_data")
+Target = NodePath("../Player")
+Terrain = NodePath("../Terrain")
 
 [node name="Grass" type="Node3D" parent="." unique_id=1473055514 node_paths=PackedStringArray("Target")]
 script = ExtResource("3_grass")

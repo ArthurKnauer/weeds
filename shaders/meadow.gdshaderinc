@@ -60,11 +60,14 @@ vec4 meadow_noise_at(vec2 scene_xz, float texel_m, int turn) {
 	return meadow_gaussian4(texture(meadow_noise, uv + vec2(0.37, 0.71) * float(turn)));
 }
 
-// Large-scale meadow variation: 0 = lush green, 1 = dry, golden grass.
+// Large-scale meadow variation: 0 = lush green, 1 = dry, golden grass, from
+// world_dryness_noise (or the same value from world_data.gdshaderinc).
+float meadow_dryness_of(float noise) {
+	return smoothstep(0.42, 0.78, noise) * meadow_dryness;
+}
+
 float world_dryness(vec2 world_xz) {
-	float n = world_value_noise(world_xz * 0.018 + vec2(-53.1, 11.9)) * 0.7
-			+ world_value_noise(world_xz * 0.07 + vec2(5.3, -21.7)) * 0.3;
-	return smoothstep(0.42, 0.78, n) * meadow_dryness;
+	return meadow_dryness_of(world_dryness_noise(world_xz));
 }
 
 // Colour variation at a scene position: x the hue shift (degrees) of living

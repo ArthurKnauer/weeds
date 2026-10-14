@@ -43,6 +43,11 @@ public partial class TestRunner : Node
         await RunAsync("Main scene starts from project globals, not a previous run's", MainSceneResetsGlobals);
         await RunAsync("GPU world_height matches WorldNoise.Height", HeightParity);
         await RunAsync("GPU world_height_d slope matches finite differences", GradientParity);
+        Run("CPU slope matches finite differences of the CPU height", CpuSlopeMatchesHeight);
+        await RunAsync("GPU slope, dryness and clump match WorldNoise", WorldNoiseParity);
+        Run("Terrain mesh splits its cells as WorldData assumes", TerrainMeshDiagonal);
+        await RunAsync("GPU world_sample reads the baked world data", WorldDataParity);
+        Run("World data reaches past the farthest grass", WorldDataReachesFarthestGrass);
         await RunAsync("GPU world_tile_uv stays exact far from the start", TileUvExactFarAway);
         Run("Near density boost doubles only the near field", NearDensityBoost);
         await RunAsync("GPU density_fraction matches GrassLod.DensityFraction", DensityParity);

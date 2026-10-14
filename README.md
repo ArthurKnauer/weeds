@@ -38,6 +38,7 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | Path | Purpose |
 | --- | --- |
 | `shaders/world.gdshaderinc` | Shared noise and terrain height (mirrored by `scripts/WorldNoise.cs`), in world coordinates; `world_tile_uv` for tiling textures that stay exact far from the start |
+| `scripts/WorldData.cs`, `shaders/world_data.gdshaderinc` | Terrain heights, slope, dryness and clumps baked around the player for the plants, which fetch them instead of evaluating the noise; roots follow the terrain mesh's triangles |
 | `shaders/meadow.gdshaderinc` | Meadow palette (root, two lush greens, dry gold: sRGB globals with colour pickers in the F7 Meadow tab) and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |
 | `tools/build_ground_textures.py` | Bakes `assets/ground/`: the meadow noise (four tiling Gaussian fields) and the ground detail seen between the grass (soil, moss, thatch masks + normal map) |
 | `scripts/WorldOrigin.cs`, `scripts/FloatingOrigin.cs` | Floating origin: scene = world - offset; shifts by whole 256 m steps once the player is 1 km out |
@@ -45,7 +46,7 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | `shaders/grass_common.gdshaderinc` | LOD thinning, wind, player interaction, bending and the Gaussian height noise (`height_spread`, `height_noise_size`) shared by the grass and the flowers |
 | `shaders/grass_cards.gdshader` | Alpha-tested cards for the flowers (size range, optional normal/translucency/roughness maps, patch mask, distance fade) |
 | `shaders/grass_shading.gdshaderinc` | Plant lighting shared by blades and cards: field normal, roughness, rim, translucency, specular fade, root fade (dark roots lift toward the tip colour with distance; plants only) |
-| `shaders/grass_canopy.gdshaderinc` | The shading the far ground copies from the plants: sky fuzz, root occlusion, distance filter; `Terrain.cs` copies these uniforms from the grass material every frame |
+| `shaders/grass_canopy.gdshaderinc` | The shading the far ground copies from the plants: sky fuzz, root occlusion, distance filter; `Terrain.cs` copies these uniforms from the grass material when they change |
 | `shaders/terrain.gdshader` | Displaced ground: detail texture up close, coloured with the meadow palette, blending into a "grass carpet" colour with distance |
 | `shaders/sky_common.gdshaderinc` | Sky colour gradient (global shader parameters), shared by the sky and the grass fuzz |
 | `shaders/wind.gdshaderinc` | The travelling gust field (`wind_amount`), shared by grass and terrain |

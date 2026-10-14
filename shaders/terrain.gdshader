@@ -76,7 +76,7 @@ void fragment() {
 	vec2 xz = v_world_xz;
 	vec3 meadow = meadow_variation(v_scene_xz);
 	float dryness = world_dryness(xz);
-	float variation = world_value_noise(xz * 0.13 + vec2(3.1, 8.7));
+	float variation = world_clump(xz);
 	vec3 tip = meadow_tip_color(dryness, variation, meadow);
 	vec3 root = meadow_root_color(meadow);
 

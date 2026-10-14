@@ -1,11 +1,13 @@
 // Procedural grass blades, instanced via MultiMesh chunks (see GrassField.cs).
 //
 // Each instance only carries its XZ position and a density rank; everything
-// else (terrain height, shape, colour, wind, LOD thinning) is derived here.
+// else (terrain height, shape, colour, wind, LOD thinning) is derived here,
+// the world data mostly fetched (world_data.gdshaderinc).
 shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/world.gdshaderinc"
+#include "res://shaders/world_data.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"
 #include "res://shaders/grass_common.gdshaderinc"
 #include "res://shaders/grass_shading.gdshaderinc"
@@ -59,12 +61,11 @@ void vertex() {
 		float r0 = world_hash(seed);
 		float r1 = world_hash(seed + ivec2(911, 37));
 		float r2 = world_hash(seed + ivec2(-71, 513));
-		vec2 world_xz = origin.xz + world_origin;
-		vec3 ground = world_height_d(world_xz);
-		origin.y = ground.x;
+		WorldSample world = world_sample(origin.xz);
+		origin.y = world.height;
 
-		float dryness = world_dryness(world_xz);
-		float clump = world_value_noise(world_xz * 0.13 + vec2(3.1, 8.7));
+		float dryness = meadow_dryness_of(world.dryness_noise);
+		float clump = world.clump;
 		float height = blade_height
 				* (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
 				* grass_height_noise(origin.xz)
@@ -90,7 +91,7 @@ void vertex() {
 		BINORMAL = side;
 		blade_n = normalize(blade_n + side * (UV.x - 0.5) * 2.0 * normal_rounding);
 		v_blade_normal = blade_n;
-		v_field_normal = grass_field_normal(world_slope_normal(ground.yz), gust, field_tilt);
+		v_field_normal = grass_field_normal(world_slope_normal(world.slope), gust, field_tilt);
 		v_far = grass_far(dist);
 		v_dist = dist;
 		NORMAL = blade_n;

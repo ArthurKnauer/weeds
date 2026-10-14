@@ -38,24 +38,24 @@ public partial class GrassField : Node3D
     /// <summary>Strip atlas metadata for cards (from tools/build_plant_cards.py).</summary>
     [Export(PropertyHint.File, "*.json")] public string CardStripsPath { get; set; } = "";
     [Export(PropertyHint.Range, "0.1,2,or_greater")] public float CardHeight { get; set; } = 1.2f;
-    /// <summary>Vertical stretch of the card texture: taller cards at the strip's width.</summary>
-    [Export(PropertyHint.Range, "0.5,4,or_greater")] public float CardStretch { get; set; } = 2f;
-    /// <summary>How far instances may reach beyond their chunk, so chunk culling bounds stay
-    /// conservative; raised automatically to cover the scatter jitter and the bent reach of
-    /// the tallest plant (see <see cref="MaxPlantHeight"/>).</summary>
-    [Export(PropertyHint.Range, "0,10,or_greater")] public float BoundsMargin { get; set; } = 2.5f;
-    [Export] public int Seed { get; set; } = 1337;
+	/// <summary>Vertical stretch of the card texture: taller cards at the strip's width.</summary>
+	[Export(PropertyHint.Range, "0.5,4,or_greater")] public float CardStretch { get; set; } = 2f;
+	/// <summary>How far instances may reach beyond their chunk, so chunk culling bounds stay
+	/// conservative; raised automatically to cover the scatter jitter and the bent reach of
+	/// the tallest plant (see <see cref="MaxPlantHeight"/>).</summary>
+	[Export(PropertyHint.Range, "0,10,or_greater")] public float BoundsMargin { get; set; } = 2.5f;
+	[Export] public int Seed { get; set; } = 1337;
 
-    [ExportGroup("Level of Detail")]
-    [Export(PropertyHint.Range, "0.1,64,or_greater")] public float FullDensityDistance { get; set; } = 16f;
-    [Export(PropertyHint.Range, "0.001,1,0.001")] public float MinDensityFraction { get; set; } = 0.03f;
-    /// <summary>Density multiplier close to the viewer (on top of <see cref="BladesPerSquareMeter"/>),
-    /// up to <see cref="NearDensityDistance"/> and blending back by 1.5x that distance.</summary>
-    [Export(PropertyHint.Range, "1,4,or_greater")] public float NearDensityMultiplier { get; set; } = 1f;
-    [Export(PropertyHint.Range, "0,16,or_greater")] public float NearDensityDistance { get; set; } = 5f;
-    [Export(PropertyHint.Range, "1,500,or_greater")] public float MaxDistance { get; set; } = 180f;
-    /// <summary>Chunks whose nearest point is closer cast shadows, so it acts in steps of
-    /// <see cref="ChunkSize"/>. Further out, grass shadows on grass don't show
+	[ExportGroup("Level of Detail")]
+	[Export(PropertyHint.Range, "0.1,64,or_greater")] public float FullDensityDistance { get; set; } = 16f;
+	[Export(PropertyHint.Range, "0.001,1,0.001")] public float MinDensityFraction { get; set; } = 0.03f;
+	/// <summary>Density multiplier close to the viewer (on top of <see cref="BladesPerSquareMeter"/>),
+	/// up to <see cref="NearDensityDistance"/> and blending back by 1.5x that distance.</summary>
+	[Export(PropertyHint.Range, "1,4,or_greater")] public float NearDensityMultiplier { get; set; } = 1f;
+	[Export(PropertyHint.Range, "0,16,or_greater")] public float NearDensityDistance { get; set; } = 5f;
+	[Export(PropertyHint.Range, "1,500,or_greater")] public float MaxDistance { get; set; } = 180f;
+	/// <summary>Chunks whose nearest point is closer cast shadows, so it acts in steps of
+	/// <see cref="ChunkSize"/>. Further out, grass shadows on grass don't show
     /// (docs/perf/2026-10-14-grass-shadow-distance).</summary>
     [Export(PropertyHint.Range, "0,100,or_greater")] public float ShadowCastingDistance { get; set; } = 20f;
     /// <summary>The field is re-evaluated after the target moves this far.</summary>
@@ -102,164 +102,164 @@ public partial class GrassField : Node3D
     private float Range => MaxDistance * DistanceScale;
     /// <summary>Draw distance after the detail preset.</summary>
     public float DrawDistance => Range;
-    /// <summary>Distance (to a chunk's nearest point) up to which chunks cast shadows, after the detail preset.</summary>
-    public float ShadowDistance => ShadowCastingDistance * ShadowScale;
+	/// <summary>Distance (to a chunk's nearest point) up to which chunks cast shadows, after the detail preset.</summary>
+	public float ShadowDistance => ShadowCastingDistance * ShadowScale;
 
-    /// <summary>Instance fraction of each LOD level, finest first.</summary>
-    public IReadOnlyList<float> LodFractions => _lodFractions;
-    /// <summary>Blade segments of each LOD level, finest first (empty for cards).</summary>
-    public IReadOnlyList<int> LodSegments => _lodSegments;
+	/// <summary>Instance fraction of each LOD level, finest first.</summary>
+	public IReadOnlyList<float> LodFractions => _lodFractions;
+	/// <summary>Blade segments of each LOD level, finest first (empty for cards).</summary>
+	public IReadOnlyList<int> LodSegments => _lodSegments;
 
-    /// <summary>World cells of the streamed chunks, for tests and diagnostics.</summary>
-    public IEnumerable<Vector2I> ActiveCells => _active.Keys;
+	/// <summary>World cells of the streamed chunks, for tests and diagnostics.</summary>
+	public IEnumerable<Vector2I> ActiveCells => _active.Keys;
 
-    /// <summary>Scene node of an active chunk, or null.</summary>
-    public MultiMeshInstance3D? ChunkInstance(Vector2I cell) => _active.TryGetValue(cell, out Chunk? chunk) ? chunk.Instance : null;
+	/// <summary>Scene node of an active chunk, or null.</summary>
+	public MultiMeshInstance3D? ChunkInstance(Vector2I cell) => _active.TryGetValue(cell, out Chunk? chunk) ? chunk.Instance : null;
 
-    /// <summary>Upper bound on <see cref="ActiveChunkCount"/> for the current settings.</summary>
-    public int MaxChunkCount
-    {
-        get
-        {
-            int span = Mathf.CeilToInt(2f * Range / ChunkSize) + 2;
-            return span * span;
-        }
-    }
+	/// <summary>Upper bound on <see cref="ActiveChunkCount"/> for the current settings.</summary>
+	public int MaxChunkCount
+	{
+		get
+		{
+			int span = Mathf.CeilToInt(2f * Range / ChunkSize) + 2;
+			return span * span;
+		}
+	}
 
-    private sealed class Chunk
-    {
-        public required MultiMeshInstance3D Instance;
-        public int Lod = -1;
-    }
+	private sealed class Chunk
+	{
+		public required MultiMeshInstance3D Instance;
+		public int Lod = -1;
+	}
 
-    public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
+	public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
 
-    public override void _ExitTree() => WorldOrigin.Shifted -= OnOriginShifted;
+	public override void _ExitTree() => WorldOrigin.Shifted -= OnOriginShifted;
 
-    public override void _Ready() => Initialize();
+	public override void _Ready() => Initialize();
 
-    /// <summary>
-    /// Scales density, draw distance and shadow distance relative to the
-    /// exported values (detail presets), and rebuilds the field.
-    /// </summary>
-    public void SetDetail(float densityScale, float distanceScale, float shadowScale)
-    {
-        DensityScale = densityScale;
-        DistanceScale = distanceScale;
-        ShadowScale = shadowScale;
-        if (IsInsideTree())
-            Rebuild();
-    }
+	/// <summary>
+	/// Scales density, draw distance and shadow distance relative to the
+	/// exported values (detail presets), and rebuilds the field.
+	/// </summary>
+	public void SetDetail(float densityScale, float distanceScale, float shadowScale)
+	{
+		DensityScale = densityScale;
+		DistanceScale = distanceScale;
+		ShadowScale = shadowScale;
+		if (IsInsideTree())
+			Rebuild();
+	}
 
-    /// <summary>Drops every chunk and LOD and builds them again from the current settings.</summary>
-    public void Rebuild()
-    {
-        foreach (Chunk chunk in _active.Values)
-            Release(chunk.Instance);
-        _active.Clear();
-        foreach (MultiMeshInstance3D pooled in _pool)
-            pooled.Multimesh = null;
-        _lods.Clear();
-        _lodFractions.Clear();
-        _lodSegments.Clear();
-        ActiveBladeCount = 0;
-        Initialize();
-    }
+	/// <summary>Drops every chunk and LOD and builds them again from the current settings.</summary>
+	public void Rebuild()
+	{
+		foreach (Chunk chunk in _active.Values)
+			Release(chunk.Instance);
+		_active.Clear();
+		foreach (MultiMeshInstance3D pooled in _pool)
+			pooled.Multimesh = null;
+		_lods.Clear();
+		_lodFractions.Clear();
+		_lodSegments.Clear();
+		ActiveBladeCount = 0;
+		Initialize();
+	}
 
-    /// <summary>Whether chunks within <see cref="ShadowDistance"/> cast shadows (off to measure what the shadows cost).</summary>
-    public bool CastsShadows
-    {
-        get => _castsShadows;
-        set
-        {
-            _castsShadows = value;
-            ForceUpdate();
-        }
-    }
+	/// <summary>Whether chunks within <see cref="ShadowDistance"/> cast shadows (off to measure what the shadows cost).</summary>
+	public bool CastsShadows
+	{
+		get => _castsShadows;
+		set
+		{
+			_castsShadows = value;
+			ForceUpdate();
+		}
+	}
 
-    private bool _castsShadows = true;
+	private bool _castsShadows = true;
 
-    /// <summary>Re-evaluates the chunks on the next frame, even if the target has not moved.</summary>
-    public void ForceUpdate() => _hasUpdated = false;
+	/// <summary>Re-evaluates the chunks on the next frame, even if the target has not moved.</summary>
+	public void ForceUpdate() => _hasUpdated = false;
 
-    private void Initialize()
-    {
-        _hasUpdated = false;
-        var errors = ValidateSettings();
-        _plantHeight = MaxPlantHeight();
-        if (GrassMaterial == null)
-            errors.Add("GrassMaterial is not assigned.");
-        foreach (string error in errors)
-            GD.PushError("GrassField: " + error);
-        if (errors.Count > 0 || BladeCountPerChunk() == 0)
-        {
-            SetProcess(false);
-            return;
-        }
-        SetProcess(true);
+	private void Initialize()
+	{
+		_hasUpdated = false;
+		var errors = ValidateSettings();
+		_plantHeight = MaxPlantHeight();
+		if (GrassMaterial == null)
+			errors.Add("GrassMaterial is not assigned.");
+		foreach (string error in errors)
+			GD.PushError("GrassField: " + error);
+		if (errors.Count > 0 || BladeCountPerChunk() == 0)
+		{
+			SetProcess(false);
+			return;
+		}
+		SetProcess(true);
 
-        GrassMaterial!.SetShaderParameter("lod_full_distance", FullDensityDistance);
-        GrassMaterial.SetShaderParameter("lod_min_fraction", MinDensityFraction);
-        GrassMaterial.SetShaderParameter("max_distance", Range);
-        GrassMaterial.SetShaderParameter("lod_near_multiplier", NearDensityMultiplier);
-        GrassMaterial.SetShaderParameter("lod_near_distance", NearDensityDistance);
-        GrassMaterial.SetShaderParameter("instance_density", Density * NearDensityMultiplier);
-        GrassMaterial.SetShaderParameter("instance_seed", Seed);
+		GrassMaterial!.SetShaderParameter("lod_full_distance", FullDensityDistance);
+		GrassMaterial.SetShaderParameter("lod_min_fraction", MinDensityFraction);
+		GrassMaterial.SetShaderParameter("max_distance", Range);
+		GrassMaterial.SetShaderParameter("lod_near_multiplier", NearDensityMultiplier);
+		GrassMaterial.SetShaderParameter("lod_near_distance", NearDensityDistance);
+		GrassMaterial.SetShaderParameter("instance_density", Density * NearDensityMultiplier);
+		GrassMaterial.SetShaderParameter("instance_seed", Seed);
 
-        BuildLods();
-    }
+		BuildLods();
+	}
 
-    /// <summary>Problems with the exported settings that would break streaming; empty when valid.</summary>
-    public List<string> ValidateSettings()
-    {
-        var errors = new List<string>();
-        if (!(ChunkSize > 0f))
-            errors.Add($"ChunkSize must be positive (is {ChunkSize}).");
-        if (!(Density >= 0f))
-            errors.Add($"BladesPerSquareMeter must not be negative (is {BladesPerSquareMeter}, detail x{DensityScale}).");
-        else if (ChunkSize > 0f && (double)Density * NearDensityMultiplier * ChunkSize * ChunkSize > MaxBladesPerChunk)
-            errors.Add($"BladesPerSquareMeter * NearDensityMultiplier * ChunkSize^2 exceeds {MaxBladesPerChunk} blades per chunk.");
-        if (!(NearDensityMultiplier >= 1f))
-            errors.Add($"NearDensityMultiplier must be at least 1 (is {NearDensityMultiplier}).");
-        if (!(NearDensityDistance >= 0f))
-            errors.Add($"NearDensityDistance must not be negative (is {NearDensityDistance}).");
-        if (!(FullDensityDistance > 0f))
-            errors.Add($"FullDensityDistance must be positive (is {FullDensityDistance}).");
-        if (!(MinDensityFraction > 0f && MinDensityFraction <= 1f))
-            errors.Add($"MinDensityFraction must be in (0, 1] (is {MinDensityFraction}).");
-        if (!(Range > 0f))
-            errors.Add($"MaxDistance must be positive (is {MaxDistance}, detail x{DistanceScale}).");
-        if (!(UpdateDistance >= 0f))
-            errors.Add($"UpdateDistance must not be negative (is {UpdateDistance}).");
-        if (!(LodStep > 0f && LodStep < 1f))
-            errors.Add($"LodStep must be in (0, 1) (is {LodStep}).");
-        if (FarBladeSegments < 1)
-            errors.Add($"FarBladeSegments must be at least 1 (is {FarBladeSegments}).");
-        if (Shape != GrassShape.Blades)
-        {
-            if (!(CardHeight > 0f))
-                errors.Add($"CardHeight must be positive (is {CardHeight}).");
-            if (!(CardStretch > 0f))
-                errors.Add($"CardStretch must be positive (is {CardStretch}).");
-            if (string.IsNullOrEmpty(CardStripsPath))
-                errors.Add("CardStripsPath must be set for cards.");
-        }
-        return errors;
-    }
+	/// <summary>Problems with the exported settings that would break streaming; empty when valid.</summary>
+	public List<string> ValidateSettings()
+	{
+		var errors = new List<string>();
+		if (!(ChunkSize > 0f))
+			errors.Add($"ChunkSize must be positive (is {ChunkSize}).");
+		if (!(Density >= 0f))
+			errors.Add($"BladesPerSquareMeter must not be negative (is {BladesPerSquareMeter}, detail x{DensityScale}).");
+		else if (ChunkSize > 0f && (double)Density * NearDensityMultiplier * ChunkSize * ChunkSize > MaxBladesPerChunk)
+			errors.Add($"BladesPerSquareMeter * NearDensityMultiplier * ChunkSize^2 exceeds {MaxBladesPerChunk} blades per chunk.");
+		if (!(NearDensityMultiplier >= 1f))
+			errors.Add($"NearDensityMultiplier must be at least 1 (is {NearDensityMultiplier}).");
+		if (!(NearDensityDistance >= 0f))
+			errors.Add($"NearDensityDistance must not be negative (is {NearDensityDistance}).");
+		if (!(FullDensityDistance > 0f))
+			errors.Add($"FullDensityDistance must be positive (is {FullDensityDistance}).");
+		if (!(MinDensityFraction > 0f && MinDensityFraction <= 1f))
+			errors.Add($"MinDensityFraction must be in (0, 1] (is {MinDensityFraction}).");
+		if (!(Range > 0f))
+			errors.Add($"MaxDistance must be positive (is {MaxDistance}, detail x{DistanceScale}).");
+		if (!(UpdateDistance >= 0f))
+			errors.Add($"UpdateDistance must not be negative (is {UpdateDistance}).");
+		if (!(LodStep > 0f && LodStep < 1f))
+			errors.Add($"LodStep must be in (0, 1) (is {LodStep}).");
+		if (FarBladeSegments < 1)
+			errors.Add($"FarBladeSegments must be at least 1 (is {FarBladeSegments}).");
+		if (Shape != GrassShape.Blades)
+		{
+			if (!(CardHeight > 0f))
+				errors.Add($"CardHeight must be positive (is {CardHeight}).");
+			if (!(CardStretch > 0f))
+				errors.Add($"CardStretch must be positive (is {CardStretch}).");
+			if (string.IsNullOrEmpty(CardStripsPath))
+				errors.Add("CardStripsPath must be set for cards.");
+		}
+		return errors;
+	}
 
-    /// <summary>
-    /// Tallest a plant of this field can grow (m), from its material as set up:
-    /// blade height and variation (grass.gdshader) or the card height times
-    /// scale_max (grass_cards.gdshader), times the height noise and dry growth maxima.
-    /// </summary>
-    public float MaxPlantHeight() => Shape == GrassShape.Blades
-        ? MaterialFloat("blade_height", 0.825f) * (1f + MaterialFloat("blade_height_variation", 0.35f)) * MaxHeightNoiseFactor * DryGrowth
-        : CardHeight * MaterialFloat("scale_max", 1.2f) * MaxHeightNoiseFactor * DryGrowth;
+	/// <summary>
+	/// Tallest a plant of this field can grow (m), from its material as set up:
+	/// blade height and variation (grass.gdshader) or the card height times
+	/// scale_max (grass_cards.gdshader), times the height noise and dry growth maxima.
+	/// </summary>
+	public float MaxPlantHeight() => Shape == GrassShape.Blades
+		? MaterialFloat("blade_height", 0.825f) * (1f + MaterialFloat("blade_height_variation", 0.35f)) * MaxHeightNoiseFactor * DryGrowth
+		: CardHeight * MaterialFloat("scale_max", 1.2f) * MaxHeightNoiseFactor * DryGrowth;
 
-    // Dryness is at most 1 (meadow_dryness at its maximum).
-    private float DryGrowth => 1f + Mathf.Max(MaterialFloat("dry_growth", 0.15f), 0f);
+	// Dryness is at most 1 (meadow_dryness at its maximum).
+	private float DryGrowth => 1f + Mathf.Max(MaterialFloat("dry_growth", 0.15f), 0f);
 
-    /// <summary>A float parameter of the material, or the shader's default, or <paramref name="fallback"/>.</summary>
+	/// <summary>A float parameter of the material, or the shader's default, or <paramref name="fallback"/>.</summary>
     public float MaterialFloat(string name, float fallback) => MaterialValues.Float(GrassMaterial, name, fallback);
 
     private int BladeCountPerChunk() => Mathf.CeilToInt(Density * NearDensityMultiplier * ChunkSize * ChunkSize);
@@ -464,10 +464,10 @@ public partial class GrassField : Node3D
         }
 
         // Reach of instances beyond the chunk: scatter jitter (0.6 m) plus a bend of
-        // up to ~0.95 of the plant height (or half a card's width), at least BoundsMargin.
-        float margin = Mathf.Max(BoundsMargin, 0.6f + _plantHeight);
-        instance.CustomAabb = new Aabb(
-            new Vector3(-half - margin, minH - margin, -half - margin),
-            new Vector3(ChunkSize + margin * 2f, maxH - minH + _plantHeight + margin * 2f, ChunkSize + margin * 2f));
-    }
+		// up to ~0.95 of the plant height (or half a card's width), at least BoundsMargin.
+		float margin = Mathf.Max(BoundsMargin, 0.6f + _plantHeight);
+		instance.CustomAabb = new Aabb(
+			new Vector3(-half - margin, minH - margin, -half - margin),
+			new Vector3(ChunkSize + margin * 2f, maxH - minH + _plantHeight + margin * 2f, ChunkSize + margin * 2f));
+	}
 }

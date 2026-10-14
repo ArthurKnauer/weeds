@@ -28,6 +28,8 @@ public partial class PerfPanel : Control
     [Export] public DirectionalLight3D? Sun { get; set; }
     [Export] public WorldEnvironment? WorldEnvironment { get; set; }
     [Export] public CloudField? Clouds { get; set; }
+    /// <summary>The panel sits below this label while it is shown (the F3 stats, also top left).</summary>
+    [Export] public Control? Above { get; set; }
     [Export] public float WindowSeconds { get; set; } = 0.5f;
     [Export] public int FontSize { get; set; } = 14;
 
@@ -432,8 +434,9 @@ public partial class PerfPanel : Control
         float width = Padding * 2 + LabelWidth + ValueWidth + BarWidth;
         float height = Padding * 2 + lineHeight * _rows.Count;
 
-        // Pin to the top-right corner of the viewport.
-        Vector2 origin = new(GetViewportRect().Size.X - width - 16f, 12f);
+        // Top left, so the tuning panel (right) can be open beside it.
+        float top = Above is { Visible: true } ? Above.GetGlobalRect().End.Y + 8f : 12f;
+        Vector2 origin = new(16f, top);
         DrawRect(new Rect2(origin, width, height), new Color(0.05f, 0.06f, 0.08f, 0.78f));
 
         // Bars are scaled so a full bar is one frame at the display refresh rate.

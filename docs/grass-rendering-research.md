@@ -235,7 +235,8 @@ Uniformly random blades read as fake. Real grass grows in tufts.
 
 Same scene, same LOD thinning, wind, palette and lighting (shared via
 `grass_common.gdshaderinc`); only the geometry differs. Cards: three quads per
-clump, each showing a whole 4:1 grass strip from `grasses.png`, alpha-tested with
+clump, each showing a whole 4:1 grass strip from `grasses.png` (removed since;
+in git history before 2026-10-14), alpha-tested with
 alpha-to-coverage (MSAA 2x) and mip-scaled alpha; 1.5 clumps/m², density matched
 by eye to the blades' ground coverage. Blades: 44/m², 12 vertices each.
 RX 6800, 1600x900, vsync off; grass cost = frame time minus a no-grass baseline

@@ -16,7 +16,7 @@ uniform float blade_specular : hint_range(0.0, 1.0) = 0.0;
 // Specular fades out between these distances: up close it gives the blades
 // their sheen, far away it only adds glitter on sub-pixel plants.
 uniform float specular_fade_start = 10.0;
-uniform float specular_fade_end = 40.0;
+uniform float specular_fade_end = 60.0;
 // How far gusts tilt the field normal (travelling waves of shine).
 uniform float field_tilt = 0.8;
 

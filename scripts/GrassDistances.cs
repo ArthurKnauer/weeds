@@ -35,7 +35,7 @@ public static class GrassDistances
         field.Shape == GrassField.GrassShape.Blades ? field.MaterialFloat("max_widen", 5.8f) : null,
         field.MaterialFloat("filter_start", 12f), field.MaterialFloat("filter_end", 60f),
         field.MaterialFloat("root_lift_start", 12f), field.MaterialFloat("root_lift_end", 60f),
-        field.MaterialFloat("specular_fade_start", 10f), field.MaterialFloat("specular_fade_end", 40f),
+        field.MaterialFloat("specular_fade_start", 10f), field.MaterialFloat("specular_fade_end", 60f),
         field.MaterialFloat("push_radius", 1.3f),
         terrain == null ? null : (GrassField.MaterialFloat(terrain, "blend_start", 6f), GrassField.MaterialFloat(terrain, "blend_end", 40f)));
 

@@ -7,11 +7,12 @@ perf rule in `CLAUDE.md`.
 
 ## Performance
 
-- [ ] **Hardware variable-rate shading** (G6, Horizon Forbidden West). Shade
-  grass pixels at a coarser rate where it doesn't show. Godot 4 supports it
-  through `Viewport.vrs_mode` with a rate texture, and the RX 6800 has it.
-  The source reports 0.2–0.5 ms; grass pixel shading here is about 0.23 ms.
-  To check: how it interacts with MSAA and the motion blur.
+- [X] **Hardware variable-rate shading** (G6). Tried 2026-10-15; it's a debug
+  toggle, off by default (Esc → Debug, `--vrs=`). 2×2 saves 0.34 ms of the
+  frame, all of it in the sky, clouds and ground; the grass gains nothing.
+  It costs stair-stepped grass highlights and black pixels at the flower
+  cards (`docs/perf/2026-10-15-variable-rate-shading`). Still open: whether
+  "2×2 while turning" looks clean in motion.
 - [ ] **GPU-driven per-blade culling** (G1, G10, Jahrmann). A compute shader
   writes the surviving instances and their count into an indirect MultiMesh
   (`MultimeshAllocateData(..., useIndirect: true)`). Estimated under 0.1 ms,

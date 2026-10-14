@@ -22,6 +22,10 @@ uniform float blade_width = 0.035;
 uniform float blade_taper : hint_range(0.1, 3.0) = 0.4;
 uniform float blade_lean = 0.35;
 uniform float normal_rounding = 0.6;
+// Blades seen edge-on turn their width toward the camera by up to this share
+// (view-space thickening), so they never go paper-thin and shimmer. Only the
+// width axis turns: lean and wind keep the blade's own facing.
+uniform float view_thicken : hint_range(0.0, 1.0, 0.05) = 0.5;
 
 group_uniforms blade_shading;
 // Highlights stretched along the blade (parallel veins), as streaks.
@@ -80,6 +84,15 @@ void vertex() {
 
 		float gust;
 		vec2 bend = grass_bend(origin.xz, origin.y, facing.xz * blade_lean * (0.4 + r1), r0, r1, gust);
+
+		// Not in shadow passes (orthographic): shadows keep the real blade.
+		if (PROJECTION_MATRIX[3][3] != 1.0) {
+			vec2 to_eye = normalize(CAMERA_POSITION_WORLD.xz - origin.xz + vec2(1e-5, 0.0));
+			float edge_on = abs(dot(side.xz, to_eye));
+			vec2 across = vec2(-to_eye.y, to_eye.x);
+			across *= dot(across, side.xz) < 0.0 ? -1.0 : 1.0;
+			side.xz = normalize(mix(side.xz, across, view_thicken * smoothstep(0.5, 1.0, edge_on)));
+		}
 
 		float t = UV.y;
 		float taper = pow(1.0 - t, blade_taper);

@@ -38,68 +38,68 @@ public partial class GrassField : Node3D
     /// <summary>Strip atlas metadata for cards (from tools/build_plant_cards.py).</summary>
     [Export(PropertyHint.File, "*.json")] public string CardStripsPath { get; set; } = "";
     [Export(PropertyHint.Range, "0.1,2,or_greater")] public float CardHeight { get; set; } = 1.2f;
-	/// <summary>Vertical stretch of the card texture: taller cards at the strip's width.</summary>
-	[Export(PropertyHint.Range, "0.5,4,or_greater")] public float CardStretch { get; set; } = 2f;
-	/// <summary>How far instances may reach beyond their chunk, so chunk culling bounds stay
-	/// conservative; raised automatically to cover the scatter jitter and the bent reach of
-	/// the tallest plant (see <see cref="MaxPlantHeight"/>).</summary>
-	[Export(PropertyHint.Range, "0,10,or_greater")] public float BoundsMargin { get; set; } = 2.5f;
-	[Export] public int Seed { get; set; } = 1337;
+    /// <summary>Vertical stretch of the card texture: taller cards at the strip's width.</summary>
+    [Export(PropertyHint.Range, "0.5,4,or_greater")] public float CardStretch { get; set; } = 2f;
+    /// <summary>How far instances may reach beyond their chunk, so chunk culling bounds stay
+    /// conservative; raised automatically to cover the scatter jitter and the bent reach of
+    /// the tallest plant (see <see cref="MaxPlantHeight"/>).</summary>
+    [Export(PropertyHint.Range, "0,10,or_greater")] public float BoundsMargin { get; set; } = 2.5f;
+    [Export] public int Seed { get; set; } = 1337;
 
-	[ExportGroup("Level of Detail")]
-	[Export(PropertyHint.Range, "0.1,64,or_greater")] public float FullDensityDistance { get; set; } = 16f;
-	[Export(PropertyHint.Range, "0.001,1,0.001")] public float MinDensityFraction { get; set; } = 0.03f;
-	/// <summary>Density multiplier close to the viewer (on top of <see cref="BladesPerSquareMeter"/>),
-	/// up to <see cref="NearDensityDistance"/> and blending back by 1.5x that distance.</summary>
-	[Export(PropertyHint.Range, "1,4,or_greater")] public float NearDensityMultiplier { get; set; } = 1f;
-	[Export(PropertyHint.Range, "0,16,or_greater")] public float NearDensityDistance { get; set; } = 5f;
-	[Export(PropertyHint.Range, "1,500,or_greater")] public float MaxDistance { get; set; } = 180f;
-	[Export(PropertyHint.Range, "0,100,or_greater")] public float ShadowCastingDistance { get; set; } = 20f;
-	/// <summary>The field is re-evaluated after the target moves this far.</summary>
-	[Export(PropertyHint.Range, "0,10,or_greater")] public float UpdateDistance { get; set; } = 2f;
-	/// <summary>Blade count ratio between LOD levels. A chunk picks its level from its
-	/// nearest point, so it submits up to 1/step times what its far side shows.
-	/// A finer step measured slower despite submitting fewer blades, see
-	/// docs/perf/2026-10-14-lod-step.</summary>
-	[Export(PropertyHint.Range, "0.3,0.9,0.05")] public float LodStep { get; set; } = 0.5f;
+    [ExportGroup("Level of Detail")]
+    [Export(PropertyHint.Range, "0.1,64,or_greater")] public float FullDensityDistance { get; set; } = 16f;
+    [Export(PropertyHint.Range, "0.001,1,0.001")] public float MinDensityFraction { get; set; } = 0.03f;
+    /// <summary>Density multiplier close to the viewer (on top of <see cref="BladesPerSquareMeter"/>),
+    /// up to <see cref="NearDensityDistance"/> and blending back by 1.5x that distance.</summary>
+    [Export(PropertyHint.Range, "1,4,or_greater")] public float NearDensityMultiplier { get; set; } = 1f;
+    [Export(PropertyHint.Range, "0,16,or_greater")] public float NearDensityDistance { get; set; } = 5f;
+    [Export(PropertyHint.Range, "1,500,or_greater")] public float MaxDistance { get; set; } = 180f;
+    [Export(PropertyHint.Range, "0,100,or_greater")] public float ShadowCastingDistance { get; set; } = 20f;
+    /// <summary>The field is re-evaluated after the target moves this far.</summary>
+    [Export(PropertyHint.Range, "0,10,or_greater")] public float UpdateDistance { get; set; } = 2f;
+    /// <summary>Blade count ratio between LOD levels. A chunk picks its level from its
+    /// nearest point, so it submits up to 1/step times what its far side shows.
+    /// A finer step measured slower despite submitting fewer blades, see
+    /// docs/perf/2026-10-14-lod-step.</summary>
+    [Export(PropertyHint.Range, "0.3,0.9,0.05")] public float LodStep { get; set; } = 0.5f;
 
-	/// <summary>Shader parameters this node sets from its exports; tuning them on the material has no effect.</summary>
-	public static readonly string[] DrivenShaderParameters =
-	{
-		"lod_full_distance", "lod_min_fraction", "max_distance", "lod_near_multiplier", "lod_near_distance", "instance_density",
-		"instance_seed",
-	};
+    /// <summary>Shader parameters this node sets from its exports; tuning them on the material has no effect.</summary>
+    public static readonly string[] DrivenShaderParameters =
+    {
+        "lod_full_distance", "lod_min_fraction", "max_distance", "lod_near_multiplier", "lod_near_distance", "instance_density",
+        "instance_seed",
+    };
 
-	/// <summary>Upper bound of the height noise factor (<c>HEIGHT_NOISE_MAX</c> in grass_common.gdshaderinc).</summary>
-	public const float MaxHeightNoiseFactor = 1.6f;
-	/// <summary>Caps the per-chunk instance buffer (64 MB of floats at this size).</summary>
-	private const int MaxBladesPerChunk = 1 << 20;
+    /// <summary>Upper bound of the height noise factor (<c>HEIGHT_NOISE_MAX</c> in grass_common.gdshaderinc).</summary>
+    public const float MaxHeightNoiseFactor = 1.6f;
+    /// <summary>Caps the per-chunk instance buffer (64 MB of floats at this size).</summary>
+    private const int MaxBladesPerChunk = 1 << 20;
 
-	private readonly List<MultiMesh> _lods = new();
-	private float _plantHeight;
-	private readonly List<float> _lodFractions = new();
-	private readonly List<int> _lodSegments = new();
-	private readonly Dictionary<Vector2I, Chunk> _active = new();
-	private readonly Stack<MultiMeshInstance3D> _pool = new();
-	private readonly HashSet<Vector2I> _wanted = new();
-	private readonly List<Vector2I> _toRemove = new();
+    private readonly List<MultiMesh> _lods = new();
+    private float _plantHeight;
+    private readonly List<float> _lodFractions = new();
+    private readonly List<int> _lodSegments = new();
+    private readonly Dictionary<Vector2I, Chunk> _active = new();
+    private readonly Stack<MultiMeshInstance3D> _pool = new();
+    private readonly HashSet<Vector2I> _wanted = new();
+    private readonly List<Vector2I> _toRemove = new();
 
-	private Vector3 _lastUpdatePosition;
-	private bool _hasUpdated;
+    private Vector3 _lastUpdatePosition;
+    private bool _hasUpdated;
 
-	public int ActiveChunkCount => _active.Count;
-	public long ActiveBladeCount { get; private set; }
+    public int ActiveChunkCount => _active.Count;
+    public long ActiveBladeCount { get; private set; }
 
-	/// <summary>Detail multipliers (see <see cref="SetDetail"/>) on top of the exported values.</summary>
-	public float DensityScale { get; private set; } = 1f;
-	public float DistanceScale { get; private set; } = 1f;
-	public float ShadowScale { get; private set; } = 1f;
+    /// <summary>Detail multipliers (see <see cref="SetDetail"/>) on top of the exported values.</summary>
+    public float DensityScale { get; private set; } = 1f;
+    public float DistanceScale { get; private set; } = 1f;
+    public float ShadowScale { get; private set; } = 1f;
 
-	private float Density => BladesPerSquareMeter * DensityScale;
-	private float Range => MaxDistance * DistanceScale;
-	/// <summary>Draw distance after the detail preset.</summary>
-	public float DrawDistance => Range;
-	/// <summary>Distance (to a chunk's nearest point) up to which chunks cast shadows, after the detail preset.</summary>
+    private float Density => BladesPerSquareMeter * DensityScale;
+    private float Range => MaxDistance * DistanceScale;
+    /// <summary>Draw distance after the detail preset.</summary>
+    public float DrawDistance => Range;
+    /// <summary>Distance (to a chunk's nearest point) up to which chunks cast shadows, after the detail preset.</summary>
     public float ShadowDistance => ShadowCastingDistance * ShadowScale;
 
     /// <summary>Instance fraction of each LOD level, finest first.</summary>
@@ -256,212 +256,212 @@ public partial class GrassField : Node3D
     // Dryness is at most 1 (meadow_dryness at its maximum).
     private float DryGrowth => 1f + Mathf.Max(MaterialFloat("dry_growth", 0.15f), 0f);
 
-	/// <summary>A float parameter of the material, or the shader's default, or <paramref name="fallback"/>.</summary>
-	public float MaterialFloat(string name, float fallback) => MaterialValues.Float(GrassMaterial, name, fallback);
+    /// <summary>A float parameter of the material, or the shader's default, or <paramref name="fallback"/>.</summary>
+    public float MaterialFloat(string name, float fallback) => MaterialValues.Float(GrassMaterial, name, fallback);
 
-	private int BladeCountPerChunk() => Mathf.CeilToInt(Density * NearDensityMultiplier * ChunkSize * ChunkSize);
+    private int BladeCountPerChunk() => Mathf.CeilToInt(Density * NearDensityMultiplier * ChunkSize * ChunkSize);
 
-	public override void _Process(double delta)
-	{
-		using var _ = FrameProfiler.Measure("Grass streaming");
+    public override void _Process(double delta)
+    {
+        using var _ = FrameProfiler.Measure("Grass streaming");
 
-		if (Target == null)
-			return;
+        if (Target == null)
+            return;
 
-		Vector3 position = Target.GlobalPosition;
-		Vector2 moved = new(position.X - _lastUpdatePosition.X, position.Z - _lastUpdatePosition.Z);
-		if (_hasUpdated && moved.LengthSquared() < UpdateDistance * UpdateDistance)
-			return;
+        Vector3 position = Target.GlobalPosition;
+        Vector2 moved = new(position.X - _lastUpdatePosition.X, position.Z - _lastUpdatePosition.Z);
+        if (_hasUpdated && moved.LengthSquared() < UpdateDistance * UpdateDistance)
+            return;
 
-		_lastUpdatePosition = position;
-		_hasUpdated = true;
-		UpdateChunks(WorldOrigin.ToWorld(position));
-	}
+        _lastUpdatePosition = position;
+        _hasUpdated = true;
+        UpdateChunks(WorldOrigin.ToWorld(position));
+    }
 
-	/// <summary>Keeps chunks where they are in the world when the scene origin moves.</summary>
-	private void OnOriginShifted(Vector3 shift)
-	{
-		foreach (Chunk chunk in _active.Values)
-			chunk.Instance.GlobalPosition -= shift;
-		_lastUpdatePosition -= shift;
-	}
+    /// <summary>Keeps chunks where they are in the world when the scene origin moves.</summary>
+    private void OnOriginShifted(Vector3 shift)
+    {
+        foreach (Chunk chunk in _active.Values)
+            chunk.Instance.GlobalPosition -= shift;
+        _lastUpdatePosition -= shift;
+    }
 
-	private float DensityFraction(float distance) =>
-		GrassLod.DensityFraction(distance, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance);
+    private float DensityFraction(float distance) =>
+        GrassLod.DensityFraction(distance, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance);
 
-	private void BuildLods()
-	{
-		int fullCount = BladeCountPerChunk();
-		float[] full = GrassInstances.Generate(fullCount, ChunkSize, Seed);
-		var levels = GrassLod.PlanLods(fullCount, MinDensityFraction / NearDensityMultiplier, LodStep);
+    private void BuildLods()
+    {
+        int fullCount = BladeCountPerChunk();
+        float[] full = GrassInstances.Generate(fullCount, ChunkSize, Seed);
+        var levels = GrassLod.PlanLods(fullCount, MinDensityFraction / NearDensityMultiplier, LodStep);
 
-		Func<int, Mesh> meshOf;
-		if (Shape == GrassShape.StarCards)
-		{
-			ArrayMesh cards = GrassCardMesh.Create(GrassCardMesh.LoadStrips(CardStripsPath), CardHeight, CardStretch);
-			cards.SurfaceSetMaterial(0, GrassMaterial);
-			meshOf = _ => cards;
-		}
-		else
-		{
-			// SelectLod never uses a level before its start distance (it subtracts the update margin).
-			var starts = levels.ConvertAll(l => GrassLod.StartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance, Range));
-			_lodSegments.AddRange(GrassLod.PlanSegments(starts, BladeSegments, FarBladeSegments, FarBladeDistance));
-			var meshes = new Dictionary<int, Mesh>();
-			meshOf = level =>
-			{
-				int segments = _lodSegments[level];
-				if (!meshes.TryGetValue(segments, out Mesh? mesh))
-				{
-					ArrayMesh blade = GrassBladeMesh.Create(segments);
-					blade.SurfaceSetMaterial(0, GrassMaterial);
-					meshes[segments] = mesh = blade;
-				}
-				return mesh;
-			};
-		}
+        Func<int, Mesh> meshOf;
+        if (Shape == GrassShape.StarCards)
+        {
+            ArrayMesh cards = GrassCardMesh.Create(GrassCardMesh.LoadStrips(CardStripsPath), CardHeight, CardStretch);
+            cards.SurfaceSetMaterial(0, GrassMaterial);
+            meshOf = _ => cards;
+        }
+        else
+        {
+            // SelectLod never uses a level before its start distance (it subtracts the update margin).
+            var starts = levels.ConvertAll(l => GrassLod.StartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance, Range));
+            _lodSegments.AddRange(GrassLod.PlanSegments(starts, BladeSegments, FarBladeSegments, FarBladeDistance));
+            var meshes = new Dictionary<int, Mesh>();
+            meshOf = level =>
+            {
+                int segments = _lodSegments[level];
+                if (!meshes.TryGetValue(segments, out Mesh? mesh))
+                {
+                    ArrayMesh blade = GrassBladeMesh.Create(segments);
+                    blade.SurfaceSetMaterial(0, GrassMaterial);
+                    meshes[segments] = mesh = blade;
+                }
+                return mesh;
+            };
+        }
 
-		for (int level = 0; level < levels.Count; level++)
-		{
-			var (count, fraction) = levels[level];
-			var multiMesh = new MultiMesh
-			{
-				TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-				UseCustomData = true,
-				Mesh = meshOf(level),
-			};
-			multiMesh.InstanceCount = count;
-			multiMesh.Buffer = full[..(count * GrassInstances.FloatsPerInstance)];
+        for (int level = 0; level < levels.Count; level++)
+        {
+            var (count, fraction) = levels[level];
+            var multiMesh = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseCustomData = true,
+                Mesh = meshOf(level),
+            };
+            multiMesh.InstanceCount = count;
+            multiMesh.Buffer = full[..(count * GrassInstances.FloatsPerInstance)];
 
-			_lods.Add(multiMesh);
-			_lodFractions.Add(fraction);
-		}
-	}
+            _lods.Add(multiMesh);
+            _lodFractions.Add(fraction);
+        }
+    }
 
-	/// <param name="center">Target position in world XZ.</param>
-	private void UpdateChunks(Vector2 center)
-	{
-		float range = Range;
-		int minX = Mathf.FloorToInt((center.X - range) / ChunkSize);
-		int maxX = Mathf.FloorToInt((center.X + range) / ChunkSize);
-		int minZ = Mathf.FloorToInt((center.Y - range) / ChunkSize);
-		int maxZ = Mathf.FloorToInt((center.Y + range) / ChunkSize);
+    /// <param name="center">Target position in world XZ.</param>
+    private void UpdateChunks(Vector2 center)
+    {
+        float range = Range;
+        int minX = Mathf.FloorToInt((center.X - range) / ChunkSize);
+        int maxX = Mathf.FloorToInt((center.X + range) / ChunkSize);
+        int minZ = Mathf.FloorToInt((center.Y - range) / ChunkSize);
+        int maxZ = Mathf.FloorToInt((center.Y + range) / ChunkSize);
 
-		_wanted.Clear();
-		ActiveBladeCount = 0;
+        _wanted.Clear();
+        ActiveBladeCount = 0;
 
-		for (int cz = minZ; cz <= maxZ; cz++)
-		{
-			for (int cx = minX; cx <= maxX; cx++)
-			{
-				float distance = DistanceToChunk(center, cx, cz);
-				if (distance > range)
-					continue;
+        for (int cz = minZ; cz <= maxZ; cz++)
+        {
+            for (int cx = minX; cx <= maxX; cx++)
+            {
+                float distance = DistanceToChunk(center, cx, cz);
+                if (distance > range)
+                    continue;
 
-				var key = new Vector2I(cx, cz);
-				_wanted.Add(key);
+                var key = new Vector2I(cx, cz);
+                _wanted.Add(key);
 
-				if (!_active.TryGetValue(key, out Chunk? chunk))
-				{
-					chunk = new Chunk { Instance = AcquireInstance() };
-					PlaceChunk(chunk.Instance, key);
-					_active.Add(key, chunk);
-				}
+                if (!_active.TryGetValue(key, out Chunk? chunk))
+                {
+                    chunk = new Chunk { Instance = AcquireInstance() };
+                    PlaceChunk(chunk.Instance, key);
+                    _active.Add(key, chunk);
+                }
 
-				// Be conservative by the update distance: the target may get
-				// that much closer before we re-evaluate.
-				int lod = SelectLod(Mathf.Max(0f, distance - UpdateDistance));
-				if (lod != chunk.Lod)
-				{
-					chunk.Lod = lod;
-					chunk.Instance.Multimesh = _lods[lod];
-				}
+                // Be conservative by the update distance: the target may get
+                // that much closer before we re-evaluate.
+                int lod = SelectLod(Mathf.Max(0f, distance - UpdateDistance));
+                if (lod != chunk.Lod)
+                {
+                    chunk.Lod = lod;
+                    chunk.Instance.Multimesh = _lods[lod];
+                }
 
-				chunk.Instance.CastShadow = _castsShadows && distance < ShadowDistance
-					? GeometryInstance3D.ShadowCastingSetting.On
-					: GeometryInstance3D.ShadowCastingSetting.Off;
+                chunk.Instance.CastShadow = _castsShadows && distance < ShadowDistance
+                    ? GeometryInstance3D.ShadowCastingSetting.On
+                    : GeometryInstance3D.ShadowCastingSetting.Off;
 
-				ActiveBladeCount += _lods[lod].InstanceCount;
-			}
-		}
+                ActiveBladeCount += _lods[lod].InstanceCount;
+            }
+        }
 
-		_toRemove.Clear();
-		foreach (var (key, chunk) in _active)
-		{
-			if (!_wanted.Contains(key))
-			{
-				Release(chunk.Instance);
-				_toRemove.Add(key);
-			}
-		}
-		foreach (var key in _toRemove)
-			_active.Remove(key);
-	}
+        _toRemove.Clear();
+        foreach (var (key, chunk) in _active)
+        {
+            if (!_wanted.Contains(key))
+            {
+                Release(chunk.Instance);
+                _toRemove.Add(key);
+            }
+        }
+        foreach (var key in _toRemove)
+            _active.Remove(key);
+    }
 
-	private int SelectLod(float distance) => GrassLod.SelectLevel(_lodFractions, DensityFraction(distance));
+    private int SelectLod(float distance) => GrassLod.SelectLevel(_lodFractions, DensityFraction(distance));
 
-	private float DistanceToChunk(Vector2 point, int cx, int cz)
-	{
-		float x0 = cx * ChunkSize;
-		float z0 = cz * ChunkSize;
-		float dx = Mathf.Max(Mathf.Max(x0 - point.X, point.X - (x0 + ChunkSize)), 0f);
-		float dz = Mathf.Max(Mathf.Max(z0 - point.Y, point.Y - (z0 + ChunkSize)), 0f);
-		return Mathf.Sqrt(dx * dx + dz * dz);
-	}
+    private float DistanceToChunk(Vector2 point, int cx, int cz)
+    {
+        float x0 = cx * ChunkSize;
+        float z0 = cz * ChunkSize;
+        float dx = Mathf.Max(Mathf.Max(x0 - point.X, point.X - (x0 + ChunkSize)), 0f);
+        float dz = Mathf.Max(Mathf.Max(z0 - point.Y, point.Y - (z0 + ChunkSize)), 0f);
+        return Mathf.Sqrt(dx * dx + dz * dz);
+    }
 
-	private void Release(MultiMeshInstance3D instance)
-	{
-		instance.Visible = false;
-		_pool.Push(instance);
-	}
+    private void Release(MultiMeshInstance3D instance)
+    {
+        instance.Visible = false;
+        _pool.Push(instance);
+    }
 
-	private MultiMeshInstance3D AcquireInstance()
-	{
-		if (_pool.Count > 0)
-		{
-			var pooled = _pool.Pop();
-			pooled.Visible = true;
-			return pooled;
-		}
+    private MultiMeshInstance3D AcquireInstance()
+    {
+        if (_pool.Count > 0)
+        {
+            var pooled = _pool.Pop();
+            pooled.Visible = true;
+            return pooled;
+        }
 
-		var instance = new MultiMeshInstance3D();
-		AddChild(instance);
-		return instance;
-	}
+        var instance = new MultiMeshInstance3D();
+        AddChild(instance);
+        return instance;
+    }
 
-	private void PlaceChunk(MultiMeshInstance3D instance, Vector2I key)
-	{
-		float half = ChunkSize * 0.5f;
-		double worldX = key.X * (double)ChunkSize + half;
-		double worldZ = key.Y * (double)ChunkSize + half;
-		float centerX = (float)worldX;
-		float centerZ = (float)worldZ;
+    private void PlaceChunk(MultiMeshInstance3D instance, Vector2I key)
+    {
+        float half = ChunkSize * 0.5f;
+        double worldX = key.X * (double)ChunkSize + half;
+        double worldZ = key.Y * (double)ChunkSize + half;
+        float centerX = (float)worldX;
+        float centerZ = (float)worldZ;
 
-		// Rotate each chunk by a multiple of 90 degrees to hide the tiling.
-		int quarterTurns = (int)(WorldNoise.Hash(key.X, key.Y) * 4f);
-		var basis = new Basis(Vector3.Up, quarterTurns * Mathf.Pi * 0.5f);
-		instance.GlobalTransform = new Transform3D(basis, WorldOrigin.ToScene(worldX, 0f, worldZ));
-		instance.SetInstanceShaderParameter("chunk_cell", key);
+        // Rotate each chunk by a multiple of 90 degrees to hide the tiling.
+        int quarterTurns = (int)(WorldNoise.Hash(key.X, key.Y) * 4f);
+        var basis = new Basis(Vector3.Up, quarterTurns * Mathf.Pi * 0.5f);
+        instance.GlobalTransform = new Transform3D(basis, WorldOrigin.ToScene(worldX, 0f, worldZ));
+        instance.SetInstanceShaderParameter("chunk_cell", key);
 
-		// Instances sit at y = 0 and are lifted onto the terrain in the shader,
-		// so frustum culling needs explicit bounds that include the terrain.
-		float minH = float.MaxValue;
-		float maxH = float.MinValue;
-		const int samples = 4;
-		for (int z = 0; z <= samples; z++)
-		{
-			for (int x = 0; x <= samples; x++)
-			{
-				float h = WorldNoise.Height(
-					centerX + (x / (float)samples - 0.5f) * ChunkSize,
-					centerZ + (z / (float)samples - 0.5f) * ChunkSize);
-				minH = Mathf.Min(minH, h);
-				maxH = Mathf.Max(maxH, h);
-			}
-		}
+        // Instances sit at y = 0 and are lifted onto the terrain in the shader,
+        // so frustum culling needs explicit bounds that include the terrain.
+        float minH = float.MaxValue;
+        float maxH = float.MinValue;
+        const int samples = 4;
+        for (int z = 0; z <= samples; z++)
+        {
+            for (int x = 0; x <= samples; x++)
+            {
+                float h = WorldNoise.Height(
+                    centerX + (x / (float)samples - 0.5f) * ChunkSize,
+                    centerZ + (z / (float)samples - 0.5f) * ChunkSize);
+                minH = Mathf.Min(minH, h);
+                maxH = Mathf.Max(maxH, h);
+            }
+        }
 
-		// Reach of instances beyond the chunk: scatter jitter (0.6 m) plus a bend of
-		// up to ~0.95 of the plant height (or half a card's width), at least BoundsMargin.
+        // Reach of instances beyond the chunk: scatter jitter (0.6 m) plus a bend of
+        // up to ~0.95 of the plant height (or half a card's width), at least BoundsMargin.
         float margin = Mathf.Max(BoundsMargin, 0.6f + _plantHeight);
         instance.CustomAabb = new Aabb(
             new Vector3(-half - margin, minH - margin, -half - margin),

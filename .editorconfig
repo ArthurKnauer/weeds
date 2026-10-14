@@ -1,0 +1,27 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+# Related initializer members share a line (anchors, margins).
+csharp_new_line_before_members_in_object_initializers = false
+# A braced case body sits at the case label.
+csharp_indent_case_contents_when_block = false
+
+[*.py]
+indent_style = space
+indent_size = 4
+
+# Godot's own editors write tabs.
+[*.{gdshader,gdshaderinc,tscn,tres,godot}]
+indent_style = tab
+indent_size = 4
+
+[*.md]
+trim_trailing_whitespace = false

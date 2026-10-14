@@ -24,6 +24,8 @@ public partial class TestRunner : Node
         Run("LOD plan halves down to a last level at the minimum fraction", LodPlanHalvesToMinimum);
         Run("LOD plan steps by the given ratio", LodPlanStepsByRatio);
         Run("LOD plan is empty without blades", LodPlanEmptyWithoutBlades);
+        Run("LOD start distance inverts the density curve", LodStartDistanceInvertsDensity);
+        Run("Far LOD levels get the coarse blade mesh", FarLevelsGetCoarseBlades);
         Run("Grass settings reject degenerate values", GrassSettingsRejectDegenerateValues);
         Run("Grass height noise bound matches the chunk bounds", HeightNoiseBoundMatches);
         Run("Grass fade start matches GrassField.FadeStartFraction", FadeStartMatches);
@@ -134,6 +136,23 @@ public partial class TestRunner : Node
         Check(GrassField.PlanLods(0, 0.03f, 0.7f).Count == 0, "zero blades must produce no LODs");
     }
 
+    private static void LodStartDistanceInvertsDensity()
+    {
+        // Base density (full / d)^2: a quarter of the blades at twice the full distance.
+        float d = GrassField.LodStartDistance(0.25f, 16f, 0.03f, 1f, 5f, 180f);
+        Check(Mathf.Abs(d - 32f) < 0.01f, $"25 % should start at 32 m, got {d}");
+        Check(GrassField.LodStartDistance(1f, 16f, 0.03f, 1f, 5f, 180f) == 0f, "the full level starts at the viewer");
+        Check(GrassField.LodStartDistance(0.01f, 16f, 0.03f, 1f, 5f, 180f) < 0f, "a level below the density floor is never used");
+    }
+
+    private static void FarLevelsGetCoarseBlades()
+    {
+        int[] segments = GrassField.PlanSegments(new[] { 0f, 20f, 25f, 40f }, 5, 2, 25f);
+        Check(segments.SequenceEqual(new[] { 5, 5, 2, 2 }), $"expected 5, 5, 2, 2, got {string.Join(", ", segments)}");
+        Check(GrassField.PlanSegments(new[] { 0f, 30f }, 5, 7, 25f).All(n => n == 5), "far blades are never finer than near ones");
+        Check(GrassField.PlanSegments(new[] { 0f, -1f }, 5, 2, 25f)[1] == 2, "an unused level may use the coarse mesh");
+    }
+
     private static void GrassSettingsRejectDegenerateValues()
     {
         var defaults = new GrassField();
@@ -152,6 +171,7 @@ public partial class TestRunner : Node
             ("UpdateDistance < 0", f => f.UpdateDistance = -1f),
             ("LodStep = 0", f => f.LodStep = 0f),
             ("LodStep = 1", f => f.LodStep = 1f),
+            ("FarBladeSegments = 0", f => f.FarBladeSegments = 0),
         };
         foreach (var (name, apply) in cases)
         {

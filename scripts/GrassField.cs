@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -30,6 +31,10 @@ public partial class GrassField : Node3D
 	/// <summary>Instances (blades, or whole cards) per square metre; 0 disables the grass.</summary>
 	[Export(PropertyHint.Range, "0,200,or_greater")] public float BladesPerSquareMeter { get; set; } = 44f;
 	[Export(PropertyHint.Range, "2,8")] public int BladeSegments { get; set; } = 5;
+	/// <summary>Segments of blades in LOD levels never used closer than <see cref="FarBladeDistance"/>:
+	/// far blades are a few pixels tall, so their bend needs fewer vertices.</summary>
+	[Export(PropertyHint.Range, "1,8")] public int FarBladeSegments { get; set; } = 2;
+	[Export(PropertyHint.Range, "0,200,or_greater")] public float FarBladeDistance { get; set; } = 25f;
 	/// <summary>Strip atlas metadata for cards (from tools/build_plant_cards.py).</summary>
 	[Export(PropertyHint.File, "*.json")] public string CardStripsPath { get; set; } = "";
 	[Export(PropertyHint.Range, "0.1,2,or_greater")] public float CardHeight { get; set; } = 1.2f;
@@ -79,6 +84,7 @@ public partial class GrassField : Node3D
 	private readonly List<MultiMesh> _lods = new();
 	private float _plantHeight;
 	private readonly List<float> _lodFractions = new();
+	private readonly List<int> _lodSegments = new();
 	private readonly Dictionary<Vector2I, Chunk> _active = new();
 	private readonly Stack<MultiMeshInstance3D> _pool = new();
 	private readonly HashSet<Vector2I> _wanted = new();
@@ -104,6 +110,8 @@ public partial class GrassField : Node3D
 
 	/// <summary>Instance fraction of each LOD level, finest first.</summary>
 	public IReadOnlyList<float> LodFractions => _lodFractions;
+	/// <summary>Blade segments of each LOD level, finest first (empty for cards).</summary>
+	public IReadOnlyList<int> LodSegments => _lodSegments;
 
 	/// <summary>World cells of the streamed chunks, for tests and diagnostics.</summary>
 	public IEnumerable<Vector2I> ActiveCells => _active.Keys;
@@ -156,6 +164,7 @@ public partial class GrassField : Node3D
 			pooled.Multimesh = null;
 		_lods.Clear();
 		_lodFractions.Clear();
+		_lodSegments.Clear();
 		ActiveBladeCount = 0;
 		Initialize();
 	}
@@ -187,13 +196,7 @@ public partial class GrassField : Node3D
 		GrassMaterial.SetShaderParameter("instance_density", Density * NearDensityMultiplier);
 		GrassMaterial.SetShaderParameter("instance_seed", Seed);
 
-		ArrayMesh mesh = Shape switch
-		{
-			GrassShape.StarCards => GrassCardMesh.Create(GrassCardMesh.LoadStrips(CardStripsPath), CardHeight, CardStretch),
-			_ => GrassBladeMesh.Create(BladeSegments),
-		};
-		mesh.SurfaceSetMaterial(0, GrassMaterial);
-		BuildLods(mesh);
+		BuildLods();
 	}
 
 	/// <summary>Problems with the exported settings that would break streaming; empty when valid.</summary>
@@ -220,6 +223,8 @@ public partial class GrassField : Node3D
 			errors.Add($"UpdateDistance must not be negative (is {UpdateDistance}).");
 		if (!(LodStep > 0f && LodStep < 1f))
 			errors.Add($"LodStep must be in (0, 1) (is {LodStep}).");
+		if (FarBladeSegments < 1)
+			errors.Add($"FarBladeSegments must be at least 1 (is {FarBladeSegments}).");
 		if (Shape != GrassShape.Blades)
 		{
 			if (!(CardHeight > 0f))
@@ -331,18 +336,86 @@ public partial class GrassField : Node3D
 		(int, float) Level(float f) => (Mathf.Max(1, Mathf.CeilToInt(fullCount * f)), f);
 	}
 
-	private void BuildLods(Mesh blade)
+	/// <summary>
+	/// Nearest distance at which <see cref="DensityFraction(float, float, float, float, float)"/>
+	/// drops to <paramref name="fraction"/>: where a LOD level holding that
+	/// fraction starts to be used. 0 if it already is at the viewer, -1 if it
+	/// never is within <paramref name="maxDistance"/>.
+	/// </summary>
+	public static float LodStartDistance(float fraction, float fullDistance, float minFraction, float nearMultiplier, float nearDistance, float maxDistance)
+	{
+		float F(float d) => DensityFraction(d, fullDistance, minFraction, nearMultiplier, nearDistance);
+		float lo = 0f, hi = maxDistance;
+		if (F(lo) <= fraction)
+			return 0f;
+		if (F(hi) > fraction)
+			return -1f;
+		for (int i = 0; i < 40; i++)
+		{
+			float mid = (lo + hi) * 0.5f;
+			if (F(mid) <= fraction)
+				hi = mid;
+			else
+				lo = mid;
+		}
+		return hi;
+	}
+
+	/// <summary>
+	/// Blade segments per LOD level from where each level starts (see
+	/// <see cref="LodStartDistance"/>): levels never used closer than
+	/// <paramref name="farDistance"/> get <paramref name="farSegments"/>, but
+	/// never more than <paramref name="segments"/>.
+	/// </summary>
+	public static int[] PlanSegments(IReadOnlyList<float> startDistances, int segments, int farSegments, float farDistance)
+	{
+		int far = Mathf.Min(farSegments, segments);
+		var plan = new int[startDistances.Count];
+		for (int i = 0; i < plan.Length; i++)
+			plan[i] = startDistances[i] < 0f || startDistances[i] >= farDistance ? far : segments;
+		return plan;
+	}
+
+	private void BuildLods()
 	{
 		int fullCount = BladeCountPerChunk();
 		float[] full = GenerateInstanceBuffer(fullCount);
+		var levels = PlanLods(fullCount, MinDensityFraction / NearDensityMultiplier, LodStep);
 
-		foreach (var (count, fraction) in PlanLods(fullCount, MinDensityFraction / NearDensityMultiplier, LodStep))
+		Func<int, Mesh> meshOf;
+		if (Shape == GrassShape.StarCards)
 		{
+			ArrayMesh cards = GrassCardMesh.Create(GrassCardMesh.LoadStrips(CardStripsPath), CardHeight, CardStretch);
+			cards.SurfaceSetMaterial(0, GrassMaterial);
+			meshOf = _ => cards;
+		}
+		else
+		{
+			// SelectLod never uses a level before its start distance (it subtracts the update margin).
+			var starts = levels.ConvertAll(l => LodStartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance, Range));
+			_lodSegments.AddRange(PlanSegments(starts, BladeSegments, FarBladeSegments, FarBladeDistance));
+			var meshes = new Dictionary<int, Mesh>();
+			meshOf = level =>
+			{
+				int segments = _lodSegments[level];
+				if (!meshes.TryGetValue(segments, out Mesh? mesh))
+				{
+					ArrayMesh blade = GrassBladeMesh.Create(segments);
+					blade.SurfaceSetMaterial(0, GrassMaterial);
+					meshes[segments] = mesh = blade;
+				}
+				return mesh;
+			};
+		}
+
+		for (int level = 0; level < levels.Count; level++)
+		{
+			var (count, fraction) = levels[level];
 			var multiMesh = new MultiMesh
 			{
 				TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
 				UseCustomData = true,
-				Mesh = blade,
+				Mesh = meshOf(level),
 			};
 			multiMesh.InstanceCount = count;
 			multiMesh.Buffer = full[..(count * FloatsPerInstance)];

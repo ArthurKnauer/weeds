@@ -21,13 +21,14 @@ public static class GrassDistances
     /// <summary>The settings the distances derive from.</summary>
     /// <param name="MaxWiden">Cap on blade widening (<c>max_widen</c>); null for cards, which do not widen.</param>
     /// <param name="LodFractions">Instance fraction per LOD level, finest first.</param>
+    /// <param name="LodSegments">Blade segments per LOD level, finest first; empty for cards.</param>
     /// <param name="GroundBlend">terrain.gdshader blend_start / blend_end: soil between the blades
     /// turning into the colour of the grass canopy; null without a terrain.</param>
     public sealed record Inputs(
         float FullDensityDistance, float MinDensityFraction, float NearDensityMultiplier, float NearDensityDistance,
         float DrawDistance, float ShadowDistance, float UpdateDistance, IReadOnlyList<float> LodFractions,
         float? MaxWiden, float FilterStart, float FilterEnd, float RootLiftStart, float RootLiftEnd, float SpecularFadeStart, float SpecularFadeEnd, float PushRadius,
-        (float Start, float End)? GroundBlend = null);
+        (float Start, float End)? GroundBlend = null, IReadOnlyList<int>? LodSegments = null);
 
     public static Inputs InputsOf(GrassField field, ShaderMaterial? terrain = null) => new(
         field.FullDensityDistance, field.MinDensityFraction, field.NearDensityMultiplier, field.NearDensityDistance,
@@ -37,7 +38,8 @@ public static class GrassDistances
         field.MaterialFloat("root_lift_start", 12f), field.MaterialFloat("root_lift_end", 60f),
         field.MaterialFloat("specular_fade_start", 10f), field.MaterialFloat("specular_fade_end", 60f),
         field.MaterialFloat("push_radius", 1.3f),
-        terrain == null ? null : (GrassField.MaterialFloat(terrain, "blend_start", 6f), GrassField.MaterialFloat(terrain, "blend_end", 40f)));
+        terrain == null ? null : (GrassField.MaterialFloat(terrain, "blend_start", 6f), GrassField.MaterialFloat(terrain, "blend_end", 40f)),
+        field.LodSegments);
 
     public static List<GrassDistance> Of(GrassField field, ShaderMaterial? terrain = null) => Compute(InputsOf(field, terrain));
 
@@ -80,8 +82,11 @@ public static class GrassDistances
         for (int i = 1; i < s.LodFractions.Count; i++)
         {
             float d = InverseDensityFraction(s, s.LodFractions[i]);
-            if (d >= 0f)
-                Add($"chunk LOD {i} ({s.LodFractions[i] * 100f:0.##}%)", d + s.UpdateDistance, GrassDistanceKind.Lod);
+            if (d < 0f)
+                continue;
+            // Name the level where blades lose segments (GrassField.FarBladeSegments).
+            string mesh = s.LodSegments is { } seg && i < seg.Count && seg[i] < seg[i - 1] ? $", {seg[i]}-segment blades" : "";
+            Add($"chunk LOD {i} ({s.LodFractions[i] * 100f:0.##}%{mesh})", d + s.UpdateDistance, GrassDistanceKind.Lod);
         }
 
         Add("shading filter starts", s.FilterStart, GrassDistanceKind.Shading);
@@ -108,22 +113,6 @@ public static class GrassDistances
     /// falls to <paramref name="fraction"/> or below (it never grows with distance);
     /// -1 if it never does within the draw distance.
     /// </summary>
-    private static float InverseDensityFraction(Inputs s, float fraction)
-    {
-        float F(float d) => GrassField.DensityFraction(d, s.FullDensityDistance, s.MinDensityFraction, s.NearDensityMultiplier, s.NearDensityDistance);
-        float lo = 0f, hi = s.DrawDistance;
-        if (F(lo) <= fraction)
-            return 0f;
-        if (F(hi) > fraction)
-            return -1f;
-        for (int i = 0; i < 40; i++)
-        {
-            float mid = (lo + hi) * 0.5f;
-            if (F(mid) <= fraction)
-                hi = mid;
-            else
-                lo = mid;
-        }
-        return hi;
-    }
+    private static float InverseDensityFraction(Inputs s, float fraction) =>
+        GrassField.LodStartDistance(fraction, s.FullDensityDistance, s.MinDensityFraction, s.NearDensityMultiplier, s.NearDensityDistance, s.DrawDistance);
 }

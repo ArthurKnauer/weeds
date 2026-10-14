@@ -49,6 +49,7 @@ public partial class PerfPanel : Control
     private readonly Dictionary<string, double> _passWindowMs = new();
     private readonly List<KeyValuePair<string, double>> _passSorted = new();
     private GpuCostProbe? _probe;
+    private GpuCostProbe? _bench;
     private Rid _viewport;
 
     // Window accumulators.
@@ -72,7 +73,8 @@ public partial class PerfPanel : Control
         string[] args = OS.GetCmdlineUserArgs();
         bool startVisible = Array.Exists(args, a => a is "--perf" or "--perf-dump");
         _dumpRequested = Array.Exists(args, a => a == "--perf-dump");
-        SetPanelVisible(startVisible);
+        _bench = CreateBench(args);
+        SetPanelVisible(startVisible || _bench != null);
     }
 
     public override void _ExitTree() => _probe?.Abort();
@@ -129,6 +131,7 @@ public partial class PerfPanel : Control
         AccumulatePasses();
 
         _probe?.Tick(gpuMs);
+        _bench?.Tick(gpuMs);
 
         _windowAge += delta;
         if (_windowAge >= WindowSeconds)
@@ -146,6 +149,18 @@ public partial class PerfPanel : Control
                 {
                     _dumpRequested = false;
                     GD.Print(DumpText());
+                    GetTree().Quit();
+                }
+            }
+
+            if (_bench != null)
+            {
+                if (!_bench.Running && _bench.Results.Count == 0 && Engine.GetProcessFrames() > 120)
+                    _bench.Start();
+                else if (!_bench.Running && _bench.Results.Count > 0)
+                {
+                    GD.Print(BenchText(_bench));
+                    _bench = null;
                     GetTree().Quit();
                 }
             }
@@ -261,6 +276,51 @@ public partial class PerfPanel : Control
         }
 
         return features;
+    }
+
+    /// <summary>
+    /// `-- --bench=5` measures only the grass: 5 s with it, 5 s without, 5 s
+    /// with it again, then prints the medians and quits. Pass the engine flag
+    /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
+    /// no matter how fast the GPU is; seconds count at that rate.
+    /// </summary>
+    private GpuCostProbe? CreateBench(string[] args)
+    {
+        string? arg = Array.Find(args, a => a.StartsWith("--bench=", StringComparison.Ordinal));
+        if (arg == null || Grass == null)
+            return null;
+        if (!double.TryParse(arg["--bench=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) || seconds <= 0)
+        {
+            GD.PushWarning($"PerfPanel: bad {arg}, expected seconds like --bench=5.");
+            return null;
+        }
+        return new GpuCostProbe(new[] { Toggle("Grass", Grass) })
+        {
+            WarmupFrames = 30,
+            SampleFrames = (int)Math.Round(seconds * FixedFps()),
+        };
+    }
+
+    /// <summary>The engine's `--fixed-fps N`, or 60 when it is not set.</summary>
+    private static double FixedFps()
+    {
+        string[] args = OS.GetCmdlineArgs();
+        int i = Array.IndexOf(args, "--fixed-fps");
+        return i >= 0 && i + 1 < args.Length && double.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out double fps) && fps > 0
+            ? fps
+            : 60.0;
+    }
+
+    private static string BenchText(GpuCostProbe bench)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        IReadOnlyList<double> m = bench.StepMedians;
+        return string.Format(inv,
+            "--- bench ({0} frames per step, GPU median ms) ---\n" +
+            "with grass:    {1:0.000} (before {2:0.000}, after {3:0.000})\n" +
+            "without grass: {4:0.000}\n" +
+            "grass:         {5:0.000}",
+            bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], bench.Results[0].CostMs);
     }
 
     private static GpuCostProbe.Feature Toggle(string name, Node3D node)

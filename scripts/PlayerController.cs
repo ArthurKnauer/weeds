@@ -97,6 +97,8 @@ public partial class PlayerController : Node3D
                 RotateY(Mathf.DegToRad(yaw));
             else if (arg.StartsWith("--pitch=") && float.TryParse(arg[8..], invariant, out float pitch))
                 _pitch = Mathf.DegToRad(pitch);
+            else if (arg.StartsWith("--bench=", StringComparison.Ordinal))
+                InputEnabled = false; // a stray mouse move would change the view mid-measurement
             else if (arg.StartsWith("--pos=") && arg[6..].Split(',') is [string xs, string zs]
                      && double.TryParse(xs, invariant, out double x) && double.TryParse(zs, invariant, out double z))
                 GlobalPosition = WorldOrigin.ToScene(x, GlobalPosition.Y, z);

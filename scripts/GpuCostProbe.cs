@@ -38,6 +38,8 @@ public sealed class GpuCostProbe
     /// <summary>Name of the feature currently switched off, if any.</summary>
     public string? CurrentFeature => _step >= 1 && _step <= _features.Count ? _features[_step - 1].Name : null;
 
+    /// <summary>Median of each finished step: baseline, each feature off, baseline again.</summary>
+    public IReadOnlyList<double> StepMedians => _stepMedians;
     public double BaselineMs { get; private set; }
     public IReadOnlyList<Result> Results { get; private set; } = Array.Empty<Result>();
 

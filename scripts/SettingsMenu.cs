@@ -51,7 +51,8 @@ public partial class SettingsMenu : Control
 
         string[] args = OS.GetCmdlineUserArgs();
         bool automated = Array.Exists(args, a => a.StartsWith("--screenshot=", StringComparison.Ordinal)
-            || a.StartsWith("--wind-wav=", StringComparison.Ordinal) || a == "--perf-dump")
+            || a.StartsWith("--wind-wav=", StringComparison.Ordinal) || a == "--perf-dump"
+            || a.StartsWith("--bench=", StringComparison.Ordinal))
             || Array.Exists(OS.GetCmdlineArgs(), a => a == "--write-movie"); // Movie Maker recording
         if (automated)
             PauseOnFocusLoss = false;

@@ -42,59 +42,65 @@ instance uniform ivec2 chunk_cell;
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	ivec2 seed = grass_seed(chunk_cell, INSTANCE_ID);
-	float r0 = world_hash(seed);
-	float r1 = world_hash(seed + ivec2(911, 37));
-	float r2 = world_hash(seed + ivec2(-71, 513));
 	float rank = INSTANCE_CUSTOM.r;
 
 	origin.xz += grass_scatter(seed, rank);
-	vec2 world_xz = origin.xz + world_origin;
-	origin.y = world_height(world_xz);
 	float dist = length(origin.xz - player_position.xz);
 
 	// Distance thinning: blades shrink away just before they are culled, and
-	// survivors widen to keep the field looking full.
+	// survivors widen to keep the field looking full. A thinned-out blade
+	// collapses to a point (zero-area triangles, nothing rasterised) before
+	// any of the costly work below. ('return' is not allowed in vertex().)
 	float frac = density_fraction(dist);
 	float keep = lod_keep(rank, frac, dist);
+	if (keep <= 0.0) {
+		VERTEX = origin;
+	} else {
+		float r0 = world_hash(seed);
+		float r1 = world_hash(seed + ivec2(911, 37));
+		float r2 = world_hash(seed + ivec2(-71, 513));
+		vec2 world_xz = origin.xz + world_origin;
+		origin.y = world_height(world_xz);
 
-	float dryness = world_dryness(world_xz);
-	float clump = world_value_noise(world_xz * 0.13 + vec2(3.1, 8.7));
-	float height = blade_height
-			* (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
-			* grass_height_noise(origin.xz)
-			* mix(1.0, 1.15, dryness)
-			* keep;
-	// Widen against the base density only: the extra near blades stay thin.
-	float width = blade_width * mix(0.7, 1.3, r1) * min(inversesqrt(density_base(dist)), max_widen);
+		float dryness = world_dryness(world_xz);
+		float clump = world_value_noise(world_xz * 0.13 + vec2(3.1, 8.7));
+		float height = blade_height
+				* (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
+				* grass_height_noise(origin.xz)
+				* mix(1.0, 1.15, dryness)
+				* keep;
+		// Widen against the base density only: the extra near blades stay thin.
+		float width = blade_width * mix(0.7, 1.3, r1) * min(inversesqrt(density_base(dist)), max_widen);
 
-	float angle = r2 * TAU;
-	vec3 facing = vec3(sin(angle), 0.0, cos(angle));
-	vec3 side = vec3(facing.z, 0.0, -facing.x);
+		float angle = r2 * TAU;
+		vec3 facing = vec3(sin(angle), 0.0, cos(angle));
+		vec3 side = vec3(facing.z, 0.0, -facing.x);
 
-	float gust;
-	vec2 bend = grass_bend(origin.xz, origin.y, facing.xz * blade_lean * (0.4 + r1), r0, r1, gust);
+		float gust;
+		vec2 bend = grass_bend(origin.xz, origin.y, facing.xz * blade_lean * (0.4 + r1), r0, r1, gust);
 
-	float t = UV.y;
-	float taper = pow(1.0 - t, blade_taper);
-	VERTEX = grass_bent_point(origin, height, bend, t) + side * (UV.x - 0.5) * width * taper;
+		float t = UV.y;
+		float taper = pow(1.0 - t, blade_taper);
+		VERTEX = grass_bent_point(origin, height, bend, t) + side * (UV.x - 0.5) * width * taper;
 
-	vec3 along = normalize(grass_bent_tangent(bend, t));
-	vec3 blade_n = normalize(cross(side, along));
-	TANGENT = along;
-	BINORMAL = side;
-	blade_n = normalize(blade_n + side * (UV.x - 0.5) * 2.0 * normal_rounding);
-	v_blade_normal = blade_n;
-	v_field_normal = grass_field_normal(world_normal(world_xz), gust, field_tilt);
-	v_far = grass_far(dist);
-	v_dist = dist;
-	NORMAL = blade_n;
+		vec3 along = normalize(grass_bent_tangent(bend, t));
+		vec3 blade_n = normalize(cross(side, along));
+		TANGENT = along;
+		BINORMAL = side;
+		blade_n = normalize(blade_n + side * (UV.x - 0.5) * 2.0 * normal_rounding);
+		v_blade_normal = blade_n;
+		v_field_normal = grass_field_normal(world_normal(world_xz), gust, field_tilt);
+		v_far = grass_far(dist);
+		v_dist = dist;
+		NORMAL = blade_n;
 
-	// Per plant, so the palette (hue shifts are costly) is worked out per vertex.
-	vec3 meadow = meadow_variation(origin.xz);
-	v_tip_color = meadow_tip_color(dryness, r1 * 0.6 + clump * 0.4, meadow);
-	v_root_color = grass_far_root(meadow_root_color(meadow), v_tip_color, dist);
-	v_height = t;
-	v_sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
+		// Per plant, so the palette (hue shifts are costly) is worked out per vertex.
+		vec3 meadow = meadow_variation(origin.xz);
+		v_tip_color = meadow_tip_color(dryness, r1 * 0.6 + clump * 0.4, meadow);
+		v_root_color = grass_far_root(meadow_root_color(meadow), v_tip_color, dist);
+		v_height = t;
+		v_sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
+	}
 }
 
 void fragment() {

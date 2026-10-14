@@ -34,3 +34,34 @@ extend the bench to toggle that feature rather than measuring by hand.
 `--fixed-fps 60` keeps runs deterministic (wind, shader `TIME`); all seeds are
 fixed, including the mote particles. The bench disables player input, so
 don't move the camera between runs or change the spawn pose.
+
+## Tests: run what the change can break
+
+Use judgement; skipping is often right. Say what was run and what was skipped.
+
+- **Build** (`dotnet build`) after every C# change.
+- **Unit tests** (`<godot> --path . res://tests/run_tests.tscn`, a few
+  seconds, includes CPU/GPU parity shaders): when a change touches logic they
+  cover (LOD plan, settings validation, world noise, wind, layouts) or a shader
+  function with a parity test.
+- **Smoke test** (`res://tests/smoke_test.tscn`, drives the real game with
+  emulated input): only the steps the change can affect, with
+  `-- --only=<steps>`. Startup checks always run.
+
+  | step        | covers                                               | run after changes to |
+  |-------------|------------------------------------------------------|----------------------|
+  | `motes`     | motes drift with the wind, height, size uniform      | motes, wind |
+  | `blur`      | motion blur when turning, sharp when still           | motion blur, camera |
+  | `movement`  | walk, sprint, jump, fly, footsteps                   | player, input, terrain height, footsteps |
+  | `origin`    | floating-origin shift while walking                  | floating origin, player, streaming |
+  | `teleports` | far teleports, bounded chunk streaming, terrain follows | streaming, chunks, floating origin, terrain |
+  | `detail`    | detail presets add grass                             | presets, blade counts, LOD plan |
+  | `lighting`  | lighting presets turn the sun                        | lighting presets, sun |
+  | `menu`      | pause menu widgets                                   | settings menu, input |
+  | `tuning`    | tuning panel cursor and Esc order                    | tuning panel, mouse capture |
+
+  Skip it entirely when the change is minimal, confined to shaders or
+  rendering (the perf bench and screenshot diff cover those), a pure addition
+  (debug overlay, tool), or when it would be superfluous for another reason.
+  Run all steps only for broad changes (scene structure, autoloads, engine
+  upgrade) or when asked.

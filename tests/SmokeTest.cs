@@ -16,8 +16,13 @@ namespace Meadow.Tests;
 ///
 ///     godot --path . res://tests/smoke_test.tscn
 ///
-/// Prints frame-time percentiles while moving. Exits with 0 on success,
-/// 1 on the first failure or when the watchdog fires.
+/// Run only some steps (the startup checks always run) with
+///
+///     godot --path . res://tests/smoke_test.tscn -- --only=teleports,detail
+///
+/// See <see cref="Steps"/> for the names. Prints frame-time percentiles while
+/// moving. Exits with 0 on success, 1 on the first failure or when the
+/// watchdog fires.
 /// </summary>
 public partial class SmokeTest : Node
 {
@@ -132,8 +137,32 @@ public partial class SmokeTest : Node
             Input.ActionRelease(action);
     }
 
+    /// <summary>Steps by name, in run order. Each restores what it changes, so any subset runs alone.</summary>
+    private (string Name, Func<Task> Run)[] Steps() => new (string, Func<Task>)[]
+    {
+        ("motes", Motes),                  // drift with the wind, height, size uniform
+        ("blur", MotionBlurWhileTurning),  // motion blur on turning, sharp when still
+        ("movement", Movement),            // walk, sprint, jump, fly, footsteps
+        ("origin", WalkAcrossOriginShift), // floating-origin shift while walking
+        ("teleports", Teleports),          // far teleports, bounded chunk streaming, terrain follows
+        ("detail", DetailPresets),         // detail presets add grass
+        ("lighting", LightingPresets),     // lighting presets turn the sun
+        ("menu", Menu),                    // pause menu widgets
+        ("tuning", TuningCursor),          // tuning panel cursor and Esc order
+    };
+
     private async Task Run()
     {
+        var steps = Steps();
+        string? only = Array.Find(OS.GetCmdlineUserArgs(), a => a.StartsWith("--only=", StringComparison.Ordinal));
+        if (only != null)
+        {
+            string[] names = only["--only=".Length..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            string[] unknown = names.Where(n => !steps.Any(s => s.Name == n)).ToArray();
+            Check(unknown.Length == 0, $"unknown step(s) {string.Join(", ", unknown)}; have {string.Join(", ", steps.Select(s => s.Name))}");
+            steps = steps.Where(s => names.Contains(s.Name)).ToArray();
+        }
+
         await Seconds(2.5);
         Check(Grounded(), "player must start on the ground");
         Check(_grass.ActiveChunkCount > 0, "grass must stream at startup");
@@ -141,6 +170,13 @@ public partial class SmokeTest : Node
         Check(WorldOrigin.Offset == Vector2I.Zero, "origin must start at zero");
         Step("startup: grounded, grass and flowers streaming");
 
+        foreach (var (_, run) in steps)
+            await run();
+        ReportFrameTimes();
+    }
+
+    private async Task Motes()
+    {
         // Motes are born half a lifetime's drift upwind; only if they really ride
         // the wind does the cloud end up centred on the player instead.
         var bounds = _motes.CaptureAabb();
@@ -157,16 +193,6 @@ public partial class SmokeTest : Node
         Check(top > 3.5f, $"motes must fill the air well above eye height (top {top:0.0} m above the player)");
         Step($"motes reach {top:0.0} m above the player");
         await MoteSizeShows(moteMaterial);
-
-        await MotionBlurWhileTurning();
-        await Movement();
-        await WalkAcrossOriginShift();
-        await Teleports();
-        await DetailPresets();
-        await LightingPresets();
-        await Menu();
-        await TuningCursor();
-        ReportFrameTimes();
     }
 
     /// <summary>Mean horizontal pixel difference in the lower half of the screen: fine detail.</summary>

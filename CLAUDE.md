@@ -35,8 +35,15 @@ same way both times:
 `docs/perf/` has a `.gdignore` so Godot does not import the screenshots.
 
 `--bench=5` (`scripts/PerfPanel.cs`) measures the Grass node: 5 s with it,
-5 s without, 5 s with it again, GPU medians. When optimising another feature,
-extend the bench to toggle that feature rather than measuring by hand.
+5 s without, 5 s with it casting no shadows, 5 s with it again, GPU medians.
+Add `--detail=Ultra` (or another preset) to measure other settings. When
+optimising another feature, extend the bench to toggle that feature rather
+than measuring by hand.
+
+**Budget:** the bench compares the grass cost with `PerfPanel.GrassBudgetMs`
+for this GPU and exits with code 1 when it is over. Run it after any shader
+or grass change, not only perf work. When the grass gets cheaper, lower the
+budget to about 10 % above the new measurement.
 
 `--fixed-fps 60` keeps runs deterministic (wind, shader `TIME`); all seeds are
 fixed, including the mote particles. Bench and screenshot runs disable player

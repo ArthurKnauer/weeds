@@ -163,6 +163,19 @@ public partial class GrassField : Node3D
         Initialize();
     }
 
+    /// <summary>Whether chunks within <see cref="ShadowDistance"/> cast shadows (off to measure what the shadows cost).</summary>
+    public bool CastsShadows
+    {
+        get => _castsShadows;
+        set
+        {
+            _castsShadows = value;
+            ForceUpdate();
+        }
+    }
+
+    private bool _castsShadows = true;
+
     /// <summary>Re-evaluates the chunks on the next frame, even if the target has not moved.</summary>
     public void ForceUpdate() => _hasUpdated = false;
 
@@ -361,7 +374,7 @@ public partial class GrassField : Node3D
                     chunk.Instance.Multimesh = _lods[lod];
                 }
 
-                chunk.Instance.CastShadow = distance < ShadowDistance
+                chunk.Instance.CastShadow = _castsShadows && distance < ShadowDistance
                     ? GeometryInstance3D.ShadowCastingSetting.On
                     : GeometryInstance3D.ShadowCastingSetting.Off;
 

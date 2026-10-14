@@ -174,49 +174,61 @@ Uniformly random blades read as fake. Real grass grows in tufts.
 ## Applying this to Endless Meadow
 
 ### What we already do (and which source it matches)
+Updated 2026-10-14. Grass costs 0.98 ms on the RX 6800 at the default spawn
+(`--bench=5`), down from 2.09 ms. Each step is measured in `docs/perf/`.
+
 | Current feature | Matches |
 |---|---|
-| Blades thinned by a low-discrepancy rank against a ~1/d² density curve; LODs are prefixes of the same point set | G2: *#1* eq. 20 in spirit, better than random index order |
+| Blades thinned by a low-discrepancy rank against a ~1/d² density curve; LODs are prefixes of the same point set, ending at the density floor | G2: *#1* eq. 20 in spirit, better than random index order |
+| Thinned-out blades collapse to a point before any other vertex work | G1 (distance thinning, done in the vertex shader) |
 | Survivors widen (`max_widen`) as density drops | G2: *#4* width compensation |
 | Blades shrink away just before they're culled | G2: *#4* fractional last blade |
+| LOD levels from 32 m use 2-segment blades (6 vertices instead of 12) | G3, without position blending: the switch is past where the shape difference shows |
 | Shape derived in the shader from UV and rank; minimal instance data | G4 |
-| Normal rounding (`normal_rounding`) | G5: *#4*, *#7* |
+| Terrain height, slope, dryness and clump baked around the player (`WorldData`); blades fetch them, and roots follow the terrain mesh exactly | G10: *#7* per-tile world textures |
+| Normal rounding; per-blade normals blend to a gust-tilted field normal at distance | G5: *#4*, *#7* |
 | Scrolling wind noise plus flutter | G8 |
 | Player push via `player_position` | G9 (stateless version) |
-| Shadows only within `ShadowCastingDistance` | G11 (partly) |
-| Value-noise clump factor for height and variation | G7 (partly) |
+| Grass casts shadows only within 10 m; deeper grass is darkened by its depth below the surrounding canopy (`occlusion_depth`) | G11: *#7*, *#4* height-based self-shadowing |
+| Value-noise clump factor for tip colour; height patches | G7 (partly) |
 
 ### Gaps, ranked by expected value for this project
-1. **Blade vertex LOD (G3).** All LODs share one 5-segment mesh (12 vertices). Far
-   chunks could use 1–2 segments (4–6 vertices). Cheap, since `GrassBladeMesh.Create`
-   already takes a segment count: build one mesh per LOD in `GrassField`. Blend
-   the curve toward the coarse shape before the switch, as Tsushima reportedly does, so there is no pop.
-2. **Edge-on handling (G5).** Add view-space thickening in the vertex shader. Optionally
-   collapse the blade to zero width when `|view · blade side| > 0.9`, which costs
-   nothing and stops the shimmer. That is the orientation cull done in the vertex shader.
-3. **Voronoi clumping (G7).** Replace the scalar clump noise with a cell lookup that
+Measured where possible (2026-10-14, notes in
+`docs/perf/2026-10-14-grass-shadow-distance`). Of the remaining grass cost,
+pixel shading is about 0.23 ms and shadows about 0.19 ms; the rest is
+vertex work in the depth prepass, the colour pass and the shadow pass.
+
+1. **Voronoi clumping (G7).** Replace the scalar clump noise with a cell lookup that
    also drives facing and lean toward the cell centre. This is the biggest
-   realism gain for little cost, and the source most implementations credit.
-4. **Pixel-width shape correction (G5).** Far blades should become quads, not
+   realism gain, and the source most implementations credit. Not a speed-up.
+2. **Variable-rate shading (G6).** Godot 4 can drive hardware VRS from a
+   texture (`Viewport.vrs_mode`), and RDNA2 supports it. Shading the grass at a
+   coarser rate where that doesn't show is what won back 0.2–0.5 ms in *#2*.
+   Not yet tried; its interaction with MSAA and the motion blur is unknown.
+3. **Streak highlights (`ANISOTROPY`).** They cost 0.085 ms, because they switch
+   every grass pixel to anisotropic lighting. Dropping them removes the
+   glossy streaks toward the sun, so this is an artistic choice.
+4. **Edge-on handling (G5).** Culling blades seen edge-on beyond 12 m saved
+   only 0.047 ms and thins the far field by 29 %. View-space thickening would
+   still help aliasing.
+5. **Pixel-width shape correction (G5).** Far blades should become quads, not
    sub-pixel triangle tips. That means fewer aliasing artifacts and less need for MSAA.
-5. **GPU-driven per-blade culling (G1, G10).** Godot 4.7 *does* expose what this needs.
+6. **GPU-driven per-blade culling (G1, G10).** Godot 4.7 *does* expose what this needs.
    We verified it in the 4.7 C# API docs:
    - `RenderingServer.MultimeshAllocateData(..., useIndirect: true)` creates an indirect command buffer.
    - `MultimeshGetCommandBufferRdRid` returns it (index count, **instance count**, …).
    - `MultimeshGetBufferRdRid` returns the instance buffer as a RenderingDevice buffer.
 
-   A compute shader could therefore frustum- and orientation-cull blades per chunk and
-   write the surviving instances plus the count, with no CPU round trip.
-   This replaces CPU-side chunk LOD selection with Jahrmann-style per-blade culling.
-   It's the largest change, so it's worth doing only once the F5 probe shows grass vertex
-   work is the bottleneck. (2Retr0's README predates or doesn't use these APIs and
-   still calls compute-driven instancing impossible in Godot.)
-6. **Persistent trampling (G9).** A small force-map texture around the player with
+   A compute shader could therefore cull blades per chunk and write the
+   surviving instances plus the count, with no CPU round trip. Since thinned
+   blades already collapse at the top of the vertex shader, it would win back
+   only their remaining vertex invocations: probably under 0.1 ms, for the
+   largest change on this list.
+7. **Persistent trampling (G9).** A small force-map texture around the player with
    Jahrmann's decaying `η` would let trails persist and recover. This is a gameplay
    feel feature rather than a performance one.
-7. **Cheaper grass shadows (G11).** Try Tsushima's trick: stop grass casting shadows
-   and darken it using terrain shadows plus height-based self-shadowing (*#4*:
-   `pow((y − root)/h, 1.5)`). Measure with F5 before and after.
+
+Tried and not worth it: casting shadows from only half the blades (0.02 ms).
 
 ### Not applicable (yet)
 - **Mesh shaders and work graphs (*#4*, *#5*)**: not available in Godot 4.7. The patch

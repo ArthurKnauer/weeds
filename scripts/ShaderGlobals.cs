@@ -28,6 +28,13 @@ public static class ShaderGlobals
         RenderingServer.GlobalShaderParameterSet(name, ProjectValue(name));
     }
 
+    /// <summary>Every global set through here back to its project.godot value.</summary>
+    public static void ResetAll()
+    {
+        foreach (string name in new List<string>(Values.Keys))
+            Reset(name);
+    }
+
     public static void Set(string name, Variant value)
     {
         Values[name] = value;

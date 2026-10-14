@@ -33,6 +33,7 @@ public partial class TestRunner : Node
         Run("Terrain copies canopy changes from the grass", TerrainCopiesCanopyChanges);
         await RunAsync("Zero grass density streams no chunks", ZeroDensityStreamsNothing);
         await RunAsync("Player stands on any IGround", PlayerStandsOnInjectedGround);
+        await RunAsync("Main scene starts from project globals, not a previous run's", MainSceneResetsGlobals);
         await RunAsync("GPU world_height matches WorldNoise.Height", HeightParity);
         await RunAsync("GPU world_height_d slope matches finite differences", GradientParity);
         await RunAsync("GPU world_tile_uv stays exact far from the start", TileUvExactFarAway);
@@ -235,6 +236,34 @@ public partial class TestRunner : Node
         Check(uniforms.Length > 0, "no uniforms found in grass_canopy.gdshaderinc");
         Check(uniforms.SequenceEqual(copied),
             $"grass_canopy.gdshaderinc has [{string.Join(", ", uniforms)}] but Terrain.CanopyParameters copies [{string.Join(", ", copied)}]");
+    }
+
+    private async Task MainSceneResetsGlobals()
+    {
+        // A previous run (or test) left a tuned sky and limiter behind.
+        const string zenith = "sky_zenith_color";
+        ShaderGlobals.Set(zenith, new Vector3(1f, 0f, 1f));
+        RoughnessLimiter.Enabled = !RoughnessLimiter.ProjectEnabled;
+
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            await NextFrame();
+            var settings = main.GetNode<SceneSettings>("SceneSettings");
+            Vector3 project = ShaderGlobals.ProjectValue(zenith).AsVector3();
+            Check(settings.Lightings[0].SkyZenith.IsEqualApprox(project),
+                $"golden hour captured the leftover sky {settings.Lightings[0].SkyZenith} instead of the project's {project}");
+            Check(RoughnessLimiter.Enabled == RoughnessLimiter.ProjectEnabled, "the roughness limiter kept a previous run's setting");
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+        Check(ShaderGlobals.Get(zenith).AsVector3().IsEqualApprox(ShaderGlobals.ProjectValue(zenith).AsVector3()),
+            "leaving the main scene must not leave its globals behind");
     }
 
     private static void TerrainCopiesCanopyChanges()

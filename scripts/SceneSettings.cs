@@ -9,6 +9,13 @@ namespace Meadow;
 /// scene. The authored scene is captured at startup: it is the "Balanced"
 /// detail level and the "Golden hour" lighting, so those values live only in
 /// main.tscn and project.godot.
+///
+/// Shader globals and the roughness limiter are engine-wide and outlive the
+/// scene, so they are reset to the project's values when the scene enters and
+/// leaves the tree: a reload (or the next test) never starts from, or
+/// captures, a previous run's tuning. (<see cref="FloatingOrigin"/> resets the
+/// world origin the same way; <see cref="MouseCapture"/> drops overlays that
+/// left the tree by itself.)
 /// </summary>
 public partial class SceneSettings : Node
 {
@@ -29,6 +36,16 @@ public partial class SceneSettings : Node
     public IReadOnlyList<LightingPreset> Lightings => _lightings;
     public int Detail { get; private set; } = DetailPreset.Default;
     public int Lighting { get; private set; }
+
+    public override void _EnterTree() => ResetEngineState();
+
+    public override void _ExitTree() => ResetEngineState();
+
+    private static void ResetEngineState()
+    {
+        ShaderGlobals.ResetAll();
+        RoughnessLimiter.Reset();
+    }
 
     public override void _Ready()
     {

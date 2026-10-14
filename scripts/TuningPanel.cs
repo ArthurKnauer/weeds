@@ -59,6 +59,7 @@ public partial class TuningPanel : Control
     /// <summary>Plants per square metre of each grass field as loaded.</summary>
     private readonly Dictionary<GrassField, float> _initialDensity = new();
     private readonly Dictionary<GrassField, float> _initialCardHeight = new();
+    private readonly Dictionary<GrassField, float> _initialShadowDistance = new();
     /// <summary>Uniform values of each material as first seen (as loaded from main.tscn): the reset targets.</summary>
     private readonly Dictionary<ShaderMaterial, Dictionary<string, Variant>> _defaults = new();
     /// <summary>Folded state per "tab/section", kept across rebuilds.</summary>
@@ -97,6 +98,7 @@ public partial class TuningPanel : Control
                 continue;
             _initialDensity[field] = field.BladesPerSquareMeter;
             _initialCardHeight[field] = field.CardHeight;
+            _initialShadowDistance[field] = field.ShadowCastingDistance;
         }
         BuildFrame();
         // `-- --tune` starts with the panel open.
@@ -326,6 +328,11 @@ public partial class TuningPanel : Control
             case TuningLayout.GrassDensity when Grass != null:
                 AddDensityRow(entry.Label, Grass, 200);
                 break;
+            case TuningLayout.GrassShadowDistance when Grass != null:
+                // Measured against each chunk's nearest point, so it acts in chunk steps (ChunkSize).
+                AddSliderRow(entry.Label, "Grass.ShadowCastingDistance", 0, 60, 1, () => Grass.ShadowCastingDistance, _initialShadowDistance[Grass],
+                    v => { Grass.ShadowCastingDistance = (float)v; Grass.ForceUpdate(); });
+                break;
             case TuningLayout.FlowerDensity when Flowers != null:
                 AddDensityRow(entry.Label, Flowers, 5);
                 break;
@@ -545,6 +552,11 @@ public partial class TuningPanel : Control
             field.CardHeight = height;
             field.Rebuild();
         }
+        foreach (var (field, distance) in _initialShadowDistance)
+        {
+            field.ShadowCastingDistance = distance;
+            field.ForceUpdate();
+        }
         foreach (GlobalFloatEntry entry in TuningLayout.Entries.OfType<GlobalFloatEntry>())
             ShaderGlobals.Reset(entry.Name);
         RoughnessLimiter.Reset();
@@ -578,6 +590,10 @@ public partial class TuningPanel : Control
             yield return new Tunable(field.Name, "CardHeight", heading, "CardHeight = ",
                 () => field.CardHeight, () => height,
                 v => { field.CardHeight = (float)v.AsDouble(); field.CallDeferred(GrassField.MethodName.Rebuild); });
+            float shadows = _initialShadowDistance[field];
+            yield return new Tunable(field.Name, "ShadowCastingDistance", heading, "ShadowCastingDistance = ",
+                () => field.ShadowCastingDistance, () => shadows,
+                v => { field.ShadowCastingDistance = (float)v.AsDouble(); field.ForceUpdate(); });
         }
         if (Motes != null)
         {

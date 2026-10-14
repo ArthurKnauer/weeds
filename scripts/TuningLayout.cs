@@ -38,6 +38,7 @@ public static class TuningLayout
 {
     // Node entry keys (handled by TuningPanel).
     public const string GrassDensity = "grass_density";
+    public const string GrassShadowDistance = "grass_shadow_distance";
     public const string FlowerDensity = "flower_density";
     public const string FlowerCardHeight = "flower_card_height";
     public const string MoteCount = "mote_count";
@@ -54,7 +55,7 @@ public static class TuningLayout
     {
         new("Blades", new TuningSection[]
         {
-            new("Field", new TuningEntry[] { new NodeEntry(GrassDensity, "blades per m²") }),
+            new("Field", new TuningEntry[] { new NodeEntry(GrassDensity, "blades per m²"), new NodeEntry(GrassShadowDistance, "casts shadows within (m)") }),
             new("Shape", new TuningEntry[]
             {
                 G("blade_height", "height (m)"), G("blade_height_variation", "height variation"),

@@ -54,6 +54,9 @@ public partial class GrassField : Node3D
     [Export(PropertyHint.Range, "1,4,or_greater")] public float NearDensityMultiplier { get; set; } = 1f;
     [Export(PropertyHint.Range, "0,16,or_greater")] public float NearDensityDistance { get; set; } = 5f;
     [Export(PropertyHint.Range, "1,500,or_greater")] public float MaxDistance { get; set; } = 180f;
+    /// <summary>Chunks whose nearest point is closer cast shadows, so it acts in steps of
+    /// <see cref="ChunkSize"/>. Further out, grass shadows on grass don't show
+    /// (docs/perf/2026-10-14-grass-shadow-distance).</summary>
     [Export(PropertyHint.Range, "0,100,or_greater")] public float ShadowCastingDistance { get; set; } = 20f;
     /// <summary>The field is re-evaluated after the target moves this far.</summary>
     [Export(PropertyHint.Range, "0,10,or_greater")] public float UpdateDistance { get; set; } = 2f;

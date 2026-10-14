@@ -252,6 +252,7 @@ script = ExtResource("3_grass")
 Target = NodePath("../Player")
 GrassMaterial = SubResource("Mat_grass")
 NearDensityMultiplier = 2.0
+ShadowCastingDistance = 10.0
 
 [node name="Flowers" type="Node3D" parent="." unique_id=2074478110 node_paths=PackedStringArray("Target")]
 script = ExtResource("3_grass")

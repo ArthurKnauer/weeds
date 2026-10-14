@@ -69,7 +69,11 @@ public static class TuningLayout
                 G("clump_splay", "lean outward"), G("clump_color", "own colour"),
                 G("clump_fade_start", "fade start (m)"), G("clump_fade_end", "gone (m)"),
             }),
-            new("Anti-aliasing", new TuningEntry[] { G("view_thicken", "edge-on blades turn") }),
+            new("Anti-aliasing", new TuningEntry[]
+            {
+                G("view_thicken", "edge-on blades turn"), G("width_strips", "far blades as strips"),
+                G("quad_width_px", "strip below (px)"), G("quad_width_span", "strip blend (px)"),
+            }),
         }),
         new("Colour", new TuningSection[]
         {

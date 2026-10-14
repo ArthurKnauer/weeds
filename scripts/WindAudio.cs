@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using Godot;
 
 namespace Meadow;
@@ -13,7 +14,9 @@ namespace Meadow;
 /// direction before it arrives. Each sample counts as the meadow area it
 /// stands for under inverse-square spreading plus ground absorption (see
 /// <see cref="RustleWeight"/>), as a real field of rustling grass would.
-/// Synthesis is <see cref="WindSynth"/>.
+/// Synthesis is <see cref="WindSynth"/>, on a thread of its own: the main
+/// thread only publishes <see cref="Current"/>, so a hitch (shader
+/// compilation, say) doesn't starve the audio buffer.
 /// <c>-- --wind-wav=out.wav</c> records 15 s of the output (plus the driving
 /// levels per frame in out.wav.csv), then quits.
 /// </summary>
@@ -65,15 +68,27 @@ public partial class WindAudio : Node
     private readonly WindSynth _synth;
     private readonly int _rate;
     private AudioStreamGeneratorPlayback? _playback;
-    private Vector2[] _buffer = new Vector2[4096];
+
+    // Synthesis thread: renders fixed blocks into one reused array (no garbage),
+    // from the levels the main thread last published under _lock.
+    private const int Block = 256;
+    private readonly Vector2[] _block = new Vector2[Block];
+    private readonly object _lock = new();
+    private WindSound _target;
+    private float _pitchScale, _highCut;
+    private Thread? _thread;
+    private volatile bool _running;
 
     // Recording (--wind-wav).
     private string? _recordPath;
     private List<Vector2>? _recording;
+    private Vector2[] _recordBuffer = Array.Empty<Vector2>();
     private double _recordDebt;
     private StringBuilder? _levels;
 
     public WindSound Current { get; private set; }
+    /// <summary>Times the audio ran dry (buffer underruns) since it started.</summary>
+    public long Skips => _playback?.GetSkips() ?? 0;
 
     public WindAudio()
     {
@@ -101,10 +116,52 @@ public partial class WindAudio : Node
                 _levels = new StringBuilder("time,rumble,whoosh,pitch,rustle_left,rustle_right\n");
             }
         }
+
+        if (_recording == null && _playback != null)
+        {
+            Publish(default);
+            _running = true;
+            _thread = new Thread(Synthesize) { IsBackground = true, Name = "Wind audio" };
+            _thread.Start();
+        }
+    }
+
+    private void Publish(WindSound sound)
+    {
+        lock (_lock)
+        {
+            _target = sound;
+            _pitchScale = PitchScale;
+            _highCut = HighCut;
+        }
+    }
+
+    /// <summary>Keeps the generator's buffer full until the node leaves the tree.</summary>
+    private void Synthesize()
+    {
+        while (_running)
+        {
+            WindSound target;
+            lock (_lock)
+            {
+                target = _target;
+                _synth.PitchScale = _pitchScale;
+                _synth.HighCut = _highCut;
+            }
+            while (_running && _playback!.GetFramesAvailable() >= Block)
+            {
+                _synth.Render(_block, target);
+                _playback.PushBuffer(_block);
+            }
+            Thread.Sleep(5);
+        }
     }
 
     public override void _ExitTree()
     {
+        _running = false;
+        _thread?.Join();
+        _thread = null;
         // Drop our reference to the playback, or it outlives the engine at quit.
         _playback?.Dispose();
         _playback = null;
@@ -117,40 +174,31 @@ public partial class WindAudio : Node
             return;
 
         Current = Listen();
+        if (_recording == null)
+        {
+            Publish(Current);
+            return;
+        }
 
-        // Live output: top up the generator's buffer. When recording, render
-        // exactly real time instead, so the file has no gaps.
-        int frames;
-        if (_recording != null)
-        {
-            _recordDebt += delta * _rate;
-            frames = (int)_recordDebt;
-            _recordDebt -= frames;
-        }
-        else
-        {
-            frames = _playback?.GetFramesAvailable() ?? 0;
-        }
+        // Recording renders here instead, exactly real time, so the file has no gaps.
+        _recordDebt += delta * _rate;
+        int frames = (int)_recordDebt;
+        _recordDebt -= frames;
         if (frames <= 0)
             return;
-        if (_buffer.Length < frames)
-            _buffer = new Vector2[frames];
-
-        Span<Vector2> block = _buffer.AsSpan(0, frames);
+        if (_recordBuffer.Length != frames)
+            _recordBuffer = new Vector2[frames];
         _synth.PitchScale = PitchScale;
         _synth.HighCut = HighCut;
-        _synth.Render(block, Current);
+        _synth.Render(_recordBuffer, Current);
         if (_playback != null && _playback.GetFramesAvailable() >= frames)
-            _playback.PushBuffer(_buffer[..frames]);
+            _playback.PushBuffer(_recordBuffer);
 
-        if (_recording != null)
-        {
-            _levels!.AppendLine(FormattableString.Invariant(
-                $"{_recording.Count / (double)_rate:0.000},{Current.Rumble:0.0000},{Current.Whoosh:0.0000},{Current.Pitch:0.0000},{Current.RustleLeft:0.0000},{Current.RustleRight:0.0000}"));
-            _recording.AddRange(block.ToArray());
-            if (_recording.Count >= RecordSeconds * _rate)
-                SaveRecording();
-        }
+        _levels!.AppendLine(FormattableString.Invariant(
+            $"{_recording.Count / (double)_rate:0.000},{Current.Rumble:0.0000},{Current.Whoosh:0.0000},{Current.Pitch:0.0000},{Current.RustleLeft:0.0000},{Current.RustleRight:0.0000}"));
+        _recording.AddRange(_recordBuffer);
+        if (_recording.Count >= RecordSeconds * _rate)
+            SaveRecording();
     }
 
     /// <summary>What the ears and the surrounding grass experience right now.</summary>

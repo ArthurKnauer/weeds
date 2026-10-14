@@ -46,6 +46,7 @@ public partial class SmokeTest : Node
     private DirectionalLight3D _sun = null!;
     private GpuParticles3D _motes = null!;
     private WindController _wind = null!;
+    private WindAudio _windAudio = null!;
 
     public override async void _Ready()
     {
@@ -65,6 +66,7 @@ public partial class SmokeTest : Node
         _sun = main.GetNode<DirectionalLight3D>("Sun");
         _motes = main.GetNode<GpuParticles3D>("Player/Motes");
         _wind = main.GetNode<WindController>("Wind");
+        _windAudio = main.GetNode<WindAudio>("WindAudio");
 
         // The test window may lose focus; don't let the menu pop up, and leave the cursor alone.
         _menu.PauseOnFocusLoss = false;
@@ -149,6 +151,7 @@ public partial class SmokeTest : Node
         ("lighting", LightingPresets),     // lighting presets turn the sun
         ("menu", Menu),                    // pause menu widgets
         ("tuning", TuningCursor),          // tuning panel cursor and Esc order
+        ("audio", AudioSurvivesHitch),     // wind audio keeps playing through a main-thread hitch
     };
 
     private async Task Run()
@@ -503,6 +506,17 @@ public partial class SmokeTest : Node
         Check(!_menu.Visible && _player.InputEnabled, "Resume must close the menu and give back the controls");
         Input.MouseMode = Input.MouseModeEnum.Visible;
         Step("menu: opens, blocks movement, toggles tools, switches lighting, resumes");
+    }
+
+    private async Task AudioSurvivesHitch()
+    {
+        await Seconds(0.5);
+        long before = _windAudio.Skips;
+        System.Threading.Thread.Sleep(300); // a main-thread hitch, e.g. shader compilation
+        await Seconds(0.5);
+        long skipped = _windAudio.Skips - before;
+        Check(skipped == 0, $"wind audio ran dry {skipped} times after a 300 ms main-thread hitch");
+        Step("audio: no dropouts through a 300 ms main-thread hitch");
     }
 
     private void ReportFrameTimes()

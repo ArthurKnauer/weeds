@@ -30,6 +30,7 @@ public partial class TestRunner : Node
         Run("Grass height noise bound matches the chunk bounds", HeightNoiseBoundMatches);
         Run("Grass fade start matches GrassField.FadeStartFraction", FadeStartMatches);
         Run("Terrain copies every canopy uniform", CanopyParametersMatch);
+        Run("Terrain copies canopy changes from the grass", TerrainCopiesCanopyChanges);
         await RunAsync("Zero grass density streams no chunks", ZeroDensityStreamsNothing);
         await RunAsync("Player stands on any IGround", PlayerStandsOnInjectedGround);
         await RunAsync("GPU world_height matches WorldNoise.Height", HeightParity);
@@ -234,6 +235,29 @@ public partial class TestRunner : Node
         Check(uniforms.Length > 0, "no uniforms found in grass_canopy.gdshaderinc");
         Check(uniforms.SequenceEqual(copied),
             $"grass_canopy.gdshaderinc has [{string.Join(", ", uniforms)}] but Terrain.CanopyParameters copies [{string.Join(", ", copied)}]");
+    }
+
+    private static void TerrainCopiesCanopyChanges()
+    {
+        var grassMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/grass.gdshader") };
+        var terrainMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") };
+        var grass = new GrassField { GrassMaterial = grassMaterial };
+        var terrain = new Terrain { TerrainMaterial = terrainMaterial, Grass = grass };
+        try
+        {
+            terrain._Process(0.0);
+            Check(terrainMaterial.GetShaderParameter("fuzz_color").VariantType != Variant.Type.Nil, "the first frame must copy the grass values");
+            grassMaterial.SetShaderParameter("fuzz_strength", 0.123f);
+            grassMaterial.SetShaderParameter("fuzz_color", new Color(0.1f, 0.2f, 0.3f));
+            terrain._Process(0.0);
+            Check(Mathf.IsEqualApprox((float)terrainMaterial.GetShaderParameter("fuzz_strength"), 0.123f), "a tuned float must reach the terrain");
+            Check(terrainMaterial.GetShaderParameter("fuzz_color").AsColor().IsEqualApprox(new Color(0.1f, 0.2f, 0.3f)), "a tuned colour must reach the terrain");
+        }
+        finally
+        {
+            terrain.Free();
+            grass.Free();
+        }
     }
 
     private async Task ZeroDensityStreamsNothing()

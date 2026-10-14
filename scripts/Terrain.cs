@@ -12,7 +12,7 @@ namespace Meadow;
 ///
 /// Far away the ground stands in for the grass, so it is shaded like the
 /// grass: the <see cref="CanopyParameters"/> are copied from the grass
-/// material every frame (live tuning included).
+/// material whenever they change (live tuning included).
 /// </summary>
 public partial class Terrain : MeshInstance3D, IGround
 {
@@ -31,6 +31,7 @@ public partial class Terrain : MeshInstance3D, IGround
     };
 
     private float _step;
+    private readonly Variant[] _copied = new Variant[CanopyParameters.Length];
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
 
@@ -60,8 +61,15 @@ public partial class Terrain : MeshInstance3D, IGround
 
         if (TerrainMaterial != null && Grass?.GrassMaterial is ShaderMaterial grass)
         {
-            foreach (string name in CanopyParameters)
-                TerrainMaterial.SetShaderParameter(name, GrassField.MaterialValue(grass, name));
+            // Setting a uniform re-uploads the material, so only copy changes.
+            for (int i = 0; i < CanopyParameters.Length; i++)
+            {
+                Variant value = GrassField.MaterialValue(grass, CanopyParameters[i]);
+                if (SameValue(value, _copied[i]))
+                    continue;
+                TerrainMaterial.SetShaderParameter(CanopyParameters[i], value);
+                _copied[i] = value;
+            }
         }
 
         if (Target == null)
@@ -70,6 +78,16 @@ public partial class Terrain : MeshInstance3D, IGround
         var (x, z) = WorldOrigin.ToWorldPrecise(Target.GlobalPosition);
         GlobalPosition = WorldOrigin.ToScene(Math.Round(x / _step) * _step, 0f, Math.Round(z / _step) * _step);
     }
+
+    /// <summary>Equal canopy uniform values (floats and colours); anything else counts as changed.</summary>
+    public static bool SameValue(Variant a, Variant b) => a.VariantType == b.VariantType && a.VariantType switch
+    {
+        Variant.Type.Float => a.AsDouble() == b.AsDouble(),
+        Variant.Type.Color => a.AsColor() == b.AsColor(),
+        Variant.Type.Bool => a.AsBool() == b.AsBool(),
+        Variant.Type.Int => a.AsInt64() == b.AsInt64(),
+        _ => false,
+    };
 
     public bool TryGetHeight(Vector3 position, out float height)
     {

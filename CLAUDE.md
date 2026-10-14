@@ -67,6 +67,7 @@ Use judgement; skipping is often right. Say what was run and what was skipped.
   | `lighting`  | lighting presets turn the sun                        | lighting presets, sun |
   | `menu`      | pause menu widgets                                   | settings menu, input |
   | `tuning`    | tuning panel cursor and Esc order                    | tuning panel, mouse capture |
+  | `audio`     | wind audio survives a 300 ms main-thread hitch       | wind audio, audio threading |
 
   Skip it entirely when the change is minimal, confined to shaders or
   rendering (the perf bench and screenshot diff cover those), a pure addition

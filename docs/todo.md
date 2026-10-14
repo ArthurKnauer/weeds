@@ -13,8 +13,9 @@ perf rule in `CLAUDE.md`.
   It costs stair-stepped grass highlights and black pixels at the flower
   cards (`docs/perf/2026-10-15-variable-rate-shading`). Sky-only VRS would
   save only about 0.1 ms, and a half-resolution sky pass 0.05 ms with
-  blurrier clouds, so a depth-driven rate image is not worth building. Still
-  open: whether "2×2 while turning" looks clean in motion.
+  blurrier clouds, so a depth-driven rate image is not worth building.
+  "2×2 while turning" looks clean in motion and is the default since
+  2026-10-15.
 - [ ] **GPU-driven per-blade culling** (G1, G10, Jahrmann). A compute shader
   writes the surviving instances and their count into an indirect MultiMesh
   (`MultimeshAllocateData(..., useIndirect: true)`). Estimated under 0.1 ms,

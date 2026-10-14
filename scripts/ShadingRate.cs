@@ -10,8 +10,9 @@ namespace Meadow;
 /// shading inside triangles gets coarser. Godot applies one rate image to
 /// everything in the view (grass, terrain, sky, motion blur), not per material.
 ///
-/// <see cref="Mode.WhileTurning"/> shades coarsely only while the camera turns
-/// fast, when the motion blur smears the image anyway. Pick a mode in the Esc
+/// <see cref="Mode.WhileTurning"/> (the default) shades coarsely only while the
+/// camera turns fast, when the motion blur smears the image anyway; a still
+/// camera renders exactly as without VRS. Pick a mode in the Esc
 /// menu (Debug) or with <c>-- --vrs=off|2x1|1x2|2x2|turning</c>. GPUs without
 /// VRS ignore it; 2×2 is the coarsest rate RDNA2 (RX 6800) supports.
 /// </summary>
@@ -25,6 +26,8 @@ public partial class ShadingRate : Node
 
     /// <summary>Its turning speed drives <see cref="Mode.WhileTurning"/>.</summary>
     [Export] public Camera3D? Camera { get; set; }
+    /// <summary>The mode at startup, unless <c>--vrs=</c> picks one.</summary>
+    [Export] public Mode StartMode { get; set; } = Mode.WhileTurning;
     /// <summary>Turning faster than this (degrees per second) shades coarsely in <see cref="Mode.WhileTurning"/>.</summary>
     [Export(PropertyHint.Range, "10,720")] public float TurnDegreesPerSecond { get; set; } = 90f;
 
@@ -43,6 +46,7 @@ public partial class ShadingRate : Node
 
     public override void _Ready()
     {
+        Apply(StartMode);
         foreach (string arg in OS.GetCmdlineUserArgs())
         {
             if (!arg.StartsWith("--vrs=", StringComparison.Ordinal))

@@ -250,10 +250,11 @@ public partial class GrassField : Node3D
     /// <summary>
     /// Tallest a plant of this field can grow (m), from its material as set up:
     /// blade height and variation (grass.gdshader) or the card height times
-    /// scale_max (grass_cards.gdshader), times the height noise and dry growth maxima.
+    /// scale_max (grass_cards.gdshader), times the height noise, dry growth and (blades) tuft height maxima.
     /// </summary>
     public float MaxPlantHeight() => Shape == GrassShape.Blades
         ? MaterialFloat("blade_height", 0.825f) * (1f + MaterialFloat("blade_height_variation", 0.35f)) * MaxHeightNoiseFactor * DryGrowth
+            * (1f + 0.4f * Mathf.Clamp(MaterialFloat("clump_height", 0f), 0f, 1f))
         : CardHeight * MaterialFloat("scale_max", 1.2f) * MaxHeightNoiseFactor * DryGrowth;
 
     // Dryness is at most 1 (meadow_dryness at its maximum).

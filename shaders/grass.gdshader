@@ -27,6 +27,21 @@ uniform float normal_rounding = 0.6;
 // width axis turns: lean and wind keep the blade's own facing.
 uniform float view_thicken : hint_range(0.0, 1.0, 0.05) = 0.5;
 
+group_uniforms clumping;
+// Grass grows in tufts: the blades nearest one jittered point per cell of
+// clump_size metres (a Voronoi cell, grass_tuft) share traits. Heights vary
+// by up to +-40 % x clump_height per tuft; clump_facing turns blades to face
+// out from the tuft's centre; clump_splay leans them outward; clump_color
+// gives each tuft its own tip colour.
+uniform float clump_size : hint_range(0.1, 3.0, 0.05) = 0.6;
+uniform float clump_height : hint_range(0.0, 1.0, 0.05) = 0.5;
+uniform float clump_facing : hint_range(0.0, 1.0, 0.05) = 0.6;
+uniform float clump_splay : hint_range(0.0, 1.0, 0.05) = 0.25;
+uniform float clump_color : hint_range(0.0, 1.0, 0.05) = 0.5;
+// Tufts fade out over this distance band; past it no blade looks them up.
+uniform float clump_fade_start = 25.0;
+uniform float clump_fade_end = 40.0;
+
 group_uniforms blade_shading;
 // Highlights stretched along the blade (parallel veins), as streaks.
 uniform float blade_anisotropy : hint_range(-1.0, 1.0) = 0.6;
@@ -46,6 +61,31 @@ varying float v_depth;
 
 // World cell of this chunk, set per chunk by GrassField.cs.
 instance uniform ivec2 chunk_cell;
+
+// The tuft a blade at world_xz belongs to: xy the world position of its
+// centre (the nearest of one jittered point per clump_size cell), z a random
+// value per tuft.
+vec3 grass_tuft(vec2 world_xz) {
+	vec2 p = world_xz / clump_size;
+	vec2 base = floor(p);
+	float best = 1e9;
+	vec2 centre = p;
+	ivec2 best_cell = ivec2(base);
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			ivec2 cell = ivec2(base) + ivec2(x, y);
+			uint bits = world_hash_bits(cell + ivec2(5113, -771)); // 16 bits per axis
+			vec2 q = vec2(cell) + vec2(float(bits & 65535u), float(bits >> 16u)) * (1.0 / 65536.0);
+			float d = dot(q - p, q - p);
+			if (d < best) {
+				best = d;
+				centre = q;
+				best_cell = cell;
+			}
+		}
+	}
+	return vec3(centre * clump_size, world_hash(best_cell + ivec2(77, 1999)));
+}
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
@@ -74,16 +114,34 @@ void vertex() {
 		float clump = world.clump;
 		// The surrounding blades' height: they share the patch and dryness factors.
 		float canopy = blade_height * grass_height_noise(origin.xz, dryness);
-		float height = canopy * (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation) * keep;
+		// Tufts (fading out with distance): z the tuft's random, 0.5 is neutral.
+		float tufted = 1.0 - smoothstep(clump_fade_start, clump_fade_end, dist);
+		vec3 tuft = vec3(0.0, 0.0, 0.5);
+		vec2 out_dir = vec2(0.0);
+		if (tufted > 0.0) {
+			vec2 world_xz = origin.xz + world_origin;
+			tuft = grass_tuft(world_xz);
+			vec2 from_centre = world_xz - tuft.xy;
+			out_dir = from_centre / max(length(from_centre), 1e-4) * tufted;
+			tuft.z = mix(0.5, tuft.z, tufted);
+		}
+		// Taller and shorter tufts stand out of the canopy (the canopy height stays the patch's).
+		float height = canopy * (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
+				* (1.0 + (tuft.z - 0.5) * 0.8 * clump_height) * keep;
 		// Widen against the base density only: the extra near blades stay thin.
 		float width = blade_width * mix(0.7, 1.3, r1) * min(inversesqrt(density_base(dist)), max_widen);
 
+		// Facing out from the tuft's centre (either side: blades are double-sided).
 		float angle = r2 * TAU;
-		vec3 facing = vec3(sin(angle), 0.0, cos(angle));
+		vec2 own = vec2(sin(angle), cos(angle));
+		vec2 out_facing = (dot(own, out_dir) < 0.0 ? -out_dir : out_dir) + own * (1.0 - tufted);
+		vec2 facing_xz = normalize(mix(own, out_facing, clump_facing) + vec2(1e-5, 0.0));
+		vec3 facing = vec3(facing_xz.x, 0.0, facing_xz.y);
 		vec3 side = vec3(facing.z, 0.0, -facing.x);
 
 		float gust;
-		vec2 bend = grass_bend(origin.xz, origin.y, facing.xz * blade_lean * (0.4 + r1), r0, r1, gust);
+		vec2 lean = facing.xz * blade_lean * (0.4 + r1) + out_dir * clump_splay;
+		vec2 bend = grass_bend(origin.xz, origin.y, lean, r0, r1, gust);
 
 		// Not in shadow passes (orthographic): shadows keep the real blade.
 		if (PROJECTION_MATRIX[3][3] != 1.0) {
@@ -111,7 +169,7 @@ void vertex() {
 
 		// Per plant, so the palette (hue shifts are costly) is worked out per vertex.
 		vec3 meadow = meadow_variation(origin.xz);
-		v_tip_color = meadow_tip_color(dryness, r1 * 0.6 + clump * 0.4, meadow);
+		v_tip_color = meadow_tip_color(dryness, mix(r1, tuft.z, clump_color * tufted) * 0.6 + clump * 0.4, meadow);
 		v_root_color = grass_far_root(meadow_root_color(meadow), v_tip_color, dist);
 		v_height = t;
 		v_depth = canopy - t * height;

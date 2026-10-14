@@ -63,6 +63,12 @@ public static class TuningLayout
             }),
             new("Height patches", new TuningEntry[] { G("height_noise_size", "patch size (m)"), G("height_spread", "spread"), G("dry_growth", "taller when dry") }),
             new("Distance thinning", new TuningEntry[] { G("max_widen", "max widening"), G("scatter_jitter_max", "scatter (m)") }),
+            new("Tufts", new TuningEntry[]
+            {
+                G("clump_size", "size (m)"), G("clump_height", "height variation"), G("clump_facing", "face outward"),
+                G("clump_splay", "lean outward"), G("clump_color", "own colour"),
+                G("clump_fade_start", "fade start (m)"), G("clump_fade_end", "gone (m)"),
+            }),
             new("Anti-aliasing", new TuningEntry[] { G("view_thicken", "edge-on blades turn") }),
         }),
         new("Colour", new TuningSection[]

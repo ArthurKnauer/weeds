@@ -52,6 +52,11 @@ public partial class GrassField : Node3D
 	[Export(PropertyHint.Range, "0,100,or_greater")] public float ShadowCastingDistance { get; set; } = 20f;
 	/// <summary>The field is re-evaluated after the target moves this far.</summary>
 	[Export(PropertyHint.Range, "0,10,or_greater")] public float UpdateDistance { get; set; } = 2f;
+	/// <summary>Blade count ratio between LOD levels. A chunk picks its level from its
+	/// nearest point, so it submits up to 1/step times what its far side shows.
+	/// A finer step measured slower despite submitting fewer blades, see
+	/// docs/perf/2026-10-14-lod-step.</summary>
+	[Export(PropertyHint.Range, "0.3,0.9,0.05")] public float LodStep { get; set; } = 0.5f;
 
 	/// <summary>Shader parameters this node sets from its exports; tuning them on the material has no effect.</summary>
 	public static readonly string[] DrivenShaderParameters =
@@ -213,6 +218,8 @@ public partial class GrassField : Node3D
 			errors.Add($"MaxDistance must be positive (is {MaxDistance}, detail x{DistanceScale}).");
 		if (!(UpdateDistance >= 0f))
 			errors.Add($"UpdateDistance must not be negative (is {UpdateDistance}).");
+		if (!(LodStep > 0f && LodStep < 1f))
+			errors.Add($"LodStep must be in (0, 1) (is {LodStep}).");
 		if (Shape != GrassShape.Blades)
 		{
 			if (!(CardHeight > 0f))
@@ -296,12 +303,13 @@ public partial class GrassField : Node3D
 	}
 
 	/// <summary>
-	/// Blade count and density fraction per LOD, finest first: the count halves
-	/// per level down to the last fraction still at or above <paramref name="minFraction"/>
-	/// (which must be in (0, 1]). The shader never shows fewer than that, so a
-	/// coarser level could never be selected. Empty when there are no blades.
+	/// Blade count and density fraction per LOD, finest first: the count shrinks
+	/// by <paramref name="step"/> (in (0, 1)) per level, and the last level is
+	/// exactly <paramref name="minFraction"/> (which must be in (0, 1]): the
+	/// shader never shows fewer, and far chunks, most of the field, need no more.
+	/// Empty when there are no blades.
 	/// </summary>
-	public static List<(int Count, float Fraction)> PlanLods(int fullCount, float minFraction)
+	public static List<(int Count, float Fraction)> PlanLods(int fullCount, float minFraction, float step)
 	{
 		var levels = new List<(int, float)>();
 		if (fullCount <= 0)
@@ -310,11 +318,17 @@ public partial class GrassField : Node3D
 		float fraction = 1f;
 		while (true)
 		{
-			levels.Add((Mathf.Max(1, Mathf.CeilToInt(fullCount * fraction)), fraction));
-			if (fraction * 0.5f < minFraction)
+			levels.Add(Level(fraction));
+			if (fraction * step < minFraction)
+			{
+				if (fraction > minFraction)
+					levels.Add(Level(minFraction));
 				return levels;
-			fraction *= 0.5f;
+			}
+			fraction *= step;
 		}
+
+		(int, float) Level(float f) => (Mathf.Max(1, Mathf.CeilToInt(fullCount * f)), f);
 	}
 
 	private void BuildLods(Mesh blade)
@@ -322,7 +336,7 @@ public partial class GrassField : Node3D
 		int fullCount = BladeCountPerChunk();
 		float[] full = GenerateInstanceBuffer(fullCount);
 
-		foreach (var (count, fraction) in PlanLods(fullCount, MinDensityFraction / NearDensityMultiplier))
+		foreach (var (count, fraction) in PlanLods(fullCount, MinDensityFraction / NearDensityMultiplier, LodStep))
 		{
 			var multiMesh = new MultiMesh
 			{

@@ -21,7 +21,8 @@ public partial class TestRunner : Node
 
     public override async void _Ready()
     {
-        Run("LOD plan halves down to the last level at the minimum fraction", LodPlanHalvesToMinimum);
+        Run("LOD plan halves down to a last level at the minimum fraction", LodPlanHalvesToMinimum);
+        Run("LOD plan steps by the given ratio", LodPlanStepsByRatio);
         Run("LOD plan is empty without blades", LodPlanEmptyWithoutBlades);
         Run("Grass settings reject degenerate values", GrassSettingsRejectDegenerateValues);
         Run("Grass height noise bound matches the chunk bounds", HeightNoiseBoundMatches);
@@ -103,20 +104,33 @@ public partial class TestRunner : Node
 
     private static void LodPlanHalvesToMinimum()
     {
-        var plan = GrassField.PlanLods(100, 0.1f);
-        int[] expected = { 100, 50, 25, 13 };
+        var plan = GrassField.PlanLods(100, 0.1f, 0.5f);
+        int[] expected = { 100, 50, 25, 13, 10 };
         Check(plan.Count == expected.Length, $"expected {expected.Length} levels, got {plan.Count}");
         for (int i = 0; i < expected.Length; i++)
             Check(plan[i].Count == expected[i], $"level {i}: expected {expected[i]} blades, got {plan[i].Count}");
-        // The shader never shows fewer than the minimum, so a level below it could never be selected.
-        Check(plan[^1].Fraction >= 0.1f && plan[^1].Fraction * 0.5f < 0.1f, "coarsest level must be the last one holding the minimum fraction");
-        Check(GrassField.PlanLods(100, 0.125f)[^1].Fraction == 0.125f, "a level exactly at the minimum is kept");
-        Check(GrassField.PlanLods(100, 1f).Count == 1, "minimum fraction 1 needs only the full level");
+        // Far chunks (most of the field) need exactly the minimum: a coarsest level
+        // above it submits more than they show, one below could never be selected.
+        Check(plan[^1].Fraction == 0.1f, "coarsest level must be exactly the minimum fraction");
+        Check(GrassField.PlanLods(100, 0.125f, 0.5f).Count == 4, "a step landing on the minimum adds no extra level");
+        Check(GrassField.PlanLods(100, 1f, 0.5f).Count == 1, "minimum fraction 1 needs only the full level");
+    }
+
+    private static void LodPlanStepsByRatio()
+    {
+        var plan = GrassField.PlanLods(1000, 0.2f, 0.7f);
+        int[] expected = { 1000, 700, 490, 343, 241, 200 }; // 0.7^4 = 0.2401, then the 0.2 minimum
+        Check(plan.Count == expected.Length, $"expected {expected.Length} levels, got {plan.Count}");
+        for (int i = 0; i < Math.Min(plan.Count, expected.Length); i++)
+            Check(plan[i].Count == expected[i], $"level {i}: expected {expected[i]} blades, got {plan[i].Count}");
+        // A chunk submits at most 1/step times what its far edge needs.
+        for (int i = 1; i < plan.Count - 1; i++)
+            Check(Math.Abs(plan[i].Fraction / plan[i - 1].Fraction - 0.7f) < 1e-5f, $"level {i} must be 0.7x the previous");
     }
 
     private static void LodPlanEmptyWithoutBlades()
     {
-        Check(GrassField.PlanLods(0, 0.03f).Count == 0, "zero blades must produce no LODs");
+        Check(GrassField.PlanLods(0, 0.03f, 0.7f).Count == 0, "zero blades must produce no LODs");
     }
 
     private static void GrassSettingsRejectDegenerateValues()
@@ -135,6 +149,8 @@ public partial class TestRunner : Node
             ("MinDensityFraction > 1", f => f.MinDensityFraction = 1.5f),
             ("MaxDistance = 0", f => f.MaxDistance = 0f),
             ("UpdateDistance < 0", f => f.UpdateDistance = -1f),
+            ("LodStep = 0", f => f.LodStep = 0f),
+            ("LodStep = 1", f => f.LodStep = 1f),
         };
         foreach (var (name, apply) in cases)
         {

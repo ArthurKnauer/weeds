@@ -159,7 +159,7 @@ public partial class PerfPanel : Control
                     _bench.Start();
                 else if (!_bench.Running && _bench.Results.Count > 0)
                 {
-                    GD.Print(BenchText(_bench));
+                    GD.Print(BenchText(_bench, Grass?.ActiveBladeCount ?? 0));
                     _bench = null;
                     GetTree().Quit();
                 }
@@ -311,7 +311,7 @@ public partial class PerfPanel : Control
             : 60.0;
     }
 
-    private static string BenchText(GpuCostProbe bench)
+    private static string BenchText(GpuCostProbe bench, long blades)
     {
         var inv = CultureInfo.InvariantCulture;
         IReadOnlyList<double> m = bench.StepMedians;
@@ -319,8 +319,9 @@ public partial class PerfPanel : Control
             "--- bench ({0} frames per step, GPU median ms) ---\n" +
             "with grass:    {1:0.000} (before {2:0.000}, after {3:0.000})\n" +
             "without grass: {4:0.000}\n" +
-            "grass:         {5:0.000}",
-            bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], bench.Results[0].CostMs);
+            "grass:         {5:0.000}\n" +
+            "blades submitted: {6}",
+            bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], bench.Results[0].CostMs, blades);
     }
 
     private static GpuCostProbe.Feature Toggle(string name, Node3D node)

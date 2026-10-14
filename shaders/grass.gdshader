@@ -60,7 +60,8 @@ void vertex() {
 		float r1 = world_hash(seed + ivec2(911, 37));
 		float r2 = world_hash(seed + ivec2(-71, 513));
 		vec2 world_xz = origin.xz + world_origin;
-		origin.y = world_height(world_xz);
+		vec3 ground = world_height_d(world_xz);
+		origin.y = ground.x;
 
 		float dryness = world_dryness(world_xz);
 		float clump = world_value_noise(world_xz * 0.13 + vec2(3.1, 8.7));
@@ -89,7 +90,7 @@ void vertex() {
 		BINORMAL = side;
 		blade_n = normalize(blade_n + side * (UV.x - 0.5) * 2.0 * normal_rounding);
 		v_blade_normal = blade_n;
-		v_field_normal = grass_field_normal(world_normal(world_xz), gust, field_tilt);
+		v_field_normal = grass_field_normal(world_slope_normal(ground.yz), gust, field_tilt);
 		v_far = grass_far(dist);
 		v_dist = dist;
 		NORMAL = blade_n;

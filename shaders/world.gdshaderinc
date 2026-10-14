@@ -24,8 +24,9 @@ float world_hash(ivec2 p) {
 	return float(world_hash_bits(p) >> 8u) * (1.0 / 16777216.0);
 }
 
-// Quintic-interpolated value noise in [0, 1].
-float world_value_noise(vec2 p) {
+// Quintic-interpolated value noise in [0, 1] and its gradient:
+// vec3(value, d/dp.x, d/dp.y). The value is computed exactly as the CPU mirror.
+vec3 world_value_noise_d(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = p - i;
 	ivec2 c = ivec2(i);
@@ -34,26 +35,49 @@ float world_value_noise(vec2 p) {
 	float d = world_hash(c + ivec2(0, 1));
 	float e = world_hash(c + ivec2(1, 1));
 	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-	return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
+	vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+	float value = mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
+	float k = a - b - d + e;
+	return vec3(value, du * vec2(b - a + k * u.y, d - a + k * u.x));
 }
 
-// Four-octave fractal noise, roughly in [0, 1].
-float world_fbm(vec2 p) {
-	float sum = 0.0;
+// The gradient is dropped by the compiler wherever only the value is used.
+float world_value_noise(vec2 p) {
+	return world_value_noise_d(p).x;
+}
+
+// Four-octave fractal noise, roughly in [0, 1], and its gradient.
+vec3 world_fbm_d(vec2 p) {
+	vec3 sum = vec3(0.0);
 	float amp = 0.5;
+	float scale = 1.0; // d(octave p) / d(p)
 	for (int i = 0; i < 4; i++) {
-		sum += world_value_noise(p) * amp;
+		vec3 n = world_value_noise_d(p);
+		sum += vec3(n.x, n.yz * scale) * amp;
 		p = p * 2.03 + vec2(17.13, 9.71);
 		amp *= 0.5;
+		scale *= 2.03;
 	}
 	return sum / 0.9375;
 }
 
-// Terrain elevation in metres for a world-space XZ position.
+// Terrain elevation in metres for a world-space XZ position, and its slope:
+// vec3(height, dh/dx, dh/dz). One evaluation gives the normal too
+// (world_slope_normal) instead of four more heights for finite differences.
+vec3 world_height_d(vec2 xz) {
+	vec3 hills = world_fbm_d(xz * 0.0045);
+	vec3 swell = world_value_noise_d(xz * 0.025 + vec2(31.7, 7.3));
+	float height = (hills.x - 0.5) * 34.0 + (swell.x - 0.5) * 1.6;
+	return vec3(height, hills.yz * (0.0045 * 34.0) + swell.yz * (0.025 * 1.6));
+}
+
 float world_height(vec2 xz) {
-	float hills = world_fbm(xz * 0.0045) - 0.5;
-	float swell = world_value_noise(xz * 0.025 + vec2(31.7, 7.3)) - 0.5;
-	return hills * 34.0 + swell * 1.6;
+	return world_height_d(xz).x;
+}
+
+// Surface normal from a slope (world_height_d(xz).yz).
+vec3 world_slope_normal(vec2 slope) {
+	return normalize(vec3(-slope.x, 1.0, -slope.y));
 }
 
 // UV (in tiles; sample with repeat) of a texture that tiles every period_m
@@ -72,8 +96,5 @@ vec2 world_tile_uv(vec2 scene_xz, float period_m) {
 }
 
 vec3 world_normal(vec2 xz) {
-	const float e = 0.6;
-	float hx = world_height(xz + vec2(e, 0.0)) - world_height(xz - vec2(e, 0.0));
-	float hz = world_height(xz + vec2(0.0, e)) - world_height(xz - vec2(0.0, e));
-	return normalize(vec3(-hx, 2.0 * e, -hz));
+	return world_slope_normal(world_height_d(xz).yz);
 }

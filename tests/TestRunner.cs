@@ -31,6 +31,7 @@ public partial class TestRunner : Node
         await RunAsync("Zero grass density streams no chunks", ZeroDensityStreamsNothing);
         await RunAsync("Player stands on any IGround", PlayerStandsOnInjectedGround);
         await RunAsync("GPU world_height matches WorldNoise.Height", HeightParity);
+        await RunAsync("GPU world_height_d slope matches finite differences", GradientParity);
         await RunAsync("GPU world_tile_uv stays exact far from the start", TileUvExactFarAway);
         Run("Near density boost doubles only the near field", NearDensityBoost);
         await RunAsync("GPU density_fraction matches GrassField.DensityFraction", DensityParity);
@@ -364,6 +365,50 @@ public partial class TestRunner : Node
                 Check(maxError <= HeightTolerance,
                     $"height mismatch of {maxError} m at {worst} (tolerance {HeightTolerance} m); " +
                     "shaders/world.gdshaderinc and scripts/WorldNoise.cs have drifted apart");
+            });
+    }
+
+    private async Task GradientParity()
+    {
+        // The analytic slope (chain rule through four octaves and two scales)
+        // against central differences of the CPU height. e is small next to the
+        // finest octave (27 m) yet large enough for float positions far out.
+        const float e = 0.1f;
+        var regions = new (Vector2 Origin, float Spacing)[]
+        {
+            (new Vector2(-4000f, -4000f), 83.3f),
+            (new Vector2(-37.1f, -12.9f), 0.731f),
+            (new Vector2(9000.5f, -15000.25f), 2.9f),
+        };
+        var cases = (from r in regions from c in new[] { 0, 1 } select (Region: r, Component: c)).ToArray();
+
+        await GpuFloatGrid("res://tests/gradient_parity.gdshader",
+            cases.Select(k => (Action<ShaderMaterial>)(m =>
+            {
+                m.SetShaderParameter("sample_origin", k.Region.Origin);
+                m.SetShaderParameter("sample_spacing", k.Region.Spacing);
+                m.SetShaderParameter("component", k.Component);
+            })),
+            (index, values) =>
+            {
+                var ((origin, spacing), component) = cases[index];
+                float worst = 0f, steepest = 0f;
+                for (int y = 0; y < Grid; y++)
+                {
+                    for (int x = 0; x < Grid; x++)
+                    {
+                        float px = origin.X + x * spacing, pz = origin.Y + y * spacing;
+                        float expected = component == 0
+                            ? (WorldNoise.Height(px + e, pz) - WorldNoise.Height(px - e, pz)) / (2f * e)
+                            : (WorldNoise.Height(px, pz + e) - WorldNoise.Height(px, pz - e)) / (2f * e);
+                        float gpu = values[y * Grid + x];
+                        float error = float.IsFinite(gpu) ? Mathf.Abs(gpu - expected) - 0.01f * Mathf.Abs(expected) : float.PositiveInfinity;
+                        worst = Mathf.Max(worst, error);
+                        steepest = Mathf.Max(steepest, Mathf.Abs(expected));
+                    }
+                }
+                Check(steepest > 0.01f, $"region {origin}: no slope to compare (steepest {steepest})");
+                Check(worst <= 1e-3f, $"region {origin}, d/d{(component == 0 ? 'x' : 'z')}: off by {worst:G3} beyond 1 %");
             });
     }
 

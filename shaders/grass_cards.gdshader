@@ -121,7 +121,8 @@ void vertex() {
 	vec3 local = VERTEX - origin;
 	origin.xz += grass_scatter(seed, rank);
 	vec2 root_xz = origin.xz + rot * local.xz * scale;
-	float root_y = world_height(root_xz + world_origin);
+	vec3 ground = world_height_d(root_xz + world_origin);
+	float root_y = ground.x;
 
 	float t = UV2.x;
 	float height = UV2.y * scale * keep;
@@ -146,7 +147,7 @@ void vertex() {
 	v_card_normal = normalize(mix(vec3(n_xz.x, 0.0, n_xz.y), vec3(0.0, 1.0, 0.0), normal_up));
 	// The card's u direction (GrassCardMesh: normal = along x up).
 	v_card_along = vec3(n_xz.y, 0.0, -n_xz.x);
-	v_field_normal = grass_field_normal(world_normal(root_xz + world_origin), gust, field_tilt);
+	v_field_normal = grass_field_normal(world_slope_normal(ground.yz), gust, field_tilt);
 	NORMAL = v_card_normal;
 
 	vec3 meadow = meadow_variation(origin.xz);

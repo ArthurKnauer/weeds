@@ -39,8 +39,9 @@ same way both times:
 extend the bench to toggle that feature rather than measuring by hand.
 
 `--fixed-fps 60` keeps runs deterministic (wind, shader `TIME`); all seeds are
-fixed, including the mote particles. The bench disables player input, so
-don't move the camera between runs or change the spawn pose.
+fixed, including the mote particles. Bench and screenshot runs disable player
+input; don't change the spawn pose between before and after. Look at the
+screenshots, not only the diff: a moved camera differs everywhere.
 
 ## Tests: run what the change can break
 

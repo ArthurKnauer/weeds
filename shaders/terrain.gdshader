@@ -57,8 +57,9 @@ varying vec2 v_scene_xz;
 
 void vertex() {
 	vec2 world_xz = VERTEX.xz + world_origin;
-	VERTEX.y = world_height(world_xz);
-	NORMAL = world_normal(world_xz);
+	vec3 ground = world_height_d(world_xz);
+	VERTEX.y = ground.x;
+	NORMAL = world_slope_normal(ground.yz);
 	v_world_xz = world_xz;
 	v_scene_xz = VERTEX.xz;
 }

@@ -249,7 +249,8 @@ public partial class TuningPanel : Control
         if (material.Shader is not Shader shader)
             return;
         IReadOnlyCollection<string> skip = TuningLayout.Untunable(target);
-        foreach (var group in TunableUniforms(shader).Where(u => !skip.Contains(u.Name)).GroupBy(u => u.Group))
+        var placed = TuningLayout.PlacedUniforms(target).ToHashSet(); // already in the tab's own sections
+        foreach (var group in TunableUniforms(shader).Where(u => !skip.Contains(u.Name) && !placed.Contains(u.Name)).GroupBy(u => u.Group))
         {
             BeginSection(page, group.Key.Length > 0 ? group.Key.Capitalize() : "General", folded: true);
             foreach (var (name, _) in group)

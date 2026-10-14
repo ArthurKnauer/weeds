@@ -151,6 +151,7 @@ shader_parameter/flutter = 0.1
 shader_parameter/push_radius = 1.3
 shader_parameter/push_strength = 1.0
 shader_parameter/strips = ExtResource("21_flowers")
+shader_parameter/wind_bend = 0.4
 shader_parameter/scale_min = 0.7
 shader_parameter/scale_max = 2.0
 shader_parameter/alpha_mip_boost = 0.0

@@ -27,6 +27,9 @@ uniform float scatter_jitter_max = 0.6;
 uniform int instance_seed = 0;
 
 group_uniforms wind;
+// How far gusts and flutter bend the plants: 1 for grass, less for stiffer
+// stems (flowers). The plant's own lean and the player's push are separate.
+uniform float wind_bend : hint_range(0.0, 2.0, 0.05) = 1.0;
 uniform float flutter = 0.1;
 
 group_uniforms height_noise;
@@ -122,7 +125,7 @@ vec2 grass_bend(vec2 root_xz, float root_y, vec2 lean, float r0, float r1, out f
 	float flick = sin(TIME * (2.0 + r1 * 1.6) + r0 * TAU + dot(world_xz, wdir) * 0.8)
 			* flutter * (0.35 + wind_strength * 0.65);
 
-	vec2 bend = lean + wdir * (wind + flick) + vec2(-wdir.y, wdir.x) * flick * 0.35;
+	vec2 bend = lean + (wdir * (wind + flick) + vec2(-wdir.y, wdir.x) * flick * 0.35) * wind_bend;
 
 	vec2 away = root_xz - player_position.xz;
 	float away_len = length(away);

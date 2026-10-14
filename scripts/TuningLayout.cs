@@ -24,8 +24,8 @@ public sealed record NodeEntry(string Key, string Label) : TuningEntry(Label);
 
 public sealed record TuningSection(string Title, TuningEntry[] Entries, bool Folded = false);
 
-/// <param name="AutoMaterial">After its own sections, the tab lists every uniform of this
-/// material, one folded section per shader uniform group.</param>
+/// <param name="AutoMaterial">After its own sections, the tab lists every other uniform of
+/// this material, one folded section per shader uniform group.</param>
 public sealed record TuningTab(string Title, TuningSection[] Sections, TuningTarget? AutoMaterial = null);
 
 /// <summary>
@@ -48,6 +48,7 @@ public static class TuningLayout
 
     private static UniformEntry G(string name, string label) => new(TuningTarget.Grass, name, label);
     private static UniformEntry T(string name, string label) => new(TuningTarget.Terrain, name, label);
+    private static UniformEntry F(string name, string label) => new(TuningTarget.Flowers, name, label);
 
     public static readonly TuningTab[] Tabs =
     {
@@ -136,12 +137,13 @@ public static class TuningLayout
         }),
         new("Wind", new TuningSection[]
         {
-            new("Blades", new TuningEntry[] { G("flutter", "flutter"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt") }),
+            new("Blades", new TuningEntry[] { G("wind_bend", "bend"), G("flutter", "flutter"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt") }),
             new("Walking through", new TuningEntry[] { G("push_radius", "push radius (m)"), G("push_strength", "push strength") }),
         }),
         new("Flowers", new TuningSection[]
         {
             new("Field", new TuningEntry[] { new NodeEntry(FlowerDensity, "plants per m²"), new NodeEntry(FlowerCardHeight, "card height (m)") }),
+            new("Wind (stiffer than the grass)", new TuningEntry[] { F("wind_bend", "bend"), F("flutter", "flutter") }),
         }, AutoMaterial: TuningTarget.Flowers),
         new("Sky", new TuningSection[]
         {

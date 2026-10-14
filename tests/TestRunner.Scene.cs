@@ -104,6 +104,39 @@ public partial class TestRunner
         }
     }
 
+    private async Task ResetAllRestoresFog()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        var panel = main.GetNode<TuningPanel>("Hud/TuningPanel");
+        try
+        {
+            await NextFrame();
+            var settings = main.GetNode<SceneSettings>("SceneSettings");
+            Godot.Environment env = settings.WorldEnvironment!.Environment!;
+            LightingPreset preset = settings.Lightings[settings.Lighting];
+            float aerial = env.FogAerialPerspective;
+            env.FogDensity = 0.007f;
+            env.FogAerialPerspective = 0.2f;
+            panel.ResetAll();
+            Check(Mathf.IsEqualApprox(env.FogDensity, preset.FogDensity), $"fog density reset to {env.FogDensity}, the preset has {preset.FogDensity}");
+            Check(Mathf.IsEqualApprox(env.FogAerialPerspective, aerial), $"aerial perspective reset to {env.FogAerialPerspective}, the scene has {aerial}");
+
+            // Godot resets the density when the fog mode is set: depth fog left on must not leak it.
+            env.FogMode = Godot.Environment.FogModeEnum.Depth;
+            panel.ResetAll();
+            Check(env.FogMode == Godot.Environment.FogModeEnum.Exponential, "reset leaves depth fog on");
+            Check(Mathf.IsEqualApprox(env.FogDensity, preset.FogDensity), $"after depth fog, fog density reset to {env.FogDensity}");
+        }
+        finally
+        {
+            panel.ResetAll();
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     private static void InputActionsBound()
     {
         var actions = typeof(InputActions).GetFields()

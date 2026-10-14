@@ -539,6 +539,41 @@ public partial class TuningPanel : Control
         return value.VariantType != Variant.Type.Nil ? value : RenderingServer.ShaderGetParameterDefault(shader.GetRid(), name);
     }
 
+    /// <summary>The layout's environment entries, <c>fog_mode</c> first: setting it resets the density.</summary>
+    private static IEnumerable<EnvironmentEntry> EnvironmentEntries =>
+        TuningLayout.Entries.OfType<EnvironmentEntry>().OrderBy(e => e.Property == FogMode ? 0 : 1);
+
+    private const string FogMode = "fog_mode";
+
+    /// <summary>The distance-fog density while depth fog is on, to restore when it goes off.</summary>
+    private float? _distanceFogDensity;
+
+    /// <summary>
+    /// Sets an environment property. Godot resets <c>fog_density</c> whenever
+    /// <c>fog_mode</c> is set (to 1.0, the depth fog's full amount), even to the
+    /// mode it already has: so the mode is only set when it changes, and the
+    /// distance-fog density comes back when depth fog goes off. The fog rows
+    /// are rebuilt, since the density means something else in each mode.
+    /// </summary>
+    private void SetEnvironment(Godot.Environment env, string property, Variant value)
+    {
+        if (property != FogMode)
+        {
+            env.Set(property, value);
+            return;
+        }
+        if (env.Get(property).AsInt64() == value.AsInt64())
+            return;
+        bool depth = value.AsInt64() != 0;
+        if (depth)
+            _distanceFogDensity = env.FogDensity;
+        env.Set(property, value);
+        if (!depth && _distanceFogDensity is float density)
+            env.FogDensity = density;
+        if (Visible)
+            CallDeferred(MethodName.Rebuild);
+    }
+
     /// <summary>The current lighting preset's value for the properties it sets, else the scene's.</summary>
     private Variant EnvironmentDefault(EnvironmentEntry entry)
     {
@@ -552,20 +587,25 @@ public partial class TuningPanel : Control
     {
         Variant value = env.Get(entry.Property);
         string tooltip = $"{entry.Property}  (Env_main)";
+        // In depth fog, the density is the fog amount where the fog is full (0..1).
+        bool depthDensity = entry.Property == "fog_density" && env.FogMode == Godot.Environment.FogModeEnum.Depth;
         switch (value.VariantType)
         {
+            case Variant.Type.Float when depthDensity:
+                AddSliderRow("amount when full", tooltip, 0, 1, 0.01, () => env.FogDensity, 1, v => env.FogDensity = (float)v);
+                break;
             case Variant.Type.Float:
                 AddSliderRow(entry.Label, tooltip, entry.Min, entry.Max, entry.Step, () => env.Get(entry.Property).AsDouble(),
-                    EnvironmentDefault(entry).AsDouble(), v => env.Set(entry.Property, v));
+                    EnvironmentDefault(entry).AsDouble(), v => SetEnvironment(env, entry.Property, v));
                 break;
             case Variant.Type.Bool:
-                AddCheckRow(entry.Label, tooltip, value.AsBool(), EnvironmentDefault(entry).AsBool(), on => env.Set(entry.Property, on));
+                AddCheckRow(entry.Label, tooltip, value.AsBool(), EnvironmentDefault(entry).AsBool(), on => SetEnvironment(env, entry.Property, on));
                 break;
             case Variant.Type.Int: // a two-value enum, such as fog_mode
-                AddCheckRow(entry.Label, tooltip, value.AsInt64() != 0, EnvironmentDefault(entry).AsInt64() != 0, on => env.Set(entry.Property, on ? 1 : 0));
+                AddCheckRow(entry.Label, tooltip, value.AsInt64() != 0, EnvironmentDefault(entry).AsInt64() != 0, on => SetEnvironment(env, entry.Property, on ? 1 : 0));
                 break;
             case Variant.Type.Color:
-                AddColorRow(entry.Label, tooltip, value.AsColor(), () => EnvironmentDefault(entry).AsColor(), c => env.Set(entry.Property, c));
+                AddColorRow(entry.Label, tooltip, value.AsColor(), () => EnvironmentDefault(entry).AsColor(), c => SetEnvironment(env, entry.Property, c));
                 break;
         }
     }
@@ -627,8 +667,8 @@ public partial class TuningPanel : Control
         }
         if (Environment is Godot.Environment env)
         {
-            foreach (EnvironmentEntry entry in TuningLayout.Entries.OfType<EnvironmentEntry>())
-                env.Set(entry.Property, EnvironmentDefault(entry));
+            foreach (EnvironmentEntry entry in EnvironmentEntries)
+                SetEnvironment(env, entry.Property, EnvironmentDefault(entry));
         }
         foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())
             ShaderGlobals.Set(entry.Name, GlobalColorDefault(entry));
@@ -691,9 +731,9 @@ public partial class TuningPanel : Control
         if (Environment is Godot.Environment environment)
         {
             const string heading = "; Env_main (main.tscn sub_resource; fog colour, density and height: the lighting preset)";
-            foreach (EnvironmentEntry entry in TuningLayout.Entries.OfType<EnvironmentEntry>())
+            foreach (EnvironmentEntry entry in EnvironmentEntries)
                 yield return new Tunable("environment", entry.Property, heading, $"{entry.Property} = ",
-                    () => environment.Get(entry.Property), () => EnvironmentDefault(entry), v => environment.Set(entry.Property, v));
+                    () => environment.Get(entry.Property), () => EnvironmentDefault(entry), v => SetEnvironment(environment, entry.Property, v));
         }
         const string globals = "; project.godot [shader_globals]";
         foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())

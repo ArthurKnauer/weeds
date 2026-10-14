@@ -38,6 +38,7 @@ public partial class TestRunner : Node
         Run("Player settings leave missing or broken values unset", PlayerSettingsTolerateGaps);
         Run("Input autoload binds every action", InputActionsBound);
         await RunAsync("Tuned values round-trip through the saved file", TunedValuesRoundTrip);
+        await RunAsync("Reset all restores the fog to the lighting preset", ResetAllRestoresFog);
         await RunAsync("Zero grass density streams no chunks", ZeroDensityStreamsNothing);
         await RunAsync("Player stands on any IGround", PlayerStandsOnInjectedGround);
         await RunAsync("Main scene starts from project globals, not a previous run's", MainSceneResetsGlobals);

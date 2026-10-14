@@ -12,7 +12,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 ## Controls
 WASD move · Shift sprint · Space jump · F fly mode (Space up, Ctrl or C down, Shift fast) · Mouse look · +/- wind strength ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
-1 grass on/off (compare the bare ground with it) · F7 live tuning (tabs by topic: Shape, Colour, Light, Distance, Wind, Flowers, Sky, Motes; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
+1 grass on/off (compare the bare ground with it) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Sky, Motes, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
 Esc opens the pause menu (it also opens when the window loses focus), in three tabs:
 World (detail preset Performance / Balanced / Ultra, lighting golden hour / morning, wind,
@@ -44,8 +44,8 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | `shaders/grass.gdshader` | Blade shape and shading |
 | `shaders/grass_common.gdshaderinc` | LOD thinning, wind, player interaction, bending and the Gaussian height noise (`height_spread`, `height_noise_size`) shared by the grass and the flowers |
 | `shaders/grass_cards.gdshader` | Alpha-tested cards for the flowers (size range, optional normal/translucency/roughness maps, patch mask, distance fade) |
-| `shaders/grass_shading.gdshaderinc` | Plant lighting shared by blades and cards: field normal, roughness, rim, translucency |
-| `shaders/grass_canopy.gdshaderinc` | The shading the far ground copies from the plants: sky fuzz, root occlusion, distance filter and the far root lift (dark roots fade toward the tip colour with distance); `Terrain.cs` copies these uniforms from the active grass material every frame |
+| `shaders/grass_shading.gdshaderinc` | Plant lighting shared by blades and cards: field normal, roughness, rim, translucency, specular fade, root fade (dark roots lift toward the tip colour with distance; plants only) |
+| `shaders/grass_canopy.gdshaderinc` | The shading the far ground copies from the plants: sky fuzz, root occlusion, distance filter; `Terrain.cs` copies these uniforms from the grass material every frame |
 | `shaders/terrain.gdshader` | Displaced ground: detail texture up close, coloured with the meadow palette, blending into a "grass carpet" colour with distance |
 | `shaders/sky_common.gdshaderinc` | Sky colour gradient (global shader parameters), shared by the sky and the grass fuzz |
 | `shaders/wind.gdshaderinc` | The travelling gust field (`wind_amount`), shared by grass and terrain |
@@ -53,6 +53,7 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | `scripts/WindField.cs` | CPU mirror of `wind_amount` (GPU parity test), so the CPU knows every gust |
 | `scripts/WindSynth.cs` | Procedural wind sound: rumble, whoosh (pitch follows gusts), stereo grass rustle |
 | `scripts/WindAudio.cs` | Drives the synth from the gusts at the ears and in the grass around the listener |
+| `scripts/RoughnessLimiter.cs` | Live access to Godot's screen-space roughness limiter (specular anti-aliasing; F7 → Light) |
 | `scripts/TuningLayout.cs` | Where every tuning setting lives: tabs by topic, sections, readable labels; grass and ground settings that must match sit side by side |
 | `scripts/TuningPanel.cs` | F7 overlay built from `TuningLayout` (flowers and motes listed whole by shader group; grass or terrain uniforms missing from the layout land on an "Other" tab), each row resettable to its scene / project default; Copy puts the changed values on the clipboard |
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
@@ -62,7 +63,7 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | `tools/build_clouds.py` | Turns the cloud photo pack into `assets/clouds/` (texture array + metadata) |
 | `scripts/GrassField.cs` | Chunk streaming + shared LOD MultiMeshes, for blades or cards |
 | `scripts/GrassDistances.cs` | Every distance that changes how a grass field renders (LOD switches, thinning, widening, shading filter, shadows, fade), derived live from the field and its material |
-| `scripts/GrassDistanceMarkers.cs` | Overlay (Esc menu → Debug, or F7 → Distance): a labelled vertical line at each of those distances, fanned out ahead of the view |
+| `scripts/GrassDistanceMarkers.cs` | Overlay (Esc menu → Debug, or the F7 panel header): a labelled vertical line at each of those distances, fanned out ahead of the view |
 | `scripts/GrassCardMesh.cs` | Star card clumps (the flowers) built from the strip atlas |
 | `tools/card_atlas.py` | Shared cropping, colour bleeding and atlas packing for the card tools |
 | `tools/build_plant_cards.py` | Turns a photographed plant texture set into card strips + normal and material maps (`assets/tansy_cards/`) |

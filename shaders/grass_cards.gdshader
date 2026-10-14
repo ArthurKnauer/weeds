@@ -205,7 +205,7 @@ void fragment() {
 	}
 
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	GrassShading s = grass_shading(t, cn, v_field_normal, v_far, view, roughness, transmit);
+	GrassShading s = grass_shading(t, cn, v_field_normal, v_far, view, roughness, transmit, v_dist);
 	NORMAL = normalize((VIEW_MATRIX * vec4(s.normal, 0.0)).xyz);
 
 	ALBEDO = col;

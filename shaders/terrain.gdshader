@@ -7,8 +7,8 @@
 // green, the thatch yellows where the meadow is dry, and saturation and
 // lightness vary like the grass above. With distance it blends into the
 // colour of a grass carpet seen from afar, lit like one: the far ground gets
-// the plants' sky fuzz and lifted roots (grass_canopy.gdshaderinc, whose
-// uniforms Terrain.cs copies from the active grass material).
+// the plants' sky fuzz and occlusion (grass_canopy.gdshaderinc, whose
+// uniforms Terrain.cs copies from the grass material).
 shader_type spatial;
 render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 
@@ -26,10 +26,9 @@ uniform float wind_sheen = 0.45;
 // shows through as brown speckle (compare with the grass distance markers).
 uniform float blend_start = 6.0;
 uniform float blend_end = 40.0;
-// The far ground stands in for grass that also gets translucency, sky fuzz
-// and highlights, so it needs lifting to match the canopy's average colour
-// (measured from screenshots with the grass toggled off and on: the grass
-// was ~1.37x as bright and ~1.2x as saturated as the plain mix below).
+// Brightness and saturation of the far ground's canopy colour (the plain
+// root/tip mix below), matched by eye against the grass: toggle the grass
+// with 1 and compare.
 uniform float far_brightness : hint_range(0.5, 2.0, 0.01) = 1.35;
 uniform float far_saturation : hint_range(0.0, 2.0, 0.01) = 1.2;
 // Strength of the plants' sky fuzz and sun rim on the far ground, relative to
@@ -105,7 +104,7 @@ void fragment() {
 
 	// Far away: the average colour of a grass canopy seen at a grazing angle.
 	float mottle = world_value_noise(xz * 0.35) * 0.6 + world_value_noise(xz * 1.7) * 0.4;
-	vec3 far_col = mix(grass_far_root(root, tip, dist), tip, mix(0.35, 0.6, mottle));
+	vec3 far_col = mix(root, tip, mix(0.35, 0.6, mottle));
 
 	// Mipmapped (texture, not textureLod): the far terrain needs filtering.
 	float gust = texture(wind_noise, wind_uv(xz)).r;

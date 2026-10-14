@@ -28,7 +28,6 @@ public partial class Terrain : MeshInstance3D, IGround
     {
         "fuzz_color", "fuzz_strength", "fuzz_power", "fuzz_sun", "root_occlusion", "occlusion_top",
         "filter_start", "filter_end", "far_normal_blend", "far_roughness",
-        "root_lift_start", "root_lift_end", "far_root_lift",
     };
 
     private float _step;

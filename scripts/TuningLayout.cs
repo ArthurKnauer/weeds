@@ -42,23 +42,25 @@ public static class TuningLayout
     public const string FlowerCardHeight = "flower_card_height";
     public const string MoteCount = "mote_count";
     public const string MoteLifetime = "mote_lifetime";
-    public const string DistanceMarkers = "distance_markers";
+    public const string LimiterEnabled = "roughness_limiter_enabled";
+    public const string LimiterAmount = "roughness_limiter_amount";
+    public const string LimiterLimit = "roughness_limiter_limit";
 
     private static UniformEntry G(string name, string label) => new(TuningTarget.Grass, name, label);
     private static UniformEntry T(string name, string label) => new(TuningTarget.Terrain, name, label);
 
     public static readonly TuningTab[] Tabs =
     {
-        new("Shape", new TuningSection[]
+        new("Blades", new TuningSection[]
         {
             new("Field", new TuningEntry[] { new NodeEntry(GrassDensity, "blades per m²") }),
-            new("Blade", new TuningEntry[]
+            new("Shape", new TuningEntry[]
             {
                 G("blade_height", "height (m)"), G("blade_height_variation", "height variation"),
                 G("blade_width", "width (m)"), G("blade_taper", "taper"), G("blade_lean", "lean"),
             }),
             new("Height patches", new TuningEntry[] { G("height_noise_size", "patch size (m)"), G("height_spread", "spread") }),
-            new("Ground texture", new TuningEntry[] { T("detail_tile", "tile size (m)"), T("detail_second_scale", "second sample scale") }, Folded: true),
+            new("Distance thinning", new TuningEntry[] { G("max_widen", "max widening"), G("scatter_jitter_max", "scatter (m)") }),
         }),
         new("Colour", new TuningSection[]
         {
@@ -69,14 +71,9 @@ public static class TuningLayout
                 new GlobalColorEntry("meadow_palette_lush_alt", "lush tip, alternate"),
                 new GlobalColorEntry("meadow_palette_dry", "dry"),
             }),
-            new("Root fade (grass and ground)", new TuningEntry[]
+            new("Root fade with distance", new TuningEntry[]
             {
                 G("far_root_lift", "amount"), G("root_lift_start", "start (m)"), G("root_lift_end", "full (m)"),
-            }),
-            new("Ground, far", new TuningEntry[] { T("far_brightness", "brightness"), T("far_saturation", "saturation") }),
-            new("Ground, near", new TuningEntry[]
-            {
-                T("soil_color", "soil"), T("thatch_color", "thatch"), T("moss_cover", "moss cover"),
             }),
             new("Variation (global)", new TuningEntry[]
             {
@@ -97,38 +94,49 @@ public static class TuningLayout
         }),
         new("Light", new TuningSection[]
         {
-            new("Fuzz (grass and ground)", new TuningEntry[]
-            {
-                G("fuzz_color", "colour"), G("fuzz_strength", "strength"), G("fuzz_power", "edge power"),
-                G("fuzz_sun", "sun rim"), T("ground_fuzz", "on the ground"),
-            }),
             new("Blade surface", new TuningEntry[]
             {
-                G("blade_roughness", "roughness"), G("blade_specular", "specular"), G("blade_anisotropy", "anisotropy"),
+                G("blade_roughness", "roughness"), G("blade_anisotropy", "anisotropy"),
                 G("normal_rounding", "normal rounding"), G("ground_normal_blend", "field normal blend"),
                 G("translucency", "translucency"),
             }),
-            new("Occlusion", new TuningEntry[]
+            new("Specular", new TuningEntry[]
             {
-                G("root_occlusion", "root occlusion"), G("occlusion_top", "occlusion top"),
-                T("ground_occlusion", "ground, near"), T("detail_normal_strength", "ground relief"),
+                G("blade_specular", "strength"), G("specular_fade_start", "fade start (m)"), G("specular_fade_end", "gone (m)"),
             }),
-        }),
-        new("Distance", new TuningSection[]
-        {
-            new("Overlay", new TuningEntry[] { new NodeEntry(DistanceMarkers, "distance markers") }),
-            new("Thinning", new TuningEntry[] { G("max_widen", "max widening"), G("scatter_jitter_max", "scatter (m)") }),
-            new("Ground to grass colour", new TuningEntry[] { T("blend_start", "start (m)"), T("blend_end", "full (m)") }),
-            new("Shading filter", new TuningEntry[]
+            new("Fuzz (also on the far ground)", new TuningEntry[]
+            {
+                G("fuzz_color", "colour"), G("fuzz_strength", "strength"), G("fuzz_power", "edge power"), G("fuzz_sun", "sun rim"),
+            }),
+            new("Occlusion (also on the far ground)", new TuningEntry[] { G("root_occlusion", "root occlusion"), G("occlusion_top", "occlusion top") }),
+            new("Roughness limiter (project, every material)", new TuningEntry[]
+            {
+                new NodeEntry(LimiterEnabled, "enabled"), new NodeEntry(LimiterAmount, "amount"), new NodeEntry(LimiterLimit, "limit"),
+            }),
+            new("Far shading filter", new TuningEntry[]
             {
                 G("filter_start", "start (m)"), G("filter_end", "full (m)"),
-                G("far_normal_blend", "far normal blend"), G("far_roughness", "far roughness"),
+                G("far_normal_blend", "normal blend"), G("far_roughness", "roughness"),
+            }),
+        }),
+        new("Ground", new TuningSection[]
+        {
+            new("Near: soil between the blades", new TuningEntry[]
+            {
+                T("soil_color", "soil"), T("thatch_color", "thatch"), T("moss_cover", "moss cover"),
+                T("ground_occlusion", "occlusion"), T("detail_normal_strength", "relief"),
+            }),
+            new("Near: texture", new TuningEntry[] { T("detail_tile", "tile size (m)"), T("detail_second_scale", "second sample scale") }, Folded: true),
+            new("Soil to grass colour", new TuningEntry[] { T("blend_start", "start (m)"), T("blend_end", "full (m)") }),
+            new("Far: grass colour", new TuningEntry[]
+            {
+                T("far_brightness", "brightness"), T("far_saturation", "saturation"),
+                T("ground_fuzz", "fuzz (x grass fuzz)"), T("wind_sheen", "gust sheen"),
             }),
         }),
         new("Wind", new TuningSection[]
         {
-            new("Grass", new TuningEntry[] { G("flutter", "flutter"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt") }),
-            new("Ground", new TuningEntry[] { T("wind_sheen", "gust sheen") }),
+            new("Blades", new TuningEntry[] { G("flutter", "flutter"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt") }),
             new("Walking through", new TuningEntry[] { G("push_radius", "push radius (m)"), G("push_strength", "push strength") }),
         }),
         new("Flowers", new TuningSection[]

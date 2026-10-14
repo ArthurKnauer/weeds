@@ -36,6 +36,7 @@ public partial class TuningPanel : Control
     private readonly record struct UniformInfo(Variant.Type Type, PropertyHint Hint, string HintString);
 
     private TabContainer? _tabs;
+    private CheckBox? _markers;
     private VBoxContainer? _rows; // the section being filled
     private string _tabTitle = "";
     private int _initialMoteAmount;
@@ -163,9 +164,14 @@ public partial class TuningPanel : Control
 
         var header = new HBoxContainer();
         layout.AddChild(header);
-        var title = new Label { Text = "Tuning  (F7 closes; changes are not saved)", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var title = new Label { Text = "Tuning", TooltipText = "F7 closes; changes are not saved (Copy values to keep them)", MouseFilter = MouseFilterEnum.Pass, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         title.AddThemeFontSizeOverride("font_size", FontSize + 2);
         header.AddChild(title);
+        // A view toggle for every tab, not a tuned value (also in the Esc menu).
+        _markers = new CheckBox { Text = "distance markers", FocusMode = FocusModeEnum.None, TooltipText = "Grass distance markers" };
+        _markers.AddThemeFontSizeOverride("font_size", FontSize);
+        _markers.Toggled += on => { if (DistanceMarkers != null) DistanceMarkers.Shown = on; };
+        header.AddChild(_markers);
         AddButton(header, "Copy values", CopyValues);
         AddButton(header, "Reset all", ResetAll);
 
@@ -187,6 +193,8 @@ public partial class TuningPanel : Control
         if (_tabs == null)
             return;
         int selected = _tabs.CurrentTab;
+        _markers!.SetPressedNoSignal(DistanceMarkers?.Shown ?? false);
+        _markers.Visible = DistanceMarkers != null;
         foreach (Node child in _tabs.GetChildren())
         {
             _tabs.RemoveChild(child);
@@ -307,18 +315,18 @@ public partial class TuningPanel : Control
             case TuningLayout.MoteCount when Motes != null:
                 AddSliderRow(entry.Label, "Motes.amount", 0, 20000, 100, () => Motes.Amount, _initialMoteAmount, v => Motes.Amount = Mathf.Max(1, (int)v));
                 break;
+            case TuningLayout.LimiterEnabled:
+                AddCheckRow(entry.Label, RoughnessLimiter.Setting + "enabled", RoughnessLimiter.Enabled, RoughnessLimiter.ProjectEnabled, on => RoughnessLimiter.Enabled = on);
+                break;
+            case TuningLayout.LimiterAmount:
+                AddSliderRow(entry.Label, RoughnessLimiter.Setting + "amount", 0, 1, 0.01, () => RoughnessLimiter.Amount, RoughnessLimiter.ProjectAmount, v => RoughnessLimiter.Amount = (float)v);
+                break;
+            case TuningLayout.LimiterLimit:
+                AddSliderRow(entry.Label, RoughnessLimiter.Setting + "limit", 0, 1, 0.01, () => RoughnessLimiter.Limit, RoughnessLimiter.ProjectLimit, v => RoughnessLimiter.Limit = (float)v);
+                break;
             case TuningLayout.MoteLifetime when Motes != null:
                 AddSliderRow(entry.Label, "Motes.lifetime", 1, 40, 0.5, () => Motes.Lifetime, _initialMoteLifetime, v => Motes.Lifetime = v);
                 break;
-            case TuningLayout.DistanceMarkers when DistanceMarkers != null:
-            {
-                // A view toggle, not a tuned value: no reset.
-                HBoxContainer row = AddRow(entry.Label, "GrassDistanceMarkers (also in the Esc menu)");
-                var check = new CheckBox { ButtonPressed = DistanceMarkers.Shown, FocusMode = FocusModeEnum.None, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-                check.Toggled += on => DistanceMarkers.Shown = on;
-                row.AddChild(check);
-                break;
-            }
         }
     }
 
@@ -518,6 +526,7 @@ public partial class TuningPanel : Control
         }
         foreach (GlobalFloatEntry entry in TuningLayout.Entries.OfType<GlobalFloatEntry>())
             ShaderGlobals.Reset(entry.Name);
+        RoughnessLimiter.Reset();
         foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())
             ShaderGlobals.Set(entry.Name, GlobalColorDefault(entry));
         Rebuild();
@@ -551,6 +560,14 @@ public partial class TuningPanel : Control
             if (!Mathf.IsEqualApprox(Motes.Lifetime, _initialMoteLifetime))
                 text.AppendLine($"lifetime = {Format((float)Motes.Lifetime)}");
         }
+        if (RoughnessLimiter.Enabled != RoughnessLimiter.ProjectEnabled || !Mathf.IsEqualApprox(RoughnessLimiter.Amount, RoughnessLimiter.ProjectAmount)
+            || !Mathf.IsEqualApprox(RoughnessLimiter.Limit, RoughnessLimiter.ProjectLimit))
+        {
+            text.AppendLine("; project.godot [rendering]");
+            text.AppendLine($"anti_aliasing/screen_space_roughness_limiter/enabled={(RoughnessLimiter.Enabled ? "true" : "false")}");
+            text.AppendLine($"anti_aliasing/screen_space_roughness_limiter/amount={Format(RoughnessLimiter.Amount)}");
+            text.AppendLine($"anti_aliasing/screen_space_roughness_limiter/limit={Format(RoughnessLimiter.Limit)}");
+        }
         text.AppendLine("; project.godot [shader_globals]");
         foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())
         {
@@ -578,12 +595,20 @@ public partial class TuningPanel : Control
             if (skip.Contains(name))
                 continue;
             Variant value = CurrentValue(material, shader, name);
-            if (!value.Equals(initial))
+            if (!SameValue(value, initial))
                 changed.AppendLine($"shader_parameter/{name} = {Serialize(value)}");
         }
         if (changed.Length > 0)
             text.AppendLine(heading).Append(changed);
     }
+
+    /// <summary>Equal up to float precision: the scene stores doubles, sliders write floats back.</summary>
+    private static bool SameValue(Variant a, Variant b) => (a.VariantType, b.VariantType) switch
+    {
+        (Variant.Type.Float, Variant.Type.Float) => Mathf.IsEqualApprox((float)a.AsDouble(), (float)b.AsDouble()),
+        (Variant.Type.Color or Variant.Type.Vector3, Variant.Type.Color or Variant.Type.Vector3) => ToColor(a).IsEqualApprox(ToColor(b)),
+        _ => a.Equals(b),
+    };
 
     private static string Serialize(Variant value) => value.VariantType switch
     {

@@ -26,7 +26,7 @@ public static class GrassDistances
     public sealed record Inputs(
         float FullDensityDistance, float MinDensityFraction, float NearDensityMultiplier, float NearDensityDistance,
         float DrawDistance, float ShadowDistance, float UpdateDistance, IReadOnlyList<float> LodFractions,
-        float? MaxWiden, float FilterStart, float FilterEnd, float RootLiftStart, float RootLiftEnd, float PushRadius,
+        float? MaxWiden, float FilterStart, float FilterEnd, float RootLiftStart, float RootLiftEnd, float SpecularFadeStart, float SpecularFadeEnd, float PushRadius,
         (float Start, float End)? GroundBlend = null);
 
     public static Inputs InputsOf(GrassField field, ShaderMaterial? terrain = null) => new(
@@ -35,6 +35,7 @@ public static class GrassDistances
         field.Shape == GrassField.GrassShape.Blades ? field.MaterialFloat("max_widen", 5.8f) : null,
         field.MaterialFloat("filter_start", 12f), field.MaterialFloat("filter_end", 60f),
         field.MaterialFloat("root_lift_start", 12f), field.MaterialFloat("root_lift_end", 60f),
+        field.MaterialFloat("specular_fade_start", 10f), field.MaterialFloat("specular_fade_end", 40f),
         field.MaterialFloat("push_radius", 1.3f),
         terrain == null ? null : (GrassField.MaterialFloat(terrain, "blend_start", 6f), GrassField.MaterialFloat(terrain, "blend_end", 40f)));
 
@@ -87,6 +88,8 @@ public static class GrassDistances
         Add("shading filter full", s.FilterEnd, GrassDistanceKind.Shading);
         Add("root fade starts", s.RootLiftStart, GrassDistanceKind.Shading);
         Add("root fade full", s.RootLiftEnd, GrassDistanceKind.Shading);
+        Add("specular fade starts", s.SpecularFadeStart, GrassDistanceKind.Shading);
+        Add("specular gone", s.SpecularFadeEnd, GrassDistanceKind.Shading);
         if (s.GroundBlend is var (blendStart, blendEnd))
         {
             Add("ground turns grass colour", blendStart, GrassDistanceKind.Ground);

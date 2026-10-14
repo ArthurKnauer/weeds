@@ -34,6 +34,7 @@ varying float v_sheen;
 varying vec3 v_blade_normal;
 varying vec3 v_field_normal;
 varying float v_far;
+varying float v_dist;
 
 // World cell of this chunk, set per chunk by GrassField.cs.
 instance uniform ivec2 chunk_cell;
@@ -85,6 +86,7 @@ void vertex() {
 	v_blade_normal = blade_n;
 	v_field_normal = grass_field_normal(world_normal(world_xz), gust, field_tilt);
 	v_far = grass_far(dist);
+	v_dist = dist;
 	NORMAL = blade_n;
 
 	// Per plant, so the palette (hue shifts are costly) is worked out per vertex.
@@ -107,7 +109,7 @@ void fragment() {
 
 	vec3 bn = FRONT_FACING ? v_blade_normal : -v_blade_normal;
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	GrassShading s = grass_shading(t, bn, v_field_normal, v_far, view, blade_roughness, col);
+	GrassShading s = grass_shading(t, bn, v_field_normal, v_far, view, blade_roughness, col, v_dist);
 	NORMAL = normalize((VIEW_MATRIX * vec4(s.normal, 0.0)).xyz);
 
 	ALBEDO = col;

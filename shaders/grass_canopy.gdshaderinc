@@ -1,5 +1,5 @@
 // The part of plant shading the far ground copies so it blends into the
-// grass: sky fuzz, root occlusion, the distance filter and the root fade.
+// grass: sky fuzz, root occlusion and the distance filter.
 // Included by grass_shading.gdshaderinc and terrain.gdshader; Terrain.cs
 // copies these uniforms from the grass material every frame
 // (Terrain.CanopyParameters), so tuning the grass moves the ground with it.
@@ -34,25 +34,11 @@ uniform float filter_end = 60.0;
 uniform float far_normal_blend : hint_range(0.0, 1.0) = 0.85;
 uniform float far_roughness : hint_range(0.0, 1.0) = 0.55;
 
-group_uniforms root_fade;
-// Between these distances the dark root colour lifts toward the tip colour,
-// by far_root_lift at root_lift_end and beyond: thinned far grass shows its
-// lower parts through the gaps, which would otherwise read as dark speckle.
-uniform float root_lift_start = 12.0;
-uniform float root_lift_end = 60.0;
-uniform float far_root_lift : hint_range(0.0, 1.0, 0.01) = 0.6;
-
 group_uniforms;
 
 // Distance filter amount (0 near, 1 far) for a plant at this distance.
 float grass_far(float dist) {
 	return smoothstep(filter_start, filter_end, dist);
-}
-
-// Root colour of a plant (or of the ground standing in for plants) at this
-// distance from the viewer (see root_fade).
-vec3 grass_far_root(vec3 root, vec3 tip, float dist) {
-	return mix(root, tip, far_root_lift * smoothstep(root_lift_start, root_lift_end, dist));
 }
 
 // Share of the sky seen at height fraction t up a plant.

@@ -1,6 +1,51 @@
 # To do / to check
 
-- **Flowers in the grass canopy.** Grass blades are shaded by their depth
+Documented ideas not yet done, from `docs/grass-rendering-research.md`
+(G1–G12), the 2026-10-14 review and our own measurements. Costs are grass
+GPU time on the RX 6800 (`--bench=5`). Each performance change follows the
+perf rule in `CLAUDE.md`.
+
+## Performance
+
+- [ ] **Hardware variable-rate shading** (G6, Horizon Forbidden West). Shade
+  grass pixels at a coarser rate where it doesn't show. Godot 4 supports it
+  through `Viewport.vrs_mode` with a rate texture, and the RX 6800 has it.
+  The source reports 0.2–0.5 ms; grass pixel shading here is about 0.23 ms.
+  To check: how it interacts with MSAA and the motion blur.
+- [ ] **GPU-driven per-blade culling** (G1, G10, Jahrmann). A compute shader
+  writes the surviving instances and their count into an indirect MultiMesh
+  (`MultimeshAllocateData(..., useIndirect: true)`). Estimated under 0.1 ms,
+  since thinned blades already exit early. The biggest rework on this list.
+- [ ] **Blades sorted spatially within a chunk** (Morton order; G10,
+  Jahrmann). Possibly better cache behaviour; the benefit is unknown.
+
+Measured, not applied (revisit if the trade-off changes):
+
+- [ ] **No streak highlights** (`ANISOTROPY`): −0.085 ms. Removes the glossy
+  streaks toward the sun, so it's an artistic choice.
+- [ ] **Cull edge-on blades** (G1): −0.047 ms. Thins the far field by 29 %.
+- [ ] **1-segment far blades** (`FarBladeSegments = 1`): −0.07 ms more than
+  2 segments, with more visible change.
+- [ ] **No HSV colour round trips**: −0.025 ms if removed entirely.
+- [ ] **Terrain reads dryness and clump from the baked world data**: −0.002 ms.
+
+## Look
+
+- [ ] **Re-test the pixel-width strips** (G5, Jahrmann) from an unobstructed
+  view (`--pos`, `--yaw`, `--pitch`). The first test was rejected because
+  flicker rose (`docs/visual/2026-10-14-pixel-width-strips`, with the patch),
+  but near blades crossing the measured far band may have hidden the effect.
+- [ ] **Wind response by blade orientation and uprightness** (G8, Jahrmann).
+  Blades edge-on to the wind, or already pushed flat, move less.
+- [ ] **Length-preserving blade curve** (G4, Jahrmann, AMD). A quadratic
+  Bézier with Gravesen's length correction. The current bend only roughly
+  preserves length (the "sag" term), so strongly bent blades stretch or
+  shrink a little.
+- [ ] **Tufts mixed with single blades** (G7, Jahrmann). Some blades belong to
+  no tuft; currently every blade belongs to one.
+- [ ] **Tufts on/off checkbox** in F7, to compare the tufts easily. It should
+  also skip the tuft lookup when off.
+- [ ] **Flowers in the grass canopy.** Grass blades are shaded by their depth
   below the surrounding grass (`grass_light_at_depth`). The flower cards
   still use their own height fraction (`grass_light_at_fraction`, with
   `occlusion_top`). A flower standing in tall grass should be shaded by the
@@ -8,3 +53,11 @@
   `height_spread`, `height_noise_size` and `dry_growth`, copied like
   `Terrain.CanopyParameters`. Then compute the depth from the grass canopy
   height at the card's root.
+- [ ] **Screen-space contact shadows in the grass** (G11, Ghost of Tsushima).
+  Partly covered by the canopy-depth darkening.
+- [ ] **Persistent trampling** (G9, Jahrmann). Trails stay down and recover
+  slowly, using a decaying force map. A gameplay-feel feature.
+- [ ] **Shape blending at the 5 → 2 segment switch** (G3, Ghost of Tsushima).
+  Skipped so far, because no pop was visible.
+- [ ] **Far grass as volumes or texture slices** (G12, Nanite, Boulanger).
+  Only relevant beyond the grass draw distance.

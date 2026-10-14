@@ -20,3 +20,9 @@ Morning: 537 k changed, 255 k by more than 8/255, mean 3.5/255.
 
 **Bench** (`--bench=5`, RX 6800, two runs): grass 0.974 / 0.979 ms before,
 0.956 / 0.961 ms after. That is slightly cheaper: fewer sub-pixel slivers.
+
+**Flicker** (added later, measured in docs/visual/2026-10-14-pixel-width-strips):
+I recorded 20 frames with Movie Maker and compared consecutive frames in the
+far band. The mean change fell from 5.33 to 1.81/255. The pixels changing by
+more than 32/255 per frame fell from 3 414 to 131.
+

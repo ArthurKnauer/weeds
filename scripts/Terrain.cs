@@ -9,13 +9,27 @@ namespace Meadow;
 /// <see cref="WorldOrigin"/> shifts. Height is applied in terrain.gdshader;
 /// <see cref="WorldNoise"/> mirrors it on the CPU so the terrain can serve as
 /// the player's <see cref="IGround"/>.
+///
+/// Far away the ground stands in for the grass, so it is shaded like the
+/// grass: the <see cref="CanopyParameters"/> are copied from the grass
+/// material every frame (live tuning included).
 /// </summary>
 public partial class Terrain : MeshInstance3D, IGround
 {
     [Export] public Node3D? Target { get; set; }
     [Export] public ShaderMaterial? TerrainMaterial { get; set; }
+    /// <summary>Its material is the source of the canopy shading.</summary>
+    [Export] public GrassField? Grass { get; set; }
     [Export] public float Size { get; set; } = 1200f;
     [Export] public int Subdivisions { get; set; } = 400;
+
+    /// <summary>Uniforms of grass_canopy.gdshaderinc, which terrain.gdshader shares with the plants.</summary>
+    public static readonly string[] CanopyParameters =
+    {
+        "fuzz_color", "fuzz_strength", "fuzz_power", "fuzz_sun", "root_occlusion", "occlusion_top",
+        "filter_start", "filter_end", "far_normal_blend", "far_roughness",
+        "root_lift_start", "root_lift_end", "far_root_lift",
+    };
 
     private float _step;
 
@@ -44,6 +58,12 @@ public partial class Terrain : MeshInstance3D, IGround
     public override void _Process(double delta)
     {
         using var _ = FrameProfiler.Measure("Terrain follow");
+
+        if (TerrainMaterial != null && Grass?.GrassMaterial is ShaderMaterial grass)
+        {
+            foreach (string name in CanopyParameters)
+                TerrainMaterial.SetShaderParameter(name, GrassField.MaterialValue(grass, name));
+        }
 
         if (Target == null)
             return;

@@ -18,7 +18,7 @@ namespace Meadow;
 /// </summary>
 public partial class GrassField : Node3D
 {
-	public enum GrassShape { Blades, StarCards, TriangleCards }
+	public enum GrassShape { Blades, StarCards }
 
 	[Export] public Node3D? Target { get; set; }
 	/// <summary>grass.gdshader for blades, grass_cards.gdshader for cards.</summary>
@@ -30,13 +30,14 @@ public partial class GrassField : Node3D
 	/// <summary>Instances (blades, or whole cards) per square metre; 0 disables the grass.</summary>
 	[Export(PropertyHint.Range, "0,200,or_greater")] public float BladesPerSquareMeter { get; set; } = 44f;
 	[Export(PropertyHint.Range, "2,8")] public int BladeSegments { get; set; } = 5;
-	[Export(PropertyHint.File, "*.json")] public string CardStripsPath { get; set; } = "res://assets/grass_cards/grass_strips.json";
+	/// <summary>Strip atlas metadata for cards (from tools/build_plant_cards.py).</summary>
+	[Export(PropertyHint.File, "*.json")] public string CardStripsPath { get; set; } = "";
 	[Export(PropertyHint.Range, "0.1,2,or_greater")] public float CardHeight { get; set; } = 1.2f;
 	/// <summary>Vertical stretch of the card texture: taller cards at the strip's width.</summary>
 	[Export(PropertyHint.Range, "0.5,4,or_greater")] public float CardStretch { get; set; } = 2f;
 	/// <summary>How far instances may reach beyond their chunk, so chunk culling bounds stay
-	/// conservative: scatter jitter (<c>scatter_jitter_max</c>, 0.6 m) plus the bent reach
-	/// (blades up to ~2.05 m tall bend up to ~1.9 m) or half a card's width.</summary>
+	/// conservative; raised automatically to cover the scatter jitter and the bent reach of
+	/// the tallest plant (see <see cref="MaxPlantHeight"/>).</summary>
 	[Export(PropertyHint.Range, "0,10,or_greater")] public float BoundsMargin { get; set; } = 2.5f;
 	[Export] public int Seed { get; set; } = 1337;
 
@@ -59,15 +60,19 @@ public partial class GrassField : Node3D
 		"instance_seed",
 	};
 
-	private const float MaxBladeHeight = 2.6f;
 	/// <summary>Upper bound of the height noise factor (<c>HEIGHT_NOISE_MAX</c> in grass_common.gdshaderinc).</summary>
 	public const float MaxHeightNoiseFactor = 1.6f;
-	/// <summary>Largest card scale in grass_cards.gdshader: variation (1.2), height noise, dryness (1.1).</summary>
-	private const float MaxCardScale = 1.2f * MaxHeightNoiseFactor * 1.1f;
+	/// <summary>Near density boost blends out between NearDensityDistance and this multiple of it
+	/// (mirrored in <c>density_fraction</c>, guarded by the GPU parity test).</summary>
+	public const float NearBlendFactor = 1.5f;
+	/// <summary>Plants fade out from this fraction of the draw distance to all of it
+	/// (<c>FADE_START</c> in grass_common.gdshaderinc).</summary>
+	public const float FadeStartFraction = 0.7f;
 	/// <summary>Caps the per-chunk instance buffer (64 MB of floats at this size).</summary>
 	private const int MaxBladesPerChunk = 1 << 20;
 
 	private readonly List<MultiMesh> _lods = new();
+	private float _plantHeight;
 	private readonly List<float> _lodFractions = new();
 	private readonly Dictionary<Vector2I, Chunk> _active = new();
 	private readonly Stack<MultiMeshInstance3D> _pool = new();
@@ -87,7 +92,13 @@ public partial class GrassField : Node3D
 
 	private float Density => BladesPerSquareMeter * DensityScale;
 	private float Range => MaxDistance * DistanceScale;
-	private float ShadowDistance => ShadowCastingDistance * ShadowScale;
+	/// <summary>Draw distance after the detail preset.</summary>
+	public float DrawDistance => Range;
+	/// <summary>Distance (to a chunk's nearest point) up to which chunks cast shadows, after the detail preset.</summary>
+	public float ShadowDistance => ShadowCastingDistance * ShadowScale;
+
+	/// <summary>Instance fraction of each LOD level, finest first.</summary>
+	public IReadOnlyList<float> LodFractions => _lodFractions;
 
 	/// <summary>World cells of the streamed chunks, for tests and diagnostics.</summary>
 	public IEnumerable<Vector2I> ActiveCells => _active.Keys;
@@ -151,6 +162,7 @@ public partial class GrassField : Node3D
 	{
 		_hasUpdated = false;
 		var errors = ValidateSettings();
+		_plantHeight = MaxPlantHeight();
 		if (GrassMaterial == null)
 			errors.Add("GrassMaterial is not assigned.");
 		foreach (string error in errors)
@@ -172,8 +184,7 @@ public partial class GrassField : Node3D
 
 		ArrayMesh mesh = Shape switch
 		{
-			GrassShape.StarCards => GrassCardMesh.Create(GrassCardMesh.LoadStrips(CardStripsPath), GrassCardLayout.Star, CardHeight, CardStretch),
-			GrassShape.TriangleCards => GrassCardMesh.Create(GrassCardMesh.LoadStrips(CardStripsPath), GrassCardLayout.Triangle, CardHeight, CardStretch),
+			GrassShape.StarCards => GrassCardMesh.Create(GrassCardMesh.LoadStrips(CardStripsPath), CardHeight, CardStretch),
 			_ => GrassBladeMesh.Create(BladeSegments),
 		};
 		mesh.SurfaceSetMaterial(0, GrassMaterial);
@@ -204,12 +215,42 @@ public partial class GrassField : Node3D
 			errors.Add($"UpdateDistance must not be negative (is {UpdateDistance}).");
 		if (Shape != GrassShape.Blades)
 		{
-			if (!(CardHeight > 0f && CardHeight * MaxCardScale <= MaxBladeHeight))
-				errors.Add($"CardHeight must be in (0, {MaxBladeHeight / MaxCardScale:0.##}] to fit the chunk bounds (is {CardHeight}).");
+			if (!(CardHeight > 0f))
+				errors.Add($"CardHeight must be positive (is {CardHeight}).");
 			if (!(CardStretch > 0f))
 				errors.Add($"CardStretch must be positive (is {CardStretch}).");
+			if (string.IsNullOrEmpty(CardStripsPath))
+				errors.Add("CardStripsPath must be set for cards.");
 		}
 		return errors;
+	}
+
+	/// <summary>
+	/// Tallest a plant of this field can grow (m), from its material as set up:
+	/// blade height and variation (grass.gdshader) or the card height times
+	/// scale_max (grass_cards.gdshader), times the height noise and dryness maxima.
+	/// </summary>
+	public float MaxPlantHeight() => Shape == GrassShape.Blades
+		? MaterialFloat("blade_height", 0.825f) * (1f + MaterialFloat("blade_height_variation", 0.35f)) * MaxHeightNoiseFactor * 1.15f
+		: CardHeight * MaterialFloat("scale_max", 1.2f) * MaxHeightNoiseFactor * 1.1f;
+
+	/// <summary>A float parameter of the material, or the shader's default, or <paramref name="fallback"/>.</summary>
+	public float MaterialFloat(string name, float fallback) => MaterialFloat(GrassMaterial, name, fallback);
+
+	/// <summary>A float parameter of any material, or its shader's default, or <paramref name="fallback"/>.</summary>
+	public static float MaterialFloat(ShaderMaterial? material, string name, float fallback)
+	{
+		Variant value = MaterialValue(material, name);
+		return value.VariantType == Variant.Type.Nil ? fallback : (float)value.AsDouble();
+	}
+
+	/// <summary>A parameter of a material as it renders: its own value, else its shader's default (Nil if neither).</summary>
+	public static Variant MaterialValue(ShaderMaterial? material, string name)
+	{
+		if (material?.Shader is not Shader shader)
+			return default;
+		Variant value = material.GetShaderParameter(name);
+		return value.VariantType == Variant.Type.Nil ? RenderingServer.ShaderGetParameterDefault(shader.GetRid(), name) : value;
 	}
 
 	private int BladeCountPerChunk() => Mathf.CeilToInt(Density * NearDensityMultiplier * ChunkSize * ChunkSize);
@@ -250,14 +291,15 @@ public partial class GrassField : Node3D
 	{
 		float f = fullDistance / Mathf.Max(distance, fullDistance);
 		float baseFraction = Mathf.Max(f * f, minFraction);
-		float near = 1f - Mathf.SmoothStep(nearDistance, nearDistance * 1.5f + 1e-3f, distance);
+		float near = 1f - Mathf.SmoothStep(nearDistance, nearDistance * NearBlendFactor + 1e-3f, distance);
 		return baseFraction * (1f + (nearMultiplier - 1f) * near) / nearMultiplier;
 	}
 
 	/// <summary>
 	/// Blade count and density fraction per LOD, finest first: the count halves
-	/// per level until the fraction reaches <paramref name="minFraction"/>
-	/// (which must be in (0, 1]). Empty when there are no blades.
+	/// per level down to the last fraction still at or above <paramref name="minFraction"/>
+	/// (which must be in (0, 1]). The shader never shows fewer than that, so a
+	/// coarser level could never be selected. Empty when there are no blades.
 	/// </summary>
 	public static List<(int Count, float Fraction)> PlanLods(int fullCount, float minFraction)
 	{
@@ -269,7 +311,7 @@ public partial class GrassField : Node3D
 		while (true)
 		{
 			levels.Add((Mathf.Max(1, Mathf.CeilToInt(fullCount * fraction)), fraction));
-			if (fraction <= minFraction)
+			if (fraction * 0.5f < minFraction)
 				return levels;
 			fraction *= 0.5f;
 		}
@@ -460,9 +502,11 @@ public partial class GrassField : Node3D
 			}
 		}
 
-		float margin = BoundsMargin; // reach of instances and terrain between samples
+		// Reach of instances beyond the chunk: scatter jitter (0.6 m) plus a bend of
+		// up to ~0.95 of the plant height (or half a card's width), at least BoundsMargin.
+		float margin = Mathf.Max(BoundsMargin, 0.6f + _plantHeight);
 		instance.CustomAabb = new Aabb(
 			new Vector3(-half - margin, minH - margin, -half - margin),
-			new Vector3(ChunkSize + margin * 2f, maxH - minH + MaxBladeHeight + margin * 2f, ChunkSize + margin * 2f));
+			new Vector3(ChunkSize + margin * 2f, maxH - minH + _plantHeight + margin * 2f, ChunkSize + margin * 2f));
 	}
 }

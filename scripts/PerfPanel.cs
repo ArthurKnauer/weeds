@@ -20,7 +20,7 @@ namespace Meadow;
 /// </summary>
 public partial class PerfPanel : Control
 {
-    [Export] public GrassComparison? Grass { get; set; }
+    [Export] public GrassField? Grass { get; set; }
     [Export] public Node3D? Flowers { get; set; }
     [Export] public Node3D? Terrain { get; set; }
     [Export] public GpuParticles3D? Motes { get; set; }
@@ -201,11 +201,7 @@ public partial class PerfPanel : Control
 
         if (Grass != null)
         {
-            // Resolved when the measurement runs, so it measures the variant on screen.
-            GrassField? measured = null;
-            features.Add(new GpuCostProbe.Feature("Grass (incl. its shadows)",
-                () => { measured = Grass.Active; if (measured != null) measured.Visible = false; },
-                () => { if (measured != null) measured.Visible = true; }));
+            features.Add(Toggle("Grass (incl. its shadows)", Grass));
         }
         if (Flowers != null)
             features.Add(Toggle("Flowers", Flowers));

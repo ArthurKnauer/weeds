@@ -1,62 +1,71 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using Godot;
 
 namespace Meadow;
 
 /// <summary>
-/// Live tuning overlay (F7), one tab per subject: every float/colour/bool
-/// uniform of the active grass material, the terrain and the motes (plus their
-/// count and lifetime), read from the shaders themselves so new uniforms appear
-/// automatically; sliders for the meadow colour globals; colour pickers for the
-/// sky colour globals. Each row has a reset button (lit while the value differs)
-/// back to its default: the value in main.tscn as loaded, project.godot for the
-/// meadow globals, the current lighting preset for the sky. "Copy" puts the
-/// changed values on the clipboard in .tscn / project.godot syntax. Changes are
-/// not saved; paste them into the scene to keep them.
+/// Live tuning overlay (F7). Tabs by topic, as laid out in <see cref="TuningLayout"/>:
+/// collapsible sections of readable rows (hover a row for the uniform behind
+/// it), mixing grass, ground and global settings where they belong together.
+/// The flower and mote materials are listed whole, by shader uniform group;
+/// grass or terrain uniforms the layout misses appear on an "Other" tab.
+///
+/// Each row has a reset button (lit while the value differs) back to its
+/// default: the value in main.tscn as loaded, project.godot for the globals,
+/// the current lighting preset for the sky. "Copy" puts the changed values on
+/// the clipboard in .tscn / project.godot syntax. Changes are not saved; paste
+/// them into the scene to keep them.
 /// </summary>
 public partial class TuningPanel : Control
 {
-    [Export] public GrassComparison? Grass { get; set; }
+    [Export] public GrassField? Grass { get; set; }
     [Export] public GpuParticles3D? Motes { get; set; }
     [Export] public Terrain? Terrain { get; set; }
+    [Export] public GrassField? Flowers { get; set; }
     /// <summary>Its current lighting preset is the default of the sky colours.</summary>
     [Export] public SceneSettings? Settings { get; set; }
+    [Export] public GrassDistanceMarkers? DistanceMarkers { get; set; }
     [Export] public int FontSize { get; set; } = 13;
-
-    /// <summary>Global shader parameters offered as colour pickers (stored as sRGB vec3).</summary>
-    private static readonly string[] SkyGlobals = { "sky_zenith_color", "sky_horizon_color", "sky_sunset_color" };
-
-    /// <summary>Meadow colour globals (meadow.gdshaderinc) offered as sliders, with their ranges.</summary>
-    private static readonly (string Name, float Min, float Max, float Step)[] MeadowGlobals =
-    {
-        ("meadow_dryness", 0f, 2f, 0.01f),
-        ("meadow_hue_cool", 0f, 360f, 1f),
-        ("meadow_hue_warm", 0f, 360f, 1f),
-        ("meadow_hue_amount", 0f, 1.5f, 0.01f),
-        ("meadow_saturation_amount", 0f, 1f, 0.01f),
-        ("meadow_lightness_amount", 0f, 1f, 0.01f),
-        ("meadow_octave_10cm", 0f, 2f, 0.05f),
-        ("meadow_octave_1m", 0f, 2f, 0.05f),
-        ("meadow_octave_10m", 0f, 2f, 0.05f),
-        ("meadow_octave_100m", 0f, 2f, 0.05f),
-    };
 
     public readonly record struct Range(float Min, float Max, float Step);
 
+    private readonly record struct UniformInfo(Variant.Type Type, PropertyHint Hint, string HintString);
+
     private TabContainer? _tabs;
-    private VBoxContainer? _rows; // the tab being filled
-    private Label? _title;
+    private VBoxContainer? _rows; // the section being filled
+    private string _tabTitle = "";
     private int _initialMoteAmount;
     private double _initialMoteLifetime;
+    /// <summary>Plants per square metre of each grass field as loaded.</summary>
+    private readonly Dictionary<GrassField, float> _initialDensity = new();
+    private readonly Dictionary<GrassField, float> _initialCardHeight = new();
     /// <summary>Uniform values of each material as first seen (as loaded from main.tscn): the reset targets.</summary>
     private readonly Dictionary<ShaderMaterial, Dictionary<string, Variant>> _defaults = new();
+    /// <summary>Folded state per "tab/section", kept across rebuilds.</summary>
+    private readonly Dictionary<string, bool> _folded = new();
 
-    private ShaderMaterial? GrassMaterial => Grass?.Active?.GrassMaterial;
+    private ShaderMaterial? GrassMaterial => Grass?.GrassMaterial;
     private ShaderMaterial? TerrainMaterial => Terrain?.TerrainMaterial;
+    private ShaderMaterial? FlowerMaterial => Flowers?.GrassMaterial;
     private ShaderMaterial? MoteMaterial => Motes?.ProcessMaterial as ShaderMaterial;
+
+    private ShaderMaterial? Material(TuningTarget target) => target switch
+    {
+        TuningTarget.Grass => GrassMaterial,
+        TuningTarget.Terrain => TerrainMaterial,
+        TuningTarget.Flowers => FlowerMaterial,
+        _ => MoteMaterial,
+    };
+
+    private static readonly (TuningTarget Target, string Scene)[] Materials =
+    {
+        (TuningTarget.Grass, "Mat_grass"), (TuningTarget.Flowers, "Mat_flowers"),
+        (TuningTarget.Terrain, "Mat_terrain"), (TuningTarget.Motes, "Mat_mote_process"),
+    };
 
     public override void _Ready()
     {
@@ -64,25 +73,40 @@ public partial class TuningPanel : Control
         _initialMoteAmount = Motes?.Amount ?? 0;
         _initialMoteLifetime = Motes?.Lifetime ?? 0.0;
         // Before anything can change them.
-        foreach (ShaderMaterial? material in new[] { GrassMaterial, TerrainMaterial, MoteMaterial })
-            if (material != null)
+        foreach (var (target, _) in Materials)
+            if (Material(target) is ShaderMaterial material)
                 Defaults(material);
+        foreach (GrassField? field in new[] { Grass, Flowers })
+        {
+            if (field == null)
+                continue;
+            _initialDensity[field] = field.BladesPerSquareMeter;
+            _initialCardHeight[field] = field.CardHeight;
+        }
         BuildFrame();
         // `-- --tune` starts with the panel open.
-        Visible = Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--tune");
-        if (Visible)
-            CallDeferred(MethodName.Rebuild);
+        Visible = false;
+        if (Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--tune"))
+            CallDeferred(MethodName.SetOpen, true);
     }
 
     public override void _UnhandledInput(InputEvent @event)
     {
         if (!@event.IsActionPressed(InputActions.ToggleTuning))
             return;
-        Visible = !Visible;
-        Input.MouseMode = Visible ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
-        if (Visible)
-            Rebuild();
+        SetOpen(!Visible);
         GetViewport().SetInputAsHandled();
+    }
+
+    public override void _ExitTree() => MouseCapture.SetCursorWanted(this, false);
+
+    /// <summary>Shows or hides the panel; it keeps the cursor free while open.</summary>
+    public void SetOpen(bool open)
+    {
+        Visible = open;
+        MouseCapture.SetCursorWanted(this, open);
+        if (open)
+            Rebuild();
     }
 
     /// <summary>Slider range for a float uniform: its hint_range, else 0..2x its value.</summary>
@@ -106,25 +130,44 @@ public partial class TuningPanel : Control
         return value < 0f ? new Range(-span, 0f, span / 1000f) : new Range(0f, span, span / 1000f);
     }
 
+    /// <summary>Tunable uniforms of a shader (no textures), in declaration order, with the
+    /// uniform group each belongs to ("" before the first group).</summary>
+    public static List<(string Name, string Group)> TunableUniforms(Shader shader)
+    {
+        var list = new List<(string, string)>();
+        string group = "";
+        foreach (Variant entry in shader.GetShaderUniformList(true))
+        {
+            var info = entry.AsGodotDictionary();
+            string name = info["name"].AsString();
+            if (((PropertyUsageFlags)info["usage"].AsInt64() & (PropertyUsageFlags.Group | PropertyUsageFlags.Subgroup)) != 0)
+                group = name;
+            else if ((Variant.Type)info["type"].AsInt64() != Variant.Type.Object)
+                list.Add((name, group));
+        }
+        return list;
+    }
+
+    // --- Building ------------------------------------------------------------
+
     private void BuildFrame()
     {
         var panel = new PanelContainer
         {
             AnchorLeft = 1f, AnchorRight = 1f, AnchorTop = 0f, AnchorBottom = 1f,
-            OffsetLeft = -500f, OffsetRight = -10f, OffsetTop = 10f, OffsetBottom = -80f,
+            OffsetLeft = -540f, OffsetRight = -10f, OffsetTop = 10f, OffsetBottom = -80f,
         };
         AddChild(panel);
         var layout = new VBoxContainer();
         panel.AddChild(layout);
 
-        _title = new Label();
-        _title.AddThemeFontSizeOverride("font_size", FontSize + 2);
-        layout.AddChild(_title);
-
-        var buttons = new HBoxContainer();
-        layout.AddChild(buttons);
-        AddButton(buttons, "Copy values", CopyValues);
-        AddButton(buttons, "Reset all", ResetAll);
+        var header = new HBoxContainer();
+        layout.AddChild(header);
+        var title = new Label { Text = "Tuning  (F7 closes; changes are not saved)", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        title.AddThemeFontSizeOverride("font_size", FontSize + 2);
+        header.AddChild(title);
+        AddButton(header, "Copy values", CopyValues);
+        AddButton(header, "Reset all", ResetAll);
 
         _tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         _tabs.AddThemeFontSizeOverride("font_size", FontSize);
@@ -141,7 +184,7 @@ public partial class TuningPanel : Control
 
     private void Rebuild()
     {
-        if (_tabs == null || _title == null)
+        if (_tabs == null)
             return;
         int selected = _tabs.CurrentTab;
         foreach (Node child in _tabs.GetChildren())
@@ -150,132 +193,148 @@ public partial class TuningPanel : Control
             child.QueueFree();
         }
 
-        _title.Text = $"Tuning: {Grass?.ActiveName ?? "no grass"}  (F7 closes, changes are not saved)";
-        if (GrassMaterial is ShaderMaterial grass)
+        foreach (TuningTab tab in TuningLayout.Tabs)
         {
-            BeginTab("Grass");
-            AddMaterialRows(grass, GrassField.DrivenShaderParameters);
+            if (tab.AutoMaterial is TuningTarget auto && Material(auto) == null)
+                continue;
+            VBoxContainer page = BeginTab(tab.Title);
+            foreach (TuningSection section in tab.Sections)
+            {
+                BeginSection(page, section.Title, section.Folded);
+                foreach (TuningEntry entry in section.Entries)
+                    AddEntry(entry);
+            }
+            if (tab.AutoMaterial is TuningTarget target && Material(target) is ShaderMaterial material)
+                AddMaterialSections(page, target, material);
         }
-
-        if (TerrainMaterial is ShaderMaterial terrain)
-        {
-            BeginTab("Terrain");
-            AddMaterialRows(terrain, Array.Empty<string>());
-        }
-
-        if (Motes != null)
-        {
-            BeginTab("Motes");
-            AddSliderRow("count", 0, 20000, 100, () => Motes.Amount, _initialMoteAmount, v => Motes.Amount = Mathf.Max(1, (int)v));
-            AddSliderRow("lifetime (s)", 1, 40, 0.5, () => Motes.Lifetime, _initialMoteLifetime, v => Motes.Lifetime = v);
-            if (MoteMaterial is ShaderMaterial motes)
-                AddMaterialRows(motes, Array.Empty<string>());
-        }
-
-        BeginTab("Meadow");
-        AddHeader("meadow colour (global)");
-        foreach (var (name, min, max, step) in MeadowGlobals)
-        {
-            AddSliderRow(name, min, max, step, () => ShaderGlobals.Get(name).AsDouble(),
-                ShaderGlobals.ProjectValue(name).AsDouble(), v => ShaderGlobals.Set(name, (float)v));
-        }
-
-        BeginTab("Sky");
-        AddHeader("sky colours (global)");
-        foreach (string name in SkyGlobals)
-        {
-            AddColorRow(name, ToColor(ShaderGlobals.Get(name)), () => ToColor(SkyDefault(name)),
-                c => ShaderGlobals.Set(name, new Vector3(c.R, c.G, c.B)));
-        }
+        AddUnplaced();
 
         _tabs.CurrentTab = Mathf.Clamp(selected, 0, _tabs.GetTabCount() - 1);
     }
 
-    private void BeginTab(string title)
+    private VBoxContainer BeginTab(string title)
     {
+        _tabTitle = title;
         var scroll = new ScrollContainer { Name = title, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        _rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        scroll.AddChild(_rows);
+        var page = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        page.AddThemeConstantOverride("separation", 4);
+        scroll.AddChild(page);
         _tabs!.AddChild(scroll);
+        return page;
     }
 
-    /// <summary>The material's uniform values as first seen, captured on the first call.</summary>
-    private Dictionary<string, Variant> Defaults(ShaderMaterial material)
+    private void BeginSection(VBoxContainer page, string title, bool folded)
     {
-        if (_defaults.TryGetValue(material, out var defaults))
-            return defaults;
-        defaults = new Dictionary<string, Variant>();
-        if (material.Shader is Shader shader)
-        {
-            foreach (Variant entry in shader.GetShaderUniformList())
-            {
-                var info = entry.AsGodotDictionary();
-                string name = info["name"].AsString();
-                if ((Variant.Type)info["type"].AsInt64() != Variant.Type.Object)
-                    defaults[name] = CurrentValue(material, shader, name);
-            }
-        }
-        _defaults[material] = defaults;
-        return defaults;
+        string key = $"{_tabTitle}/{title}";
+        var fold = new FoldableContainer { Title = title, Folded = _folded.GetValueOrDefault(key, folded), FocusMode = FocusModeEnum.None };
+        fold.AddThemeFontSizeOverride("font_size", FontSize + 1);
+        fold.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.5f));
+        fold.FoldingChanged += isFolded => _folded[key] = isFolded;
+        _rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        fold.AddChild(_rows);
+        page.AddChild(fold);
     }
 
-    private Variant SkyDefault(string name)
-    {
-        if (Settings == null || Settings.Lighting >= Settings.Lightings.Count)
-            return ShaderGlobals.ProjectValue(name);
-        LightingPreset preset = Settings.Lightings[Settings.Lighting];
-        return name switch
-        {
-            "sky_zenith_color" => preset.SkyZenith,
-            "sky_horizon_color" => preset.SkyHorizon,
-            "sky_sunset_color" => preset.SkySunset,
-            _ => ShaderGlobals.ProjectValue(name),
-        };
-    }
-
-    /// <summary>A row per uniform of <paramref name="material"/>'s shader (groups as headers), except <paramref name="skip"/>.</summary>
-    private void AddMaterialRows(ShaderMaterial material, string[] skip)
+    /// <summary>Every uniform of a material (bar the untunable ones), one folded section per uniform group.</summary>
+    private void AddMaterialSections(VBoxContainer page, TuningTarget target, ShaderMaterial material)
     {
         if (material.Shader is not Shader shader)
             return;
-        Dictionary<string, Variant> defaults = Defaults(material);
-        foreach (Variant entry in shader.GetShaderUniformList(true))
+        IReadOnlyCollection<string> skip = TuningLayout.Untunable(target);
+        foreach (var group in TunableUniforms(shader).Where(u => !skip.Contains(u.Name)).GroupBy(u => u.Group))
         {
-            var info = entry.AsGodotDictionary();
-            string name = info["name"].AsString();
-            var usage = (PropertyUsageFlags)info["usage"].AsInt64();
-            if ((usage & (PropertyUsageFlags.Group | PropertyUsageFlags.Subgroup)) != 0)
-            {
-                if (name.Length > 0)
-                    AddHeader(name);
-                continue;
-            }
-            if (Array.IndexOf(skip, name) >= 0 || !defaults.TryGetValue(name, out Variant initial))
-                continue;
-            AddUniformRow(material, shader, name, initial, (Variant.Type)info["type"].AsInt64(), (PropertyHint)info["hint"].AsInt64(), info["hint_string"].AsString());
+            BeginSection(page, group.Key.Length > 0 ? group.Key.Capitalize() : "General", folded: true);
+            foreach (var (name, _) in group)
+                AddUniformRow(target, material, name, name.Capitalize().ToLowerInvariant());
         }
     }
 
-    private static Variant CurrentValue(ShaderMaterial material, Shader shader, string name)
+    /// <summary>Grass and terrain uniforms the layout misses, so a new uniform is never hidden.</summary>
+    private void AddUnplaced()
     {
-        Variant value = material.GetShaderParameter(name);
-        return value.VariantType != Variant.Type.Nil ? value : RenderingServer.ShaderGetParameterDefault(shader.GetRid(), name);
+        VBoxContainer? page = null;
+        foreach (TuningTarget target in new[] { TuningTarget.Grass, TuningTarget.Terrain })
+        {
+            if (Material(target) is not ShaderMaterial { Shader: Shader shader } material)
+                continue;
+            var placed = TuningLayout.PlacedUniforms(target).ToHashSet();
+            IReadOnlyCollection<string> skip = TuningLayout.Untunable(target);
+            string[] missing = TunableUniforms(shader).Select(u => u.Name).Where(n => !placed.Contains(n) && !skip.Contains(n)).ToArray();
+            if (missing.Length == 0)
+                continue;
+            page ??= BeginTab("Other");
+            BeginSection(page, $"{target} (not in TuningLayout)", folded: false);
+            foreach (string name in missing)
+                AddUniformRow(target, material, name, name);
+        }
     }
 
-    private void AddHeader(string text)
+    private void AddEntry(TuningEntry entry)
     {
-        var label = new Label { Text = text.Capitalize() };
-        label.AddThemeFontSizeOverride("font_size", FontSize + 1);
-        label.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.5f));
-        _rows!.AddChild(label);
+        switch (entry)
+        {
+            case UniformEntry u when Material(u.Target) is ShaderMaterial material:
+                AddUniformRow(u.Target, material, u.Name, u.Label);
+                break;
+            case GlobalFloatEntry g:
+                AddSliderRow(g.Label, g.Name, g.Min, g.Max, g.Step, () => ShaderGlobals.Get(g.Name).AsDouble(),
+                    ShaderGlobals.ProjectValue(g.Name).AsDouble(), v => ShaderGlobals.Set(g.Name, (float)v));
+                break;
+            case GlobalColorEntry c:
+                AddColorRow(c.Label, c.Name, ToColor(ShaderGlobals.Get(c.Name)), () => ToColor(GlobalColorDefault(c)),
+                    color => ShaderGlobals.Set(c.Name, new Vector3(color.R, color.G, color.B)));
+                break;
+            case NodeEntry n:
+                AddNodeRow(n);
+                break;
+        }
     }
 
-    private HBoxContainer AddRow(string name)
+    private void AddNodeRow(NodeEntry entry)
+    {
+        switch (entry.Key)
+        {
+            case TuningLayout.GrassDensity when Grass != null:
+                AddDensityRow(entry.Label, Grass, 200);
+                break;
+            case TuningLayout.FlowerDensity when Flowers != null:
+                AddDensityRow(entry.Label, Flowers, 5);
+                break;
+            case TuningLayout.FlowerCardHeight when Flowers != null:
+                AddSliderRow(entry.Label, "Flowers.CardHeight", 0.1, 2, 0.025, () => Flowers.CardHeight, _initialCardHeight[Flowers],
+                    v => { Flowers.CardHeight = (float)v; Flowers.CallDeferred(GrassField.MethodName.Rebuild); });
+                break;
+            case TuningLayout.MoteCount when Motes != null:
+                AddSliderRow(entry.Label, "Motes.amount", 0, 20000, 100, () => Motes.Amount, _initialMoteAmount, v => Motes.Amount = Mathf.Max(1, (int)v));
+                break;
+            case TuningLayout.MoteLifetime when Motes != null:
+                AddSliderRow(entry.Label, "Motes.lifetime", 1, 40, 0.5, () => Motes.Lifetime, _initialMoteLifetime, v => Motes.Lifetime = v);
+                break;
+            case TuningLayout.DistanceMarkers when DistanceMarkers != null:
+            {
+                // A view toggle, not a tuned value: no reset.
+                HBoxContainer row = AddRow(entry.Label, "GrassDistanceMarkers (also in the Esc menu)");
+                var check = new CheckBox { ButtonPressed = DistanceMarkers.Shown, FocusMode = FocusModeEnum.None, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+                check.Toggled += on => DistanceMarkers.Shown = on;
+                row.AddChild(check);
+                break;
+            }
+        }
+    }
+
+    /// <summary>Plants per square metre of a field; changes rebuild it.</summary>
+    private void AddDensityRow(string label, GrassField field, double maxDensity) =>
+        AddSliderRow(label, $"{field.Name}.BladesPerSquareMeter", 0, maxDensity, maxDensity / 1000, () => field.BladesPerSquareMeter, _initialDensity[field],
+            v => { field.BladesPerSquareMeter = (float)v; field.CallDeferred(GrassField.MethodName.Rebuild); });
+
+    // --- Rows ----------------------------------------------------------------
+
+    private HBoxContainer AddRow(string label, string tooltip)
     {
         var row = new HBoxContainer();
-        var label = new Label { Text = name, CustomMinimumSize = new Vector2(190f, 0f), ClipText = true, TooltipText = name, MouseFilter = MouseFilterEnum.Pass };
-        label.AddThemeFontSizeOverride("font_size", FontSize);
-        row.AddChild(label);
+        var text = new Label { Text = label, CustomMinimumSize = new Vector2(170f, 0f), ClipText = true, TooltipText = tooltip, MouseFilter = MouseFilterEnum.Pass };
+        text.AddThemeFontSizeOverride("font_size", FontSize);
+        row.AddChild(text);
         _rows!.AddChild(row);
         return row;
     }
@@ -283,16 +342,16 @@ public partial class TuningPanel : Control
     /// <summary>The row's reset button: enabled while the value differs from its default.</summary>
     private Button AddResetButton(HBoxContainer row, Action reset)
     {
-        var button = new Button { Text = "\u21BA", TooltipText = "Reset to default", FocusMode = FocusModeEnum.None, Flat = true };
+        var button = new Button { Text = "↺", TooltipText = "Reset to default", FocusMode = FocusModeEnum.None, Flat = true };
         button.AddThemeFontSizeOverride("font_size", FontSize);
         button.Pressed += reset;
         row.AddChild(button);
         return button;
     }
 
-    private void AddSliderRow(string name, double min, double max, double step, Func<double> current, double initial, Action<double> changed)
+    private void AddSliderRow(string label, string tooltip, double min, double max, double step, Func<double> current, double initial, Action<double> changed)
     {
-        HBoxContainer row = AddRow(name);
+        HBoxContainer row = AddRow(label, tooltip);
         double value = current();
         var slider = new HSlider
         {
@@ -320,9 +379,9 @@ public partial class TuningPanel : Control
         };
     }
 
-    private void AddColorRow(string name, Color value, Func<Color> initial, Action<Color> changed)
+    private void AddColorRow(string label, string tooltip, Color value, Func<Color> initial, Action<Color> changed)
     {
-        HBoxContainer row = AddRow(name);
+        HBoxContainer row = AddRow(label, tooltip);
         var picker = new ColorPickerButton { Color = value, EditAlpha = false, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0f, 22f) };
         row.AddChild(picker);
         Button reset = null!;
@@ -340,9 +399,9 @@ public partial class TuningPanel : Control
         };
     }
 
-    private void AddCheckRow(string name, bool value, bool initial, Action<bool> changed)
+    private void AddCheckRow(string label, string tooltip, bool value, bool initial, Action<bool> changed)
     {
-        HBoxContainer row = AddRow(name);
+        HBoxContainer row = AddRow(label, tooltip);
         var check = new CheckBox { ButtonPressed = value, FocusMode = FocusModeEnum.None, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         row.AddChild(check);
         Button reset = AddResetButton(row, () => check.ButtonPressed = initial);
@@ -354,27 +413,79 @@ public partial class TuningPanel : Control
         };
     }
 
-    private void AddUniformRow(ShaderMaterial material, Shader shader, string name, Variant initial, Variant.Type type, PropertyHint hint, string hintString)
+    private void AddUniformRow(TuningTarget target, ShaderMaterial material, string name, string label)
     {
+        if (material.Shader is not Shader shader || !Defaults(material).TryGetValue(name, out Variant initial)
+            || Info(shader, name) is not UniformInfo info)
+            return;
+        string tooltip = $"{name}  ({Materials.First(m => m.Target == target).Scene})";
         Variant value = CurrentValue(material, shader, name);
-        switch (type)
+        switch (info.Type)
         {
             case Variant.Type.Float:
             {
-                Range range = SliderRange(hint, hintString, (float)initial.AsDouble());
-                AddSliderRow(name, range.Min, range.Max, range.Step, () => CurrentValue(material, shader, name).AsDouble(),
+                Range range = SliderRange(info.Hint, info.HintString, (float)initial.AsDouble());
+                AddSliderRow(label, tooltip, range.Min, range.Max, range.Step, () => CurrentValue(material, shader, name).AsDouble(),
                     initial.AsDouble(), v => material.SetShaderParameter(name, (float)v));
                 break;
             }
             case Variant.Type.Color:
-            case Variant.Type.Vector3 when hint == PropertyHint.ColorNoAlpha:
-                AddColorRow(name, ToColor(value), () => ToColor(initial),
-                    c => material.SetShaderParameter(name, type == Variant.Type.Color ? c : new Vector3(c.R, c.G, c.B)));
+            case Variant.Type.Vector3 when info.Hint == PropertyHint.ColorNoAlpha:
+                AddColorRow(label, tooltip, ToColor(value), () => ToColor(initial),
+                    c => material.SetShaderParameter(name, info.Type == Variant.Type.Color ? c : new Vector3(c.R, c.G, c.B)));
                 break;
             case Variant.Type.Bool:
-                AddCheckRow(name, value.AsBool(), initial.AsBool(), on => material.SetShaderParameter(name, on));
+                AddCheckRow(label, tooltip, value.AsBool(), initial.AsBool(), on => material.SetShaderParameter(name, on));
                 break;
         }
+    }
+
+    // --- Values --------------------------------------------------------------
+
+    private static UniformInfo? Info(Shader shader, string name)
+    {
+        foreach (Variant entry in shader.GetShaderUniformList())
+        {
+            var info = entry.AsGodotDictionary();
+            if (info["name"].AsString() == name)
+                return new UniformInfo((Variant.Type)info["type"].AsInt64(), (PropertyHint)info["hint"].AsInt64(), info["hint_string"].AsString());
+        }
+        return null;
+    }
+
+    /// <summary>The material's uniform values as first seen, captured on the first call.</summary>
+    private Dictionary<string, Variant> Defaults(ShaderMaterial material)
+    {
+        if (_defaults.TryGetValue(material, out var defaults))
+            return defaults;
+        defaults = new Dictionary<string, Variant>();
+        if (material.Shader is Shader shader)
+        {
+            foreach (var (name, _) in TunableUniforms(shader))
+                defaults[name] = CurrentValue(material, shader, name);
+        }
+        _defaults[material] = defaults;
+        return defaults;
+    }
+
+    private static Variant CurrentValue(ShaderMaterial material, Shader shader, string name)
+    {
+        Variant value = material.GetShaderParameter(name);
+        return value.VariantType != Variant.Type.Nil ? value : RenderingServer.ShaderGetParameterDefault(shader.GetRid(), name);
+    }
+
+    private Variant GlobalColorDefault(GlobalColorEntry entry)
+    {
+        if (!entry.FromLightingPreset || Settings == null || Settings.Lighting >= Settings.Lightings.Count)
+            return ShaderGlobals.ProjectValue(entry.Name);
+        LightingPreset preset = Settings.Lightings[Settings.Lighting];
+        return entry.Name switch
+        {
+            "sky_zenith_color" => preset.SkyZenith,
+            "sky_horizon_color" => preset.SkyHorizon,
+            "sky_sunset_color" => preset.SkySunset,
+            _ => ShaderGlobals.ProjectValue(entry.Name),
+        };
     }
 
     private static Color ToColor(Variant value) => value.VariantType == Variant.Type.Vector3
@@ -384,9 +495,9 @@ public partial class TuningPanel : Control
     /// <summary>Every value back to its default (see the class summary).</summary>
     private void ResetAll()
     {
-        foreach (ShaderMaterial? material in new[] { GrassMaterial, TerrainMaterial, MoteMaterial })
+        foreach (var (target, _) in Materials)
         {
-            if (material == null)
+            if (Material(target) is not ShaderMaterial material)
                 continue;
             foreach (var (name, value) in Defaults(material))
                 material.SetShaderParameter(name, value);
@@ -396,10 +507,19 @@ public partial class TuningPanel : Control
             Motes.Amount = _initialMoteAmount;
             Motes.Lifetime = _initialMoteLifetime;
         }
-        foreach (var (name, _, _, _) in MeadowGlobals)
-            ShaderGlobals.Reset(name);
-        foreach (string name in SkyGlobals)
-            ShaderGlobals.Set(name, SkyDefault(name));
+        foreach (var (field, density) in _initialDensity)
+        {
+            float height = _initialCardHeight[field];
+            if (field.BladesPerSquareMeter == density && field.CardHeight == height)
+                continue;
+            field.BladesPerSquareMeter = density;
+            field.CardHeight = height;
+            field.Rebuild();
+        }
+        foreach (GlobalFloatEntry entry in TuningLayout.Entries.OfType<GlobalFloatEntry>())
+            ShaderGlobals.Reset(entry.Name);
+        foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())
+            ShaderGlobals.Set(entry.Name, GlobalColorDefault(entry));
         Rebuild();
     }
 
@@ -407,30 +527,40 @@ public partial class TuningPanel : Control
     private void CopyValues()
     {
         var text = new StringBuilder();
-        if (GrassMaterial != null)
-            AppendChanged(text, GrassMaterial, Defaults(GrassMaterial), GrassField.DrivenShaderParameters, $"; material of {Grass?.ActiveName} (main.tscn sub_resource)");
-        if (TerrainMaterial != null)
-            AppendChanged(text, TerrainMaterial, Defaults(TerrainMaterial), Array.Empty<string>(), "; Mat_terrain (main.tscn sub_resource)");
-        if (Motes != null)
+        foreach (var (target, scene) in Materials)
+        {
+            if (Material(target) is ShaderMaterial material)
+                AppendChanged(text, material, Defaults(material), TuningLayout.Untunable(target), $"; {scene} (main.tscn sub_resource)");
+        }
+        foreach (var (field, density) in _initialDensity)
+        {
+            float height = _initialCardHeight[field];
+            if (field.BladesPerSquareMeter == density && field.CardHeight == height)
+                continue;
+            text.AppendLine($"; {field.Name} node (main.tscn)");
+            if (field.BladesPerSquareMeter != density)
+                text.AppendLine($"BladesPerSquareMeter = {Format(field.BladesPerSquareMeter)}");
+            if (field.CardHeight != height)
+                text.AppendLine($"CardHeight = {Format(field.CardHeight)}");
+        }
+        if (Motes != null && (Motes.Amount != _initialMoteAmount || !Mathf.IsEqualApprox(Motes.Lifetime, _initialMoteLifetime)))
         {
             text.AppendLine("; Motes node (main.tscn)");
             if (Motes.Amount != _initialMoteAmount)
                 text.AppendLine($"amount = {Motes.Amount}");
             if (!Mathf.IsEqualApprox(Motes.Lifetime, _initialMoteLifetime))
                 text.AppendLine($"lifetime = {Format((float)Motes.Lifetime)}");
-            if (MoteMaterial != null)
-                AppendChanged(text, MoteMaterial, Defaults(MoteMaterial), Array.Empty<string>(), "; Mat_mote_process (main.tscn sub_resource)");
         }
         text.AppendLine("; project.godot [shader_globals]");
-        foreach (string name in SkyGlobals)
+        foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())
         {
-            if (!ToColor(ShaderGlobals.Get(name)).IsEqualApprox(ToColor(SkyDefault(name))))
-                text.AppendLine($"{name} = {Serialize(ShaderGlobals.Get(name))}");
+            if (!ToColor(ShaderGlobals.Get(entry.Name)).IsEqualApprox(ToColor(GlobalColorDefault(entry))))
+                text.AppendLine($"{entry.Name} = {Serialize(ShaderGlobals.Get(entry.Name))}");
         }
-        foreach (var (name, _, _, _) in MeadowGlobals)
+        foreach (GlobalFloatEntry entry in TuningLayout.Entries.OfType<GlobalFloatEntry>())
         {
-            if (!Mathf.IsEqualApprox(ShaderGlobals.Get(name).AsDouble(), ShaderGlobals.ProjectValue(name).AsDouble()))
-                text.AppendLine($"{name} = {Serialize(ShaderGlobals.Get(name))}");
+            if (!Mathf.IsEqualApprox(ShaderGlobals.Get(entry.Name).AsDouble(), ShaderGlobals.ProjectValue(entry.Name).AsDouble()))
+                text.AppendLine($"{entry.Name} = {Serialize(ShaderGlobals.Get(entry.Name))}");
         }
 
         DisplayServer.ClipboardSet(text.ToString());
@@ -438,19 +568,21 @@ public partial class TuningPanel : Control
     }
 
     /// <summary>Appends the uniforms that differ from their defaults, in .tscn syntax.</summary>
-    private static void AppendChanged(StringBuilder text, ShaderMaterial material, Dictionary<string, Variant> defaults, string[] skip, string heading)
+    private static void AppendChanged(StringBuilder text, ShaderMaterial material, Dictionary<string, Variant> defaults, IReadOnlyCollection<string> skip, string heading)
     {
         if (material.Shader is not Shader shader)
             return;
-        text.AppendLine(heading);
+        var changed = new StringBuilder();
         foreach (var (name, initial) in defaults)
         {
-            if (Array.IndexOf(skip, name) >= 0)
+            if (skip.Contains(name))
                 continue;
             Variant value = CurrentValue(material, shader, name);
             if (!value.Equals(initial))
-                text.AppendLine($"shader_parameter/{name} = {Serialize(value)}");
+                changed.AppendLine($"shader_parameter/{name} = {Serialize(value)}");
         }
+        if (changed.Length > 0)
+            text.AppendLine(heading).Append(changed);
     }
 
     private static string Serialize(Variant value) => value.VariantType switch

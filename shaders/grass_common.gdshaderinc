@@ -6,12 +6,15 @@
 
 global uniform vec3 player_position;
 
-// Driven by GrassField.cs so CPU chunk LOD and GPU thinning always agree.
+// Driven by GrassField.cs so CPU chunk LOD and GPU thinning always agree
+// (GrassField.DrivenShaderParameters); the defaults here only mirror its own.
 group_uniforms lod;
 uniform float lod_full_distance = 16.0;
-uniform float lod_min_fraction = 0.04;
+uniform float lod_min_fraction = 0.03;
 uniform float max_distance = 180.0;
-uniform float max_widen = 4.0;
+// Cap on blade widening; at sqrt(1 / lod_min_fraction) (5.8 for 0.03) blades keep
+// widening for as long as they thin, so the cover holds out to the density floor.
+uniform float max_widen = 5.8;
 // Extra density close to the viewer: lod_near_multiplier times the base
 // density up to lod_near_distance, blending back to the base by 1.5x that.
 uniform float lod_near_multiplier = 1.0;
@@ -44,6 +47,10 @@ group_uniforms;
 // the maximum for the chunk bounds.
 const float HEIGHT_NOISE_MIN = 0.3;
 const float HEIGHT_NOISE_MAX = 1.6;
+
+// Plants fade out from this fraction of max_distance to all of it
+// (mirrored by GrassField.FadeStartFraction).
+const float FADE_START = 0.7;
 
 // Height factor of a plant rooted at a scene position (see height_spread).
 float grass_height_noise(vec2 scene_xz) {
@@ -101,7 +108,7 @@ vec3 grass_field_normal(vec3 ground_n, float gust, float tilt) {
 // 1 for instances the LOD keeps, falling to 0 just before one is culled.
 float lod_keep(float rank, float frac, float dist) {
 	float keep = clamp((frac - rank) / (frac * 0.3), 0.0, 1.0);
-	return keep * (1.0 - smoothstep(max_distance * 0.7, max_distance, dist));
+	return keep * (1.0 - smoothstep(max_distance * FADE_START, max_distance, dist));
 }
 
 // Horizontal tip displacement (in units of plant height) at a root position

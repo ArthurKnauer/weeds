@@ -82,6 +82,22 @@ meadow_octave_100m={
 "type": "float",
 "value": 1.6
 }
+meadow_palette_root={
+"type": "vec3",
+"value": Vector3(0.1897, 0.2934, 0.1284)
+}
+meadow_palette_lush={
+"type": "vec3",
+"value": Vector3(0.3318, 0.5657, 0.1718)
+}
+meadow_palette_lush_alt={
+"type": "vec3",
+"value": Vector3(0.4492, 0.6097, 0.2060)
+}
+meadow_palette_dry={
+"type": "vec3",
+"value": Vector3(0.7354, 0.68, 0.4366)
+}
 wind_direction={
 "type": "vec2",
 "value": Vector2(0.8, 0.6)

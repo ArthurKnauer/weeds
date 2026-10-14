@@ -21,10 +21,12 @@ public partial class TestRunner : Node
 
     public override async void _Ready()
     {
-        Run("LOD plan halves down to the minimum fraction", LodPlanHalvesToMinimum);
+        Run("LOD plan halves down to the last level at the minimum fraction", LodPlanHalvesToMinimum);
         Run("LOD plan is empty without blades", LodPlanEmptyWithoutBlades);
         Run("Grass settings reject degenerate values", GrassSettingsRejectDegenerateValues);
         Run("Grass height noise bound matches the chunk bounds", HeightNoiseBoundMatches);
+        Run("Grass fade start matches GrassField.FadeStartFraction", FadeStartMatches);
+        Run("Terrain copies every canopy uniform", CanopyParametersMatch);
         await RunAsync("Zero grass density streams no chunks", ZeroDensityStreamsNothing);
         await RunAsync("Player stands on any IGround", PlayerStandsOnInjectedGround);
         await RunAsync("GPU world_height matches WorldNoise.Height", HeightParity);
@@ -32,11 +34,11 @@ public partial class TestRunner : Node
         Run("Near density boost doubles only the near field", NearDensityBoost);
         await RunAsync("GPU density_fraction matches GrassField.DensityFraction", DensityParity);
         Run("Grass star cards cross at the centre, 60 degrees apart", GrassStarCardGeometry);
-        Run("Grass triangle cards sit on a triangle's edges", GrassTriangleCardGeometry);
         Run("Grass card stretch keeps width", GrassCardStretch);
         Run("Grass card UVs map roots to the strip bottom", GrassCardUvs);
-        Run("Grass strip atlas metadata loads", GrassStripsLoad);
+        Run("Flower strip atlas metadata loads", GrassStripsLoad);
         Run("Tuning slider range follows the shader hint", TuningSliderRange);
+        Run("Tuning layout places every grass and terrain uniform once", TuningLayoutComplete);
         Run("Wind field samples like a repeating bilinear texture", WindFieldSampling);
         Run("Wind offset wraps without changing the field", WindOffsetWrap);
         await RunAsync("GPU wind_amount matches WindField.Amount", WindParity);
@@ -102,11 +104,14 @@ public partial class TestRunner : Node
     private static void LodPlanHalvesToMinimum()
     {
         var plan = GrassField.PlanLods(100, 0.1f);
-        int[] expected = { 100, 50, 25, 13, 7 };
+        int[] expected = { 100, 50, 25, 13 };
         Check(plan.Count == expected.Length, $"expected {expected.Length} levels, got {plan.Count}");
         for (int i = 0; i < expected.Length; i++)
             Check(plan[i].Count == expected[i], $"level {i}: expected {expected[i]} blades, got {plan[i].Count}");
-        Check(plan[^1].Fraction <= 0.1f, "coarsest level must reach the minimum density fraction");
+        // The shader never shows fewer than the minimum, so a level below it could never be selected.
+        Check(plan[^1].Fraction >= 0.1f && plan[^1].Fraction * 0.5f < 0.1f, "coarsest level must be the last one holding the minimum fraction");
+        Check(GrassField.PlanLods(100, 0.125f)[^1].Fraction == 0.125f, "a level exactly at the minimum is kept");
+        Check(GrassField.PlanLods(100, 1f).Count == 1, "minimum fraction 1 needs only the full level");
     }
 
     private static void LodPlanEmptyWithoutBlades()
@@ -148,6 +153,50 @@ public partial class TestRunner : Node
         float shader = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         Check(shader == GrassField.MaxHeightNoiseFactor,
             $"HEIGHT_NOISE_MAX is {shader} but GrassField.MaxHeightNoiseFactor is {GrassField.MaxHeightNoiseFactor}: chunk bounds would clip tall grass");
+    }
+
+    private static void FadeStartMatches()
+    {
+        string source = FileAccess.GetFileAsString("res://shaders/grass_common.gdshaderinc");
+        var match = System.Text.RegularExpressions.Regex.Match(source, @"const float FADE_START = ([0-9.]+);");
+        Check(match.Success, "FADE_START not found in grass_common.gdshaderinc");
+        float shader = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Check(shader == GrassField.FadeStartFraction,
+            $"FADE_START is {shader} but GrassField.FadeStartFraction is {GrassField.FadeStartFraction}: the distance markers would lie");
+    }
+
+    private static void TuningLayoutComplete()
+    {
+        foreach (var (target, path) in new[] { (TuningTarget.Grass, "res://shaders/grass.gdshader"), (TuningTarget.Terrain, "res://shaders/terrain.gdshader") })
+        {
+            var uniforms = TuningPanel.TunableUniforms(GD.Load<Shader>(path)).Select(u => u.Name).ToHashSet();
+            Check(uniforms.Count > 0, $"{path}: no uniforms found");
+            var placed = TuningLayout.PlacedUniforms(target).ToList();
+            var skip = TuningLayout.Untunable(target);
+            string[] twice = placed.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
+            string[] missing = uniforms.Where(n => !placed.Contains(n) && !skip.Contains(n)).ToArray();
+            string[] unknown = placed.Where(n => !uniforms.Contains(n)).ToArray();
+            string[] untunable = placed.Where(skip.Contains).ToArray();
+            Check(twice.Length == 0, $"{target}: placed twice: {string.Join(", ", twice)}");
+            Check(missing.Length == 0, $"{target}: not in TuningLayout (shown on the Other tab): {string.Join(", ", missing)}");
+            Check(unknown.Length == 0, $"{target}: TuningLayout names uniforms {path} lacks: {string.Join(", ", unknown)}");
+            Check(untunable.Length == 0, $"{target}: TuningLayout places driven or copied uniforms: {string.Join(", ", untunable)}");
+        }
+        foreach (string name in TuningLayout.Entries.OfType<GlobalFloatEntry>().Select(e => e.Name)
+            .Concat(TuningLayout.Entries.OfType<GlobalColorEntry>().Select(e => e.Name)))
+            Check(ProjectSettings.HasSetting($"shader_globals/{name}"), $"TuningLayout names global '{name}', which project.godot lacks");
+        Check(TuningLayout.Tabs.Select(t => t.Title).Distinct().Count() == TuningLayout.Tabs.Length, "tab titles must be unique");
+    }
+
+    private static void CanopyParametersMatch()
+    {
+        string source = FileAccess.GetFileAsString("res://shaders/grass_canopy.gdshaderinc");
+        var uniforms = System.Text.RegularExpressions.Regex.Matches(source, @"^uniform \w+ (\w+)", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(m => m.Groups[1].Value).OrderBy(n => n).ToArray();
+        string[] copied = Terrain.CanopyParameters.OrderBy(n => n).ToArray();
+        Check(uniforms.Length > 0, "no uniforms found in grass_canopy.gdshaderinc");
+        Check(uniforms.SequenceEqual(copied),
+            $"grass_canopy.gdshaderinc has [{string.Join(", ", uniforms)}] but Terrain.CanopyParameters copies [{string.Join(", ", copied)}]");
     }
 
     private async Task ZeroDensityStreamsNothing()
@@ -844,7 +893,9 @@ public partial class TestRunner : Node
     // --- Scene -----------------------------------------------------------------
 
     /// <summary>Samplers that are deliberately left empty (their hint default is wanted).</summary>
-    private static readonly HashSet<string> OptionalSamplers = new() { "cloud_noise" };
+    /// <summary>Samplers a material may leave empty: the cloud noise, and the card
+    /// material maps (read only with use_material_maps).</summary>
+    private static readonly HashSet<string> OptionalSamplers = new() { "cloud_noise", "strips_normal", "strips_material" };
 
     /// <summary>
     /// The editor drops shader parameters it cannot match, e.g. when it saves the
@@ -1035,9 +1086,9 @@ public partial class TestRunner : Node
     private const int CardVertsPerQuad = (GrassCardMesh.Columns + 1) * (GrassCardMesh.Rows + 1);
 
     /// <summary>Per quad: horizontal direction along it and the midpoint of its root edge.</summary>
-    private static List<(Vector3 Along, Vector3 RootMid)> CardQuads(GrassCardLayout layout, float height, out Vector3[] verts)
+    private static List<(Vector3 Along, Vector3 RootMid)> CardQuads(float height, out Vector3[] verts)
     {
-        var mesh = GrassCardMesh.Create(TestStrips, layout, height);
+        var mesh = GrassCardMesh.Create(TestStrips, height);
         verts = mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
         var quads = new List<(Vector3, Vector3)>();
         for (int q = 0; q < GrassCardMesh.QuadCount; q++)
@@ -1052,7 +1103,7 @@ public partial class TestRunner : Node
     private static void GrassStarCardGeometry()
     {
         const float height = 0.6f;
-        var quads = CardQuads(GrassCardLayout.Star, height, out Vector3[] verts);
+        var quads = CardQuads(height, out Vector3[] verts);
         Check(verts.Length == GrassCardMesh.QuadCount * CardVertsPerQuad, $"unexpected vertex count {verts.Length}");
         foreach (Vector3 v in verts)
             Check(v.Y >= -1e-5f && v.Y <= height + 1e-5f, $"vertex {v} outside [0, height]");
@@ -1064,27 +1115,11 @@ public partial class TestRunner : Node
         }
     }
 
-    private static void GrassTriangleCardGeometry()
-    {
-        const float height = 0.5f;
-        var quads = CardQuads(GrassCardLayout.Triangle, height, out _);
-        float side = 3f * height; // narrowest test strip
-        float inradius = side / (2f * Mathf.Sqrt(3f));
-        for (int i = 0; i < quads.Count; i++)
-        {
-            Vector3 mid = quads[i].RootMid;
-            Check(Mathf.Abs(mid.Length() - inradius) < 1e-4f, $"edge {i} at {mid.Length()}, expected inradius {inradius}");
-            Check(Mathf.Abs(quads[i].Along.Dot(mid.Normalized())) < 1e-4f, $"edge {i} must be tangent to the incircle");
-            float angle = Mathf.RadToDeg(mid.AngleTo(quads[(i + 1) % quads.Count].RootMid));
-            Check(Mathf.Abs(angle - 120f) < 0.01f, $"edges {i}/{i + 1} are {angle} deg apart");
-        }
-    }
-
     private static void GrassCardStretch()
     {
         // Stretching the texture vertically makes cards taller, not wider.
-        Vector3[] plain = GrassCardMesh.Create(TestStrips, GrassCardLayout.Star, 0.6f).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-        Vector3[] tall = GrassCardMesh.Create(TestStrips, GrassCardLayout.Star, 1.2f, 2f).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        Vector3[] plain = GrassCardMesh.Create(TestStrips, 0.6f).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        Vector3[] tall = GrassCardMesh.Create(TestStrips, 1.2f, 2f).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
         for (int i = 0; i < plain.Length; i++)
         {
             Check(Mathf.IsEqualApprox(tall[i].X, plain[i].X) && Mathf.IsEqualApprox(tall[i].Z, plain[i].Z), $"vertex {i}: width changed");
@@ -1094,7 +1129,7 @@ public partial class TestRunner : Node
 
     private static void GrassCardUvs()
     {
-        var arrays = GrassCardMesh.Create(TestStrips, GrassCardLayout.Star, 1f).SurfaceGetArrays(0);
+        var arrays = GrassCardMesh.Create(TestStrips, 1f).SurfaceGetArrays(0);
         Vector3[] verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
         Vector2[] uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
         Vector2[] uv2s = arrays[(int)Mesh.ArrayType.TexUV2].AsVector2Array();
@@ -1112,10 +1147,10 @@ public partial class TestRunner : Node
 
     private static void GrassStripsLoad()
     {
-        var strips = GrassCardMesh.LoadStrips("res://assets/grass_cards/grass_strips.json");
-        Check(strips.Count == 2, $"expected 2 strips, got {strips.Count}; run tools/build_grass_cards.py");
+        var strips = GrassCardMesh.LoadStrips("res://assets/tansy_cards/tansy_strips.json");
+        Check(strips.Count == 3, $"expected 3 strips, got {strips.Count}; run tools/build_plant_cards.py");
         foreach (GrassStrip s in strips)
-            Check(s.Aspect > 3f && s.Aspect < 5f && s.Rect.Z <= 1f && s.Rect.W <= 1f, $"implausible strip {s}");
-        Check(GD.Load<Texture2D>("res://assets/grass_cards/grass_strips.png") != null, "strip atlas texture must import");
+            Check(s.Aspect > 0.2f && s.Aspect < 0.4f && s.Rect.Z <= 1f && s.Rect.W <= 1f, $"implausible strip {s}");
+        Check(GD.Load<Texture2D>("res://assets/tansy_cards/tansy_strips.png") != null, "strip atlas texture must import");
     }
 }

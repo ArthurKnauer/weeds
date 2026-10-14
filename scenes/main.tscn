@@ -10,20 +10,21 @@
 [ext_resource type="Shader" uid="uid://cghrtoq6uw8xs" path="res://shaders/grass.gdshader" id="8_grass"]
 [ext_resource type="Script" uid="uid://cv0kwwlnkjdg6" path="res://scripts/PerfPanel.cs" id="9_perf"]
 [ext_resource type="Script" uid="uid://ccf35q4ho1f1q" path="res://scripts/CloudField.cs" id="10_clouds"]
-[ext_resource type="Script" uid="uid://3dxq4o8gtpbm" path="res://scripts/GrassComparison.cs" id="12_grass_variants"]
 [ext_resource type="Shader" uid="uid://d0186gyvwedps" path="res://shaders/grass_cards.gdshader" id="13_grass_cards"]
 [ext_resource type="Script" uid="uid://l743g6q2t7vt" path="res://scripts/SunGlobals.cs" id="15_sun"]
 [ext_resource type="Script" uid="uid://bp7dofsn1kre4" path="res://scripts/TuningPanel.cs" id="16_tuning"]
 [ext_resource type="Script" uid="uid://b1cgedpto7t4s" path="res://scripts/WindAudio.cs" id="17_wind_audio"]
 [ext_resource type="Script" uid="uid://dt1ei6srpy3tq" path="res://scripts/FloatingOrigin.cs" id="18_origin"]
-[ext_resource type="Texture2D" uid="uid://4o0gmcuh6nun" path="res://assets/grass_cards/grass_strips.png" id="19_strips"]
 [ext_resource type="CompressedTexture2DArray" uid="uid://cbdsuept417sb" path="res://assets/clouds/clouds.png" id="20_clouds"]
-[ext_resource type="Texture2D" uid="uid://cd8eer8p3822a" path="res://assets/flower_cards/flower_strips.png" id="21_flowers"]
+[ext_resource type="Texture2D" path="res://assets/tansy_cards/tansy_strips.png" id="21_flowers"]
+[ext_resource type="Texture2D" path="res://assets/tansy_cards/tansy_normal.png" id="31_tansy_normal"]
+[ext_resource type="Texture2D" path="res://assets/tansy_cards/tansy_material.png" id="32_tansy_material"]
 [ext_resource type="Script" uid="uid://8ms4xlf3d54g" path="res://scripts/FootstepAudio.cs" id="22_footsteps"]
 [ext_resource type="Script" uid="uid://dca3i4rd72sq" path="res://scripts/SceneSettings.cs" id="23_settings"]
 [ext_resource type="Script" uid="uid://58x8e1yo51xc" path="res://scripts/SettingsMenu.cs" id="24_menu"]
 [ext_resource type="Shader" path="res://shaders/motes.gdshader" id="25_motes"]
 [ext_resource type="Script" path="res://scripts/MotionBlur.cs" id="27_motion_blur"]
+[ext_resource type="Script" path="res://scripts/GrassDistanceMarkers.cs" id="31_distance_markers"]
 [ext_resource type="Texture2D" path="res://assets/ground/meadow_noise.png" id="28_meadow_noise"]
 [ext_resource type="Texture2D" path="res://assets/ground/ground_detail.png" id="29_ground_detail"]
 [ext_resource type="Texture2D" path="res://assets/ground/ground_detail_normal.png" id="30_ground_normal"]
@@ -96,23 +97,18 @@ shader_parameter/ground_detail = ExtResource("29_ground_detail")
 shader_parameter/ground_detail_normal = ExtResource("30_ground_normal")
 shader_parameter/wind_noise = SubResource("Tex_wind")
 shader_parameter/wind_sheen = 0.45
-shader_parameter/blend_start = 8.0
-shader_parameter/blend_end = 150.0
+shader_parameter/blend_start = 6.0
+shader_parameter/blend_end = 40.0
+shader_parameter/far_brightness = 1.35
+shader_parameter/far_saturation = 1.2
 
 [sub_resource type="ShaderMaterial" id="Mat_grass"]
 render_priority = 0
 shader = ExtResource("8_grass")
 shader_parameter/meadow_noise = ExtResource("28_meadow_noise")
 shader_parameter/wind_noise = SubResource("Tex_wind")
-shader_parameter/lod_full_distance = 16.0
-shader_parameter/lod_min_fraction = 0.04
-shader_parameter/max_distance = 180.0
-shader_parameter/max_widen = 4.0
-shader_parameter/lod_near_multiplier = 1.0
-shader_parameter/lod_near_distance = 5.0
-shader_parameter/instance_density = 88.0
+shader_parameter/max_widen = 5.8
 shader_parameter/scatter_jitter_max = 0.6
-shader_parameter/instance_seed = 0
 shader_parameter/flutter = 0.1
 shader_parameter/push_radius = 1.3
 shader_parameter/push_strength = 1.0
@@ -140,59 +136,25 @@ shader_parameter/filter_end = 60.0
 shader_parameter/far_normal_blend = 0.85
 shader_parameter/far_roughness = 0.55
 
-[sub_resource type="ShaderMaterial" id="Mat_grass_cards"]
-render_priority = 0
-shader = ExtResource("13_grass_cards")
-shader_parameter/meadow_noise = ExtResource("28_meadow_noise")
-shader_parameter/wind_noise = SubResource("Tex_wind")
-shader_parameter/lod_full_distance = 16.0
-shader_parameter/lod_min_fraction = 0.04
-shader_parameter/max_distance = 180.0
-shader_parameter/max_widen = 4.0
-shader_parameter/lod_near_multiplier = 1.0
-shader_parameter/lod_near_distance = 5.0
-shader_parameter/instance_density = 88.0
-shader_parameter/scatter_jitter_max = 0.6
-shader_parameter/instance_seed = 0
-shader_parameter/flutter = 0.1
-shader_parameter/push_radius = 1.3
-shader_parameter/push_strength = 1.0
-shader_parameter/strips = ExtResource("19_strips")
-shader_parameter/card_scale_variation = 0.2
-shader_parameter/card_lean = 0.15
-shader_parameter/normal_up = 0.55
-shader_parameter/alpha_cutoff = 0.5
-shader_parameter/palette_amount = 0.75
-shader_parameter/patch_cover = 1.0
-shader_parameter/patch_scale = 0.04
-shader_parameter/patch_softness = 0.08
-shader_parameter/edge_cull_near = 12.0
-shader_parameter/edge_cull_far = 60.0
-shader_parameter/edge_cull_max = 0.5
-shader_parameter/edge_cull_fade = 0.3
-shader_parameter/translucency = Color(0.55, 0.65, 0.25, 1)
-shader_parameter/wind_sheen = 0.45
-shader_parameter/ground_normal_blend = 0.45
-
 [sub_resource type="ShaderMaterial" id="Mat_flowers"]
 render_priority = 0
 shader = ExtResource("13_grass_cards")
 shader_parameter/meadow_noise = ExtResource("28_meadow_noise")
 shader_parameter/wind_noise = SubResource("Tex_wind")
-shader_parameter/lod_full_distance = 16.0
-shader_parameter/lod_min_fraction = 0.04
-shader_parameter/max_distance = 180.0
-shader_parameter/max_widen = 4.0
-shader_parameter/lod_near_multiplier = 1.0
-shader_parameter/lod_near_distance = 5.0
-shader_parameter/instance_density = 88.0
+shader_parameter/max_widen = 5.8
 shader_parameter/scatter_jitter_max = 0.6
-shader_parameter/instance_seed = 0
 shader_parameter/flutter = 0.1
 shader_parameter/push_radius = 1.3
 shader_parameter/push_strength = 1.0
 shader_parameter/strips = ExtResource("21_flowers")
-shader_parameter/card_scale_variation = 0.25
+shader_parameter/scale_min = 0.7
+shader_parameter/scale_max = 2.0
+shader_parameter/alpha_mip_boost = 0.0
+shader_parameter/use_material_maps = true
+shader_parameter/strips_normal = ExtResource("31_tansy_normal")
+shader_parameter/strips_material = ExtResource("32_tansy_material")
+shader_parameter/fade_start = 35.0
+shader_parameter/fade_end = 65.0
 shader_parameter/card_lean = 0.08
 shader_parameter/normal_up = 0.55
 shader_parameter/alpha_cutoff = 0.5
@@ -211,6 +173,9 @@ shader_parameter/ground_normal_blend = 0.45
 [sub_resource type="ShaderMaterial" id="Mat_mote_process"]
 shader = ExtResource("25_motes")
 shader_parameter/wind_noise = SubResource("Tex_wind")
+shader_parameter/size = 0.5
+shader_parameter/alpha_min = 0.13
+shader_parameter/alpha_max = 0.35
 
 [sub_resource type="Gradient" id="Grad_mote_dot"]
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
@@ -264,35 +229,17 @@ Viewer = NodePath("../Player/Head/Camera3D")
 script = ExtResource("1_wind")
 Noise = SubResource("Tex_wind")
 
-[node name="Terrain" type="MeshInstance3D" parent="." unique_id=1245672096 node_paths=PackedStringArray("Target")]
+[node name="Terrain" type="MeshInstance3D" parent="." unique_id=1245672096 node_paths=PackedStringArray("Target", "Grass")]
 script = ExtResource("2_terrain")
 Target = NodePath("../Player")
+Grass = NodePath("../Grass")
 TerrainMaterial = SubResource("Mat_terrain")
 
-[node name="Grass" type="Node3D" parent="." unique_id=1016513244]
-script = ExtResource("12_grass_variants")
-
-[node name="Blades" type="Node3D" parent="Grass" unique_id=1473055514 node_paths=PackedStringArray("Target")]
+[node name="Grass" type="Node3D" parent="." unique_id=1473055514 node_paths=PackedStringArray("Target")]
 script = ExtResource("3_grass")
-Target = NodePath("../../Player")
+Target = NodePath("../Player")
 GrassMaterial = SubResource("Mat_grass")
 NearDensityMultiplier = 2.0
-
-[node name="StarCards" type="Node3D" parent="Grass" unique_id=1427402720 node_paths=PackedStringArray("Target")]
-script = ExtResource("3_grass")
-Target = NodePath("../../Player")
-GrassMaterial = SubResource("Mat_grass_cards")
-Shape = 1
-BladesPerSquareMeter = 1.5
-BoundsMargin = 3.0
-
-[node name="TriangleCards" type="Node3D" parent="Grass" unique_id=16681967 node_paths=PackedStringArray("Target")]
-script = ExtResource("3_grass")
-Target = NodePath("../../Player")
-GrassMaterial = SubResource("Mat_grass_cards")
-Shape = 2
-BladesPerSquareMeter = 1.5
-BoundsMargin = 3.0
 
 [node name="Flowers" type="Node3D" parent="." unique_id=2074478110 node_paths=PackedStringArray("Target")]
 script = ExtResource("3_grass")
@@ -300,12 +247,12 @@ Target = NodePath("../Player")
 GrassMaterial = SubResource("Mat_flowers")
 Shape = 1
 BladesPerSquareMeter = 0.3
-CardStripsPath = "res://assets/flower_cards/flower_strips.json"
-CardHeight = 1.1
+CardStripsPath = "res://assets/tansy_cards/tansy_strips.json"
+CardHeight = 0.825
 CardStretch = 1.0
 BoundsMargin = 2.0
 Seed = 4242
-MaxDistance = 110.0
+MaxDistance = 70.0
 ShadowCastingDistance = 12.0
 
 [node name="Player" type="Node3D" parent="." unique_id=1450333719 node_paths=PackedStringArray("Ground", "Head", "Camera")]
@@ -336,6 +283,11 @@ visibility_aabb = AABB(-50, -15, -50, 100, 30, 100)
 process_material = SubResource("Mat_mote_process")
 draw_pass_1 = SubResource("Mesh_mote")
 
+[node name="DistanceMarkers" type="Node3D" parent="." node_paths=PackedStringArray("Grass", "Terrain")]
+script = ExtResource("31_distance_markers")
+Grass = NodePath("../Grass")
+Terrain = NodePath("../Terrain")
+
 [node name="SceneSettings" type="Node" parent="." unique_id=464502803 node_paths=PackedStringArray("Grass", "Flowers", "Sun", "WorldEnvironment", "Motes")]
 script = ExtResource("23_settings")
 Grass = NodePath("../Grass")
@@ -344,11 +296,12 @@ Sun = NodePath("../Sun")
 WorldEnvironment = NodePath("../WorldEnvironment")
 Motes = NodePath("../Player/Motes")
 
-[node name="Hud" type="CanvasLayer" parent="." unique_id=409785324 node_paths=PackedStringArray("Hint", "Stats", "Grass", "Wind")]
+[node name="Hud" type="CanvasLayer" parent="." unique_id=409785324 node_paths=PackedStringArray("Hint", "Stats", "Grass", "Flowers", "Wind")]
 script = ExtResource("5_hud")
 Hint = NodePath("Hint")
 Stats = NodePath("Stats")
 Grass = NodePath("../Grass")
+Flowers = NodePath("../Flowers")
 Wind = NodePath("../Wind")
 
 [node name="Hint" type="Label" parent="Hud" unique_id=960677310]
@@ -368,7 +321,7 @@ theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.55)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
 theme_override_font_sizes/font_size = 17
-text = "WASD move  ·  Shift sprint  ·  Space jump  ·  F fly (Space up, Ctrl down)  ·  +/- wind  ·  Esc menu & settings  ·  F3 stats  ·  F4 perf  ·  F6 grass type  ·  F7 tune  ·  F11 fullscreen"
+text = "WASD move  ·  Shift sprint  ·  Space jump  ·  F fly (Space up, Ctrl down)  ·  +/- wind  ·  Esc menu & settings  ·  F3 stats  ·  F4 perf  ·  1 grass on/off  ·  F7 tune  ·  F11 fullscreen"
 horizontal_alignment = 1
 
 [node name="Stats" type="Label" parent="Hud" unique_id=979952541]
@@ -399,7 +352,7 @@ Sun = NodePath("../../Sun")
 WorldEnvironment = NodePath("../../WorldEnvironment")
 Clouds = NodePath("../../Clouds")
 
-[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Settings")]
+[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Settings", "Flowers", "DistanceMarkers")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -412,8 +365,10 @@ Grass = NodePath("../../Grass")
 Motes = NodePath("../../Player/Motes")
 Terrain = NodePath("../../Terrain")
 Settings = NodePath("../../SceneSettings")
+Flowers = NodePath("../../Flowers")
+DistanceMarkers = NodePath("../../DistanceMarkers")
 
-[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Grass", "Wind", "Settings", "Hud", "Perf", "Tuning", "MotionBlur")]
+[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Perf", "Tuning", "MotionBlur", "DistanceMarkers")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -422,13 +377,13 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("24_menu")
 Player = NodePath("../../Player")
-Grass = NodePath("../../Grass")
 Wind = NodePath("../../Wind")
 Settings = NodePath("../../SceneSettings")
 Hud = NodePath("..")
 Perf = NodePath("../PerfPanel")
 Tuning = NodePath("../TuningPanel")
 MotionBlur = NodePath("../../Player/Head/Camera3D/MotionBlur")
+DistanceMarkers = NodePath("../../DistanceMarkers")
 
 [node name="FootstepAudio" type="Node" parent="." unique_id=941088442 node_paths=PackedStringArray("Player")]
 script = ExtResource("22_footsteps")

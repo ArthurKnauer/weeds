@@ -2,27 +2,26 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://4o0gmcuh6nun"
-path.s3tc="res://.godot/imported/grass_strips.png-bdca950aa197f1da8e1b94f885a9af07.s3tc.ctex"
+uid="uid://bwydrtxjbcnym"
+path="res://.godot/imported/tansy_material.png-4a2ba3e6a36777f74f563a43363c5842.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/grass_cards/grass_strips.png"
-dest_files=["res://.godot/imported/grass_strips.png-bdca950aa197f1da8e1b94f885a9af07.s3tc.ctex"]
+source_file="res://assets/tansy_cards/tansy_material.png"
+dest_files=["res://.godot/imported/tansy_material.png-4a2ba3e6a36777f74f563a43363c5842.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -32,7 +31,7 @@ process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
 process/channel_remap/alpha=3
-process/fix_alpha_border=true
+process/fix_alpha_border=false
 process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false

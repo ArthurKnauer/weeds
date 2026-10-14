@@ -1,31 +1,58 @@
-// Alpha-tested grass cards: the classic alternative to geometric blades,
-// kept for side-by-side comparison (F6 cycles grass variants). Instanced by
-// GrassField.cs with the mesh from GrassCardMesh.cs; LOD thinning, wind and
-// player interaction are shared with the blades via grass_common.
+// Alpha-tested plant cards: the grass comparison variants (F6 cycles grass
+// variants) and the flowers. Instanced by GrassField.cs with the mesh from
+// GrassCardMesh.cs; LOD thinning, wind, player interaction, height noise,
+// meadow colour variation and lighting are shared with the blades via
+// grass_common, meadow and grass_shading.
 shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx, alpha_to_coverage;
 
 #include "res://shaders/world.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"
 #include "res://shaders/grass_common.gdshaderinc"
+#include "res://shaders/grass_shading.gdshaderinc"
 
 group_uniforms card;
 uniform sampler2D strips : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform float card_scale_variation : hint_range(0.0, 0.9) = 0.2;
+// Each plant's random size is between these multiples of the card height
+// (GrassField.CardHeight), before the height noise and dryness.
+uniform float scale_min : hint_range(0.1, 4.0, 0.05) = 0.8;
+uniform float scale_max : hint_range(0.1, 4.0, 0.05) = 1.2;
 uniform float card_lean = 0.15;
 // Card normals bent toward up, so the flat planes don't light like walls.
 uniform float normal_up : hint_range(0.0, 1.0) = 0.55;
 uniform float alpha_cutoff : hint_range(0.05, 0.95) = 0.5;
+// Mipmapping averages alpha toward zero, so alpha-tested cards thin out with
+// distance; this scales alpha up per mip level to keep their coverage
+// (Golus, "Anti-aliased Alpha Test"). 0 lets small details (flower heads)
+// melt away instead of turning into bright single pixels.
+uniform float alpha_mip_boost : hint_range(0.0, 0.5, 0.01) = 0.25;
 // 0: the texture's own colours. 1: the meadow palette (as on the blades),
 // modulated by the texture's brightness so individual blades still read.
+// Either way the meadow's hue, saturation and lightness variation applies.
 uniform float palette_amount : hint_range(0.0, 1.0) = 0.75;
 
+// Optional maps from a photographed texture set (tools/build_plant_cards.py).
+group_uniforms material_maps;
+uniform bool use_material_maps = false;
+// Card normal map: x along the card, y up it.
+uniform sampler2D strips_normal : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
+// RGB: colour of light passing through (sRGB), A: roughness.
+uniform sampler2D strips_material : hint_default_white, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float normal_map_strength : hint_range(0.0, 2.0, 0.05) = 1.0;
+
 // Patches (e.g. drifts of flowers): cards only grow where a world noise
-// exceeds 1 - patch_cover; 1 covers everywhere.
+// exceeds 1 - patch_cover; 1 covers everywhere. Toward a patch's edge plants
+// thin out (over patch_softness), they do not shrink.
 group_uniforms patches;
 uniform float patch_cover : hint_range(0.0, 1.0) = 1.0;
 uniform float patch_scale = 0.04; // noise per metre: larger, smaller patches
 uniform float patch_softness : hint_range(0.01, 0.5) = 0.08;
+
+// Plants fade out (alpha, dithered by alpha-to-coverage) between these
+// distances; fade_end <= fade_start turns the fade off.
+group_uniforms distance_fade;
+uniform float fade_start : hint_range(0.0, 300.0, 1.0) = 0.0;
+uniform float fade_end : hint_range(0.0, 300.0, 1.0) = 0.0;
 
 // Edge-on culling: a quad seen nearly edge-on covers few pixels but still
 // costs overdraw and shimmers. Past edge_cull_near, quads whose horizontal
@@ -40,18 +67,19 @@ uniform float edge_cull_max : hint_range(0.0, 0.85) = 0.5;
 // Fraction of the threshold over which a quad fades before it is culled.
 uniform float edge_cull_fade : hint_range(0.01, 1.0) = 0.3;
 
-group_uniforms shading;
-uniform vec3 translucency : source_color = vec3(0.55, 0.65, 0.25);
-uniform float wind_sheen = 0.45;
-uniform float ground_normal_blend : hint_range(0.0, 1.0) = 0.45;
+group_uniforms;
 
 varying float v_height;
 varying vec3 v_root_color;
 varying vec3 v_tip_color;
+varying vec3 v_meadow;
 varying float v_sheen;
 varying float v_edge_visibility;
+varying float v_dist;
+varying float v_far;
 varying vec3 v_card_normal;
-varying vec3 v_ground_normal;
+varying vec3 v_card_along;
+varying vec3 v_field_normal;
 
 // World cell of this chunk, set per chunk by GrassField.cs.
 instance uniform ivec2 chunk_cell;
@@ -77,11 +105,12 @@ void vertex() {
 	float dist = length(origin.xz - player_position.xz);
 	float frac = density_fraction(dist);
 	vec2 world_xz = origin.xz + world_origin;
-	float keep = lod_keep(rank, frac, dist) * patch_mask(world_xz);
+	float keep = lod_keep(rank, frac, dist)
+			* step(world_hash(seed + ivec2(1777, -2671)), patch_mask(world_xz));
 
 	float dryness = world_dryness(world_xz);
 	float clump = world_value_noise(world_xz * 0.13 + vec2(3.1, 8.7));
-	float scale = (1.0 + (r0 - 0.5) * 2.0 * card_scale_variation)
+	float scale = mix(scale_min, scale_max, r0)
 			* grass_height_noise(origin.xz)
 			* mix(1.0, 1.1, dryness);
 
@@ -115,14 +144,19 @@ void vertex() {
 	float threshold = edge_cull_max * smoothstep(edge_cull_near, edge_cull_far, dist);
 	v_edge_visibility = threshold > 0.0 ? smoothstep(threshold * (1.0 - edge_cull_fade), threshold, view_facing) : 1.0;
 	v_card_normal = normalize(mix(vec3(n_xz.x, 0.0, n_xz.y), vec3(0.0, 1.0, 0.0), normal_up));
-	v_ground_normal = world_normal(root_xz + world_origin);
+	// The card's u direction (GrassCardMesh: normal = along x up).
+	v_card_along = vec3(n_xz.y, 0.0, -n_xz.x);
+	v_field_normal = grass_field_normal(world_normal(root_xz + world_origin), gust, field_tilt);
 	NORMAL = v_card_normal;
 
 	vec3 meadow = meadow_variation(origin.xz);
-	v_root_color = meadow_root_color(meadow);
+	v_meadow = meadow;
+	v_far = grass_far(dist);
 	v_tip_color = meadow_tip_color(dryness, r1 * 0.6 + clump * 0.4, meadow);
+	v_root_color = grass_far_root(meadow_root_color(meadow), v_tip_color, dist);
 	v_height = t;
 	v_sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
+	v_dist = dist;
 
 	if (v_edge_visibility <= 0.0) {
 		VERTEX = origin; // degenerate: rasterises nothing
@@ -132,36 +166,55 @@ void vertex() {
 void fragment() {
 	vec4 tex = texture(strips, UV);
 
-	// Mipmapping averages alpha toward zero, so alpha-tested cards thin out and
-	// vanish with distance. Scale alpha up with the mip level to keep coverage
-	// (Golus, "Anti-aliased Alpha Test"), then let alpha-to-coverage smooth edges.
 	vec2 texel = UV * vec2(textureSize(strips, 0));
 	vec2 dx = dFdx(texel);
 	vec2 dy = dFdy(texel);
 	float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
-	ALPHA = tex.a * (1.0 + mip * 0.25) * v_edge_visibility;
+	float fade = fade_end > fade_start ? 1.0 - smoothstep(fade_start, fade_end, v_dist) : 1.0;
+	ALPHA = tex.a * (1.0 + mip * alpha_mip_boost) * v_edge_visibility * fade;
 	ALPHA_SCISSOR_THRESHOLD = alpha_cutoff;
 	ALPHA_ANTIALIASING_EDGE = alpha_cutoff * 0.6;
 	ALPHA_TEXTURE_COORDINATE = texel;
 
-	float t = v_height;
+	// With MSAA a pixel is shaded at its centre even when the triangle only
+	// covers one of its samples, so varyings are extrapolated: on sub-pixel
+	// far blades t ran far above 1 and the backlight (x t) lit single pixels
+	// white. Clamp everything derived from it.
+	float t = clamp(v_height, 0.0, 1.0);
 	vec3 palette = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));
 	// The smallest mip is the atlas average (colour under transparency is
 	// bled from the blades), a stable reference for the texture's brightness.
 	const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 	float mean_luma = max(dot(textureLod(strips, vec2(0.5), 16.0).rgb, LUMA), 1e-3);
-	vec3 col = mix(tex.rgb, palette * dot(tex.rgb, LUMA) / mean_luma, palette_amount);
+	vec3 own = meadow_tone(meadow_hue_shift(tex.rgb, v_meadow.x), v_meadow);
+	vec3 col = mix(own, palette * dot(tex.rgb, LUMA) / mean_luma, palette_amount);
+	// Gusts flatten plants and expose their lighter sides: visible waves.
 	col *= 1.0 + v_sheen * wind_sheen * t;
 
 	// Back faces mirror only the horizontal part; the upward bend stays up.
 	vec3 cn = FRONT_FACING ? v_card_normal : v_card_normal * vec3(-1.0, 1.0, -1.0);
-	vec3 n = normalize(mix(cn, v_ground_normal, ground_normal_blend));
-	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	float roughness = blade_roughness;
+	vec3 transmit = col;
+	if (use_material_maps) {
+		vec2 nm = (texture(strips_normal, UV).xy * 2.0 - 1.0) * normal_map_strength;
+		vec3 along = FRONT_FACING ? v_card_along : -v_card_along;
+		cn = normalize(cn * sqrt(max(1.0 - dot(nm, nm), 0.0)) + along * nm.x + vec3(0.0, nm.y, 0.0));
+		vec4 material = texture(strips_material, UV);
+		roughness = material.a;
+		transmit = meadow_tone(meadow_hue_shift(material.rgb, v_meadow.x), v_meadow);
+	}
+
+	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	GrassShading s = grass_shading(t, cn, v_field_normal, v_far, view, roughness, transmit);
+	NORMAL = normalize((VIEW_MATRIX * vec4(s.normal, 0.0)).xyz);
 
 	ALBEDO = col;
-	ROUGHNESS = 0.55;
-	SPECULAR = 0.35;
-	AO = mix(0.45, 1.0, t);
+	ROUGHNESS = s.roughness;
+	SPECULAR = s.specular;
+	EMISSION = s.emission;
+	RIM = s.rim;
+	RIM_TINT = 0.5;
+	AO = s.ao;
 	AO_LIGHT_AFFECT = 0.35;
-	BACKLIGHT = translucency * col * 2.5 * t;
+	BACKLIGHT = s.backlight;
 }

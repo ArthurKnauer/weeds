@@ -2,7 +2,7 @@
 
 An endless, wind-swept field of grass at golden hour, explorable in first person.
 Godot 4.7 (.NET), Forward+ renderer. The only external assets are photographed
-clouds, preprocessed into `assets/clouds/` (see below).
+clouds and tansy, preprocessed into `assets/clouds/` and `assets/tansy_cards/` (see below).
 
 ## Run
 Open the folder in Godot 4.7 .NET and press F5, or:
@@ -12,11 +12,12 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 ## Controls
 WASD move · Shift sprint · Space jump · F fly mode (Space up, Ctrl or C down, Shift fast) · Mouse look · +/- wind strength ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
-F6 grass type (blades / star cards / triangle cards) · F7 live shader tuning (tabs, per-setting reset; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
+1 grass on/off (compare the bare ground with it) · F7 live tuning (tabs by topic: Shape, Colour, Light, Distance, Wind, Flowers, Sky, Motes; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
-Esc opens the pause menu (it also opens when the window loses focus): detail preset
-(Performance / Balanced / Ultra), lighting (golden hour / morning), grass type, wind,
-sound, mouse sensitivity, head bob, and a button for every F-key tool. Settings last for the session.
+Esc opens the pause menu (it also opens when the window loses focus), in three tabs:
+World (detail preset Performance / Balanced / Ultra, lighting golden hour / morning, wind,
+motion blur, fullscreen), Sound & controls, and Debug (overlays, grass on/off, distance
+markers, and a button for every F-key tool). Settings last for the session.
 
 Tests (need a display; exit code 0 on success):
 
@@ -30,7 +31,6 @@ flying, footsteps, walking across a floating-origin shift, teleports up to 250 k
 lighting preset, and the menu through its widgets. It prints frame-time percentiles while moving.
 
 Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start pose in world metres and degrees; captures a frame after 4 s and quits),
-`--grass=StarCards` (start with a grass variant: `Blades`, `StarCards`, `TriangleCards`),
 `--detail=Ultra`, `--lighting=Morning` (start with a preset), `--menu` (start with the pause menu open).
 `-- --wind-wav=out.wav` records 15 s of the wind sound (plus its driving levels in out.wav.csv) and quits; `-- --tune` opens the tuning panel at start; `-- --perf` opens the perf panel at start; `-- --perf-dump` runs the per-feature GPU breakdown, prints the panel and quits.
 
@@ -38,12 +38,14 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | Path | Purpose |
 | --- | --- |
 | `shaders/world.gdshaderinc` | Shared noise and terrain height (mirrored by `scripts/WorldNoise.cs`), in world coordinates; `world_tile_uv` for tiling textures that stay exact far from the start |
-| `shaders/meadow.gdshaderinc` | Meadow palette and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |
+| `shaders/meadow.gdshaderinc` | Meadow palette (root, two lush greens, dry gold: sRGB globals with colour pickers in the F7 Meadow tab) and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |
 | `tools/build_ground_textures.py` | Bakes `assets/ground/`: the meadow noise (four tiling Gaussian fields) and the ground detail seen between the grass (soil, moss, thatch masks + normal map) |
 | `scripts/WorldOrigin.cs`, `scripts/FloatingOrigin.cs` | Floating origin: scene = world - offset; shifts by whole 256 m steps once the player is 1 km out |
 | `shaders/grass.gdshader` | Blade shape and shading |
-| `shaders/grass_common.gdshaderinc` | LOD thinning, wind, player interaction, bending and the Gaussian height noise (`height_spread`, `height_noise_size`) shared by every grass variant |
-| `shaders/grass_cards.gdshader` | Alpha-tested cards: the grass comparison variants and the flowers (optional patch mask) |
+| `shaders/grass_common.gdshaderinc` | LOD thinning, wind, player interaction, bending and the Gaussian height noise (`height_spread`, `height_noise_size`) shared by the grass and the flowers |
+| `shaders/grass_cards.gdshader` | Alpha-tested cards for the flowers (size range, optional normal/translucency/roughness maps, patch mask, distance fade) |
+| `shaders/grass_shading.gdshaderinc` | Plant lighting shared by blades and cards: field normal, roughness, rim, translucency |
+| `shaders/grass_canopy.gdshaderinc` | The shading the far ground copies from the plants: sky fuzz, root occlusion, distance filter and the far root lift (dark roots fade toward the tip colour with distance); `Terrain.cs` copies these uniforms from the active grass material every frame |
 | `shaders/terrain.gdshader` | Displaced ground: detail texture up close, coloured with the meadow palette, blending into a "grass carpet" colour with distance |
 | `shaders/sky_common.gdshaderinc` | Sky colour gradient (global shader parameters), shared by the sky and the grass fuzz |
 | `shaders/wind.gdshaderinc` | The travelling gust field (`wind_amount`), shared by grass and terrain |
@@ -51,27 +53,30 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | `scripts/WindField.cs` | CPU mirror of `wind_amount` (GPU parity test), so the CPU knows every gust |
 | `scripts/WindSynth.cs` | Procedural wind sound: rumble, whoosh (pitch follows gusts), stereo grass rustle |
 | `scripts/WindAudio.cs` | Drives the synth from the gusts at the ears and in the grass around the listener |
-| `scripts/TuningPanel.cs` | F7 overlay, one tab each for grass, terrain, motes, meadow colour and sky: a slider per uniform or global, each resettable to its scene / project default; Copy puts the changed values on the clipboard |
+| `scripts/TuningLayout.cs` | Where every tuning setting lives: tabs by topic, sections, readable labels; grass and ground settings that must match sit side by side |
+| `scripts/TuningPanel.cs` | F7 overlay built from `TuningLayout` (flowers and motes listed whole by shader group; grass or terrain uniforms missing from the layout land on an "Other" tab), each row resettable to its scene / project default; Copy puts the changed values on the clipboard |
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
 | `shaders/sky.gdshader` | Gradient sky, sun disk/glow, optional procedural layer, re-lit photo clouds |
 | `scripts/CloudLayout.cs` | Physical cloud placement: distance, base altitude, Earth curvature, wrapping drift |
 | `scripts/CloudField.cs` | Scatters photo clouds and streams their cards to the sky shader each frame |
 | `tools/build_clouds.py` | Turns the cloud photo pack into `assets/clouds/` (texture array + metadata) |
 | `scripts/GrassField.cs` | Chunk streaming + shared LOD MultiMeshes, for blades or cards |
-| `scripts/GrassCardMesh.cs` | Star / triangle card clumps built from the strip atlas |
-| `scripts/GrassComparison.cs` | Switches between grass variants (F6) |
-| `tools/build_grass_cards.py` | Extracts the grass strips from `grasses.png` into `assets/grass_cards/` |
-| `tools/build_flower_cards.py` | Paints the wildflower strips (daisy, buttercup, cornflower, poppy) into `assets/flower_cards/` |
+| `scripts/GrassDistances.cs` | Every distance that changes how a grass field renders (LOD switches, thinning, widening, shading filter, shadows, fade), derived live from the field and its material |
+| `scripts/GrassDistanceMarkers.cs` | Overlay (Esc menu → Debug, or F7 → Distance): a labelled vertical line at each of those distances, fanned out ahead of the view |
+| `scripts/GrassCardMesh.cs` | Star card clumps (the flowers) built from the strip atlas |
+| `tools/card_atlas.py` | Shared cropping, colour bleeding and atlas packing for the card tools |
+| `tools/build_plant_cards.py` | Turns a photographed plant texture set into card strips + normal and material maps (`assets/tansy_cards/`) |
 | `scripts/Terrain.cs` | Grid mesh that follows the player (snapped, so no vertex swimming) |
 | `scripts/PlayerController.cs` | Kinematic first-person controller grounded on any `IGround`; its gait drives head bob and footsteps |
 | `scripts/FootstepSynth.cs`, `scripts/FootstepAudio.cs` | Synthesised footsteps in grass (thud, swish, crackle), played on each footfall |
-| `scripts/SettingsMenu.cs` | Esc pause menu |
+| `scripts/SettingsMenu.cs` | Esc pause menu (World, Sound & controls, Debug tabs) |
 | `scripts/MotionBlur.cs`, `shaders/motion_blur.gdshader` | Camera motion blur: full-screen quad reprojecting depth with last frame's camera (opaque geometry and sky; transparent materials such as the cards stay sharp) |
 | `scripts/SceneSettings.cs`, `scripts/Presets.cs` | Detail and lighting presets (Balanced and golden hour are the scene as authored) |
 | `scripts/ShaderGlobals.cs` | Global shader parameters with their current values (Godot cannot read them back at runtime) |
 | `scripts/IGround.cs` | Walkable-surface interface; `Terrain` implements it via `WorldNoise` |
 | `scripts/WindController.cs` | Global wind direction/strength shader parameters |
 | `scripts/Hud.cs`, `scripts/InputActions.cs` | Overlay, input bindings |
+| `scripts/MouseCapture.cs` | Owns the mouse mode: free while the menu or tuning panel is open, else captured for mouse look |
 | `scripts/PerfPanel.cs` | F4 per-frame ms breakdown (CPU sections, physics, render, GPU passes, per-feature GPU cost) |
 | `scripts/FrameProfiler.cs` | `using var _ = FrameProfiler.Measure("Name");` CPU section timing |
 | `scripts/GpuCostProbe.cs` | Per-feature GPU cost by switching features off one at a time |
@@ -102,8 +107,13 @@ be moved, so the motes restart (pre-warmed) on a shift. The offset is exact as a
 float up to about 16,700 km from the start.
 
 ## Flowers
-`Flowers` in `main.tscn` is a second `GrassField` of star cards textured with
-`assets/flower_cards/` (palette off, so the petals keep their colours). They grow in drifts
-(`patch_cover`, `patch_scale` on its material) and scale with the detail presets. To change
-the flowers, edit `STRIPS` or the drawing functions in `tools/build_flower_cards.py` and run it.
+`Flowers` in `main.tscn` is a second `GrassField` of star cards showing tansy, from the
+Textures.com *Weeds Tansy02* set (kept outside the project; check its licence before
+redistributing), with its normal, translucency and roughness maps. They share the grass's
+height and colour noise, wind and lighting, keep their own colours (palette off), and grow
+in drifts (`patch_cover`, `patch_scale`). Each plant is `scale_min`..`scale_max` (0.7..2) times
+`CardHeight` (the grass's `blade_height`); they fade out between `fade_start` and `fade_end`
+without the alpha boost (`alpha_mip_boost`), so far flower heads melt away instead of
+twinkling. To rebuild the atlas:
 
+    python3 tools/build_plant_cards.py ~/Documents/assets/Tansy --name tansy

@@ -78,7 +78,7 @@ public partial class PlayerController : Node3D
     public override void _Ready()
     {
         InputActions.Register();
-        Input.MouseMode = Input.MouseModeEnum.Captured;
+        MouseCapture.Apply();
 
         _ground = Ground as IGround;
         if (_ground == null)
@@ -122,9 +122,11 @@ public partial class PlayerController : Node3D
         {
             SetFlying(!Flying);
         }
-        else if (@event is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured)
+        else if (@event is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured
+                 && !MouseCapture.CursorWanted)
         {
-            Input.MouseMode = Input.MouseModeEnum.Captured;
+            // Back to mouse look, e.g. after the window lost the capture.
+            MouseCapture.Apply();
         }
     }
 

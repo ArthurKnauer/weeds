@@ -8,9 +8,7 @@ render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick
 #include "res://shaders/world.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"
 #include "res://shaders/grass_common.gdshaderinc"
-#include "res://shaders/sky_common.gdshaderinc"
-
-global uniform vec3 sun_direction;
+#include "res://shaders/grass_shading.gdshaderinc"
 
 group_uniforms blade;
 uniform float blade_height = 0.825;
@@ -23,41 +21,11 @@ uniform float blade_taper : hint_range(0.1, 3.0) = 0.4;
 uniform float blade_lean = 0.35;
 uniform float normal_rounding = 0.6;
 
-group_uniforms shading;
-uniform vec3 translucency : source_color = vec3(0.55, 0.65, 0.25);
-uniform float wind_sheen = 0.45;
-uniform float ground_normal_blend : hint_range(0.0, 1.0) = 0.45;
-// Waxy blades: glossier than a diffuse leaf, so sky and sun reflect in sheets.
-uniform float blade_roughness : hint_range(0.0, 1.0) = 0.46;
-uniform float blade_specular : hint_range(0.0, 1.0) = 0.0;
-// How far gusts tilt the field normal (travelling waves of shine).
-uniform float field_tilt = 0.8;
+group_uniforms blade_shading;
 // Highlights stretched along the blade (parallel veins), as streaks.
 uniform float blade_anisotropy : hint_range(-1.0, 1.0) = 0.6;
 
-group_uniforms fuzz;
-// Fine hairs scatter light toward grazing angles (a sheen lobe, as on velvet
-// or peach skin). Lit by the analytic sky (sky_common) for the dome and by
-// RIM for the sun, so blades glow at their edges away from the sun too.
-uniform vec3 fuzz_color : source_color = vec3(0.85, 0.95, 0.72);
-uniform float fuzz_strength = 0.35;
-uniform float fuzz_power = 3.25;
-uniform float fuzz_sun = 0.2;
-
-group_uniforms occlusion;
-// Neighbouring blades hide the sky from the lower blade: reflections and
-// fuzz fade toward the root (full above blade fraction occlusion_top).
-uniform float root_occlusion : hint_range(0.0, 1.0) = 0.55;
-uniform float occlusion_top : hint_range(0.05, 1.0) = 0.5;
-
-group_uniforms distance_filter;
-// Past these distances per-blade normals are blended into the smooth field
-// normal and roughness rises: blades are sub-pixel there, and their
-// individual highlights only alias (specular aliasing, see G5).
-uniform float filter_start = 12.0;
-uniform float filter_end = 60.0;
-uniform float far_normal_blend : hint_range(0.0, 1.0) = 0.85;
-uniform float far_roughness : hint_range(0.0, 1.0) = 0.55;
+group_uniforms;
 
 varying float v_height;
 varying vec3 v_root_color;
@@ -116,46 +84,40 @@ void vertex() {
 	blade_n = normalize(blade_n + side * (UV.x - 0.5) * 2.0 * normal_rounding);
 	v_blade_normal = blade_n;
 	v_field_normal = grass_field_normal(world_normal(world_xz), gust, field_tilt);
-	v_far = smoothstep(filter_start, filter_end, dist);
+	v_far = grass_far(dist);
 	NORMAL = blade_n;
 
 	// Per plant, so the palette (hue shifts are costly) is worked out per vertex.
 	vec3 meadow = meadow_variation(origin.xz);
-	v_root_color = meadow_root_color(meadow);
 	v_tip_color = meadow_tip_color(dryness, r1 * 0.6 + clump * 0.4, meadow);
+	v_root_color = grass_far_root(meadow_root_color(meadow), v_tip_color, dist);
 	v_height = t;
 	v_sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
 }
 
 void fragment() {
-	float t = v_height;
+	// With MSAA a pixel is shaded at its centre even when the triangle only
+	// covers one of its samples, so varyings are extrapolated: on sub-pixel
+	// far blades t ran far above 1 and the backlight (x t) lit single pixels
+	// white. Clamp everything derived from it.
+	float t = clamp(v_height, 0.0, 1.0);
 	vec3 col = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));
 	// Gusts flatten blades and expose their lighter sides: visible waves.
 	col *= 1.0 + v_sheen * wind_sheen * t;
 
 	vec3 bn = FRONT_FACING ? v_blade_normal : -v_blade_normal;
-	float blend = mix(ground_normal_blend, far_normal_blend, v_far);
-	vec3 n = normalize(mix(bn, v_field_normal, blend));
-	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-
-	float sky_visibility = 1.0 - root_occlusion * (1.0 - smoothstep(0.0, occlusion_top, t));
+	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	GrassShading s = grass_shading(t, bn, v_field_normal, v_far, view, blade_roughness, col);
+	NORMAL = normalize((VIEW_MATRIX * vec4(s.normal, 0.0)).xyz);
 
 	ALBEDO = col;
-	ROUGHNESS = mix(blade_roughness, far_roughness, v_far);
-	SPECULAR = blade_specular * sky_visibility;
+	ROUGHNESS = s.roughness;
+	SPECULAR = s.specular;
 	ANISOTROPY = blade_anisotropy * (1.0 - v_far);
-
-	// Sky fuzz: the sky seen around the blade's silhouette, strongest where
-	// the blade is seen edge-on. The direction is kept above the horizon.
-	vec3 v = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	float edge = 1.0 - clamp(abs(dot(n, v)), 0.0, 1.0);
-	vec3 r = reflect(-v, n);
-	vec3 sky_dir = normalize(vec3(r.x, max(r.y, 0.05), r.z));
-	vec3 sky = sky_gradient(sky_dir, sky_horizon(sky_dir, sun_direction));
-	EMISSION = sky * fuzz_color * fuzz_strength * pow(edge, fuzz_power) * sky_visibility;
-	RIM = fuzz_sun * sky_visibility;
+	EMISSION = s.emission;
+	RIM = s.rim;
 	RIM_TINT = 0.5;
-	AO = mix(0.45, 1.0, t);
+	AO = s.ao;
 	AO_LIGHT_AFFECT = 0.35;
-	BACKLIGHT = translucency * col * 2.5 * t;
+	BACKLIGHT = s.backlight;
 }

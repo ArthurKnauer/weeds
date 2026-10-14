@@ -6,7 +6,9 @@
 // coloured with the meadow palette, so the moss takes the meadow's varying
 // green, the thatch yellows where the meadow is dry, and saturation and
 // lightness vary like the grass above. With distance it blends into the
-// colour of a grass carpet seen from afar.
+// colour of a grass carpet seen from afar, lit like one: the far ground gets
+// the plants' sky fuzz and lifted roots (grass_canopy.gdshaderinc, whose
+// uniforms Terrain.cs copies from the active grass material).
 shader_type spatial;
 render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 
@@ -15,12 +17,24 @@ render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 
 global uniform vec3 player_position;
 #include "res://shaders/wind.gdshaderinc"
+#include "res://shaders/grass_canopy.gdshaderinc"
 
 uniform float wind_sheen = 0.45;
 // Distance band over which the ground goes from "seen between blades" to
-// "seen as a carpet of blade tips".
-uniform float blend_start = 8.0;
-uniform float blend_end = 150.0;
+// "seen as a carpet of blade tips". Past the grass's full-density distance
+// blades thin out and gaps open, so the soil must be gone by then or it
+// shows through as brown speckle (compare with the grass distance markers).
+uniform float blend_start = 6.0;
+uniform float blend_end = 40.0;
+// The far ground stands in for grass that also gets translucency, sky fuzz
+// and highlights, so it needs lifting to match the canopy's average colour
+// (measured from screenshots with the grass toggled off and on: the grass
+// was ~1.37x as bright and ~1.2x as saturated as the plain mix below).
+uniform float far_brightness : hint_range(0.5, 2.0, 0.01) = 1.35;
+uniform float far_saturation : hint_range(0.0, 2.0, 0.01) = 1.2;
+// Strength of the plants' sky fuzz and sun rim on the far ground, relative to
+// the grass's own (fuzz_* are copied from the grass material).
+uniform float ground_fuzz : hint_range(0.0, 2.0, 0.01) = 1.0;
 
 group_uniforms ground_detail;
 // RGBA: brightness, thatch cover, moss priority, height (see the tool).
@@ -91,11 +105,13 @@ void fragment() {
 
 	// Far away: the average colour of a grass canopy seen at a grazing angle.
 	float mottle = world_value_noise(xz * 0.35) * 0.6 + world_value_noise(xz * 1.7) * 0.4;
-	vec3 far_col = mix(root, tip, mix(0.35, 0.6, mottle));
+	vec3 far_col = mix(grass_far_root(root, tip, dist), tip, mix(0.35, 0.6, mottle));
 
 	// Mipmapped (texture, not textureLod): the far terrain needs filtering.
 	float gust = texture(wind_noise, wind_uv(xz)).r;
 	far_col *= 1.0 + clamp(gust * gust * wind_strength, 0.0, 1.5) * wind_sheen * 0.75;
+	float far_luma = dot(far_col, vec3(0.2126, 0.7152, 0.0722));
+	far_col = max(mix(vec3(far_luma), far_col, far_saturation), vec3(0.0)) * far_brightness;
 
 	// Detail relief on the smooth terrain normal (gentle slopes: tilting by
 	// the horizontal offset is close enough to a full tangent frame).
@@ -103,6 +119,14 @@ void fragment() {
 	float relief = detail_normal_strength * (1.0 - far);
 	n = normalize(n * mix(1.0, bump.y, relief) + vec3(bump.x, 0.0, bump.z) * relief);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+
+	// Far away the plants' shading normals are mostly the field normal, so the
+	// ground's own normal gives their fuzz; occlusion averages over the canopy.
+	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	float canopy_sky = grass_mean_sky_visibility();
+	EMISSION = grass_fuzz(n, view, canopy_sky) * far * ground_fuzz;
+	RIM = fuzz_sun * canopy_sky * far * ground_fuzz;
+	RIM_TINT = 0.5;
 
 	ALBEDO = mix(near_col, far_col, far);
 	ROUGHNESS = mix(mix(0.95, 0.75, d.g), 0.85, far);

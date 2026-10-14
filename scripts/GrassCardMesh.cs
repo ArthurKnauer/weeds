@@ -3,22 +3,14 @@ using Godot;
 
 namespace Meadow;
 
-public enum GrassCardLayout
-{
-    /// <summary>Three quads crossing at the centre, 60 degrees apart.</summary>
-    Star,
-    /// <summary>Three quads along the edges of an equilateral triangle.</summary>
-    Triangle,
-}
-
-/// <summary>One grass strip in the card atlas (see <c>tools/build_grass_cards.py</c>).</summary>
+/// <summary>One plant strip in the card atlas (see <c>tools/build_plant_cards.py</c>).</summary>
 /// <param name="Rect">Atlas UV rect x0, y0, x1, y1 (v points down; the bottom edge is the root line).</param>
 /// <param name="Aspect">Width / height of the strip.</param>
 public readonly record struct GrassStrip(Vector4 Rect, float Aspect);
 
 /// <summary>
-/// Builds the classic alpha-card grass clump: three textured quads, each
-/// showing a whole grass strip. Quads are subdivided so the shader can bend
+/// Builds the classic alpha-card clump (used for the flowers): three textured
+/// quads crossing at the centre, 60 degrees apart, each showing a whole strip. Quads are subdivided so the shader can bend
 /// them in the wind and drape them over the terrain column by column.
 ///
 /// Vertex layout read by <c>shaders/grass_cards.gdshader</c>:
@@ -33,7 +25,7 @@ public static class GrassCardMesh
 
     /// <param name="stretch">Vertical texture stretch: the card is <paramref name="height"/> tall
     /// and <c>aspect * height / stretch</c> wide (1 keeps the strip's proportions).</param>
-    public static ArrayMesh Create(IReadOnlyList<GrassStrip> strips, GrassCardLayout layout, float height, float stretch = 1f)
+    public static ArrayMesh Create(IReadOnlyList<GrassStrip> strips, float height, float stretch = 1f)
     {
         var vertices = new List<Vector3>();
         var normals = new List<Vector3>();
@@ -41,31 +33,14 @@ public static class GrassCardMesh
         var uv2s = new List<Vector2>();
         var indices = new List<int>();
 
-        float side = float.MaxValue; // triangle edge: fits the narrowest strip
-        foreach (GrassStrip s in strips)
-            side = Mathf.Min(side, s.Aspect * height / stretch);
-
         for (int q = 0; q < QuadCount; q++)
         {
             GrassStrip strip = strips[q % strips.Count];
             bool mirror = q / strips.Count % 2 == 1; // a repeated strip shows its mirror image
             float width = strip.Aspect * height / stretch;
 
-            Vector3 along, centre;
-            if (layout == GrassCardLayout.Star)
-            {
-                float angle = q * Mathf.Pi / QuadCount;
-                along = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                centre = Vector3.Zero;
-            }
-            else
-            {
-                // Edge q of a triangle centred on the origin, at the inradius.
-                float angle = q * Mathf.Tau / QuadCount;
-                var outward = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                along = new Vector3(-outward.Z, 0f, outward.X);
-                centre = outward * side / (2f * Mathf.Sqrt(3f));
-            }
+            float angle = q * Mathf.Pi / QuadCount;
+            var along = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
             Vector3 normal = along.Cross(Vector3.Up).Normalized();
 
             int first = vertices.Count;
@@ -75,7 +50,7 @@ public static class GrassCardMesh
                 for (int c = 0; c <= Columns; c++)
                 {
                     float u = (float)c / Columns;
-                    vertices.Add(centre + along * (u - 0.5f) * width + Vector3.Up * t * height);
+                    vertices.Add(along * (u - 0.5f) * width + Vector3.Up * t * height);
                     normals.Add(normal);
                     float tu = mirror ? 1f - u : u;
                     uvs.Add(new Vector2(Mathf.Lerp(strip.Rect.X, strip.Rect.Z, tu), Mathf.Lerp(strip.Rect.W, strip.Rect.Y, t)));

@@ -12,7 +12,7 @@ namespace Meadow;
 /// </summary>
 public partial class SceneSettings : Node
 {
-    [Export] public GrassComparison? Grass { get; set; }
+    [Export] public GrassField? Grass { get; set; }
     [Export] public GrassField? Flowers { get; set; }
     [Export] public DirectionalLight3D? Sun { get; set; }
     [Export] public WorldEnvironment? WorldEnvironment { get; set; }
@@ -59,12 +59,11 @@ public partial class SceneSettings : Node
             GD.PushWarning($"SceneSettings: no preset named '{name}' (have: {string.Join(", ", names)}).");
     }
 
-    /// <summary>The fields a detail preset scales: every grass variant and the flowers.</summary>
+    /// <summary>The fields a detail preset scales: the grass and the flowers.</summary>
     private IEnumerable<GrassField> Fields()
     {
         if (Grass != null)
-            foreach (GrassField field in Grass.Variants)
-                yield return field;
+            yield return Grass;
         if (Flowers != null)
             yield return Flowers;
     }

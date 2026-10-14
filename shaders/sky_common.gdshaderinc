@@ -1,6 +1,8 @@
 // The sky's colour gradient, shared by the sky shader and by anything lit by
 // the sky analytically (the grass fuzz), so they always agree. The colours
 // are global shader parameters (project settings), authored in sRGB.
+#ifndef SKY_COMMON_GDSHADERINC
+#define SKY_COMMON_GDSHADERINC
 
 global uniform vec3 sky_zenith_color;
 global uniform vec3 sky_horizon_color;
@@ -26,3 +28,5 @@ vec3 sky_horizon(vec3 dir, vec3 sun_dir) {
 vec3 sky_gradient(vec3 dir, vec3 horizon) {
 	return mix(horizon, sky_zenith(), pow(clamp(dir.y, 0.0, 1.0), sky_horizon_falloff));
 }
+
+#endif

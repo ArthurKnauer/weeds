@@ -5,7 +5,8 @@ namespace Meadow;
 
 /// <summary>
 /// Minimal overlay: a fading controls hint, an optional stats readout (F3),
-/// fullscreen toggle (F11) and screenshots (F12).
+/// the grass toggle (1: hides grass and flowers, to compare the bare ground
+/// with them), fullscreen toggle (F11) and screenshots (F12).
 ///
 /// Passing <c>-- --screenshot=path.png</c> on the command line captures one
 /// frame after a short warm-up and quits (handy for automated checks).
@@ -14,7 +15,9 @@ public partial class Hud : CanvasLayer
 {
     [Export] public Label? Hint { get; set; }
     [Export] public Label? Stats { get; set; }
-    [Export] public GrassComparison? Grass { get; set; }
+    [Export] public GrassField? Grass { get; set; }
+    /// <summary>Hidden along with the grass by the grass toggle.</summary>
+    [Export] public GrassField? Flowers { get; set; }
     [Export] public WindController? Wind { get; set; }
     [Export] public float HintDuration { get; set; } = 8f;
 
@@ -53,15 +56,14 @@ public partial class Hud : CanvasLayer
         {
             Stats.Text =
                 $"{Engine.GetFramesPerSecond()} fps\n" +
-                $"grass: {Grass?.ActiveName}  (F6 to switch)\n" +
-                $"grass chunks: {Grass?.Active?.ActiveChunkCount ?? 0}\n" +
-                $"grass instances: {(Grass?.Active?.ActiveBladeCount ?? 0) / 1000}k\n" +
+                $"grass chunks: {Grass?.ActiveChunkCount ?? 0}\n" +
+                $"grass instances: {(Grass?.ActiveBladeCount ?? 0) / 1000}k\n" +
                 $"wind: {Wind?.CurrentStrength ?? 0f:0.00}  (+/- to change)";
         }
 
         if (_autoScreenshotPath != null && _time > AutoScreenshotDelay)
         {
-            GD.Print($"{Engine.GetFramesPerSecond()} fps, grass '{Grass?.ActiveName}': {Grass?.Active?.ActiveChunkCount} chunks, {Grass?.Active?.ActiveBladeCount} instances");
+            GD.Print($"{Engine.GetFramesPerSecond()} fps, grass: {Grass?.ActiveChunkCount} chunks, {Grass?.ActiveBladeCount} instances");
             SaveScreenshot(_autoScreenshotPath);
             _autoScreenshotPath = null;
             GetTree().Quit();
@@ -73,6 +75,12 @@ public partial class Hud : CanvasLayer
         if (@event.IsActionPressed(InputActions.ToggleStats) && Stats != null)
         {
             Stats.Visible = !Stats.Visible;
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleGrass) && Grass != null)
+        {
+            Grass.Visible = !Grass.Visible;
+            if (Flowers != null)
+                Flowers.Visible = Grass.Visible;
         }
         else if (@event.IsActionPressed(InputActions.ToggleFullscreen))
         {

@@ -1,4 +1,4 @@
-"""Tests for build_grass_cards. Run from the project root:
+"""Tests for card_atlas. Run from the project root:
 
     python3 -m unittest discover tools
 """
@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-import build_grass_cards as bgc
+import card_atlas as bgc
 
 
 class BleedTests(unittest.TestCase):
@@ -47,14 +47,6 @@ class AtlasTests(unittest.TestCase):
             self.assertAlmostEqual(m["aspect"], strip.shape[1] / strip.shape[0])
             px = atlas[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)]
             np.testing.assert_array_equal(px, strip)
-
-    def test_source_boxes_do_not_overlap(self):
-        boxes = [b for b in bgc.STRIPS]
-        for i, a in enumerate(boxes):
-            for b in boxes[i + 1:]:
-                overlap_y = a[0] < b[1] and b[0] < a[1]
-                overlap_x = a[2] < b[3] and b[2] < a[3]
-                self.assertFalse(overlap_y and overlap_x)
 
 
 if __name__ == "__main__":

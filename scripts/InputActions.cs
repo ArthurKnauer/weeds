@@ -22,7 +22,7 @@ public static class InputActions
     public const string MeasureGpuCosts = "measure_gpu_costs";
     public const string WindUp = "wind_up";
     public const string WindDown = "wind_down";
-    public const string CycleGrass = "cycle_grass";
+    public const string ToggleGrass = "toggle_grass";
     public const string ToggleFly = "toggle_fly";
     public const string ToggleTuning = "toggle_tuning";
     public const string Descend = "descend";
@@ -46,7 +46,7 @@ public static class InputActions
         Add(ToggleStats, Key.F3);
         Add(TogglePerf, Key.F4);
         Add(MeasureGpuCosts, Key.F5);
-        Add(CycleGrass, Key.F6);
+        Add(ToggleGrass, Key.Key1);
         Add(ToggleFly, Key.F);
         Add(ToggleTuning, Key.F7);
         Add(Descend, Key.Ctrl, Key.C);

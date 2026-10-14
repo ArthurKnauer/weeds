@@ -1,0 +1,166 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Meadow;
+
+/// <summary>What a tuning row changes: a material's uniforms or a node of the scene.</summary>
+public enum TuningTarget { Grass, Terrain, Flowers, Motes }
+
+/// <summary>One row of the tuning panel.</summary>
+public abstract record TuningEntry(string Label);
+
+/// <summary>A uniform of a material (slider, colour picker or check box, from the uniform's type and hint).</summary>
+public sealed record UniformEntry(TuningTarget Target, string Name, string Label) : TuningEntry(Label);
+
+/// <summary>A float global shader parameter (project.godot) with its slider range.</summary>
+public sealed record GlobalFloatEntry(string Name, string Label, float Min, float Max, float Step) : TuningEntry(Label);
+
+/// <summary>A colour global shader parameter, stored as sRGB vec3. Its default is the project value,
+/// or the current lighting preset's for the sky colours.</summary>
+public sealed record GlobalColorEntry(string Name, string Label, bool FromLightingPreset = false) : TuningEntry(Label);
+
+/// <summary>A node setting the panel handles itself (see <see cref="TuningPanel"/>), by key.</summary>
+public sealed record NodeEntry(string Key, string Label) : TuningEntry(Label);
+
+public sealed record TuningSection(string Title, TuningEntry[] Entries, bool Folded = false);
+
+/// <param name="AutoMaterial">After its own sections, the tab lists every uniform of this
+/// material, one folded section per shader uniform group.</param>
+public sealed record TuningTab(string Title, TuningSection[] Sections, TuningTarget? AutoMaterial = null);
+
+/// <summary>
+/// Where every setting of the tuning panel (F7) lives: tabs by topic, so the
+/// grass and the ground settings that must match sit side by side. Grass and
+/// terrain uniforms missing here still show, on an "Other" tab (and a test
+/// fails); the flower and mote materials are listed automatically.
+/// </summary>
+public static class TuningLayout
+{
+    // Node entry keys (handled by TuningPanel).
+    public const string GrassDensity = "grass_density";
+    public const string FlowerDensity = "flower_density";
+    public const string FlowerCardHeight = "flower_card_height";
+    public const string MoteCount = "mote_count";
+    public const string MoteLifetime = "mote_lifetime";
+    public const string DistanceMarkers = "distance_markers";
+
+    private static UniformEntry G(string name, string label) => new(TuningTarget.Grass, name, label);
+    private static UniformEntry T(string name, string label) => new(TuningTarget.Terrain, name, label);
+
+    public static readonly TuningTab[] Tabs =
+    {
+        new("Shape", new TuningSection[]
+        {
+            new("Field", new TuningEntry[] { new NodeEntry(GrassDensity, "blades per m²") }),
+            new("Blade", new TuningEntry[]
+            {
+                G("blade_height", "height (m)"), G("blade_height_variation", "height variation"),
+                G("blade_width", "width (m)"), G("blade_taper", "taper"), G("blade_lean", "lean"),
+            }),
+            new("Height patches", new TuningEntry[] { G("height_noise_size", "patch size (m)"), G("height_spread", "spread") }),
+            new("Ground texture", new TuningEntry[] { T("detail_tile", "tile size (m)"), T("detail_second_scale", "second sample scale") }, Folded: true),
+        }),
+        new("Colour", new TuningSection[]
+        {
+            new("Palette (global, sRGB)", new TuningEntry[]
+            {
+                new GlobalColorEntry("meadow_palette_root", "root"),
+                new GlobalColorEntry("meadow_palette_lush", "lush tip"),
+                new GlobalColorEntry("meadow_palette_lush_alt", "lush tip, alternate"),
+                new GlobalColorEntry("meadow_palette_dry", "dry"),
+            }),
+            new("Root fade (grass and ground)", new TuningEntry[]
+            {
+                G("far_root_lift", "amount"), G("root_lift_start", "start (m)"), G("root_lift_end", "full (m)"),
+            }),
+            new("Ground, far", new TuningEntry[] { T("far_brightness", "brightness"), T("far_saturation", "saturation") }),
+            new("Ground, near", new TuningEntry[]
+            {
+                T("soil_color", "soil"), T("thatch_color", "thatch"), T("moss_cover", "moss cover"),
+            }),
+            new("Variation (global)", new TuningEntry[]
+            {
+                new GlobalFloatEntry("meadow_hue_cool", "hue, cool (°)", 0f, 360f, 1f),
+                new GlobalFloatEntry("meadow_hue_warm", "hue, warm (°)", 0f, 360f, 1f),
+                new GlobalFloatEntry("meadow_hue_amount", "hue amount", 0f, 1.5f, 0.01f),
+                new GlobalFloatEntry("meadow_saturation_amount", "saturation amount", 0f, 1f, 0.01f),
+                new GlobalFloatEntry("meadow_lightness_amount", "lightness amount", 0f, 1f, 0.01f),
+                new GlobalFloatEntry("meadow_dryness", "dry patches", 0f, 2f, 0.01f),
+            }),
+            new("Variation octaves (global)", new TuningEntry[]
+            {
+                new GlobalFloatEntry("meadow_octave_10cm", "10 cm", 0f, 2f, 0.05f),
+                new GlobalFloatEntry("meadow_octave_1m", "1 m", 0f, 2f, 0.05f),
+                new GlobalFloatEntry("meadow_octave_10m", "10 m", 0f, 2f, 0.05f),
+                new GlobalFloatEntry("meadow_octave_100m", "100 m", 0f, 2f, 0.05f),
+            }, Folded: true),
+        }),
+        new("Light", new TuningSection[]
+        {
+            new("Fuzz (grass and ground)", new TuningEntry[]
+            {
+                G("fuzz_color", "colour"), G("fuzz_strength", "strength"), G("fuzz_power", "edge power"),
+                G("fuzz_sun", "sun rim"), T("ground_fuzz", "on the ground"),
+            }),
+            new("Blade surface", new TuningEntry[]
+            {
+                G("blade_roughness", "roughness"), G("blade_specular", "specular"), G("blade_anisotropy", "anisotropy"),
+                G("normal_rounding", "normal rounding"), G("ground_normal_blend", "field normal blend"),
+                G("translucency", "translucency"),
+            }),
+            new("Occlusion", new TuningEntry[]
+            {
+                G("root_occlusion", "root occlusion"), G("occlusion_top", "occlusion top"),
+                T("ground_occlusion", "ground, near"), T("detail_normal_strength", "ground relief"),
+            }),
+        }),
+        new("Distance", new TuningSection[]
+        {
+            new("Overlay", new TuningEntry[] { new NodeEntry(DistanceMarkers, "distance markers") }),
+            new("Thinning", new TuningEntry[] { G("max_widen", "max widening"), G("scatter_jitter_max", "scatter (m)") }),
+            new("Ground to grass colour", new TuningEntry[] { T("blend_start", "start (m)"), T("blend_end", "full (m)") }),
+            new("Shading filter", new TuningEntry[]
+            {
+                G("filter_start", "start (m)"), G("filter_end", "full (m)"),
+                G("far_normal_blend", "far normal blend"), G("far_roughness", "far roughness"),
+            }),
+        }),
+        new("Wind", new TuningSection[]
+        {
+            new("Grass", new TuningEntry[] { G("flutter", "flutter"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt") }),
+            new("Ground", new TuningEntry[] { T("wind_sheen", "gust sheen") }),
+            new("Walking through", new TuningEntry[] { G("push_radius", "push radius (m)"), G("push_strength", "push strength") }),
+        }),
+        new("Flowers", new TuningSection[]
+        {
+            new("Field", new TuningEntry[] { new NodeEntry(FlowerDensity, "plants per m²"), new NodeEntry(FlowerCardHeight, "card height (m)") }),
+        }, AutoMaterial: TuningTarget.Flowers),
+        new("Sky", new TuningSection[]
+        {
+            new("Sky colours (global, from the lighting preset)", new TuningEntry[]
+            {
+                new GlobalColorEntry("sky_zenith_color", "zenith", FromLightingPreset: true),
+                new GlobalColorEntry("sky_horizon_color", "horizon", FromLightingPreset: true),
+                new GlobalColorEntry("sky_sunset_color", "sunset", FromLightingPreset: true),
+            }),
+        }),
+        new("Motes", new TuningSection[]
+        {
+            new("Particles", new TuningEntry[] { new NodeEntry(MoteCount, "count"), new NodeEntry(MoteLifetime, "lifetime (s)") }),
+        }, AutoMaterial: TuningTarget.Motes),
+    };
+
+    public static IEnumerable<TuningEntry> Entries => Tabs.SelectMany(t => t.Sections).SelectMany(s => s.Entries);
+
+    /// <summary>Names of the uniforms of <paramref name="target"/> the layout places.</summary>
+    public static IEnumerable<string> PlacedUniforms(TuningTarget target) =>
+        Entries.OfType<UniformEntry>().Where(e => e.Target == target).Select(e => e.Name);
+
+    /// <summary>Uniforms that are not tuned in the panel: driven by code or copied from the grass.</summary>
+    public static IReadOnlyCollection<string> Untunable(TuningTarget target) => target switch
+    {
+        TuningTarget.Grass or TuningTarget.Flowers => GrassField.DrivenShaderParameters,
+        TuningTarget.Terrain => Terrain.CanopyParameters,
+        _ => System.Array.Empty<string>(),
+    };
+}

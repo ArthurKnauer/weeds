@@ -24,11 +24,23 @@ global uniform float meadow_octave_1m;
 global uniform float meadow_octave_10m;
 global uniform float meadow_octave_100m;
 
-// Meadow palette (linear albedo).
-const vec3 MEADOW_ROOT = vec3(0.03, 0.07, 0.015);
-const vec3 MEADOW_LUSH = vec3(0.09, 0.28, 0.025);
-const vec3 MEADOW_LUSH_ALT = vec3(0.17, 0.33, 0.035);
-const vec3 MEADOW_DRY = vec3(0.50, 0.42, 0.16);
+// Meadow palette, authored in sRGB like the sky colours (globals, colour
+// pickers in the F7 Meadow tab): the dark root, the two lush tip greens the
+// tips vary between, and the dry gold of dry patches.
+global uniform vec3 meadow_palette_root;
+global uniform vec3 meadow_palette_lush;
+global uniform vec3 meadow_palette_lush_alt;
+global uniform vec3 meadow_palette_dry;
+
+vec3 meadow_srgb_to_linear(vec3 c) {
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
+// The palette as linear albedo.
+#define MEADOW_ROOT meadow_srgb_to_linear(meadow_palette_root)
+#define MEADOW_LUSH meadow_srgb_to_linear(meadow_palette_lush)
+#define MEADOW_LUSH_ALT meadow_srgb_to_linear(meadow_palette_lush_alt)
+#define MEADOW_DRY meadow_srgb_to_linear(meadow_palette_dry)
 
 // Decodes a meadow_noise channel to its N(0, 1) value (GAUSSIAN_RANGE in the tool).
 float meadow_gaussian(float encoded) {
@@ -93,15 +105,21 @@ float meadow_hue(vec3 linear) {
 	return meadow_rgb_to_hsv(pow(max(linear, vec3(0.0)), vec3(1.0 / 2.2))).x * 360.0;
 }
 
+// Turns a linear colour's hue by degrees (sRGB HSV). Textured plants take
+// the meadow's variation this way: meadow_hue_shift(colour, variation.x).
+vec3 meadow_hue_shift(vec3 linear, float degrees) {
+	vec3 hsv = meadow_rgb_to_hsv(pow(max(linear, vec3(0.0)), vec3(1.0 / 2.2)));
+	hsv.x = fract(hsv.x + degrees / 360.0);
+	return pow(meadow_hsv_to_rgb(hsv), vec3(2.2));
+}
+
 // Sets a living-grass colour's hue to the hue its reference green would take
 // under the variation: the reference (the middle of the lush palette) lands
 // on reference + shift, other greens keep their offset from it.
 vec3 meadow_living(vec3 linear, float shift) {
-	vec3 hsv = meadow_rgb_to_hsv(pow(max(linear, vec3(0.0)), vec3(1.0 / 2.2)));
 	float reference = meadow_hue(mix(MEADOW_LUSH, MEADOW_LUSH_ALT, 0.5));
 	float centre = (meadow_hue_cool + meadow_hue_warm) * 0.5;
-	hsv.x = fract(hsv.x + (centre - reference) / 360.0 * meadow_hue_amount + shift / 360.0);
-	return pow(meadow_hsv_to_rgb(hsv), vec3(2.2));
+	return meadow_hue_shift(linear, (centre - reference) * meadow_hue_amount + shift);
 }
 
 // Saturation and lightness variation, for any meadow colour.

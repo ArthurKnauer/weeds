@@ -5,9 +5,10 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// Pause and settings menu (Esc, or when the window loses focus): detail and
-/// lighting presets, grass type, wind, sound and controls, plus a button for
-/// every debug tool otherwise reached by key (F3 - F12).
+/// Pause and settings menu (Esc, or when the window loses focus), in three
+/// tabs: World (detail and lighting presets, wind, motion blur, fullscreen),
+/// Sound & controls, and Debug (a toggle or button for every debug tool
+/// otherwise reached by key, plus the grass distance markers).
 ///
 /// Buttons for key-driven tools fire the same input action the key does, so
 /// each feature's behaviour stays in its own node. The world keeps moving
@@ -17,13 +18,13 @@ namespace Meadow;
 public partial class SettingsMenu : Control
 {
     [Export] public PlayerController? Player { get; set; }
-    [Export] public GrassComparison? Grass { get; set; }
     [Export] public WindController? Wind { get; set; }
     [Export] public SceneSettings? Settings { get; set; }
     [Export] public Hud? Hud { get; set; }
     [Export] public PerfPanel? Perf { get; set; }
     [Export] public TuningPanel? Tuning { get; set; }
     [Export] public Node3D? MotionBlur { get; set; }
+    [Export] public GrassDistanceMarkers? DistanceMarkers { get; set; }
     [Export] public int FontSize { get; set; } = 15;
     /// <summary>Open the menu when the window loses focus (off for automated runs).</summary>
     [Export] public bool PauseOnFocusLoss { get; set; } = true;
@@ -34,9 +35,9 @@ public partial class SettingsMenu : Control
     private float _baseHeadBob;
     private bool _syncing;
 
-    private OptionButton? _detail, _lighting, _grassType;
+    private OptionButton? _detail, _lighting;
     private HSlider? _wind, _volume, _sensitivity;
-    private CheckButton? _sound, _headBob, _fly, _stats, _perf, _fullscreen, _motionBlur;
+    private CheckButton? _sound, _headBob, _fly, _stats, _perf, _distances, _grass, _fullscreen, _motionBlur;
 
     public event Action<bool>? OpenChanged;
 
@@ -69,17 +70,21 @@ public partial class SettingsMenu : Control
             return;
         if (Visible)
             Close();
+        else if (Tuning is { Visible: true })
+            Tuning.SetOpen(false); // Esc closes the open panel first
         else
             Open();
         GetViewport().SetInputAsHandled();
     }
+
+    public override void _ExitTree() => MouseCapture.SetCursorWanted(this, false);
 
     public void Open()
     {
         Visible = true;
         if (Player != null)
             Player.InputEnabled = false;
-        Input.MouseMode = Input.MouseModeEnum.Visible;
+        MouseCapture.SetCursorWanted(this, true);
         Sync();
         OpenChanged?.Invoke(true);
     }
@@ -89,9 +94,7 @@ public partial class SettingsMenu : Control
         Visible = false;
         if (Player != null)
             Player.InputEnabled = true;
-        // The tuning panel needs the cursor; otherwise go back to mouse look.
-        if (Tuning is not { Visible: true })
-            Input.MouseMode = Input.MouseModeEnum.Captured;
+        MouseCapture.SetCursorWanted(this, false);
         OpenChanged?.Invoke(false);
     }
 
@@ -112,11 +115,6 @@ public partial class SettingsMenu : Control
             Fill(_lighting!, Settings.Lightings.Select(l => l.Name));
             _lighting!.Selected = Settings.Lighting;
         }
-        if (Grass != null)
-        {
-            Fill(_grassType!, Grass.Variants.Select(v => v.Name.ToString()));
-            _grassType!.Selected = Grass.ActiveIndex;
-        }
         if (Wind != null)
             _wind!.Value = Wind.Strength;
         _motionBlur!.ButtonPressed = MotionBlur?.Visible ?? false;
@@ -130,6 +128,8 @@ public partial class SettingsMenu : Control
         }
         _stats!.ButtonPressed = Hud?.Stats?.Visible ?? false;
         _perf!.ButtonPressed = Perf?.Visible ?? false;
+        _distances!.ButtonPressed = DistanceMarkers?.Shown ?? false;
+        _grass!.ButtonPressed = Hud?.Grass?.Visible ?? true;
         _fullscreen!.ButtonPressed = IsFullscreen();
         _syncing = false;
     }
@@ -167,53 +167,69 @@ public partial class SettingsMenu : Control
         var panel = new PanelContainer
         {
             AnchorLeft = 0.5f, AnchorRight = 0.5f, AnchorTop = 0.5f, AnchorBottom = 0.5f,
-            OffsetLeft = -260f, OffsetRight = 260f, OffsetTop = -420f, OffsetBottom = 420f,
+            OffsetLeft = -270f, OffsetRight = 270f, OffsetTop = -270f, OffsetBottom = 270f,
             GrowHorizontal = GrowDirection.Both, GrowVertical = GrowDirection.Both,
         };
         panel.AddThemeStyleboxOverride("panel", style);
         AddChild(panel);
 
-        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        panel.AddChild(scroll);
-        var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        rows.AddThemeConstantOverride("separation", 3);
-        scroll.AddChild(rows);
+        var layout = new VBoxContainer();
+        layout.AddThemeConstantOverride("separation", 10);
+        panel.AddChild(layout);
 
-        Label title = AddLabel(rows, "Paused", FontSize + 10, new Color(1f, 0.97f, 0.9f));
+        Label title = AddLabel(layout, "Paused", FontSize + 10, new Color(1f, 0.97f, 0.9f));
         title.HorizontalAlignment = HorizontalAlignment.Center;
-        AddButton(rows, "Resume  (Esc)", Close);
 
-        AddHeader(rows, "World");
-        _detail = AddOption(rows, "Detail", DetailPreset.All.Select(p => p.Name), i => Settings?.ApplyDetail(i));
-        _lighting = AddOption(rows, "Lighting", Enumerable.Empty<string>(), i => Settings?.ApplyLighting(i));
-        _grassType = AddOption(rows, "Grass type  (F6)", Enumerable.Empty<string>(), i => Grass?.Activate(i));
-        _motionBlur = AddCheck(rows, "Motion blur", on => { if (MotionBlur != null) MotionBlur.Visible = on; });
-        _wind = AddSlider(rows, "Wind  (+/-)", 0.0, 3.0, 0.05, v => { if (Wind != null) Wind.Strength = (float)v; });
+        var tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill, TabAlignment = TabBar.AlignmentMode.Center };
+        tabs.AddThemeFontSizeOverride("font_size", FontSize);
+        tabs.AddThemeStyleboxOverride("panel", new StyleBoxEmpty { ContentMarginTop = 8f });
+        layout.AddChild(tabs);
 
-        AddHeader(rows, "Sound");
-        _sound = AddCheck(rows, "Sound", on => AudioServer.SetBusMute(MasterBus, !on));
-        _volume = AddSlider(rows, "Volume", 0.0, 1.0, 0.01, v => AudioServer.SetBusVolumeDb(MasterBus, Mathf.LinearToDb((float)v)));
+        VBoxContainer world = AddTab(tabs, "World");
+        _detail = AddOption(world, "Detail", DetailPreset.All.Select(p => p.Name), i => Settings?.ApplyDetail(i));
+        _lighting = AddOption(world, "Lighting", Enumerable.Empty<string>(), i => Settings?.ApplyLighting(i));
+        _wind = AddSlider(world, "Wind  (+/-)", 0.0, 3.0, 0.05, v => { if (Wind != null) Wind.Strength = (float)v; });
+        _motionBlur = AddCheck(world, "Motion blur", on => { if (MotionBlur != null) MotionBlur.Visible = on; });
+        _fullscreen = AddCheck(world, "Fullscreen  (F11)", on => { if (IsFullscreen() != on) Trigger(InputActions.ToggleFullscreen); });
 
-        AddHeader(rows, "Controls");
-        _sensitivity = AddSlider(rows, "Mouse sensitivity", 0.25, 3.0, 0.05, v => { if (Player != null) Player.MouseSensitivity = _baseSensitivity * (float)v; });
-        _headBob = AddCheck(rows, "Head bob", on => { if (Player != null) Player.HeadBobAmount = on ? _baseHeadBob : 0f; });
-        _fly = AddCheck(rows, "Fly mode  (F)", on => Player?.SetFlying(on));
+        VBoxContainer input = AddTab(tabs, "Sound & controls");
+        AddHeader(input, "Sound");
+        _sound = AddCheck(input, "Sound", on => AudioServer.SetBusMute(MasterBus, !on));
+        _volume = AddSlider(input, "Volume", 0.0, 1.0, 0.01, v => AudioServer.SetBusVolumeDb(MasterBus, Mathf.LinearToDb((float)v)));
+        AddHeader(input, "Controls");
+        _sensitivity = AddSlider(input, "Mouse sensitivity", 0.25, 3.0, 0.05, v => { if (Player != null) Player.MouseSensitivity = _baseSensitivity * (float)v; });
+        _headBob = AddCheck(input, "Head bob", on => { if (Player != null) Player.HeadBobAmount = on ? _baseHeadBob : 0f; });
+        _fly = AddCheck(input, "Fly mode  (F)", on => Player?.SetFlying(on));
 
-        AddHeader(rows, "Tools");
-        _stats = AddCheck(rows, "Stats overlay  (F3)", on => { if ((Hud?.Stats?.Visible ?? false) != on) Trigger(InputActions.ToggleStats); });
-        _perf = AddCheck(rows, "Performance panel  (F4)", on => { if ((Perf?.Visible ?? false) != on) Trigger(InputActions.TogglePerf); });
-        AddButton(rows, "Measure GPU cost per feature  (F5)", () => CloseThen(InputActions.MeasureGpuCosts));
-        AddButton(rows, "Shader tuning panel  (F7)", () =>
+        VBoxContainer debug = AddTab(tabs, "Debug");
+        AddHeader(debug, "Overlays");
+        _stats = AddCheck(debug, "Stats overlay  (F3)", on => { if ((Hud?.Stats?.Visible ?? false) != on) Trigger(InputActions.ToggleStats); });
+        _perf = AddCheck(debug, "Performance panel  (F4)", on => { if ((Perf?.Visible ?? false) != on) Trigger(InputActions.TogglePerf); });
+        _distances = AddCheck(debug, "Grass distance markers", on => { if (DistanceMarkers != null) DistanceMarkers.Shown = on; });
+        _grass = AddCheck(debug, "Grass and flowers  (1)", on => { if ((Hud?.Grass?.Visible ?? true) != on) Trigger(InputActions.ToggleGrass); });
+        AddHeader(debug, "Tools");
+        AddButton(debug, "Shader tuning panel  (F7)", () =>
         {
             Close();
             if (Tuning is not { Visible: true })
                 Trigger(InputActions.ToggleTuning);
         });
-        _fullscreen = AddCheck(rows, "Fullscreen  (F11)", on => { if (IsFullscreen() != on) Trigger(InputActions.ToggleFullscreen); });
-        AddButton(rows, "Screenshot  (F12)", () => CloseThen(InputActions.Screenshot, framesLater: 2));
+        AddButton(debug, "Measure GPU cost per feature  (F5)", () => CloseThen(InputActions.MeasureGpuCosts));
+        AddButton(debug, "Screenshot  (F12)", () => CloseThen(InputActions.Screenshot, framesLater: 2));
 
-        AddHeader(rows, "");
-        AddButton(rows, "Quit", () => GetTree().Quit());
+        var footer = new HBoxContainer();
+        footer.AddThemeConstantOverride("separation", 10);
+        layout.AddChild(footer);
+        AddButton(footer, "Resume  (Esc)", Close).SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        AddButton(footer, "Quit", () => GetTree().Quit()).SizeFlagsHorizontal = SizeFlags.ExpandFill;
+    }
+
+    private static VBoxContainer AddTab(TabContainer tabs, string title)
+    {
+        var rows = new VBoxContainer { Name = title, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        rows.AddThemeConstantOverride("separation", 3);
+        tabs.AddChild(rows);
+        return rows;
     }
 
     /// <summary>Closes the menu, then fires an action once the menu is off screen.</summary>
@@ -250,12 +266,13 @@ public partial class SettingsMenu : Control
         return row;
     }
 
-    private void AddButton(Container parent, string text, Action action)
+    private Button AddButton(Container parent, string text, Action action)
     {
         var button = new Button { Text = text, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(0f, 30f) };
         button.AddThemeFontSizeOverride("font_size", FontSize);
         button.Pressed += action;
         parent.AddChild(button);
+        return button;
     }
 
     private OptionButton AddOption(Container parent, string text, System.Collections.Generic.IEnumerable<string> items, Action<int> selected)

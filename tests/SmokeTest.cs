@@ -29,8 +29,9 @@ public partial class SmokeTest : Node
 
     private PlayerController _player = null!;
     private Terrain _terrain = null!;
-    private GrassComparison _grass = null!;
+    private GrassField _grass = null!;
     private GrassField _flowers = null!;
+    private TuningPanel _tuning = null!;
     private FloatingOrigin _origin = null!;
     private FootstepAudio _footsteps = null!;
     private SceneSettings _settings = null!;
@@ -47,12 +48,13 @@ public partial class SmokeTest : Node
         AddChild(main);
         _player = main.GetNode<PlayerController>("Player");
         _terrain = main.GetNode<Terrain>("Terrain");
-        _grass = main.GetNode<GrassComparison>("Grass");
+        _grass = main.GetNode<GrassField>("Grass");
         _flowers = main.GetNode<GrassField>("Flowers");
         _origin = main.GetNode<FloatingOrigin>("FloatingOrigin");
         _footsteps = main.GetNode<FootstepAudio>("FootstepAudio");
         _settings = main.GetNode<SceneSettings>("SceneSettings");
         _menu = main.GetNode<SettingsMenu>("Hud/SettingsMenu");
+        _tuning = main.GetNode<TuningPanel>("Hud/TuningPanel");
         _hud = main.GetNode<Hud>("Hud");
         _perf = main.GetNode<PerfPanel>("Hud/PerfPanel");
         _sun = main.GetNode<DirectionalLight3D>("Sun");
@@ -134,7 +136,7 @@ public partial class SmokeTest : Node
     {
         await Seconds(2.5);
         Check(Grounded(), "player must start on the ground");
-        Check(_grass.Active!.ActiveChunkCount > 0, "grass must stream at startup");
+        Check(_grass.ActiveChunkCount > 0, "grass must stream at startup");
         Check(_flowers.ActiveChunkCount > 0, "flowers must stream at startup");
         Check(WorldOrigin.Offset == Vector2I.Zero, "origin must start at zero");
         Step("startup: grounded, grass and flowers streaming");
@@ -160,10 +162,10 @@ public partial class SmokeTest : Node
         await Movement();
         await WalkAcrossOriginShift();
         await Teleports();
-        await GrassTypes();
         await DetailPresets();
         await LightingPresets();
         await Menu();
+        await TuningCursor();
         ReportFrameTimes();
     }
 
@@ -210,20 +212,39 @@ public partial class SmokeTest : Node
         return (float)(sum / (pixels.Length / 2));
     }
 
+    /// <summary>Sky brightness averaged over a few frames (motes and clouds move).</summary>
+    private async Task<float> MeanSkyBrightness()
+    {
+        await Frames(3);
+        float sum = 0f;
+        for (int i = 0; i < 5; i++)
+        {
+            await Frames(1);
+            sum += SkyBrightness();
+        }
+        return sum / 5f;
+    }
+
     /// <summary>The size uniform must reach the screen (particle billboards drop the
     /// particle's scale unless the draw material keeps it).</summary>
     private async Task MoteSizeShows(ShaderMaterial moteMaterial)
     {
-        Variant before = moteMaterial.GetShaderParameter("size");
+        // Full opacity, so the motes stand out whatever the tuned alpha range;
+        // it applies to new motes, so give the cloud a moment to renew.
+        var saved = new[] { "size", "alpha_min", "alpha_max" }.ToDictionary(n => n, n => moteMaterial.GetShaderParameter(n));
+        moteMaterial.SetShaderParameter("alpha_min", 1f);
+        moteMaterial.SetShaderParameter("alpha_max", 1f);
+        _motes.Restart();
+        await Frames(30);
         moteMaterial.SetShaderParameter("size", 0.05f);
-        await Frames(3);
-        float tiny = SkyBrightness();
-        moteMaterial.SetShaderParameter("size", 4f);
-        await Frames(3);
-        float large = SkyBrightness();
-        moteMaterial.SetShaderParameter("size", before);
-        Check(large > tiny + 1f, $"mote size must change the motes on screen (sky brightness {tiny:0.0} at size 0.05, {large:0.0} at size 4)");
-        Step($"mote size shows: sky brightness {tiny:0.0} at size 0.05, {large:0.0} at size 4");
+        float tiny = await MeanSkyBrightness();
+        moteMaterial.SetShaderParameter("size", 5f);
+        float large = await MeanSkyBrightness();
+        foreach (var (name, value) in saved)
+            moteMaterial.SetShaderParameter(name, value);
+        _motes.Restart();
+        Check(large > tiny + 1f, $"mote size must change the motes on screen (sky brightness {tiny:0.0} at size 0.05, {large:0.0} at size 5)");
+        Step($"mote size shows: sky brightness {tiny:0.0} at size 0.05, {large:0.0} at size 5");
     }
 
     private async Task MotionBlurWhileTurning()
@@ -333,7 +354,7 @@ public partial class SmokeTest : Node
             Check(Distance(World, (x, z)) < 0.05, $"({x}, {z}): player drifted to {World}");
             Check(Grounded(), $"({x}, {z}): not on the ground");
 
-            foreach (GrassField field in new[] { _grass.Active!, _flowers })
+            foreach (GrassField field in new[] { _grass, _flowers })
             {
                 Check(field.ActiveChunkCount > 0 && field.ActiveChunkCount <= field.MaxChunkCount,
                     $"({x}, {z}): {field.Name} streams {field.ActiveChunkCount} chunks (bound {field.MaxChunkCount})");
@@ -346,21 +367,8 @@ public partial class SmokeTest : Node
                 }
             }
             Check(new Vector2(_terrain.GlobalPosition.X - scene.X, _terrain.GlobalPosition.Z - scene.Z).Length() < 5f, "terrain must follow the player");
-            Step($"teleport to ({x}, {z}): origin {WorldOrigin.Offset}, {_grass.Active!.ActiveChunkCount} grass chunks");
+            Step($"teleport to ({x}, {z}): origin {WorldOrigin.Offset}, {_grass.ActiveChunkCount} grass chunks");
         }
-    }
-
-    private async Task GrassTypes()
-    {
-        int count = _grass.Variants.Count;
-        for (int k = 1; k <= count; k++)
-        {
-            SettingsMenu.Trigger(InputActions.CycleGrass);
-            await Seconds(0.5);
-            Check(_grass.ActiveIndex == k % count, $"F6 must cycle the grass type (at {_grass.ActiveIndex}, expected {k % count})");
-            Check(_grass.Active!.ActiveChunkCount > 0, $"{_grass.ActiveName} streams no chunks after switching");
-        }
-        Step($"grass types: cycled through all {count}");
     }
 
     private async Task DetailPresets()
@@ -371,7 +379,7 @@ public partial class SmokeTest : Node
             _settings.ApplyDetail(i);
             await Seconds(0.5);
             Check(_flowers.ActiveChunkCount > 0, $"{DetailPreset.All[i].Name}: no flowers");
-            blades.Add(_grass.Active!.ActiveBladeCount);
+            blades.Add(_grass.ActiveBladeCount);
         }
         Check(blades.Zip(blades.Skip(1)).All(pair => pair.First < pair.Second), $"detail presets must add grass: {string.Join(" < ", blades)}");
         _settings.ApplyDetail(DetailPreset.Default);
@@ -402,6 +410,34 @@ public partial class SmokeTest : Node
         throw new Exception($"menu has no {typeof(T).Name} '{text}'");
     }
 
+    private async Task TuningCursor()
+    {
+        SettingsMenu.Trigger(InputActions.ToggleTuning);
+        await Frames(2);
+        Check(_tuning.Visible && Input.MouseMode == Input.MouseModeEnum.Visible, "F7 must open the tuning panel with a free cursor");
+        Check(_tuning.FindChildren("Flowers", "ScrollContainer", true, false).Count == 1, "the tuning panel needs a Flowers tab");
+
+        // A click in the world (left of the panel) must not take the cursor away.
+        var click = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = new Vector2(100f, 400f) };
+        Input.ParseInputEvent(click);
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = click.Position });
+        await Frames(2);
+        Check(Input.MouseMode == Input.MouseModeEnum.Visible, "a click outside the tuning panel must keep the cursor");
+
+        // Esc closes the panel first (back to mouse look), then opens the menu.
+        SettingsMenu.Trigger(InputActions.PauseMenu);
+        await Frames(2);
+        Check(!_tuning.Visible && !_menu.Visible, "Esc must close the tuning panel, not open the menu over it");
+        Check(Input.MouseMode == Input.MouseModeEnum.Captured, "closing the tuning panel must give back mouse look");
+        SettingsMenu.Trigger(InputActions.PauseMenu);
+        await Frames(2);
+        Check(_menu.Visible, "a second Esc must open the menu");
+        Widget<Button>("Resume").EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames(1);
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        Step("tuning panel: Flowers tab, keeps the cursor on outside clicks, Esc closes it before the menu");
+    }
+
     private async Task Menu()
     {
         SettingsMenu.Trigger(InputActions.PauseMenu);
@@ -429,13 +465,6 @@ public partial class SmokeTest : Node
             Check(!state(), $"menu '{label}' did not switch it off");
         }
 
-        var grassType = Widget<OptionButton>("Grass type");
-        grassType.Select(1);
-        grassType.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
-        Check(_grass.ActiveIndex == 1, "menu grass type must switch the grass");
-        grassType.Select(0);
-        grassType.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
-
         var lighting = Widget<OptionButton>("Lighting");
         lighting.Select(1);
         lighting.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
@@ -447,7 +476,7 @@ public partial class SmokeTest : Node
         await Frames(1);
         Check(!_menu.Visible && _player.InputEnabled, "Resume must close the menu and give back the controls");
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        Step("menu: opens, blocks movement, toggles tools, switches grass and lighting, resumes");
+        Step("menu: opens, blocks movement, toggles tools, switches lighting, resumes");
     }
 
     private void ReportFrameTimes()

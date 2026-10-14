@@ -117,8 +117,8 @@ public partial class SceneSettings : Node
         ShaderGlobals.Set(SkyGlobals[2], preset.SkySunset);
         if (WorldEnvironment?.Environment is { } env)
         {
-            env.FogLightColor = preset.FogColor;
-            env.FogDensity = preset.FogDensity;
+            foreach (string property in LightingPreset.EnvironmentProperties)
+                env.Set(property, preset.EnvironmentValue(property));
         }
     }
 
@@ -134,6 +134,8 @@ public partial class SceneSettings : Node
             ShaderGlobals.Get(SkyGlobals[1]).AsVector3(),
             ShaderGlobals.Get(SkyGlobals[2]).AsVector3(),
             env?.FogLightColor ?? Colors.White,
-            env?.FogDensity ?? 0f);
+            env?.FogDensity ?? 0f,
+            env?.FogHeight ?? 0f,
+            env?.FogHeightDensity ?? 0f);
     }
 }

@@ -19,6 +19,14 @@ public sealed record GlobalFloatEntry(string Name, string Label, float Min, floa
 /// or the current lighting preset's for the sky colours.</summary>
 public sealed record GlobalColorEntry(string Name, string Label, bool FromLightingPreset = false) : TuningEntry(Label);
 
+/// <summary>
+/// A property of the scene's <see cref="Godot.Environment"/>: a slider for floats
+/// (Min..Max), a check box for bools and for 0/1 enums, a colour picker for
+/// colours. Its default is the scene's value, or the current lighting preset's
+/// for <see cref="LightingPreset.EnvironmentProperties"/>.
+/// </summary>
+public sealed record EnvironmentEntry(string Property, string Label, float Min = 0f, float Max = 1f, float Step = 0.01f) : TuningEntry(Label);
+
 /// <summary>A node setting the panel handles itself (see <see cref="TuningPanel"/>), by key.</summary>
 public sealed record NodeEntry(string Key, string Label) : TuningEntry(Label);
 
@@ -169,6 +177,27 @@ public static class TuningLayout
                 new GlobalColorEntry("sky_zenith_color", "zenith", FromLightingPreset: true),
                 new GlobalColorEntry("sky_horizon_color", "horizon", FromLightingPreset: true),
                 new GlobalColorEntry("sky_sunset_color", "sunset", FromLightingPreset: true),
+            }),
+            new("Fog (colour, density and height fog from the lighting preset)", new TuningEntry[]
+            {
+                new EnvironmentEntry("fog_enabled", "on"),
+                new EnvironmentEntry("fog_light_color", "colour"),
+                new EnvironmentEntry("fog_density", "density", 0f, 0.01f, 0.0001f),
+                new EnvironmentEntry("fog_height", "height fog below (m)", -40f, 20f, 0.5f),
+                new EnvironmentEntry("fog_height_density", "height fog thickening", 0f, 0.1f, 0.001f),
+                new EnvironmentEntry("fog_sun_scatter", "sun scatter"),
+                new EnvironmentEntry("fog_aerial_perspective", "sky colour in fog"),
+                new EnvironmentEntry("fog_mode", "depth fog (clear near field)"),
+                new EnvironmentEntry("fog_depth_begin", "depth fog begins (m)", 0f, 500f, 1f),
+                new EnvironmentEntry("fog_depth_end", "depth fog full (m, 0: camera far)", 0f, 4000f, 10f),
+            }),
+            new("Tonemap (AgX) and adjustment", new TuningEntry[]
+            {
+                new EnvironmentEntry("tonemap_exposure", "exposure", 0.25f, 4f, 0.01f),
+                new EnvironmentEntry("tonemap_agx_contrast", "AgX contrast", 0.5f, 3f, 0.01f),
+                new EnvironmentEntry("tonemap_agx_white", "AgX white", 1f, 40f, 0.1f),
+                new EnvironmentEntry("adjustment_contrast", "contrast (after tonemap)", 0.5f, 2f, 0.01f),
+                new EnvironmentEntry("adjustment_saturation", "saturation (after tonemap)", 0f, 2f, 0.01f),
             }),
         }),
         new("Motes", new TuningSection[]

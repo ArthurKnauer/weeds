@@ -60,6 +60,10 @@ public partial class TuningPanel : Control
     private readonly Dictionary<GrassField, float> _initialDensity = new();
     private readonly Dictionary<GrassField, float> _initialCardHeight = new();
     private readonly Dictionary<GrassField, float> _initialShadowDistance = new();
+    /// <summary>Environment properties of the layout as loaded (defaults unless a lighting preset sets them).</summary>
+    private readonly Dictionary<string, Variant> _initialEnvironment = new();
+
+    private Godot.Environment? Environment => Settings?.WorldEnvironment?.Environment;
     /// <summary>Uniform values of each material as first seen (as loaded from main.tscn): the reset targets.</summary>
     private readonly Dictionary<ShaderMaterial, Dictionary<string, Variant>> _defaults = new();
     /// <summary>Folded state per "tab/section", kept across rebuilds.</summary>
@@ -88,6 +92,11 @@ public partial class TuningPanel : Control
     {
         _initialMoteAmount = Motes?.Amount ?? 0;
         _initialMoteLifetime = Motes?.Lifetime ?? 0.0;
+        if (Environment is Godot.Environment env)
+        {
+            foreach (EnvironmentEntry entry in TuningLayout.Entries.OfType<EnvironmentEntry>())
+                _initialEnvironment[entry.Property] = env.Get(entry.Property);
+        }
         // Before anything can change them.
         foreach (var (target, _) in Materials)
             if (Material(target) is ShaderMaterial material)
@@ -315,6 +324,9 @@ public partial class TuningPanel : Control
                 AddColorRow(c.Label, c.Name, ToColor(ShaderGlobals.Get(c.Name)), () => ToColor(GlobalColorDefault(c)),
                     color => ShaderGlobals.Set(c.Name, new Vector3(color.R, color.G, color.B)));
                 break;
+            case EnvironmentEntry e when Environment is Godot.Environment env:
+                AddEnvironmentRow(e, env);
+                break;
             case NodeEntry n:
                 AddNodeRow(n);
                 break;
@@ -510,6 +522,37 @@ public partial class TuningPanel : Control
         return value.VariantType != Variant.Type.Nil ? value : RenderingServer.ShaderGetParameterDefault(shader.GetRid(), name);
     }
 
+    /// <summary>The current lighting preset's value for the properties it sets, else the scene's.</summary>
+    private Variant EnvironmentDefault(EnvironmentEntry entry)
+    {
+        if (Array.IndexOf(LightingPreset.EnvironmentProperties, entry.Property) >= 0
+            && Settings != null && Settings.Lighting < Settings.Lightings.Count)
+            return Settings.Lightings[Settings.Lighting].EnvironmentValue(entry.Property);
+        return _initialEnvironment.GetValueOrDefault(entry.Property);
+    }
+
+    private void AddEnvironmentRow(EnvironmentEntry entry, Godot.Environment env)
+    {
+        Variant value = env.Get(entry.Property);
+        string tooltip = $"{entry.Property}  (Env_main)";
+        switch (value.VariantType)
+        {
+            case Variant.Type.Float:
+                AddSliderRow(entry.Label, tooltip, entry.Min, entry.Max, entry.Step, () => env.Get(entry.Property).AsDouble(),
+                    EnvironmentDefault(entry).AsDouble(), v => env.Set(entry.Property, v));
+                break;
+            case Variant.Type.Bool:
+                AddCheckRow(entry.Label, tooltip, value.AsBool(), EnvironmentDefault(entry).AsBool(), on => env.Set(entry.Property, on));
+                break;
+            case Variant.Type.Int: // a two-value enum, such as fog_mode
+                AddCheckRow(entry.Label, tooltip, value.AsInt64() != 0, EnvironmentDefault(entry).AsInt64() != 0, on => env.Set(entry.Property, on ? 1 : 0));
+                break;
+            case Variant.Type.Color:
+                AddColorRow(entry.Label, tooltip, value.AsColor(), () => EnvironmentDefault(entry).AsColor(), c => env.Set(entry.Property, c));
+                break;
+        }
+    }
+
     private Variant GlobalColorDefault(GlobalColorEntry entry)
     {
         if (!entry.FromLightingPreset || Settings == null || Settings.Lighting >= Settings.Lightings.Count)
@@ -560,6 +603,11 @@ public partial class TuningPanel : Control
         foreach (GlobalFloatEntry entry in TuningLayout.Entries.OfType<GlobalFloatEntry>())
             ShaderGlobals.Reset(entry.Name);
         RoughnessLimiter.Reset();
+        if (Environment is Godot.Environment env)
+        {
+            foreach (EnvironmentEntry entry in TuningLayout.Entries.OfType<EnvironmentEntry>())
+                env.Set(entry.Property, EnvironmentDefault(entry));
+        }
         foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())
             ShaderGlobals.Set(entry.Name, GlobalColorDefault(entry));
         Rebuild();
@@ -610,6 +658,13 @@ public partial class TuningPanel : Control
             () => RoughnessLimiter.Amount, () => RoughnessLimiter.ProjectAmount, v => RoughnessLimiter.Amount = (float)v.AsDouble());
         yield return new Tunable("roughness_limiter", "limit", rendering, RoughnessLimiter.Setting + "limit=",
             () => RoughnessLimiter.Limit, () => RoughnessLimiter.ProjectLimit, v => RoughnessLimiter.Limit = (float)v.AsDouble());
+        if (Environment is Godot.Environment environment)
+        {
+            const string heading = "; Env_main (main.tscn sub_resource; fog colour, density and height: the lighting preset)";
+            foreach (EnvironmentEntry entry in TuningLayout.Entries.OfType<EnvironmentEntry>())
+                yield return new Tunable("environment", entry.Property, heading, $"{entry.Property} = ",
+                    () => environment.Get(entry.Property), () => EnvironmentDefault(entry), v => environment.Set(entry.Property, v));
+        }
         const string globals = "; project.godot [shader_globals]";
         foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())
             yield return new Tunable("shader_globals", entry.Name, globals, $"{entry.Name} = ",

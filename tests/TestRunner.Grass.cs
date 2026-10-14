@@ -1,0 +1,258 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Godot;
+
+namespace Meadow.Tests;
+
+// Tests of the grass: LOD plan, settings, density curve, chunk streaming, star cards; registered in TestRunner._Ready.
+public partial class TestRunner
+{
+    private static void LodPlanHalvesToMinimum()
+    {
+        var plan = GrassLod.PlanLods(100, 0.1f, 0.5f);
+        int[] expected = { 100, 50, 25, 13, 10 };
+        Check(plan.Count == expected.Length, $"expected {expected.Length} levels, got {plan.Count}");
+        for (int i = 0; i < expected.Length; i++)
+            Check(plan[i].Count == expected[i], $"level {i}: expected {expected[i]} blades, got {plan[i].Count}");
+        // Far chunks (most of the field) need exactly the minimum: a coarsest level
+        // above it submits more than they show, one below could never be selected.
+        Check(plan[^1].Fraction == 0.1f, "coarsest level must be exactly the minimum fraction");
+        Check(GrassLod.PlanLods(100, 0.125f, 0.5f).Count == 4, "a step landing on the minimum adds no extra level");
+        Check(GrassLod.PlanLods(100, 1f, 0.5f).Count == 1, "minimum fraction 1 needs only the full level");
+    }
+
+    private static void LodPlanStepsByRatio()
+    {
+        var plan = GrassLod.PlanLods(1000, 0.2f, 0.7f);
+        int[] expected = { 1000, 700, 490, 343, 241, 200 }; // 0.7^4 = 0.2401, then the 0.2 minimum
+        Check(plan.Count == expected.Length, $"expected {expected.Length} levels, got {plan.Count}");
+        for (int i = 0; i < Math.Min(plan.Count, expected.Length); i++)
+            Check(plan[i].Count == expected[i], $"level {i}: expected {expected[i]} blades, got {plan[i].Count}");
+        // A chunk submits at most 1/step times what its far edge needs.
+        for (int i = 1; i < plan.Count - 1; i++)
+            Check(Math.Abs(plan[i].Fraction / plan[i - 1].Fraction - 0.7f) < 1e-5f, $"level {i} must be 0.7x the previous");
+    }
+
+    private static void LodPlanEmptyWithoutBlades()
+    {
+        Check(GrassLod.PlanLods(0, 0.03f, 0.7f).Count == 0, "zero blades must produce no LODs");
+    }
+
+    private static void LodStartDistanceInvertsDensity()
+    {
+        // Base density (full / d)^2: a quarter of the blades at twice the full distance.
+        float d = GrassLod.StartDistance(0.25f, 16f, 0.03f, 1f, 5f, 180f);
+        Check(Mathf.Abs(d - 32f) < 0.01f, $"25 % should start at 32 m, got {d}");
+        Check(GrassLod.StartDistance(1f, 16f, 0.03f, 1f, 5f, 180f) == 0f, "the full level starts at the viewer");
+        Check(GrassLod.StartDistance(0.01f, 16f, 0.03f, 1f, 5f, 180f) < 0f, "a level below the density floor is never used");
+    }
+
+    private static void FarLevelsGetCoarseBlades()
+    {
+        int[] segments = GrassLod.PlanSegments(new[] { 0f, 20f, 25f, 40f }, 5, 2, 25f);
+        Check(segments.SequenceEqual(new[] { 5, 5, 2, 2 }), $"expected 5, 5, 2, 2, got {string.Join(", ", segments)}");
+        Check(GrassLod.PlanSegments(new[] { 0f, 30f }, 5, 7, 25f).All(n => n == 5), "far blades are never finer than near ones");
+        Check(GrassLod.PlanSegments(new[] { 0f, -1f }, 5, 2, 25f)[1] == 2, "an unused level may use the coarse mesh");
+    }
+
+    private static void GrassSettingsRejectDegenerateValues()
+    {
+        var defaults = new GrassField();
+        Check(defaults.ValidateSettings().Count == 0, "defaults must be valid");
+        defaults.Free();
+
+        var cases = new (string Name, Action<GrassField> Apply)[]
+        {
+            ("ChunkSize = 0", f => f.ChunkSize = 0f),
+            ("BladesPerSquareMeter < 0", f => f.BladesPerSquareMeter = -1f),
+            ("BladesPerSquareMeter too high", f => f.BladesPerSquareMeter = 1e9f),
+            ("FullDensityDistance = 0", f => f.FullDensityDistance = 0f),
+            ("MinDensityFraction = 0", f => f.MinDensityFraction = 0f),
+            ("MinDensityFraction > 1", f => f.MinDensityFraction = 1.5f),
+            ("MaxDistance = 0", f => f.MaxDistance = 0f),
+            ("UpdateDistance < 0", f => f.UpdateDistance = -1f),
+            ("LodStep = 0", f => f.LodStep = 0f),
+            ("LodStep = 1", f => f.LodStep = 1f),
+            ("FarBladeSegments = 0", f => f.FarBladeSegments = 0),
+        };
+        foreach (var (name, apply) in cases)
+        {
+            var field = new GrassField();
+            apply(field);
+            Check(field.ValidateSettings().Count > 0, $"{name} should be rejected");
+            field.Free();
+        }
+    }
+
+    private static void HeightNoiseBoundMatches()
+    {
+        string source = FileAccess.GetFileAsString("res://shaders/grass_common.gdshaderinc");
+        var match = System.Text.RegularExpressions.Regex.Match(source, @"const float HEIGHT_NOISE_MAX = ([0-9.]+);");
+        Check(match.Success, "HEIGHT_NOISE_MAX not found in grass_common.gdshaderinc");
+        float shader = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Check(shader == GrassField.MaxHeightNoiseFactor,
+            $"HEIGHT_NOISE_MAX is {shader} but GrassField.MaxHeightNoiseFactor is {GrassField.MaxHeightNoiseFactor}: chunk bounds would clip tall grass");
+    }
+
+    private static void FadeStartMatches()
+    {
+        string source = FileAccess.GetFileAsString("res://shaders/grass_common.gdshaderinc");
+        var match = System.Text.RegularExpressions.Regex.Match(source, @"const float FADE_START = ([0-9.]+);");
+        Check(match.Success, "FADE_START not found in grass_common.gdshaderinc");
+        float shader = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Check(shader == GrassLod.FadeStartFraction,
+            $"FADE_START is {shader} but GrassLod.FadeStartFraction is {GrassLod.FadeStartFraction}: the distance markers would lie");
+    }
+
+    private async Task ZeroDensityStreamsNothing()
+    {
+        var target = new Node3D();
+        var field = new GrassField
+        {
+            Target = target,
+            GrassMaterial = new ShaderMaterial(),
+            BladesPerSquareMeter = 0f,
+        };
+        AddChild(target);
+        AddChild(field);
+        await NextFrame();
+        await NextFrame();
+
+        try
+        {
+            Check(field.ActiveChunkCount == 0, $"expected no chunks, got {field.ActiveChunkCount}");
+            Check(field.ActiveBladeCount == 0, $"expected no blades, got {field.ActiveBladeCount}");
+        }
+        finally
+        {
+            field.QueueFree();
+            target.QueueFree();
+        }
+    }
+
+    private async Task DensityParity()
+    {
+        // (full distance, min fraction, near multiplier, near distance): plain
+        // falloff, the near boost, and a zero near distance.
+        var settings = new (float Full, float Min, float Mult, float Near)[]
+        {
+            (16f, 0.03f, 1f, 5f),
+            (16f, 0.03f, 2f, 5f),
+            (10f, 0.1f, 3f, 0f),
+        };
+        const float spacing = 0.03f; // 96 x 96 samples cover 0 .. 276 m
+
+        await GpuFloatGrid("res://tests/density_parity.gdshader",
+            settings.Select(c => (Action<ShaderMaterial>)(m =>
+            {
+                m.SetShaderParameter("sample_origin", 0f);
+                m.SetShaderParameter("sample_spacing", spacing);
+                m.SetShaderParameter("lod_full_distance", c.Full);
+                m.SetShaderParameter("lod_min_fraction", c.Min);
+                m.SetShaderParameter("lod_near_multiplier", c.Mult);
+                m.SetShaderParameter("lod_near_distance", c.Near);
+            })),
+            (index, values) =>
+            {
+                var c = settings[index];
+                for (int i = 0; i < values.Length; i++)
+                {
+                    float d = i * spacing;
+                    float cpu = GrassLod.DensityFraction(d, c.Full, c.Min, c.Mult, c.Near);
+                    Check(float.IsFinite(values[i]) && Mathf.Abs(values[i] - cpu) <= 1e-4f,
+                        $"settings {index}, d = {d} m: gpu {values[i]}, cpu {cpu}; " +
+                        "density_fraction (grass_common.gdshaderinc) and GrassLod.DensityFraction have drifted apart");
+                }
+            });
+    }
+
+    private static void NearDensityBoost()
+    {
+        static float F(float d) => GrassLod.DensityFraction(d, 16f, 0.03f, 2f, 5f);
+        Check(Mathf.IsEqualApprox(F(0f), 1f) && Mathf.IsEqualApprox(F(5f), 1f), "all instances shown within the near distance");
+        Check(Mathf.IsEqualApprox(F(7.6f), 0.5f) && Mathf.IsEqualApprox(F(16f), 0.5f), "base density (half the instances) past 1.5x the near distance");
+        Check(Mathf.IsEqualApprox(F(64f), 0.5f / 16f), "far falloff matches the base curve");
+        Check(Mathf.IsEqualApprox(GrassLod.DensityFraction(64f, 16f, 0.03f, 1f, 5f), 1f / 16f), "multiplier 1 keeps the plain curve");
+        for (float d = 0f; d < 200f; d += 0.25f)
+            Check(F(d + 0.25f) <= F(d) + 1e-6f, $"density must not grow with distance (at {d} m)");
+    }
+
+    private static readonly GrassStrip[] TestStrips =
+    {
+        new(new Vector4(0f, 0f, 1f, 0.5f), 4f),
+        new(new Vector4(0f, 0.5f, 0.8f, 1f), 3f),
+    };
+
+    private const int CardVertsPerQuad = (GrassCardMesh.Columns + 1) * (GrassCardMesh.Rows + 1);
+
+    /// <summary>Per quad: horizontal direction along it and the midpoint of its root edge.</summary>
+    private static List<(Vector3 Along, Vector3 RootMid)> CardQuads(float height, out Vector3[] verts)
+    {
+        var mesh = GrassCardMesh.Create(TestStrips, height);
+        verts = mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var quads = new List<(Vector3, Vector3)>();
+        for (int q = 0; q < GrassCardMesh.QuadCount; q++)
+        {
+            Vector3 first = verts[q * CardVertsPerQuad];
+            Vector3 last = verts[q * CardVertsPerQuad + GrassCardMesh.Columns];
+            quads.Add(((last - first).Normalized(), (first + last) * 0.5f));
+        }
+        return quads;
+    }
+
+    private static void GrassStarCardGeometry()
+    {
+        const float height = 0.6f;
+        var quads = CardQuads(height, out Vector3[] verts);
+        Check(verts.Length == GrassCardMesh.QuadCount * CardVertsPerQuad, $"unexpected vertex count {verts.Length}");
+        foreach (Vector3 v in verts)
+            Check(v.Y >= -1e-5f && v.Y <= height + 1e-5f, $"vertex {v} outside [0, height]");
+        for (int i = 0; i < quads.Count; i++)
+        {
+            Check(quads[i].RootMid.Length() < 1e-4f, $"star quad {i} must be centred on the origin");
+            float angle = Mathf.RadToDeg(quads[i].Along.AngleTo(quads[(i + 1) % quads.Count].Along));
+            Check(Mathf.Abs(angle - 60f) < 0.01f || Mathf.Abs(angle - 120f) < 0.01f, $"quads {i}/{i + 1} meet at {angle} deg");
+        }
+    }
+
+    private static void GrassCardStretch()
+    {
+        // Stretching the texture vertically makes cards taller, not wider.
+        Vector3[] plain = GrassCardMesh.Create(TestStrips, 0.6f).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        Vector3[] tall = GrassCardMesh.Create(TestStrips, 1.2f, 2f).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        for (int i = 0; i < plain.Length; i++)
+        {
+            Check(Mathf.IsEqualApprox(tall[i].X, plain[i].X) && Mathf.IsEqualApprox(tall[i].Z, plain[i].Z), $"vertex {i}: width changed");
+            Check(Mathf.IsEqualApprox(tall[i].Y, plain[i].Y * 2f), $"vertex {i}: height {tall[i].Y}, expected {plain[i].Y * 2f}");
+        }
+    }
+
+    private static void GrassCardUvs()
+    {
+        var arrays = GrassCardMesh.Create(TestStrips, 1f).SurfaceGetArrays(0);
+        Vector3[] verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        Vector2[] uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+        Vector2[] uv2s = arrays[(int)Mesh.ArrayType.TexUV2].AsVector2Array();
+        for (int i = 0; i < verts.Length; i++)
+        {
+            GrassStrip strip = TestStrips[i / CardVertsPerQuad % TestStrips.Length];
+            Vector4 r = strip.Rect;
+            Check(uvs[i].X >= r.X - 1e-5f && uvs[i].X <= r.Z + 1e-5f && uvs[i].Y >= r.Y - 1e-5f && uvs[i].Y <= r.W + 1e-5f,
+                $"vertex {i}: uv {uvs[i]} outside its strip {r}");
+            Check(Mathf.IsEqualApprox(uv2s[i].X, verts[i].Y) && Mathf.IsEqualApprox(uv2s[i].Y, 1f), $"vertex {i}: bad UV2 {uv2s[i]}");
+            if (verts[i].Y == 0f)
+                Check(Mathf.IsEqualApprox(uvs[i].Y, r.W), $"vertex {i}: roots must sample the strip's bottom edge");
+        }
+    }
+
+    private static void GrassStripsLoad()
+    {
+        var strips = GrassCardMesh.LoadStrips("res://assets/tansy_cards/tansy_strips.json");
+        Check(strips.Count == 3, $"expected 3 strips, got {strips.Count}; run tools/build_plant_cards.py");
+        foreach (GrassStrip s in strips)
+            Check(s.Aspect > 0.2f && s.Aspect < 0.4f && s.Rect.Z <= 1f && s.Rect.W <= 1f, $"implausible strip {s}");
+        Check(GD.Load<Texture2D>("res://assets/tansy_cards/tansy_strips.png") != null, "strip atlas texture must import");
+    }
+}

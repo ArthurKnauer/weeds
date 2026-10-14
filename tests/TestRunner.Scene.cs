@@ -1,0 +1,164 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Godot;
+
+namespace Meadow.Tests;
+
+// Tests of the main scene, settings, input and the tuning panel; registered in TestRunner._Ready.
+public partial class TestRunner
+{
+    private static void TuningLayoutComplete()
+    {
+        foreach (var (target, path) in new[] { (TuningTarget.Grass, "res://shaders/grass.gdshader"), (TuningTarget.Terrain, "res://shaders/terrain.gdshader") })
+        {
+            var uniforms = TuningPanel.TunableUniforms(GD.Load<Shader>(path)).Select(u => u.Name).ToHashSet();
+            Check(uniforms.Count > 0, $"{path}: no uniforms found");
+            var placed = TuningLayout.PlacedUniforms(target).ToList();
+            var skip = TuningLayout.Untunable(target);
+            string[] twice = placed.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
+            string[] missing = uniforms.Where(n => !placed.Contains(n) && !skip.Contains(n)).ToArray();
+            string[] unknown = placed.Where(n => !uniforms.Contains(n)).ToArray();
+            string[] untunable = placed.Where(skip.Contains).ToArray();
+            Check(twice.Length == 0, $"{target}: placed twice: {string.Join(", ", twice)}");
+            Check(missing.Length == 0, $"{target}: not in TuningLayout (shown on the Other tab): {string.Join(", ", missing)}");
+            Check(unknown.Length == 0, $"{target}: TuningLayout names uniforms {path} lacks: {string.Join(", ", unknown)}");
+            Check(untunable.Length == 0, $"{target}: TuningLayout places driven or copied uniforms: {string.Join(", ", untunable)}");
+        }
+        foreach (string name in TuningLayout.Entries.OfType<GlobalFloatEntry>().Select(e => e.Name)
+            .Concat(TuningLayout.Entries.OfType<GlobalColorEntry>().Select(e => e.Name)))
+            Check(ProjectSettings.HasSetting($"shader_globals/{name}"), $"TuningLayout names global '{name}', which project.godot lacks");
+        Check(TuningLayout.Tabs.Select(t => t.Title).Distinct().Count() == TuningLayout.Tabs.Length, "tab titles must be unique");
+    }
+
+    private async Task MainSceneResetsGlobals()
+    {
+        // A previous run (or test) left a tuned sky and limiter behind.
+        const string zenith = "sky_zenith_color";
+        ShaderGlobals.Set(zenith, new Vector3(1f, 0f, 1f));
+        RoughnessLimiter.Enabled = !RoughnessLimiter.ProjectEnabled;
+
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            await NextFrame();
+            var settings = main.GetNode<SceneSettings>("SceneSettings");
+            Vector3 project = ShaderGlobals.ProjectValue(zenith).AsVector3();
+            Check(settings.Lightings[0].SkyZenith.IsEqualApprox(project),
+                $"golden hour captured the leftover sky {settings.Lightings[0].SkyZenith} instead of the project's {project}");
+            Check(RoughnessLimiter.Enabled == RoughnessLimiter.ProjectEnabled, "the roughness limiter kept a previous run's setting");
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+        Check(ShaderGlobals.Get(zenith).AsVector3().IsEqualApprox(ShaderGlobals.ProjectValue(zenith).AsVector3()),
+            "leaving the main scene must not leave its globals behind");
+    }
+
+    private static void InputActionsBound()
+    {
+        var actions = typeof(InputActions).GetFields()
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+            .Select(f => (string)f.GetRawConstantValue()!)
+            .ToList();
+        Check(actions.Count > 10, $"expected the action constants, found {actions.Count}");
+        foreach (string action in actions)
+            Check(InputMap.HasAction(action) && InputMap.ActionGetEvents(action).Count > 0, $"{action} has no binding");
+    }
+
+    private static void PlayerSettingsRoundTrip()
+    {
+        var saved = new PlayerSettings(Detail: "Ultra", Lighting: "Morning", Wind: 1.75f, MotionBlur: false, Fullscreen: true,
+            Sound: false, Volume: 0.4f, Sensitivity: 1.5f, HeadBob: false);
+        var config = new ConfigFile();
+        saved.WriteTo(config);
+        var parsed = new ConfigFile();
+        Check(parsed.Parse(config.EncodeToText()) == Error.Ok, "the written settings must parse");
+        PlayerSettings loaded = PlayerSettings.ReadFrom(parsed);
+        Check(loaded == saved, $"round trip changed the settings: {loaded}");
+    }
+
+    private static void PlayerSettingsTolerateGaps()
+    {
+        var config = new ConfigFile();
+        Check(config.Parse("[world]\nwind=1.2\nmotion_blur=\"yes\"\n") == Error.Ok, "test config must parse");
+        PlayerSettings loaded = PlayerSettings.ReadFrom(config);
+        Check(loaded.Wind == 1.2f, $"wind must load, got {loaded.Wind}");
+        Check(loaded.MotionBlur == null, "a value of the wrong type must stay unset");
+        Check(loaded.Detail == null && loaded.Volume == null && loaded.Sensitivity == null, "missing values must stay unset");
+    }
+
+    private static void TuningSliderRange()
+    {
+        var hinted = TuningPanel.SliderRange(PropertyHint.Range, "0.1, 3.0", 0.4f);
+        Check(hinted.Min == 0.1f && hinted.Max == 3f && hinted.Step > 0f && hinted.Step <= 0.01f, $"hint_range ignored: {hinted}");
+        var stepped = TuningPanel.SliderRange(PropertyHint.Range, "0,1,0.05", 0.5f);
+        Check(stepped.Step == 0.05f, $"explicit step ignored: {stepped}");
+        var free = TuningPanel.SliderRange(PropertyHint.None, "", 7f);
+        Check(free.Min == 0f && free.Max >= 14f, $"unhinted range must cover twice the value: {free}");
+        var small = TuningPanel.SliderRange(PropertyHint.None, "", 0f);
+        Check(small.Max >= 1f, $"unhinted zero must still get a usable range: {small}");
+        var negative = TuningPanel.SliderRange(PropertyHint.None, "", -2f);
+        Check(negative.Min <= -4f && negative.Max >= 0f, $"negative values need a negative range: {negative}");
+    }
+
+    /// <summary>Samplers that are deliberately left empty (their hint default is wanted).</summary>
+    /// <summary>Samplers a material may leave empty: the cloud noise, and the card
+    /// material maps (read only with use_material_maps).</summary>
+    private static readonly HashSet<string> OptionalSamplers = new() { "cloud_noise", "strips_normal", "strips_material" };
+
+    /// <summary>
+    /// The editor drops shader parameters it cannot match, e.g. when it saves the
+    /// scene while a shader fails to compile; an unassigned sampler then silently
+    /// falls back to plain white or black (opaque cards, no gusts, box clouds).
+    /// </summary>
+    private static void MainSceneTexturesAssigned()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        try
+        {
+            var materials = new List<(string Owner, ShaderMaterial Material)>();
+            var pending = new Stack<Node>();
+            pending.Push(main);
+            while (pending.Count > 0)
+            {
+                Node node = pending.Pop();
+                foreach (Node child in node.GetChildren())
+                    pending.Push(child);
+                ShaderMaterial? material = node switch
+                {
+                    GrassField field => field.GrassMaterial,
+                    Terrain terrain => terrain.TerrainMaterial,
+                    WorldEnvironment env => env.Environment?.Sky?.SkyMaterial as ShaderMaterial,
+                    GpuParticles3D particles => particles.ProcessMaterial as ShaderMaterial,
+                    _ => null,
+                };
+                if (material != null)
+                    materials.Add((node.Name, material));
+            }
+            Check(materials.Count >= 5, $"expected grass, cards, terrain, sky and mote materials, found {materials.Count}");
+
+            foreach (var (owner, material) in materials)
+            {
+                foreach (Variant entry in material.Shader.GetShaderUniformList())
+                {
+                    var info = entry.AsGodotDictionary();
+                    string name = info["name"].AsString();
+                    if ((Variant.Type)info["type"].AsInt64() != Variant.Type.Object || OptionalSamplers.Contains(name))
+                        continue;
+                    Check(material.GetShaderParameter(name).Obj is Texture,
+                        $"{owner}: sampler '{name}' has no texture in main.tscn");
+                }
+            }
+        }
+        finally
+        {
+            main.Free();
+        }
+    }
+}

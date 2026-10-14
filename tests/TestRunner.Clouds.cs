@@ -1,0 +1,133 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Godot;
+
+namespace Meadow.Tests;
+
+// Tests of the cloud placement, scatter and metadata; registered in TestRunner._Ready.
+public partial class TestRunner
+{
+    private static void CloudElevationIncludesCurvature()
+    {
+        // 1.5 km cloud base 100 km away: atan(1.5/100) = 0.86 deg, minus a ~785 m curvature drop.
+        float degrees = Mathf.RadToDeg(CloudLayout.Elevation(100_000f, 1_500f, 0f));
+        Check(Mathf.Abs(degrees - 0.41f) < 0.01f, $"expected ~0.41 deg, got {degrees}");
+        Check(CloudLayout.Elevation(500_000f, 1_500f, 0f) < 0f, "very distant clouds must sink below the horizon");
+    }
+
+    private static void HorizonDipMatchesTangent()
+    {
+        foreach (float eye in new[] { 1.7f, 20f, 300f })
+        {
+            // The ray grazing the Earth touches it sqrt(2Rh) away; that point (altitude 0) is the horizon.
+            float tangent = Mathf.Sqrt(2f * CloudLayout.EarthRadius * eye);
+            float grazing = CloudLayout.Elevation(tangent, 0f, eye);
+            float dip = CloudLayout.HorizonDip(eye);
+            Check(dip > 0f && Mathf.Abs(grazing + dip) < 1e-3f * dip + 1e-6f,
+                $"eye {eye} m: dip {dip} rad, tangent ray at {grazing} rad");
+        }
+        Check(CloudLayout.HorizonDip(-5f) == 0f, "an eye below sea level has no dip");
+    }
+
+    private static void FarCloudsSinkBelowHorizon()
+    {
+        CloudBand farthest = CloudField.DefaultBands[0];
+        foreach (CloudBand band in CloudField.DefaultBands)
+            if (band.MaxDistance > farthest.MaxDistance)
+                farthest = band;
+        float eye = 2f;
+        float baseElevation = CloudLayout.Elevation(farthest.MaxDistance, farthest.MaxAltitude, eye);
+        Check(baseElevation < -CloudLayout.HorizonDip(eye),
+            $"bases at {farthest.MaxDistance / 1000f} km should be hidden below the horizon, got {Mathf.RadToDeg(baseElevation)} deg");
+    }
+
+    private static void CloudCardBaseRestsOnAltitude()
+    {
+        var sprite = new CloudSprite(0, CloudKind.Horizon, new Vector4(0f, 0.2f, 1f, 1f), 0.8f, 2f);
+        var cloud = new CloudInstance(0, Vector2.Zero, 1_500f, 4_000f, false, 0f, 1e6f, 1e6f);
+        foreach (Vector2 relative in new[] { new Vector2(30_000f, 0f), new Vector2(-4_000f, 9_000f), new Vector2(0f, -80_000f) })
+        {
+            CloudCard card = CloudLayout.Project(cloud, sprite, relative, 2f);
+            // The base line sits a quarter of the content up from the bottom: local y = -0.5.
+            Vector3 right = card.Direction.Cross(Vector3.Up).Normalized();
+            Vector3 up = right.Cross(card.Direction);
+            Vector3 basePoint = (card.Direction + up * (-0.5f * card.HalfSize.Y)).Normalized();
+            float got = Mathf.RadToDeg(Mathf.Asin(basePoint.Y));
+            float want = Mathf.RadToDeg(CloudLayout.Elevation(relative.Length(), 1_500f, 2f));
+            // Cards face the camera rather than standing upright, so near, high clouds
+            // shift slightly; allow 1% of the card's angular height (sub-pixel).
+            float tolerance = 0.01f * Mathf.RadToDeg(2f * Mathf.Atan(card.HalfSize.Y));
+            Check(Mathf.Abs(got - want) < tolerance, $"at {relative}: base at {got} deg, expected {want} deg");
+            Check(Mathf.IsEqualApprox(card.HalfSize.X / card.HalfSize.Y, 2f), "card must keep the sprite aspect");
+        }
+    }
+
+    private static void CloudOffsetsWrap()
+    {
+        var cloud = new CloudInstance(0, new Vector2(100f, -50f), 1_500f, 1f, false, 0f, 500f, 1_000f);
+        foreach (float drift in new[] { 0f, 499f, 501f, 12_345.6f, -98_765.4f })
+        {
+            Vector2 r = CloudLayout.Relative(cloud, new Vector2(drift, -drift), new Vector2(7f, 3f));
+            Check(Mathf.Abs(r.X) <= 500f && Mathf.Abs(r.Y) <= 500f, $"drift {drift}: {r} left the tile");
+        }
+        Vector2 a = CloudLayout.Relative(cloud, new Vector2(10f, 20f), Vector2.Zero);
+        Vector2 b = CloudLayout.Relative(cloud, new Vector2(10f + 1_000f, 20f - 3_000f), Vector2.Zero);
+        Check(a.DistanceTo(b) < 1e-2f, "drifting a whole tile must return to the same place");
+    }
+
+    private static void CloudScatterDeterministicAndVaried()
+    {
+        var sprites = new List<CloudSprite>();
+        for (int i = 0; i < 6; i++)
+            sprites.Add(new CloudSprite(i, i < 4 ? CloudKind.Horizon : CloudKind.Wisp, new Vector4(0f, 0f, 1f, 1f), 1f, 1f));
+        var bands = new[] { new CloudBand(CloudKind.Horizon, 4, 1f, 100f, 1f, 2f, 1f, 2f) };
+
+        var first = CloudLayout.Scatter(sprites, bands, 42);
+        var second = CloudLayout.Scatter(sprites, bands, 42);
+        Check(first.Count == 4, $"expected 4 clouds, got {first.Count}");
+        for (int i = 0; i < first.Count; i++)
+            Check(first[i] == second[i], "same seed must give the same field");
+
+        var used = new HashSet<int>();
+        foreach (CloudInstance c in first)
+        {
+            Check(sprites[c.Sprite].Kind == CloudKind.Horizon, "band must only use sprites of its kind");
+            used.Add(c.Sprite);
+        }
+        Check(used.Count == 4, "a band must use every sprite before repeating one");
+    }
+
+    private static void CloudBandFade()
+    {
+        var cloud = new CloudInstance(0, Vector2.Zero, 0f, 1f, false, 1_000f, 9_000f, 18_000f);
+        Check(CloudLayout.BandFade(cloud, 1_000f, 500f) == 0f, "must vanish at the near edge");
+        Check(CloudLayout.BandFade(cloud, 9_000f, 500f) == 0f, "must vanish at the far edge");
+        Check(CloudLayout.BandFade(cloud, 5_000f, 500f) == 1f, "must be solid inside the band");
+    }
+
+    private static void CloudMetadataMatchesShader()
+    {
+        string shader = FileAccess.GetFileAsString("res://shaders/sky.gdshader");
+        var match = new RegEx();
+        match.Compile(@"#define MAX_CLOUDS (\d+)");
+        RegExMatch? found = match.Search(shader);
+        Check(found != null && found.GetString(1).ToInt() == CloudField.MaxClouds,
+            "MAX_CLOUDS in sky.gdshader must equal CloudField.MaxClouds");
+
+        var sprites = CloudField.LoadSprites("res://assets/clouds/clouds.json");
+        Check(sprites.Count > 0, "no cloud sprites; run tools/build_clouds.py");
+        var texture = GD.Load<TextureLayered>("res://assets/clouds/clouds.png");
+        Check(texture != null && texture.GetLayers() >= sprites.Count, "clouds.png must import as a Texture2DArray holding every sprite");
+        foreach (CloudSprite s in sprites)
+        {
+            Check(s.Rect.X < s.Rect.Z && s.Rect.Y < s.Rect.W && s.Rect.X >= 0f && s.Rect.W <= 1f, $"layer {s.Layer}: bad rect {s.Rect}");
+            Check(s.BaseV > s.Rect.Y && s.BaseV <= s.Rect.W + 1e-4f, $"layer {s.Layer}: base line outside the content");
+        }
+        int total = 0;
+        foreach (CloudBand band in CloudField.DefaultBands)
+            total += band.Count;
+        Check(total <= CloudField.MaxClouds, $"bands place {total} clouds, shader holds {CloudField.MaxClouds}");
+    }
+}

@@ -31,7 +31,7 @@ Measured, not applied (revisit if the trade-off changes):
 
 ## Look
 
-- [ ] **Re-test the pixel-width strips** (G5, Jahrmann) from an unobstructed
+- [X] **Re-test the pixel-width strips** (G5, Jahrmann) from an unobstructed
   view (`--pos`, `--yaw`, `--pitch`). The first test was rejected because
   flicker rose (`docs/visual/2026-10-14-pixel-width-strips`, with the patch),
   but near blades crossing the measured far band may have hidden the effect.
@@ -43,7 +43,7 @@ Measured, not applied (revisit if the trade-off changes):
   shrink a little.
 - [ ] **Tufts mixed with single blades** (G7, Jahrmann). Some blades belong to
   no tuft; currently every blade belongs to one.
-- [ ] **Tufts on/off checkbox** in F7, to compare the tufts easily. It should
+- [X] **Tufts on/off checkbox** in F7, to compare the tufts easily. It should
   also skip the tuft lookup when off.
 - [ ] **Flowers in the grass canopy.** Grass blades are shaded by their depth
   below the surrounding grass (`grass_light_at_depth`). The flower cards

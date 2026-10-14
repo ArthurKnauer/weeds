@@ -42,6 +42,8 @@ group_uniforms clumping;
 // by up to +-40 % x clump_height per tuft; clump_facing turns blades to face
 // out from the tuft's centre; clump_splay leans them outward; clump_color
 // gives each tuft its own tip colour.
+// Off: blades ignore tufts and skip the tuft lookup (to compare).
+uniform bool tufts = true;
 uniform float clump_size : hint_range(0.1, 3.0, 0.05) = 0.6;
 uniform float clump_height : hint_range(0.0, 1.0, 0.05) = 0.5;
 uniform float clump_facing : hint_range(0.0, 1.0, 0.05) = 0.6;
@@ -124,7 +126,7 @@ void vertex() {
 		// The surrounding blades' height: they share the patch and dryness factors.
 		float canopy = blade_height * grass_height_noise(origin.xz, dryness);
 		// Tufts (fading out with distance): z the tuft's random, 0.5 is neutral.
-		float tufted = 1.0 - smoothstep(clump_fade_start, clump_fade_end, dist);
+		float tufted = tufts ? 1.0 - smoothstep(clump_fade_start, clump_fade_end, dist) : 0.0;
 		vec3 tuft = vec3(0.0, 0.0, 0.5);
 		vec2 out_dir = vec2(0.0);
 		if (tufted > 0.0) {

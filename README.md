@@ -55,7 +55,7 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | `scripts/WindAudio.cs` | Drives the synth from the gusts at the ears and in the grass around the listener |
 | `scripts/RoughnessLimiter.cs` | Live access to Godot's screen-space roughness limiter (specular anti-aliasing; F7 → Light) |
 | `scripts/TuningLayout.cs` | Where every tuning setting lives: tabs by topic, sections, readable labels; grass and ground settings that must match sit side by side |
-| `scripts/TuningPanel.cs` | F7 overlay built from `TuningLayout` (flowers and motes listed whole by shader group; grass or terrain uniforms missing from the layout land on an "Other" tab), each row resettable to its scene / project default; Copy puts the changed values on the clipboard |
+| `scripts/TuningPanel.cs` | F7 overlay built from `TuningLayout` (flowers and motes listed whole by shader group; grass or terrain uniforms missing from the layout land on an "Other" tab), each row resettable to its scene / project default; Copy puts the changed values on the clipboard; changed values are kept in `user://tuning.cfg` |
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
 | `shaders/sky.gdshader` | Gradient sky, sun disk/glow, optional procedural layer, re-lit photo clouds |
 | `scripts/CloudLayout.cs` | Physical cloud placement: distance, base altitude, Earth curvature, wrapping drift |
@@ -71,7 +71,7 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | `scripts/Terrain.cs` | Grid mesh that follows the player (snapped, so no vertex swimming) |
 | `scripts/PlayerController.cs` | Kinematic first-person controller grounded on any `IGround`; its gait drives head bob and footsteps |
 | `scripts/FootstepSynth.cs`, `scripts/FootstepAudio.cs` | Synthesised footsteps in grass (thud, swish, crackle), played on each footfall |
-| `scripts/SettingsMenu.cs` | Esc pause menu (World, Sound & controls, Debug tabs) |
+| `scripts/SettingsMenu.cs`, `scripts/PlayerSettings.cs` | Esc pause menu (World, Sound & controls, Debug tabs); its settings are kept in `user://settings.cfg` |
 | `scripts/MotionBlur.cs`, `shaders/motion_blur.gdshader` | Camera motion blur: full-screen quad reprojecting depth with last frame's camera (opaque geometry and sky; transparent materials such as the cards stay sharp) |
 | `scripts/SceneSettings.cs`, `scripts/Presets.cs` | Detail and lighting presets (Balanced and golden hour are the scene as authored) |
 | `scripts/ShaderGlobals.cs` | Global shader parameters with their current values (Godot cannot read them back at runtime) |

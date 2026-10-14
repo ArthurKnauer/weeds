@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace Meadow;
@@ -15,8 +16,25 @@ public sealed record PlayerSettings(
 {
     public const string Path = "user://settings.cfg";
 
-    /// <summary>Off for automated runs and tests, which must neither depend on nor change a player's file.</summary>
+    /// <summary>Off for tests, which must neither depend on nor change a player's file.</summary>
     public static bool Enabled { get; set; } = true;
+
+    /// <summary>Screenshot, bench, perf dump, wind recording or Movie Maker run: measurements
+    /// must not depend on a player's files.</summary>
+    public static bool AutomatedRun
+    {
+        get
+        {
+            string[] args = OS.GetCmdlineUserArgs();
+            return Array.Exists(args, a => a.StartsWith("--screenshot=", StringComparison.Ordinal)
+                || a.StartsWith("--wind-wav=", StringComparison.Ordinal) || a == "--perf-dump"
+                || a.StartsWith("--bench=", StringComparison.Ordinal))
+                || Array.Exists(OS.GetCmdlineArgs(), a => a == "--write-movie");
+        }
+    }
+
+    /// <summary>Whether settings (and tuned values) are loaded at startup and saved.</summary>
+    public static bool Persist => Enabled && !AutomatedRun;
 
     public void WriteTo(ConfigFile config)
     {

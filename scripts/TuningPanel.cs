@@ -17,8 +17,11 @@ namespace Meadow;
 /// Each row has a reset button (lit while the value differs) back to its
 /// default: the value in main.tscn as loaded, project.godot for the globals,
 /// the current lighting preset for the sky. "Copy" puts the changed values on
-/// the clipboard in .tscn / project.godot syntax. Changes are not saved; paste
-/// them into the scene to keep them.
+/// the clipboard in .tscn / project.godot syntax, to make them the defaults.
+/// Changed values are also saved to <see cref="SavePath"/> when the panel
+/// closes and when the game exits, and loaded at startup (by
+/// <see cref="SettingsMenu"/>, after the lighting preset); "Reset all" and
+/// closing clears the file. Automated runs skip both.
 /// </summary>
 public partial class TuningPanel : Control
 {
@@ -31,7 +34,19 @@ public partial class TuningPanel : Control
     [Export] public GrassDistanceMarkers? DistanceMarkers { get; set; }
     [Export] public int FontSize { get; set; } = 13;
 
+    public const string SavePath = "user://tuning.cfg";
+
     public readonly record struct Range(float Min, float Max, float Step);
+
+    /// <summary>
+    /// One tunable value with its default: <see cref="Section"/>/<see cref="Key"/> in
+    /// the saved file, <see cref="Heading"/> and <see cref="CopyKey"/> where Copy puts it.
+    /// </summary>
+    private sealed record Tunable(string Section, string Key, string Heading, string CopyKey,
+        Func<Variant> Get, Func<Variant> Default, Action<Variant> Set)
+    {
+        public bool Changed => !SameValue(Get(), Default());
+    }
 
     private readonly record struct UniformInfo(Variant.Type Type, PropertyHint Hint, string HintString);
 
@@ -98,7 +113,11 @@ public partial class TuningPanel : Control
         GetViewport().SetInputAsHandled();
     }
 
-    public override void _ExitTree() => MouseCapture.SetCursorWanted(this, false);
+    public override void _ExitTree()
+    {
+        MouseCapture.SetCursorWanted(this, false);
+        SaveTuning();
+    }
 
     /// <summary>Shows or hides the panel; it keeps the cursor free while open.</summary>
     public void SetOpen(bool open)
@@ -107,6 +126,8 @@ public partial class TuningPanel : Control
         MouseCapture.SetCursorWanted(this, open);
         if (open)
             Rebuild();
+        else
+            SaveTuning();
     }
 
     /// <summary>Slider range for a float uniform: its hint_range, else 0..2x its value.</summary>
@@ -163,7 +184,7 @@ public partial class TuningPanel : Control
 
         var header = new HBoxContainer();
         layout.AddChild(header);
-        var title = new Label { Text = "Tuning", TooltipText = "F7 closes; changes are not saved (Copy values to keep them)", MouseFilter = MouseFilterEnum.Pass, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var title = new Label { Text = "Tuning", TooltipText = "F7 closes; changes are kept for your next run (Copy values to make them the scene defaults)", MouseFilter = MouseFilterEnum.Pass, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         title.AddThemeFontSizeOverride("font_size", FontSize + 2);
         header.AddChild(title);
         // A view toggle for every tab, not a tuned value (also in the Esc menu).
@@ -501,7 +522,7 @@ public partial class TuningPanel : Control
         : value.AsColor();
 
     /// <summary>Every value back to its default (see the class summary).</summary>
-    private void ResetAll()
+    internal void ResetAll()
     {
         foreach (var (target, _) in Materials)
         {
@@ -532,74 +553,125 @@ public partial class TuningPanel : Control
         Rebuild();
     }
 
+    /// <summary>Every tunable value: material uniforms, node settings, the roughness limiter and the globals.</summary>
+    private IEnumerable<Tunable> Tunables()
+    {
+        foreach (var (target, scene) in Materials)
+        {
+            if (Material(target) is not ShaderMaterial { Shader: Shader shader } material)
+                continue;
+            IReadOnlyCollection<string> skip = TuningLayout.Untunable(target);
+            foreach (var (name, initial) in Defaults(material))
+            {
+                if (!skip.Contains(name))
+                    yield return new Tunable(scene, name, $"; {scene} (main.tscn sub_resource)", $"shader_parameter/{name} = ",
+                        () => CurrentValue(material, shader, name), () => initial, v => material.SetShaderParameter(name, v));
+            }
+        }
+        foreach (var (field, density) in _initialDensity)
+        {
+            string heading = $"; {field.Name} node (main.tscn)";
+            yield return new Tunable(field.Name, "BladesPerSquareMeter", heading, "BladesPerSquareMeter = ",
+                () => field.BladesPerSquareMeter, () => density,
+                v => { field.BladesPerSquareMeter = (float)v.AsDouble(); field.CallDeferred(GrassField.MethodName.Rebuild); });
+            float height = _initialCardHeight[field];
+            yield return new Tunable(field.Name, "CardHeight", heading, "CardHeight = ",
+                () => field.CardHeight, () => height,
+                v => { field.CardHeight = (float)v.AsDouble(); field.CallDeferred(GrassField.MethodName.Rebuild); });
+        }
+        if (Motes != null)
+        {
+            const string heading = "; Motes node (main.tscn)";
+            yield return new Tunable("Motes", "amount", heading, "amount = ",
+                () => Motes.Amount, () => _initialMoteAmount, v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()));
+            yield return new Tunable("Motes", "lifetime", heading, "lifetime = ",
+                () => Motes.Lifetime, () => _initialMoteLifetime, v => Motes.Lifetime = v.AsDouble());
+        }
+        const string rendering = "; project.godot [rendering]";
+        yield return new Tunable("roughness_limiter", "enabled", rendering, RoughnessLimiter.Setting + "enabled=",
+            () => RoughnessLimiter.Enabled, () => RoughnessLimiter.ProjectEnabled, v => RoughnessLimiter.Enabled = v.AsBool());
+        yield return new Tunable("roughness_limiter", "amount", rendering, RoughnessLimiter.Setting + "amount=",
+            () => RoughnessLimiter.Amount, () => RoughnessLimiter.ProjectAmount, v => RoughnessLimiter.Amount = (float)v.AsDouble());
+        yield return new Tunable("roughness_limiter", "limit", rendering, RoughnessLimiter.Setting + "limit=",
+            () => RoughnessLimiter.Limit, () => RoughnessLimiter.ProjectLimit, v => RoughnessLimiter.Limit = (float)v.AsDouble());
+        const string globals = "; project.godot [shader_globals]";
+        foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())
+            yield return new Tunable("shader_globals", entry.Name, globals, $"{entry.Name} = ",
+                () => ShaderGlobals.Get(entry.Name), () => GlobalColorDefault(entry), v => ShaderGlobals.Set(entry.Name, v));
+        foreach (GlobalFloatEntry entry in TuningLayout.Entries.OfType<GlobalFloatEntry>())
+            yield return new Tunable("shader_globals", entry.Name, globals, $"{entry.Name} = ",
+                () => ShaderGlobals.Get(entry.Name), () => ShaderGlobals.ProjectValue(entry.Name), v => ShaderGlobals.Set(entry.Name, (float)v.AsDouble()));
+    }
+
     /// <summary>Copies the values that differ from their defaults, ready to paste.</summary>
     private void CopyValues()
     {
         var text = new StringBuilder();
-        foreach (var (target, scene) in Materials)
+        string? heading = null;
+        foreach (Tunable tunable in Tunables().Where(t => t.Changed))
         {
-            if (Material(target) is ShaderMaterial material)
-                AppendChanged(text, material, Defaults(material), TuningLayout.Untunable(target), $"; {scene} (main.tscn sub_resource)");
+            if (tunable.Heading != heading)
+                text.AppendLine(heading = tunable.Heading);
+            text.AppendLine(tunable.CopyKey + Serialize(tunable.Get()));
         }
-        foreach (var (field, density) in _initialDensity)
-        {
-            float height = _initialCardHeight[field];
-            if (field.BladesPerSquareMeter == density && field.CardHeight == height)
-                continue;
-            text.AppendLine($"; {field.Name} node (main.tscn)");
-            if (field.BladesPerSquareMeter != density)
-                text.AppendLine($"BladesPerSquareMeter = {Format(field.BladesPerSquareMeter)}");
-            if (field.CardHeight != height)
-                text.AppendLine($"CardHeight = {Format(field.CardHeight)}");
-        }
-        if (Motes != null && (Motes.Amount != _initialMoteAmount || !Mathf.IsEqualApprox(Motes.Lifetime, _initialMoteLifetime)))
-        {
-            text.AppendLine("; Motes node (main.tscn)");
-            if (Motes.Amount != _initialMoteAmount)
-                text.AppendLine($"amount = {Motes.Amount}");
-            if (!Mathf.IsEqualApprox(Motes.Lifetime, _initialMoteLifetime))
-                text.AppendLine($"lifetime = {Format((float)Motes.Lifetime)}");
-        }
-        if (RoughnessLimiter.Enabled != RoughnessLimiter.ProjectEnabled || !Mathf.IsEqualApprox(RoughnessLimiter.Amount, RoughnessLimiter.ProjectAmount)
-            || !Mathf.IsEqualApprox(RoughnessLimiter.Limit, RoughnessLimiter.ProjectLimit))
-        {
-            text.AppendLine("; project.godot [rendering]");
-            text.AppendLine($"anti_aliasing/screen_space_roughness_limiter/enabled={(RoughnessLimiter.Enabled ? "true" : "false")}");
-            text.AppendLine($"anti_aliasing/screen_space_roughness_limiter/amount={Format(RoughnessLimiter.Amount)}");
-            text.AppendLine($"anti_aliasing/screen_space_roughness_limiter/limit={Format(RoughnessLimiter.Limit)}");
-        }
-        text.AppendLine("; project.godot [shader_globals]");
-        foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())
-        {
-            if (!ToColor(ShaderGlobals.Get(entry.Name)).IsEqualApprox(ToColor(GlobalColorDefault(entry))))
-                text.AppendLine($"{entry.Name} = {Serialize(ShaderGlobals.Get(entry.Name))}");
-        }
-        foreach (GlobalFloatEntry entry in TuningLayout.Entries.OfType<GlobalFloatEntry>())
-        {
-            if (!Mathf.IsEqualApprox(ShaderGlobals.Get(entry.Name).AsDouble(), ShaderGlobals.ProjectValue(entry.Name).AsDouble()))
-                text.AppendLine($"{entry.Name} = {Serialize(ShaderGlobals.Get(entry.Name))}");
-        }
-
         DisplayServer.ClipboardSet(text.ToString());
         GD.Print(text.ToString());
     }
 
-    /// <summary>Appends the uniforms that differ from their defaults, in .tscn syntax.</summary>
-    private static void AppendChanged(StringBuilder text, ShaderMaterial material, Dictionary<string, Variant> defaults, IReadOnlyCollection<string> skip, string heading)
+    /// <summary>The changed values, as saved (empty when nothing changed).</summary>
+    internal ConfigFile ChangedValues()
     {
-        if (material.Shader is not Shader shader)
-            return;
-        var changed = new StringBuilder();
-        foreach (var (name, initial) in defaults)
+        var config = new ConfigFile();
+        foreach (Tunable tunable in Tunables().Where(t => t.Changed))
+            config.SetValue(tunable.Section, tunable.Key, tunable.Get());
+        return config;
+    }
+
+    /// <summary>
+    /// Sets every tunable the file has a usable value for: same type as its default
+    /// (whole floats may come back as ints). Unknown keys, such as a uniform since
+    /// removed, are ignored.
+    /// </summary>
+    internal void ApplyValues(ConfigFile config)
+    {
+        foreach (Tunable tunable in Tunables().ToList())
         {
-            if (skip.Contains(name))
+            if (!config.HasSectionKey(tunable.Section, tunable.Key))
                 continue;
-            Variant value = CurrentValue(material, shader, name);
-            if (!SameValue(value, initial))
-                changed.AppendLine($"shader_parameter/{name} = {Serialize(value)}");
+            Variant value = config.GetValue(tunable.Section, tunable.Key);
+            if (Compatible(value.VariantType, tunable.Default().VariantType))
+                tunable.Set(value.VariantType == Variant.Type.Int && tunable.Default().VariantType == Variant.Type.Float ? (double)value.AsInt64() : value);
         }
-        if (changed.Length > 0)
-            text.AppendLine(heading).Append(changed);
+    }
+
+    private static bool Compatible(Variant.Type saved, Variant.Type expected) =>
+        saved == expected || (saved == Variant.Type.Int && expected == Variant.Type.Float);
+
+    /// <summary>Applies the values saved by a previous run, if any (does nothing in automated runs and tests).</summary>
+    public void LoadSaved()
+    {
+        if (!PlayerSettings.Persist)
+            return;
+        var config = new ConfigFile();
+        if (config.Load(SavePath) == Error.Ok)
+            ApplyValues(config);
+    }
+
+    private void SaveTuning()
+    {
+        if (!PlayerSettings.Persist)
+            return;
+        ConfigFile config = ChangedValues();
+        if (config.GetSections().Length > 0)
+        {
+            Error error = config.Save(SavePath);
+            if (error != Error.Ok)
+                GD.PushWarning($"TuningPanel: could not save {SavePath}: {error}");
+        }
+        else if (FileAccess.FileExists(SavePath))
+        {
+            DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(SavePath));
+        }
     }
 
     /// <summary>Equal up to float precision: the scene stores doubles, sliders write floats back.</summary>
@@ -612,6 +684,7 @@ public partial class TuningPanel : Control
 
     private static string Serialize(Variant value) => value.VariantType switch
     {
+        Variant.Type.Bool => value.AsBool() ? "true" : "false",
         Variant.Type.Float => Format((float)value.AsDouble()),
         Variant.Type.Color => FormattableString.Invariant($"Color({value.AsColor().R:0.###}, {value.AsColor().G:0.###}, {value.AsColor().B:0.###}, 1)"),
         Variant.Type.Vector3 => FormattableString.Invariant($"Vector3({value.AsVector3().X:0.###}, {value.AsVector3().Y:0.###}, {value.AsVector3().Z:0.###})"),

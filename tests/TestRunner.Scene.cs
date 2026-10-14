@@ -60,6 +60,50 @@ public partial class TestRunner
             "leaving the main scene must not leave its globals behind");
     }
 
+    private async Task TunedValuesRoundTrip()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        // The scene's materials are shared with every later instance: always reset.
+        var panel = main.GetNode<TuningPanel>("Hud/TuningPanel");
+        try
+        {
+            await NextFrame();
+            var grass = main.GetNode<GrassField>("Grass");
+            ShaderMaterial material = grass.GrassMaterial!;
+            float width = MaterialValues.Float(material, "blade_width", 0f);
+            string global = TuningLayout.Entries.OfType<GlobalFloatEntry>().First().Name;
+            float globalValue = (float)ShaderGlobals.Get(global).AsDouble();
+            float density = grass.BladesPerSquareMeter;
+            Check(panel.ChangedValues().GetSections().Length == 0, "nothing is saved while every value is at its default");
+
+            material.SetShaderParameter("blade_width", width * 2f);
+            ShaderGlobals.Set(global, globalValue + 0.25f);
+            grass.BladesPerSquareMeter = density + 1f;
+            RoughnessLimiter.Enabled = !RoughnessLimiter.ProjectEnabled;
+            var saved = new ConfigFile();
+            Check(saved.Parse(panel.ChangedValues().EncodeToText()) == Error.Ok, "the saved text must parse");
+            saved.SetValue("Mat_grass", "no_such_uniform", 1f);
+            saved.SetValue("Motes", "amount", "many"); // wrong type: ignored
+
+            panel.ResetAll();
+            Check(Mathf.IsEqualApprox(MaterialValues.Float(material, "blade_width", 0f), width), "reset restores the uniform");
+            panel.ApplyValues(saved);
+            Check(Mathf.IsEqualApprox(MaterialValues.Float(material, "blade_width", 0f), width * 2f), "the uniform comes back");
+            Check(Mathf.IsEqualApprox((float)ShaderGlobals.Get(global).AsDouble(), globalValue + 0.25f), $"{global} comes back");
+            Check(grass.BladesPerSquareMeter == density + 1f, "the grass density comes back");
+            Check(RoughnessLimiter.Enabled != RoughnessLimiter.ProjectEnabled, "the roughness limiter comes back");
+            Check(main.GetNode<GpuParticles3D>("Player/Motes").Amount > 1, "a broken value is ignored");
+        }
+        finally
+        {
+            panel.ResetAll();
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     private static void InputActionsBound()
     {
         var actions = typeof(InputActions).GetFields()

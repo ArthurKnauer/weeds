@@ -18,7 +18,8 @@ namespace Meadow;
 /// The World and Sound &amp; controls settings persist (<see cref="PlayerSettings"/>):
 /// loaded at startup, saved when the menu closes and when the game exits, so
 /// changes made by key (wind, fullscreen) are kept too. Automated runs skip
-/// both, so measurements never depend on a player's file.
+/// both, so measurements never depend on a player's file. Tuned values
+/// (<see cref="TuningPanel"/>) are loaded right after these.
 /// </summary>
 public partial class SettingsMenu : Control
 {
@@ -55,13 +56,9 @@ public partial class SettingsMenu : Control
         Visible = false;
 
         string[] args = OS.GetCmdlineUserArgs();
-        bool automated = Array.Exists(args, a => a.StartsWith("--screenshot=", StringComparison.Ordinal)
-            || a.StartsWith("--wind-wav=", StringComparison.Ordinal) || a == "--perf-dump"
-            || a.StartsWith("--bench=", StringComparison.Ordinal))
-            || Array.Exists(OS.GetCmdlineArgs(), a => a == "--write-movie"); // Movie Maker recording
-        if (automated)
+        if (PlayerSettings.AutomatedRun)
             PauseOnFocusLoss = false;
-        _persist = PlayerSettings.Enabled && !automated;
+        _persist = PlayerSettings.Persist;
         if (_persist)
             CallDeferred(MethodName.LoadSettings); // once every node the settings touch is ready
         GetWindow().FocusExited += () =>
@@ -93,7 +90,12 @@ public partial class SettingsMenu : Control
         SaveSettings();
     }
 
-    private void LoadSettings() => Apply(PlayerSettings.Load());
+    private void LoadSettings()
+    {
+        Apply(PlayerSettings.Load());
+        // After the lighting preset, which sets the sky colours the tuning may override.
+        Tuning?.LoadSaved();
+    }
 
     private void SaveSettings()
     {

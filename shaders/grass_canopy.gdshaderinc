@@ -21,9 +21,20 @@ uniform float fuzz_sun = 0.2;
 
 group_uniforms occlusion;
 // Neighbouring plants hide the sky from the lower parts: reflections and
-// fuzz fade toward the root (full above height fraction occlusion_top).
+// fuzz fade toward the root, by root_occlusion where no sky is left.
 uniform float root_occlusion : hint_range(0.0, 1.0) = 0.55;
+// Grass blades: light falls to 1/e this many metres below the top of the
+// surrounding grass (grass_canopy_openness), so a short blade among tall ones
+// is shaded all the way up, and short grass hardly at all.
+uniform float occlusion_depth : hint_range(0.02, 2.0, 0.01) = 0.35;
+// Flower cards, which know only their own height: fully lit above this
+// height fraction.
 uniform float occlusion_top : hint_range(0.05, 1.0) = 0.5;
+
+group_uniforms canopy;
+// Grass blade height (m) before the per-blade random and the patch factor
+// (grass_height_noise): the canopy height is blade_height x that factor.
+uniform float blade_height = 0.825;
 
 group_uniforms distance_filter;
 // Past these distances per-plant normals are blended into the smooth field
@@ -41,16 +52,33 @@ float grass_far(float dist) {
 	return smoothstep(filter_start, filter_end, dist);
 }
 
-// Share of the sky seen at height fraction t up a plant.
+// Share of the light from above that gets depth metres down into the grass
+// (Beer-Lambert: each layer of blades takes the same share).
+float grass_canopy_openness(float depth) {
+	return exp(-max(depth, 0.0) / occlusion_depth);
+}
+
+// Share of the sky seen by a plant with this openness.
+float grass_sky_visibility_at(float openness) {
+	return 1.0 - root_occlusion * (1.0 - openness);
+}
+
+// Share of the sun reaching depth metres down: a low sun crosses more blades.
+float grass_sun_through(float depth) {
+	return exp(-max(depth, 0.0) / (occlusion_depth * max(sun_direction.y, 0.25)));
+}
+
+// Share of the sky seen at height fraction t up a flower card (no canopy depth).
 float grass_sky_visibility(float t) {
 	return 1.0 - root_occlusion * (1.0 - smoothstep(0.0, occlusion_top, t));
 }
 
-// grass_sky_visibility averaged over the plant's height (the smoothstep
-// averages to one half over [0, occlusion_top]): for the ground, which shows
-// a whole canopy at once.
+// Sky visibility averaged over a blade as tall as the canopy (depth from
+// blade_height down to 0; the mean of exp(-depth / d) over it is
+// d / H * (1 - exp(-H / d))): for the ground, which shows a whole canopy at once.
 float grass_mean_sky_visibility() {
-	return 1.0 - root_occlusion * occlusion_top * 0.5;
+	float h = max(blade_height, 1e-3);
+	return grass_sky_visibility_at(occlusion_depth / h * (1.0 - exp(-h / occlusion_depth)));
 }
 
 // Sky fuzz (emission): the sky seen around the silhouette, strongest where the

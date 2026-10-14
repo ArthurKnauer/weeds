@@ -13,7 +13,7 @@ render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick
 #include "res://shaders/grass_shading.gdshaderinc"
 
 group_uniforms blade;
-uniform float blade_height = 0.825;
+// blade_height: grass_canopy.gdshaderinc (the ground needs it too).
 uniform float blade_height_variation : hint_range(0.0, 0.9) = 0.35;
 uniform float blade_width = 0.035;
 // Width profile (1 - t)^blade_taper from root (t = 0) to tip (t = 1):
@@ -37,6 +37,8 @@ varying vec3 v_blade_normal;
 varying vec3 v_field_normal;
 varying float v_far;
 varying float v_dist;
+// Metres below the top of the surrounding grass (negative above it).
+varying float v_depth;
 
 // World cell of this chunk, set per chunk by GrassField.cs.
 instance uniform ivec2 chunk_cell;
@@ -66,11 +68,9 @@ void vertex() {
 
 		float dryness = meadow_dryness_of(world.dryness_noise);
 		float clump = world.clump;
-		float height = blade_height
-				* (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
-				* grass_height_noise(origin.xz)
-				* mix(1.0, 1.15, dryness)
-				* keep;
+		// The surrounding blades' height: they share the patch and dryness factors.
+		float canopy = blade_height * grass_height_noise(origin.xz, dryness);
+		float height = canopy * (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation) * keep;
 		// Widen against the base density only: the extra near blades stay thin.
 		float width = blade_width * mix(0.7, 1.3, r1) * min(inversesqrt(density_base(dist)), max_widen);
 
@@ -101,6 +101,7 @@ void vertex() {
 		v_tip_color = meadow_tip_color(dryness, r1 * 0.6 + clump * 0.4, meadow);
 		v_root_color = grass_far_root(meadow_root_color(meadow), v_tip_color, dist);
 		v_height = t;
+		v_depth = canopy - t * height;
 		v_sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
 	}
 }
@@ -117,7 +118,7 @@ void fragment() {
 
 	vec3 bn = FRONT_FACING ? v_blade_normal : -v_blade_normal;
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	GrassShading s = grass_shading(t, bn, v_field_normal, v_far, view, blade_roughness, col, v_dist);
+	GrassShading s = grass_shading(grass_light_at_depth(v_depth), bn, v_field_normal, v_far, view, blade_roughness, col, v_dist);
 	NORMAL = normalize((VIEW_MATRIX * vec4(s.normal, 0.0)).xyz);
 
 	ALBEDO = col;
@@ -128,6 +129,6 @@ void fragment() {
 	RIM = s.rim;
 	RIM_TINT = 0.5;
 	AO = s.ao;
-	AO_LIGHT_AFFECT = 0.35;
+	AO_LIGHT_AFFECT = ao_light_affect;
 	BACKLIGHT = s.backlight;
 }

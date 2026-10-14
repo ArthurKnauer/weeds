@@ -60,7 +60,7 @@ public static class TuningLayout
                 G("blade_height", "height (m)"), G("blade_height_variation", "height variation"),
                 G("blade_width", "width (m)"), G("blade_taper", "taper"), G("blade_lean", "lean"),
             }),
-            new("Height patches", new TuningEntry[] { G("height_noise_size", "patch size (m)"), G("height_spread", "spread") }),
+            new("Height patches", new TuningEntry[] { G("height_noise_size", "patch size (m)"), G("height_spread", "spread"), G("dry_growth", "taller when dry") }),
             new("Distance thinning", new TuningEntry[] { G("max_widen", "max widening"), G("scatter_jitter_max", "scatter (m)") }),
         }),
         new("Colour", new TuningSection[]
@@ -109,7 +109,11 @@ public static class TuningLayout
             {
                 G("fuzz_color", "colour"), G("fuzz_strength", "strength"), G("fuzz_power", "edge power"), G("fuzz_sun", "sun rim"),
             }),
-            new("Occlusion (also on the far ground)", new TuningEntry[] { G("root_occlusion", "root occlusion"), G("occlusion_top", "occlusion top") }),
+            new("Occlusion (also on the far ground)", new TuningEntry[]
+            {
+                G("root_occlusion", "sky hidden at depth"), G("occlusion_depth", "light depth (m)"), G("occlusion_top", "flower top (fraction)"),
+            }),
+            new("Ambient occlusion", new TuningEntry[] { G("root_ao", "ambient at the root"), G("ao_light_affect", "darkens sun light") }),
             new("Roughness limiter (project, every material)", new TuningEntry[]
             {
                 new NodeEntry(LimiterEnabled, "enabled"), new NodeEntry(LimiterAmount, "amount"), new NodeEntry(LimiterLimit, "limit"),
@@ -167,9 +171,13 @@ public static class TuningLayout
         Entries.OfType<UniformEntry>().Where(e => e.Target == target).Select(e => e.Name);
 
     /// <summary>Uniforms that are not tuned in the panel: driven by code or copied from the grass.</summary>
+    private static readonly string[] FlowerUnused = GrassField.DrivenShaderParameters.Concat(new[] { "blade_height", "occlusion_depth" }).ToArray();
+
     public static IReadOnlyCollection<string> Untunable(TuningTarget target) => target switch
     {
-        TuningTarget.Grass or TuningTarget.Flowers => GrassField.DrivenShaderParameters,
+        TuningTarget.Grass => GrassField.DrivenShaderParameters,
+        // The cards shade by their own height fraction, not the grass canopy (yet).
+        TuningTarget.Flowers => FlowerUnused,
         TuningTarget.Terrain => Terrain.CanopyParameters,
         _ => System.Array.Empty<string>(),
     };

@@ -113,8 +113,7 @@ void vertex() {
 	float dryness = meadow_dryness_of(field.z);
 	float clump = field.w;
 	float scale = mix(scale_min, scale_max, r0)
-			* grass_height_noise(origin.xz)
-			* mix(1.0, 1.1, dryness);
+			* grass_height_noise(origin.xz, dryness);
 
 	// Random yaw per card; each column of the card is rooted on the terrain
 	// separately so wide cards drape over slopes instead of floating.
@@ -208,7 +207,7 @@ void fragment() {
 	}
 
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	GrassShading s = grass_shading(t, cn, v_field_normal, v_far, view, roughness, transmit, v_dist);
+	GrassShading s = grass_shading(grass_light_at_fraction(t), cn, v_field_normal, v_far, view, roughness, transmit, v_dist);
 	NORMAL = normalize((VIEW_MATRIX * vec4(s.normal, 0.0)).xyz);
 
 	ALBEDO = col;
@@ -218,6 +217,6 @@ void fragment() {
 	RIM = s.rim;
 	RIM_TINT = 0.5;
 	AO = s.ao;
-	AO_LIGHT_AFFECT = 0.35;
+	AO_LIGHT_AFFECT = ao_light_affect;
 	BACKLIGHT = s.backlight;
 }

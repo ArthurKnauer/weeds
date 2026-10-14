@@ -14,6 +14,11 @@ namespace Meadow;
 /// each feature's behaviour stays in its own node. The world keeps moving
 /// behind the menu; only the player's controls are taken away (so the player's
 /// own options, like fly mode, are set on the player directly).
+///
+/// The World and Sound &amp; controls settings persist (<see cref="PlayerSettings"/>):
+/// loaded at startup, saved when the menu closes and when the game exits, so
+/// changes made by key (wind, fullscreen) are kept too. Automated runs skip
+/// both, so measurements never depend on a player's file.
 /// </summary>
 public partial class SettingsMenu : Control
 {
@@ -34,6 +39,7 @@ public partial class SettingsMenu : Control
     private float _baseSensitivity;
     private float _baseHeadBob;
     private bool _syncing;
+    private bool _persist;
 
     private OptionButton? _detail, _lighting;
     private HSlider? _wind, _volume, _sensitivity;
@@ -56,6 +62,9 @@ public partial class SettingsMenu : Control
             || Array.Exists(OS.GetCmdlineArgs(), a => a == "--write-movie"); // Movie Maker recording
         if (automated)
             PauseOnFocusLoss = false;
+        _persist = PlayerSettings.Enabled && !automated;
+        if (_persist)
+            CallDeferred(MethodName.LoadSettings); // once every node the settings touch is ready
         GetWindow().FocusExited += () =>
         {
             if (PauseOnFocusLoss && !Visible)
@@ -79,7 +88,59 @@ public partial class SettingsMenu : Control
         GetViewport().SetInputAsHandled();
     }
 
-    public override void _ExitTree() => MouseCapture.SetCursorWanted(this, false);
+    public override void _ExitTree()
+    {
+        MouseCapture.SetCursorWanted(this, false);
+        SaveSettings();
+    }
+
+    private void LoadSettings() => Apply(PlayerSettings.Load());
+
+    private void SaveSettings()
+    {
+        if (_persist)
+            Capture().Save();
+    }
+
+    /// <summary>The persistent settings as they are now.</summary>
+    private PlayerSettings Capture() => new(
+        Detail: Settings == null ? null : DetailPreset.All[Settings.Detail].Name,
+        Lighting: Settings == null ? null : Settings.Lightings[Settings.Lighting].Name,
+        Wind: Wind?.Strength,
+        MotionBlur: MotionBlur?.Visible,
+        Fullscreen: IsFullscreen(),
+        Sound: !AudioServer.IsBusMute(MasterBus),
+        Volume: Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus)),
+        Sensitivity: Player == null ? null : Player.MouseSensitivity / _baseSensitivity,
+        HeadBob: Player == null ? null : Player.HeadBobAmount > 0f);
+
+    /// <summary>Applies every saved value the same way its menu control does; unset or unknown ones are skipped.</summary>
+    private void Apply(PlayerSettings s)
+    {
+        if (Settings != null)
+        {
+            int detail = Array.FindIndex(DetailPreset.All, p => p.Name == s.Detail);
+            if (detail >= 0 && detail != Settings.Detail)
+                Settings.ApplyDetail(detail);
+            int lighting = Settings.Lightings.ToList().FindIndex(l => l.Name == s.Lighting);
+            if (lighting >= 0 && lighting != Settings.Lighting)
+                Settings.ApplyLighting(lighting);
+        }
+        if (s.Wind is float wind && Wind != null)
+            Wind.Strength = Mathf.Clamp(wind, 0f, 3f);
+        if (s.MotionBlur is bool blur && MotionBlur != null)
+            MotionBlur.Visible = blur;
+        if (s.Fullscreen is bool fullscreen && fullscreen != IsFullscreen())
+            Trigger(InputActions.ToggleFullscreen);
+        if (s.Sound is bool sound)
+            AudioServer.SetBusMute(MasterBus, !sound);
+        if (s.Volume is float volume)
+            AudioServer.SetBusVolumeDb(MasterBus, Mathf.LinearToDb(Mathf.Clamp(volume, 0f, 1f)));
+        if (s.Sensitivity is float sensitivity && Player != null)
+            Player.MouseSensitivity = _baseSensitivity * Mathf.Clamp(sensitivity, 0.25f, 3f);
+        if (s.HeadBob is bool headBob && Player != null)
+            Player.HeadBobAmount = headBob ? _baseHeadBob : 0f;
+    }
 
     public void Open()
     {
@@ -98,6 +159,7 @@ public partial class SettingsMenu : Control
             Player.InputEnabled = true;
         MouseCapture.SetCursorWanted(this, false);
         OpenChanged?.Invoke(false);
+        SaveSettings();
     }
 
     /// <summary>Fires an input action exactly as its key would.</summary>

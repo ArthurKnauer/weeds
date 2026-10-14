@@ -21,6 +21,7 @@ public partial class TestRunner : Node
 
     public override async void _Ready()
     {
+        PlayerSettings.Enabled = false; // tests load the main scene: never read or write the player's settings
         Run("LOD plan halves down to a last level at the minimum fraction", LodPlanHalvesToMinimum);
         Run("LOD plan steps by the given ratio", LodPlanStepsByRatio);
         Run("LOD plan is empty without blades", LodPlanEmptyWithoutBlades);
@@ -31,6 +32,8 @@ public partial class TestRunner : Node
         Run("Grass fade start matches GrassField.FadeStartFraction", FadeStartMatches);
         Run("Terrain copies every canopy uniform", CanopyParametersMatch);
         Run("Terrain copies canopy changes from the grass", TerrainCopiesCanopyChanges);
+        Run("Player settings round-trip through a config file", PlayerSettingsRoundTrip);
+        Run("Player settings leave missing or broken values unset", PlayerSettingsTolerateGaps);
         await RunAsync("Zero grass density streams no chunks", ZeroDensityStreamsNothing);
         await RunAsync("Player stands on any IGround", PlayerStandsOnInjectedGround);
         await RunAsync("Main scene starts from project globals, not a previous run's", MainSceneResetsGlobals);
@@ -264,6 +267,28 @@ public partial class TestRunner : Node
         }
         Check(ShaderGlobals.Get(zenith).AsVector3().IsEqualApprox(ShaderGlobals.ProjectValue(zenith).AsVector3()),
             "leaving the main scene must not leave its globals behind");
+    }
+
+    private static void PlayerSettingsRoundTrip()
+    {
+        var saved = new PlayerSettings(Detail: "Ultra", Lighting: "Morning", Wind: 1.75f, MotionBlur: false, Fullscreen: true,
+            Sound: false, Volume: 0.4f, Sensitivity: 1.5f, HeadBob: false);
+        var config = new ConfigFile();
+        saved.WriteTo(config);
+        var parsed = new ConfigFile();
+        Check(parsed.Parse(config.EncodeToText()) == Error.Ok, "the written settings must parse");
+        PlayerSettings loaded = PlayerSettings.ReadFrom(parsed);
+        Check(loaded == saved, $"round trip changed the settings: {loaded}");
+    }
+
+    private static void PlayerSettingsTolerateGaps()
+    {
+        var config = new ConfigFile();
+        Check(config.Parse("[world]\nwind=1.2\nmotion_blur=\"yes\"\n") == Error.Ok, "test config must parse");
+        PlayerSettings loaded = PlayerSettings.ReadFrom(config);
+        Check(loaded.Wind == 1.2f, $"wind must load, got {loaded.Wind}");
+        Check(loaded.MotionBlur == null, "a value of the wrong type must stay unset");
+        Check(loaded.Detail == null && loaded.Volume == null && loaded.Sensitivity == null, "missing values must stay unset");
     }
 
     private static void TerrainCopiesCanopyChanges()

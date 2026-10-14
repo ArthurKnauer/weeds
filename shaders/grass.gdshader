@@ -100,7 +100,7 @@ void vertex() {
 	// collapses to a point (zero-area triangles, nothing rasterised) before
 	// any of the costly work below. ('return' is not allowed in vertex().)
 	float frac = density_fraction(dist);
-	float keep = lod_keep(rank, frac, dist);
+	float keep = lod_keep(rank, frac, dist) * grass_shadow_keep(seed, dist, PROJECTION_MATRIX);
 	if (keep <= 0.0) {
 		VERTEX = origin;
 	} else {

@@ -58,6 +58,9 @@ public partial class GrassField : Node3D
     /// <see cref="ChunkSize"/>. Further out, grass shadows on grass don't show
     /// (docs/perf/2026-10-14-grass-shadow-distance).</summary>
     [Export(PropertyHint.Range, "0,100,or_greater")] public float ShadowCastingDistance { get; set; } = 20f;
+    /// <summary>Over this distance before <see cref="ShadowDistance"/> plants stop casting
+    /// shadows one at a time (shader <c>grass_shadow_keep</c>), so the shadows have no edge.</summary>
+    [Export(PropertyHint.Range, "0,20,or_greater")] public float ShadowFadeLength { get; set; } = 4f;
     /// <summary>The field is re-evaluated after the target moves this far.</summary>
     [Export(PropertyHint.Range, "0,10,or_greater")] public float UpdateDistance { get; set; } = 2f;
     /// <summary>Blade count ratio between LOD levels. A chunk picks its level from its
@@ -70,7 +73,7 @@ public partial class GrassField : Node3D
     public static readonly string[] DrivenShaderParameters =
     {
         "lod_full_distance", "lod_min_fraction", "max_distance", "lod_near_multiplier", "lod_near_distance", "instance_density",
-        "instance_seed",
+        "instance_seed", "shadow_fade_start", "shadow_fade_end",
     };
 
     /// <summary>Upper bound of the height noise factor (<c>HEIGHT_NOISE_MAX</c> in grass_common.gdshaderinc).</summary>
@@ -185,6 +188,7 @@ public partial class GrassField : Node3D
     private void Initialize()
     {
         _hasUpdated = false;
+        _publishedShadowDistance = float.NaN;
         var errors = ValidateSettings();
         _plantHeight = MaxPlantHeight();
         if (GrassMaterial == null)
@@ -353,6 +357,7 @@ public partial class GrassField : Node3D
 
         _wanted.Clear();
         ActiveBladeCount = 0;
+        PublishShadowFade();
 
         for (int cz = minZ; cz <= maxZ; cz++)
         {
@@ -381,7 +386,9 @@ public partial class GrassField : Node3D
                     chunk.Instance.Multimesh = _lods[lod];
                 }
 
-                chunk.Instance.CastShadow = _castsShadows && distance < ShadowDistance
+                // Plants fade out of the shadows by ShadowDistance (shader); a chunk casts
+                // while any of its plants may be nearer, until the next update.
+                chunk.Instance.CastShadow = _castsShadows && distance < ShadowDistance + UpdateDistance
                     ? GeometryInstance3D.ShadowCastingSetting.On
                     : GeometryInstance3D.ShadowCastingSetting.Off;
 
@@ -400,6 +407,19 @@ public partial class GrassField : Node3D
         }
         foreach (var key in _toRemove)
             _active.Remove(key);
+    }
+
+    private float _publishedShadowDistance = float.NaN;
+
+    /// <summary>Hands the shadow fade band to the shader when the shadow distance changed.</summary>
+    private void PublishShadowFade()
+    {
+        float end = ShadowDistance;
+        if (end == _publishedShadowDistance || GrassMaterial == null)
+            return;
+        GrassMaterial.SetShaderParameter("shadow_fade_end", end);
+        GrassMaterial.SetShaderParameter("shadow_fade_start", Mathf.Max(end - ShadowFadeLength, 0f));
+        _publishedShadowDistance = end;
     }
 
     private int SelectLod(float distance) => GrassLod.SelectLevel(_lodFractions, DensityFraction(distance));

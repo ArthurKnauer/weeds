@@ -25,6 +25,11 @@ uniform float instance_density = 88.0;
 uniform float scatter_jitter_max = 0.6;
 // GrassField.Seed: fields sharing chunk cells still get their own randoms.
 uniform int instance_seed = 0;
+// Shadow casters thin out between these distances, one random plant at a
+// time, so the grass shadows end without an edge (GrassField.ShadowDistance
+// and ShadowFadeLength; chunks that may hold plants nearer cast shadows).
+uniform float shadow_fade_start = 6.0;
+uniform float shadow_fade_end = 10.0;
 
 group_uniforms wind;
 // How far gusts and flutter bend the plants: 1 for grass, less for stiffer
@@ -110,6 +115,16 @@ vec3 grass_field_normal(vec3 ground_n, float gust, float tilt) {
 	vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
 	float bend = clamp(wind_strength * gust * gust, 0.0, 1.5) * tilt;
 	return normalize(ground_n - vec3(wdir.x, 0.0, wdir.y) * bend);
+}
+
+// 0 for plants that cast no shadow at this distance, in shadow passes
+// (orthographic projection); 1 otherwise.
+float grass_shadow_keep(ivec2 seed, float dist, mat4 projection) {
+	if (projection[3][3] != 1.0) {
+		return 1.0;
+	}
+	float fade = smoothstep(shadow_fade_start, max(shadow_fade_end, shadow_fade_start + 1e-3), dist);
+	return step(fade, world_hash(seed + ivec2(-6113, 2333)));
 }
 
 // 1 for instances the LOD keeps, falling to 0 just before one is culled.

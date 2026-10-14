@@ -107,7 +107,8 @@ void vertex() {
 	float frac = density_fraction(dist);
 	vec2 world_xz = origin.xz + world_origin;
 	float keep = lod_keep(rank, frac, dist)
-			* step(world_hash(seed + ivec2(1777, -2671)), patch_mask(world_xz));
+			* step(world_hash(seed + ivec2(1777, -2671)), patch_mask(world_xz))
+			* grass_shadow_keep(seed, dist, PROJECTION_MATRIX);
 
 	vec4 field = world_field(origin.xz);
 	float dryness = meadow_dryness_of(field.z);

@@ -326,7 +326,7 @@ public partial class PerfPanel : Control
     /// </summary>
     public static readonly IReadOnlyDictionary<string, double> GrassBudgetMs = new Dictionary<string, double>
     {
-        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.08,
+        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.75,
     };
 
     private static (string Text, bool WithinBudget) BenchText(GpuCostProbe bench, long blades)

@@ -115,7 +115,8 @@ shader_parameter/scatter_jitter_max = 0.6
 shader_parameter/flutter = 0.1
 shader_parameter/push_radius = 1.3
 shader_parameter/push_strength = 1.0
-shader_parameter/blade_height = 0.825
+shader_parameter/blade_height = 0.7
+shader_parameter/clump_height = 0.9
 shader_parameter/blade_height_variation = 0.35
 shader_parameter/blade_width = 0.035
 shader_parameter/blade_taper = 0.4
@@ -251,6 +252,7 @@ Terrain = NodePath("../Terrain")
 script = ExtResource("3_grass")
 Target = NodePath("../Player")
 GrassMaterial = SubResource("Mat_grass")
+BladesPerSquareMeter = 70.0
 NearDensityMultiplier = 2.0
 ShadowCastingDistance = 10.0
 

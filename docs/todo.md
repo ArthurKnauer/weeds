@@ -59,5 +59,26 @@ Measured, not applied (revisit if the trade-off changes):
   slowly, using a decaying force map. A gameplay-feel feature.
 - [ ] **Shape blending at the 5 → 2 segment switch** (G3, Ghost of Tsushima).
   Skipped so far, because no pop was visible.
-- [ ] **Far grass as volumes or texture slices** (G12, Nanite, Boulanger).
-  Only relevant beyond the grass draw distance.
+- [ ] **Far grass as texture slices** (G12, Boulanger et al. 2009). Low
+  priority. Assessed 2026-10-15:
+  - **Nanite Voxels are out.** They are built into Unreal's renderer, and
+    Godot has no voxel rasterizer.
+  - **Boulanger's slices would work in Godot.** A grid of alpha-tested
+    vertical and horizontal quads in a ring from about 60 m, with textures
+    baked from the blades through an orthographic `SubViewport`. Blades
+    would thin out where the slices fade in, both dithered. The slices would
+    need the same palette, dryness, height patches and gust sheen; wind
+    could only shift their texture.
+  - **Little to gain in speed.** Measured with the 0.7 m / 70 per m² defaults:
+    grass costs 1.582 ms at 180 m (707 k blades), 1.430 ms at 100 m and
+    1.351 ms at 60 m (454 k). So the blades from 60 to 180 m cost only
+    0.23 ms, and alpha-tested slices cost something too. Cards cost 7–44 %
+    more than blades here, from overdraw.
+  - **Grazing angles:** slices seen almost edge-on near the horizon show
+    up as lines.
+  - **Beyond the grass, the ground already plays the far tier** (canopy
+    colour, fuzz, sheen).
+  - **The only real gain would be the look:** fuzzy grass silhouettes on
+    far hill crests, where the ground's outline is smooth. Cheaper ways to
+    get that: a few alpha-tested shells over the far terrain, or drawing
+    the grass a bit further near the horizon line.

@@ -29,6 +29,7 @@
 [ext_resource type="Texture2D" path="res://assets/ground/ground_detail.png" id="29_ground_detail"]
 [ext_resource type="Texture2D" path="res://assets/ground/ground_detail_normal.png" id="30_ground_normal"]
 [ext_resource type="Script" uid="uid://dtvhacfvrqn0v" path="res://scripts/WorldData.cs" id="31_world_data"]
+[ext_resource type="Script" path="res://scripts/ShadingRate.cs" id="32_shading_rate"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -386,7 +387,7 @@ Settings = NodePath("../../SceneSettings")
 Flowers = NodePath("../../Flowers")
 DistanceMarkers = NodePath("../../DistanceMarkers")
 
-[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Perf", "Tuning", "MotionBlur", "DistanceMarkers")]
+[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Perf", "Tuning", "MotionBlur", "DistanceMarkers", "ShadingRate")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -402,11 +403,16 @@ Perf = NodePath("../PerfPanel")
 Tuning = NodePath("../TuningPanel")
 MotionBlur = NodePath("../../Player/Head/Camera3D/MotionBlur")
 DistanceMarkers = NodePath("../../DistanceMarkers")
+ShadingRate = NodePath("../../ShadingRate")
 
 [node name="FootstepAudio" type="Node" parent="." unique_id=941088442 node_paths=PackedStringArray("Player")]
 script = ExtResource("22_footsteps")
 Player = NodePath("../Player")
 VolumeDb = -31.5
+
+[node name="ShadingRate" type="Node" parent="." node_paths=PackedStringArray("Camera")]
+script = ExtResource("32_shading_rate")
+Camera = NodePath("../Player/Head/Camera3D")
 
 [node name="FloatingOrigin" type="Node" parent="." unique_id=156399158 node_paths=PackedStringArray("Target", "RestartOnShift")]
 script = ExtResource("18_origin")

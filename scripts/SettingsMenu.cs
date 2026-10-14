@@ -31,6 +31,7 @@ public partial class SettingsMenu : Control
     [Export] public TuningPanel? Tuning { get; set; }
     [Export] public Node3D? MotionBlur { get; set; }
     [Export] public GrassDistanceMarkers? DistanceMarkers { get; set; }
+    [Export] public ShadingRate? ShadingRate { get; set; }
     [Export] public int FontSize { get; set; } = 15;
     /// <summary>Open the menu when the window loses focus (off for automated runs).</summary>
     [Export] public bool PauseOnFocusLoss { get; set; } = true;
@@ -42,7 +43,7 @@ public partial class SettingsMenu : Control
     private bool _syncing;
     private bool _persist;
 
-    private OptionButton? _detail, _lighting;
+    private OptionButton? _detail, _lighting, _shadingRate;
     private HSlider? _wind, _volume, _sensitivity;
     private CheckButton? _sound, _headBob, _fly, _stats, _perf, _distances, _grass, _fullscreen, _motionBlur;
 
@@ -196,6 +197,8 @@ public partial class SettingsMenu : Control
         _distances!.ButtonPressed = DistanceMarkers?.Shown ?? false;
         _grass!.ButtonPressed = Hud?.Grass?.Visible ?? true;
         _fullscreen!.ButtonPressed = IsFullscreen();
+        _shadingRate!.Selected = (int)(ShadingRate?.Current ?? Meadow.ShadingRate.Mode.Off);
+        _shadingRate.Disabled = ShadingRate == null;
         _syncing = false;
     }
 
@@ -272,6 +275,7 @@ public partial class SettingsMenu : Control
         _perf = AddCheck(debug, "Performance panel  (F4)", on => { if ((Perf?.Visible ?? false) != on) Trigger(InputActions.TogglePerf); });
         _distances = AddCheck(debug, "Grass distance markers", on => { if (DistanceMarkers != null) DistanceMarkers.Shown = on; });
         _grass = AddCheck(debug, "Grass and flowers  (1)", on => { if ((Hud?.Grass?.Visible ?? true) != on) Trigger(InputActions.ToggleGrass); });
+        _shadingRate = AddOption(debug, "Variable-rate shading", Meadow.ShadingRate.Names, i => ShadingRate?.Apply((Meadow.ShadingRate.Mode)i));
         AddHeader(debug, "Tools");
         AddButton(debug, "Shader tuning panel  (F7)", () =>
         {

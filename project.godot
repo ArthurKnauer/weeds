@@ -16,6 +16,10 @@ run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="res://icon.svg"
 
+[autoload]
+
+InputActions="*res://scripts/InputActions.cs"
+
 [display]
 
 window/size/viewport_width=1600

@@ -63,7 +63,6 @@ public partial class PerfPanel : Control
 
     public override void _Ready()
     {
-        InputActions.Register();
         MouseFilter = MouseFilterEnum.Ignore;
         _viewport = GetViewport().GetViewportRid();
         _probe = new GpuCostProbe(BuildFeatures());

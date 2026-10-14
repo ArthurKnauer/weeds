@@ -70,7 +70,6 @@ public partial class TuningPanel : Control
 
     public override void _Ready()
     {
-        InputActions.Register();
         _initialMoteAmount = Motes?.Amount ?? 0;
         _initialMoteLifetime = Motes?.Lifetime ?? 0.0;
         // Before anything can change them.

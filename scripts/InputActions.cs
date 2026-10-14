@@ -5,8 +5,10 @@ namespace Meadow;
 /// <summary>
 /// Registers the game's input actions in code so the bindings live next to
 /// the code that uses them. Physical keycodes keep WASD layout-independent.
+/// An autoload (project.godot), so the actions exist before any scene's
+/// <c>_Ready</c>.
 /// </summary>
-public static class InputActions
+public partial class InputActions : Node
 {
     public const string MoveForward = "move_forward";
     public const string MoveBack = "move_back";
@@ -27,14 +29,8 @@ public static class InputActions
     public const string ToggleTuning = "toggle_tuning";
     public const string Descend = "descend";
 
-    private static bool _registered;
-
-    public static void Register()
+    public override void _EnterTree()
     {
-        if (_registered)
-            return;
-        _registered = true;
-
         Add(MoveForward, Key.W, Key.Up);
         Add(MoveBack, Key.S, Key.Down);
         Add(MoveLeft, Key.A, Key.Left);

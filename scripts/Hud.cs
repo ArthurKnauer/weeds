@@ -27,8 +27,6 @@ public partial class Hud : CanvasLayer
 
     public override void _Ready()
     {
-        InputActions.Register();
-
         foreach (string arg in OS.GetCmdlineUserArgs())
         {
             if (arg.StartsWith("--screenshot=", StringComparison.Ordinal))

@@ -34,6 +34,7 @@ public partial class TestRunner : Node
         Run("Terrain copies canopy changes from the grass", TerrainCopiesCanopyChanges);
         Run("Player settings round-trip through a config file", PlayerSettingsRoundTrip);
         Run("Player settings leave missing or broken values unset", PlayerSettingsTolerateGaps);
+        Run("Input autoload binds every action", InputActionsBound);
         await RunAsync("Zero grass density streams no chunks", ZeroDensityStreamsNothing);
         await RunAsync("Player stands on any IGround", PlayerStandsOnInjectedGround);
         await RunAsync("Main scene starts from project globals, not a previous run's", MainSceneResetsGlobals);
@@ -267,6 +268,17 @@ public partial class TestRunner : Node
         }
         Check(ShaderGlobals.Get(zenith).AsVector3().IsEqualApprox(ShaderGlobals.ProjectValue(zenith).AsVector3()),
             "leaving the main scene must not leave its globals behind");
+    }
+
+    private static void InputActionsBound()
+    {
+        var actions = typeof(InputActions).GetFields()
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+            .Select(f => (string)f.GetRawConstantValue()!)
+            .ToList();
+        Check(actions.Count > 10, $"expected the action constants, found {actions.Count}");
+        foreach (string action in actions)
+            Check(InputMap.HasAction(action) && InputMap.ActionGetEvents(action).Count > 0, $"{action} has no binding");
     }
 
     private static void PlayerSettingsRoundTrip()

@@ -49,7 +49,6 @@ public partial class SettingsMenu : Control
 
     public override void _Ready()
     {
-        InputActions.Register();
         _baseSensitivity = Player?.MouseSensitivity ?? 0.0022f;
         _baseHeadBob = Player?.HeadBobAmount ?? 0.035f;
         Build();

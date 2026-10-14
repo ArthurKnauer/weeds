@@ -77,7 +77,6 @@ public partial class PlayerController : Node3D
 
     public override void _Ready()
     {
-        InputActions.Register();
         MouseCapture.Apply();
 
         _ground = Ground as IGround;

@@ -51,6 +51,8 @@ public static class TuningLayout
     public const string FlowerCardHeight = "flower_card_height";
     public const string MoteCount = "mote_count";
     public const string MoteLifetime = "mote_lifetime";
+    public const string ValleyMist = "valley_mist";
+    public const string ValleyMistDensity = "valley_mist_density";
     public const string LimiterEnabled = "roughness_limiter_enabled";
     public const string LimiterAmount = "roughness_limiter_amount";
     public const string LimiterLimit = "roughness_limiter_limit";
@@ -170,6 +172,10 @@ public static class TuningLayout
             new("Field", new TuningEntry[] { new NodeEntry(FlowerDensity, "plants per m²"), new NodeEntry(FlowerCardHeight, "card height (m)") }),
             new("Wind (stiffer than the grass)", new TuningEntry[] { F("wind_bend", "bend"), F("flutter", "flutter") }),
         }, AutoMaterial: TuningTarget.Flowers),
+        new("Motes", new TuningSection[]
+        {
+            new("Particles", new TuningEntry[] { new NodeEntry(MoteCount, "count"), new NodeEntry(MoteLifetime, "lifetime (s)") }),
+        }, AutoMaterial: TuningTarget.Motes),
         new("Sky", new TuningSection[]
         {
             new("Sky colours (global, from the lighting preset)", new TuningEntry[]
@@ -178,20 +184,33 @@ public static class TuningLayout
                 new GlobalColorEntry("sky_horizon_color", "horizon", FromLightingPreset: true),
                 new GlobalColorEntry("sky_sunset_color", "sunset", FromLightingPreset: true),
             }),
-            new("Fog (colour, density and height fog from the lighting preset)", new TuningEntry[]
+        }),
+        new("Fog", new TuningSection[]
+        {
+            new("Distance fog (colour and density from the lighting preset)", new TuningEntry[]
             {
                 new EnvironmentEntry("fog_enabled", "on"),
                 new EnvironmentEntry("fog_light_color", "colour"),
                 new EnvironmentEntry("fog_density", "density", 0f, 0.01f, 0.0001f),
-                new EnvironmentEntry("fog_height", "height fog below (m)", -40f, 20f, 0.5f),
-                new EnvironmentEntry("fog_height_density", "height fog thickening", 0f, 0.1f, 0.001f),
                 new EnvironmentEntry("fog_sun_scatter", "sun scatter"),
                 new EnvironmentEntry("fog_aerial_perspective", "sky colour in fog"),
-                new EnvironmentEntry("fog_mode", "depth fog (clear near field)"),
-                new EnvironmentEntry("fog_depth_begin", "depth fog begins (m)", 0f, 500f, 1f),
-                new EnvironmentEntry("fog_depth_end", "depth fog full (m, 0: camera far)", 0f, 4000f, 10f),
             }),
-            new("Tonemap (AgX) and adjustment", new TuningEntry[]
+            new("Valley mist (height fog, from the lighting preset)", new TuningEntry[]
+            {
+                new NodeEntry(ValleyMist, "on"),
+                new EnvironmentEntry("fog_height", "below height (m)", -40f, 20f, 0.5f),
+                new NodeEntry(ValleyMistDensity, "thickening per metre"),
+            }),
+            new("Clear near field (depth fog instead of distance fog)", new TuningEntry[]
+            {
+                new EnvironmentEntry("fog_mode", "on"),
+                new EnvironmentEntry("fog_depth_begin", "fog begins (m)", 0f, 500f, 1f),
+                new EnvironmentEntry("fog_depth_end", "fog full (m, 0: camera far)", 0f, 4000f, 10f),
+            }, Folded: true),
+        }),
+        new("Image", new TuningSection[]
+        {
+            new("Tonemap (AgX) and adjustment, whole image", new TuningEntry[]
             {
                 new EnvironmentEntry("tonemap_exposure", "exposure", 0.25f, 4f, 0.01f),
                 new EnvironmentEntry("tonemap_agx_contrast", "AgX contrast", 0.5f, 3f, 0.01f),
@@ -200,10 +219,6 @@ public static class TuningLayout
                 new EnvironmentEntry("adjustment_saturation", "saturation (after tonemap)", 0f, 2f, 0.01f),
             }),
         }),
-        new("Motes", new TuningSection[]
-        {
-            new("Particles", new TuningEntry[] { new NodeEntry(MoteCount, "count"), new NodeEntry(MoteLifetime, "lifetime (s)") }),
-        }, AutoMaterial: TuningTarget.Motes),
     };
 
     public static IEnumerable<TuningEntry> Entries => Tabs.SelectMany(t => t.Sections).SelectMany(s => s.Entries);

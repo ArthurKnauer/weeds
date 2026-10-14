@@ -64,6 +64,12 @@ public partial class TuningPanel : Control
     private readonly Dictionary<string, Variant> _initialEnvironment = new();
 
     private Godot.Environment? Environment => Settings?.WorldEnvironment?.Environment;
+    private bool _initialValleyMist;
+
+    /// <summary>The current lighting preset's valley mist strength.</summary>
+    private float ValleyMistDensityDefault => Settings != null && Settings.Lighting < Settings.Lightings.Count
+        ? Settings.Lightings[Settings.Lighting].FogHeightDensity
+        : 0f;
     /// <summary>Uniform values of each material as first seen (as loaded from main.tscn): the reset targets.</summary>
     private readonly Dictionary<ShaderMaterial, Dictionary<string, Variant>> _defaults = new();
     /// <summary>Folded state per "tab/section", kept across rebuilds.</summary>
@@ -92,6 +98,7 @@ public partial class TuningPanel : Control
     {
         _initialMoteAmount = Motes?.Amount ?? 0;
         _initialMoteLifetime = Motes?.Lifetime ?? 0.0;
+        _initialValleyMist = Settings?.ValleyMist ?? false;
         if (Environment is Godot.Environment env)
         {
             foreach (EnvironmentEntry entry in TuningLayout.Entries.OfType<EnvironmentEntry>())
@@ -188,6 +195,8 @@ public partial class TuningPanel : Control
         {
             AnchorLeft = 1f, AnchorRight = 1f, AnchorTop = 0f, AnchorBottom = 1f,
             OffsetLeft = -540f, OffsetRight = -10f, OffsetTop = 10f, OffsetBottom = -80f,
+            // Wider than 530 px when the tabs need it, growing to the left.
+            GrowHorizontal = GrowDirection.Begin,
         };
         AddChild(panel);
         var layout = new VBoxContainer();
@@ -206,7 +215,8 @@ public partial class TuningPanel : Control
         AddButton(header, "Copy values", CopyValues);
         AddButton(header, "Reset all", ResetAll);
 
-        _tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        // Every tab visible at once: the panel widens instead of scrolling the tab row.
+        _tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill, ClipTabs = false };
         _tabs.AddThemeFontSizeOverride("font_size", FontSize);
         layout.AddChild(_tabs);
     }
@@ -355,6 +365,13 @@ public partial class TuningPanel : Control
             case TuningLayout.MoteCount when Motes != null:
                 AddSliderRow(entry.Label, "Motes.amount", 0, 20000, 100, () => Motes.Amount, _initialMoteAmount, v => Motes.Amount = Mathf.Max(1, (int)v));
                 break;
+            case TuningLayout.ValleyMist when Settings != null:
+                AddCheckRow(entry.Label, "SceneSettings.ValleyMist", Settings.ValleyMist, _initialValleyMist, on => Settings.ValleyMist = on);
+                break;
+            case TuningLayout.ValleyMistDensity when Settings != null:
+                AddSliderRow(entry.Label, "fog_height_density while the mist is on (lighting preset)", 0, 0.1, 0.001,
+                    () => Settings.ValleyMistDensity, ValleyMistDensityDefault, v => Settings.ValleyMistDensity = (float)v);
+                break;
             case TuningLayout.LimiterEnabled:
                 AddCheckRow(entry.Label, RoughnessLimiter.Setting + "enabled", RoughnessLimiter.Enabled, RoughnessLimiter.ProjectEnabled, on => RoughnessLimiter.Enabled = on);
                 break;
@@ -407,7 +424,7 @@ public partial class TuningPanel : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter,
             FocusMode = FocusModeEnum.None,
         };
-        var readout = new Label { Text = Format((float)value), CustomMinimumSize = new Vector2(56f, 0f), HorizontalAlignment = HorizontalAlignment.Right };
+        var readout = new Label { Text = Format((float)value, step), CustomMinimumSize = new Vector2(56f, 0f), HorizontalAlignment = HorizontalAlignment.Right };
         readout.AddThemeFontSizeOverride("font_size", FontSize);
         row.AddChild(slider);
         row.AddChild(readout);
@@ -416,13 +433,13 @@ public partial class TuningPanel : Control
             // Step snapping could move the default off; set it exactly afterwards.
             slider.SetValueNoSignal(initial);
             changed(initial);
-            readout.Text = Format((float)initial);
+            readout.Text = Format((float)initial, step);
         });
         reset.Disabled = Mathf.IsEqualApprox(value, initial);
         slider.ValueChanged += v =>
         {
             changed(v);
-            readout.Text = Format((float)v);
+            readout.Text = Format((float)v, step);
             reset.Disabled = Mathf.IsEqualApprox(v, initial);
         };
     }
@@ -603,6 +620,11 @@ public partial class TuningPanel : Control
         foreach (GlobalFloatEntry entry in TuningLayout.Entries.OfType<GlobalFloatEntry>())
             ShaderGlobals.Reset(entry.Name);
         RoughnessLimiter.Reset();
+        if (Settings != null)
+        {
+            Settings.ValleyMist = _initialValleyMist;
+            Settings.ValleyMistDensity = ValleyMistDensityDefault;
+        }
         if (Environment is Godot.Environment env)
         {
             foreach (EnvironmentEntry entry in TuningLayout.Entries.OfType<EnvironmentEntry>())
@@ -650,6 +672,14 @@ public partial class TuningPanel : Control
                 () => Motes.Amount, () => _initialMoteAmount, v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()));
             yield return new Tunable("Motes", "lifetime", heading, "lifetime = ",
                 () => Motes.Lifetime, () => _initialMoteLifetime, v => Motes.Lifetime = v.AsDouble());
+        }
+        if (Settings != null)
+        {
+            yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",
+                () => Settings.ValleyMist, () => _initialValleyMist, v => Settings.ValleyMist = v.AsBool());
+            yield return new Tunable("SceneSettings", "ValleyMistDensity", "; the lighting preset (golden hour: Env_main fog_height_density)",
+                "fog_height_density = ", () => Settings.ValleyMistDensity, () => ValleyMistDensityDefault,
+                v => Settings.ValleyMistDensity = (float)v.AsDouble());
         }
         const string rendering = "; project.godot [rendering]";
         yield return new Tunable("roughness_limiter", "enabled", rendering, RoughnessLimiter.Setting + "enabled=",
@@ -763,4 +793,13 @@ public partial class TuningPanel : Control
     };
 
     private static string Format(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>A slider readout: at least three decimals, more when the slider's step is finer.</summary>
+    private static string Format(float v, double step)
+    {
+        int decimals = 3;
+        while (decimals < 6 && step > 0 && step < Math.Pow(10, -decimals) * 0.999)
+            decimals++;
+        return v.ToString("0." + new string('#', decimals), CultureInfo.InvariantCulture);
+    }
 }

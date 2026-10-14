@@ -24,6 +24,32 @@ public partial class SceneSettings : Node
     [Export] public DirectionalLight3D? Sun { get; set; }
     [Export] public WorldEnvironment? WorldEnvironment { get; set; }
     [Export] public GpuParticles3D? Motes { get; set; }
+    /// <summary>Height fog in the valleys (the lighting preset's <see cref="LightingPreset.FogHeightDensity"/>);
+    /// off, the fog is distance haze only. Costs about 0.007 ms.</summary>
+    [Export] public bool ValleyMist
+    {
+        get => _valleyMist;
+        set
+        {
+            _valleyMist = value;
+            ApplyValleyMist();
+        }
+    }
+
+    /// <summary>How fast the valley mist thickens per metre while it is on: the lighting
+    /// preset's value until set, and again after the next preset change.</summary>
+    public float ValleyMistDensity
+    {
+        get => _valleyMistDensity;
+        set
+        {
+            _valleyMistDensity = value;
+            ApplyValleyMist();
+        }
+    }
+
+    private bool _valleyMist;
+    private float _valleyMistDensity;
 
     private static readonly string[] SkyGlobals = { "sky_zenith_color", "sky_horizon_color", "sky_sunset_color" };
 
@@ -39,7 +65,19 @@ public partial class SceneSettings : Node
 
     public override void _EnterTree() => ResetEngineState();
 
-    public override void _ExitTree() => ResetEngineState();
+    public override void _ExitTree()
+    {
+        ResetEngineState();
+        // The Environment is a resource the next instance of the scene shares:
+        // leave it as authored, so that one captures golden hour again.
+        if (_lightings.Count > 0 && WorldEnvironment?.Environment is { } env)
+        {
+            LightingPreset authored = _lightings[0];
+            foreach (string property in LightingPreset.EnvironmentProperties)
+                env.Set(property, authored.EnvironmentValue(property));
+            env.FogHeightDensity = authored.FogHeightDensity;
+        }
+    }
 
     private static void ResetEngineState()
     {
@@ -54,6 +92,8 @@ public partial class SceneSettings : Node
         _msaa = GetViewport().Msaa3D;
         _motes = Motes?.Amount ?? 0;
         _lightings.Add(CaptureLighting("Golden hour"));
+        _valleyMistDensity = _lightings[0].FogHeightDensity;
+        ApplyValleyMist();
         _lightings.Add(LightingPreset.Morning);
 
         // `-- --detail=Ultra --lighting=Morning` pick presets at startup.
@@ -120,6 +160,15 @@ public partial class SceneSettings : Node
             foreach (string property in LightingPreset.EnvironmentProperties)
                 env.Set(property, preset.EnvironmentValue(property));
         }
+        _valleyMistDensity = preset.FogHeightDensity;
+        ApplyValleyMist();
+    }
+
+    private void ApplyValleyMist()
+    {
+        // Not while the scene loads: golden hour is captured from the Environment first.
+        if (_lightings.Count > 0 && WorldEnvironment?.Environment is { } env)
+            env.FogHeightDensity = _valleyMist ? _valleyMistDensity : 0f;
     }
 
     private LightingPreset CaptureLighting(string name)

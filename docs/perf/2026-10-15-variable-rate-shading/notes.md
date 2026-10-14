@@ -52,3 +52,19 @@ behaviour.
 and break the flowers, for savings that come from the sky and ground. "2×2
 while turning" hides the loss behind the motion blur, but only saves anything
 during turns. It isn't measured here, because the bench camera stands still.
+
+## Follow-up: sky only
+
+How much of the saving could the sky alone give, without touching the grass?
+
+| variant | frame with grass | saving | look |
+|---|---|---|---|
+| off | 2.774 ms | – | – |
+| 2×2 only above the default view's horizon (top 6–7 of 16 tile rows) | 2.67 ms | −0.10 ms | clouds slightly softer, no black pixels |
+| Godot's half-resolution sky pass (`use_half_res_pass`; full resolution kept only for the sun disk and the ground fade) | 2.724 ms | −0.05 ms | clouds clearly blurrier (`half-res-sky-clouds-full-vs-half.png`) |
+
+The sky is not the expensive part: most of the 0.34 ms that 2×2 saves
+everywhere comes from the ground and grass areas, where coarse shading
+shows. A per-frame rate image from the depth buffer (coarse in sky tiles,
+built by a CompositorEffect) would win about 0.1 ms. Neither variant was
+kept.

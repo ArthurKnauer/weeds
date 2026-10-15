@@ -187,11 +187,11 @@ public partial class TestRunner
     private static void InputActionsBound()
     {
         var actions = typeof(InputActions).GetFields()
-            .Where(f => f.IsLiteral && f.FieldType == typeof(string))
-            .Select(f => (string)f.GetRawConstantValue()!)
+            .Where(f => f.IsStatic && f.FieldType == typeof(StringName))
+            .Select(f => (StringName)f.GetValue(null)!)
             .ToList();
-        Check(actions.Count > 10, $"expected the action constants, found {actions.Count}");
-        foreach (string action in actions)
+        Check(actions.Count > 10, $"expected the action names, found {actions.Count}");
+        foreach (StringName action in actions)
             Check(InputMap.HasAction(action) && InputMap.ActionGetEvents(action).Count > 0, $"{action} has no binding");
     }
 

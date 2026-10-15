@@ -53,6 +53,10 @@ public partial class CloudField : Node
     private readonly Vector4[] _rect = new Vector4[MaxClouds];
     private readonly List<(float Distance, int Index)> _order = new();
 
+    // Set every frame: StringNames made from strings each call would be finalizable garbage.
+    private static readonly StringName CloudCount = "cloud_count", HorizonDip = "horizon_dip",
+        CloudDir = "cloud_dir", CloudSize = "cloud_size", CloudRect = "cloud_rect";
+
     public int VisibleCount { get; private set; }
 
     public override void _Ready()
@@ -110,11 +114,15 @@ public partial class CloudField : Node
         }
 
         VisibleCount = CloudsVisible ? count : 0;
-        _sky.SetShaderParameter("cloud_count", VisibleCount);
-        _sky.SetShaderParameter("horizon_dip", CloudLayout.HorizonDip(eye.Y));
-        _sky.SetShaderParameter("cloud_dir", _dir);
-        _sky.SetShaderParameter("cloud_size", _size);
-        _sky.SetShaderParameter("cloud_rect", _rect);
+        _sky.SetShaderParameter(CloudCount, VisibleCount);
+        _sky.SetShaderParameter(HorizonDip, CloudLayout.HorizonDip(eye.Y));
+        // An array Variant owns a native copy; disposing it at once keeps it off the finalizer queue.
+        using (Variant dir = _dir)
+            _sky.SetShaderParameter(CloudDir, dir);
+        using (Variant size = _size)
+            _sky.SetShaderParameter(CloudSize, size);
+        using (Variant rect = _rect)
+            _sky.SetShaderParameter(CloudRect, rect);
     }
 
     public static List<CloudSprite> LoadSprites(string path)

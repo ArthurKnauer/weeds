@@ -27,6 +27,10 @@ public partial class WindController : Node
     public const float MaxStrength = 3f;
     private double _time;
 
+    // Set every frame: StringNames made from strings each call would be finalizable garbage.
+    private static readonly StringName WindDirection = "wind_direction", WindStrength = "wind_strength",
+        WindOffset = "wind_offset", WindScale = "wind_scale";
+
     public float CurrentStrength { get; private set; }
     public Vector2 Direction { get; private set; } = Vector2.Right;
     public Vector2 Offset { get; private set; }
@@ -67,9 +71,9 @@ public partial class WindController : Node
             Field = WindField.FromImage(image);
         }
 
-        RenderingServer.GlobalShaderParameterSet("wind_direction", Direction);
-        RenderingServer.GlobalShaderParameterSet("wind_strength", CurrentStrength);
-        RenderingServer.GlobalShaderParameterSet("wind_offset", Offset);
-        RenderingServer.GlobalShaderParameterSet("wind_scale", Scale);
+        RenderingServer.GlobalShaderParameterSet(WindDirection, Direction);
+        RenderingServer.GlobalShaderParameterSet(WindStrength, CurrentStrength);
+        RenderingServer.GlobalShaderParameterSet(WindOffset, Offset);
+        RenderingServer.GlobalShaderParameterSet(WindScale, Scale);
     }
 }

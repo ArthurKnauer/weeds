@@ -171,12 +171,21 @@ Performance items follow the perf rule in `CLAUDE.md`.
   now gets collected in rare, long GCs, as it already did when standing
   still. Bench and screenshot unchanged
   (`docs/perf/2026-10-15-world-data-buffers/`).
-- [ ] **R7b Per-frame finalizable garbage.** Even standing still the game
+- [X] **R7b Per-frame finalizable garbage.** Even standing still the game
   allocates ~1.65 MB/s, ~5500 finalizable Godot wrapper objects per second
   (110 000 pending after 20 s). Every ~10 s a GC processes them and pauses
   13-30 ms: a visible hitch. Find the source with an allocation profiler
   (`dotnet-trace`, gc-verbose; not the `StringName`s of `CloudField`,
   `MotionBlur` and `ShaderGlobals`, tried) and remove it.
+  Done (`dotnet-trace` gc-verbose): `StringName`s converted from strings
+  (shader parameter names in six nodes, every input action check) and array /
+  `Projection` Variants (clouds, motion blur) left for the finalizer. Action
+  names and per-frame parameter names are now cached `StringName`s, the
+  Variants are disposed at once, `WorldData` no longer makes a closure per
+  frame. Standing still 1.51 → 0.16 MB/s (4.2 → 0.45 KB/frame), flying
+  1.18 → 0.35 MB/s; 20 s each: GCs 1 → 0, pause 9-18 → 0 ms, worst frame
+  19-29 → 4-9 ms, p99 unchanged or better. F4 shows managed KB/frame and GCs.
+  Bench and screenshot unchanged (`docs/perf/2026-10-15-managed-garbage/`).
 - [ ] **R8 Triangle blade tip.** While `width_strips` is off the two tip
   vertices coincide; a single tip vertex saves a vertex and a triangle per
   blade. Measure.

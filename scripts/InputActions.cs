@@ -6,28 +6,29 @@ namespace Meadow;
 /// Registers the game's input actions in code so the bindings live next to
 /// the code that uses them. Physical keycodes keep WASD layout-independent.
 /// An autoload (project.godot), so the actions exist before any scene's
-/// <c>_Ready</c>.
+/// <c>_Ready</c>. The names are <see cref="StringName"/>s: a string would be
+/// converted into a new (finalizable) StringName on every per-frame input check.
 /// </summary>
 public partial class InputActions : Node
 {
-    public const string MoveForward = "move_forward";
-    public const string MoveBack = "move_back";
-    public const string MoveLeft = "move_left";
-    public const string MoveRight = "move_right";
-    public const string Sprint = "sprint";
-    public const string Jump = "jump";
-    public const string PauseMenu = "pause_menu";
-    public const string ToggleFullscreen = "toggle_fullscreen";
-    public const string ToggleStats = "toggle_stats";
-    public const string Screenshot = "screenshot";
-    public const string TogglePerf = "toggle_perf";
-    public const string MeasureGpuCosts = "measure_gpu_costs";
-    public const string WindUp = "wind_up";
-    public const string WindDown = "wind_down";
-    public const string ToggleGrass = "toggle_grass";
-    public const string ToggleFly = "toggle_fly";
-    public const string ToggleTuning = "toggle_tuning";
-    public const string Descend = "descend";
+    public static readonly StringName MoveForward = "move_forward";
+    public static readonly StringName MoveBack = "move_back";
+    public static readonly StringName MoveLeft = "move_left";
+    public static readonly StringName MoveRight = "move_right";
+    public static readonly StringName Sprint = "sprint";
+    public static readonly StringName Jump = "jump";
+    public static readonly StringName PauseMenu = "pause_menu";
+    public static readonly StringName ToggleFullscreen = "toggle_fullscreen";
+    public static readonly StringName ToggleStats = "toggle_stats";
+    public static readonly StringName Screenshot = "screenshot";
+    public static readonly StringName TogglePerf = "toggle_perf";
+    public static readonly StringName MeasureGpuCosts = "measure_gpu_costs";
+    public static readonly StringName WindUp = "wind_up";
+    public static readonly StringName WindDown = "wind_down";
+    public static readonly StringName ToggleGrass = "toggle_grass";
+    public static readonly StringName ToggleFly = "toggle_fly";
+    public static readonly StringName ToggleTuning = "toggle_tuning";
+    public static readonly StringName Descend = "descend";
 
     public override void _EnterTree()
     {
@@ -51,7 +52,7 @@ public partial class InputActions : Node
         Add(WindDown, Key.Minus, Key.KpSubtract);
     }
 
-    private static void Add(string action, params Key[] keys)
+    private static void Add(StringName action, params Key[] keys)
     {
         if (!InputMap.HasAction(action))
             InputMap.AddAction(action);

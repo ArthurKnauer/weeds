@@ -84,6 +84,8 @@ public partial class GrassField : Node3D
     public const float MaxHeightNoiseFactor = 1.6f;
     /// <summary>Caps the per-chunk instance buffer (64 MB of floats at this size).</summary>
     private const int MaxBladesPerChunk = 1 << 20;
+    // Set on every chunk placed while streaming; a string would make a new StringName each time.
+    private static readonly StringName ChunkCell = "chunk_cell";
 
     private readonly List<MultiMesh> _lods = new();
     private float _plantHeight;
@@ -475,7 +477,7 @@ public partial class GrassField : Node3D
         int quarterTurns = (int)(WorldNoise.Hash(key.X, key.Y) * 4f);
         var basis = new Basis(Vector3.Up, quarterTurns * Mathf.Pi * 0.5f);
         instance.GlobalTransform = new Transform3D(basis, WorldOrigin.ToScene(worldX, 0f, worldZ));
-        instance.SetInstanceShaderParameter("chunk_cell", key);
+        instance.SetInstanceShaderParameter(ChunkCell, key);
 
         // Instances sit at y = 0 and are lifted onto the terrain in the shader,
         // so frustum culling needs explicit bounds that include the terrain.

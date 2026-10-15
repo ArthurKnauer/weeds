@@ -132,12 +132,12 @@ public partial class SmokeTest : Node
 
     private static double Distance((double X, double Z) a, (double X, double Z) b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z));
 
-    private async Task Hold(double seconds, params string[] actions)
+    private async Task Hold(double seconds, params StringName[] actions)
     {
-        foreach (string action in actions)
+        foreach (StringName action in actions)
             Input.ActionPress(action);
         await Seconds(seconds);
-        foreach (string action in actions)
+        foreach (StringName action in actions)
             Input.ActionRelease(action);
     }
 

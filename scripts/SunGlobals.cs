@@ -9,9 +9,11 @@ namespace Meadow;
 /// </summary>
 public partial class SunGlobals : DirectionalLight3D
 {
+    private static readonly StringName SunDirection = "sun_direction";
+
     public override void _Process(double delta)
     {
         // A directional light shines along -Z, so the sun lies along +Z.
-        RenderingServer.GlobalShaderParameterSet("sun_direction", GlobalBasis.Z.Normalized());
+        RenderingServer.GlobalShaderParameterSet(SunDirection, GlobalBasis.Z.Normalized());
     }
 }

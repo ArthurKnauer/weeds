@@ -22,6 +22,9 @@ public partial class MotionBlur : MeshInstance3D
     [Export(PropertyHint.Range, "1,256")] public float MaxBlurPixels { get; set; } = 64f;
 
     private const string ShaderPath = "res://shaders/motion_blur.gdshader";
+    // Set every frame: StringNames made from strings each call would be finalizable garbage.
+    private static readonly StringName BlurScale = "blur_scale", PreviousView = "previous_view",
+        MaxBlurPixelsParam = "max_blur_pixels", SamplesParam = "samples";
 
     private ShaderMaterial? _material;
     private Transform3D _previousCamera;
@@ -62,10 +65,12 @@ public partial class MotionBlur : MeshInstance3D
 
         // Exposure as a share of this frame's motion; a long frame (hitch) blurs less, not more.
         float frame = Mathf.Max((float)delta, 1e-3f);
-        _material.SetShaderParameter("blur_scale", Mathf.Clamp(ShutterSeconds / frame, 0f, 4f));
-        _material.SetShaderParameter("previous_view", new Projection(_previousCamera.AffineInverse()));
-        _material.SetShaderParameter("max_blur_pixels", MaxBlurPixels);
-        _material.SetShaderParameter("samples", Samples);
+        _material.SetShaderParameter(BlurScale, Mathf.Clamp(ShutterSeconds / frame, 0f, 4f));
+        // A Projection Variant owns native memory; disposing it at once keeps it off the finalizer queue.
+        using (Variant view = new Projection(_previousCamera.AffineInverse()))
+            _material.SetShaderParameter(PreviousView, view);
+        _material.SetShaderParameter(MaxBlurPixelsParam, MaxBlurPixels);
+        _material.SetShaderParameter(SamplesParam, Samples);
         _previousCamera = camera;
     }
 }

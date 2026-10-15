@@ -103,7 +103,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/AppCommands.cs` | App and debug commands by key: wind +/- (not while the menu is open), grass on/off, fullscreen, screenshots, the `--screenshot` run; the shared fullscreen check |
 | `scripts/CommandLine.cs` | Reads every command-line flag (the debug args above), the engine's `--fixed-fps` and what counts as an automated run |
 | `scripts/MouseCapture.cs` | Owns the mouse mode: free while the menu or tuning panel is open, else captured for mouse look |
-| `scripts/PerfPanel.cs` | F4 per-frame ms breakdown (CPU sections, physics, render, GPU passes, per-feature GPU cost) |
+| `scripts/PerfPanel.cs` | F4 per-frame ms breakdown (CPU sections, physics, render, GPU passes, per-feature GPU cost), managed allocations per frame and GCs |
 | `scripts/GrassBench.cs` | `--bench`: grass GPU cost against its budget per GPU (`GrassBudgetMs`) |
 | `scripts/FrameProfiler.cs` | `using var _ = FrameProfiler.Measure("Name");` CPU section timing |
 | `scripts/GpuCostProbe.cs`, `scripts/GpuCostFeatures.cs` | Per-feature GPU cost by switching features off one at a time; scene features to switch |

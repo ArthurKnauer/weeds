@@ -163,7 +163,7 @@ public partial class SettingsMenu : Control
     }
 
     /// <summary>Fires an input action exactly as its key would.</summary>
-    public static void Trigger(string action)
+    public static void Trigger(StringName action)
     {
         Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = true });
         Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = false });
@@ -277,7 +277,7 @@ public partial class SettingsMenu : Control
     }
 
     /// <summary>Closes the menu, then fires an action once the menu is off screen.</summary>
-    private async void CloseThen(string action, int framesLater = 0)
+    private async void CloseThen(StringName action, int framesLater = 0)
     {
         Close();
         for (int i = 0; i < framesLater; i++)

@@ -97,12 +97,14 @@ public partial class WorldData : Node
         Vector2 target = WorldOrigin.ToWorld(Target.GlobalPosition);
         if (target.DistanceTo(_current.Center) < RebakeDistance)
             return;
-        Vector2I origin = OriginFor(target, _step, Nodes);
-        int nodes = Nodes, step = _step;
         Bake? reuse = _spare;
         _spare = null;
-        _pending = Task.Run(() => Compute(origin, step, nodes, reuse));
+        _pending = StartBake(OriginFor(target, _step, Nodes), _step, Nodes, reuse);
     }
+
+    // Its own method: the lambda's captures would otherwise allocate a closure on every _Process call.
+    private static Task<Bake> StartBake(Vector2I origin, int step, int nodes, Bake? reuse) =>
+        Task.Run(() => Compute(origin, step, nodes, reuse));
 
     /// <summary>World origin (node 0) of a bake centred on <paramref name="center"/>: on the terrain grid.</summary>
     public static Vector2I OriginFor(Vector2 center, int step, int nodes)

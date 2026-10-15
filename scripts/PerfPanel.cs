@@ -10,7 +10,8 @@ namespace Meadow;
 /// Debug overlay (F4) breaking the frame down into milliseconds:
 /// <list type="bullet">
 /// <item>CPU: script sections from <see cref="FrameProfiler"/>, engine process,
-/// physics and navigation monitors, render-thread CPU time.</item>
+/// physics and navigation monitors, render-thread CPU time; managed allocations
+/// per frame and the GCs so far.</item>
 /// <item>GPU: total viewport time plus per-pass timestamps from the RenderingDevice
 /// (only available while a debugger is attached, e.g. running from the editor).</item>
 /// <item>Per-feature GPU cost (F5): grass, terrain, sky, shadows, ... measured by
@@ -59,6 +60,7 @@ public partial class PerfPanel : Control
     private double _process, _processPeak, _physics, _navigation;
     private double _renderCpu, _gpu, _gpuPeak;
     private int _passFrames;
+    private long _allocatedAtStart;
     private double _windowAge;
     private bool _dumpRequested;
 
@@ -171,6 +173,7 @@ public partial class PerfPanel : Control
         _renderCpu = _gpu = _gpuPeak = 0;
         _passFrames = 0;
         _passWindowMs.Clear();
+        _allocatedAtStart = GC.GetTotalAllocatedBytes();
         _windowAge = 0;
     }
 
@@ -289,6 +292,12 @@ public partial class PerfPanel : Control
         _rows.Add(new Row(RowKind.Value, "Physics (tick, max/s)", _physics / n, BarColor: CpuColor));
         _rows.Add(new Row(RowKind.Value, "Navigation (max/s)", _navigation / n, BarColor: CpuColor));
         _rows.Add(new Row(RowKind.Value, "Main loop (max/s, +wait)", _process / n, _processPeak, BarColor: CpuColor));
+        // Managed garbage: per-frame allocations end in GC pauses (frame hitches). GC counts
+        // (gen 0/1/2) and pause time are totals since startup.
+        double kbPerFrame = (GC.GetTotalAllocatedBytes() - _allocatedAtStart) / n / 1024.0;
+        _rows.Add(new Row(RowKind.Note,
+            $"managed {kbPerFrame:0.0} KB/frame  GC {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}  " +
+            $"pause {GC.GetTotalPauseDuration().TotalMilliseconds:0} ms"));
 
         // GPU.
         _rows.Add(new Row(RowKind.Header, "GPU  total", _gpu / n, _gpuPeak, BarColor: GpuColor));

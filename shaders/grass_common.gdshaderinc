@@ -21,7 +21,8 @@ uniform float lod_near_multiplier = 1.0;
 uniform float lod_near_distance = 5.0;
 // Instances per square metre of the full set (GrassField.cs), for scatter.
 uniform float instance_density = 88.0;
-// Cap on scatter jitter; GrassField.BoundsMargin must cover it.
+// Cap on scatter jitter (grass_scatter); GrassField.MaxScatterJitter reads it
+// to widen the chunk bounds.
 uniform float scatter_jitter_max = 0.6;
 // GrassField.Seed: fields sharing chunk cells still get their own randoms.
 uniform int instance_seed = 0;

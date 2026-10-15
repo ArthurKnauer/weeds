@@ -83,6 +83,7 @@ public partial class GrassField : Node3D
 
     private readonly List<MultiMesh> _lods = new();
     private float _plantHeight;
+    private float _scatterJitter;
     private readonly List<float> _lodFractions = new();
     private readonly List<int> _lodSegments = new();
     private readonly Dictionary<Vector2I, Chunk> _active = new();
@@ -102,9 +103,8 @@ public partial class GrassField : Node3D
     public float ShadowScale { get; private set; } = 1f;
 
     private float Density => BladesPerSquareMeter * DensityScale;
-    private float Range => MaxDistance * DistanceScale;
     /// <summary>Draw distance after the detail preset.</summary>
-    public float DrawDistance => Range;
+    public float DrawDistance => MaxDistance * DistanceScale;
     /// <summary>Distance (to a chunk's nearest point) up to which chunks cast shadows, after the detail preset.</summary>
     public float ShadowDistance => ShadowCastingDistance * ShadowScale;
 
@@ -124,7 +124,7 @@ public partial class GrassField : Node3D
     {
         get
         {
-            int span = Mathf.CeilToInt(2f * Range / ChunkSize) + 2;
+            int span = Mathf.CeilToInt(2f * DrawDistance / ChunkSize) + 2;
             return span * span;
         }
     }
@@ -191,6 +191,7 @@ public partial class GrassField : Node3D
         _publishedShadowDistance = float.NaN;
         var errors = ValidateSettings();
         _plantHeight = MaxPlantHeight();
+        _scatterJitter = MaxScatterJitter();
         if (GrassMaterial == null)
             errors.Add("GrassMaterial is not assigned.");
         foreach (string error in errors)
@@ -204,7 +205,7 @@ public partial class GrassField : Node3D
 
         GrassMaterial!.SetShaderParameter("lod_full_distance", FullDensityDistance);
         GrassMaterial.SetShaderParameter("lod_min_fraction", MinDensityFraction);
-        GrassMaterial.SetShaderParameter("max_distance", Range);
+        GrassMaterial.SetShaderParameter("max_distance", DrawDistance);
         GrassMaterial.SetShaderParameter("lod_near_multiplier", NearDensityMultiplier);
         GrassMaterial.SetShaderParameter("lod_near_distance", NearDensityDistance);
         GrassMaterial.SetShaderParameter("instance_density", Density * NearDensityMultiplier);
@@ -231,7 +232,7 @@ public partial class GrassField : Node3D
             errors.Add($"FullDensityDistance must be positive (is {FullDensityDistance}).");
         if (!(MinDensityFraction > 0f && MinDensityFraction <= 1f))
             errors.Add($"MinDensityFraction must be in (0, 1] (is {MinDensityFraction}).");
-        if (!(Range > 0f))
+        if (!(DrawDistance > 0f))
             errors.Add($"MaxDistance must be positive (is {MaxDistance}, detail x{DistanceScale}).");
         if (!(UpdateDistance >= 0f))
             errors.Add($"UpdateDistance must not be negative (is {UpdateDistance}).");
@@ -260,6 +261,12 @@ public partial class GrassField : Node3D
         ? MaterialFloat("blade_height", 0.825f) * (1f + MaterialFloat("blade_height_variation", 0.35f)) * MaxHeightNoiseFactor * DryGrowth
             * (1f + 0.4f * Mathf.Clamp(MaterialFloat("clump_height", 0f), 0f, 1f))
         : CardHeight * MaterialFloat("scale_max", 1.2f) * MaxHeightNoiseFactor * DryGrowth;
+
+    /// <summary>
+    /// Farthest an instance is moved from its layout point (m): the shader caps the scatter
+    /// jitter at the tunable <c>scatter_jitter_max</c> (grass_scatter in grass_common.gdshaderinc).
+    /// </summary>
+    public float MaxScatterJitter() => Mathf.Abs(MaterialFloat("scatter_jitter_max", 0.6f));
 
     // Dryness is at most 1 (meadow_dryness at its maximum).
     private float DryGrowth => 1f + Mathf.Max(MaterialFloat("dry_growth", 0.15f), 0f);
@@ -313,7 +320,7 @@ public partial class GrassField : Node3D
         else
         {
             // SelectLod never uses a level before its start distance (it subtracts the update margin).
-            var starts = levels.ConvertAll(l => GrassLod.StartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance, Range));
+            var starts = levels.ConvertAll(l => GrassLod.StartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance, DrawDistance));
             _lodSegments.AddRange(GrassLod.PlanSegments(starts, BladeSegments, FarBladeSegments, FarBladeDistance));
             var meshes = new Dictionary<int, Mesh>();
             meshOf = level =>
@@ -349,7 +356,7 @@ public partial class GrassField : Node3D
     /// <param name="center">Target position in world XZ.</param>
     private void UpdateChunks(Vector2 center)
     {
-        float range = Range;
+        float range = DrawDistance;
         int minX = Mathf.FloorToInt((center.X - range) / ChunkSize);
         int maxX = Mathf.FloorToInt((center.X + range) / ChunkSize);
         int minZ = Mathf.FloorToInt((center.Y - range) / ChunkSize);
@@ -484,9 +491,9 @@ public partial class GrassField : Node3D
             }
         }
 
-        // Reach of instances beyond the chunk: scatter jitter (0.6 m) plus a bend of
-        // up to ~0.95 of the plant height (or half a card's width), at least BoundsMargin.
-        float margin = Mathf.Max(BoundsMargin, 0.6f + _plantHeight);
+        // Reach of instances beyond the chunk: scatter jitter plus a bend of up to
+        // ~0.95 of the plant height (or half a card's width), at least BoundsMargin.
+        float margin = Mathf.Max(BoundsMargin, _scatterJitter + _plantHeight);
         instance.CustomAabb = new Aabb(
             new Vector3(-half - margin, minH - margin, -half - margin),
             new Vector3(ChunkSize + margin * 2f, maxH - minH + _plantHeight + margin * 2f, ChunkSize + margin * 2f));

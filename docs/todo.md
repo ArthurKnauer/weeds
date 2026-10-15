@@ -154,7 +154,10 @@ need no perf bench; run the unit tests and the smoke steps named.
   height noise row moved from grass_common to grass_canopy, the smoke test
   list, and the Layout table now lists every script and shader. The
   SmokeTest doc comment no longer claims "every grass type".
-- [ ] **Named numbers in `GrassField`.** The chunk bounds' `0.6f` is the
+- [X] **Named numbers in `GrassField`.** The chunk bounds' `0.6f` is the
   shader's scatter jitter: name it and say where it is mirrored, as
   `MaxHeightNoiseFactor` does. `DrawDistance => Range` aliases a private
   property: keep one name.
+  Done: the jitter cap is the tunable `scatter_jitter_max` uniform, not a
+  constant, so `MaxScatterJitter()` reads it from the material (snapshotted
+  with the plant height on rebuild); `Range` is gone in favour of `DrawDistance`.

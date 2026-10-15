@@ -27,6 +27,7 @@ public partial class InputActions : Node
     public static readonly StringName WindDown = "wind_down";
     public static readonly StringName ToggleGrass = "toggle_grass";
     public static readonly StringName ToggleWindView = "toggle_wind_view";
+    public static readonly StringName ToggleCanopySim = "toggle_canopy_sim";
     public static readonly StringName ToggleFly = "toggle_fly";
     public static readonly StringName ToggleTuning = "toggle_tuning";
     public static readonly StringName Descend = "descend";
@@ -46,6 +47,7 @@ public partial class InputActions : Node
         Add(MeasureGpuCosts, Key.F5);
         Add(ToggleGrass, Key.Key1);
         Add(ToggleWindView, Key.Key2);
+        Add(ToggleCanopySim, Key.Key3);
         Add(ToggleFly, Key.F);
         Add(ToggleTuning, Key.F7);
         Add(Descend, Key.Ctrl, Key.C);

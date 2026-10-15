@@ -5,6 +5,7 @@
 #include "res://shaders/wind.gdshaderinc"
 
 global uniform vec3 player_position;
+#include "res://shaders/canopy_sim.gdshaderinc"
 
 // Driven by GrassField.cs so CPU chunk LOD and GPU thinning always agree
 // (GrassField.DrivenShaderParameters); the defaults here only mirror its own.
@@ -145,7 +146,8 @@ float grass_push_reach(float height) {
 
 // Horizontal tip displacement (in units of plant height) at a root position
 // (scene coordinates, like player_position): the plant's own lean, travelling
-// gusts, a per-plant flutter and the player parting the grass. height is the
+// gusts (simulated near the player while the canopy simulation runs), a
+// per-plant flutter and the player parting the grass. height is the
 // plant's full height (m); r0, r1 are per-plant randoms; gust returns the
 // gust strength for wind sheen.
 vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, float r1, out float gust) {
@@ -156,8 +158,15 @@ vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, f
 	float wind = wind_amount_detail(world_xz, wind_wave_detail(away_len), gust);
 	float flick = sin(TIME * (2.0 + r1 * 1.6) + r0 * TAU + dot(world_xz, wdir) * 0.8)
 			* flutter * (0.35 + wind_strength * 0.65);
+	vec2 sway = wdir * (wind + flick);
+	float sim = canopy_sim_weight(root_xz);
+	if (sim > 0.0) {
+		vec2 field = mix(wdir * wind, canopy_sim_bend(world_xz), sim);
+		gust = sqrt(length(field) / max(wind_strength * WIND_GUST_GAIN, 1e-4));
+		sway = field + wdir * flick;
+	}
 
-	vec2 bend = lean + (wdir * (wind + flick) + vec2(-wdir.y, wdir.x) * flick * 0.35) * wind_bend;
+	vec2 bend = lean + (sway + vec2(-wdir.y, wdir.x) * flick * 0.35) * wind_bend;
 
 	float vertical = abs(root_y - player_position.y);
 	float push = (1.0 - smoothstep(push_radius * 0.25, push_radius, away_len))

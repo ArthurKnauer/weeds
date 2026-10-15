@@ -11,6 +11,8 @@ namespace Meadow;
 /// to the wind strength.</item>
 /// <item><see cref="Wind"/>: <c>WindController</c> advances the gusts that
 /// <c>WindAudio</c> samples.</item>
+/// <item><see cref="CanopySim"/>: <c>CanopySim</c> steps the canopy near the
+/// player with this frame's wind and player position.</item>
 /// <item>Everything else at the default 0, in tree order: followers of the
 /// player or camera (terrain, world data, grass, flowers, clouds, wind audio,
 /// distance markers, shading rate) and the HUD.</item>
@@ -23,5 +25,6 @@ public static class ProcessOrder
     public const int FloatingOrigin = -200;
     public const int Commands = -150;
     public const int Wind = -100;
+    public const int CanopySim = -50;
     public const int Last = 1000;
 }

@@ -148,6 +148,10 @@ wind_shape={
 "type": "vec4",
 "value": Vector4(2, 0.6, 0.008333, 60)
 }
+canopy_sim={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
 wind_scale={
 "type": "float",
 "value": 0.011

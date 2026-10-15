@@ -12,7 +12,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 ## Controls
 WASD move · Shift sprint · Space jump · F fly mode (Space up, Ctrl or C down, Shift fast) · Mouse look · +/- wind strength (not while the menu is open) ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
-1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
+1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground) · 3 wind simulation near you on/off · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
 Esc opens the pause menu (it also opens when the window loses focus), in three tabs:
 World (detail preset Performance / Balanced / Ultra, lighting golden hour / morning, wind,
@@ -50,6 +50,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--bench=5`: the grass bench (see CLAUDE.md), prints the GPU medians and quits; exit code 1 over budget.
   Pass the engine flag `--fixed-fps 60` too; seconds count at that rate.
 - `--wind-view`: starts in the wind view (key 2).
+- `--canopy-sim=off|on`: the wind simulation near the player (key 3).
 - `--wind-wav=out.wav`: records 15 s of the wind sound (plus its driving levels in out.wav.csv) and quits.
 - `--only=movement,menu`: smoke test only, the steps to run.
 
@@ -75,6 +76,8 @@ they neither load nor save the player's settings and ignore player input.
 | `shaders/sky_common.gdshaderinc` | Sky colour gradient (global shader parameters), shared by the sky and the grass fuzz |
 | `shaders/wind.gdshaderinc` | The wind field (`wind_amount`): gusts stretched along the wind that form and fade as they travel, plus honami waves (crests across the wind at the plants' own frequency, faded with distance); shared by grass, terrain and motes. Background: `docs/wind-research.md` |
 | `scripts/WindController.cs` | Global wind shader parameters: direction, strength (set by the wind keys and the menu), gust speed, size, stretch and evolution, honami waves; integrates the gust offsets and the wave phase into a `WindState` |
+| `shaders/canopy_sim.gdshader`, `canopy_sim.gdshaderinc` | The canopy simulation near the player: a 256² grid of damped springs (0.25 m cells, 64 m) driven by the wind field and coupled to their neighbours, in wrapping world-cell texels; the plants read it within the window, the wind field beyond |
+| `scripts/CanopySim.cs` | Runs the canopy simulation: two half-float SubViewports take turns stepping it, the window follows the player; key 3 toggles it |
 | `scripts/WindField.cs` | CPU mirror of `wind_amount` (GPU parity test), so the CPU knows every gust; `WindState`, the frame's field parameters as the shaders get them |
 | `scripts/WindSynth.cs` | Procedural wind sound: rumble, whoosh (pitch follows gusts), stereo grass rustle |
 | `scripts/WindAudio.cs` | Drives the synth from the gusts at the ears and in the grass around the listener |

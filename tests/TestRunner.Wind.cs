@@ -137,6 +137,78 @@ public partial class TestRunner
         }
     }
 
+    [Test("Canopy simulation follows the wind with a damped spring's overshoot")]
+    private async Task CanopySimStepResponse()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            var wind = main.GetNode<WindController>("Wind");
+            var sim = main.GetNode<CanopySim>("CanopySim");
+            var player = main.GetNode<Node3D>("Player");
+            // A still field: gusts frozen, no waves, a steady direction and strength.
+            wind.Speed = 0f;
+            wind.Breathing = 0f;
+            wind.DirectionWanderDegrees = 0f;
+            wind.WaveStrength = 0f;
+            sim.CouplingSpeed = 0f;
+            sim.Enabled = true; // restart: every cell at its target
+            for (int i = 0; i < 5 || wind.Field == null; i++)
+                await NextFrame();
+
+            // The windiest cell within 10 m of the player.
+            Vector2 world = WorldOrigin.ToWorld(player.GlobalPosition);
+            var home = new Vector2I(Mathf.FloorToInt(world.X / CanopySim.CellSize), Mathf.FloorToInt(world.Y / CanopySim.CellSize));
+            Vector2I cell = home;
+            for (int z = -40; z <= 40; z += 2)
+                for (int x = -40; x <= 40; x += 2)
+                {
+                    var c = home + new Vector2I(x, z);
+                    if (wind.Amount(((Vector2)c + new Vector2(0.5f, 0.5f)) * CanopySim.CellSize)
+                        > wind.Amount(((Vector2)cell + new Vector2(0.5f, 0.5f)) * CanopySim.CellSize))
+                        cell = c;
+                }
+            var texel = new Vector2I(Mathf.PosMod(cell.X, CanopySim.GridSize), Mathf.PosMod(cell.Y, CanopySim.GridSize));
+            Vector2 centre = ((Vector2)cell + new Vector2(0.5f, 0.5f)) * CanopySim.CellSize;
+            Vector2 Bend()
+            {
+                Color c = sim.LatestState!.GetTexture().GetImage().GetPixelv(texel);
+                return new Vector2(c.R, c.G);
+            }
+            Vector2 Target() => wind.Direction * wind.Amount(centre);
+
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            Vector2 before = Target();
+            Check(before.Length() > 0.05f, $"the test needs some wind at the player: {before}");
+            Check((Bend() - before).Length() < 0.02f * wind.Strength, $"at rest the canopy holds its target: {Bend()} vs {before}");
+
+            wind.Strength *= 2f;
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); // the wind has applied it
+            Vector2 after = Target();
+            float along(Vector2 b) => (b - before).Dot(after - before) / (after - before).LengthSquared();
+            float peak = 0f, simulated = 0f;
+            while (simulated < 3f)
+            {
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                simulated += Mathf.Min((float)GetProcessDeltaTime(), CanopySim.MaxStep);
+                peak = Mathf.Max(peak, along(Bend()));
+            }
+            Vector2 settled = Bend();
+            // A damped spring at ratio 0.5 overshoots by exp(-pi z / sqrt(1 - z^2)) = 16 %.
+            float expected = Mathf.Exp(-Mathf.Pi * sim.DampingRatio / Mathf.Sqrt(1f - sim.DampingRatio * sim.DampingRatio));
+            Check(Mathf.Abs(peak - 1f - expected) < 0.05f, $"overshoot {peak - 1f:0.000}, a damped spring gives {expected:0.000}");
+            // GPU and CPU wind agree within the parity test's 0.02 x strength.
+            Check((settled - after).Length() < 0.02f * wind.Strength, $"after 3 s the canopy settles at the new target: {settled} vs {after}");
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     [Test("Wind sound levels rise by the exponent around the reference wind")]
     private static void WindLevelExponents()
     {

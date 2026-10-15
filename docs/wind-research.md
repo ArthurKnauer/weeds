@@ -194,6 +194,22 @@ R1. Costs: a per-frame simulation pass, a texture fetch per blade, and the
 floating origin must shift the grid. The sound would keep reading R1's
 field on the CPU.
 
+**R3 as built (2026-10-15), wind only.** `CanopySim.cs` and
+`canopy_sim.gdshader`: 256² cells of 0.25 m around the player, RGBA half
+floats (bend xz, velocity xz) in two SubViewports that take turns, one step
+per frame (clamped to 1/30 s). World cell (x, z) lives in texel
+(x mod 256, z mod 256), so walking and the floating origin never move
+data; cells entering the window start at their target. Each cell is a
+damped spring towards R1's bend (`wind_amount_detail` × direction) with the
+honami frequency as its natural frequency (W2: the plants set it; one
+setting for both), damping ratio 0.5 (a 16 % overshoot, unity response at
+resonance) and a coupling term `c² ∇²` (c = 1.5 m/s) to its neighbours.
+The plants read the state finished last frame, fading to R1 over the
+window's outer 6 m; the flutter and the player's push stay per blade. Over
+6 s at one cell the simulated bend swings as much as the target (std 0.20
+vs 0.20) but changes ~30 % less from frame to frame: the spring smooths the
+crests' harmonics. Off (key 3, `--canopy-sim=off`) renders as before.
+
 ### Also worth doing (already in `todo.md`)
 Wind response by blade orientation and uprightness (#9): blades edge-on
 to the wind or already flattened move less.

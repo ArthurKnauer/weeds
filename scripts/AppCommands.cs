@@ -6,7 +6,8 @@ namespace Meadow;
 /// <summary>
 /// App and debug commands reached by key: wind strength (+/-), the grass toggle
 /// (1: hides grass and flowers, to compare the bare ground with them), the
-/// wind view (2: hides them too and paints the wind noise on the ground),
+/// wind view (2: hides them too and paints the wind field on the ground), the
+/// canopy simulation near the player (3: on or off, to compare),
 /// fullscreen (F11) and screenshots (F12). The pause menu's buttons fire the
 /// same input actions (<see cref="SettingsMenu.Trigger"/>).
 ///
@@ -25,6 +26,7 @@ public partial class AppCommands : Node
     [Export] public WindController Wind { get; set; } = null!;
     /// <summary>Shows the wind noise in the wind view.</summary>
     [Export] public Terrain Terrain { get; set; } = null!;
+    [Export] public CanopySim CanopySim { get; set; } = null!;
     /// <summary>The wind keys act only while its <see cref="PlayerController.InputEnabled"/> is set.</summary>
     [Export] public PlayerController Player { get; set; } = null!;
 
@@ -87,6 +89,10 @@ public partial class AppCommands : Node
         else if (@event.IsActionPressed(InputActions.ToggleWindView))
         {
             SetWindView(!WindView);
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleCanopySim))
+        {
+            CanopySim.Enabled = !CanopySim.Enabled;
         }
         else if (@event.IsActionPressed(InputActions.ToggleFullscreen))
         {

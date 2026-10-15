@@ -32,6 +32,8 @@
 [ext_resource type="Texture2D" uid="uid://bwydrtxjbcnym" path="res://assets/tansy_cards/tansy_material.png" id="32_tansy_material"]
 [ext_resource type="Script" uid="uid://c6cbhcwe7pqno" path="res://scripts/CanopyShadow.cs" id="33_canopy_shadow"]
 [ext_resource type="Script" uid="uid://b0uat1qf5463j" path="res://scripts/AppCommands.cs" id="34_commands"]
+[ext_resource type="Script" uid="uid://htot7ifpw0x0" path="res://scripts/CanopySim.cs" id="35_canopy_sim"]
+[ext_resource type="Shader" uid="uid://d1ef7o2ydh4ut" path="res://shaders/canopy_sim.gdshader" id="36_canopy_sim_shader"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -314,6 +316,15 @@ Viewer = NodePath("../Player/Head/Camera3D")
 script = ExtResource("1_wind")
 Noise = SubResource("Tex_wind")
 
+[node name="CanopySim" type="Node" parent="." unique_id=731904512 node_paths=PackedStringArray("Wind", "Target", "Grass", "Flowers", "Terrain")]
+script = ExtResource("35_canopy_sim")
+Wind = NodePath("../Wind")
+Target = NodePath("../Player")
+Grass = NodePath("../Grass")
+Flowers = NodePath("../Flowers")
+Terrain = NodePath("../Terrain")
+SimShader = ExtResource("36_canopy_sim_shader")
+
 [node name="Terrain" type="MeshInstance3D" parent="." unique_id=1245672096 node_paths=PackedStringArray("Target")]
 script = ExtResource("2_terrain")
 Target = NodePath("../Player")
@@ -391,12 +402,13 @@ CanopyShadow = NodePath("../Sun/CanopySun")
 WorldEnvironment = NodePath("../WorldEnvironment")
 Motes = NodePath("../Player/Motes")
 
-[node name="Commands" type="Node" parent="." unique_id=1444454413 node_paths=PackedStringArray("Grass", "Flowers", "Wind", "Terrain", "Player")]
+[node name="Commands" type="Node" parent="." unique_id=1444454413 node_paths=PackedStringArray("Grass", "Flowers", "Wind", "Terrain", "CanopySim", "Player")]
 script = ExtResource("34_commands")
 Grass = NodePath("../Grass")
 Flowers = NodePath("../Flowers")
 Wind = NodePath("../Wind")
 Terrain = NodePath("../Terrain")
+CanopySim = NodePath("../CanopySim")
 Player = NodePath("../Player")
 
 [node name="Hud" type="CanvasLayer" parent="." unique_id=409785324 node_paths=PackedStringArray("Hint", "Stats", "Grass", "Wind")]
@@ -437,7 +449,7 @@ theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 15
 
-[node name="PerfPanel" type="Control" parent="Hud" unique_id=1920138687 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "Motes", "Sun", "WorldEnvironment", "Clouds", "CanopyShadow", "Above")]
+[node name="PerfPanel" type="Control" parent="Hud" unique_id=1920138687 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "Motes", "Sun", "WorldEnvironment", "Clouds", "CanopyShadow", "CanopySim", "Above")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -454,9 +466,10 @@ Sun = NodePath("../../Sun")
 WorldEnvironment = NodePath("../../WorldEnvironment")
 Clouds = NodePath("../../Clouds")
 CanopyShadow = NodePath("../../Sun/CanopySun")
+CanopySim = NodePath("../../CanopySim")
 Above = NodePath("../Stats")
 
-[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Flowers", "Settings", "DistanceMarkers", "CanopyShadow", "Wind")]
+[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Flowers", "Settings", "DistanceMarkers", "CanopyShadow", "Wind", "CanopySim")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -473,6 +486,7 @@ Settings = NodePath("../../SceneSettings")
 DistanceMarkers = NodePath("../../DistanceMarkers")
 CanopyShadow = NodePath("../../Sun/CanopySun")
 Wind = NodePath("../../Wind")
+CanopySim = NodePath("../../CanopySim")
 
 [node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Commands", "Perf", "Tuning", "MotionBlur", "DistanceMarkers", "ShadingRate")]
 layout_mode = 3

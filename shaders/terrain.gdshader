@@ -18,6 +18,7 @@ render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 
 global uniform vec3 player_position;
 #include "res://shaders/wind.gdshaderinc"
+#include "res://shaders/canopy_sim.gdshaderinc"
 #include "res://shaders/grass_canopy.gdshaderinc"
 #include "res://shaders/canopy_light.gdshaderinc"
 
@@ -181,10 +182,16 @@ void fragment() {
 	if (wind_view) {
 		// Gusts mipmapped like the far sheen above; the waves fade out with
 		// distance as on the grass.
+		// Near the player, the simulated canopy when it runs (key 3).
 		vec2 f = wind_frame(xz);
 		float wave = wind_wave(f, texture(wind_noise, wind_group_uv(f)).r) * wind_wave_detail(dist);
+		float field = wind_field(wind_envelope_filtered(xz), wave);
+		float sim = canopy_sim_weight(v_scene_xz);
+		if (sim > 0.0) {
+			field = mix(field, length(canopy_sim_bend(xz)) / max(wind_strength, 1e-3), sim);
+		}
 		ALBEDO = vec3(0.0);
-		EMISSION = vec3(wind_field(wind_envelope_filtered(xz), wave) / (WIND_GUST_GAIN + wind_shape.y));
+		EMISSION = vec3(field / (WIND_GUST_GAIN + wind_shape.y));
 		RIM = 0.0;
 		v_rim = 0.0;
 		BACKLIGHT = vec3(0.0);

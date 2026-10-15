@@ -8,8 +8,9 @@ namespace Meadow;
 
 /// <summary>
 /// `-- --bench=5` measures only the grass: 5 s with it, 5 s without, 5 s
-/// with it but casting no shadows, 5 s without the canopy shadow (when the
-/// scene has one), 5 s with it again, then prints the
+/// with it but casting no shadows, 5 s without the canopy shadow and 5 s
+/// without the wind simulation (when the scene has them), 5 s with it all
+/// again, then prints the
 /// medians and quits; with exit code 1 when the grass is over its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
@@ -31,6 +32,7 @@ public sealed class GrassBench
     };
 
     private const string CanopyName = "Canopy shadow";
+    private const string SimName = "Wind simulation";
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -42,7 +44,7 @@ public sealed class GrassBench
     }
 
     /// <summary>The bench `--bench=SECONDS` asks for, or null without (or with a bad) flag.</summary>
-    public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy)
+    public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy, CanopySim? sim)
     {
         string? arg = CommandLine.Value("--bench");
         if (arg == null)
@@ -55,12 +57,9 @@ public sealed class GrassBench
         var shadows = new GpuCostProbe.Feature("Grass shadows", () => grass.CastsShadows = false, () => grass.CastsShadows = true);
         var features = new List<GpuCostProbe.Feature> { GpuCostFeatures.Hide("Grass", grass), shadows };
         if (canopy != null)
-        {
-            bool enabled = true;
-            features.Add(new GpuCostProbe.Feature(CanopyName,
-                () => { enabled = canopy.Enabled; canopy.Enabled = false; },
-                () => canopy.Enabled = enabled));
-        }
+            features.Add(GpuCostFeatures.Switch(CanopyName, () => canopy.Enabled, on => canopy.Enabled = on));
+        if (sim != null)
+            features.Add(GpuCostFeatures.Switch(SimName, () => sim.Enabled, on => sim.Enabled = on));
         var probe = new GpuCostProbe(features)
         {
             WarmupFrames = 30,
@@ -105,6 +104,8 @@ public sealed class GrassBench
             bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], cost, shadows, m[2] - m[1], blades);
         if (bench.Results.FirstOrDefault(r => r.Name == CanopyName) is { } canopy)
             text += string.Format(inv, "\ncanopy shadow: {0:0.000} (frame without it {1:0.000})", canopy.CostMs, m[3]);
+        if (bench.Results.FirstOrDefault(r => r.Name == SimName) is { } sim)
+            text += string.Format(inv, "\nwind simulation: {0:0.000} (frame without it {1:0.000})", sim.CostMs, m[^2]); // added last: the step before the final baseline
 
         string adapter = RenderingServer.GetVideoAdapterName();
         bool customised = CommandLine.Value("--detail") != null;

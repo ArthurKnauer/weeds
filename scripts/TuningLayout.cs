@@ -78,6 +78,9 @@ public static class TuningLayout
     public const string WaveStrength = "wind_wave_strength";
     public const string WaveGroupSize = "wind_wave_group_size";
     public const string WaveFadeEnd = "wind_wave_fade_end";
+    public const string SimOn = "canopy_sim_on";
+    public const string SimDamping = "canopy_sim_damping";
+    public const string SimCoupling = "canopy_sim_coupling";
     public const string NoiseSeed = "wind_noise_seed";
     public const string NoiseFrequency = "wind_noise_frequency";
     public const string NoiseOctaves = "wind_noise_octaves";
@@ -228,6 +231,11 @@ public static class TuningLayout
                 new NodeEntry(WaveLength, "wavelength (m)"), new NodeEntry(WaveFrequency, "frequency (Hz)"),
                 new NodeEntry(WaveStrength, "strength"), new NodeEntry(WaveGroupSize, "group noise tile (m)"),
                 new NodeEntry(WaveFadeEnd, "gone at (m)"),
+            }),
+            new("Simulation near the player (3)", new TuningEntry[]
+            {
+                new NodeEntry(SimOn, "on"), new NodeEntry(SimDamping, "damping (1: no overshoot)"),
+                new NodeEntry(SimCoupling, "wave speed to neighbours (m/s)"),
             }),
             new("Gust noise (texture generated from FastNoiseLite)", new TuningEntry[]
             {

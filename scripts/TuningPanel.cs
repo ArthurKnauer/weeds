@@ -34,6 +34,7 @@ public partial class TuningPanel : Control
     [Export] public GrassDistanceMarkers DistanceMarkers { get; set; } = null!;
     [Export] public CanopyShadow CanopyShadow { get; set; } = null!;
     [Export] public WindController Wind { get; set; } = null!;
+    [Export] public CanopySim CanopySim { get; set; } = null!;
 
     public const string SavePath = "user://tuning.cfg";
 
@@ -747,6 +748,16 @@ public partial class TuningPanel : Control
             TuningLayout.WaveGroupSize, "tile size of the noise that breaks the crests into groups", (5, 300, 1));
         yield return WindFloat("WaveFadeEnd", () => Wind.WaveFadeEnd, v => Wind.WaveFadeEnd = v,
             TuningLayout.WaveFadeEnd, "the waves fade out from half this distance to it (they alias on sparse far blades)", (5, 200, 1));
+        const string simHeading = "; CanopySim node (main.tscn)";
+        yield return new Tunable("CanopySim", "Enabled", simHeading, "Enabled = ",
+            () => CanopySim.Enabled, Loaded(CanopySim.Enabled), v => CanopySim.Enabled = v.AsBool(),
+            TuningLayout.SimOn, "CanopySim.Enabled: grass near the player swings with inertia and passes waves on (key 3); off: it follows the wind field directly");
+        yield return new Tunable("CanopySim", "DampingRatio", simHeading, "DampingRatio = ",
+            () => CanopySim.DampingRatio, Loaded(CanopySim.DampingRatio), v => CanopySim.DampingRatio = (float)v.AsDouble(),
+            TuningLayout.SimDamping, "CanopySim.DampingRatio: 1 follows the wind without overshoot, lower swings back further (natural frequency: the honami frequency)", (0.05, 1.5, 0.01));
+        yield return new Tunable("CanopySim", "CouplingSpeed", simHeading, "CouplingSpeed = ",
+            () => CanopySim.CouplingSpeed, Loaded(CanopySim.CouplingSpeed), v => CanopySim.CouplingSpeed = (float)v.AsDouble(),
+            TuningLayout.SimCoupling, "CanopySim.CouplingSpeed: speed of waves passing from plant to plant; 0: every patch on its own", (0, 4, 0.05));
         // A change regenerates the texture (a moment later); WindController then refreshes its CPU copy.
         if (Wind.NoiseGenerator is FastNoiseLite noise)
         {

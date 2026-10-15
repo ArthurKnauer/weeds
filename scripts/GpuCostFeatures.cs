@@ -14,4 +14,11 @@ public static class GpuCostFeatures
         bool visible = true;
         return new GpuCostProbe.Feature(name, () => { visible = node.Visible; node.Visible = false; }, () => node.Visible = visible);
     }
+
+    /// <summary>A feature switched off through a flag, then restored to what it was.</summary>
+    public static GpuCostProbe.Feature Switch(string name, System.Func<bool> get, System.Action<bool> set)
+    {
+        bool was = true;
+        return new GpuCostProbe.Feature(name, () => { was = get(); set(false); }, () => set(was));
+    }
 }

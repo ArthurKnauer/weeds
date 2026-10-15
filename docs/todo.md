@@ -67,9 +67,14 @@ Measured, not applied (revisit if the trade-off changes):
 - [ ] **Damped per-blade response** (R2): a precomputed spectral motion
   texture (Habel 2009) sampled per blade along its own line. Lag, overshoot
   and a resonance by blade height instead of the sine flutter.
-- [ ] **Canopy simulation around the player** (R3): a grid of coupled
+- [X] **Canopy simulation around the player** (R3): a grid of coupled
   damped oscillators driven by the wind field. Inertia, propagating waves and
   trampled grass that recovers over seconds; R1's field beyond the grid.
+  Done 2026-10-15 without trampling (`docs/visual/2026-10-15-canopy-sim`):
+  key 3 toggles it, +0.04 ms.
+- [ ] **Trampled grass in the canopy simulation** (R3, Jahrmann's force map):
+  the player's push written into the grid, recovering over seconds, instead
+  of the per-blade push that springs back at once.
 - [ ] **Wind response by blade orientation and uprightness** (G8, Jahrmann).
   Blades edge-on to the wind, or already pushed flat, move less.
 - [ ] **Length-preserving blade curve** (G4, Jahrmann, AMD). A quadratic

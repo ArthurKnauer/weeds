@@ -88,9 +88,9 @@ public partial class TestRunner
 
     private static void HeightNoiseBoundMatches()
     {
-        string source = FileAccess.GetFileAsString("res://shaders/grass_common.gdshaderinc");
+        string source = FileAccess.GetFileAsString("res://shaders/grass_canopy.gdshaderinc");
         var match = System.Text.RegularExpressions.Regex.Match(source, @"const float HEIGHT_NOISE_MAX = ([0-9.]+);");
-        Check(match.Success, "HEIGHT_NOISE_MAX not found in grass_common.gdshaderinc");
+        Check(match.Success, "HEIGHT_NOISE_MAX not found in grass_canopy.gdshaderinc");
         float shader = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         Check(shader == GrassField.MaxHeightNoiseFactor,
             $"HEIGHT_NOISE_MAX is {shader} but GrassField.MaxHeightNoiseFactor is {GrassField.MaxHeightNoiseFactor}: chunk bounds would clip tall grass");

@@ -37,39 +37,16 @@ group_uniforms wind;
 uniform float wind_bend : hint_range(0.0, 2.0, 0.05) = 1.0;
 uniform float flutter = 0.1;
 
-group_uniforms height_noise;
-// Plants grow taller and shorter in patches: their height is multiplied by
-// 1 + height_spread * n, n a smooth Gaussian noise (meadow_noise alpha) with
-// height_noise_size metres per texel, about the size of a patch.
-uniform float height_noise_size : hint_range(0.05, 20.0, 0.05) = 1.5;
-// Standard deviation of that factor (its variance is the square).
-uniform float height_spread : hint_range(0.0, 0.5, 0.01) = 0.35;
-// Plants in dry patches grow taller by up to this share (at dryness 1).
-uniform float dry_growth : hint_range(0.0, 0.5, 0.01) = 0.15;
-
 group_uniforms interaction;
 uniform float push_radius = 1.3;
 uniform float push_strength = 1.0;
 
 group_uniforms;
 
-// Bounds of the height noise factor; GrassField.MaxHeightNoiseFactor mirrors
-// the maximum for the chunk bounds.
-const float HEIGHT_NOISE_MIN = 0.3;
-const float HEIGHT_NOISE_MAX = 1.6;
-
 // Plants fade out from this fraction of max_distance to all of it
 // (mirrored by GrassLod.FadeStartFraction).
 const float FADE_START = 0.7;
 
-// Height factor of the plants rooted at a scene position: the patch noise
-// (see height_spread) and the growth in dry patches. The same for every plant
-// there, so blade_height times it is the canopy height. dryness: meadow_dryness_of.
-float grass_height_noise(vec2 scene_xz, float dryness) {
-	vec2 uv = world_tile_uv(scene_xz, height_noise_size * float(textureSize(meadow_noise, 0).x));
-	float n = meadow_gaussian(textureLod(meadow_noise, uv, 0.0).a);
-	return clamp(1.0 + height_spread * n, HEIGHT_NOISE_MIN, HEIGHT_NOISE_MAX) * (1.0 + dry_growth * dryness);
-}
 
 // Base density (relative to the far-field reference): full up close, then
 // ~1/d^2 so the on-screen density stays roughly constant.

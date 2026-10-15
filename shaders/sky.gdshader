@@ -97,7 +97,10 @@ void sky() {
 	vec3 dir = normalize(EYEDIR);
 	float pixel_angle = length(fwidth(dir));
 	vec3 sun_dir = normalize(LIGHT0_DIRECTION);
-	vec3 sun_col = LIGHT0_ENABLED ? LIGHT0_COLOR * LIGHT0_ENERGY : vec3(0.0);
+	// The sun may be split into two lights with the same direction (the
+	// canopy sun, CanopyShadow.cs): the sky sees their sum.
+	vec3 sun_col = (LIGHT0_ENABLED ? LIGHT0_COLOR * LIGHT0_ENERGY : vec3(0.0))
+			+ (LIGHT1_ENABLED ? LIGHT1_COLOR * LIGHT1_ENERGY : vec3(0.0));
 	float mu = max(dot(dir, sun_dir), 0.0);
 	float up = dir.y;
 

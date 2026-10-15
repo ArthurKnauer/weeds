@@ -28,6 +28,7 @@ public partial class Terrain : MeshInstance3D, IGround
     {
         "fuzz_color", "fuzz_strength", "fuzz_power", "fuzz_sun", "root_occlusion", "occlusion_top",
         "filter_start", "filter_end", "far_normal_blend", "far_roughness", "occlusion_depth", "blade_height",
+        "height_noise_size", "height_spread", "dry_growth",
     };
 
     /// <summary>Spacing of the grid nodes; nodes sit on its multiples in world space.</summary>

@@ -52,6 +52,18 @@ uniform float detail_normal_strength : hint_range(0.0, 2.0, 0.05) = 1.0;
 // Light the grass keeps from the ground between it, up close.
 uniform float ground_occlusion : hint_range(0.0, 1.0, 0.01) = 0.65;
 
+group_uniforms canopy_shadow;
+// The canopy caster (CanopyShadow.cs): a shadow-only copy of this grid near
+// the player, lifted to canopy_lift x the canopy height (blade_height x
+// grass_height_noise, copied from the grass). Only the canopy sun sees it,
+// so the canopy takes away just its share of the sunlight. Full lift up to
+// canopy_shadow_start metres from the player, none past _end.
+uniform float canopy_lift : hint_range(0.0, 1.0, 0.01) = 0.78;
+uniform float canopy_shadow_start = 20.0;
+uniform float canopy_shadow_end = 35.0;
+// Set on the caster only.
+instance uniform bool canopy_caster = false;
+
 varying vec2 v_world_xz;
 varying vec2 v_scene_xz;
 
@@ -59,6 +71,15 @@ void vertex() {
 	vec2 world_xz = VERTEX.xz + world_origin;
 	vec3 ground = world_height_d(world_xz);
 	VERTEX.y = ground.x;
+	if (canopy_caster) {
+		float fade = 1.0 - smoothstep(canopy_shadow_start, max(canopy_shadow_end, canopy_shadow_start + 1e-3),
+				length(VERTEX.xz - player_position.xz));
+		if (fade > 0.0) {
+			// Mip 1.5: the 3 m grid would alias the 1.5 m height patches.
+			float canopy = blade_height * grass_height_noise_lod(VERTEX.xz, world_dryness(world_xz), 1.5);
+			VERTEX.y += canopy * canopy_lift * fade;
+		}
+	}
 	NORMAL = world_slope_normal(ground.yz);
 	v_world_xz = world_xz;
 	v_scene_xz = VERTEX.xz;

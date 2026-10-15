@@ -76,7 +76,7 @@ public partial class GrassField : Node3D
         "instance_seed", "shadow_fade_start", "shadow_fade_end",
     };
 
-    /// <summary>Upper bound of the height noise factor (<c>HEIGHT_NOISE_MAX</c> in grass_common.gdshaderinc).</summary>
+    /// <summary>Upper bound of the height noise factor (<c>HEIGHT_NOISE_MAX</c> in grass_canopy.gdshaderinc).</summary>
     public const float MaxHeightNoiseFactor = 1.6f;
     /// <summary>Caps the per-chunk instance buffer (64 MB of floats at this size).</summary>
     private const int MaxBladesPerChunk = 1 << 20;
@@ -388,7 +388,7 @@ public partial class GrassField : Node3D
 
                 // Plants fade out of the shadows by ShadowDistance (shader); a chunk casts
                 // while any of its plants may be nearer, until the next update.
-                chunk.Instance.CastShadow = _castsShadows && distance < ShadowDistance + UpdateDistance
+                chunk.Instance.CastShadow = _castsShadows && ShadowDistance > 0f && distance < ShadowDistance + UpdateDistance
                     ? GeometryInstance3D.ShadowCastingSetting.On
                     : GeometryInstance3D.ShadowCastingSetting.Off;
 

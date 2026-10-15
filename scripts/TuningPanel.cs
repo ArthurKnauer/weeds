@@ -32,6 +32,7 @@ public partial class TuningPanel : Control
     /// <summary>Its current lighting preset is the default of the sky colours.</summary>
     [Export] public SceneSettings? Settings { get; set; }
     [Export] public GrassDistanceMarkers? DistanceMarkers { get; set; }
+    [Export] public CanopyShadow? CanopyShadow { get; set; }
     [Export] public int FontSize { get; set; } = 13;
 
     public const string SavePath = "user://tuning.cfg";
@@ -65,6 +66,8 @@ public partial class TuningPanel : Control
 
     private Godot.Environment? Environment => Settings?.WorldEnvironment?.Environment;
     private bool _initialValleyMist;
+    private bool _initialCanopyShadow;
+    private float _initialCanopyFactor;
 
     /// <summary>The current lighting preset's valley mist strength.</summary>
     private float ValleyMistDensityDefault => Settings != null && Settings.Lighting < Settings.Lightings.Count
@@ -99,6 +102,8 @@ public partial class TuningPanel : Control
         _initialMoteAmount = Motes?.Amount ?? 0;
         _initialMoteLifetime = Motes?.Lifetime ?? 0.0;
         _initialValleyMist = Settings?.ValleyMist ?? false;
+        _initialCanopyShadow = CanopyShadow?.Enabled ?? false;
+        _initialCanopyFactor = CanopyShadow?.Factor ?? 0f;
         if (Environment is Godot.Environment env)
         {
             foreach (EnvironmentEntry entry in TuningLayout.Entries.OfType<EnvironmentEntry>())
@@ -365,6 +370,13 @@ public partial class TuningPanel : Control
             case TuningLayout.MoteCount when Motes != null:
                 AddSliderRow(entry.Label, "Motes.amount", 0, 20000, 100, () => Motes.Amount, _initialMoteAmount, v => Motes.Amount = Mathf.Max(1, (int)v));
                 break;
+            case TuningLayout.CanopyShadowOn when CanopyShadow != null:
+                AddCheckRow(entry.Label, "CanopyShadow.Enabled: a second sun casts the canopy's shadow", CanopyShadow.Enabled, _initialCanopyShadow, on => CanopyShadow.Enabled = on);
+                break;
+            case TuningLayout.CanopyShadowFactor when CanopyShadow != null:
+                AddSliderRow(entry.Label, "CanopyShadow.Factor: share of the sun the canopy's shadow takes", 0, 1, 0.01,
+                    () => CanopyShadow.Factor, _initialCanopyFactor, v => CanopyShadow.Factor = (float)v);
+                break;
             case TuningLayout.ValleyMist when Settings != null:
                 AddCheckRow(entry.Label, "SceneSettings.ValleyMist", Settings.ValleyMist, _initialValleyMist, on => Settings.ValleyMist = on);
                 break;
@@ -502,6 +514,13 @@ public partial class TuningPanel : Control
             case Variant.Type.Bool:
                 AddCheckRow(label, tooltip, value.AsBool(), initial.AsBool(), on => material.SetShaderParameter(name, on));
                 break;
+            case Variant.Type.Int:
+            {
+                Range range = SliderRange(info.Hint, info.HintString, initial.AsInt64());
+                AddSliderRow(label, tooltip, range.Min, range.Max, Math.Max(1.0, Math.Round(range.Step)), () => CurrentValue(material, shader, name).AsInt64(),
+                    initial.AsInt64(), v => material.SetShaderParameter(name, (int)Math.Round(v)));
+                break;
+            }
         }
     }
 
@@ -660,6 +679,11 @@ public partial class TuningPanel : Control
         foreach (GlobalFloatEntry entry in TuningLayout.Entries.OfType<GlobalFloatEntry>())
             ShaderGlobals.Reset(entry.Name);
         RoughnessLimiter.Reset();
+        if (CanopyShadow != null)
+        {
+            CanopyShadow.Enabled = _initialCanopyShadow;
+            CanopyShadow.Factor = _initialCanopyFactor;
+        }
         if (Settings != null)
         {
             Settings.ValleyMist = _initialValleyMist;
@@ -712,6 +736,14 @@ public partial class TuningPanel : Control
                 () => Motes.Amount, () => _initialMoteAmount, v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()));
             yield return new Tunable("Motes", "lifetime", heading, "lifetime = ",
                 () => Motes.Lifetime, () => _initialMoteLifetime, v => Motes.Lifetime = v.AsDouble());
+        }
+        if (CanopyShadow != null)
+        {
+            const string heading = "; CanopySun node (main.tscn)";
+            yield return new Tunable("CanopyShadow", "Enabled", heading, "Enabled = ",
+                () => CanopyShadow.Enabled, () => _initialCanopyShadow, v => CanopyShadow.Enabled = v.AsBool());
+            yield return new Tunable("CanopyShadow", "Factor", heading, "Factor = ",
+                () => CanopyShadow.Factor, () => _initialCanopyFactor, v => CanopyShadow.Factor = (float)v.AsDouble());
         }
         if (Settings != null)
         {

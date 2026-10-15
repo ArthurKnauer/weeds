@@ -51,6 +51,8 @@ public static class TuningLayout
     public const string FlowerCardHeight = "flower_card_height";
     public const string MoteCount = "mote_count";
     public const string MoteLifetime = "mote_lifetime";
+    public const string CanopyShadowOn = "canopy_shadow";
+    public const string CanopyShadowFactor = "canopy_shadow_factor";
     public const string ValleyMist = "valley_mist";
     public const string ValleyMistDensity = "valley_mist_density";
     public const string LimiterEnabled = "roughness_limiter_enabled";
@@ -65,7 +67,7 @@ public static class TuningLayout
     {
         new("Blades", new TuningSection[]
         {
-            new("Field", new TuningEntry[] { new NodeEntry(GrassDensity, "blades per m²"), new NodeEntry(GrassShadowDistance, "casts shadows within (m)") }),
+            new("Field", new TuningEntry[] { new NodeEntry(GrassDensity, "blades per m²") }),
             new("Shape", new TuningEntry[]
             {
                 G("blade_height", "height (m)"), G("blade_height_variation", "height variation"),
@@ -137,6 +139,13 @@ public static class TuningLayout
                 G("root_occlusion", "sky hidden at depth"), G("occlusion_depth", "light depth (m)"), G("occlusion_top", "flower top (fraction)"),
             }),
             new("Ambient occlusion", new TuningEntry[] { G("root_ao", "ambient at the root"), G("ao_light_affect", "darkens sun light") }),
+            new("Sun shadows of the grass", new TuningEntry[]
+            {
+                new NodeEntry(GrassShadowDistance, "blades cast within (m)"),
+                new NodeEntry(CanopyShadowOn, "canopy shadow"), new NodeEntry(CanopyShadowFactor, "canopy shadow strength"),
+                T("canopy_lift", "canopy height share"), T("canopy_shadow_start", "canopy full up to (m)"),
+                T("canopy_shadow_end", "canopy gone at (m)"),
+            }),
             new("Roughness limiter (project, every material)", new TuningEntry[]
             {
                 new NodeEntry(LimiterEnabled, "enabled"), new NodeEntry(LimiterAmount, "amount"), new NodeEntry(LimiterLimit, "limit"),

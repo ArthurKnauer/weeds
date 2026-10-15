@@ -30,6 +30,7 @@
 [ext_resource type="Texture2D" path="res://assets/ground/ground_detail_normal.png" id="30_ground_normal"]
 [ext_resource type="Script" uid="uid://dtvhacfvrqn0v" path="res://scripts/WorldData.cs" id="31_world_data"]
 [ext_resource type="Script" path="res://scripts/ShadingRate.cs" id="32_shading_rate"]
+[ext_resource type="Script" uid="uid://c6cbhcwe7pqno" path="res://scripts/CanopyShadow.cs" id="33_canopy_shadow"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -229,6 +230,14 @@ directional_shadow_blend_splits = true
 directional_shadow_max_distance = 120.0
 script = ExtResource("15_sun")
 
+[node name="CanopySun" type="DirectionalLight3D" parent="Sun" node_paths=PackedStringArray("Sun", "Terrain")]
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_max_distance = 40.0
+script = ExtResource("33_canopy_shadow")
+Sun = NodePath("..")
+Terrain = NodePath("../../Terrain")
+
 [node name="Clouds" type="Node" parent="." unique_id=1917971105 node_paths=PackedStringArray("WorldEnvironment", "Viewer")]
 script = ExtResource("10_clouds")
 WorldEnvironment = NodePath("../WorldEnvironment")
@@ -255,7 +264,7 @@ Target = NodePath("../Player")
 GrassMaterial = SubResource("Mat_grass")
 BladesPerSquareMeter = 70.0
 NearDensityMultiplier = 2.0
-ShadowCastingDistance = 10.0
+ShadowCastingDistance = 0.0
 
 [node name="Flowers" type="Node3D" parent="." unique_id=2074478110 node_paths=PackedStringArray("Target")]
 script = ExtResource("3_grass")
@@ -371,7 +380,7 @@ WorldEnvironment = NodePath("../../WorldEnvironment")
 Clouds = NodePath("../../Clouds")
 Above = NodePath("../Stats")
 
-[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Settings", "Flowers", "DistanceMarkers")]
+[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Settings", "Flowers", "DistanceMarkers", "CanopyShadow")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -386,6 +395,7 @@ Terrain = NodePath("../../Terrain")
 Settings = NodePath("../../SceneSettings")
 Flowers = NodePath("../../Flowers")
 DistanceMarkers = NodePath("../../DistanceMarkers")
+CanopyShadow = NodePath("../../Sun/CanopySun")
 
 [node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Perf", "Tuning", "MotionBlur", "DistanceMarkers", "ShadingRate")]
 layout_mode = 3

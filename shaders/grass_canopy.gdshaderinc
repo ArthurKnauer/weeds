@@ -1,5 +1,6 @@
 // The part of plant shading the far ground copies so it blends into the
 // grass: sky fuzz, root occlusion and the distance filter.
+// Requires world.gdshaderinc and meadow.gdshaderinc first (the height noise).
 // Included by grass_shading.gdshaderinc and terrain.gdshader; Terrain.cs
 // copies these uniforms from the grass material every frame
 // (Terrain.CanopyParameters), so tuning the grass moves the ground with it.
@@ -31,6 +32,16 @@ uniform float occlusion_depth : hint_range(0.02, 2.0, 0.01) = 0.35;
 // height fraction.
 uniform float occlusion_top : hint_range(0.05, 1.0) = 0.5;
 
+group_uniforms height_noise;
+// Plants grow taller and shorter in patches: their height is multiplied by
+// 1 + height_spread * n, n a smooth Gaussian noise (meadow_noise alpha) with
+// height_noise_size metres per texel, about the size of a patch.
+uniform float height_noise_size : hint_range(0.05, 20.0, 0.05) = 1.5;
+// Standard deviation of that factor (its variance is the square).
+uniform float height_spread : hint_range(0.0, 0.5, 0.01) = 0.35;
+// Plants in dry patches grow taller by up to this share (at dryness 1).
+uniform float dry_growth : hint_range(0.0, 0.5, 0.01) = 0.15;
+
 group_uniforms canopy;
 // Grass blade height (m) before the per-blade random and the patch factor
 // (grass_height_noise): the canopy height is blade_height x that factor.
@@ -46,6 +57,25 @@ uniform float far_normal_blend : hint_range(0.0, 1.0) = 0.85;
 uniform float far_roughness : hint_range(0.0, 1.0) = 0.55;
 
 group_uniforms;
+
+// Bounds of the height noise factor; GrassField.MaxHeightNoiseFactor mirrors
+// the maximum for the chunk bounds.
+const float HEIGHT_NOISE_MIN = 0.3;
+const float HEIGHT_NOISE_MAX = 1.6;
+
+// Height factor of the plants rooted at a scene position: the patch noise
+// (see height_spread) and the growth in dry patches. The same for every plant
+// there, so blade_height times it is the canopy height. dryness: meadow_dryness_of.
+// lod: mip of the noise, to average patches smaller than the sampling.
+float grass_height_noise_lod(vec2 scene_xz, float dryness, float lod) {
+	vec2 uv = world_tile_uv(scene_xz, height_noise_size * float(textureSize(meadow_noise, 0).x));
+	float n = meadow_gaussian(textureLod(meadow_noise, uv, lod).a);
+	return clamp(1.0 + height_spread * n, HEIGHT_NOISE_MIN, HEIGHT_NOISE_MAX) * (1.0 + dry_growth * dryness);
+}
+
+float grass_height_noise(vec2 scene_xz, float dryness) {
+	return grass_height_noise_lod(scene_xz, dryness, 0.0);
+}
 
 // Distance filter amount (0 near, 1 far) for a plant at this distance.
 float grass_far(float dist) {

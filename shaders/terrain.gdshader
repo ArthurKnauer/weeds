@@ -13,6 +13,7 @@ shader_type spatial;
 render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/world.gdshaderinc"
+#include "res://shaders/world_data.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"
 
 global uniform vec3 player_position;
@@ -71,8 +72,9 @@ varying vec2 v_scene_xz;
 
 void vertex() {
 	vec2 world_xz = VERTEX.xz + world_origin;
-	vec3 ground = world_height_d(world_xz);
-	VERTEX.y = ground.x;
+	// The vertices are grid nodes (Terrain.cs snaps the mesh to the grid), so
+	// near the player their heights are baked (WorldData.cs).
+	VERTEX.y = world_node_height(VERTEX.xz);
 	if (canopy_caster) {
 		float fade = 1.0 - smoothstep(canopy_shadow_start, max(canopy_shadow_end, canopy_shadow_start + 1e-3),
 				length(VERTEX.xz - player_position.xz));
@@ -82,7 +84,10 @@ void vertex() {
 			VERTEX.y += canopy * canopy_lift * fade;
 		}
 	}
-	NORMAL = world_slope_normal(ground.yz);
+	// Only the colour pass needs the slope: depth and shadow passes skip the
+	// noise for baked vertices. (The baked slope, a fetch from the larger
+	// field texture, measured slower than evaluating it here.)
+	NORMAL = world_normal(world_xz);
 	v_world_xz = world_xz;
 	v_scene_xz = VERTEX.xz;
 }

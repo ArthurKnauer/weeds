@@ -32,6 +32,8 @@ Measured, not applied (revisit if the trade-off changes):
   2 segments, with more visible change.
 - [ ] **No HSV colour round trips**: −0.025 ms if removed entirely.
 - [ ] **Terrain reads dryness and clump from the baked world data**: −0.002 ms.
+- [ ] **Terrain reads its slope from the baked field** (R6): +0.016 ms, slower
+  than evaluating it (cache misses in the 2.9 MB field texture).
 
 ## Look
 
@@ -148,10 +150,16 @@ Performance items follow the perf rule in `CLAUDE.md`.
   `GrassField` keeps nullable references (built off-tree in tests) and now
   reports a missing `Target` too. Unit tests: bare nodes miss exactly their
   required exports; `main.tscn` wires all. Screenshot pixel-identical.
-- [ ] **R6 Terrain reads the baked heights.** `terrain.gdshader` evaluates the
+- [X] **R6 Terrain reads the baked heights.** `terrain.gdshader` evaluates the
   analytic height and slope per vertex (also in shadow passes) although
   `world_data_heights` holds exactly those node heights for the inner square.
   Fetch them there, analytic outside. Measure.
+  Done: `world_node_height` (`world_data.gdshaderinc`) fetches the node height
+  inside the bake, analytic outside; the normal stays analytic, so depth and
+  shadow passes skip the noise for baked vertices. −0.025 ms (frame without
+  grass 1.312 → 1.287 ms); fetching the slope from the field texture as well
+  was slower (+0.016 ms). Shadow-filter pixels differ by one level (CPU vs GPU
+  rounding of the heights). `docs/perf/2026-10-15-terrain-baked-heights`.
 - [ ] **R7 No large allocations per rebake.** `WorldData` allocates ~3 MB of
   arrays (plus Image copies) per rebake, about twice a second when flying.
   Reuse buffers. Measure frame-time percentiles while flying.

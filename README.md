@@ -53,7 +53,7 @@ they neither load nor save the player's settings and ignore player input.
 | Path | Purpose |
 | --- | --- |
 | `shaders/world.gdshaderinc`, `scripts/WorldNoise.cs` | Shared noise and terrain height (the C# file mirrors it on the CPU), in world coordinates; `world_tile_uv` for tiling textures that stay exact far from the start |
-| `scripts/WorldData.cs`, `shaders/world_data.gdshaderinc` | Terrain heights, slope, dryness and clumps baked around the player for the plants, which fetch them instead of evaluating the noise; roots follow the terrain mesh's triangles |
+| `scripts/WorldData.cs`, `shaders/world_data.gdshaderinc` | Terrain heights, slope, dryness and clumps baked around the player for the plants (and the terrain's node heights), which fetch them instead of evaluating the noise; roots follow the terrain mesh's triangles |
 | `shaders/meadow.gdshaderinc` | Meadow palette (root, two lush greens, dry gold: sRGB globals with colour pickers in the F7 Colour tab) and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |
 | `tools/build_ground_textures.py` | Bakes `assets/ground/`: the meadow noise (four tiling Gaussian fields) and the ground detail seen between the grass (soil, moss, thatch masks + normal map) |
 | `scripts/WorldOrigin.cs`, `scripts/FloatingOrigin.cs` | Floating origin: scene = world - offset; shifts by whole 256 m steps once the player is 1 km out |

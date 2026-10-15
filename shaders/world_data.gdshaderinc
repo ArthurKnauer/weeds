@@ -57,6 +57,18 @@ vec4 world_field(vec2 scene_xz) {
 	return vec4(world_height_d(world_xz).yz, world_dryness_noise(world_xz), world_clump(world_xz));
 }
 
+// Terrain height at a grid node (a scene position on the terrain grid, as the
+// terrain's own vertices): inside the baked square the node's baked height,
+// the same value, fetched instead of hashing 20 lattice points; analytic
+// outside.
+float world_node_height(vec2 scene_xz) {
+	vec2 node = round((scene_xz - world_data_origin) / max(world_data_step, 1.0));
+	if (world_data_nodes > 1 && all(greaterThanEqual(node, vec2(0.0))) && all(lessThanEqual(node, vec2(float(world_data_nodes - 1))))) {
+		return texelFetch(world_data_heights, ivec2(node), 0).r;
+	}
+	return world_height(scene_xz + world_origin);
+}
+
 WorldSample world_sample(vec2 scene_xz) {
 	WorldSample s;
 	vec2 p = (scene_xz - world_data_origin) / world_data_step;

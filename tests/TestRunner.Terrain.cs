@@ -227,19 +227,23 @@ public partial class TestRunner
 
     /// <summary>Samples of <c>world_sample</c> (tests/world_data_parity.gdshader) on the grid
     /// from <paramref name="origin"/> (scene xz), compared with <paramref name="expected"/>
-    /// at the same scene position per component.</summary>
-    private async Task WorldSampleGrid(Vector2 origin, float spacing, string label, Func<int, Vector2, float> expected, Func<int, float> tolerance)
+    /// at the same scene position per component (all of world_sample's by default;
+    /// 5 is <c>world_node_height</c>).</summary>
+    private async Task WorldSampleGrid(Vector2 origin, float spacing, string label, Func<int, Vector2, float> expected, Func<int, float> tolerance,
+        int[]? components = null)
     {
-        string[] names = { "height", "dh/dx", "dh/dz", "dryness noise", "clump" };
+        string[] names = { "height", "dh/dx", "dh/dz", "dryness noise", "clump", "node height" };
+        components ??= Enumerable.Range(0, 5).ToArray();
         await GpuFloatGrid("res://tests/world_data_parity.gdshader",
-            Enumerable.Range(0, names.Length).Select(c => (Action<ShaderMaterial>)(m =>
+            components.Select(c => (Action<ShaderMaterial>)(m =>
             {
                 m.SetShaderParameter("sample_origin", origin);
                 m.SetShaderParameter("sample_spacing", spacing);
                 m.SetShaderParameter("component", c);
             })),
-            (component, values) =>
+            (index, values) =>
             {
+                int component = components[index];
                 float worst = 0f;
                 Vector2 at = default;
                 for (int y = 0; y < Grid; y++)
@@ -326,6 +330,10 @@ public partial class TestRunner
             }
             // Inside, the field is bilinear over 1 m texels of half floats: close, not exact.
             await WorldSampleGrid(sceneOrigin, 1.53f, "baked", Expected, c => c == 0 ? HeightTolerance : c < 3 ? 0.01f : 0.02f);
+            // The terrain's vertices: grid nodes, exactly the baked heights inside
+            // (a wrong node would be off by far more), the analytic ones outside.
+            await WorldSampleGrid(bake.Origin - offset - new Vector2(4, 5) * bake.Step, bake.Step, "terrain nodes",
+                (_, scene) => WorldNoise.Height(scene.X + offset.X, scene.Y + offset.Y), _ => HeightTolerance, new[] { 5 });
         }
         finally
         {

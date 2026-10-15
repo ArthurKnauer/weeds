@@ -54,9 +54,11 @@ public partial class GrassField : Node3D
     [Export(PropertyHint.Range, "0.1,64,or_greater")] public float FullDensityDistance { get; set; } = 16f;
     [Export(PropertyHint.Range, "0.001,1,0.001")] public float MinDensityFraction { get; set; } = 0.03f;
     /// <summary>Density multiplier close to the viewer (on top of <see cref="BladesPerSquareMeter"/>),
-    /// up to <see cref="NearDensityDistance"/> and blending back by 1.5x that distance.</summary>
+    /// up to <see cref="NearDensityFadeStart"/>, blending back to the base density by <see cref="NearDensityFadeEnd"/>.</summary>
     [Export(PropertyHint.Range, "1,4,or_greater")] public float NearDensityMultiplier { get; set; } = 1f;
-    [Export(PropertyHint.Range, "0,16,or_greater")] public float NearDensityDistance { get; set; } = 5f;
+    [Export(PropertyHint.Range, "0,32,or_greater")] public float NearDensityFadeStart { get; set; } = 5f;
+    /// <summary>A long fade hides the boost thinning out; a short one shows grass growing in as you walk.</summary>
+    [Export(PropertyHint.Range, "0,32,or_greater")] public float NearDensityFadeEnd { get; set; } = 10f;
     [Export(PropertyHint.Range, "1,500,or_greater")] public float MaxDistance { get; set; } = 180f;
     /// <summary>Chunks whose nearest point is closer cast shadows, so it acts in steps of
     /// <see cref="ChunkSize"/>. Further out, grass shadows on grass don't show
@@ -76,7 +78,7 @@ public partial class GrassField : Node3D
     /// <summary>Shader parameters this node sets from its exports; tuning them on the material has no effect.</summary>
     public static readonly string[] DrivenShaderParameters =
     {
-        "lod_full_distance", "lod_min_fraction", "max_distance", "lod_near_multiplier", "lod_near_distance", "instance_density",
+        "lod_full_distance", "lod_min_fraction", "max_distance", "lod_near_multiplier", "lod_near_fade_start", "lod_near_fade_end", "instance_density",
         "instance_seed", "shadow_fade_start", "shadow_fade_end",
     };
 
@@ -224,7 +226,8 @@ public partial class GrassField : Node3D
         GrassMaterial.SetShaderParameter("lod_min_fraction", MinDensityFraction);
         GrassMaterial.SetShaderParameter("max_distance", DrawDistance);
         GrassMaterial.SetShaderParameter("lod_near_multiplier", NearDensityMultiplier);
-        GrassMaterial.SetShaderParameter("lod_near_distance", NearDensityDistance);
+        GrassMaterial.SetShaderParameter("lod_near_fade_start", NearDensityFadeStart);
+        GrassMaterial.SetShaderParameter("lod_near_fade_end", NearDensityFadeEnd);
         GrassMaterial.SetShaderParameter("instance_density", Density * NearDensityMultiplier);
         GrassMaterial.SetShaderParameter("instance_seed", Seed);
 
@@ -243,8 +246,10 @@ public partial class GrassField : Node3D
             errors.Add($"BladesPerSquareMeter * NearDensityMultiplier * ChunkSize^2 exceeds {MaxBladesPerChunk} blades per chunk.");
         if (!(NearDensityMultiplier >= 1f))
             errors.Add($"NearDensityMultiplier must be at least 1 (is {NearDensityMultiplier}).");
-        if (!(NearDensityDistance >= 0f))
-            errors.Add($"NearDensityDistance must not be negative (is {NearDensityDistance}).");
+        if (!(NearDensityFadeStart >= 0f))
+            errors.Add($"NearDensityFadeStart must not be negative (is {NearDensityFadeStart}).");
+        if (!(NearDensityFadeEnd >= NearDensityFadeStart))
+            errors.Add($"NearDensityFadeEnd ({NearDensityFadeEnd}) must not be below NearDensityFadeStart ({NearDensityFadeStart}).");
         if (!(FullDensityDistance > 0f))
             errors.Add($"FullDensityDistance must be positive (is {FullDensityDistance}).");
         if (!(MinDensityFraction > 0f && MinDensityFraction <= 1f))
@@ -316,7 +321,7 @@ public partial class GrassField : Node3D
     }
 
     private float DensityFraction(float distance) =>
-        GrassLod.DensityFraction(distance, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance);
+        GrassLod.DensityFraction(distance, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityFadeStart, NearDensityFadeEnd);
 
     private void BuildLods()
     {
@@ -334,7 +339,7 @@ public partial class GrassField : Node3D
         else
         {
             // SelectLod never uses a level before its start distance (it subtracts the update margin).
-            var starts = levels.ConvertAll(l => GrassLod.StartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityDistance, DrawDistance));
+            var starts = levels.ConvertAll(l => GrassLod.StartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityFadeStart, NearDensityFadeEnd, DrawDistance));
             _lodSegments.AddRange(GrassLod.PlanSegments(starts, BladeSegments, FarBladeSegments, FarBladeDistance));
             var meshes = new Dictionary<int, Mesh>();
             meshOf = level =>

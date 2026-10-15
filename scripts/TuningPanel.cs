@@ -664,6 +664,15 @@ public partial class TuningPanel : Control
                 v => { field.ShadowCastingDistance = (float)v.AsDouble(); field.ForceUpdate(); },
                 shadowRow, $"{field.Name}.ShadowCastingDistance", (0, 60, 1));
         }
+        const string grassHeading = "; Grass node (main.tscn)";
+        yield return new Tunable(Grass.Name, "NearDensityFadeStart", grassHeading, "NearDensityFadeStart = ",
+            () => Grass.NearDensityFadeStart, Loaded(Grass.NearDensityFadeStart),
+            Rebuilding(Grass, () => Grass.NearDensityFadeStart, v => Grass.NearDensityFadeStart = v),
+            TuningLayout.GrassNearFadeStart, "Grass.NearDensityFadeStart: the near density boost starts to blend out here", (0, 32, 0.5));
+        yield return new Tunable(Grass.Name, "NearDensityFadeEnd", grassHeading, "NearDensityFadeEnd = ",
+            () => Grass.NearDensityFadeEnd, Loaded(Grass.NearDensityFadeEnd),
+            Rebuilding(Grass, () => Grass.NearDensityFadeEnd, v => Grass.NearDensityFadeEnd = v),
+            TuningLayout.GrassNearFadeEnd, "Grass.NearDensityFadeEnd: back to the base density from here", (0, 32, 0.5));
         const string motesHeading = "; Motes node (main.tscn)";
         yield return new Tunable("Motes", "amount", motesHeading, "amount = ",
             () => Motes.Amount, Loaded(Motes.Amount), v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()),

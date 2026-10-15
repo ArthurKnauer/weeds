@@ -48,6 +48,8 @@ public static class TuningLayout
     // Node entry keys (described in TuningPanel.NodeTunables).
     public const string GrassDensity = "grass_density";
     public const string GrassShadowDistance = "grass_shadow_distance";
+    public const string GrassNearFadeStart = "grass_near_fade_start";
+    public const string GrassNearFadeEnd = "grass_near_fade_end";
     public const string FlowerDensity = "flower_density";
     public const string FlowerCardHeight = "flower_card_height";
     public const string MoteCount = "mote_count";
@@ -75,7 +77,11 @@ public static class TuningLayout
     {
         new("Blades", new TuningSection[]
         {
-            new("Field", new TuningEntry[] { new NodeEntry(GrassDensity, "blades per m²") }),
+            new("Field", new TuningEntry[]
+            {
+                new NodeEntry(GrassDensity, "blades per m²"),
+                new NodeEntry(GrassNearFadeStart, "near boost fades at (m)"), new NodeEntry(GrassNearFadeEnd, "near boost gone at (m)"),
+            }),
             new("Shape", new TuningEntry[]
             {
                 C("blade_height", "height (m)", 0.1f, 2f, 0.005f), G("blade_height_variation", "height variation"),
@@ -87,7 +93,10 @@ public static class TuningLayout
                 C("height_noise_size", "patch size (m)", 0.05f, 20f, 0.05f), C("height_spread", "spread", 0f, 0.5f, 0.01f),
                 C("dry_growth", "taller when dry (not flowers)", 0f, 0.5f, 0.01f),
             }),
-            new("Distance thinning", new TuningEntry[] { G("max_widen", "max widening"), G("scatter_jitter_max", "scatter (m)") }),
+            new("Distance thinning", new TuningEntry[]
+            {
+                G("max_widen", "max widening"), G("scatter_jitter_max", "scatter (m)"), G("near_fade_dither", "near boost dithers out"),
+            }),
             new("Tufts", new TuningEntry[]
             {
                 G("tufts", "on"),

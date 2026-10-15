@@ -25,13 +25,13 @@ public static class GrassDistances
     /// <param name="GroundBlend">terrain.gdshader blend_start / blend_end: soil between the blades
     /// turning into the colour of the grass canopy; null without a terrain.</param>
     public sealed record Inputs(
-        float FullDensityDistance, float MinDensityFraction, float NearDensityMultiplier, float NearDensityDistance,
+        float FullDensityDistance, float MinDensityFraction, float NearDensityMultiplier, float NearDensityFadeStart, float NearDensityFadeEnd,
         float DrawDistance, float ShadowDistance, float UpdateDistance, IReadOnlyList<float> LodFractions,
         float? MaxWiden, float FilterStart, float FilterEnd, float RootLiftStart, float RootLiftEnd, float SpecularFadeStart, float SpecularFadeEnd, float PushRadius,
         (float Start, float End)? GroundBlend = null, IReadOnlyList<int>? LodSegments = null);
 
     public static Inputs InputsOf(GrassField field, ShaderMaterial? terrain = null) => new(
-        field.FullDensityDistance, field.MinDensityFraction, field.NearDensityMultiplier, field.NearDensityDistance,
+        field.FullDensityDistance, field.MinDensityFraction, field.NearDensityMultiplier, field.NearDensityFadeStart, field.NearDensityFadeEnd,
         field.DrawDistance, field.ShadowDistance, field.UpdateDistance, field.LodFractions,
         field.Shape == GrassField.GrassShape.Blades ? field.MaterialFloat("max_widen", 5.8f) : null,
         field.MaterialFloat("filter_start", 12f), field.MaterialFloat("filter_end", 60f),
@@ -57,8 +57,8 @@ public static class GrassDistances
 
         if (s.NearDensityMultiplier > 1f)
         {
-            Add($"near density x{s.NearDensityMultiplier:0.#} ends", s.NearDensityDistance, GrassDistanceKind.Density);
-            Add("near density blended out", s.NearDensityDistance * GrassLod.NearBlendFactor, GrassDistanceKind.Density);
+            Add($"near density x{s.NearDensityMultiplier:0.#} fades", s.NearDensityFadeStart, GrassDistanceKind.Density);
+            Add("near density blended out", s.NearDensityFadeEnd, GrassDistanceKind.Density);
         }
 
         // Past the full-density distance the base density falls as (full / d)^2
@@ -114,5 +114,5 @@ public static class GrassDistances
     /// -1 if it never does within the draw distance.
     /// </summary>
     private static float InverseDensityFraction(Inputs s, float fraction) =>
-        GrassLod.StartDistance(fraction, s.FullDensityDistance, s.MinDensityFraction, s.NearDensityMultiplier, s.NearDensityDistance, s.DrawDistance);
+        GrassLod.StartDistance(fraction, s.FullDensityDistance, s.MinDensityFraction, s.NearDensityMultiplier, s.NearDensityFadeStart, s.NearDensityFadeEnd, s.DrawDistance);
 }

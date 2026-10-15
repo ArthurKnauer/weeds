@@ -47,10 +47,10 @@ public partial class TestRunner
     private static void LodStartDistanceInvertsDensity()
     {
         // Base density (full / d)^2: a quarter of the blades at twice the full distance.
-        float d = GrassLod.StartDistance(0.25f, 16f, 0.03f, 1f, 5f, 180f);
+        float d = GrassLod.StartDistance(0.25f, 16f, 0.03f, 1f, 5f, 10f, 180f);
         Check(Mathf.Abs(d - 32f) < 0.01f, $"25 % should start at 32 m, got {d}");
-        Check(GrassLod.StartDistance(1f, 16f, 0.03f, 1f, 5f, 180f) == 0f, "the full level starts at the viewer");
-        Check(GrassLod.StartDistance(0.01f, 16f, 0.03f, 1f, 5f, 180f) < 0f, "a level below the density floor is never used");
+        Check(GrassLod.StartDistance(1f, 16f, 0.03f, 1f, 5f, 10f, 180f) == 0f, "the full level starts at the viewer");
+        Check(GrassLod.StartDistance(0.01f, 16f, 0.03f, 1f, 5f, 10f, 180f) < 0f, "a level below the density floor is never used");
     }
 
     [Test("Far LOD levels get the coarse blade mesh")]
@@ -144,13 +144,14 @@ public partial class TestRunner
     [Test("GPU density_fraction matches GrassLod.DensityFraction")]
     private async Task DensityParity()
     {
-        // (full distance, min fraction, near multiplier, near distance): plain
-        // falloff, the near boost, and a zero near distance.
-        var settings = new (float Full, float Min, float Mult, float Near)[]
+        // (full distance, min fraction, near multiplier, near fade start, end): plain
+        // falloff, the near boost, a zero fade start, and a fade of zero length.
+        var settings = new (float Full, float Min, float Mult, float NearStart, float NearEnd)[]
         {
-            (16f, 0.03f, 1f, 5f),
-            (16f, 0.03f, 2f, 5f),
-            (10f, 0.1f, 3f, 0f),
+            (16f, 0.03f, 1f, 5f, 10f),
+            (16f, 0.03f, 2f, 5f, 10f),
+            (10f, 0.1f, 3f, 0f, 4f),
+            (16f, 0.03f, 2f, 6f, 6f),
         };
         const float spacing = 0.03f; // 96 x 96 samples cover 0 .. 276 m
 
@@ -162,7 +163,8 @@ public partial class TestRunner
                 m.SetShaderParameter("lod_full_distance", c.Full);
                 m.SetShaderParameter("lod_min_fraction", c.Min);
                 m.SetShaderParameter("lod_near_multiplier", c.Mult);
-                m.SetShaderParameter("lod_near_distance", c.Near);
+                m.SetShaderParameter("lod_near_fade_start", c.NearStart);
+                m.SetShaderParameter("lod_near_fade_end", c.NearEnd);
             })),
             (index, values) =>
             {
@@ -170,7 +172,7 @@ public partial class TestRunner
                 for (int i = 0; i < values.Length; i++)
                 {
                     float d = i * spacing;
-                    float cpu = GrassLod.DensityFraction(d, c.Full, c.Min, c.Mult, c.Near);
+                    float cpu = GrassLod.DensityFraction(d, c.Full, c.Min, c.Mult, c.NearStart, c.NearEnd);
                     Check(float.IsFinite(values[i]) && Mathf.Abs(values[i] - cpu) <= 1e-4f,
                         $"settings {index}, d = {d} m: gpu {values[i]}, cpu {cpu}; " +
                         "density_fraction (grass_common.gdshaderinc) and GrassLod.DensityFraction have drifted apart");
@@ -181,11 +183,13 @@ public partial class TestRunner
     [Test("Near density boost doubles only the near field")]
     private static void NearDensityBoost()
     {
-        static float F(float d) => GrassLod.DensityFraction(d, 16f, 0.03f, 2f, 5f);
-        Check(Mathf.IsEqualApprox(F(0f), 1f) && Mathf.IsEqualApprox(F(5f), 1f), "all instances shown within the near distance");
-        Check(Mathf.IsEqualApprox(F(7.6f), 0.5f) && Mathf.IsEqualApprox(F(16f), 0.5f), "base density (half the instances) past 1.5x the near distance");
+        static float F(float d) => GrassLod.DensityFraction(d, 16f, 0.03f, 2f, 5f, 10f);
+        Check(Mathf.IsEqualApprox(F(0f), 1f) && Mathf.IsEqualApprox(F(5f), 1f), "all instances shown up to the fade start");
+        Check(Mathf.IsEqualApprox(F(7.5f), 0.75f), "halfway through the fade, halfway to the base density");
+        Check(Mathf.IsEqualApprox(F(10f), 0.5f) && Mathf.IsEqualApprox(F(16f), 0.5f), "base density (half the instances) from the fade end");
         Check(Mathf.IsEqualApprox(F(64f), 0.5f / 16f), "far falloff matches the base curve");
-        Check(Mathf.IsEqualApprox(GrassLod.DensityFraction(64f, 16f, 0.03f, 1f, 5f), 1f / 16f), "multiplier 1 keeps the plain curve");
+        Check(Mathf.IsEqualApprox(GrassLod.DensityFraction(64f, 16f, 0.03f, 1f, 5f, 10f), 1f / 16f), "multiplier 1 keeps the plain curve");
+        Check(Mathf.IsEqualApprox(GrassLod.DensityFraction(6.01f, 16f, 0.03f, 2f, 6f, 6f), 0.5f), "a fade of zero length is a step");
         for (float d = 0f; d < 200f; d += 0.25f)
             Check(F(d + 0.25f) <= F(d) + 1e-6f, $"density must not grow with distance (at {d} m)");
     }

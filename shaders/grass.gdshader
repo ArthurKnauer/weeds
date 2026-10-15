@@ -42,6 +42,10 @@ uniform float view_thicken : hint_range(0.0, 1.0, 0.05) = 0.5;
 uniform bool width_strips = false;
 uniform float quad_width_px : hint_range(0.0, 8.0, 0.1) = 1.0;
 uniform float quad_width_span : hint_range(0.1, 8.0, 0.1) = 2.0;
+// Blades that only the near density boost adds fade out by dropping pixels
+// (screen-space dither) at full height instead of shrinking, so nothing
+// visibly grows as you walk. Other thinning still shrinks.
+uniform bool near_fade_dither = true;
 
 group_uniforms clumping;
 // Grass grows in tufts: the blades nearest one jittered point per cell of
@@ -76,6 +80,8 @@ varying float v_far;
 varying float v_dist;
 // Metres below the top of the surrounding grass (negative above it).
 varying float v_depth;
+// Share of the blade's pixels drawn (near_fade_dither); 1 for most blades.
+varying flat float v_dither_keep;
 
 // World cell of this chunk, set per chunk by GrassField.cs.
 instance uniform ivec2 chunk_cell;
@@ -118,7 +124,22 @@ void vertex() {
 	// collapses to a point (zero-area triangles, nothing rasterised) before
 	// any of the costly work below. ('return' is not allowed in vertex().)
 	float frac = density_fraction(dist);
-	float keep = lod_keep(rank, frac, dist) * grass_shadow_keep(seed, dist, PROJECTION_MATRIX);
+	float lod = lod_keep(rank, frac, dist);
+	v_dither_keep = 1.0;
+	// With the dither, the near boost changes no blade's height: blades the base
+	// density keeps take their base height, the ones only the boost adds dither out.
+	if (near_fade_dither && lod > 0.0) {
+		float base_keep = lod_keep(rank, density_base(dist) / lod_near_multiplier, dist);
+		if (base_keep > 0.0) {
+			lod = base_keep;
+		} else {
+			// Its window ends at frac = 1 (lod_keep's does not for ranks above 0.7), so up
+			// close every blade is solid; it still reaches 0 where the LOD may drop it.
+			v_dither_keep = clamp((frac - rank) / max(min(frac * 0.3, 1.0 - rank), 1e-4), 0.0, 1.0);
+			lod = 1.0;
+		}
+	}
+	float keep = lod * grass_shadow_keep(seed, dist, PROJECTION_MATRIX);
 	if (keep <= 0.0) {
 		VERTEX = origin;
 	} else {
@@ -207,6 +228,10 @@ void vertex() {
 }
 
 void fragment() {
+	// Interleaved gradient noise (Jimenez 2014): an even screen-space threshold in [0, 1).
+	if (v_dither_keep < 1.0 && v_dither_keep <= fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
+		discard;
+	}
 	float t = grass_height_fraction(v_height);
 	vec3 col = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));
 	// Gusts flatten blades and expose their lighter sides: visible waves.

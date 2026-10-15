@@ -162,7 +162,7 @@ sun_direction={
 }
 fuzz_color={
 "type": "vec3",
-"value": Vector3(0.6920710802078247, 0.890005350112915, 0.47699975967407227)
+"value": Vector3(0.6920711, 0.89000535, 0.47699976)
 }
 fuzz_strength={
 "type": "float",

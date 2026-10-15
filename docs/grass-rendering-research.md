@@ -302,6 +302,8 @@ Edge-on culling in `grass_cards.gdshader` fades, then collapses, quads whose hor
 
 Later, `blade_width` went back to 0.05 m (twice 0.025 m). With the doubled near density, that measured 301 fps at −8° and 363 fps at −40°.
 
+Later still, the boost's 5 to 7.5 m fade (a fixed 1.5x of its distance) turned out to be too short: walking, you saw the grass grow. `NearDensityFadeStart` and `NearDensityFadeEnd` now set the fade on their own, at 5 and 10 m, and in that fade the blades only the boost adds dither out at full height (`near_fade_dither`) instead of shrinking; the other blades keep their base-density height, so nothing grows as you walk. +0.06 ms of grass, most of it the `discard` (docs/perf/2026-10-15-near-density-radius). Moving the whole boost out to 10 m and fading it by 15 m cost +0.235 ms instead.
+
 ### Follow-up: distance regularity, shine, specular filtering
 
 - **Crop-row look at distance.** Sparse prefixes of the R2 layout are nearly a lattice, and every chunk repeats it; four 90° chunk rotations didn't hide that. `grass_scatter` now jitters each instance by half the spacing of the sparsest LOD level containing it, derived from its rank, capped at 0.6 m. Because the offset is static, nothing swims. `BoundsMargin` went to 2.5 m to cover the jitter plus the taller blades' bend.

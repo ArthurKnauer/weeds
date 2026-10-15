@@ -16,9 +16,10 @@ uniform float max_distance = 180.0;
 // widening for as long as they thin, so the cover holds out to the density floor.
 uniform float max_widen = 5.8;
 // Extra density close to the viewer: lod_near_multiplier times the base
-// density up to lod_near_distance, blending back to the base by 1.5x that.
+// density up to lod_near_fade_start, blending back to the base by lod_near_fade_end.
 uniform float lod_near_multiplier = 1.0;
-uniform float lod_near_distance = 5.0;
+uniform float lod_near_fade_start = 5.0;
+uniform float lod_near_fade_end = 10.0;
 // Instances per square metre of the full set (GrassField.cs), for scatter.
 uniform float instance_density = 88.0;
 // Cap on scatter jitter (grass_scatter); GrassField.MaxScatterJitter reads it
@@ -62,7 +63,7 @@ float density_base(float d) {
 // Fraction of all instances kept at a given distance (the full instance set
 // carries the near multiplier). Mirrored by GrassLod.DensityFraction.
 float density_fraction(float d) {
-	float near = 1.0 - smoothstep(lod_near_distance, lod_near_distance * 1.5 + 1e-3, d);
+	float near = 1.0 - smoothstep(lod_near_fade_start, max(lod_near_fade_end, lod_near_fade_start + 1e-3), d);
 	return density_base(d) * (1.0 + (lod_near_multiplier - 1.0) * near) / lod_near_multiplier;
 }
 

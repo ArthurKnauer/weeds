@@ -10,9 +10,6 @@ namespace Meadow;
 /// </summary>
 public static class GrassLod
 {
-    /// <summary>Near density boost blends out between NearDensityDistance and this multiple of it
-    /// (mirrored in <c>density_fraction</c>, guarded by the GPU parity test).</summary>
-    public const float NearBlendFactor = 1.5f;
     /// <summary>Plants fade out from this fraction of the draw distance to all of it
     /// (<c>FADE_START</c> in grass_common.gdshaderinc).</summary>
     public const float FadeStartFraction = 0.7f;
@@ -20,12 +17,13 @@ public static class GrassLod
     /// <summary>
     /// Fraction of a chunk's instances shown at a distance. Mirrors
     /// <c>density_fraction</c> in grass_common.gdshaderinc (guarded by a GPU parity test).
+    /// The near boost blends out from <paramref name="nearFadeStart"/> to <paramref name="nearFadeEnd"/>.
     /// </summary>
-    public static float DensityFraction(float distance, float fullDistance, float minFraction, float nearMultiplier, float nearDistance)
+    public static float DensityFraction(float distance, float fullDistance, float minFraction, float nearMultiplier, float nearFadeStart, float nearFadeEnd)
     {
         float f = fullDistance / Mathf.Max(distance, fullDistance);
         float baseFraction = Mathf.Max(f * f, minFraction);
-        float near = 1f - Mathf.SmoothStep(nearDistance, nearDistance * NearBlendFactor + 1e-3f, distance);
+        float near = 1f - Mathf.SmoothStep(nearFadeStart, Mathf.Max(nearFadeEnd, nearFadeStart + 1e-3f), distance);
         return baseFraction * (1f + (nearMultiplier - 1f) * near) / nearMultiplier;
     }
 
@@ -59,14 +57,14 @@ public static class GrassLod
     }
 
     /// <summary>
-    /// Nearest distance at which <see cref="DensityFraction(float, float, float, float, float)"/>
+    /// Nearest distance at which <see cref="DensityFraction(float, float, float, float, float, float)"/>
     /// drops to <paramref name="fraction"/>: where a LOD level holding that
     /// fraction starts to be used. 0 if it already is at the viewer, -1 if it
     /// never is within <paramref name="maxDistance"/>.
     /// </summary>
-    public static float StartDistance(float fraction, float fullDistance, float minFraction, float nearMultiplier, float nearDistance, float maxDistance)
+    public static float StartDistance(float fraction, float fullDistance, float minFraction, float nearMultiplier, float nearFadeStart, float nearFadeEnd, float maxDistance)
     {
-        float F(float d) => DensityFraction(d, fullDistance, minFraction, nearMultiplier, nearDistance);
+        float F(float d) => DensityFraction(d, fullDistance, minFraction, nearMultiplier, nearFadeStart, nearFadeEnd);
         float lo = 0f, hi = maxDistance;
         if (F(lo) <= fraction)
             return 0f;

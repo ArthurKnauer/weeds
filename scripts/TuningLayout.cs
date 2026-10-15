@@ -66,6 +66,16 @@ public static class TuningLayout
     public const string LimiterEnabled = "roughness_limiter_enabled";
     public const string LimiterAmount = "roughness_limiter_amount";
     public const string LimiterLimit = "roughness_limiter_limit";
+    public const string WindSpeed = "wind_speed";
+    public const string WindScale = "wind_scale";
+    public const string WindBreathing = "wind_breathing";
+    public const string WindDirection = "wind_direction";
+    public const string WindWander = "wind_wander";
+    public const string NoiseSeed = "wind_noise_seed";
+    public const string NoiseFrequency = "wind_noise_frequency";
+    public const string NoiseOctaves = "wind_noise_octaves";
+    public const string NoiseLacunarity = "wind_noise_lacunarity";
+    public const string NoiseGain = "wind_noise_gain";
 
     private static UniformEntry G(string name, string label) => new(TuningTarget.Grass, name, label);
     private static UniformEntry T(string name, string label) => new(TuningTarget.Terrain, name, label);
@@ -199,6 +209,18 @@ public static class TuningLayout
         }),
         new("Wind", new TuningSection[]
         {
+            new("Gusts (2 shows the noise on the ground)", new TuningEntry[]
+            {
+                new NodeEntry(WindSpeed, "travel speed (m/s)"), new NodeEntry(WindScale, "noise per metre"),
+                new NodeEntry(WindDirection, "direction (°)"), new NodeEntry(WindWander, "direction wander (°)"),
+                new NodeEntry(WindBreathing, "strength breathing"),
+            }),
+            new("Gust noise (texture generated from FastNoiseLite)", new TuningEntry[]
+            {
+                new NodeEntry(NoiseSeed, "seed"), new NodeEntry(NoiseFrequency, "frequency (per texel)"),
+                new NodeEntry(NoiseOctaves, "octaves"), new NodeEntry(NoiseLacunarity, "octave scale"),
+                new NodeEntry(NoiseGain, "octave strength"),
+            }),
             new("Blades", new TuningEntry[] { G("wind_bend", "bend"), G("flutter", "flutter"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt") }),
             new("Walking through", new TuningEntry[] { G("push_radius", "push radius (m)"), G("push_strength", "push strength"), G("push_min_height", "unpushed below (m)") }),
         }),
@@ -262,8 +284,8 @@ public static class TuningLayout
     public static IEnumerable<string> PlacedUniforms(TuningTarget target) =>
         Entries.OfType<UniformEntry>().Where(e => e.Target == target).Select(e => e.Name);
 
-    /// <summary>Terrain uniforms a node sets: <see cref="CanopyShadow.FadeEnd"/> (a node row).</summary>
-    private static readonly string[] TerrainDriven = { "canopy_shadow_end" };
+    /// <summary>Terrain uniforms a node sets: <see cref="CanopyShadow.FadeEnd"/> (a node row) and the wind view (key 2, <see cref="AppCommands"/>).</summary>
+    private static readonly string[] TerrainDriven = { "canopy_shadow_end", "wind_view" };
 
     /// <summary>Uniforms that are not tuned as uniforms in the panel: driven by code.</summary>
     public static IReadOnlyCollection<string> Untunable(TuningTarget target) => target switch

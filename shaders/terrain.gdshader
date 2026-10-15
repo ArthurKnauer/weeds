@@ -36,6 +36,9 @@ uniform float far_saturation : hint_range(0.0, 2.0, 0.01) = 1.2;
 // Strength of the plants' sky fuzz and sun rim on the far ground, relative to
 // the grass's own (the shared fuzz_* globals).
 uniform float ground_fuzz : hint_range(0.0, 2.0, 0.01) = 1.0;
+// Debug view (key 2, AppCommands.cs): the ground shows the wind field's
+// noise unlit, as the grass reads it (wind_amount without the strength).
+uniform bool wind_view = false;
 
 group_uniforms ground_detail;
 // RGBA: brightness, thatch cover, moss priority, height (see the tool).
@@ -174,14 +177,33 @@ void fragment() {
 	AO = mix(ground_occlusion, 1.0, far);
 	AO_LIGHT_AFFECT = 0.3 * (1.0 - far);
 	BACKLIGHT = vec3(0.3, 0.38, 0.12) * far_col * far;
+
+	if (wind_view) {
+		// Mipmapped like the far sheen above, so the far field does not alias.
+		vec2 uv = wind_uv(xz);
+		float g = texture(wind_noise, uv).r;
+		float ripple = texture(wind_noise, uv * 4.3 + vec2(0.37, 0.71)).r;
+		ALBEDO = vec3(0.0);
+		EMISSION = vec3((g * g * 1.25 + ripple * 0.2) / 1.45);
+		RIM = 0.0;
+		v_rim = 0.0;
+		BACKLIGHT = vec3(0.0);
+		SPECULAR = 0.0;
+		v_f0 = 0.0;
+	}
 }
 
 void light() {
-	float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(v_sun_through) : 1.0);
-	vec3 diffuse = DIFFUSE_LIGHT;
-	vec3 specular = SPECULAR_LIGHT;
-	canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO,
-			BACKLIGHT, v_rim, 0.5, v_f0, SPECULAR_AMOUNT, vec3(0.0), vec3(0.0), 0.0, diffuse, specular);
-	DIFFUSE_LIGHT = diffuse;
-	SPECULAR_LIGHT = specular;
+	if (wind_view) {
+		DIFFUSE_LIGHT = vec3(0.0);
+		SPECULAR_LIGHT = vec3(0.0);
+	} else {
+		float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(v_sun_through) : 1.0);
+		vec3 diffuse = DIFFUSE_LIGHT;
+		vec3 specular = SPECULAR_LIGHT;
+		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO,
+				BACKLIGHT, v_rim, 0.5, v_f0, SPECULAR_AMOUNT, vec3(0.0), vec3(0.0), 0.0, diffuse, specular);
+		DIFFUSE_LIGHT = diffuse;
+		SPECULAR_LIGHT = specular;
+	}
 }

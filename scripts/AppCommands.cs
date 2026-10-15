@@ -5,7 +5,8 @@ namespace Meadow;
 
 /// <summary>
 /// App and debug commands reached by key: wind strength (+/-), the grass toggle
-/// (1: hides grass and flowers, to compare the bare ground with them),
+/// (1: hides grass and flowers, to compare the bare ground with them), the
+/// wind view (2: hides them too and paints the wind noise on the ground),
 /// fullscreen (F11) and screenshots (F12). The pause menu's buttons fire the
 /// same input actions (<see cref="SettingsMenu.Trigger"/>).
 ///
@@ -21,14 +22,21 @@ public partial class AppCommands : Node
     /// <summary>Hidden along with the grass by the grass toggle.</summary>
     [Export] public GrassField Flowers { get; set; } = null!;
     [Export] public WindController Wind { get; set; } = null!;
+    /// <summary>Shows the wind noise in the wind view.</summary>
+    [Export] public Terrain Terrain { get; set; } = null!;
     /// <summary>The wind keys act only while its <see cref="PlayerController.InputEnabled"/> is set.</summary>
     [Export] public PlayerController Player { get; set; } = null!;
 
     private const float WindChangePerSecond = 0.6f;
     private const double AutoScreenshotDelay = 4.0;
 
+    private static readonly StringName WindViewParam = "wind_view";
+
     private double _time;
+    private bool _grassBeforeWindView;
     private string? _autoScreenshotPath;
+
+    public bool WindView { get; private set; }
 
     public static bool IsFullscreen =>
         DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
@@ -73,6 +81,10 @@ public partial class AppCommands : Node
             Grass.Visible = !Grass.Visible;
             Flowers.Visible = Grass.Visible;
         }
+        else if (@event.IsActionPressed(InputActions.ToggleWindView))
+        {
+            SetWindView(!WindView);
+        }
         else if (@event.IsActionPressed(InputActions.ToggleFullscreen))
         {
             ToggleFullscreen();
@@ -82,6 +94,17 @@ public partial class AppCommands : Node
             DirAccess.MakeDirRecursiveAbsolute("user://screenshots");
             SaveScreenshot($"user://screenshots/meadow_{DateTime.Now:yyyyMMdd_HHmmss}.png");
         }
+    }
+
+    /// <summary>The wind view hides the grass; leaving it restores what the grass toggle had.</summary>
+    private void SetWindView(bool on)
+    {
+        if (on)
+            _grassBeforeWindView = Grass.Visible;
+        WindView = on;
+        Terrain.TerrainMaterial.SetShaderParameter(WindViewParam, on);
+        Grass.Visible = !on && _grassBeforeWindView;
+        Flowers.Visible = Grass.Visible;
     }
 
     private void SaveScreenshot(string path)

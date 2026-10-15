@@ -47,7 +47,7 @@ public partial class SettingsMenu : Control
     private OptionButton _detail = null!, _lighting = null!, _shadingRate = null!;
     private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
-        _distances = null!, _grass = null!, _fullscreen = null!, _motionBlur = null!;
+        _distances = null!, _grass = null!, _windView = null!, _fullscreen = null!, _motionBlur = null!;
 
     public event Action<bool>? OpenChanged;
 
@@ -187,6 +187,7 @@ public partial class SettingsMenu : Control
         _perf.ButtonPressed = Perf.Visible;
         _distances.ButtonPressed = DistanceMarkers.Shown;
         _grass.ButtonPressed = Commands.Grass.Visible;
+        _windView.ButtonPressed = Commands.WindView;
         _fullscreen.ButtonPressed = AppCommands.IsFullscreen;
         _shadingRate.Selected = (int)ShadingRate.Current;
         _syncing = false;
@@ -252,6 +253,7 @@ public partial class SettingsMenu : Control
         _perf = AddCheck(debug, "Performance panel  (F4)", on => { if (Perf.Visible != on) Trigger(InputActions.TogglePerf); });
         _distances = AddCheck(debug, "Grass distance markers", on => DistanceMarkers.Shown = on);
         _grass = AddCheck(debug, "Grass and flowers  (1)", on => { if (Commands.Grass.Visible != on) Trigger(InputActions.ToggleGrass); });
+        _windView = AddCheck(debug, "Wind noise on the ground  (2)", on => { if (Commands.WindView != on) Trigger(InputActions.ToggleWindView); });
         _shadingRate = AddOption(debug, "Variable-rate shading", Meadow.ShadingRate.Names, i => ShadingRate.Apply((Meadow.ShadingRate.Mode)i));
         AddHeader(debug, "Tools");
         AddButton(debug, "Shader tuning panel  (F7)", () =>

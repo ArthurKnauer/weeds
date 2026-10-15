@@ -16,7 +16,8 @@ public partial class WindController : Node
     [Export(PropertyHint.Range, "0,1,0.05")] public float Breathing { get; set; } = 0.3f;
     [Export(PropertyHint.Range, "-180,180")] public float DirectionDegrees { get; set; } = 35f;
     [Export] public float DirectionWanderDegrees { get; set; } = 20f;
-    /// <summary>Gust noise texture; the same resource the grass and terrain materials sample.</summary>
+    /// <summary>Gust noise texture; the same resource the grass and terrain materials sample.
+    /// When it regenerates (its noise tuned), the CPU copy follows.</summary>
     [Export] public Texture2D Noise { get; set; } = null!;
     /// <summary>Speed at which gusts travel across the field, m/s.</summary>
     [Export(PropertyHint.Range, "0,30,0.1")] public float Speed { get; set; } = 7f;
@@ -44,8 +45,12 @@ public partial class WindController : Node
     public override void _Ready()
     {
         ProcessPriority = ProcessOrder.Wind;
-        NodeRefs.Validate(this);
+        if (NodeRefs.Validate(this))
+            Noise.Changed += () => Field = null;
     }
+
+    /// <summary>The generator behind <see cref="Noise"/>, when it is a <see cref="NoiseTexture2D"/> of one.</summary>
+    public FastNoiseLite? NoiseGenerator => (Noise as NoiseTexture2D)?.Noise as FastNoiseLite;
 
     public override void _Process(double delta)
     {
@@ -63,7 +68,7 @@ public partial class WindController : Node
 
         Offset = WindField.WrapOffset(Offset + Direction * Speed * (float)delta, Scale);
 
-        // NoiseTexture2D generates its image asynchronously after load.
+        // NoiseTexture2D generates its image asynchronously after load and after each change.
         if (Field == null && Noise.GetImage() is Image image)
         {
             if (image.IsCompressed())

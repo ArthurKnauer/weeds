@@ -33,6 +33,7 @@ public partial class TuningPanel : Control
     [Export] public SceneSettings Settings { get; set; } = null!;
     [Export] public GrassDistanceMarkers DistanceMarkers { get; set; } = null!;
     [Export] public CanopyShadow CanopyShadow { get; set; } = null!;
+    [Export] public WindController Wind { get; set; } = null!;
 
     public const string SavePath = "user://tuning.cfg";
 
@@ -710,6 +711,42 @@ public partial class TuningPanel : Control
             "fog_height_density = ", () => Settings.ValleyMistDensity, () => ValleyMistDensityDefault,
             v => Settings.ValleyMistDensity = (float)v.AsDouble(),
             TuningLayout.ValleyMistDensity, "fog_height_density while the mist is on (lighting preset)", (0, 0.1, 0.001));
+        const string windHeading = "; Wind node (main.tscn)";
+        yield return new Tunable("Wind", "Speed", windHeading, "Speed = ",
+            () => Wind.Speed, Loaded(Wind.Speed), v => Wind.Speed = (float)v.AsDouble(),
+            TuningLayout.WindSpeed, "Wind.Speed: how fast the gusts travel across the field", (0, 30, 0.1));
+        yield return new Tunable("Wind", "Scale", windHeading, "Scale = ",
+            () => Wind.Scale, Loaded(Wind.Scale), v => Wind.Scale = (float)v.AsDouble(),
+            TuningLayout.WindScale, "Wind.Scale: noise texture repeats per metre (smaller: larger gusts; 0.011 is one tile per 91 m)", (0.001, 0.05, 0.0005));
+        yield return new Tunable("Wind", "DirectionDegrees", windHeading, "DirectionDegrees = ",
+            () => Wind.DirectionDegrees, Loaded(Wind.DirectionDegrees), v => Wind.DirectionDegrees = (float)v.AsDouble(),
+            TuningLayout.WindDirection, "Wind.DirectionDegrees: mean direction the wind blows towards", (-180, 180, 1));
+        yield return new Tunable("Wind", "DirectionWanderDegrees", windHeading, "DirectionWanderDegrees = ",
+            () => Wind.DirectionWanderDegrees, Loaded(Wind.DirectionWanderDegrees), v => Wind.DirectionWanderDegrees = (float)v.AsDouble(),
+            TuningLayout.WindWander, "Wind.DirectionWanderDegrees: how far the direction slowly swings either side", (0, 90, 1));
+        yield return new Tunable("Wind", "Breathing", windHeading, "Breathing = ",
+            () => Wind.Breathing, Loaded(Wind.Breathing), v => Wind.Breathing = (float)v.AsDouble(),
+            TuningLayout.WindBreathing, "Wind.Breathing: how much the strength swells and fades over time", (0, 1, 0.05));
+        // A change regenerates the texture (a moment later); WindController then refreshes its CPU copy.
+        if (Wind.NoiseGenerator is FastNoiseLite noise)
+        {
+            const string noiseHeading = "; Noise_wind (main.tscn sub_resource)";
+            yield return new Tunable("Noise_wind", "seed", noiseHeading, "seed = ",
+                () => noise.Seed, Loaded(noise.Seed), v => noise.Seed = (int)Math.Round(v.AsDouble()),
+                TuningLayout.NoiseSeed, "Noise_wind.seed: a different gust pattern of the same character", (0, 100, 1));
+            yield return new Tunable("Noise_wind", "frequency", noiseHeading, "frequency = ",
+                () => noise.Frequency, Loaded(noise.Frequency), v => noise.Frequency = (float)v.AsDouble(),
+                TuningLayout.NoiseFrequency, "Noise_wind.frequency: noise cells per texel of the 512 px texture (higher: more, smaller gusts per tile)", (0.002, 0.05, 0.0005));
+            yield return new Tunable("Noise_wind", "fractal_octaves", noiseHeading, "fractal_octaves = ",
+                () => noise.FractalOctaves, Loaded(noise.FractalOctaves), v => noise.FractalOctaves = (int)Math.Round(v.AsDouble()),
+                TuningLayout.NoiseOctaves, "Noise_wind.fractal_octaves: layers of finer detail on the gusts", (1, 8, 1));
+            yield return new Tunable("Noise_wind", "fractal_lacunarity", noiseHeading, "fractal_lacunarity = ",
+                () => noise.FractalLacunarity, Loaded(noise.FractalLacunarity), v => noise.FractalLacunarity = (float)v.AsDouble(),
+                TuningLayout.NoiseLacunarity, "Noise_wind.fractal_lacunarity: how much finer each octave is", (1, 4, 0.05));
+            yield return new Tunable("Noise_wind", "fractal_gain", noiseHeading, "fractal_gain = ",
+                () => noise.FractalGain, Loaded(noise.FractalGain), v => noise.FractalGain = (float)v.AsDouble(),
+                TuningLayout.NoiseGain, "Noise_wind.fractal_gain: how strong each finer octave is (higher: choppier gusts)", (0, 1, 0.01));
+        }
         const string rendering = "; project.godot [rendering]";
         yield return new Tunable("roughness_limiter", "enabled", rendering, RoughnessLimiter.Setting + "enabled=",
             () => RoughnessLimiter.Enabled, () => RoughnessLimiter.ProjectEnabled, v => RoughnessLimiter.Enabled = v.AsBool(),

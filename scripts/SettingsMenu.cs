@@ -27,6 +27,7 @@ public partial class SettingsMenu : Control
     [Export] public WindController? Wind { get; set; }
     [Export] public SceneSettings? Settings { get; set; }
     [Export] public Hud? Hud { get; set; }
+    [Export] public AppCommands? Commands { get; set; }
     [Export] public PerfPanel? Perf { get; set; }
     [Export] public TuningPanel? Tuning { get; set; }
     [Export] public Node3D? MotionBlur { get; set; }
@@ -108,7 +109,7 @@ public partial class SettingsMenu : Control
         Lighting: Settings == null ? null : Settings.Lightings[Settings.Lighting].Name,
         Wind: Wind?.Strength,
         MotionBlur: MotionBlur?.Visible,
-        Fullscreen: IsFullscreen(),
+        Fullscreen: AppCommands.IsFullscreen,
         Sound: !AudioServer.IsBusMute(MasterBus),
         Volume: Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus)),
         Sensitivity: Player == null ? null : Player.MouseSensitivity / _baseSensitivity,
@@ -127,10 +128,10 @@ public partial class SettingsMenu : Control
                 Settings.ApplyLighting(lighting);
         }
         if (s.Wind is float wind && Wind != null)
-            Wind.Strength = Mathf.Clamp(wind, 0f, 3f);
+            Wind.Strength = Mathf.Clamp(wind, 0f, WindController.MaxStrength);
         if (s.MotionBlur is bool blur && MotionBlur != null)
             MotionBlur.Visible = blur;
-        if (s.Fullscreen is bool fullscreen && fullscreen != IsFullscreen())
+        if (s.Fullscreen is bool fullscreen && fullscreen != AppCommands.IsFullscreen)
             Trigger(InputActions.ToggleFullscreen);
         if (s.Sound is bool sound)
             AudioServer.SetBusMute(MasterBus, !sound);
@@ -193,8 +194,8 @@ public partial class SettingsMenu : Control
         _stats!.ButtonPressed = Hud?.Stats?.Visible ?? false;
         _perf!.ButtonPressed = Perf?.Visible ?? false;
         _distances!.ButtonPressed = DistanceMarkers?.Shown ?? false;
-        _grass!.ButtonPressed = Hud?.Grass?.Visible ?? true;
-        _fullscreen!.ButtonPressed = IsFullscreen();
+        _grass!.ButtonPressed = Commands?.Grass?.Visible ?? true;
+        _fullscreen!.ButtonPressed = AppCommands.IsFullscreen;
         _shadingRate!.Selected = (int)(ShadingRate?.Current ?? Meadow.ShadingRate.Mode.Off);
         _shadingRate.Disabled = ShadingRate == null;
         _syncing = false;
@@ -209,8 +210,6 @@ public partial class SettingsMenu : Control
         foreach (string name in names)
             option.AddItem(name);
     }
-
-    private static bool IsFullscreen() => DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
 
     // --- Layout ----------------------------------------------------------------
 
@@ -243,9 +242,9 @@ public partial class SettingsMenu : Control
         VBoxContainer world = AddTab(tabs, "World");
         _detail = AddOption(world, "Detail", DetailPreset.All.Select(p => p.Name), i => Settings?.ApplyDetail(i));
         _lighting = AddOption(world, "Lighting", Enumerable.Empty<string>(), i => Settings?.ApplyLighting(i));
-        _wind = AddSlider(world, "Wind  (+/-)", 0.0, 3.0, 0.05, v => { if (Wind != null) Wind.Strength = (float)v; });
+        _wind = AddSlider(world, "Wind  (+/-)", 0.0, WindController.MaxStrength, 0.05, v => { if (Wind != null) Wind.Strength = (float)v; });
         _motionBlur = AddCheck(world, "Motion blur", on => { if (MotionBlur != null) MotionBlur.Visible = on; });
-        _fullscreen = AddCheck(world, "Fullscreen  (F11)", on => { if (IsFullscreen() != on) Trigger(InputActions.ToggleFullscreen); });
+        _fullscreen = AddCheck(world, "Fullscreen  (F11)", on => { if (AppCommands.IsFullscreen != on) Trigger(InputActions.ToggleFullscreen); });
 
         VBoxContainer input = AddTab(tabs, "Sound & controls");
         AddHeader(input, "Sound");
@@ -261,7 +260,7 @@ public partial class SettingsMenu : Control
         _stats = AddCheck(debug, "Stats overlay  (F3)", on => { if ((Hud?.Stats?.Visible ?? false) != on) Trigger(InputActions.ToggleStats); });
         _perf = AddCheck(debug, "Performance panel  (F4)", on => { if ((Perf?.Visible ?? false) != on) Trigger(InputActions.TogglePerf); });
         _distances = AddCheck(debug, "Grass distance markers", on => { if (DistanceMarkers != null) DistanceMarkers.Shown = on; });
-        _grass = AddCheck(debug, "Grass and flowers  (1)", on => { if ((Hud?.Grass?.Visible ?? true) != on) Trigger(InputActions.ToggleGrass); });
+        _grass = AddCheck(debug, "Grass and flowers  (1)", on => { if ((Commands?.Grass?.Visible ?? true) != on) Trigger(InputActions.ToggleGrass); });
         _shadingRate = AddOption(debug, "Variable-rate shading", Meadow.ShadingRate.Names, i => ShadingRate?.Apply((Meadow.ShadingRate.Mode)i));
         AddHeader(debug, "Tools");
         AddButton(debug, "Shader tuning panel  (F7)", () =>

@@ -31,6 +31,7 @@
 [ext_resource type="Script" uid="uid://dtvhacfvrqn0v" path="res://scripts/WorldData.cs" id="31_world_data"]
 [ext_resource type="Script" path="res://scripts/ShadingRate.cs" id="32_shading_rate"]
 [ext_resource type="Script" uid="uid://c6cbhcwe7pqno" path="res://scripts/CanopyShadow.cs" id="33_canopy_shadow"]
+[ext_resource type="Script" uid="uid://b0uat1qf5463j" path="res://scripts/AppCommands.cs" id="34_commands"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -312,12 +313,18 @@ CanopyShadow = NodePath("../Sun/CanopySun")
 WorldEnvironment = NodePath("../WorldEnvironment")
 Motes = NodePath("../Player/Motes")
 
-[node name="Hud" type="CanvasLayer" parent="." unique_id=409785324 node_paths=PackedStringArray("Hint", "Stats", "Grass", "Flowers", "Wind")]
+[node name="Commands" type="Node" parent="." node_paths=PackedStringArray("Grass", "Flowers", "Wind", "Player")]
+script = ExtResource("34_commands")
+Grass = NodePath("../Grass")
+Flowers = NodePath("../Flowers")
+Wind = NodePath("../Wind")
+Player = NodePath("../Player")
+
+[node name="Hud" type="CanvasLayer" parent="." unique_id=409785324 node_paths=PackedStringArray("Hint", "Stats", "Grass", "Wind")]
 script = ExtResource("5_hud")
 Hint = NodePath("Hint")
 Stats = NodePath("Stats")
 Grass = NodePath("../Grass")
-Flowers = NodePath("../Flowers")
 Wind = NodePath("../Wind")
 
 [node name="Hint" type="Label" parent="Hud" unique_id=960677310]
@@ -386,7 +393,7 @@ Flowers = NodePath("../../Flowers")
 DistanceMarkers = NodePath("../../DistanceMarkers")
 CanopyShadow = NodePath("../../Sun/CanopySun")
 
-[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Perf", "Tuning", "MotionBlur", "DistanceMarkers", "ShadingRate")]
+[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Commands", "Perf", "Tuning", "MotionBlur", "DistanceMarkers", "ShadingRate")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -398,6 +405,7 @@ Player = NodePath("../../Player")
 Wind = NodePath("../../Wind")
 Settings = NodePath("../../SceneSettings")
 Hud = NodePath("..")
+Commands = NodePath("../../Commands")
 Perf = NodePath("../PerfPanel")
 Tuning = NodePath("../TuningPanel")
 MotionBlur = NodePath("../../Player/Head/Camera3D/MotionBlur")

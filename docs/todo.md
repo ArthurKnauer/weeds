@@ -124,11 +124,18 @@ Performance items follow the perf rule in `CLAUDE.md`.
   Done: `scripts/ProcessOrder.cs` (player, floating origin, wind, default,
   motion blur last); bench and screenshot unchanged
   (`docs/perf/2026-10-15-process-order/`).
-- [ ] **R4 Input in one place.** `WindController` polls +/- directly (works
+- [X] **R4 Input in one place.** `WindController` polls +/- directly (works
   with the pause menu open); `Hud` also handles the grass toggle, fullscreen
   and screenshots; the fullscreen check differs between `Hud` and
   `SettingsMenu`. One node for app/debug commands; `Hud` only displays,
   `WindController` only simulates.
+  Done: `scripts/AppCommands.cs` (node `Commands` in `main.tscn`) handles wind
+  +/- (only while `PlayerController.InputEnabled`, so not with the menu open;
+  runs before the wind, `ProcessOrder.Commands`), grass toggle, fullscreen,
+  screenshots and the `--screenshot` run; `AppCommands.IsFullscreen` (incl.
+  exclusive) is shared with `SettingsMenu`. `Hud` keeps the hint and F3 stats;
+  `WindController.MaxStrength` is the one wind limit. Smoke `menu` step checks
+  the wind keys and the grass toggle; screenshot pixel-identical.
 - [ ] **R5 Validate node references once.** `SettingsMenu`, `PerfPanel` and
   `TuningPanel` (and others) treat every export as optional (`?.`, `!`), so a
   missing wire silently does nothing. Check required references in `_Ready`,

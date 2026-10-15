@@ -7,6 +7,8 @@ namespace Meadow;
 /// strength breathes, so the field never settles into a visible loop. The gust
 /// pattern's travelled offset is integrated here (not from the shader clock),
 /// so the CPU knows exactly where every gust is: see <see cref="Amount"/>.
+/// Only simulates: <see cref="Strength"/> is set by the wind keys
+/// (<see cref="AppCommands"/>) and the pause menu.
 /// </summary>
 public partial class WindController : Node
 {
@@ -21,7 +23,8 @@ public partial class WindController : Node
     /// <summary>Noise UV per metre (smaller: larger gusts).</summary>
     [Export(PropertyHint.Range, "0.001,0.1,0.0005")] public float Scale { get; set; } = 0.011f;
 
-    private const float MaxStrength = 3f;
+    /// <summary>Upper end of <see cref="Strength"/> for the wind keys and the menu.</summary>
+    public const float MaxStrength = 3f;
     private double _time;
 
     public float CurrentStrength { get; private set; }
@@ -42,11 +45,6 @@ public partial class WindController : Node
 
         _time += delta;
         float t = (float)_time;
-
-        if (Input.IsActionPressed(InputActions.WindUp))
-            Strength = Mathf.Min(Strength + (float)delta * 0.6f, MaxStrength);
-        if (Input.IsActionPressed(InputActions.WindDown))
-            Strength = Mathf.Max(Strength - (float)delta * 0.6f, 0f);
 
         float wander = (Mathf.Sin(t * 0.031f) + Mathf.Sin(t * 0.077f + 1.3f) * 0.5f) / 1.5f;
         float angle = Mathf.DegToRad(DirectionDegrees + wander * DirectionWanderDegrees);

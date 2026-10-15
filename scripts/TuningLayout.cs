@@ -27,7 +27,7 @@ public sealed record GlobalColorEntry(string Name, string Label, bool FromLighti
 /// </summary>
 public sealed record EnvironmentEntry(string Property, string Label, float Min = 0f, float Max = 1f, float Step = 0.01f) : TuningEntry(Label);
 
-/// <summary>A node setting the panel handles itself (see <see cref="TuningPanel"/>), by key.</summary>
+/// <summary>A node setting, by key: the panel describes it (range, tooltip, default) in <c>TuningPanel.NodeTunables</c>.</summary>
 public sealed record NodeEntry(string Key, string Label) : TuningEntry(Label);
 
 public sealed record TuningSection(string Title, TuningEntry[] Entries, bool Folded = false);
@@ -44,7 +44,7 @@ public sealed record TuningTab(string Title, TuningSection[] Sections, TuningTar
 /// </summary>
 public static class TuningLayout
 {
-    // Node entry keys (handled by TuningPanel).
+    // Node entry keys (described in TuningPanel.NodeTunables).
     public const string GrassDensity = "grass_density";
     public const string GrassShadowDistance = "grass_shadow_distance";
     public const string FlowerDensity = "flower_density";

@@ -76,6 +76,9 @@ public partial class TestRunner
             float globalValue = (float)ShaderGlobals.Get(global).AsDouble();
             float density = grass.BladesPerSquareMeter;
             Check(panel.ChangedValues().GetSections().Length == 0, "nothing is saved while every value is at its default");
+            var rows = panel.NodeRows.ToList();
+            foreach (NodeEntry entry in TuningLayout.Entries.OfType<NodeEntry>())
+                Check(rows.Count(r => r == entry.Key) == 1, $"node row '{entry.Key}' needs exactly one setting in TuningPanel.NodeTunables");
 
             material.SetShaderParameter("blade_width", width * 2f);
             ShaderGlobals.Set(global, globalValue + 0.25f);

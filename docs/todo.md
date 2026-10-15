@@ -92,7 +92,7 @@ Measured, not applied (revisit if the trade-off changes):
 From the code review of 2026-10-15. None of these change the image, so they
 need no perf bench; run the unit tests and the smoke steps named.
 
-- [ ] **One description per tuning setting** (`TuningPanel.cs`). Each node
+- [X] **One description per tuning setting** (`TuningPanel.cs`). Each node
   setting (densities, card height, blade shadow distance, motes, canopy
   shadow, valley mist, roughness limiter) is spelt out five times: an
   `_initial*` field, its capture in `_Ready`, a row in `AddNodeRow`, a line
@@ -101,6 +101,8 @@ need no perf bench; run the unit tests and the smoke steps named.
   description (get, set, default, range, label, tooltip) and drive the rows,
   Reset all, Copy and save/load from it. Saves about 200–250 lines. Smoke:
   `tuning`, `menu`; unit tests.
+  Done 2026-10-15: `TuningPanel.NodeTunables`; a test checks every node row
+  has exactly one setting.
 - [ ] **One place for command-line arguments.** Eleven scripts parse their
   own `--x=` flags (`Hud`, `SceneSettings`, `ShadingRate`, `SettingsMenu`,
   `PerfPanel`, `WindAudio`, `PlayerController`, `GrassDistanceMarkers`,

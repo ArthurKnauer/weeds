@@ -22,9 +22,9 @@ namespace Meadow;
 /// </summary>
 public partial class WindAudio : Node
 {
-    [Export] public WindController? Wind { get; set; }
+    [Export] public WindController Wind { get; set; } = null!;
     /// <summary>Usually the camera: position and facing of the ears.</summary>
-    [Export] public Node3D? Listener { get; set; }
+    [Export] public Node3D Listener { get; set; } = null!;
     [Export(PropertyHint.Range, "-40,6,0.5")] public float VolumeDb { get; set; } = -4f;
     [Export(PropertyHint.Range, "0,3,0.05")] public float RumbleGain { get; set; } = 1f;
     [Export(PropertyHint.Range, "0,3,0.05")] public float WhooshGain { get; set; } = 1f;
@@ -98,6 +98,8 @@ public partial class WindAudio : Node
 
     public override void _Ready()
     {
+        if (!NodeRefs.Validate(this))
+            return;
         var player = new AudioStreamPlayer
         {
             Stream = new AudioStreamGenerator { MixRate = _rate, BufferLength = 0.12f },
@@ -167,9 +169,6 @@ public partial class WindAudio : Node
     public override void _Process(double delta)
     {
         using var _ = FrameProfiler.Measure("Wind audio");
-        if (Wind == null || Listener == null)
-            return;
-
         Current = Listen();
         if (_recording == null)
         {
@@ -201,12 +200,12 @@ public partial class WindAudio : Node
     /// <summary>What the ears and the surrounding grass experience right now.</summary>
     private WindSound Listen()
     {
-        Vector3 ear = Listener!.GlobalPosition;
+        Vector3 ear = Listener.GlobalPosition;
         Vector2 at = WorldOrigin.ToWorld(ear);
         float height = Mathf.Max(ear.Y - WorldNoise.Height(at.X, at.Y), 0.1f);
 
         // Wind at the ears: the field here, stronger higher above the grass.
-        float local = Wind!.Amount(at);
+        float local = Wind.Amount(at);
         float earWind = local * Mathf.Clamp(0.85f + 0.1f * height, 1f, 2.5f);
 
         // Grass around the listener, weighted by distance and split by side.

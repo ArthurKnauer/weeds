@@ -25,7 +25,7 @@ public partial class ShadingRate : Node
     private static readonly string[] ArgNames = { "off", "2x1", "1x2", "2x2", "turning" };
 
     /// <summary>Its turning speed drives <see cref="Mode.WhileTurning"/>.</summary>
-    [Export] public Camera3D? Camera { get; set; }
+    [Export] public Camera3D Camera { get; set; } = null!;
     /// <summary>The mode at startup, unless <c>--vrs=</c> picks one.</summary>
     [Export] public Mode StartMode { get; set; } = Mode.WhileTurning;
     /// <summary>Turning faster than this (degrees per second) shades coarsely in <see cref="Mode.WhileTurning"/>.</summary>
@@ -46,6 +46,8 @@ public partial class ShadingRate : Node
 
     public override void _Ready()
     {
+        if (!NodeRefs.Validate(this))
+            return;
         Apply(StartMode);
         if (CommandLine.Value("--vrs") is not string vrs)
             return;
@@ -74,7 +76,7 @@ public partial class ShadingRate : Node
 
     public override void _Process(double delta)
     {
-        if (Current != Mode.WhileTurning || Camera == null || delta <= 0.0)
+        if (Current != Mode.WhileTurning || delta <= 0.0)
             return;
         Vector3 forward = -Camera.GlobalBasis.Z;
         float degreesPerSecond = _hasForward ? Mathf.RadToDeg(_lastForward.AngleTo(forward)) / (float)delta : 0f;

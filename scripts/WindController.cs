@@ -17,7 +17,7 @@ public partial class WindController : Node
     [Export(PropertyHint.Range, "-180,180")] public float DirectionDegrees { get; set; } = 35f;
     [Export] public float DirectionWanderDegrees { get; set; } = 20f;
     /// <summary>Gust noise texture; the same resource the grass and terrain materials sample.</summary>
-    [Export] public Texture2D? Noise { get; set; }
+    [Export] public Texture2D Noise { get; set; } = null!;
     /// <summary>Speed at which gusts travel across the field, m/s.</summary>
     [Export(PropertyHint.Range, "0,30,0.1")] public float Speed { get; set; } = 7f;
     /// <summary>Noise UV per metre (smaller: larger gusts).</summary>
@@ -37,7 +37,11 @@ public partial class WindController : Node
     public float Amount(Vector2 xz) => Field?.Amount(xz, Offset, Scale, CurrentStrength) ?? 0f;
 
     // Before the wind's CPU readers, e.g. WindAudio (see ProcessOrder).
-    public override void _Ready() => ProcessPriority = ProcessOrder.Wind;
+    public override void _Ready()
+    {
+        ProcessPriority = ProcessOrder.Wind;
+        NodeRefs.Validate(this);
+    }
 
     public override void _Process(double delta)
     {
@@ -56,7 +60,7 @@ public partial class WindController : Node
         Offset = WindField.WrapOffset(Offset + Direction * Speed * (float)delta, Scale);
 
         // NoiseTexture2D generates its image asynchronously after load.
-        if (Field == null && Noise?.GetImage() is Image image)
+        if (Field == null && Noise.GetImage() is Image image)
         {
             if (image.IsCompressed())
                 image.Decompress();

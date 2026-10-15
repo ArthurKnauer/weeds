@@ -23,16 +23,16 @@ namespace Meadow;
 /// </summary>
 public partial class SettingsMenu : Control
 {
-    [Export] public PlayerController? Player { get; set; }
-    [Export] public WindController? Wind { get; set; }
-    [Export] public SceneSettings? Settings { get; set; }
-    [Export] public Hud? Hud { get; set; }
-    [Export] public AppCommands? Commands { get; set; }
-    [Export] public PerfPanel? Perf { get; set; }
-    [Export] public TuningPanel? Tuning { get; set; }
-    [Export] public Node3D? MotionBlur { get; set; }
-    [Export] public GrassDistanceMarkers? DistanceMarkers { get; set; }
-    [Export] public ShadingRate? ShadingRate { get; set; }
+    [Export] public PlayerController Player { get; set; } = null!;
+    [Export] public WindController Wind { get; set; } = null!;
+    [Export] public SceneSettings Settings { get; set; } = null!;
+    [Export] public Hud Hud { get; set; } = null!;
+    [Export] public AppCommands Commands { get; set; } = null!;
+    [Export] public PerfPanel Perf { get; set; } = null!;
+    [Export] public TuningPanel Tuning { get; set; } = null!;
+    [Export] public Node3D MotionBlur { get; set; } = null!;
+    [Export] public GrassDistanceMarkers DistanceMarkers { get; set; } = null!;
+    [Export] public ShadingRate ShadingRate { get; set; } = null!;
     /// <summary>Open the menu when the window loses focus (off for automated runs).</summary>
     [Export] public bool PauseOnFocusLoss { get; set; } = true;
 
@@ -43,16 +43,20 @@ public partial class SettingsMenu : Control
     private bool _syncing;
     private bool _persist;
 
-    private OptionButton? _detail, _lighting, _shadingRate;
-    private HSlider? _wind, _volume, _sensitivity;
-    private CheckButton? _sound, _headBob, _fly, _stats, _perf, _distances, _grass, _fullscreen, _motionBlur;
+    // Built in _Ready (Build).
+    private OptionButton _detail = null!, _lighting = null!, _shadingRate = null!;
+    private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
+    private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
+        _distances = null!, _grass = null!, _fullscreen = null!, _motionBlur = null!;
 
     public event Action<bool>? OpenChanged;
 
     public override void _Ready()
     {
-        _baseSensitivity = Player?.MouseSensitivity ?? 0.0022f;
-        _baseHeadBob = Player?.HeadBobAmount ?? 0.035f;
+        if (!NodeRefs.Validate(this))
+            return;
+        _baseSensitivity = Player.MouseSensitivity;
+        _baseHeadBob = Player.HeadBobAmount;
         Build();
         Visible = false;
 
@@ -77,7 +81,7 @@ public partial class SettingsMenu : Control
             return;
         if (Visible)
             Close();
-        else if (Tuning is { Visible: true })
+        else if (Tuning.Visible)
             Tuning.SetOpen(false); // Esc closes the open panel first
         else
             Open();
@@ -94,7 +98,7 @@ public partial class SettingsMenu : Control
     {
         Apply(PlayerSettings.Load());
         // After the lighting preset, which sets the sky colours the tuning may override.
-        Tuning?.LoadSaved();
+        Tuning.LoadSaved();
     }
 
     private void SaveSettings()
@@ -105,31 +109,28 @@ public partial class SettingsMenu : Control
 
     /// <summary>The persistent settings as they are now.</summary>
     private PlayerSettings Capture() => new(
-        Detail: Settings == null ? null : DetailPreset.All[Settings.Detail].Name,
-        Lighting: Settings == null ? null : Settings.Lightings[Settings.Lighting].Name,
-        Wind: Wind?.Strength,
-        MotionBlur: MotionBlur?.Visible,
+        Detail: DetailPreset.All[Settings.Detail].Name,
+        Lighting: Settings.Lightings[Settings.Lighting].Name,
+        Wind: Wind.Strength,
+        MotionBlur: MotionBlur.Visible,
         Fullscreen: AppCommands.IsFullscreen,
         Sound: !AudioServer.IsBusMute(MasterBus),
         Volume: Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus)),
-        Sensitivity: Player == null ? null : Player.MouseSensitivity / _baseSensitivity,
-        HeadBob: Player == null ? null : Player.HeadBobAmount > 0f);
+        Sensitivity: Player.MouseSensitivity / _baseSensitivity,
+        HeadBob: Player.HeadBobAmount > 0f);
 
     /// <summary>Applies every saved value the same way its menu control does; unset or unknown ones are skipped.</summary>
     private void Apply(PlayerSettings s)
     {
-        if (Settings != null)
-        {
-            int detail = Array.FindIndex(DetailPreset.All, p => p.Name == s.Detail);
-            if (detail >= 0 && detail != Settings.Detail)
-                Settings.ApplyDetail(detail);
-            int lighting = Settings.Lightings.ToList().FindIndex(l => l.Name == s.Lighting);
-            if (lighting >= 0 && lighting != Settings.Lighting)
-                Settings.ApplyLighting(lighting);
-        }
-        if (s.Wind is float wind && Wind != null)
+        int detail = Array.FindIndex(DetailPreset.All, p => p.Name == s.Detail);
+        if (detail >= 0 && detail != Settings.Detail)
+            Settings.ApplyDetail(detail);
+        int lighting = Settings.Lightings.ToList().FindIndex(l => l.Name == s.Lighting);
+        if (lighting >= 0 && lighting != Settings.Lighting)
+            Settings.ApplyLighting(lighting);
+        if (s.Wind is float wind)
             Wind.Strength = Mathf.Clamp(wind, 0f, WindController.MaxStrength);
-        if (s.MotionBlur is bool blur && MotionBlur != null)
+        if (s.MotionBlur is bool blur)
             MotionBlur.Visible = blur;
         if (s.Fullscreen is bool fullscreen && fullscreen != AppCommands.IsFullscreen)
             Trigger(InputActions.ToggleFullscreen);
@@ -137,17 +138,16 @@ public partial class SettingsMenu : Control
             AudioServer.SetBusMute(MasterBus, !sound);
         if (s.Volume is float volume)
             AudioServer.SetBusVolumeDb(MasterBus, Mathf.LinearToDb(Mathf.Clamp(volume, 0f, 1f)));
-        if (s.Sensitivity is float sensitivity && Player != null)
+        if (s.Sensitivity is float sensitivity)
             Player.MouseSensitivity = _baseSensitivity * Mathf.Clamp(sensitivity, 0.25f, 3f);
-        if (s.HeadBob is bool headBob && Player != null)
+        if (s.HeadBob is bool headBob)
             Player.HeadBobAmount = headBob ? _baseHeadBob : 0f;
     }
 
     public void Open()
     {
         Visible = true;
-        if (Player != null)
-            Player.InputEnabled = false;
+        Player.InputEnabled = false;
         MouseCapture.SetCursorWanted(this, true);
         Sync();
         OpenChanged?.Invoke(true);
@@ -156,8 +156,7 @@ public partial class SettingsMenu : Control
     public void Close()
     {
         Visible = false;
-        if (Player != null)
-            Player.InputEnabled = true;
+        Player.InputEnabled = true;
         MouseCapture.SetCursorWanted(this, false);
         OpenChanged?.Invoke(false);
         SaveSettings();
@@ -174,30 +173,22 @@ public partial class SettingsMenu : Control
     private void Sync()
     {
         _syncing = true;
-        if (Settings != null)
-        {
-            _detail!.Selected = Settings.Detail;
-            Fill(_lighting!, Settings.Lightings.Select(l => l.Name));
-            _lighting!.Selected = Settings.Lighting;
-        }
-        if (Wind != null)
-            _wind!.Value = Wind.Strength;
-        _motionBlur!.ButtonPressed = MotionBlur?.Visible ?? false;
-        _volume!.Value = Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus));
-        _sound!.ButtonPressed = !AudioServer.IsBusMute(MasterBus);
-        if (Player != null)
-        {
-            _sensitivity!.Value = Player.MouseSensitivity / _baseSensitivity;
-            _headBob!.ButtonPressed = Player.HeadBobAmount > 0f;
-            _fly!.ButtonPressed = Player.Flying;
-        }
-        _stats!.ButtonPressed = Hud?.Stats?.Visible ?? false;
-        _perf!.ButtonPressed = Perf?.Visible ?? false;
-        _distances!.ButtonPressed = DistanceMarkers?.Shown ?? false;
-        _grass!.ButtonPressed = Commands?.Grass?.Visible ?? true;
-        _fullscreen!.ButtonPressed = AppCommands.IsFullscreen;
-        _shadingRate!.Selected = (int)(ShadingRate?.Current ?? Meadow.ShadingRate.Mode.Off);
-        _shadingRate.Disabled = ShadingRate == null;
+        _detail.Selected = Settings.Detail;
+        Fill(_lighting, Settings.Lightings.Select(l => l.Name));
+        _lighting.Selected = Settings.Lighting;
+        _wind.Value = Wind.Strength;
+        _motionBlur.ButtonPressed = MotionBlur.Visible;
+        _volume.Value = Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus));
+        _sound.ButtonPressed = !AudioServer.IsBusMute(MasterBus);
+        _sensitivity.Value = Player.MouseSensitivity / _baseSensitivity;
+        _headBob.ButtonPressed = Player.HeadBobAmount > 0f;
+        _fly.ButtonPressed = Player.Flying;
+        _stats.ButtonPressed = Hud.Stats.Visible;
+        _perf.ButtonPressed = Perf.Visible;
+        _distances.ButtonPressed = DistanceMarkers.Shown;
+        _grass.ButtonPressed = Commands.Grass.Visible;
+        _fullscreen.ButtonPressed = AppCommands.IsFullscreen;
+        _shadingRate.Selected = (int)ShadingRate.Current;
         _syncing = false;
     }
 
@@ -240,10 +231,10 @@ public partial class SettingsMenu : Control
         layout.AddChild(tabs);
 
         VBoxContainer world = AddTab(tabs, "World");
-        _detail = AddOption(world, "Detail", DetailPreset.All.Select(p => p.Name), i => Settings?.ApplyDetail(i));
-        _lighting = AddOption(world, "Lighting", Enumerable.Empty<string>(), i => Settings?.ApplyLighting(i));
-        _wind = AddSlider(world, "Wind  (+/-)", 0.0, WindController.MaxStrength, 0.05, v => { if (Wind != null) Wind.Strength = (float)v; });
-        _motionBlur = AddCheck(world, "Motion blur", on => { if (MotionBlur != null) MotionBlur.Visible = on; });
+        _detail = AddOption(world, "Detail", DetailPreset.All.Select(p => p.Name), i => Settings.ApplyDetail(i));
+        _lighting = AddOption(world, "Lighting", Enumerable.Empty<string>(), i => Settings.ApplyLighting(i));
+        _wind = AddSlider(world, "Wind  (+/-)", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v);
+        _motionBlur = AddCheck(world, "Motion blur", on => MotionBlur.Visible = on);
         _fullscreen = AddCheck(world, "Fullscreen  (F11)", on => { if (AppCommands.IsFullscreen != on) Trigger(InputActions.ToggleFullscreen); });
 
         VBoxContainer input = AddTab(tabs, "Sound & controls");
@@ -251,22 +242,22 @@ public partial class SettingsMenu : Control
         _sound = AddCheck(input, "Sound", on => AudioServer.SetBusMute(MasterBus, !on));
         _volume = AddSlider(input, "Volume", 0.0, 1.0, 0.01, v => AudioServer.SetBusVolumeDb(MasterBus, Mathf.LinearToDb((float)v)));
         AddHeader(input, "Controls");
-        _sensitivity = AddSlider(input, "Mouse sensitivity", 0.25, 3.0, 0.05, v => { if (Player != null) Player.MouseSensitivity = _baseSensitivity * (float)v; });
-        _headBob = AddCheck(input, "Head bob", on => { if (Player != null) Player.HeadBobAmount = on ? _baseHeadBob : 0f; });
-        _fly = AddCheck(input, "Fly mode  (F)", on => Player?.SetFlying(on));
+        _sensitivity = AddSlider(input, "Mouse sensitivity", 0.25, 3.0, 0.05, v => Player.MouseSensitivity = _baseSensitivity * (float)v);
+        _headBob = AddCheck(input, "Head bob", on => Player.HeadBobAmount = on ? _baseHeadBob : 0f);
+        _fly = AddCheck(input, "Fly mode  (F)", on => Player.SetFlying(on));
 
         VBoxContainer debug = AddTab(tabs, "Debug");
         AddHeader(debug, "Overlays");
-        _stats = AddCheck(debug, "Stats overlay  (F3)", on => { if ((Hud?.Stats?.Visible ?? false) != on) Trigger(InputActions.ToggleStats); });
-        _perf = AddCheck(debug, "Performance panel  (F4)", on => { if ((Perf?.Visible ?? false) != on) Trigger(InputActions.TogglePerf); });
-        _distances = AddCheck(debug, "Grass distance markers", on => { if (DistanceMarkers != null) DistanceMarkers.Shown = on; });
-        _grass = AddCheck(debug, "Grass and flowers  (1)", on => { if ((Commands?.Grass?.Visible ?? true) != on) Trigger(InputActions.ToggleGrass); });
-        _shadingRate = AddOption(debug, "Variable-rate shading", Meadow.ShadingRate.Names, i => ShadingRate?.Apply((Meadow.ShadingRate.Mode)i));
+        _stats = AddCheck(debug, "Stats overlay  (F3)", on => { if (Hud.Stats.Visible != on) Trigger(InputActions.ToggleStats); });
+        _perf = AddCheck(debug, "Performance panel  (F4)", on => { if (Perf.Visible != on) Trigger(InputActions.TogglePerf); });
+        _distances = AddCheck(debug, "Grass distance markers", on => DistanceMarkers.Shown = on);
+        _grass = AddCheck(debug, "Grass and flowers  (1)", on => { if (Commands.Grass.Visible != on) Trigger(InputActions.ToggleGrass); });
+        _shadingRate = AddOption(debug, "Variable-rate shading", Meadow.ShadingRate.Names, i => ShadingRate.Apply((Meadow.ShadingRate.Mode)i));
         AddHeader(debug, "Tools");
         AddButton(debug, "Shader tuning panel  (F7)", () =>
         {
             Close();
-            if (Tuning is not { Visible: true })
+            if (!Tuning.Visible)
                 Trigger(InputActions.ToggleTuning);
         });
         AddButton(debug, "Measure GPU cost per feature  (F5)", () => CloseThen(InputActions.MeasureGpuCosts));

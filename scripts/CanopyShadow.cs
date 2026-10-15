@@ -24,8 +24,8 @@ namespace Meadow;
 /// </summary>
 public partial class CanopyShadow : DirectionalLight3D
 {
-    [Export] public DirectionalLight3D? Sun { get; set; }
-    [Export] public Terrain? Terrain { get; set; }
+    [Export] public DirectionalLight3D Sun { get; set; } = null!;
+    [Export] public Terrain Terrain { get; set; } = null!;
 
     /// <summary>Share of the sunlight the canopy's shadow takes away.</summary>
     [Export(PropertyHint.Range, "0,1,0.01")] public float Factor
@@ -66,13 +66,13 @@ public partial class CanopyShadow : DirectionalLight3D
     /// <summary>Energy of the whole sun, split between the <see cref="Sun"/> and this light.</summary>
     public float TotalEnergy
     {
-        get => _split ? _totalEnergy : Sun?.LightEnergy ?? 0f;
+        get => _split ? _totalEnergy : Sun.LightEnergy;
         set
         {
             _totalEnergy = value;
             if (_split)
                 Apply();
-            else if (Sun != null)
+            else
                 Sun.LightEnergy = value;
         }
     }
@@ -80,12 +80,11 @@ public partial class CanopyShadow : DirectionalLight3D
     /// <summary>Colour of the sun, for both lights.</summary>
     public Color SunColor
     {
-        get => Sun?.LightColor ?? LightColor;
+        get => Sun.LightColor;
         set
         {
             LightColor = value;
-            if (Sun != null)
-                Sun.LightColor = value;
+            Sun.LightColor = value;
         }
     }
 
@@ -108,11 +107,8 @@ public partial class CanopyShadow : DirectionalLight3D
 
     public override void _Ready()
     {
-        if (Sun == null || Terrain?.TerrainMaterial == null)
-        {
-            GD.PushError("CanopyShadow: needs the Sun and a Terrain with its material.");
+        if (!NodeRefs.Validate(this))
             return;
-        }
         Sun.ShadowCasterMask &= ~CasterBit;
         ShadowCasterMask = 1u | CasterBit; // the default layer (ground, flowers) and the canopy
         ShadowEnabled = true;
@@ -144,14 +140,14 @@ public partial class CanopyShadow : DirectionalLight3D
     public override void _ExitTree()
     {
         // Leave the sun whole (the scene's resources outlive it).
-        if (_split && Sun != null && IsInstanceValid(Sun))
+        if (_split && IsInstanceValid(Sun))
             Sun.LightEnergy = _totalEnergy;
         _split = false;
     }
 
     private void Apply()
     {
-        if (!_split || Sun == null)
+        if (!_split)
             return;
         float share = _enabled ? Mathf.Clamp(_factor, 0f, 1f) : 0f;
         Visible = _enabled;
@@ -165,7 +161,7 @@ public partial class CanopyShadow : DirectionalLight3D
     {
         if (!_split)
             return;
-        Terrain?.TerrainMaterial?.SetShaderParameter("canopy_shadow_end", _fadeEnd);
+        Terrain.TerrainMaterial.SetShaderParameter("canopy_shadow_end", _fadeEnd);
         // Shadows only as far as the canopy reaches.
         DirectionalShadowMaxDistance = _fadeEnd + ShadowBeyondFade;
     }

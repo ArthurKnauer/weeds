@@ -19,13 +19,14 @@ namespace Meadow;
 /// </summary>
 public partial class SceneSettings : Node
 {
-    [Export] public GrassField? Grass { get; set; }
-    [Export] public GrassField? Flowers { get; set; }
-    [Export] public DirectionalLight3D? Sun { get; set; }
-    /// <summary>Owns the sun's colour and energy (it splits the sun in two); without it they are set on the sun.</summary>
+    [Export] public GrassField Grass { get; set; } = null!;
+    [Export] public GrassField Flowers { get; set; } = null!;
+    [Export] public DirectionalLight3D Sun { get; set; } = null!;
+    /// <summary>Owns the sun's colour and energy (it splits the sun in two). Optional: a scene
+    /// without the canopy shadow works too, then the presets set them on the sun.</summary>
     [Export] public CanopyShadow? CanopyShadow { get; set; }
-    [Export] public WorldEnvironment? WorldEnvironment { get; set; }
-    [Export] public GpuParticles3D? Motes { get; set; }
+    [Export] public WorldEnvironment WorldEnvironment { get; set; } = null!;
+    [Export] public GpuParticles3D Motes { get; set; } = null!;
     /// <summary>Height fog in the valleys (the lighting preset's <see cref="LightingPreset.FogHeightDensity"/>);
     /// off, the fog is distance haze only. Costs about 0.007 ms.</summary>
     [Export] public bool ValleyMist
@@ -72,7 +73,7 @@ public partial class SceneSettings : Node
         ResetEngineState();
         // The Environment is a resource the next instance of the scene shares:
         // leave it as authored, so that one captures golden hour again.
-        if (_lightings.Count > 0 && WorldEnvironment?.Environment is { } env)
+        if (_lightings.Count > 0 && WorldEnvironment.Environment is { } env)
         {
             LightingPreset authored = _lightings[0];
             foreach (string property in LightingPreset.EnvironmentProperties)
@@ -89,10 +90,12 @@ public partial class SceneSettings : Node
 
     public override void _Ready()
     {
-        _shadowDistance = Sun?.DirectionalShadowMaxDistance ?? 0f;
-        _glow = WorldEnvironment?.Environment?.GlowEnabled ?? false;
+        if (!NodeRefs.Validate(this))
+            return;
+        _shadowDistance = Sun.DirectionalShadowMaxDistance;
+        _glow = WorldEnvironment.Environment?.GlowEnabled ?? false;
         _msaa = GetViewport().Msaa3D;
-        _motes = Motes?.Amount ?? 0;
+        _motes = Motes.Amount;
         _lightings.Add(CaptureLighting("Golden hour"));
         _valleyMistDensity = _lightings[0].FogHeightDensity;
         ApplyValleyMist();
@@ -115,29 +118,18 @@ public partial class SceneSettings : Node
             GD.PushWarning($"SceneSettings: no preset named '{name}' (have: {string.Join(", ", names)}).");
     }
 
-    /// <summary>The fields a detail preset scales: the grass and the flowers.</summary>
-    private IEnumerable<GrassField> Fields()
-    {
-        if (Grass != null)
-            yield return Grass;
-        if (Flowers != null)
-            yield return Flowers;
-    }
-
     public void ApplyDetail(int index)
     {
         Detail = Mathf.Clamp(index, 0, DetailPreset.All.Length - 1);
         DetailPreset preset = DetailPreset.All[Detail];
 
-        foreach (GrassField field in Fields())
+        foreach (GrassField field in new[] { Grass, Flowers })
             field.SetDetail(preset.GrassDensity, preset.GrassDistance, preset.GrassShadows);
-        if (Sun != null)
-            Sun.DirectionalShadowMaxDistance = _shadowDistance * preset.ShadowDistance;
-        if (WorldEnvironment?.Environment is { } env)
+        Sun.DirectionalShadowMaxDistance = _shadowDistance * preset.ShadowDistance;
+        if (WorldEnvironment.Environment is { } env)
             env.GlowEnabled = preset.Glow ?? _glow;
         GetViewport().Msaa3D = preset.Msaa ?? _msaa;
-        if (Motes != null)
-            Motes.Amount = Mathf.Max(1, Mathf.RoundToInt(_motes * preset.Motes));
+        Motes.Amount = Mathf.Max(1, Mathf.RoundToInt(_motes * preset.Motes));
     }
 
     public void ApplyLighting(int index)
@@ -145,24 +137,21 @@ public partial class SceneSettings : Node
         Lighting = Mathf.Clamp(index, 0, _lightings.Count - 1);
         LightingPreset preset = _lightings[Lighting];
 
-        if (Sun != null)
+        Sun.GlobalTransform = new Transform3D(Basis.LookingAt(-preset.SunDirection, Vector3.Up), Sun.GlobalPosition);
+        if (CanopyShadow != null)
         {
-            Sun.GlobalTransform = new Transform3D(Basis.LookingAt(-preset.SunDirection, Vector3.Up), Sun.GlobalPosition);
-            if (CanopyShadow != null)
-            {
-                CanopyShadow.SunColor = preset.SunColor;
-                CanopyShadow.TotalEnergy = preset.SunEnergy;
-            }
-            else
-            {
-                Sun.LightColor = preset.SunColor;
-                Sun.LightEnergy = preset.SunEnergy;
-            }
+            CanopyShadow.SunColor = preset.SunColor;
+            CanopyShadow.TotalEnergy = preset.SunEnergy;
+        }
+        else
+        {
+            Sun.LightColor = preset.SunColor;
+            Sun.LightEnergy = preset.SunEnergy;
         }
         ShaderGlobals.Set(SkyGlobals[0], preset.SkyZenith);
         ShaderGlobals.Set(SkyGlobals[1], preset.SkyHorizon);
         ShaderGlobals.Set(SkyGlobals[2], preset.SkySunset);
-        if (WorldEnvironment?.Environment is { } env)
+        if (WorldEnvironment.Environment is { } env)
         {
             foreach (string property in LightingPreset.EnvironmentProperties)
                 env.Set(property, preset.EnvironmentValue(property));
@@ -174,18 +163,18 @@ public partial class SceneSettings : Node
     private void ApplyValleyMist()
     {
         // Not while the scene loads: golden hour is captured from the Environment first.
-        if (_lightings.Count > 0 && WorldEnvironment?.Environment is { } env)
+        if (_lightings.Count > 0 && WorldEnvironment.Environment is { } env)
             env.FogHeightDensity = _valleyMist ? _valleyMistDensity : 0f;
     }
 
     private LightingPreset CaptureLighting(string name)
     {
-        Godot.Environment? env = WorldEnvironment?.Environment;
+        Godot.Environment? env = WorldEnvironment.Environment;
         return new LightingPreset(
             name,
-            Sun?.GlobalBasis.Z.Normalized() ?? Vector3.Up,
-            Sun?.LightColor ?? Colors.White,
-            CanopyShadow?.TotalEnergy ?? Sun?.LightEnergy ?? 1f,
+            Sun.GlobalBasis.Z.Normalized(),
+            Sun.LightColor,
+            CanopyShadow?.TotalEnergy ?? Sun.LightEnergy,
             ShaderGlobals.Get(SkyGlobals[0]).AsVector3(),
             ShaderGlobals.Get(SkyGlobals[1]).AsVector3(),
             ShaderGlobals.Get(SkyGlobals[2]).AsVector3(),

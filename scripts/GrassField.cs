@@ -21,8 +21,12 @@ public partial class GrassField : Node3D
 {
     public enum GrassShape { Blades, StarCards }
 
+    // Both references are required in the tree; they are nullable because a
+    // field is also built off-tree, without them, for its settings maths (tests).
+    // Initialize reports them missing and stops processing.
+    /// <summary>The field streams around it. Required in the tree (see above).</summary>
     [Export] public Node3D? Target { get; set; }
-    /// <summary>grass.gdshader for blades, grass_cards.gdshader for cards.</summary>
+    /// <summary>grass.gdshader for blades, grass_cards.gdshader for cards. Required in the tree (see above).</summary>
     [Export] public ShaderMaterial? GrassMaterial { get; set; }
     [Export] public GrassShape Shape { get; set; } = GrassShape.Blades;
 
@@ -194,6 +198,8 @@ public partial class GrassField : Node3D
         _scatterJitter = MaxScatterJitter();
         if (GrassMaterial == null)
             errors.Add("GrassMaterial is not assigned.");
+        if (Target == null)
+            errors.Add("Target is not assigned.");
         foreach (string error in errors)
             GD.PushError("GrassField: " + error);
         if (errors.Count > 0 || BladeCountPerChunk() == 0)
@@ -280,10 +286,7 @@ public partial class GrassField : Node3D
     {
         using var _ = FrameProfiler.Measure("Grass streaming");
 
-        if (Target == null)
-            return;
-
-        Vector3 position = Target.GlobalPosition;
+        Vector3 position = Target!.GlobalPosition; // processing only runs once Initialize found it
         Vector2 moved = new(position.X - _lastUpdatePosition.X, position.Z - _lastUpdatePosition.Z);
         if (_hasUpdated && moved.LengthSquared() < UpdateDistance * UpdateDistance)
             return;

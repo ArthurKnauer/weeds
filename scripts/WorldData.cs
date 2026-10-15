@@ -19,9 +19,9 @@ namespace Meadow;
 /// </summary>
 public partial class WorldData : Node
 {
-    [Export] public Node3D? Target { get; set; }
+    [Export] public Node3D Target { get; set; } = null!;
     /// <summary>Its grid sets the height nodes; plants sit on its triangles.</summary>
-    [Export] public Terrain? Terrain { get; set; }
+    [Export] public Terrain Terrain { get; set; } = null!;
     /// <summary>Height nodes per side (the field texture has a texel per metre over the same square).</summary>
     [Export(PropertyHint.Range, "2,1024")] public int Nodes { get; set; } = 201;
     [Export(PropertyHint.Range, "1,200,or_greater")] public float RebakeDistance { get; set; } = 32f;
@@ -64,12 +64,13 @@ public partial class WorldData : Node
 
     public override void _Ready()
     {
-        float step = Terrain?.GridStep ?? 0f;
+        if (!NodeRefs.Validate(this))
+            return;
+        float step = Terrain.GridStep;
         // Nodes sit on multiples of the step only with an even cell count (the mesh is centred).
-        if (Target == null || !(step >= 1f) || step != Mathf.Round(step) || Terrain!.Subdivisions % 2 != 0 || Nodes < 2)
+        if (!(step >= 1f) || step != Mathf.Round(step) || Terrain.Subdivisions % 2 != 0 || Nodes < 2)
         {
-            GD.PushError($"WorldData: needs a Target and a Terrain with an even cell count and a grid step of whole metres (is {step}), and at least 2 nodes.");
-            SetProcess(false);
+            NodeRefs.Fail(this, $"needs a Terrain with an even cell count and a grid step of whole metres (is {step}), and at least 2 nodes");
             return;
         }
         _step = (int)step;
@@ -85,7 +86,7 @@ public partial class WorldData : Node
             Use(_pending.Result);
             _pending = null;
         }
-        if (Target == null || _current == null)
+        if (_current == null)
             return;
         Vector2 target = WorldOrigin.ToWorld(Target.GlobalPosition);
         if (target.DistanceTo(_current.Center) < RebakeDistance)

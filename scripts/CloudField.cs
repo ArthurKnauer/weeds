@@ -14,8 +14,8 @@ public partial class CloudField : Node
     /// <summary>Must match <c>MAX_CLOUDS</c> in <c>shaders/sky.gdshader</c> (checked by a test).</summary>
     public const int MaxClouds = 192;
 
-    [Export] public WorldEnvironment? WorldEnvironment { get; set; }
-    [Export] public Node3D? Viewer { get; set; }
+    [Export] public WorldEnvironment WorldEnvironment { get; set; } = null!;
+    [Export] public Node3D Viewer { get; set; } = null!;
     [Export(PropertyHint.File, "*.json")] public string MetadataPath { get; set; } = "res://assets/clouds/clouds.json";
     [Export] public int Seed { get; set; } = 11;
     /// <summary>Upper-level wind in metres per second (x, z).</summary>
@@ -57,10 +57,12 @@ public partial class CloudField : Node
 
     public override void _Ready()
     {
-        _sky = WorldEnvironment?.Environment?.Sky?.SkyMaterial as ShaderMaterial;
+        if (!NodeRefs.Validate(this))
+            return;
+        _sky = WorldEnvironment.Environment?.Sky?.SkyMaterial as ShaderMaterial;
         if (_sky == null)
         {
-            GD.PushError("CloudField: WorldEnvironment must use a ShaderMaterial sky.");
+            NodeRefs.Fail(this, "WorldEnvironment must use a ShaderMaterial sky");
             return;
         }
 
@@ -81,7 +83,7 @@ public partial class CloudField : Node
 
         _drift += DriftVelocity * (float)delta;
         // World position: clouds stay put when the floating origin shifts.
-        Vector3 eye = Viewer?.GlobalPosition ?? Vector3.Zero;
+        Vector3 eye = Viewer.GlobalPosition;
         Vector2 viewer = WorldOrigin.ToWorld(eye);
 
         // Back to front, so the shader can composite with a plain "over".

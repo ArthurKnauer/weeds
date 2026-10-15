@@ -58,6 +58,7 @@ they neither load nor save the player's settings and ignore player input.
 | `tools/build_ground_textures.py` | Bakes `assets/ground/`: the meadow noise (four tiling Gaussian fields) and the ground detail seen between the grass (soil, moss, thatch masks + normal map) |
 | `scripts/WorldOrigin.cs`, `scripts/FloatingOrigin.cs` | Floating origin: scene = world - offset; shifts by whole 256 m steps once the player is 1 km out |
 | `scripts/ProcessOrder.cs` | Per-frame update order (`ProcessPriority`): player, floating origin, app commands (wind keys), wind, then everything else, motion blur last |
+| `scripts/NodeRefs.cs` | Node references checked once in `_Ready`: non-nullable exports are required (clear error, node disabled), nullable ones optional |
 | `shaders/grass.gdshader`, `scripts/GrassBladeMesh.cs` | Blade shape and shading; the one blade mesh every instance shares |
 | `shaders/grass_common.gdshaderinc` | LOD thinning, scatter, wind, player interaction, bending and shadow fade shared by the grass and the flowers |
 | `shaders/grass_cards.gdshader` | Alpha-tested cards for the flowers (size range, optional normal/translucency/roughness maps, patch mask, distance fade) |

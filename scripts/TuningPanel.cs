@@ -25,14 +25,14 @@ namespace Meadow;
 /// </summary>
 public partial class TuningPanel : Control
 {
-    [Export] public GrassField? Grass { get; set; }
-    [Export] public GpuParticles3D? Motes { get; set; }
-    [Export] public Terrain? Terrain { get; set; }
-    [Export] public GrassField? Flowers { get; set; }
+    [Export] public GrassField Grass { get; set; } = null!;
+    [Export] public GpuParticles3D Motes { get; set; } = null!;
+    [Export] public Terrain Terrain { get; set; } = null!;
+    [Export] public GrassField Flowers { get; set; } = null!;
     /// <summary>Its current lighting preset is the default of the sky colours.</summary>
-    [Export] public SceneSettings? Settings { get; set; }
-    [Export] public GrassDistanceMarkers? DistanceMarkers { get; set; }
-    [Export] public CanopyShadow? CanopyShadow { get; set; }
+    [Export] public SceneSettings Settings { get; set; } = null!;
+    [Export] public GrassDistanceMarkers DistanceMarkers { get; set; } = null!;
+    [Export] public CanopyShadow CanopyShadow { get; set; } = null!;
 
     public const string SavePath = "user://tuning.cfg";
 
@@ -64,10 +64,10 @@ public partial class TuningPanel : Control
     /// <summary>Environment properties of the layout as loaded (defaults unless a lighting preset sets them).</summary>
     private readonly Dictionary<string, Variant> _initialEnvironment = new();
 
-    private Godot.Environment? Environment => Settings?.WorldEnvironment?.Environment;
+    private Godot.Environment? Environment => Settings.WorldEnvironment.Environment;
 
     /// <summary>The current lighting preset's valley mist strength.</summary>
-    private float ValleyMistDensityDefault => Settings != null && Settings.Lighting < Settings.Lightings.Count
+    private float ValleyMistDensityDefault => Settings.Lighting < Settings.Lightings.Count
         ? Settings.Lightings[Settings.Lighting].FogHeightDensity
         : 0f;
     /// <summary>Uniform values of each material as first seen (as loaded from main.tscn): the reset targets.</summary>
@@ -75,10 +75,10 @@ public partial class TuningPanel : Control
     /// <summary>Folded state per "tab/section", kept across rebuilds.</summary>
     private readonly Dictionary<string, bool> _folded = new();
 
-    private ShaderMaterial? GrassMaterial => Grass?.GrassMaterial;
-    private ShaderMaterial? TerrainMaterial => Terrain?.TerrainMaterial;
-    private ShaderMaterial? FlowerMaterial => Flowers?.GrassMaterial;
-    private ShaderMaterial? MoteMaterial => Motes?.ProcessMaterial as ShaderMaterial;
+    private ShaderMaterial? GrassMaterial => Grass.GrassMaterial;
+    private ShaderMaterial? TerrainMaterial => Terrain.TerrainMaterial;
+    private ShaderMaterial? FlowerMaterial => Flowers.GrassMaterial;
+    private ShaderMaterial? MoteMaterial => Motes.ProcessMaterial as ShaderMaterial;
 
     private ShaderMaterial? MaterialOf(TuningTarget target) => target switch
     {
@@ -96,6 +96,8 @@ public partial class TuningPanel : Control
 
     public override void _Ready()
     {
+        if (!NodeRefs.Validate(this))
+            return;
         if (Environment is Godot.Environment env)
         {
             foreach (EnvironmentEntry entry in TuningLayout.Entries.OfType<EnvironmentEntry>())
@@ -200,7 +202,7 @@ public partial class TuningPanel : Control
         header.AddChild(title);
         // A view toggle for every tab, not a tuned value (also in the Esc menu).
         _markers = new CheckBox { Text = "distance markers", FocusMode = FocusModeEnum.None, TooltipText = "Grass distance markers" };
-        _markers.Toggled += on => { if (DistanceMarkers != null) DistanceMarkers.Shown = on; };
+        _markers.Toggled += on => DistanceMarkers.Shown = on;
         header.AddChild(_markers);
         AddButton(header, "Copy values", CopyValues);
         AddButton(header, "Reset all", ResetAll);
@@ -222,8 +224,7 @@ public partial class TuningPanel : Control
         if (_tabs == null)
             return;
         int selected = _tabs.CurrentTab;
-        _markers!.SetPressedNoSignal(DistanceMarkers?.Shown ?? false);
-        _markers.Visible = DistanceMarkers != null;
+        _markers!.SetPressedNoSignal(DistanceMarkers.Shown);
         foreach (Node child in _tabs.GetChildren())
         {
             _tabs.RemoveChild(child);
@@ -520,7 +521,7 @@ public partial class TuningPanel : Control
     private Variant EnvironmentDefault(EnvironmentEntry entry)
     {
         if (Array.IndexOf(LightingPreset.EnvironmentProperties, entry.Property) >= 0
-            && Settings != null && Settings.Lighting < Settings.Lightings.Count)
+            && Settings.Lighting < Settings.Lightings.Count)
             return Settings.Lightings[Settings.Lighting].EnvironmentValue(entry.Property);
         return _initialEnvironment.GetValueOrDefault(entry.Property);
     }
@@ -565,7 +566,7 @@ public partial class TuningPanel : Control
 
     private Variant GlobalColorDefault(GlobalColorEntry entry)
     {
-        if (!entry.FromLightingPreset || Settings == null || Settings.Lighting >= Settings.Lightings.Count)
+        if (!entry.FromLightingPreset || Settings.Lighting >= Settings.Lightings.Count)
             return ShaderGlobals.ProjectValue(entry.Name);
         LightingPreset preset = Settings.Lightings[Settings.Lighting];
         return entry.Name switch
@@ -641,15 +642,13 @@ public partial class TuningPanel : Control
     /// </summary>
     private IEnumerable<Tunable> NodeTunables()
     {
-        var fields = new (GrassField? Field, double MaxDensity, string DensityRow, string? CardHeightRow, string? ShadowRow)[]
+        var fields = new (GrassField Field, double MaxDensity, string DensityRow, string? CardHeightRow, string? ShadowRow)[]
         {
             (Grass, 200, TuningLayout.GrassDensity, null, TuningLayout.GrassShadowDistance),
             (Flowers, 5, TuningLayout.FlowerDensity, TuningLayout.FlowerCardHeight, null),
         };
         foreach (var (field, maxDensity, densityRow, cardHeightRow, shadowRow) in fields)
         {
-            if (field == null)
-                continue;
             string heading = $"; {field.Name} node (main.tscn)";
             yield return new Tunable(field.Name, "BladesPerSquareMeter", heading, "BladesPerSquareMeter = ",
                 () => field.BladesPerSquareMeter, Loaded(field.BladesPerSquareMeter),
@@ -665,39 +664,30 @@ public partial class TuningPanel : Control
                 v => { field.ShadowCastingDistance = (float)v.AsDouble(); field.ForceUpdate(); },
                 shadowRow, $"{field.Name}.ShadowCastingDistance", (0, 60, 1));
         }
-        if (Motes != null)
-        {
-            const string heading = "; Motes node (main.tscn)";
-            yield return new Tunable("Motes", "amount", heading, "amount = ",
-                () => Motes.Amount, Loaded(Motes.Amount), v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()),
-                TuningLayout.MoteCount, "Motes.amount", (0, 20000, 100));
-            yield return new Tunable("Motes", "lifetime", heading, "lifetime = ",
-                () => Motes.Lifetime, Loaded(Motes.Lifetime), v => Motes.Lifetime = v.AsDouble(),
-                TuningLayout.MoteLifetime, "Motes.lifetime", (1, 40, 0.5));
-        }
-        if (CanopyShadow != null)
-        {
-            const string heading = "; CanopySun node (main.tscn)";
-            yield return new Tunable("CanopyShadow", "Enabled", heading, "Enabled = ",
-                () => CanopyShadow.Enabled, Loaded(CanopyShadow.Enabled), v => CanopyShadow.Enabled = v.AsBool(),
-                TuningLayout.CanopyShadowOn, "CanopyShadow.Enabled: a second sun casts the canopy's shadow");
-            yield return new Tunable("CanopyShadow", "Factor", heading, "Factor = ",
-                () => CanopyShadow.Factor, Loaded(CanopyShadow.Factor), v => CanopyShadow.Factor = (float)v.AsDouble(),
-                TuningLayout.CanopyShadowFactor, "CanopyShadow.Factor: share of the sun the canopy's shadow takes", (0, 1, 0.01));
-            yield return new Tunable("CanopyShadow", "FadeEnd", heading, "FadeEnd = ",
-                () => CanopyShadow.FadeEnd, Loaded(CanopyShadow.FadeEnd), v => CanopyShadow.FadeEnd = (float)v.AsDouble(),
-                TuningLayout.CanopyShadowEnd, "CanopyShadow.FadeEnd: the canopy caster is gone at this distance (terrain canopy_shadow_end)", (0, 100, 0.5));
-        }
-        if (Settings != null)
-        {
-            yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",
-                () => Settings.ValleyMist, Loaded(Settings.ValleyMist), v => Settings.ValleyMist = v.AsBool(),
-                TuningLayout.ValleyMist, "SceneSettings.ValleyMist");
-            yield return new Tunable("SceneSettings", "ValleyMistDensity", "; the lighting preset (golden hour: Env_main fog_height_density)",
-                "fog_height_density = ", () => Settings.ValleyMistDensity, () => ValleyMistDensityDefault,
-                v => Settings.ValleyMistDensity = (float)v.AsDouble(),
-                TuningLayout.ValleyMistDensity, "fog_height_density while the mist is on (lighting preset)", (0, 0.1, 0.001));
-        }
+        const string motesHeading = "; Motes node (main.tscn)";
+        yield return new Tunable("Motes", "amount", motesHeading, "amount = ",
+            () => Motes.Amount, Loaded(Motes.Amount), v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()),
+            TuningLayout.MoteCount, "Motes.amount", (0, 20000, 100));
+        yield return new Tunable("Motes", "lifetime", motesHeading, "lifetime = ",
+            () => Motes.Lifetime, Loaded(Motes.Lifetime), v => Motes.Lifetime = v.AsDouble(),
+            TuningLayout.MoteLifetime, "Motes.lifetime", (1, 40, 0.5));
+        const string canopyHeading = "; CanopySun node (main.tscn)";
+        yield return new Tunable("CanopyShadow", "Enabled", canopyHeading, "Enabled = ",
+            () => CanopyShadow.Enabled, Loaded(CanopyShadow.Enabled), v => CanopyShadow.Enabled = v.AsBool(),
+            TuningLayout.CanopyShadowOn, "CanopyShadow.Enabled: a second sun casts the canopy's shadow");
+        yield return new Tunable("CanopyShadow", "Factor", canopyHeading, "Factor = ",
+            () => CanopyShadow.Factor, Loaded(CanopyShadow.Factor), v => CanopyShadow.Factor = (float)v.AsDouble(),
+            TuningLayout.CanopyShadowFactor, "CanopyShadow.Factor: share of the sun the canopy's shadow takes", (0, 1, 0.01));
+        yield return new Tunable("CanopyShadow", "FadeEnd", canopyHeading, "FadeEnd = ",
+            () => CanopyShadow.FadeEnd, Loaded(CanopyShadow.FadeEnd), v => CanopyShadow.FadeEnd = (float)v.AsDouble(),
+            TuningLayout.CanopyShadowEnd, "CanopyShadow.FadeEnd: the canopy caster is gone at this distance (terrain canopy_shadow_end)", (0, 100, 0.5));
+        yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",
+            () => Settings.ValleyMist, Loaded(Settings.ValleyMist), v => Settings.ValleyMist = v.AsBool(),
+            TuningLayout.ValleyMist, "SceneSettings.ValleyMist");
+        yield return new Tunable("SceneSettings", "ValleyMistDensity", "; the lighting preset (golden hour: Env_main fog_height_density)",
+            "fog_height_density = ", () => Settings.ValleyMistDensity, () => ValleyMistDensityDefault,
+            v => Settings.ValleyMistDensity = (float)v.AsDouble(),
+            TuningLayout.ValleyMistDensity, "fog_height_density while the mist is on (lighting preset)", (0, 0.1, 0.001));
         const string rendering = "; project.godot [rendering]";
         yield return new Tunable("roughness_limiter", "enabled", rendering, RoughnessLimiter.Setting + "enabled=",
             () => RoughnessLimiter.Enabled, () => RoughnessLimiter.ProjectEnabled, v => RoughnessLimiter.Enabled = v.AsBool(),

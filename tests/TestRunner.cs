@@ -82,6 +82,8 @@ public partial class TestRunner : Node
         Run("Cloud band fade dissolves at both ends", CloudBandFade);
         Run("Cloud metadata matches the shader contract", CloudMetadataMatchesShader);
         Run("Main scene materials have every texture assigned", MainSceneTexturesAssigned);
+        Run("Node references: non-nullable exports are required", NodeRefsFindUnsetRequiredExports);
+        Run("Main scene wires every required node reference", MainSceneWiresRequiredRefs);
         Run("Footstep synth is deterministic, varied and bounded", FootstepSynthShape);
         Run("Footstep synth has a low thud and a high swish", FootstepSynthSpectrum);
         Run("Gait lands a footfall per whole phase at a natural cadence", GaitCadence);

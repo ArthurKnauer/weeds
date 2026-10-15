@@ -13,7 +13,7 @@ namespace Meadow;
 /// </summary>
 public partial class FootstepAudio : Node
 {
-    [Export] public PlayerController? Player { get; set; }
+    [Export] public PlayerController Player { get; set; } = null!;
     [Export(PropertyHint.Range, "-40,6,0.5")] public float VolumeDb { get; set; } = -9f;
     [Export(PropertyHint.Range, "1,16")] public int Variants { get; set; } = 6;
 
@@ -25,6 +25,8 @@ public partial class FootstepAudio : Node
 
     public override void _Ready()
     {
+        if (!NodeRefs.Validate(this))
+            return;
         var steps = new AudioStreamRandomizer
         {
             PlaybackMode = AudioStreamRandomizer.PlaybackModeEnum.RandomNoRepeats,
@@ -36,15 +38,12 @@ public partial class FootstepAudio : Node
         // Steps overlap when sprinting; let a few play at once.
         _player = new AudioStreamPlayer { Stream = steps, MaxPolyphony = 3 };
         AddChild(_player);
-        if (Player != null)
-            Player.Footstep += OnFootstep;
-        else
-            GD.PushError("FootstepAudio: Player is not assigned.");
+        Player.Footstep += OnFootstep;
     }
 
     public override void _ExitTree()
     {
-        if (Player != null)
+        if (_player != null) // subscribed along with it
             Player.Footstep -= OnFootstep;
     }
 

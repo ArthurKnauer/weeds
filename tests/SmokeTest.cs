@@ -484,7 +484,7 @@ public partial class SmokeTest : Node
 
         var toggles = new (string Label, Func<bool> State)[]
         {
-            ("Stats overlay", () => _hud.Stats!.Visible),
+            ("Stats overlay", () => _hud.Stats.Visible),
             ("Performance panel", () => _perf.Visible),
             ("Fly mode", () => _player.Flying),
         };

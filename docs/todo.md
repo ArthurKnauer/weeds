@@ -136,10 +136,18 @@ Performance items follow the perf rule in `CLAUDE.md`.
   exclusive) is shared with `SettingsMenu`. `Hud` keeps the hint and F3 stats;
   `WindController.MaxStrength` is the one wind limit. Smoke `menu` step checks
   the wind keys and the grass toggle; screenshot pixel-identical.
-- [ ] **R5 Validate node references once.** `SettingsMenu`, `PerfPanel` and
+- [X] **R5 Validate node references once.** `SettingsMenu`, `PerfPanel` and
   `TuningPanel` (and others) treat every export as optional (`?.`, `!`), so a
   missing wire silently does nothing. Check required references in `_Ready`,
   report an error, and treat them as non-null afterwards.
+  Done: `scripts/NodeRefs.cs`. The declaration decides: a non-nullable export
+  (`= null!`) is required, `NodeRefs.Validate` checks it in `_Ready` (error
+  naming node and export, processing and input off), then it is used without
+  guards. Optional, documented: `PlayerController.Head`/`Camera` (unit tests
+  build a bare player), `SceneSettings.CanopyShadow`, `PerfPanel.Above`.
+  `GrassField` keeps nullable references (built off-tree in tests) and now
+  reports a missing `Target` too. Unit tests: bare nodes miss exactly their
+  required exports; `main.tscn` wires all. Screenshot pixel-identical.
 - [ ] **R6 Terrain reads the baked heights.** `terrain.gdshader` evaluates the
   analytic height and slope per vertex (also in shadow passes) although
   `world_data_heights` holds exactly those node heights for the inner square.

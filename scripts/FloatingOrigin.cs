@@ -11,7 +11,7 @@ namespace Meadow;
 /// </summary>
 public partial class FloatingOrigin : Node
 {
-    [Export] public Node3D? Target { get; set; }
+    [Export] public Node3D Target { get; set; } = null!;
     [Export(PropertyHint.Range, "16,100000,or_greater")] public float RebaseDistance { get; set; } = 1024f;
     /// <summary>Shifts are multiples of this many metres.</summary>
     [Export(PropertyHint.Range, "1,4096,or_greater")] public int Quantum { get; set; } = 256;
@@ -22,14 +22,16 @@ public partial class FloatingOrigin : Node
     public override void _EnterTree() => WorldOrigin.Reset();
 
     // Right after the player moves, before its followers (see ProcessOrder).
-    public override void _Ready() => ProcessPriority = ProcessOrder.FloatingOrigin;
+    public override void _Ready()
+    {
+        ProcessPriority = ProcessOrder.FloatingOrigin;
+        NodeRefs.Validate(this);
+    }
 
     public override void _ExitTree() => WorldOrigin.Reset();
 
     public override void _Process(double delta)
     {
-        if (Target == null)
-            return;
         Vector3 p = Target.GlobalPosition;
         Vector2I shift = ShiftFor(new Vector2(p.X, p.Z), RebaseDistance, Quantum);
         if (shift == Vector2I.Zero)

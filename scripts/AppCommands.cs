@@ -17,12 +17,12 @@ namespace Meadow;
 /// </summary>
 public partial class AppCommands : Node
 {
-    [Export] public GrassField? Grass { get; set; }
+    [Export] public GrassField Grass { get; set; } = null!;
     /// <summary>Hidden along with the grass by the grass toggle.</summary>
-    [Export] public GrassField? Flowers { get; set; }
-    [Export] public WindController? Wind { get; set; }
+    [Export] public GrassField Flowers { get; set; } = null!;
+    [Export] public WindController Wind { get; set; } = null!;
     /// <summary>The wind keys act only while its <see cref="PlayerController.InputEnabled"/> is set.</summary>
-    [Export] public PlayerController? Player { get; set; }
+    [Export] public PlayerController Player { get; set; } = null!;
 
     private const float WindChangePerSecond = 0.6f;
     private const double AutoScreenshotDelay = 4.0;
@@ -39,6 +39,8 @@ public partial class AppCommands : Node
     public override void _Ready()
     {
         ProcessPriority = ProcessOrder.Commands;
+        if (!NodeRefs.Validate(this))
+            return;
         _autoScreenshotPath = CommandLine.Value("--screenshot");
     }
 
@@ -46,7 +48,7 @@ public partial class AppCommands : Node
     {
         _time += delta;
 
-        if (Wind != null && (Player?.InputEnabled ?? true))
+        if (Player.InputEnabled)
         {
             float change = (float)delta * WindChangePerSecond;
             if (Input.IsActionPressed(InputActions.WindUp))
@@ -57,7 +59,7 @@ public partial class AppCommands : Node
 
         if (_autoScreenshotPath != null && _time > AutoScreenshotDelay)
         {
-            GD.Print($"{Engine.GetFramesPerSecond()} fps, grass: {Grass?.ActiveChunkCount} chunks, {Grass?.ActiveBladeCount} instances");
+            GD.Print($"{Engine.GetFramesPerSecond()} fps, grass: {Grass.ActiveChunkCount} chunks, {Grass.ActiveBladeCount} instances");
             SaveScreenshot(_autoScreenshotPath);
             _autoScreenshotPath = null;
             GetTree().Quit();
@@ -66,11 +68,10 @@ public partial class AppCommands : Node
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (@event.IsActionPressed(InputActions.ToggleGrass) && Grass != null)
+        if (@event.IsActionPressed(InputActions.ToggleGrass))
         {
             Grass.Visible = !Grass.Visible;
-            if (Flowers != null)
-                Flowers.Visible = Grass.Visible;
+            Flowers.Visible = Grass.Visible;
         }
         else if (@event.IsActionPressed(InputActions.ToggleFullscreen))
         {

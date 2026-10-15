@@ -17,9 +17,9 @@ namespace Meadow;
 /// </summary>
 public partial class GrassDistanceMarkers : Node3D
 {
-    [Export] public GrassField? Grass { get; set; }
+    [Export] public GrassField Grass { get; set; } = null!;
     /// <summary>Where the lines meet the ground, and the ground's own blend distances.</summary>
-    [Export] public Terrain? Terrain { get; set; }
+    [Export] public Terrain Terrain { get; set; } = null!;
     /// <summary>Horizontal angle (degrees) the fan of markers spans ahead of the view.</summary>
     [Export] public float FanDegrees { get; set; } = 70f;
     /// <summary>Line height as an angle above the ground seen from the viewer.</summary>
@@ -45,6 +45,8 @@ public partial class GrassDistanceMarkers : Node3D
 
     public override void _Ready()
     {
+        if (!NodeRefs.Validate(this))
+            return;
         AddChild(new MeshInstance3D
         {
             Mesh = _lines,
@@ -61,6 +63,14 @@ public partial class GrassDistanceMarkers : Node3D
         AddChild(layer);
         _canvas.Draw += DrawLabels;
         Shown = CommandLine.Has("--distances");
+    }
+
+    public override void _Notification(int what)
+    {
+        // The canvas joins the tree in _Ready; free it too when that never ran
+        // (an instance built off-tree, e.g. main.tscn in the unit tests).
+        if (what == NotificationPredelete && _canvas.GetParent() == null)
+            _canvas.Free();
     }
 
     public bool Shown
@@ -82,8 +92,8 @@ public partial class GrassDistanceMarkers : Node3D
         _lines.ClearSurfaces();
         _labels.Clear();
         Camera3D? camera = GetViewport().GetCamera3D();
-        if (camera != null && Grass is GrassField field)
-            Build(camera, GrassDistances.Of(field, Terrain?.TerrainMaterial));
+        if (camera != null)
+            Build(camera, GrassDistances.Of(Grass, Terrain.TerrainMaterial));
         _canvas.QueueRedraw();
     }
 
@@ -102,7 +112,7 @@ public partial class GrassDistanceMarkers : Node3D
             float u = distances.Count > 1 ? i / (float)(distances.Count - 1) - 0.5f : 0f;
             Vector3 dir = forward.Rotated(Vector3.Up, -Mathf.DegToRad(FanDegrees * u));
             Vector3 foot = eye + dir * marker.Meters;
-            foot.Y = Terrain != null && Terrain.TryGetHeight(foot, out float h) ? h : eye.Y - 1.7f;
+            foot.Y = Terrain.TryGetHeight(foot, out float h) ? h : eye.Y - 1.7f;
             float height = Mathf.Max(marker.Meters * Mathf.Tan(Mathf.DegToRad(LineDegrees)), MinLineHeight);
             Vector3 top = foot + Vector3.Up * height;
             Color color = Colors[marker.Kind];

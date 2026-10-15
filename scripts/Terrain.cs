@@ -16,8 +16,8 @@ namespace Meadow;
 /// </summary>
 public partial class Terrain : MeshInstance3D, IGround
 {
-    [Export] public Node3D? Target { get; set; }
-    [Export] public ShaderMaterial? TerrainMaterial { get; set; }
+    [Export] public Node3D Target { get; set; } = null!;
+    [Export] public ShaderMaterial TerrainMaterial { get; set; } = null!;
     [Export] public float Size { get; set; } = 1200f;
     [Export] public int Subdivisions { get; set; } = 400;
 
@@ -34,6 +34,8 @@ public partial class Terrain : MeshInstance3D, IGround
 
     public override void _Ready()
     {
+        if (!NodeRefs.Validate(this))
+            return;
         Mesh = CreateMesh(Size, Subdivisions);
         ((PlaneMesh)Mesh).Material = TerrainMaterial;
         _step = GridStep;
@@ -46,9 +48,6 @@ public partial class Terrain : MeshInstance3D, IGround
     public override void _Process(double delta)
     {
         using var _ = FrameProfiler.Measure("Terrain follow");
-
-        if (Target == null)
-            return;
 
         var (x, z) = WorldOrigin.ToWorldPrecise(Target.GlobalPosition);
         GlobalPosition = WorldOrigin.ToScene(Math.Round(x / _step) * _step, 0f, Math.Round(z / _step) * _step);

@@ -20,14 +20,15 @@ namespace Meadow;
 /// </summary>
 public partial class PerfPanel : Control
 {
-    [Export] public GrassField? Grass { get; set; }
-    [Export] public Node3D? Flowers { get; set; }
-    [Export] public Node3D? Terrain { get; set; }
-    [Export] public GpuParticles3D? Motes { get; set; }
-    [Export] public DirectionalLight3D? Sun { get; set; }
-    [Export] public WorldEnvironment? WorldEnvironment { get; set; }
-    [Export] public CloudField? Clouds { get; set; }
-    /// <summary>The panel sits below this label while it is shown (the F3 stats, also top left).</summary>
+    [Export] public GrassField Grass { get; set; } = null!;
+    [Export] public Node3D Flowers { get; set; } = null!;
+    [Export] public Node3D Terrain { get; set; } = null!;
+    [Export] public GpuParticles3D Motes { get; set; } = null!;
+    [Export] public DirectionalLight3D Sun { get; set; } = null!;
+    [Export] public WorldEnvironment WorldEnvironment { get; set; } = null!;
+    [Export] public CloudField Clouds { get; set; } = null!;
+    /// <summary>The panel sits below this label while it is shown (the F3 stats, also top left).
+    /// Optional: only placement depends on it; without it the panel sits at the top.</summary>
     [Export] public Control? Above { get; set; }
     [Export] public float WindowSeconds { get; set; } = 0.5f;
 
@@ -65,6 +66,8 @@ public partial class PerfPanel : Control
     {
         MouseFilter = MouseFilterEnum.Ignore;
         Theme = UiTheme.Perf;
+        if (!NodeRefs.Validate(this))
+            return;
         _viewport = GetViewport().GetViewportRid();
         _probe = new GpuCostProbe(BuildFeatures());
 
@@ -207,27 +210,18 @@ public partial class PerfPanel : Control
     {
         var features = new List<GpuCostProbe.Feature>();
 
-        if (Grass != null)
-        {
-            features.Add(GpuCostFeatures.Hide("Grass (incl. its shadows)", Grass));
-        }
-        if (Flowers != null)
-            features.Add(GpuCostFeatures.Hide("Flowers", Flowers));
-        if (Terrain != null)
-            features.Add(GpuCostFeatures.Hide("Terrain", Terrain));
-        if (Motes != null)
-            features.Add(GpuCostFeatures.Hide("Motes (particles)", Motes));
+        features.Add(GpuCostFeatures.Hide("Grass (incl. its shadows)", Grass));
+        features.Add(GpuCostFeatures.Hide("Flowers", Flowers));
+        features.Add(GpuCostFeatures.Hide("Terrain", Terrain));
+        features.Add(GpuCostFeatures.Hide("Motes (particles)", Motes));
         // Each feature remembers its state when switched off, so restoring
         // respects settings changed since startup (e.g. detail presets).
-        if (Sun != null)
-        {
-            bool shadows = true;
-            features.Add(new GpuCostProbe.Feature("Sun shadows",
-                () => { shadows = Sun.ShadowEnabled; Sun.ShadowEnabled = false; },
-                () => Sun.ShadowEnabled = shadows));
-        }
+        bool shadows = true;
+        features.Add(new GpuCostProbe.Feature("Sun shadows",
+            () => { shadows = Sun.ShadowEnabled; Sun.ShadowEnabled = false; },
+            () => Sun.ShadowEnabled = shadows));
 
-        if (WorldEnvironment?.Environment is { } env)
+        if (WorldEnvironment.Environment is { } env)
         {
             // Sky drives the background *and* ambient/reflection radiance.
             var background = env.BackgroundMode;
@@ -250,12 +244,9 @@ public partial class PerfPanel : Control
                     env.ReflectedLightSource = reflected;
                 }));
 
-            if (Clouds != null)
-            {
-                features.Add(new GpuCostProbe.Feature("Photo clouds",
-                    () => Clouds.CloudsVisible = false,
-                    () => Clouds.CloudsVisible = true));
-            }
+            features.Add(new GpuCostProbe.Feature("Photo clouds",
+                () => Clouds.CloudsVisible = false,
+                () => Clouds.CloudsVisible = true));
 
             bool glow = false, adjustment = false;
             features.Add(new GpuCostProbe.Feature("Post FX (glow, adjust)",

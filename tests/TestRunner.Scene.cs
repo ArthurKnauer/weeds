@@ -160,7 +160,7 @@ public partial class TestRunner
         {
             await NextFrame();
             var settings = main.GetNode<SceneSettings>("SceneSettings");
-            Godot.Environment env = settings.WorldEnvironment!.Environment!;
+            Godot.Environment env = settings.WorldEnvironment.Environment!;
             LightingPreset preset = settings.Lightings[settings.Lighting];
             float aerial = env.FogAerialPerspective;
             env.FogDensity = 0.007f;
@@ -275,6 +275,54 @@ public partial class TestRunner
     /// scene while a shader fails to compile; an unassigned sampler then silently
     /// falls back to plain white or black (opaque cards, no gusts, box clouds).
     /// </summary>
+    /// <summary>Non-nullable exports are required, nullable ones optional (see NodeRefs).</summary>
+    private static void NodeRefsFindUnsetRequiredExports()
+    {
+        var hud = new Hud();
+        var settings = new SceneSettings();
+        var player = new PlayerController();
+        try
+        {
+            string hudMissing = string.Join(",", NodeRefs.Missing(hud).Order());
+            Check(hudMissing == "Grass,Hint,Stats,Wind", $"a bare Hud misses {hudMissing}");
+            Check(!NodeRefs.Missing(settings).Contains(nameof(SceneSettings.CanopyShadow)), "SceneSettings.CanopyShadow is optional");
+            string playerMissing = string.Join(",", NodeRefs.Missing(player));
+            Check(playerMissing == nameof(PlayerController.Ground), $"a bare player must miss only its Ground (Head and Camera are optional), misses {playerMissing}");
+            hud.Hint = new Label();
+            Check(!NodeRefs.Missing(hud).Contains(nameof(Hud.Hint)), "a set export is not missing");
+            hud.Hint.Free();
+        }
+        finally
+        {
+            hud.Free();
+            settings.Free();
+            player.Free();
+        }
+    }
+
+    private static void MainSceneWiresRequiredRefs()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        try
+        {
+            var missing = new List<string>();
+            var pending = new Stack<Node>();
+            pending.Push(main);
+            while (pending.Count > 0)
+            {
+                Node node = pending.Pop();
+                foreach (Node child in node.GetChildren())
+                    pending.Push(child);
+                missing.AddRange(NodeRefs.Missing(node).Select(name => $"{node.Name}.{name}"));
+            }
+            Check(missing.Count == 0, $"main.tscn leaves required exports unset: {string.Join(", ", missing)}");
+        }
+        finally
+        {
+            main.Free();
+        }
+    }
+
     private static void MainSceneTexturesAssigned()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();

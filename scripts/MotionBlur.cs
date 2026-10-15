@@ -14,7 +14,7 @@ namespace Meadow;
 /// </summary>
 public partial class MotionBlur : MeshInstance3D
 {
-    [Export] public Camera3D? Camera { get; set; }
+    [Export] public Camera3D Camera { get; set; } = null!;
     /// <summary>Exposure time: 1/120 s is a "180 degree shutter" at 60 fps; 0 is off.</summary>
     [Export(PropertyHint.Range, "0,0.05,0.0005")] public float ShutterSeconds { get; set; } = 1f / 120f;
     [Export(PropertyHint.Range, "2,48")] public int Samples { get; set; } = 12;
@@ -38,6 +38,8 @@ public partial class MotionBlur : MeshInstance3D
     {
         // After everything that moves the camera this frame (see ProcessOrder).
         ProcessPriority = ProcessOrder.Last;
+        if (!NodeRefs.Validate(this))
+            return;
         _material = new ShaderMaterial { Shader = GD.Load<Shader>(ShaderPath), RenderPriority = (int)Material.RenderPriorityMin };
         Mesh = new QuadMesh { Size = new Vector2(2f, 2f) };
         MaterialOverride = _material;
@@ -49,7 +51,7 @@ public partial class MotionBlur : MeshInstance3D
 
     public override void _Process(double delta)
     {
-        if (_material == null || Camera == null)
+        if (_material == null)
             return;
         Transform3D camera = Camera.GlobalTransform;
         if (!_hasPrevious)

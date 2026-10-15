@@ -39,10 +39,10 @@ public sealed class GrassBench
     }
 
     /// <summary>The bench `--bench=SECONDS` asks for, or null without (or with a bad) flag.</summary>
-    public static GrassBench? FromCommandLine(GrassField? grass)
+    public static GrassBench? FromCommandLine(GrassField grass)
     {
         string? arg = CommandLine.Value("--bench");
-        if (arg == null || grass == null)
+        if (arg == null)
             return null;
         if (!double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) || seconds <= 0)
         {

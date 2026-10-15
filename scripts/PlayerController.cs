@@ -14,8 +14,11 @@ namespace Meadow;
 public partial class PlayerController : Node3D
 {
     /// <summary>Node implementing <see cref="IGround"/> to walk on.</summary>
-    [Export] public Node? Ground { get; set; }
+    [Export] public Node Ground { get; set; } = null!;
+    /// <summary>Pitches with the mouse and carries the camera at eye height. Optional: without
+    /// it the player still walks and looks along its body (the unit tests build such a bare player).</summary>
     [Export] public Node3D? Head { get; set; }
+    /// <summary>Gets the head bob and the sprint FOV boost. Optional, like <see cref="Head"/>.</summary>
     [Export] public Camera3D? Camera { get; set; }
 
     [ExportGroup("Movement")]
@@ -42,7 +45,7 @@ public partial class PlayerController : Node3D
     private float _pitch;
     private bool _grounded;
     private float _gaitPhase; // footfalls; wraps at 2 (a left and a right step)
-    private IGround? _ground;
+    private IGround _ground = null!;
 
     public bool Flying { get; private set; }
 
@@ -81,9 +84,14 @@ public partial class PlayerController : Node3D
         ProcessPriority = ProcessOrder.Player;
         MouseCapture.Apply();
 
-        _ground = Ground as IGround;
-        if (_ground == null)
-            GD.PushError("PlayerController: Ground must be a node implementing IGround; the player will fall.");
+        if (!NodeRefs.Validate(this))
+            return;
+        if (Ground is not IGround ground)
+        {
+            NodeRefs.Fail(this, $"Ground ({Ground.Name}) does not implement IGround");
+            return;
+        }
+        _ground = ground;
         if (Head != null)
             Head.Position = new Vector3(0f, EyeHeight, 0f);
         if (Camera != null)
@@ -101,7 +109,7 @@ public partial class PlayerController : Node3D
             GlobalPosition = WorldOrigin.ToScene(x, GlobalPosition.Y, z);
         if (CommandLine.AutomatedRun)
             InputEnabled = false; // a stray mouse move would change the view mid-measurement
-        if (_ground != null && _ground.TryGetHeight(GlobalPosition, out float spawnHeight))
+        if (_ground.TryGetHeight(GlobalPosition, out float spawnHeight))
             GlobalPosition = GlobalPosition with { Y = spawnHeight };
         if (Head != null)
             Head.Rotation = new Vector3(_pitch, 0f, 0f);
@@ -148,7 +156,7 @@ public partial class PlayerController : Node3D
 
         // Never below the ground; walking also snaps to it (glued downhill).
         float ground = 0f;
-        bool hasGround = _ground != null && _ground.TryGetHeight(position, out ground);
+        bool hasGround = _ground.TryGetHeight(position, out ground);
         if (hasGround && (position.Y <= ground || (!Flying && _grounded && _velocity.Y <= 0f && position.Y - ground < 0.35f)))
         {
             position.Y = ground;

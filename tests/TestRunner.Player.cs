@@ -193,7 +193,7 @@ public partial class TestRunner
     private async Task OriginShiftKeepsTerrain()
     {
         var target = new Node3D { Position = new Vector3(1010.4f, 0f, -77.7f) };
-        var terrain = new Terrain { Target = target, Size = 60f, Subdivisions = 20 };
+        var terrain = new Terrain { Target = target, TerrainMaterial = new ShaderMaterial(), Size = 60f, Subdivisions = 20 };
         AddChild(target);
         AddChild(terrain);
         try

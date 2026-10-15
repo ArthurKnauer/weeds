@@ -213,9 +213,15 @@ Performance items follow the perf rule in `CLAUDE.md`.
   60 m/s: frame p99 3.75 → 3.2 ms, render CPU p99 1.33 → 0.44 ms, streaming
   p99 0.8 → 0.5 ms. Bench and screenshots unchanged
   (`docs/perf/2026-10-15-chunk-streaming/`).
-- [ ] **R10 Scene file hygiene.** `main.tscn` serialises three 192-element
+- [X] **R10 Scene file hygiene.** `main.tscn` serialises three 192-element
   zero arrays (`cloud_dir`, `cloud_size`, `cloud_rect`) filled at runtime;
   several `ext_resource` entries lack a `uid`.
+  Done: removed the arrays, `cloud_count` and `horizon_dip` (set by
+  `CloudField` every frame, equal to the shader defaults); added the missing
+  uids (also in `tests/*.tscn`) and the editor's `unique_id`s. Image
+  unchanged. Any editor save writes every shader default back, for all
+  materials (Godot caches uniform defaults); trim them before committing.
+  See `docs/perf/2026-10-15-scene-hygiene/`.
 - [ ] **R11 Screenshots out of the git history's growth path.** `docs/` holds
   ~73 MB of PNGs; set up Git LFS for `docs/**/*.png` (or commit crops/JPEGs).
 - [ ] **R12 Tests not in the game build, discovered automatically.** `tests/*.cs`

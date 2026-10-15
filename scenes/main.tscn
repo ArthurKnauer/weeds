@@ -16,20 +16,20 @@
 [ext_resource type="Script" uid="uid://b1cgedpto7t4s" path="res://scripts/WindAudio.cs" id="17_wind_audio"]
 [ext_resource type="Script" uid="uid://dt1ei6srpy3tq" path="res://scripts/FloatingOrigin.cs" id="18_origin"]
 [ext_resource type="CompressedTexture2DArray" uid="uid://cbdsuept417sb" path="res://assets/clouds/clouds.png" id="20_clouds"]
-[ext_resource type="Texture2D" path="res://assets/tansy_cards/tansy_strips.png" id="21_flowers"]
-[ext_resource type="Texture2D" path="res://assets/tansy_cards/tansy_normal.png" id="31_tansy_normal"]
-[ext_resource type="Texture2D" path="res://assets/tansy_cards/tansy_material.png" id="32_tansy_material"]
+[ext_resource type="Texture2D" uid="uid://baxofaygwxt5v" path="res://assets/tansy_cards/tansy_strips.png" id="21_flowers"]
 [ext_resource type="Script" uid="uid://8ms4xlf3d54g" path="res://scripts/FootstepAudio.cs" id="22_footsteps"]
 [ext_resource type="Script" uid="uid://dca3i4rd72sq" path="res://scripts/SceneSettings.cs" id="23_settings"]
 [ext_resource type="Script" uid="uid://58x8e1yo51xc" path="res://scripts/SettingsMenu.cs" id="24_menu"]
-[ext_resource type="Shader" path="res://shaders/motes.gdshader" id="25_motes"]
-[ext_resource type="Script" path="res://scripts/MotionBlur.cs" id="27_motion_blur"]
-[ext_resource type="Script" path="res://scripts/GrassDistanceMarkers.cs" id="31_distance_markers"]
-[ext_resource type="Texture2D" path="res://assets/ground/meadow_noise.png" id="28_meadow_noise"]
-[ext_resource type="Texture2D" path="res://assets/ground/ground_detail.png" id="29_ground_detail"]
-[ext_resource type="Texture2D" path="res://assets/ground/ground_detail_normal.png" id="30_ground_normal"]
+[ext_resource type="Shader" uid="uid://btlo73vxqgvi0" path="res://shaders/motes.gdshader" id="25_motes"]
+[ext_resource type="Script" uid="uid://d3a7ha81x50b" path="res://scripts/MotionBlur.cs" id="27_motion_blur"]
+[ext_resource type="Texture2D" uid="uid://o1bjwymrwn0q" path="res://assets/ground/meadow_noise.png" id="28_meadow_noise"]
+[ext_resource type="Texture2D" uid="uid://30tmoqml2cyl" path="res://assets/ground/ground_detail.png" id="29_ground_detail"]
+[ext_resource type="Texture2D" uid="uid://bn7c7ufffc340" path="res://assets/ground/ground_detail_normal.png" id="30_ground_normal"]
+[ext_resource type="Script" uid="uid://vq3vm2ae3ng7" path="res://scripts/GrassDistanceMarkers.cs" id="31_distance_markers"]
+[ext_resource type="Texture2D" uid="uid://dj14tg6vruu5j" path="res://assets/tansy_cards/tansy_normal.png" id="31_tansy_normal"]
 [ext_resource type="Script" uid="uid://dtvhacfvrqn0v" path="res://scripts/WorldData.cs" id="31_world_data"]
-[ext_resource type="Script" path="res://scripts/ShadingRate.cs" id="32_shading_rate"]
+[ext_resource type="Script" uid="uid://cx58v40v5gpko" path="res://scripts/ShadingRate.cs" id="32_shading_rate"]
+[ext_resource type="Texture2D" uid="uid://bwydrtxjbcnym" path="res://assets/tansy_cards/tansy_material.png" id="32_tansy_material"]
 [ext_resource type="Script" uid="uid://c6cbhcwe7pqno" path="res://scripts/CanopyShadow.cs" id="33_canopy_shadow"]
 [ext_resource type="Script" uid="uid://b0uat1qf5463j" path="res://scripts/AppCommands.cs" id="34_commands"]
 
@@ -52,11 +52,6 @@ shader_parameter/photo_ambient = 0.55
 shader_parameter/photo_shade_gamma = 1.4
 shader_parameter/photo_backlight = 0.35
 shader_parameter/photo_silver = 1.8
-shader_parameter/horizon_dip = 0.0
-shader_parameter/cloud_count = 0
-shader_parameter/cloud_dir = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-shader_parameter/cloud_size = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-shader_parameter/cloud_rect = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
 [sub_resource type="Sky" id="Sky_main"]
 sky_material = SubResource("Mat_sky")
@@ -220,7 +215,7 @@ directional_shadow_blend_splits = true
 directional_shadow_max_distance = 120.0
 script = ExtResource("15_sun")
 
-[node name="CanopySun" type="DirectionalLight3D" parent="Sun" node_paths=PackedStringArray("Sun", "Terrain")]
+[node name="CanopySun" type="DirectionalLight3D" parent="Sun" unique_id=666662727 node_paths=PackedStringArray("Sun", "Terrain")]
 shadow_enabled = true
 directional_shadow_mode = 1
 directional_shadow_max_distance = 40.0
@@ -242,7 +237,7 @@ script = ExtResource("2_terrain")
 Target = NodePath("../Player")
 TerrainMaterial = SubResource("Mat_terrain")
 
-[node name="WorldData" type="Node" parent="." node_paths=PackedStringArray("Target", "Terrain")]
+[node name="WorldData" type="Node" parent="." unique_id=519510097 node_paths=PackedStringArray("Target", "Terrain")]
 script = ExtResource("31_world_data")
 Target = NodePath("../Player")
 Terrain = NodePath("../Terrain")
@@ -283,7 +278,7 @@ current = true
 fov = 72.0
 far = 900.0
 
-[node name="MotionBlur" type="MeshInstance3D" parent="Player/Head/Camera3D" node_paths=PackedStringArray("Camera")]
+[node name="MotionBlur" type="MeshInstance3D" parent="Player/Head/Camera3D" unique_id=841339785 node_paths=PackedStringArray("Camera")]
 script = ExtResource("27_motion_blur")
 Camera = NodePath("..")
 
@@ -299,7 +294,7 @@ visibility_aabb = AABB(-50, -15, -50, 100, 30, 100)
 process_material = SubResource("Mat_mote_process")
 draw_pass_1 = SubResource("Mesh_mote")
 
-[node name="DistanceMarkers" type="Node3D" parent="." node_paths=PackedStringArray("Grass", "Terrain")]
+[node name="DistanceMarkers" type="Node3D" parent="." unique_id=37870454 node_paths=PackedStringArray("Grass", "Terrain")]
 script = ExtResource("31_distance_markers")
 Grass = NodePath("../Grass")
 Terrain = NodePath("../Terrain")
@@ -313,7 +308,7 @@ CanopyShadow = NodePath("../Sun/CanopySun")
 WorldEnvironment = NodePath("../WorldEnvironment")
 Motes = NodePath("../Player/Motes")
 
-[node name="Commands" type="Node" parent="." node_paths=PackedStringArray("Grass", "Flowers", "Wind", "Player")]
+[node name="Commands" type="Node" parent="." unique_id=1444454413 node_paths=PackedStringArray("Grass", "Flowers", "Wind", "Player")]
 script = ExtResource("34_commands")
 Grass = NodePath("../Grass")
 Flowers = NodePath("../Flowers")
@@ -417,7 +412,7 @@ script = ExtResource("22_footsteps")
 Player = NodePath("../Player")
 VolumeDb = -31.5
 
-[node name="ShadingRate" type="Node" parent="." node_paths=PackedStringArray("Camera")]
+[node name="ShadingRate" type="Node" parent="." unique_id=1627690919 node_paths=PackedStringArray("Camera")]
 script = ExtResource("32_shading_rate")
 Camera = NodePath("../Player/Head/Camera3D")
 

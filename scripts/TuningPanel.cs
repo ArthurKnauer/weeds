@@ -316,8 +316,8 @@ public partial class TuningPanel : Control
                     ShaderGlobals.ProjectValue(g.Name).AsDouble(), v => ShaderGlobals.Set(g.Name, (float)v));
                 break;
             case GlobalColorEntry c:
-                AddColorRow(c.Label, c.Name, MaterialValues.ToColor(ShaderGlobals.Get(c.Name)), () => MaterialValues.ToColor(GlobalColorDefault(c)),
-                    color => ShaderGlobals.Set(c.Name, new Vector3(color.R, color.G, color.B)));
+                AddColorRow(c.Label, c.Name, PickerColor(c, ShaderGlobals.Get(c.Name)), () => PickerColor(c, GlobalColorDefault(c)),
+                    color => ShaderGlobals.Set(c.Name, GlobalColorValue(c, color)));
                 break;
             case EnvironmentEntry e when Environment is Godot.Environment env:
                 AddEnvironmentRow(e, env);
@@ -552,6 +552,17 @@ public partial class TuningPanel : Control
         }
     }
 
+    /// <summary>A colour global as the picker shows it: sRGB.</summary>
+    private static Color PickerColor(GlobalColorEntry entry, Variant value) =>
+        entry.Linear ? MaterialValues.ToColor(value).LinearToSrgb() : MaterialValues.ToColor(value);
+
+    /// <summary>A picked (sRGB) colour as the global stores it.</summary>
+    private static Vector3 GlobalColorValue(GlobalColorEntry entry, Color picked)
+    {
+        Color c = entry.Linear ? picked.SrgbToLinear() : picked;
+        return new Vector3(c.R, c.G, c.B);
+    }
+
     private Variant GlobalColorDefault(GlobalColorEntry entry)
     {
         if (!entry.FromLightingPreset || Settings == null || Settings.Lighting >= Settings.Lightings.Count)
@@ -673,6 +684,9 @@ public partial class TuningPanel : Control
             yield return new Tunable("CanopyShadow", "Factor", heading, "Factor = ",
                 () => CanopyShadow.Factor, Loaded(CanopyShadow.Factor), v => CanopyShadow.Factor = (float)v.AsDouble(),
                 TuningLayout.CanopyShadowFactor, "CanopyShadow.Factor: share of the sun the canopy's shadow takes", (0, 1, 0.01));
+            yield return new Tunable("CanopyShadow", "FadeEnd", heading, "FadeEnd = ",
+                () => CanopyShadow.FadeEnd, Loaded(CanopyShadow.FadeEnd), v => CanopyShadow.FadeEnd = (float)v.AsDouble(),
+                TuningLayout.CanopyShadowEnd, "CanopyShadow.FadeEnd: the canopy caster is gone at this distance (terrain canopy_shadow_end)", (0, 100, 0.5));
         }
         if (Settings != null)
         {

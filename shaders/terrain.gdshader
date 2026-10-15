@@ -8,7 +8,7 @@
 // lightness vary like the grass above. With distance it blends into the
 // colour of a grass carpet seen from afar, lit like one: the far ground gets
 // the plants' sky fuzz and occlusion (grass_canopy.gdshaderinc, whose
-// uniforms Terrain.cs copies from the grass material).
+// global uniforms the ground shares with the plants).
 shader_type spatial;
 render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 
@@ -32,7 +32,7 @@ uniform float blend_end = 40.0;
 uniform float far_brightness : hint_range(0.5, 2.0, 0.01) = 1.35;
 uniform float far_saturation : hint_range(0.0, 2.0, 0.01) = 1.2;
 // Strength of the plants' sky fuzz and sun rim on the far ground, relative to
-// the grass's own (fuzz_* are copied from the grass material).
+// the grass's own (the shared fuzz_* globals).
 uniform float ground_fuzz : hint_range(0.0, 2.0, 0.01) = 1.0;
 
 group_uniforms ground_detail;
@@ -55,9 +55,11 @@ uniform float ground_occlusion : hint_range(0.0, 1.0, 0.01) = 0.65;
 group_uniforms canopy_shadow;
 // The canopy caster (CanopyShadow.cs): a shadow-only copy of this grid near
 // the player, lifted to canopy_lift x the canopy height (blade_height x
-// grass_height_noise, copied from the grass). Only the canopy sun sees it,
+// grass_height_noise, shared with the grass). Only the canopy sun sees it,
 // so the canopy takes away just its share of the sunlight. Full lift up to
-// canopy_shadow_start metres from the player, none past _end.
+// canopy_shadow_start metres from the player, none past _end
+// (canopy_shadow_end is set by CanopyShadow.FadeEnd, which also ends that
+// light's shadows there).
 uniform float canopy_lift : hint_range(0.0, 1.0, 0.01) = 0.78;
 uniform float canopy_shadow_start = 20.0;
 uniform float canopy_shadow_end = 35.0;

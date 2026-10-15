@@ -32,8 +32,8 @@ public partial class TestRunner : Node
         Run("Grass settings reject degenerate values", GrassSettingsRejectDegenerateValues);
         Run("Grass height noise bound matches the chunk bounds", HeightNoiseBoundMatches);
         Run("Grass fade start matches GrassLod.FadeStartFraction", FadeStartMatches);
-        Run("Terrain copies every canopy uniform", CanopyParametersMatch);
-        Run("Terrain copies canopy changes from the grass", TerrainCopiesCanopyChanges);
+        Run("Canopy uniforms are project globals with a tuning row", CanopyUniformsAreGlobals);
+        Run("Grass fields read the canopy globals, flowers their own dry growth", GrassFieldsReadCanopyGlobals);
         Run("Player settings round-trip through a config file", PlayerSettingsRoundTrip);
         Run("Player settings leave missing or broken values unset", PlayerSettingsTolerateGaps);
         Run("Input autoload binds every action", InputActionsBound);
@@ -43,6 +43,7 @@ public partial class TestRunner : Node
         await RunAsync("Zero grass density streams no chunks", ZeroDensityStreamsNothing);
         await RunAsync("Player stands on any IGround", PlayerStandsOnInjectedGround);
         await RunAsync("Main scene starts from project globals, not a previous run's", MainSceneResetsGlobals);
+        await RunAsync("Canopy shadow owns the sun: presets set the total, the split follows", CanopyShadowOwnsSun);
         await RunAsync("GPU world_height matches WorldNoise.Height", HeightParity);
         await RunAsync("GPU world_height_d slope matches finite differences", GradientParity);
         Run("CPU slope matches finite differences of the CPU height", CpuSlopeMatchesHeight);
@@ -58,7 +59,7 @@ public partial class TestRunner : Node
         Run("Grass card UVs map roots to the strip bottom", GrassCardUvs);
         Run("Flower strip atlas metadata loads", GrassStripsLoad);
         Run("Tuning slider range follows the shader hint", TuningSliderRange);
-        Run("Material values compare exactly for Terrain, approximately for tuning", MaterialValueComparisons);
+        Run("Material values compare approximately for tuning", MaterialValueComparisons);
         Run("Tuning layout places every grass and terrain uniform once", TuningLayoutComplete);
         Run("Wind field samples like a repeating bilinear texture", WindFieldSampling);
         Run("Wind offset wraps without changing the field", WindOffsetWrap);

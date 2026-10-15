@@ -16,8 +16,11 @@ namespace Meadow;
 ///
 /// The canopy is a shadow-only copy of the terrain grid near the player on
 /// <see cref="CasterLayer"/>, lifted to the canopy height in terrain.gdshader
-/// (instance uniform <c>canopy_caster</c>). Lighting presets keep setting
-/// the sun: when its energy changes from outside, that becomes the total.
+/// (instance uniform <c>canopy_caster</c>).
+///
+/// This node owns the sunlight: the lighting presets set the total through
+/// <see cref="TotalEnergy"/> and <see cref="SunColor"/>, never the sun's
+/// own energy, and every setter pushes the split at once (no polling).
 /// </summary>
 public partial class CanopyShadow : DirectionalLight3D
 {
@@ -25,7 +28,15 @@ public partial class CanopyShadow : DirectionalLight3D
     [Export] public Terrain? Terrain { get; set; }
 
     /// <summary>Share of the sunlight the canopy's shadow takes away.</summary>
-    [Export(PropertyHint.Range, "0,1,0.01")] public float Factor { get; set; } = 0.75f;
+    [Export(PropertyHint.Range, "0,1,0.01")] public float Factor
+    {
+        get => _factor;
+        set
+        {
+            _factor = value;
+            Apply();
+        }
+    }
 
     [Export] public bool Enabled
     {
@@ -33,8 +44,48 @@ public partial class CanopyShadow : DirectionalLight3D
         set
         {
             _enabled = value;
-            if (IsNodeReady() && !float.IsNaN(_sunEnergySet))
+            Apply();
+        }
+    }
+
+    /// <summary>
+    /// Distance from the player (m) where the canopy caster has sunk back to the
+    /// ground (terrain.gdshader <c>canopy_shadow_end</c>); this light's shadows
+    /// reach 5 m beyond.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,100,0.5")] public float FadeEnd
+    {
+        get => _fadeEnd;
+        set
+        {
+            _fadeEnd = value;
+            ApplyFadeEnd();
+        }
+    }
+
+    /// <summary>Energy of the whole sun, split between the <see cref="Sun"/> and this light.</summary>
+    public float TotalEnergy
+    {
+        get => _split ? _totalEnergy : Sun?.LightEnergy ?? 0f;
+        set
+        {
+            _totalEnergy = value;
+            if (_split)
                 Apply();
+            else if (Sun != null)
+                Sun.LightEnergy = value;
+        }
+    }
+
+    /// <summary>Colour of the sun, for both lights.</summary>
+    public Color SunColor
+    {
+        get => Sun?.LightColor ?? LightColor;
+        set
+        {
+            LightColor = value;
+            if (Sun != null)
+                Sun.LightColor = value;
         }
     }
 
@@ -45,22 +96,28 @@ public partial class CanopyShadow : DirectionalLight3D
     /// <summary>Cells of the caster grid per side; with the terrain's 3 m step, 84 m across.</summary>
     private const int CasterCells = 28;
 
+    private const float ShadowBeyondFade = 5f;
+
+    private float _factor = 0.75f;
     private bool _enabled = true;
+    private float _fadeEnd = 35f;
     private MeshInstance3D? _caster;
     private float _totalEnergy;
-    private float _sunEnergySet = float.NaN;
+    /// <summary>The sun is split (from <see cref="_Ready"/> until the node leaves the tree).</summary>
+    private bool _split;
 
     public override void _Ready()
     {
         if (Sun == null || Terrain?.TerrainMaterial == null)
         {
             GD.PushError("CanopyShadow: needs the Sun and a Terrain with its material.");
-            SetProcess(false);
             return;
         }
         Sun.ShadowCasterMask &= ~CasterBit;
         ShadowCasterMask = 1u | CasterBit; // the default layer (ground, flowers) and the canopy
         ShadowEnabled = true;
+        LightColor = Sun.LightColor;
+        ShadowBlur = Sun.ShadowBlur;
 
         PlaneMesh mesh = Terrain.CreateMesh(CasterCells * Terrain.GridStep, CasterCells);
         mesh.Material = Terrain.TerrainMaterial;
@@ -75,43 +132,41 @@ public partial class CanopyShadow : DirectionalLight3D
         };
         _caster.SetInstanceShaderParameter("canopy_caster", true);
         Terrain.AddChild(_caster); // follows the terrain's snapped grid
-        // The split starts on the first frame: SceneSettings captures golden hour
-        // from the whole sun in its _Ready, after this one.
-        Visible = false;
-        _caster.Visible = false;
+
+        // The sun as authored is the whole sun (SceneSettings captures golden
+        // hour through TotalEnergy).
+        _totalEnergy = Sun.LightEnergy;
+        _split = true;
+        ApplyFadeEnd();
+        Apply();
     }
 
     public override void _ExitTree()
     {
         // Leave the sun whole (the scene's resources outlive it).
-        if (Sun != null && IsInstanceValid(Sun) && !float.IsNaN(_sunEnergySet))
+        if (_split && Sun != null && IsInstanceValid(Sun))
             Sun.LightEnergy = _totalEnergy;
-    }
-
-    public override void _Process(double delta)
-    {
-        if (Sun == null)
-            return;
-        // First frame, or a lighting preset set the sun: that is the new total.
-        if (float.IsNaN(_sunEnergySet) || !Mathf.IsEqualApprox(Sun.LightEnergy, _sunEnergySet))
-            _totalEnergy = Sun.LightEnergy;
-        LightColor = Sun.LightColor;
-        ShadowBlur = Sun.ShadowBlur;
-        // Shadows only as far as the canopy reaches.
-        float end = (float)MaterialValues.Float(Terrain?.TerrainMaterial, "canopy_shadow_end", 35f);
-        DirectionalShadowMaxDistance = end + 5f;
-        Apply();
+        _split = false;
     }
 
     private void Apply()
     {
-        if (Sun == null)
+        if (!_split || Sun == null)
             return;
-        float share = _enabled ? Mathf.Clamp(Factor, 0f, 1f) : 0f;
+        float share = _enabled ? Mathf.Clamp(_factor, 0f, 1f) : 0f;
         Visible = _enabled;
         if (_caster != null)
             _caster.Visible = _enabled;
         LightEnergy = _totalEnergy * share;
-        Sun.LightEnergy = _sunEnergySet = _totalEnergy * (1f - share);
+        Sun.LightEnergy = _totalEnergy * (1f - share);
+    }
+
+    private void ApplyFadeEnd()
+    {
+        if (!_split)
+            return;
+        Terrain?.TerrainMaterial?.SetShaderParameter("canopy_shadow_end", _fadeEnd);
+        // Shadows only as far as the canopy reaches.
+        DirectionalShadowMaxDistance = _fadeEnd + ShadowBeyondFade;
     }
 }

@@ -6,40 +6,67 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the terrain: CPU/GPU height and slope parity, tile UVs, canopy uniforms; registered in TestRunner._Ready.
+// Tests of the terrain: CPU/GPU height and slope parity, tile UVs, canopy globals; registered in TestRunner._Ready.
 public partial class TestRunner
 {
-    private static void CanopyParametersMatch()
+    /// <summary>
+    /// grass_canopy.gdshaderinc has one value per uniform for the blades, the
+    /// flowers and the ground: global shader parameters, each in project.godot
+    /// and on a global row of the tuning panel. No shader that includes it
+    /// redeclares one as a material uniform (only the cards keep their own dry_growth).
+    /// </summary>
+    private static void CanopyUniformsAreGlobals()
     {
         string source = FileAccess.GetFileAsString("res://shaders/grass_canopy.gdshaderinc");
-        var uniforms = System.Text.RegularExpressions.Regex.Matches(source, @"^uniform \w+ (\w+)", System.Text.RegularExpressions.RegexOptions.Multiline)
-            .Select(m => m.Groups[1].Value).OrderBy(n => n).ToArray();
-        string[] copied = Terrain.CanopyParameters.OrderBy(n => n).ToArray();
-        Check(uniforms.Length > 0, "no uniforms found in grass_canopy.gdshaderinc");
-        Check(uniforms.SequenceEqual(copied),
-            $"grass_canopy.gdshaderinc has [{string.Join(", ", uniforms)}] but Terrain.CanopyParameters copies [{string.Join(", ", copied)}]");
+        var options = System.Text.RegularExpressions.RegexOptions.Multiline;
+        string[] local = System.Text.RegularExpressions.Regex.Matches(source, @"^\s*uniform \w+ (\w+)", options)
+            .Select(m => m.Groups[1].Value).ToArray();
+        Check(local.Length == 0, $"grass_canopy.gdshaderinc declares material uniforms: {string.Join(", ", local)}");
+        string[] globals = System.Text.RegularExpressions.Regex.Matches(source, @"^\s*global uniform \w+ (\w+)", options)
+            .Select(m => m.Groups[1].Value).Where(n => n != "sun_direction").ToArray(); // SunGlobals publishes the sun
+        Check(globals.Length > 0, "no global uniforms found in grass_canopy.gdshaderinc");
+        var tuned = TuningLayout.Entries.OfType<GlobalFloatEntry>().Select(e => e.Name)
+            .Concat(TuningLayout.Entries.OfType<GlobalColorEntry>().Select(e => e.Name)).ToHashSet();
+        foreach (string name in globals)
+        {
+            Check(ShaderGlobals.Exists(name), $"project.godot lacks the canopy global '{name}'");
+            Check(tuned.Contains(name), $"the tuning panel has no global row for '{name}'");
+        }
+        foreach (string path in new[] { "res://shaders/grass.gdshader", "res://shaders/grass_cards.gdshader", "res://shaders/terrain.gdshader" })
+        {
+            var uniforms = TuningPanel.TunableUniforms(GD.Load<Shader>(path)).Select(u => u.Name).ToHashSet();
+            Check(uniforms.Count > 0, $"{path}: no uniforms found (does it compile?)");
+            string[] shadowed = globals.Where(uniforms.Contains).Where(n => !(path.EndsWith("grass_cards.gdshader") && n == "dry_growth")).ToArray();
+            Check(shadowed.Length == 0, $"{path} has canopy values as material uniforms: {string.Join(", ", shadowed)}");
+        }
     }
 
-    private static void TerrainCopiesCanopyChanges()
+    /// <summary>The fields size their chunks from the canopy globals; the flowers' own dry_growth wins over the global.</summary>
+    private static void GrassFieldsReadCanopyGlobals()
     {
-        var grassMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/grass.gdshader") };
-        var terrainMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") };
-        var grass = new GrassField { GrassMaterial = grassMaterial };
-        var terrain = new Terrain { TerrainMaterial = terrainMaterial, Grass = grass };
+        var grass = new GrassField { GrassMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/grass.gdshader") } };
+        var cardMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/grass_cards.gdshader") };
+        cardMaterial.SetShaderParameter("dry_growth", 0.1f);
+        var flowers = new GrassField { GrassMaterial = cardMaterial, Shape = GrassField.GrassShape.StarCards };
         try
         {
-            terrain._Process(0.0);
-            Check(terrainMaterial.GetShaderParameter("fuzz_color").VariantType != Variant.Type.Nil, "the first frame must copy the grass values");
-            grassMaterial.SetShaderParameter("fuzz_strength", 0.123f);
-            grassMaterial.SetShaderParameter("fuzz_color", new Color(0.1f, 0.2f, 0.3f));
-            terrain._Process(0.0);
-            Check(Mathf.IsEqualApprox((float)terrainMaterial.GetShaderParameter("fuzz_strength"), 0.123f), "a tuned float must reach the terrain");
-            Check(terrainMaterial.GetShaderParameter("fuzz_color").AsColor().IsEqualApprox(new Color(0.1f, 0.2f, 0.3f)), "a tuned colour must reach the terrain");
+            Check(Mathf.IsEqualApprox(grass.MaterialFloat("blade_height", -1f), (float)ShaderGlobals.ProjectValue("blade_height").AsDouble()),
+                $"the grass reads blade_height {grass.MaterialFloat("blade_height", -1f)}, not the global");
+            float tall = grass.MaxPlantHeight();
+            ShaderGlobals.Set("blade_height", 1.4f);
+            ShaderGlobals.Set("dry_growth", 0.4f);
+            Check(Mathf.IsEqualApprox(grass.MaterialFloat("blade_height", -1f), 1.4f), "a tuned global must reach the grass");
+            Check(grass.MaxPlantHeight() > tall, "taller blades must raise the chunk bounds");
+            Check(Mathf.IsEqualApprox(flowers.MaterialFloat("dry_growth", -1f), 0.1f), "the flowers keep their own dry_growth");
+            Check(Mathf.IsEqualApprox(flowers.MaterialFloat("height_spread", -1f), (float)ShaderGlobals.Get("height_spread").AsDouble()),
+                "the flowers read the global height_spread");
         }
         finally
         {
-            terrain.Free();
+            ShaderGlobals.Reset("blade_height");
+            ShaderGlobals.Reset("dry_growth");
             grass.Free();
+            flowers.Free();
         }
     }
 

@@ -17,6 +17,9 @@ public static class ShaderGlobals
     public static Variant Get(string name) =>
         Values.TryGetValue(name, out Variant value) ? value : ProjectValue(name);
 
+    /// <summary>Whether project.godot declares this global.</summary>
+    public static bool Exists(string name) => ProjectSettings.HasSetting($"shader_globals/{name}");
+
     /// <summary>The value set in project.godot.</summary>
     public static Variant ProjectValue(string name) =>
         ProjectSettings.GetSetting($"shader_globals/{name}").AsGodotDictionary()["value"];

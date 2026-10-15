@@ -22,6 +22,8 @@ public partial class SceneSettings : Node
     [Export] public GrassField? Grass { get; set; }
     [Export] public GrassField? Flowers { get; set; }
     [Export] public DirectionalLight3D? Sun { get; set; }
+    /// <summary>Owns the sun's colour and energy (it splits the sun in two); without it they are set on the sun.</summary>
+    [Export] public CanopyShadow? CanopyShadow { get; set; }
     [Export] public WorldEnvironment? WorldEnvironment { get; set; }
     [Export] public GpuParticles3D? Motes { get; set; }
     /// <summary>Height fog in the valleys (the lighting preset's <see cref="LightingPreset.FogHeightDensity"/>);
@@ -146,8 +148,16 @@ public partial class SceneSettings : Node
         if (Sun != null)
         {
             Sun.GlobalTransform = new Transform3D(Basis.LookingAt(-preset.SunDirection, Vector3.Up), Sun.GlobalPosition);
-            Sun.LightColor = preset.SunColor;
-            Sun.LightEnergy = preset.SunEnergy;
+            if (CanopyShadow != null)
+            {
+                CanopyShadow.SunColor = preset.SunColor;
+                CanopyShadow.TotalEnergy = preset.SunEnergy;
+            }
+            else
+            {
+                Sun.LightColor = preset.SunColor;
+                Sun.LightEnergy = preset.SunEnergy;
+            }
         }
         ShaderGlobals.Set(SkyGlobals[0], preset.SkyZenith);
         ShaderGlobals.Set(SkyGlobals[1], preset.SkyHorizon);
@@ -175,7 +185,7 @@ public partial class SceneSettings : Node
             name,
             Sun?.GlobalBasis.Z.Normalized() ?? Vector3.Up,
             Sun?.LightColor ?? Colors.White,
-            Sun?.LightEnergy ?? 1f,
+            CanopyShadow?.TotalEnergy ?? Sun?.LightEnergy ?? 1f,
             ShaderGlobals.Get(SkyGlobals[0]).AsVector3(),
             ShaderGlobals.Get(SkyGlobals[1]).AsVector3(),
             ShaderGlobals.Get(SkyGlobals[2]).AsVector3(),

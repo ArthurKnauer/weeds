@@ -15,9 +15,10 @@ public sealed record UniformEntry(TuningTarget Target, string Name, string Label
 /// <summary>A float global shader parameter (project.godot) with its slider range.</summary>
 public sealed record GlobalFloatEntry(string Name, string Label, float Min, float Max, float Step) : TuningEntry(Label);
 
-/// <summary>A colour global shader parameter, stored as sRGB vec3. Its default is the project value,
-/// or the current lighting preset's for the sky colours.</summary>
-public sealed record GlobalColorEntry(string Name, string Label, bool FromLightingPreset = false) : TuningEntry(Label);
+/// <summary>A colour global shader parameter, stored as sRGB vec3, or as linear RGB with
+/// <paramref name="Linear"/> (the picker still shows sRGB; saves the shader a per-pixel conversion).
+/// Its default is the project value, or the current lighting preset's for the sky colours.</summary>
+public sealed record GlobalColorEntry(string Name, string Label, bool FromLightingPreset = false, bool Linear = false) : TuningEntry(Label);
 
 /// <summary>
 /// A property of the scene's <see cref="Godot.Environment"/>: a slider for floats
@@ -53,6 +54,7 @@ public static class TuningLayout
     public const string MoteLifetime = "mote_lifetime";
     public const string CanopyShadowOn = "canopy_shadow";
     public const string CanopyShadowFactor = "canopy_shadow_factor";
+    public const string CanopyShadowEnd = "canopy_shadow_end";
     public const string ValleyMist = "valley_mist";
     public const string ValleyMistDensity = "valley_mist_density";
     public const string LimiterEnabled = "roughness_limiter_enabled";
@@ -62,6 +64,8 @@ public static class TuningLayout
     private static UniformEntry G(string name, string label) => new(TuningTarget.Grass, name, label);
     private static UniformEntry T(string name, string label) => new(TuningTarget.Terrain, name, label);
     private static UniformEntry F(string name, string label) => new(TuningTarget.Flowers, name, label);
+    /// <summary>A canopy global (grass_canopy.gdshaderinc): one value for the blades, flowers and ground.</summary>
+    private static GlobalFloatEntry C(string name, string label, float min, float max, float step) => new(name, label, min, max, step);
 
     public static readonly TuningTab[] Tabs =
     {
@@ -70,10 +74,14 @@ public static class TuningLayout
             new("Field", new TuningEntry[] { new NodeEntry(GrassDensity, "blades per m²") }),
             new("Shape", new TuningEntry[]
             {
-                G("blade_height", "height (m)"), G("blade_height_variation", "height variation"),
+                C("blade_height", "height (m)", 0.1f, 2f, 0.005f), G("blade_height_variation", "height variation"),
                 G("blade_width", "width (m)"), G("blade_taper", "taper"), G("blade_lean", "lean"),
             }),
-            new("Height patches", new TuningEntry[] { G("height_noise_size", "patch size (m)"), G("height_spread", "spread"), G("dry_growth", "taller when dry") }),
+            new("Height patches (global: grass, flowers, ground)", new TuningEntry[]
+            {
+                C("height_noise_size", "patch size (m)", 0.05f, 20f, 0.05f), C("height_spread", "spread", 0f, 0.5f, 0.01f),
+                C("dry_growth", "taller when dry (not flowers)", 0f, 0.5f, 0.01f),
+            }),
             new("Distance thinning", new TuningEntry[] { G("max_widen", "max widening"), G("scatter_jitter_max", "scatter (m)") }),
             new("Tufts", new TuningEntry[]
             {
@@ -130,13 +138,15 @@ public static class TuningLayout
             {
                 G("blade_specular", "strength"), G("specular_fade_start", "fade start (m)"), G("specular_fade_end", "gone (m)"),
             }),
-            new("Fuzz (also on the far ground)", new TuningEntry[]
+            new("Fuzz (global: grass, flowers, far ground)", new TuningEntry[]
             {
-                G("fuzz_color", "colour"), G("fuzz_strength", "strength"), G("fuzz_power", "edge power"), G("fuzz_sun", "sun rim"),
+                new GlobalColorEntry("fuzz_color", "colour", Linear: true), C("fuzz_strength", "strength", 0f, 1f, 0.01f),
+                C("fuzz_power", "edge power", 0.5f, 8f, 0.05f), C("fuzz_sun", "sun rim", 0f, 1f, 0.01f),
             }),
-            new("Occlusion (also on the far ground)", new TuningEntry[]
+            new("Occlusion (global: grass, flowers, far ground)", new TuningEntry[]
             {
-                G("root_occlusion", "sky hidden at depth"), G("occlusion_depth", "light depth (m)"), G("occlusion_top", "flower top (fraction)"),
+                C("root_occlusion", "sky hidden at depth", 0f, 1f, 0.01f), C("occlusion_depth", "light depth (m)", 0.02f, 2f, 0.01f),
+                C("occlusion_top", "flower top (fraction)", 0.05f, 1f, 0.01f),
             }),
             new("Ambient occlusion", new TuningEntry[] { G("root_ao", "ambient at the root"), G("ao_light_affect", "darkens sun light") }),
             new("Sun shadows of the grass", new TuningEntry[]
@@ -144,16 +154,16 @@ public static class TuningLayout
                 new NodeEntry(GrassShadowDistance, "blades cast within (m)"),
                 new NodeEntry(CanopyShadowOn, "canopy shadow"), new NodeEntry(CanopyShadowFactor, "canopy shadow strength"),
                 T("canopy_lift", "canopy height share"), T("canopy_shadow_start", "canopy full up to (m)"),
-                T("canopy_shadow_end", "canopy gone at (m)"),
+                new NodeEntry(CanopyShadowEnd, "canopy gone at (m)"),
             }),
             new("Roughness limiter (project, every material)", new TuningEntry[]
             {
                 new NodeEntry(LimiterEnabled, "enabled"), new NodeEntry(LimiterAmount, "amount"), new NodeEntry(LimiterLimit, "limit"),
             }),
-            new("Far shading filter", new TuningEntry[]
+            new("Far shading filter (global: grass, flowers, far ground)", new TuningEntry[]
             {
-                G("filter_start", "start (m)"), G("filter_end", "full (m)"),
-                G("far_normal_blend", "normal blend"), G("far_roughness", "roughness"),
+                C("filter_start", "start (m)", 0f, 100f, 0.5f), C("filter_end", "full (m)", 0f, 200f, 0.5f),
+                C("far_normal_blend", "normal blend", 0f, 1f, 0.01f), C("far_roughness", "roughness", 0f, 1f, 0.01f),
             }),
         }),
         new("Ground", new TuningSection[]
@@ -236,15 +246,14 @@ public static class TuningLayout
     public static IEnumerable<string> PlacedUniforms(TuningTarget target) =>
         Entries.OfType<UniformEntry>().Where(e => e.Target == target).Select(e => e.Name);
 
-    /// <summary>Uniforms that are not tuned in the panel: driven by code or copied from the grass.</summary>
-    private static readonly string[] FlowerUnused = GrassField.DrivenShaderParameters.Concat(new[] { "blade_height", "occlusion_depth" }).ToArray();
+    /// <summary>Terrain uniforms a node sets: <see cref="CanopyShadow.FadeEnd"/> (a node row).</summary>
+    private static readonly string[] TerrainDriven = { "canopy_shadow_end" };
 
+    /// <summary>Uniforms that are not tuned as uniforms in the panel: driven by code.</summary>
     public static IReadOnlyCollection<string> Untunable(TuningTarget target) => target switch
     {
-        TuningTarget.Grass => GrassField.DrivenShaderParameters,
-        // The cards shade by their own height fraction, not the grass canopy (yet).
-        TuningTarget.Flowers => FlowerUnused,
-        TuningTarget.Terrain => Terrain.CanopyParameters,
+        TuningTarget.Grass or TuningTarget.Flowers => GrassField.DrivenShaderParameters,
+        TuningTarget.Terrain => TerrainDriven,
         _ => System.Array.Empty<string>(),
     };
 }

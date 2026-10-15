@@ -9,6 +9,13 @@ render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick
 #include "res://shaders/world_data.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"
 #include "res://shaders/grass_common.gdshaderinc"
+
+group_uniforms height_noise;
+// The flowers' own growth in dry patches (grass_canopy.gdshaderinc has the
+// grass's, a global): up to this share taller at dryness 1.
+uniform float dry_growth : hint_range(0.0, 0.5, 0.01) = 0.15;
+group_uniforms;
+#define CANOPY_OWN_DRY_GROWTH
 #include "res://shaders/grass_shading.gdshaderinc"
 
 group_uniforms card;

@@ -13,7 +13,7 @@ render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick
 #include "res://shaders/grass_shading.gdshaderinc"
 
 group_uniforms blade;
-// blade_height: grass_canopy.gdshaderinc (the ground needs it too).
+// blade_height: a global in grass_canopy.gdshaderinc (the ground needs it too).
 uniform float blade_height_variation : hint_range(0.0, 0.9) = 0.35;
 uniform float blade_width = 0.035;
 // Width profile (1 - t)^blade_taper from root (t = 0) to tip (t = 1):

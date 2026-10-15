@@ -53,10 +53,10 @@ Measured, not applied (revisit if the trade-off changes):
   below the surrounding grass (`grass_light_at_depth`). The flower cards
   still use their own height fraction (`grass_light_at_fraction`, with
   `occlusion_top`). A flower standing in tall grass should be shaded by the
-  grass canopy. Its material would need the grass's `blade_height`,
-  `height_spread`, `height_noise_size` and `dry_growth`, copied like
-  `Terrain.CanopyParameters`. Then compute the depth from the grass canopy
-  height at the card's root.
+  grass canopy. The cards already see the canopy globals (`blade_height`,
+  `height_spread`, `height_noise_size`; they keep their own `dry_growth`, so
+  use the global one for the grass canopy). Then compute the depth from the
+  grass canopy height at the card's root.
 - [ ] **Screen-space contact shadows in the grass** (G11, Ghost of Tsushima).
   Partly covered by the canopy-depth darkening.
 - [ ] **Persistent trampling** (G9, Jahrmann). Trails stay down and recover
@@ -102,12 +102,22 @@ Performance items follow the perf rule in `CLAUDE.md`.
   spacing), set on each panel's root; PerfPanel draws with the theme's font,
   colours and overlay style box. Menu pixel-identical at 1600x900; the tuning
   panel gained the overlay style (10 px margin), the perf panel rounded corners.
-- [ ] **R2 One owner per value, no polling.** The sun's energy is written by
+- [X] **R2 One owner per value, no polling.** The sun's energy is written by
   `SceneSettings` and rewritten by `CanopyShadow`, which detects outside
   changes with `IsEqualApprox`: give it one owner. `Terrain._Process` copies
   15 canopy uniforms from the grass material every frame and `CanopyShadow`
   reads a material parameter every frame: make the canopy uniforms global
   shader parameters (or push changes) so there is a single source.
+  Done: `CanopyShadow` owns the sunlight (`TotalEnergy`, `SunColor`, set by
+  the lighting presets; `Factor`, `Enabled` and the new `FadeEnd`, which sets
+  the terrain's `canopy_shadow_end`, push the split at once; no `_Process`).
+  The 15 canopy uniforms are global shader parameters in project.godot, on
+  F7 global rows (`fuzz_color` stored linear, the picker shows sRGB); the
+  flowers keep their own `dry_growth` (`CANOPY_OWN_DRY_GROWTH`).
+  `MaterialValues.Value` falls back to the global, so the chunk bounds and
+  distances still read them. Image: 2 and 1 pixels differ by one level
+  (golden hour, morning); cost +0.015 ms, the global reads in the pixel
+  shaders (`docs/perf/2026-10-15-canopy-globals/`).
 - [ ] **R3 Deterministic update order.** `Terrain`, `WorldData` and `Grass`
   read the player's position from the previous frame because of tree order.
   Set an explicit `ProcessPriority` so the player moves first.

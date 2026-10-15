@@ -160,3 +160,63 @@ sun_direction={
 "type": "vec3",
 "value": Vector3(0.454, 0.242, -0.858)
 }
+fuzz_color={
+"type": "vec3",
+"value": Vector3(0.6920710802078247, 0.890005350112915, 0.47699975967407227)
+}
+fuzz_strength={
+"type": "float",
+"value": 0.35
+}
+fuzz_power={
+"type": "float",
+"value": 3.25
+}
+fuzz_sun={
+"type": "float",
+"value": 0.2
+}
+root_occlusion={
+"type": "float",
+"value": 0.55
+}
+occlusion_depth={
+"type": "float",
+"value": 0.35
+}
+occlusion_top={
+"type": "float",
+"value": 0.5
+}
+height_noise_size={
+"type": "float",
+"value": 1.5
+}
+height_spread={
+"type": "float",
+"value": 0.35
+}
+dry_growth={
+"type": "float",
+"value": 0.15
+}
+blade_height={
+"type": "float",
+"value": 0.7
+}
+filter_start={
+"type": "float",
+"value": 12.0
+}
+filter_end={
+"type": "float",
+"value": 60.0
+}
+far_normal_blend={
+"type": "float",
+"value": 0.85
+}
+far_roughness={
+"type": "float",
+"value": 0.55
+}

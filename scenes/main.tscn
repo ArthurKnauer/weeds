@@ -117,7 +117,6 @@ shader_parameter/scatter_jitter_max = 0.6
 shader_parameter/flutter = 0.1
 shader_parameter/push_radius = 1.3
 shader_parameter/push_strength = 1.0
-shader_parameter/blade_height = 0.7
 shader_parameter/clump_height = 0.9
 shader_parameter/blade_height_variation = 0.35
 shader_parameter/blade_width = 0.035
@@ -133,16 +132,6 @@ shader_parameter/specular_fade_start = 10.0
 shader_parameter/specular_fade_end = 60.0
 shader_parameter/field_tilt = 0.8
 shader_parameter/blade_anisotropy = 0.6
-shader_parameter/fuzz_color = Color(0.85, 0.95, 0.72, 1)
-shader_parameter/fuzz_strength = 0.35
-shader_parameter/fuzz_power = 3.25
-shader_parameter/fuzz_sun = 0.2
-shader_parameter/root_occlusion = 0.55
-shader_parameter/occlusion_top = 0.5
-shader_parameter/filter_start = 12.0
-shader_parameter/filter_end = 60.0
-shader_parameter/far_normal_blend = 0.85
-shader_parameter/far_roughness = 0.55
 
 [sub_resource type="ShaderMaterial" id="Mat_flowers"]
 render_priority = 0
@@ -247,10 +236,9 @@ Viewer = NodePath("../Player/Head/Camera3D")
 script = ExtResource("1_wind")
 Noise = SubResource("Tex_wind")
 
-[node name="Terrain" type="MeshInstance3D" parent="." unique_id=1245672096 node_paths=PackedStringArray("Target", "Grass")]
+[node name="Terrain" type="MeshInstance3D" parent="." unique_id=1245672096 node_paths=PackedStringArray("Target")]
 script = ExtResource("2_terrain")
 Target = NodePath("../Player")
-Grass = NodePath("../Grass")
 TerrainMaterial = SubResource("Mat_terrain")
 
 [node name="WorldData" type="Node" parent="." node_paths=PackedStringArray("Target", "Terrain")]
@@ -315,11 +303,12 @@ script = ExtResource("31_distance_markers")
 Grass = NodePath("../Grass")
 Terrain = NodePath("../Terrain")
 
-[node name="SceneSettings" type="Node" parent="." unique_id=464502803 node_paths=PackedStringArray("Grass", "Flowers", "Sun", "WorldEnvironment", "Motes")]
+[node name="SceneSettings" type="Node" parent="." unique_id=464502803 node_paths=PackedStringArray("Grass", "Flowers", "Sun", "CanopyShadow", "WorldEnvironment", "Motes")]
 script = ExtResource("23_settings")
 Grass = NodePath("../Grass")
 Flowers = NodePath("../Flowers")
 Sun = NodePath("../Sun")
+CanopyShadow = NodePath("../Sun/CanopySun")
 WorldEnvironment = NodePath("../WorldEnvironment")
 Motes = NodePath("../Player/Motes")
 

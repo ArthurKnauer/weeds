@@ -1,10 +1,13 @@
-// The part of plant shading the far ground copies so it blends into the
+// The part of plant shading the far ground shares so it blends into the
 // grass: sky fuzz, root occlusion, the height noise and canopy height, and
 // the distance filter.
 // Requires world.gdshaderinc and meadow.gdshaderinc first (the height noise).
-// Included by grass_shading.gdshaderinc and terrain.gdshader; Terrain.cs
-// copies these uniforms from the grass material when they change
-// (Terrain.CanopyParameters), so tuning the grass moves the ground with it.
+// Included by grass_shading.gdshaderinc and terrain.gdshader. Its uniforms
+// are global shader parameters (project.godot [shader_globals], tuned in the
+// F7 panel with the ranges in TuningLayout.cs), one value for the blades, the
+// flowers and the ground, so tuning the grass moves the ground with it.
+// A shader that defines CANOPY_OWN_DRY_GROWTH before the include declares its
+// own dry_growth uniform instead (the flowers grow less in dry patches).
 #ifndef GRASS_CANOPY_GDSHADERINC
 #define GRASS_CANOPY_GDSHADERINC
 
@@ -12,52 +15,49 @@
 
 global uniform vec3 sun_direction;
 
-group_uniforms fuzz;
 // Fine hairs scatter light toward grazing angles (a sheen lobe, as on velvet
 // or peach skin). Lit by the analytic sky (sky_common) for the dome and by
 // RIM for the sun, so plants glow at their edges away from the sun too.
-uniform vec3 fuzz_color : source_color = vec3(0.85, 0.95, 0.72);
-uniform float fuzz_strength = 0.35;
-uniform float fuzz_power = 3.25;
-uniform float fuzz_sun = 0.2;
+// fuzz_color is linear RGB (sRGB 0.85, 0.95, 0.72), unlike the other colour
+// globals: no conversion per pixel. The F7 picker shows it in sRGB.
+global uniform vec3 fuzz_color;
+global uniform float fuzz_strength;
+global uniform float fuzz_power;
+global uniform float fuzz_sun;
 
-group_uniforms occlusion;
 // Neighbouring plants hide the sky from the lower parts: reflections and
 // fuzz fade toward the root, by root_occlusion where no sky is left.
-uniform float root_occlusion : hint_range(0.0, 1.0) = 0.55;
+global uniform float root_occlusion;
 // Grass blades: light falls to 1/e this many metres below the top of the
 // surrounding grass (grass_canopy_openness), so a short blade among tall ones
 // is shaded all the way up, and short grass hardly at all.
-uniform float occlusion_depth : hint_range(0.02, 2.0, 0.01) = 0.35;
+global uniform float occlusion_depth;
 // Flower cards, which know only their own height: fully lit above this
 // height fraction.
-uniform float occlusion_top : hint_range(0.05, 1.0) = 0.5;
+global uniform float occlusion_top;
 
-group_uniforms height_noise;
 // Plants grow taller and shorter in patches: their height is multiplied by
 // 1 + height_spread * n, n a smooth Gaussian noise (meadow_noise alpha) with
 // height_noise_size metres per texel, about the size of a patch.
-uniform float height_noise_size : hint_range(0.05, 20.0, 0.05) = 1.5;
+global uniform float height_noise_size;
 // Standard deviation of that factor (its variance is the square).
-uniform float height_spread : hint_range(0.0, 0.5, 0.01) = 0.35;
+global uniform float height_spread;
 // Plants in dry patches grow taller by up to this share (at dryness 1).
-uniform float dry_growth : hint_range(0.0, 0.5, 0.01) = 0.15;
+#ifndef CANOPY_OWN_DRY_GROWTH
+global uniform float dry_growth;
+#endif
 
-group_uniforms canopy;
 // Grass blade height (m) before the per-blade random and the patch factor
 // (grass_height_noise): the canopy height is blade_height x that factor.
-uniform float blade_height = 0.825;
+global uniform float blade_height;
 
-group_uniforms distance_filter;
 // Past these distances per-plant normals are blended into the smooth field
 // normal and roughness rises: plants are sub-pixel there, and their
 // individual highlights only alias (specular aliasing).
-uniform float filter_start = 12.0;
-uniform float filter_end = 60.0;
-uniform float far_normal_blend : hint_range(0.0, 1.0) = 0.85;
-uniform float far_roughness : hint_range(0.0, 1.0) = 0.55;
-
-group_uniforms;
+global uniform float filter_start;
+global uniform float filter_end;
+global uniform float far_normal_blend;
+global uniform float far_roughness;
 
 // Bounds of the height noise factor; GrassField.MaxHeightNoiseFactor mirrors
 // the maximum for the chunk bounds.

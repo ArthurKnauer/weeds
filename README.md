@@ -61,7 +61,7 @@ they neither load nor save the player's settings and ignore player input.
 | `shaders/grass_common.gdshaderinc` | LOD thinning, scatter, wind, player interaction, bending and shadow fade shared by the grass and the flowers |
 | `shaders/grass_cards.gdshader` | Alpha-tested cards for the flowers (size range, optional normal/translucency/roughness maps, patch mask, distance fade) |
 | `shaders/grass_shading.gdshaderinc` | Plant lighting shared by blades and cards: field normal, roughness, rim, translucency, specular fade, root fade (dark roots lift toward the tip colour with distance; plants only) |
-| `shaders/grass_canopy.gdshaderinc` | What the far ground copies from the plants: sky fuzz, root occlusion, the Gaussian height noise (`height_spread`, `height_noise_size`, `dry_growth`) and canopy height, distance filter; `Terrain.cs` copies these uniforms from the grass material when they change |
+| `shaders/grass_canopy.gdshaderinc` | What the far ground shares with the plants: sky fuzz, root occlusion, the Gaussian height noise (`height_spread`, `height_noise_size`, `dry_growth`) and canopy height, distance filter; global shader parameters (project.godot, F7 global rows), one value for grass, flowers and ground (the flowers keep their own `dry_growth`) |
 | `shaders/terrain.gdshader` | Displaced ground: detail texture up close, coloured with the meadow palette, blending into a "grass carpet" colour with distance |
 | `shaders/sky_common.gdshaderinc` | Sky colour gradient (global shader parameters), shared by the sky and the grass fuzz |
 | `shaders/wind.gdshaderinc` | The travelling gust field (`wind_amount`), shared by grass, terrain and motes |
@@ -73,7 +73,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/TuningLayout.cs` | Where every tuning setting lives: tabs by topic, sections, readable labels; grass and ground settings that must match sit side by side |
 | `scripts/TuningPanel.cs` | F7 overlay built from `TuningLayout` (flowers and motes listed whole by shader group; grass or terrain uniforms missing from the layout land on an "Other" tab), each row resettable to its scene / project default; Copy puts the changed values on the clipboard; changed values are kept in `user://tuning.cfg` |
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
-| `scripts/CanopyShadow.cs` | Soft sun shadows of the grass canopy: splits the sun in two, one light shadowed by a lifted shadow-only copy of the terrain |
+| `scripts/CanopyShadow.cs` | Soft sun shadows of the grass canopy: splits the sun in two, one light shadowed by a lifted shadow-only copy of the terrain; owns the sun's energy and colour (lighting presets set them through it) and the canopy's fade-out distance |
 | `shaders/sky.gdshader` | Gradient sky, sun disk/glow, optional procedural layer, re-lit photo clouds |
 | `scripts/CloudLayout.cs` | Physical cloud placement: distance, base altitude, Earth curvature, wrapping drift |
 | `scripts/CloudField.cs` | Scatters photo clouds and streams their cards to the sky shader each frame |
@@ -94,7 +94,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/ShadingRate.cs` | Variable-rate shading of the 3D view; by default 2x2 only while the camera turns fast (Esc menu → Debug, `--vrs`) |
 | `scripts/SceneSettings.cs`, `scripts/Presets.cs` | Detail and lighting presets (Balanced and golden hour are the scene as authored) |
 | `scripts/ShaderGlobals.cs` | Global shader parameters with their current values (Godot cannot read them back at runtime) |
-| `scripts/MaterialValues.cs` | A material's shader parameters as it renders (set value or shader default); exact comparison (Terrain's change check) and approximate (tuning panel) |
+| `scripts/MaterialValues.cs` | A material's shader parameters as it renders (set value, shader default, or the global of that name); approximate comparison (tuning panel) |
 | `scripts/IGround.cs` | Walkable-surface interface; `Terrain` implements it via `WorldNoise` |
 | `shaders/motes.gdshader` | Drifting motes (GPU particles around the player) carried by the gust field |
 | `scripts/Hud.cs`, `scripts/InputActions.cs` | Overlay; input bindings (an autoload) |
@@ -134,7 +134,7 @@ float up to about 16,700 km from the start.
 `Flowers` in `main.tscn` is a second `GrassField` of star cards showing tansy, from the
 Textures.com *Weeds Tansy02* set (kept outside the project; check its licence before
 redistributing), with its normal, translucency and roughness maps. They share the grass's
-height and colour noise, wind and lighting, keep their own colours (palette off), and grow
+height and colour noise, wind and lighting, keep their own colours (palette off) and `dry_growth`, and grow
 in drifts (`patch_cover`, `patch_scale`). Each plant is `scale_min`..`scale_max` (0.7..2) times
 `CardHeight` (the grass's `blade_height`); they fade out between `fade_start` and `fade_end`
 without the alpha boost (`alpha_mip_boost`), so far flower heads melt away instead of

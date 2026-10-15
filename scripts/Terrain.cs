@@ -11,31 +11,20 @@ namespace Meadow;
 /// the player's <see cref="IGround"/>.
 ///
 /// Far away the ground stands in for the grass, so it is shaded like the
-/// grass: the <see cref="CanopyParameters"/> are copied from the grass
-/// material whenever they change (live tuning included).
+/// grass: terrain.gdshader shares the canopy uniforms of
+/// grass_canopy.gdshaderinc with the plants as global shader parameters.
 /// </summary>
 public partial class Terrain : MeshInstance3D, IGround
 {
     [Export] public Node3D? Target { get; set; }
     [Export] public ShaderMaterial? TerrainMaterial { get; set; }
-    /// <summary>Its material is the source of the canopy shading.</summary>
-    [Export] public GrassField? Grass { get; set; }
     [Export] public float Size { get; set; } = 1200f;
     [Export] public int Subdivisions { get; set; } = 400;
-
-    /// <summary>Uniforms of grass_canopy.gdshaderinc, which terrain.gdshader shares with the plants.</summary>
-    public static readonly string[] CanopyParameters =
-    {
-        "fuzz_color", "fuzz_strength", "fuzz_power", "fuzz_sun", "root_occlusion", "occlusion_top",
-        "filter_start", "filter_end", "far_normal_blend", "far_roughness", "occlusion_depth", "blade_height",
-        "height_noise_size", "height_spread", "dry_growth",
-    };
 
     /// <summary>Spacing of the grid nodes; nodes sit on its multiples in world space.</summary>
     public float GridStep => Size / Subdivisions;
 
     private float _step;
-    private readonly Variant[] _copied = new Variant[CanopyParameters.Length];
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
 
@@ -57,19 +46,6 @@ public partial class Terrain : MeshInstance3D, IGround
     public override void _Process(double delta)
     {
         using var _ = FrameProfiler.Measure("Terrain follow");
-
-        if (TerrainMaterial != null && Grass?.GrassMaterial is ShaderMaterial grass)
-        {
-            // Setting a uniform re-uploads the material, so only copy changes.
-            for (int i = 0; i < CanopyParameters.Length; i++)
-            {
-                Variant value = MaterialValues.Value(grass, CanopyParameters[i]);
-                if (MaterialValues.EqualExact(value, _copied[i]))
-                    continue;
-                TerrainMaterial.SetShaderParameter(CanopyParameters[i], value);
-                _copied[i] = value;
-            }
-        }
 
         if (Target == null)
             return;

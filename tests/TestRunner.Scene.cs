@@ -32,6 +32,50 @@ public partial class TestRunner
         Check(TuningLayout.Tabs.Select(t => t.Title).Distinct().Count() == TuningLayout.Tabs.Length, "tab titles must be unique");
     }
 
+    private async Task CanopyShadowOwnsSun()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        var sun = main.GetNode<DirectionalLight3D>("Sun");
+        var canopy = main.GetNode<CanopyShadow>("Sun/CanopySun");
+        var settings = main.GetNode<SceneSettings>("SceneSettings");
+        float authored = sun.LightEnergy;
+        float factor = canopy.Factor;
+        AddChild(main);
+        try
+        {
+            await NextFrame();
+            float golden = settings.Lightings[0].SunEnergy;
+            Check(Mathf.IsEqualApprox(golden, authored), $"golden hour captured {golden}, the authored sun has {authored}");
+            // Every change takes effect at once, without a frame in between.
+            Check(Mathf.IsEqualApprox(sun.LightEnergy + canopy.LightEnergy, golden), "the two lights must add up to the sun");
+            Check(Mathf.IsEqualApprox(canopy.LightEnergy, golden * factor), "the canopy light gets Factor of the sun");
+
+            settings.ApplyLighting(1);
+            LightingPreset morning = settings.Lightings[1];
+            Check(Mathf.IsEqualApprox(sun.LightEnergy + canopy.LightEnergy, morning.SunEnergy), "a preset sets the total");
+            Check(canopy.LightColor.IsEqualApprox(morning.SunColor) && sun.LightColor.IsEqualApprox(morning.SunColor), "both lights take the preset's colour");
+
+            canopy.Factor = 0.5f;
+            Check(Mathf.IsEqualApprox(canopy.LightEnergy, morning.SunEnergy * 0.5f), "Factor splits the total at once");
+            canopy.Enabled = false;
+            Check(Mathf.IsEqualApprox(sun.LightEnergy, morning.SunEnergy) && !canopy.Visible, "off, the sun is whole");
+            canopy.Enabled = true;
+
+            canopy.FadeEnd = 50f;
+            Check(Mathf.IsEqualApprox(canopy.DirectionalShadowMaxDistance, 55f), "the canopy light's shadows follow FadeEnd");
+            var terrain = main.GetNode<Terrain>("Terrain");
+            Check(Mathf.IsEqualApprox(MaterialValues.Float(terrain.TerrainMaterial, "canopy_shadow_end", 0f), 50f), "FadeEnd reaches the terrain");
+        }
+        finally
+        {
+            main.GetNode<TuningPanel>("Hud/TuningPanel").ResetAll();
+            settings.ApplyLighting(0);
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     private async Task MainSceneResetsGlobals()
     {
         // A previous run (or test) left a tuned sky and limiter behind.
@@ -210,22 +254,15 @@ public partial class TestRunner
 
     private static void MaterialValueComparisons()
     {
-        // A slider writes a float back over the scene's double: equal for the
-        // panel, a change for Terrain.
+        // A slider writes a float back over the scene's double: still equal.
         Variant scene = 0.1, slider = 0.1f;
         Check(MaterialValues.EqualApprox(scene, slider), "a float written back must match its double");
-        Check(!MaterialValues.EqualExact(scene, slider), "exact comparison must see the float rounding");
         Check(!MaterialValues.EqualApprox(0.1, 0.11), "approximate comparison must still see a real change");
 
         Variant color = new Color(0.1f, 0.2f, 0.3f), vector = new Vector3(0.1f, 0.2f, 0.3f);
         Check(MaterialValues.EqualApprox(color, vector), "a vec3 colour must match the same Color");
-        Check(!MaterialValues.EqualExact(color, vector), "exact comparison must see the type change");
-        Check(MaterialValues.EqualExact(color, new Color(0.1f, 0.2f, 0.3f)), "the same colour is unchanged");
-
-        Check(MaterialValues.EqualExact(true, true) && MaterialValues.EqualExact(3, 3), "the same bool or int is unchanged");
-        Check(!MaterialValues.EqualExact(3, 4) && !MaterialValues.EqualApprox(3, 4), "a different int is a change");
-        // Terrain starts with Nil copies, so Nil must never count as unchanged.
-        Check(!MaterialValues.EqualExact(default, default), "Nil must count as changed");
+        Check(MaterialValues.EqualApprox(true, true) && MaterialValues.EqualApprox(3, 3), "the same bool or int is unchanged");
+        Check(!MaterialValues.EqualApprox(3, 4), "a different int is a change");
     }
 
     /// <summary>Samplers that are deliberately left empty (their hint default is wanted).</summary>

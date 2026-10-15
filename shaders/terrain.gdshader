@@ -63,7 +63,7 @@ group_uniforms canopy_shadow;
 // light's shadows there).
 uniform float canopy_lift : hint_range(0.0, 1.0, 0.01) = 0.78;
 uniform float canopy_shadow_start = 20.0;
-uniform float canopy_shadow_end = 35.0;
+uniform float canopy_shadow_end = 100.0;
 // Set on the caster only.
 instance uniform bool canopy_caster = false;
 

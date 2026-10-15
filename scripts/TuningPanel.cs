@@ -681,6 +681,16 @@ public partial class TuningPanel : Control
         yield return new Tunable("CanopyShadow", "FadeEnd", canopyHeading, "FadeEnd = ",
             () => CanopyShadow.FadeEnd, Loaded(CanopyShadow.FadeEnd), v => CanopyShadow.FadeEnd = (float)v.AsDouble(),
             TuningLayout.CanopyShadowEnd, "CanopyShadow.FadeEnd: the canopy caster is gone at this distance (terrain canopy_shadow_end)", (0, 100, 0.5));
+        yield return new Tunable("CanopyShadow", "SingleCascade", canopyHeading, "SingleCascade = ",
+            () => CanopyShadow.SingleCascade, Loaded(CanopyShadow.SingleCascade), v => CanopyShadow.SingleCascade = v.AsBool(),
+            TuningLayout.CanopySingleCascade, "CanopyShadow.SingleCascade: one shadow cascade (two end the shadow at a tenth of the range)");
+        // Godot's defaults (0.1, 1.0) swallow the ~0.5 m gap between the canopy and the ground.
+        yield return new Tunable("CanopyShadow", "shadow_bias", canopyHeading, "shadow_bias = ",
+            () => CanopyShadow.ShadowBias, Loaded(CanopyShadow.ShadowBias), v => CanopyShadow.ShadowBias = (float)v.AsDouble(),
+            TuningLayout.CanopyBias, "CanopySun.shadow_bias", (0, 0.2, 0.005));
+        yield return new Tunable("CanopyShadow", "shadow_normal_bias", canopyHeading, "shadow_normal_bias = ",
+            () => CanopyShadow.ShadowNormalBias, Loaded(CanopyShadow.ShadowNormalBias), v => CanopyShadow.ShadowNormalBias = (float)v.AsDouble(),
+            TuningLayout.CanopyNormalBias, "CanopySun.shadow_normal_bias", (0, 2, 0.05));
         yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",
             () => Settings.ValleyMist, Loaded(Settings.ValleyMist), v => Settings.ValleyMist = v.AsBool(),
             TuningLayout.ValleyMist, "SceneSettings.ValleyMist");

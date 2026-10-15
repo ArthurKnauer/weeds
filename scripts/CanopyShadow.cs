@@ -49,9 +49,26 @@ public partial class CanopyShadow : DirectionalLight3D
     }
 
     /// <summary>
+    /// One shadow cascade over the whole range instead of two. With two, the
+    /// far cascade's texels (and Godot's bias, which scales with them) are about
+    /// ten times larger and swallow the ~0.5 m gap between the canopy and the
+    /// ground: the shadow ends in a line about a tenth of the range away
+    /// (docs/canopy-shadow-edge.md).
+    /// </summary>
+    [Export] public bool SingleCascade
+    {
+        get => _singleCascade;
+        set
+        {
+            _singleCascade = value;
+            DirectionalShadowMode = value ? ShadowMode.Orthogonal : ShadowMode.Parallel2Splits;
+        }
+    }
+
+    /// <summary>
     /// Distance from the player (m) where the canopy caster has sunk back to the
     /// ground (terrain.gdshader <c>canopy_shadow_end</c>); this light's shadows
-    /// reach 5 m beyond.
+    /// reach 5 m beyond, and the caster mesh is sized to reach it.
     /// </summary>
     [Export(PropertyHint.Range, "0,100,0.5")] public float FadeEnd
     {
@@ -92,14 +109,12 @@ public partial class CanopyShadow : DirectionalLight3D
     public const int CasterLayer = 20;
     private const uint CasterBit = 1u << (CasterLayer - 1);
 
-    /// <summary>Cells of the caster grid per side; with the terrain's 3 m step, 84 m across.</summary>
-    private const int CasterCells = 28;
-
     private const float ShadowBeyondFade = 5f;
 
     private float _factor = 0.75f;
     private bool _enabled = true;
-    private float _fadeEnd = 35f;
+    private float _fadeEnd = 100f;
+    private bool _singleCascade = true;
     private MeshInstance3D? _caster;
     private float _totalEnergy;
     /// <summary>The sun is split (from <see cref="_Ready"/> until the node leaves the tree).</summary>
@@ -115,16 +130,12 @@ public partial class CanopyShadow : DirectionalLight3D
         LightColor = Sun.LightColor;
         ShadowBlur = Sun.ShadowBlur;
 
-        PlaneMesh mesh = Terrain.CreateMesh(CasterCells * Terrain.GridStep, CasterCells);
-        mesh.Material = Terrain.TerrainMaterial;
+        SingleCascade = _singleCascade;
         _caster = new MeshInstance3D
         {
             Name = "CanopyCaster",
-            Mesh = mesh,
             Layers = CasterBit,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly,
-            // Lifted in the shader: bounds must include the canopy.
-            CustomAabb = new Aabb(new Vector3(-60f, -100f, -60f), new Vector3(120f, 200f, 120f)),
         };
         _caster.SetInstanceShaderParameter("canopy_caster", true);
         Terrain.AddChild(_caster); // follows the terrain's snapped grid
@@ -164,5 +175,34 @@ public partial class CanopyShadow : DirectionalLight3D
         Terrain.TerrainMaterial.SetShaderParameter("canopy_shadow_end", _fadeEnd);
         // Shadows only as far as the canopy reaches.
         DirectionalShadowMaxDistance = _fadeEnd + ShadowBeyondFade;
+        ResizeCaster();
     }
+
+    /// <summary>
+    /// Sizes the caster grid to reach <see cref="FadeEnd"/> in every direction,
+    /// where it has sunk back to the ground, so its edge never shows.
+    /// </summary>
+    private void ResizeCaster()
+    {
+        if (_caster == null)
+            return;
+        int cells = CasterCells(_fadeEnd, Terrain.GridStep);
+        if (_caster.Mesh is PlaneMesh current && current.SubdivideWidth == cells - 1)
+            return;
+        float half = cells * Terrain.GridStep * 0.5f;
+        PlaneMesh mesh = Terrain.CreateMesh(2f * half, cells);
+        mesh.Material = Terrain.TerrainMaterial;
+        _caster.Mesh = mesh;
+        // Lifted in the shader: bounds must include the canopy.
+        _caster.CustomAabb = new Aabb(new Vector3(-half, -100f, -half), new Vector3(2f * half, 200f, 2f * half));
+    }
+
+    /// <summary>
+    /// Cells per side of a caster grid that reaches <paramref name="fadeEnd"/>
+    /// metres from the player in every direction. The grid follows the
+    /// terrain's snapping, so its centre is up to a step from the player; the
+    /// count is even so its vertices fall on the terrain's grid nodes.
+    /// </summary>
+    public static int CasterCells(float fadeEnd, float gridStep) =>
+        2 * Mathf.Max(1, Mathf.CeilToInt((Mathf.Max(fadeEnd, 0f) + gridStep) / gridStep));
 }

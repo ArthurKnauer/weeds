@@ -28,6 +28,8 @@ public partial class PerfPanel : Control
     [Export] public DirectionalLight3D Sun { get; set; } = null!;
     [Export] public WorldEnvironment WorldEnvironment { get; set; } = null!;
     [Export] public CloudField Clouds { get; set; } = null!;
+    /// <summary>Optional: the bench measures the canopy shadow too when set.</summary>
+    [Export] public CanopyShadow? CanopyShadow { get; set; }
     /// <summary>The panel sits below this label while it is shown (the F3 stats, also top left).
     /// Optional: only placement depends on it; without it the panel sits at the top.</summary>
     [Export] public Control? Above { get; set; }
@@ -77,7 +79,7 @@ public partial class PerfPanel : Control
         // feature breakdown, prints the panel and quits.
         _dumpRequested = CommandLine.Has("--perf-dump");
         bool startVisible = _dumpRequested || CommandLine.Has("--perf");
-        _bench = GrassBench.FromCommandLine(Grass);
+        _bench = GrassBench.FromCommandLine(Grass, CanopyShadow);
         SetPanelVisible(startVisible || _bench != null);
     }
 

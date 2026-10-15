@@ -44,7 +44,8 @@ Name compared images by what they show first, then before or after:
 which makes browsing and flipping between them easy.
 
 `--bench=5` (`scripts/GrassBench.cs`) measures the Grass node: 5 s with it,
-5 s without, 5 s with it casting no shadows, 5 s with it again, GPU medians.
+5 s without, 5 s with it casting no shadows, 5 s without the canopy shadow,
+5 s with it again, GPU medians.
 Add `--detail=Ultra` (or another preset) to measure other settings. When
 optimising another feature, extend the bench to toggle that feature rather
 than measuring by hand.

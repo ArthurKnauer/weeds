@@ -8,7 +8,8 @@ namespace Meadow;
 
 /// <summary>
 /// `-- --bench=5` measures only the grass: 5 s with it, 5 s without, 5 s
-/// with it but casting no shadows, 5 s with it again, then prints the
+/// with it but casting no shadows, 5 s without the canopy shadow (when the
+/// scene has one), 5 s with it again, then prints the
 /// medians and quits; with exit code 1 when the grass is over its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
@@ -29,6 +30,8 @@ public sealed class GrassBench
         ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.43,
     };
 
+    private const string CanopyName = "Canopy shadow";
+
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
 
@@ -39,7 +42,7 @@ public sealed class GrassBench
     }
 
     /// <summary>The bench `--bench=SECONDS` asks for, or null without (or with a bad) flag.</summary>
-    public static GrassBench? FromCommandLine(GrassField grass)
+    public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy)
     {
         string? arg = CommandLine.Value("--bench");
         if (arg == null)
@@ -50,7 +53,15 @@ public sealed class GrassBench
             return null;
         }
         var shadows = new GpuCostProbe.Feature("Grass shadows", () => grass.CastsShadows = false, () => grass.CastsShadows = true);
-        var probe = new GpuCostProbe(new[] { GpuCostFeatures.Hide("Grass", grass), shadows })
+        var features = new List<GpuCostProbe.Feature> { GpuCostFeatures.Hide("Grass", grass), shadows };
+        if (canopy != null)
+        {
+            bool enabled = true;
+            features.Add(new GpuCostProbe.Feature(CanopyName,
+                () => { enabled = canopy.Enabled; canopy.Enabled = false; },
+                () => canopy.Enabled = enabled));
+        }
+        var probe = new GpuCostProbe(features)
         {
             WarmupFrames = 30,
             SampleFrames = (int)Math.Round(seconds * CommandLine.FixedFps),
@@ -92,6 +103,8 @@ public sealed class GrassBench
             "grass shadows: {6:0.000} (grass without shadows {7:0.000})\n" +
             "blades submitted: {8}",
             bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], cost, shadows, m[2] - m[1], blades);
+        if (bench.Results.FirstOrDefault(r => r.Name == CanopyName) is { } canopy)
+            text += string.Format(inv, "\ncanopy shadow: {0:0.000} (frame without it {1:0.000})", canopy.CostMs, m[3]);
 
         string adapter = RenderingServer.GetVideoAdapterName();
         bool customised = CommandLine.Value("--detail") != null;

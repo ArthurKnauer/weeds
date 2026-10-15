@@ -67,6 +67,12 @@ public partial class TestRunner
             Check(Mathf.IsEqualApprox(canopy.DirectionalShadowMaxDistance, 55f), "the canopy light's shadows follow FadeEnd");
             var terrain = main.GetNode<Terrain>("Terrain");
             Check(Mathf.IsEqualApprox(MaterialValues.Float(terrain.TerrainMaterial, "canopy_shadow_end", 0f), 50f), "FadeEnd reaches the terrain");
+            var caster = terrain.GetNode<MeshInstance3D>("CanopyCaster");
+            var size = ((PlaneMesh)caster.Mesh).Size;
+            Check(size.X * 0.5f >= 50f + terrain.GridStep, $"the caster ({size.X} m across) reaches FadeEnd wherever the snapped grid sits");
+            Check(canopy.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Orthogonal, "one cascade by default");
+            canopy.SingleCascade = false;
+            Check(canopy.DirectionalShadowMode == DirectionalLight3D.ShadowMode.Parallel2Splits, "SingleCascade off: two cascades");
         }
         finally
         {

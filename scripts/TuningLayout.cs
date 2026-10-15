@@ -55,6 +55,9 @@ public static class TuningLayout
     public const string CanopyShadowOn = "canopy_shadow";
     public const string CanopyShadowFactor = "canopy_shadow_factor";
     public const string CanopyShadowEnd = "canopy_shadow_end";
+    public const string CanopySingleCascade = "canopy_single_cascade";
+    public const string CanopyBias = "canopy_shadow_bias";
+    public const string CanopyNormalBias = "canopy_shadow_normal_bias";
     public const string ValleyMist = "valley_mist";
     public const string ValleyMistDensity = "valley_mist_density";
     public const string LimiterEnabled = "roughness_limiter_enabled";
@@ -154,7 +157,8 @@ public static class TuningLayout
                 new NodeEntry(GrassShadowDistance, "blades cast within (m)"),
                 new NodeEntry(CanopyShadowOn, "canopy shadow"), new NodeEntry(CanopyShadowFactor, "canopy shadow strength"),
                 T("canopy_lift", "canopy height share"), T("canopy_shadow_start", "canopy full up to (m)"),
-                new NodeEntry(CanopyShadowEnd, "canopy gone at (m)"),
+                new NodeEntry(CanopyShadowEnd, "canopy gone at (m)"), new NodeEntry(CanopySingleCascade, "canopy one cascade"),
+                new NodeEntry(CanopyBias, "canopy shadow bias"), new NodeEntry(CanopyNormalBias, "canopy normal bias"),
             }),
             new("Roughness limiter (project, every material)", new TuningEntry[]
             {

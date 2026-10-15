@@ -217,8 +217,9 @@ script = ExtResource("15_sun")
 
 [node name="CanopySun" type="DirectionalLight3D" parent="Sun" unique_id=666662727 node_paths=PackedStringArray("Sun", "Terrain")]
 shadow_enabled = true
-directional_shadow_mode = 1
-directional_shadow_max_distance = 40.0
+shadow_bias = 0.02
+shadow_normal_bias = 0.3
+directional_shadow_max_distance = 105.0
 script = ExtResource("33_canopy_shadow")
 Sun = NodePath("..")
 Terrain = NodePath("../../Terrain")
@@ -353,7 +354,7 @@ theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 15
 
-[node name="PerfPanel" type="Control" parent="Hud" unique_id=1920138687 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "Motes", "Sun", "WorldEnvironment", "Clouds", "Above")]
+[node name="PerfPanel" type="Control" parent="Hud" unique_id=1920138687 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "Motes", "Sun", "WorldEnvironment", "Clouds", "Above", "CanopyShadow")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -370,6 +371,7 @@ Sun = NodePath("../../Sun")
 WorldEnvironment = NodePath("../../WorldEnvironment")
 Clouds = NodePath("../../Clouds")
 Above = NodePath("../Stats")
+CanopyShadow = NodePath("../../Sun/CanopySun")
 
 [node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Settings", "Flowers", "DistanceMarkers", "CanopyShadow")]
 layout_mode = 3

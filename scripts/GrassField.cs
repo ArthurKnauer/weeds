@@ -93,7 +93,9 @@ public partial class GrassField : Node3D
     private readonly List<float> _lodFractions = new();
     private readonly List<int> _lodSegments = new();
     private readonly Dictionary<Vector2I, Chunk> _active = new();
-    private readonly Stack<MultiMeshInstance3D> _pool = new();
+    // Released chunks keep their node, LOD and shadow setting: a chunk streamed in at
+    // the edge usually takes over one that left at the same LOD, so nothing changes.
+    private readonly Stack<Chunk> _pool = new();
     private readonly HashSet<Vector2I> _wanted = new();
     private readonly List<Vector2I> _toRemove = new();
 
@@ -135,10 +137,14 @@ public partial class GrassField : Node3D
         }
     }
 
+    /// <summary>A chunk node and the settings last given to it; the node is only touched
+    /// when one changes (each setter is a rendering server call, and a new MultiMesh
+    /// rebuilds the instance there).</summary>
     private sealed class Chunk
     {
         public required MultiMeshInstance3D Instance;
         public int Lod = -1;
+        public bool CastsShadow;
     }
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
@@ -164,10 +170,13 @@ public partial class GrassField : Node3D
     public void Rebuild()
     {
         foreach (Chunk chunk in _active.Values)
-            Release(chunk.Instance);
+            Release(chunk);
         _active.Clear();
-        foreach (MultiMeshInstance3D pooled in _pool)
-            pooled.Multimesh = null;
+        foreach (Chunk pooled in _pool)
+        {
+            pooled.Instance.Multimesh = null;
+            pooled.Lod = -1;
+        }
         _lods.Clear();
         _lodFractions.Clear();
         _lodSegments.Clear();
@@ -384,7 +393,7 @@ public partial class GrassField : Node3D
 
                 if (!_active.TryGetValue(key, out Chunk? chunk))
                 {
-                    chunk = new Chunk { Instance = AcquireInstance() };
+                    chunk = AcquireChunk();
                     PlaceChunk(chunk.Instance, key);
                     _active.Add(key, chunk);
                 }
@@ -400,9 +409,14 @@ public partial class GrassField : Node3D
 
                 // Plants fade out of the shadows by ShadowDistance (shader); a chunk casts
                 // while any of its plants may be nearer, until the next update.
-                chunk.Instance.CastShadow = _castsShadows && ShadowDistance > 0f && distance < ShadowDistance + UpdateDistance
-                    ? GeometryInstance3D.ShadowCastingSetting.On
-                    : GeometryInstance3D.ShadowCastingSetting.Off;
+                bool castsShadow = _castsShadows && ShadowDistance > 0f && distance < ShadowDistance + UpdateDistance;
+                if (castsShadow != chunk.CastsShadow)
+                {
+                    chunk.CastsShadow = castsShadow;
+                    chunk.Instance.CastShadow = castsShadow
+                        ? GeometryInstance3D.ShadowCastingSetting.On
+                        : GeometryInstance3D.ShadowCastingSetting.Off;
+                }
 
                 ActiveBladeCount += _lods[lod].InstanceCount;
             }
@@ -413,7 +427,7 @@ public partial class GrassField : Node3D
         {
             if (!_wanted.Contains(key))
             {
-                Release(chunk.Instance);
+                Release(chunk);
                 _toRemove.Add(key);
             }
         }
@@ -445,24 +459,25 @@ public partial class GrassField : Node3D
         return Mathf.Sqrt(dx * dx + dz * dz);
     }
 
-    private void Release(MultiMeshInstance3D instance)
+    private void Release(Chunk chunk)
     {
-        instance.Visible = false;
-        _pool.Push(instance);
+        chunk.Instance.Visible = false;
+        _pool.Push(chunk);
     }
 
-    private MultiMeshInstance3D AcquireInstance()
+    private Chunk AcquireChunk()
     {
         if (_pool.Count > 0)
         {
-            var pooled = _pool.Pop();
-            pooled.Visible = true;
+            Chunk pooled = _pool.Pop();
+            pooled.Instance.Visible = true;
             return pooled;
         }
 
-        var instance = new MultiMeshInstance3D();
+        // A new node starts without shadows, matching CastsShadow = false.
+        var instance = new MultiMeshInstance3D { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(instance);
-        return instance;
+        return new Chunk { Instance = instance };
     }
 
     private void PlaceChunk(MultiMeshInstance3D instance, Vector2I key)

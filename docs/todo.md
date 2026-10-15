@@ -34,6 +34,13 @@ Measured, not applied (revisit if the trade-off changes):
 - [ ] **Terrain reads dryness and clump from the baked world data**: −0.002 ms.
 - [ ] **Terrain reads its slope from the baked field** (R6): +0.016 ms, slower
   than evaluating it (cache misses in the 2.9 MB field texture).
+- [ ] **Merge far chunks into super-chunks** (R9): fewer draw calls saves at
+  most ~0.05-0.1 ms render-thread CPU, which the GPU-bound frame doesn't wait
+  for; the GPU showed no per-draw cost.
+- [ ] **Smaller chunks** (R9 finding): `ChunkSize = 6` measured grass 1.30 →
+  1.155 ms (−0.14 ms), from 11 % fewer blades (finer LOD steps), but 4x the
+  chunk streaming (flying p99 frame 12 ms). Worth it only with cheaper
+  streaming, or get the finer LOD steps another way.
 
 ## Look
 
@@ -195,8 +202,17 @@ Performance items follow the perf rule in `CLAUDE.md`.
   the centred normal (the old last triangle used the left tip vertex, so tips
   were lit rounded to one side); same look by eye. `width_strips` keeps a
   pointed last segment. `docs/perf/2026-10-15-blade-tip-vertex/`.
-- [ ] **R9 Chunk draw calls.** ~750 grass and ~120 flower chunk nodes. Measure
+- [X] **R9 Chunk draw calls.** ~750 grass and ~120 flower chunk nodes. Measure
   render-thread CPU (F4); if it matters, merge far chunks at coarse LOD levels.
+  Measured: ~417 visible chunk draws cost ~0.15 ms render-thread CPU, hidden
+  behind the GPU-bound frame; 3.4x the draws (`ChunkSize = 6`) cost nothing
+  on the GPU, so no merging (see "Measured, not applied"). The flying hitch
+  was streaming: every update set `CastShadow` on every chunk, and pooled
+  nodes always got their MultiMesh again (a rendering-server instance rebuild).
+  Chunks now remember both and only touch the node on a change. Flying
+  60 m/s: frame p99 3.75 → 3.2 ms, render CPU p99 1.33 → 0.44 ms, streaming
+  p99 0.8 → 0.5 ms. Bench and screenshots unchanged
+  (`docs/perf/2026-10-15-chunk-streaming/`).
 - [ ] **R10 Scene file hygiene.** `main.tscn` serialises three 192-element
   zero arrays (`cloud_dir`, `cloud_size`, `cloud_rect`) filled at runtime;
   several `ext_resource` entries lack a `uid`.

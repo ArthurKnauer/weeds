@@ -66,6 +66,7 @@ public static class TuningLayout
     public const string LimiterEnabled = "roughness_limiter_enabled";
     public const string LimiterAmount = "roughness_limiter_amount";
     public const string LimiterLimit = "roughness_limiter_limit";
+    public const string WindStrength = "wind_strength";
     public const string WindSpeed = "wind_speed";
     public const string WindScale = "wind_scale";
     public const string WindBreathing = "wind_breathing";
@@ -221,7 +222,7 @@ public static class TuningLayout
         {
             new("Gusts (2 shows the wind field on the ground)", new TuningEntry[]
             {
-                new NodeEntry(WindSpeed, "travel speed (m/s)"), new NodeEntry(WindScale, "noise per metre"),
+                new NodeEntry(WindStrength, "strength"), new NodeEntry(WindSpeed, "travel speed (m/s)"), new NodeEntry(WindScale, "noise per metre"),
                 new NodeEntry(WindDirection, "direction (°)"), new NodeEntry(WindWander, "direction wander (°)"),
                 new NodeEntry(WindBreathing, "strength breathing"),
                 new NodeEntry(GustStretch, "length along the wind"), new NodeEntry(GustEvolution, "evolve (1: frozen)"),
@@ -235,7 +236,7 @@ public static class TuningLayout
             new("Simulation near the player (3)", new TuningEntry[]
             {
                 new NodeEntry(SimOn, "on"), new NodeEntry(SimDamping, "damping (1: no overshoot)"),
-                new NodeEntry(SimCoupling, "wave speed to neighbours (m/s)"),
+                new NodeEntry(SimCoupling, "spread speed (m/s)"),
             }),
             new("Gust noise (texture generated from FastNoiseLite)", new TuningEntry[]
             {

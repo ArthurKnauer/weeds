@@ -402,14 +402,12 @@ CanopyShadow = NodePath("../Sun/CanopySun")
 WorldEnvironment = NodePath("../WorldEnvironment")
 Motes = NodePath("../Player/Motes")
 
-[node name="Commands" type="Node" parent="." unique_id=1444454413 node_paths=PackedStringArray("Grass", "Flowers", "Wind", "Terrain", "CanopySim", "Player")]
+[node name="Commands" type="Node" parent="." unique_id=1444454413 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "CanopySim")]
 script = ExtResource("34_commands")
 Grass = NodePath("../Grass")
 Flowers = NodePath("../Flowers")
-Wind = NodePath("../Wind")
 Terrain = NodePath("../Terrain")
 CanopySim = NodePath("../CanopySim")
-Player = NodePath("../Player")
 
 [node name="Hud" type="CanvasLayer" parent="." unique_id=409785324 node_paths=PackedStringArray("Hint", "Stats", "Grass", "Wind")]
 script = ExtResource("5_hud")
@@ -435,7 +433,7 @@ theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.55)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
 theme_override_font_sizes/font_size = 17
-text = "WASD move  ·  Shift sprint  ·  Space jump  ·  F fly (Space up, Ctrl down)  ·  +/- wind  ·  Esc menu & settings  ·  F3 stats  ·  F4 perf  ·  1 grass on/off  ·  2 wind view  ·  F7 tune  ·  F11 fullscreen"
+text = "WASD move  ·  Shift sprint  ·  Space jump  ·  F fly (Space up, Ctrl down)  ·  Esc menu & settings  ·  F3 stats  ·  F4 perf  ·  1 grass on/off  ·  2 wind view  ·  3 wind sim  ·  F7 tune  ·  F11 fullscreen"
 horizontal_alignment = 1
 
 [node name="Stats" type="Label" parent="Hud" unique_id=979952541]

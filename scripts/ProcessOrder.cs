@@ -7,8 +7,6 @@ namespace Meadow;
 /// <item><see cref="Player"/>: <c>PlayerController</c> moves the player and camera.</item>
 /// <item><see cref="FloatingOrigin"/>: may shift the world; the shift moves the
 /// player too, so everything after it sees this frame's post-shift position.</item>
-/// <item><see cref="Commands"/>: <c>AppCommands</c> applies the held wind keys
-/// to the wind strength.</item>
 /// <item><see cref="Wind"/>: <c>WindController</c> advances the gusts that
 /// <c>WindAudio</c> samples.</item>
 /// <item><see cref="CanopySim"/>: <c>CanopySim</c> steps the canopy near the
@@ -23,7 +21,6 @@ public static class ProcessOrder
 {
     public const int Player = -300;
     public const int FloatingOrigin = -200;
-    public const int Commands = -150;
     public const int Wind = -100;
     public const int CanopySim = -50;
     public const int Last = 1000;

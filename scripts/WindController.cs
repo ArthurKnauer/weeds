@@ -8,8 +8,8 @@ namespace Meadow;
 /// samples' travelled offsets and the wave phase are integrated here (not from
 /// the shader clock), so the CPU knows exactly where every gust is: see
 /// <see cref="Amount"/>. The field itself: shaders/wind.gdshaderinc.
-/// Only simulates: <see cref="Strength"/> is set by the wind keys
-/// (<see cref="AppCommands"/>) and the pause menu.
+/// Only simulates: <see cref="Strength"/> is set by the pause menu and the
+/// tuning panel (F7 → Wind).
 /// </summary>
 public partial class WindController : Node
 {
@@ -43,7 +43,7 @@ public partial class WindController : Node
     /// <summary>Distance (m) at which the waves have faded out (from half of it).</summary>
     [Export(PropertyHint.Range, "5,200,1")] public float WaveFadeEnd { get; set; } = 60f;
 
-    /// <summary>Upper end of <see cref="Strength"/> for the wind keys and the menu.</summary>
+    /// <summary>Upper end of <see cref="Strength"/> for the menu and the tuning panel.</summary>
     public const float MaxStrength = 3f;
     private double _time;
 

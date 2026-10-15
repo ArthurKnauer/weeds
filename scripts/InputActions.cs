@@ -23,8 +23,6 @@ public partial class InputActions : Node
     public static readonly StringName Screenshot = "screenshot";
     public static readonly StringName TogglePerf = "toggle_perf";
     public static readonly StringName MeasureGpuCosts = "measure_gpu_costs";
-    public static readonly StringName WindUp = "wind_up";
-    public static readonly StringName WindDown = "wind_down";
     public static readonly StringName ToggleGrass = "toggle_grass";
     public static readonly StringName ToggleWindView = "toggle_wind_view";
     public static readonly StringName ToggleCanopySim = "toggle_canopy_sim";
@@ -52,8 +50,6 @@ public partial class InputActions : Node
         Add(ToggleTuning, Key.F7);
         Add(Descend, Key.Ctrl, Key.C);
         Add(Screenshot, Key.F12);
-        Add(WindUp, Key.Equal, Key.KpAdd);
-        Add(WindDown, Key.Minus, Key.KpSubtract);
     }
 
     private static void Add(StringName action, params Key[] keys)

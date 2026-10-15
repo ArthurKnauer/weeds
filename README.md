@@ -10,7 +10,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
     Godot_v4.7.2-stable_mono_linux.x86_64 --path .
 
 ## Controls
-WASD move · Shift sprint · Space jump · F fly mode (Space up, Ctrl or C down, Shift fast) · Mouse look · +/- wind strength (not while the menu is open) ·
+WASD move · Shift sprint · Space jump · F fly mode (Space up, Ctrl or C down, Shift fast) · Mouse look · wind strength in the menu or F7 → Wind ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
 1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground) · 3 wind simulation near you on/off · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
@@ -65,7 +65,7 @@ they neither load nor save the player's settings and ignore player input.
 | `shaders/meadow.gdshaderinc` | Meadow palette (root, two lush greens, dry gold: sRGB globals with colour pickers in the F7 Colour tab) and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |
 | `tools/build_ground_textures.py` | Bakes `assets/ground/`: the meadow noise (four tiling Gaussian fields) and the ground detail seen between the grass (soil, moss, thatch masks + normal map) |
 | `scripts/WorldOrigin.cs`, `scripts/FloatingOrigin.cs` | Floating origin: scene = world - offset; shifts by whole 256 m steps once the player is 1 km out |
-| `scripts/ProcessOrder.cs` | Per-frame update order (`ProcessPriority`): player, floating origin, app commands (wind keys), wind, then everything else, motion blur last |
+| `scripts/ProcessOrder.cs` | Per-frame update order (`ProcessPriority`): player, floating origin, wind, canopy simulation, then everything else, motion blur last |
 | `scripts/NodeRefs.cs` | Node references checked once in `_Ready`: non-nullable exports are required (clear error, node disabled), nullable ones optional |
 | `shaders/grass.gdshader`, `scripts/GrassBladeMesh.cs` | Blade shape and shading; the one blade mesh every instance shares |
 | `shaders/grass_common.gdshaderinc` | LOD thinning, scatter, wind, player interaction, bending and shadow fade shared by the grass and the flowers |
@@ -75,7 +75,7 @@ they neither load nor save the player's settings and ignore player input.
 | `shaders/terrain.gdshader` | Displaced ground: detail texture up close, coloured with the meadow palette, blending into a "grass carpet" colour with distance |
 | `shaders/sky_common.gdshaderinc` | Sky colour gradient (global shader parameters), shared by the sky and the grass fuzz |
 | `shaders/wind.gdshaderinc` | The wind field (`wind_amount`): gusts stretched along the wind that form and fade as they travel, plus honami waves (crests across the wind at the plants' own frequency, faded with distance); shared by grass, terrain and motes. Background: `docs/wind-research.md` |
-| `scripts/WindController.cs` | Global wind shader parameters: direction, strength (set by the wind keys and the menu), gust speed, size, stretch and evolution, honami waves; integrates the gust offsets and the wave phase into a `WindState` |
+| `scripts/WindController.cs` | Global wind shader parameters: direction, strength (set by the menu and F7), gust speed, size, stretch and evolution, honami waves; integrates the gust offsets and the wave phase into a `WindState` |
 | `shaders/canopy_sim.gdshader`, `canopy_sim.gdshaderinc` | The canopy simulation near the player: a 256² grid of damped springs (0.25 m cells, 64 m) driven by the wind field and coupled to their neighbours, in wrapping world-cell texels; the plants read it within the window, the wind field beyond |
 | `scripts/CanopySim.cs` | Runs the canopy simulation: two half-float SubViewports take turns stepping it, the window follows the player; key 3 toggles it |
 | `scripts/WindField.cs` | CPU mirror of `wind_amount` (GPU parity test), so the CPU knows every gust; `WindState`, the frame's field parameters as the shaders get them |
@@ -110,7 +110,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/IGround.cs` | Walkable-surface interface; `Terrain` implements it via `WorldNoise` |
 | `shaders/motes.gdshader` | Drifting motes (GPU particles around the player) carried by the gust field |
 | `scripts/Hud.cs`, `scripts/InputActions.cs` | Overlay (controls hint, F3 stats); input bindings (an autoload) |
-| `scripts/AppCommands.cs` | App and debug commands by key: wind +/- (not while the menu is open), grass on/off, fullscreen, screenshots, the `--screenshot` run; the shared fullscreen check |
+| `scripts/AppCommands.cs` | App and debug commands by key: grass on/off, wind view, wind simulation, fullscreen, screenshots, the `--screenshot` run; the shared fullscreen check |
 | `scripts/CommandLine.cs` | Reads every command-line flag (the debug args above), the engine's `--fixed-fps` and what counts as an automated run |
 | `scripts/MouseCapture.cs` | Owns the mouse mode: free while the menu or tuning panel is open, else captured for mouse look |
 | `scripts/PerfPanel.cs` | F4 per-frame ms breakdown (CPU sections, physics, render, GPU passes, per-feature GPU cost), managed allocations per frame and GCs |

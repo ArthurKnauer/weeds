@@ -34,7 +34,7 @@ public partial class WindAudio : Node
     [Export(PropertyHint.Range, "0.05,2,0.01")] public float ReferenceWind { get; set; } = 0.25f;
     /// <summary>How much each layer rises with the wind: level = reference level x (wind / ReferenceWind)^exponent.
     /// Each doubling of the wind adds 6 dB x exponent: 0 keeps the level constant, 1 is proportional,
-    /// 2 rises steeply. Heard most when the wind strength changes (+/- or the menu).</summary>
+    /// 2 rises steeply. Heard most when the wind strength changes (the menu or F7).</summary>
     [Export(PropertyHint.Range, "0,3,0.05")] public float RumbleExponent { get; set; } = 2f;
     [Export(PropertyHint.Range, "0,3,0.05")] public float WhooshExponent { get; set; } = 1.5f;
     [Export(PropertyHint.Range, "0,3,0.05")] public float RustleExponent { get; set; } = 1.3f;

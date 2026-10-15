@@ -4,8 +4,8 @@ namespace Meadow;
 
 /// <summary>
 /// Minimal overlay: a fading controls hint and an optional stats readout (F3).
-/// Display only; the app commands (grass toggle, fullscreen, screenshots,
-/// wind keys) live in <see cref="AppCommands"/>.
+/// Display only; the app commands (grass toggle, wind view, fullscreen,
+/// screenshots) live in <see cref="AppCommands"/>.
 /// </summary>
 public partial class Hud : CanvasLayer
 {
@@ -40,7 +40,7 @@ public partial class Hud : CanvasLayer
                 $"{Engine.GetFramesPerSecond()} fps\n" +
                 $"grass chunks: {Grass.ActiveChunkCount}\n" +
                 $"grass instances: {Grass.ActiveBladeCount / 1000}k\n" +
-                $"wind: {Wind.CurrentStrength:0.00}  (+/- to change)";
+                $"wind: {Wind.CurrentStrength:0.00}  (F7 → Wind)";
         }
     }
 

@@ -235,7 +235,7 @@ public partial class SettingsMenu : Control
         VBoxContainer world = AddTab(tabs, "World");
         _detail = AddOption(world, "Detail", DetailPreset.All.Select(p => p.Name), i => Settings.ApplyDetail(i));
         _lighting = AddOption(world, "Lighting", Enumerable.Empty<string>(), i => Settings.ApplyLighting(i));
-        _wind = AddSlider(world, "Wind  (+/-)", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v);
+        _wind = AddSlider(world, "Wind", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v);
         _motionBlur = AddCheck(world, "Motion blur", on => MotionBlur.Visible = on);
         _fullscreen = AddCheck(world, "Fullscreen  (F11)", on => { if (AppCommands.IsFullscreen != on) Trigger(InputActions.ToggleFullscreen); });
 

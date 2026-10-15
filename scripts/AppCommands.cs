@@ -4,15 +4,13 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// App and debug commands reached by key: wind strength (+/-), the grass toggle
+/// App and debug commands reached by key: the grass toggle
 /// (1: hides grass and flowers, to compare the bare ground with them), the
 /// wind view (2: hides them too and paints the wind field on the ground), the
 /// canopy simulation near the player (3: on or off, to compare),
 /// fullscreen (F11) and screenshots (F12). The pause menu's buttons fire the
-/// same input actions (<see cref="SettingsMenu.Trigger"/>).
-///
-/// The wind keys are held, so they are polled; they rest while the player's
-/// controls are taken away (pause menu open, automated runs).
+/// same input actions (<see cref="SettingsMenu.Trigger"/>). The wind strength
+/// is set in the pause menu and the tuning panel (F7 → Wind).
 ///
 /// Passing <c>-- --screenshot=path.png</c> on the command line captures one
 /// frame after a short warm-up and quits (handy for automated checks);
@@ -23,14 +21,10 @@ public partial class AppCommands : Node
     [Export] public GrassField Grass { get; set; } = null!;
     /// <summary>Hidden along with the grass by the grass toggle.</summary>
     [Export] public GrassField Flowers { get; set; } = null!;
-    [Export] public WindController Wind { get; set; } = null!;
-    /// <summary>Shows the wind noise in the wind view.</summary>
+    /// <summary>Shows the wind field in the wind view.</summary>
     [Export] public Terrain Terrain { get; set; } = null!;
     [Export] public CanopySim CanopySim { get; set; } = null!;
-    /// <summary>The wind keys act only while its <see cref="PlayerController.InputEnabled"/> is set.</summary>
-    [Export] public PlayerController Player { get; set; } = null!;
 
-    private const float WindChangePerSecond = 0.6f;
     private const double AutoScreenshotDelay = 4.0;
 
     private static readonly StringName WindViewParam = "wind_view";
@@ -49,7 +43,6 @@ public partial class AppCommands : Node
 
     public override void _Ready()
     {
-        ProcessPriority = ProcessOrder.Commands;
         if (!NodeRefs.Validate(this))
             return;
         _autoScreenshotPath = CommandLine.Value("--screenshot");
@@ -60,15 +53,6 @@ public partial class AppCommands : Node
     public override void _Process(double delta)
     {
         _time += delta;
-
-        if (Player.InputEnabled)
-        {
-            float change = (float)delta * WindChangePerSecond;
-            if (Input.IsActionPressed(InputActions.WindUp))
-                Wind.Strength = Mathf.Min(Wind.Strength + change, WindController.MaxStrength);
-            if (Input.IsActionPressed(InputActions.WindDown))
-                Wind.Strength = Mathf.Max(Wind.Strength - change, 0f);
-        }
 
         if (_autoScreenshotPath != null && _time > AutoScreenshotDelay)
         {

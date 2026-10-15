@@ -47,10 +47,12 @@ public partial class TuningPanel : Control
     /// <see cref="NodeEntry"/> key in the layout (null: no row), a slider over
     /// <see cref="Slider"/> or, without one, a check box. Saving, Copy and Reset all
     /// go through the same description, so a setting cannot miss one of them.
+    /// <see cref="Saved"/> false: another owner saves it (a player setting); the
+    /// panel still shows, copies and resets it.
     /// </summary>
     private sealed record Tunable(string Section, string Key, string Heading, string CopyKey,
         Func<Variant> Get, Func<Variant> Default, Action<Variant> Set,
-        string? Row = null, string Tooltip = "", (double Min, double Max, double Step)? Slider = null)
+        string? Row = null, string Tooltip = "", (double Min, double Max, double Step)? Slider = null, bool Saved = true)
     {
         public bool Changed => !MaterialValues.EqualApprox(Get(), Default());
     }
@@ -713,6 +715,11 @@ public partial class TuningPanel : Control
             v => Settings.ValleyMistDensity = (float)v.AsDouble(),
             TuningLayout.ValleyMistDensity, "fog_height_density while the mist is on (lighting preset)", (0, 0.1, 0.001));
         const string windHeading = "; Wind node (main.tscn)";
+        // A player setting: the pause menu saves it.
+        yield return new Tunable("Wind", "Strength", windHeading, "Strength = ",
+            () => Wind.Strength, Loaded(Wind.Strength), v => Wind.Strength = (float)v.AsDouble(),
+            TuningLayout.WindStrength, "Wind.Strength: how hard the wind blows (the pause menu's Wind, saved with the player settings)",
+            (0, WindController.MaxStrength, 0.05), Saved: false);
         yield return new Tunable("Wind", "Speed", windHeading, "Speed = ",
             () => Wind.Speed, Loaded(Wind.Speed), v => Wind.Speed = (float)v.AsDouble(),
             TuningLayout.WindSpeed, "Wind.Speed: how fast the gusts travel across the field", (0, 30, 0.1));
@@ -825,7 +832,7 @@ public partial class TuningPanel : Control
     internal ConfigFile ChangedValues()
     {
         var config = new ConfigFile();
-        foreach (Tunable tunable in Tunables().Where(t => t.Changed))
+        foreach (Tunable tunable in Tunables().Where(t => t.Saved && t.Changed))
             config.SetValue(tunable.Section, tunable.Key, tunable.Get());
         return config;
     }
@@ -837,7 +844,7 @@ public partial class TuningPanel : Control
     /// </summary>
     internal void ApplyValues(ConfigFile config)
     {
-        foreach (Tunable tunable in Tunables().ToList())
+        foreach (Tunable tunable in Tunables().Where(t => t.Saved).ToList())
         {
             if (!config.HasSectionKey(tunable.Section, tunable.Key))
                 continue;

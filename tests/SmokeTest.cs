@@ -430,7 +430,7 @@ public partial class SmokeTest : Node
         Step("lighting presets: morning and back");
     }
 
-    private T Widget<T>(string text) where T : BaseButton
+    private T Widget<T>(string text) where T : Control
     {
         foreach (Node node in _menu.FindChildren("*", typeof(T).Name, true, false))
             if (node is T button && button is Button { Text: string label } && label.StartsWith(text, StringComparison.Ordinal))
@@ -479,8 +479,9 @@ public partial class SmokeTest : Node
         await Hold(0.5, InputActions.MoveForward);
         Check(Distance(start, World) < 0.05, "the player must not walk while the menu is open");
         float windBefore = _wind.Strength;
-        await Hold(0.3, InputActions.WindUp);
-        Check(_wind.Strength == windBefore, "the wind keys must not act while the menu is open");
+        Widget<HSlider>("Wind").Value = windBefore + 0.5;
+        Check(Mathf.IsEqualApprox(_wind.Strength, windBefore + 0.5f), "the menu's Wind slider must set the wind strength");
+        _wind.Strength = windBefore;
 
         var toggles = new (string Label, Func<bool> State)[]
         {
@@ -517,11 +518,8 @@ public partial class SmokeTest : Node
         Widget<Button>("Resume").EmitSignal(BaseButton.SignalName.Pressed);
         await Frames(1);
         Check(!_menu.Visible && _player.InputEnabled, "Resume must close the menu and give back the controls");
-        await Hold(0.3, InputActions.WindUp);
-        Check(_wind.Strength > windBefore, "the wind keys must act once the menu is closed");
-        _wind.Strength = windBefore;
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        Step("menu: opens, blocks movement and wind keys, toggles tools, switches lighting, resumes");
+        Step("menu: opens, blocks movement, sets the wind, toggles tools, switches lighting, resumes");
     }
 
     private async Task AudioSurvivesHitch()

@@ -20,6 +20,11 @@ uniform float blade_width = 0.035;
 // below 1 keeps the blade full through the middle, 1 is a straight
 // triangle, above 1 a needle.
 uniform float blade_taper : hint_range(0.1, 3.0) = 0.4;
+// Width follows the blade's height as (height / blade_height)^this: short
+// blades are narrower, tall ones wider. 0 keeps every blade blade_width wide,
+// 1 keeps the blade's shape whatever its height. The distance shrink before
+// culling is left out: fading blades keep their width.
+uniform float width_follows_height : hint_range(0.0, 1.0, 0.05) = 0.5;
 uniform float blade_lean = 0.35;
 uniform float normal_rounding = 0.6;
 // Blades seen edge-on turn their width toward the camera by up to this share
@@ -138,10 +143,12 @@ void vertex() {
 			tuft.z = mix(0.5, tuft.z, tufted);
 		}
 		// Taller and shorter tufts stand out of the canopy (the canopy height stays the patch's).
-		float height = canopy * (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
-				* (1.0 + (tuft.z - 0.5) * 0.8 * clump_height) * keep;
+		float grown = canopy * (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
+				* (1.0 + (tuft.z - 0.5) * 0.8 * clump_height);
+		float height = grown * keep;
 		// Widen against the base density only: the extra near blades stay thin.
-		float width = blade_width * mix(0.7, 1.3, r1) * min(inversesqrt(density_base(dist)), max_widen);
+		float width = blade_width * mix(0.7, 1.3, r1) * min(inversesqrt(density_base(dist)), max_widen)
+				* pow(grown / max(blade_height, 1e-3), width_follows_height);
 
 		// Facing out from the tuft's centre (either side: blades are double-sided).
 		float angle = r2 * TAU;

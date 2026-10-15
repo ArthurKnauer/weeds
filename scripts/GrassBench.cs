@@ -27,7 +27,7 @@ public sealed class GrassBench
     /// </summary>
     public static readonly IReadOnlyDictionary<string, double> GrassBudgetMs = new Dictionary<string, double>
     {
-        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.33,
+        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.30,
     };
 
     private const string CanopyName = "Canopy shadow";

@@ -160,7 +160,7 @@ void vertex() {
 
 		float gust;
 		vec2 lean = facing.xz * blade_lean * (0.4 + r1) + out_dir * clump_splay;
-		vec2 bend = grass_bend(origin.xz, origin.y, lean, r0, r1, gust);
+		vec2 bend = grass_bend(origin.xz, origin.y, grown, lean, r0, r1, gust);
 
 		// Not in shadow passes: shadows keep the real blade.
 		bool shadow_pass = is_shadow_pass(PROJECTION_MATRIX);

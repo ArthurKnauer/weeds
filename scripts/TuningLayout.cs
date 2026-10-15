@@ -191,7 +191,7 @@ public static class TuningLayout
         new("Wind", new TuningSection[]
         {
             new("Blades", new TuningEntry[] { G("wind_bend", "bend"), G("flutter", "flutter"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt") }),
-            new("Walking through", new TuningEntry[] { G("push_radius", "push radius (m)"), G("push_strength", "push strength") }),
+            new("Walking through", new TuningEntry[] { G("push_radius", "push radius (m)"), G("push_strength", "push strength"), G("push_min_height", "unpushed below (m)") }),
         }),
         new("Flowers", new TuningSection[]
         {

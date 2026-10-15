@@ -41,6 +41,9 @@ uniform float flutter = 0.1;
 group_uniforms interaction;
 uniform float push_radius = 1.3;
 uniform float push_strength = 1.0;
+// The body parts the grass above this height (m); feet step between and over
+// shorter blades, so those are not pushed (see grass_push_reach).
+uniform float push_min_height : hint_range(0.0, 1.0, 0.01) = 0.2;
 
 group_uniforms;
 
@@ -131,11 +134,20 @@ float lod_keep(float rank, float frac, float dist) {
 	return keep * (1.0 - smoothstep(max_distance * FADE_START, max_distance, dist));
 }
 
+// How strongly the player's body bends a plant of this height (m): by the
+// share of the plant that stands above push_min_height, the part the legs
+// and body sweep. Ankle-high grass stays put, knee-high grass bends about
+// three quarters, tall grass nearly fully.
+float grass_push_reach(float height) {
+	return clamp(1.0 - push_min_height / max(height, 1e-3), 0.0, 1.0);
+}
+
 // Horizontal tip displacement (in units of plant height) at a root position
 // (scene coordinates, like player_position): the plant's own lean, travelling
-// gusts, a per-plant flutter and the player parting the grass. r0, r1 are
-// per-plant randoms; gust returns the gust strength for wind sheen.
-vec2 grass_bend(vec2 root_xz, float root_y, vec2 lean, float r0, float r1, out float gust) {
+// gusts, a per-plant flutter and the player parting the grass. height is the
+// plant's full height (m); r0, r1 are per-plant randoms; gust returns the
+// gust strength for wind sheen.
+vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, float r1, out float gust) {
 	vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
 	vec2 world_xz = root_xz + world_origin;
 	float wind = wind_amount(world_xz, gust);
@@ -148,7 +160,7 @@ vec2 grass_bend(vec2 root_xz, float root_y, vec2 lean, float r0, float r1, out f
 	float away_len = length(away);
 	float vertical = abs(root_y - player_position.y);
 	float push = (1.0 - smoothstep(push_radius * 0.25, push_radius, away_len))
-			* (1.0 - smoothstep(0.5, 1.5, vertical)) * push_strength;
+			* (1.0 - smoothstep(0.5, 1.5, vertical)) * push_strength * grass_push_reach(height);
 	bend += away / max(away_len, 1e-3) * push * 1.4;
 
 	float len = length(bend);

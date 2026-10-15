@@ -116,7 +116,7 @@ meadow_palette_lush={
 }
 meadow_palette_lush_alt={
 "type": "vec3",
-"value": Vector3(0.4492, 0.6097, 0.2060)
+"value": Vector3(0.4492, 0.6097, 0.206)
 }
 meadow_palette_dry={
 "type": "vec3",

@@ -86,3 +86,52 @@ Measured, not applied (revisit if the trade-off changes):
     far hill crests, where the ground's outline is smooth. Cheaper ways to
     get that: a few alpha-tested shells over the far terrain, or drawing
     the grass a bit further near the horizon line.
+
+## Code review 2026-10-15
+
+Improvements to the current state (no new features), in working order.
+Performance items follow the perf rule in `CLAUDE.md`.
+
+- [ ] **R1 UI scales with resolution.** Set `display/window/stretch/mode`
+  (`canvas_items`, aspect `expand`) and move the colours, fonts, styles and
+  spacing of `SettingsMenu`, `TuningPanel` and `PerfPanel` into one shared
+  `Theme` resource instead of per-control overrides.
+- [ ] **R2 One owner per value, no polling.** The sun's energy is written by
+  `SceneSettings` and rewritten by `CanopyShadow`, which detects outside
+  changes with `IsEqualApprox`: give it one owner. `Terrain._Process` copies
+  15 canopy uniforms from the grass material every frame and `CanopyShadow`
+  reads a material parameter every frame: make the canopy uniforms global
+  shader parameters (or push changes) so there is a single source.
+- [ ] **R3 Deterministic update order.** `Terrain`, `WorldData` and `Grass`
+  read the player's position from the previous frame because of tree order.
+  Set an explicit `ProcessPriority` so the player moves first.
+- [ ] **R4 Input in one place.** `WindController` polls +/- directly (works
+  with the pause menu open); `Hud` also handles the grass toggle, fullscreen
+  and screenshots; the fullscreen check differs between `Hud` and
+  `SettingsMenu`. One node for app/debug commands; `Hud` only displays,
+  `WindController` only simulates.
+- [ ] **R5 Validate node references once.** `SettingsMenu`, `PerfPanel` and
+  `TuningPanel` (and others) treat every export as optional (`?.`, `!`), so a
+  missing wire silently does nothing. Check required references in `_Ready`,
+  report an error, and treat them as non-null afterwards.
+- [ ] **R6 Terrain reads the baked heights.** `terrain.gdshader` evaluates the
+  analytic height and slope per vertex (also in shadow passes) although
+  `world_data_heights` holds exactly those node heights for the inner square.
+  Fetch them there, analytic outside. Measure.
+- [ ] **R7 No large allocations per rebake.** `WorldData` allocates ~3 MB of
+  arrays (plus Image copies) per rebake, about twice a second when flying.
+  Reuse buffers. Measure frame-time percentiles while flying.
+- [ ] **R8 Triangle blade tip.** While `width_strips` is off the two tip
+  vertices coincide; a single tip vertex saves a vertex and a triangle per
+  blade. Measure.
+- [ ] **R9 Chunk draw calls.** ~750 grass and ~120 flower chunk nodes. Measure
+  render-thread CPU (F4); if it matters, merge far chunks at coarse LOD levels.
+- [ ] **R10 Scene file hygiene.** `main.tscn` serialises three 192-element
+  zero arrays (`cloud_dir`, `cloud_size`, `cloud_rect`) filled at runtime;
+  several `ext_resource` entries lack a `uid`.
+- [ ] **R11 Screenshots out of the git history's growth path.** `docs/` holds
+  ~73 MB of PNGs; set up Git LFS for `docs/**/*.png` (or commit crops/JPEGs).
+- [ ] **R12 Tests not in the game build, discovered automatically.** `tests/*.cs`
+  compile into the game assembly; exclude them from Release/export builds.
+  Tests are registered by hand in `TestRunner._Ready`; discover them by
+  attribute instead.

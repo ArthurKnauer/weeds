@@ -1,0 +1,24 @@
+namespace Meadow;
+
+/// <summary>
+/// <c>ProcessPriority</c> values, so the per-frame update order does not
+/// depend on where nodes sit in the scene tree (lower runs first):
+/// <list type="number">
+/// <item><see cref="Player"/>: <c>PlayerController</c> moves the player and camera.</item>
+/// <item><see cref="FloatingOrigin"/>: may shift the world; the shift moves the
+/// player too, so everything after it sees this frame's post-shift position.</item>
+/// <item><see cref="Wind"/>: <c>WindController</c> advances the gusts that
+/// <c>WindAudio</c> samples.</item>
+/// <item>Everything else at the default 0, in tree order: followers of the
+/// player or camera (terrain, world data, grass, flowers, clouds, wind audio,
+/// distance markers, shading rate) and the HUD.</item>
+/// <item><see cref="Last"/>: <c>MotionBlur</c> records the final camera.</item>
+/// </list>
+/// </summary>
+public static class ProcessOrder
+{
+    public const int Player = -300;
+    public const int FloatingOrigin = -200;
+    public const int Wind = -100;
+    public const int Last = 1000;
+}

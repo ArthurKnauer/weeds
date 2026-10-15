@@ -57,6 +57,7 @@ they neither load nor save the player's settings and ignore player input.
 | `shaders/meadow.gdshaderinc` | Meadow palette (root, two lush greens, dry gold: sRGB globals with colour pickers in the F7 Colour tab) and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |
 | `tools/build_ground_textures.py` | Bakes `assets/ground/`: the meadow noise (four tiling Gaussian fields) and the ground detail seen between the grass (soil, moss, thatch masks + normal map) |
 | `scripts/WorldOrigin.cs`, `scripts/FloatingOrigin.cs` | Floating origin: scene = world - offset; shifts by whole 256 m steps once the player is 1 km out |
+| `scripts/ProcessOrder.cs` | Per-frame update order (`ProcessPriority`): player, floating origin, wind, then everything else, motion blur last |
 | `shaders/grass.gdshader`, `scripts/GrassBladeMesh.cs` | Blade shape and shading; the one blade mesh every instance shares |
 | `shaders/grass_common.gdshaderinc` | LOD thinning, scatter, wind, player interaction, bending and shadow fade shared by the grass and the flowers |
 | `shaders/grass_cards.gdshader` | Alpha-tested cards for the flowers (size range, optional normal/translucency/roughness maps, patch mask, distance fade) |
@@ -129,6 +130,10 @@ chunks are keyed by world cell and each instance's randoms come from integers (c
 field seed, instance index), so nothing re-rolls when the origin moves. GPU particles can't
 be moved, so the motes restart (pre-warmed) on a shift. The offset is exact as a shader
 float up to about 16,700 km from the start.
+
+Each frame the player moves first, then `FloatingOrigin` shifts if needed, so the nodes
+that follow the player (terrain, world data, grass, clouds, audio) see this frame's
+post-shift position whatever their place in the tree (`scripts/ProcessOrder.cs`).
 
 ## Flowers
 `Flowers` in `main.tscn` is a second `GrassField` of star cards showing tansy, from the

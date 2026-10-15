@@ -77,6 +77,8 @@ public partial class PlayerController : Node3D
 
     public override void _Ready()
     {
+        // Moves first, so the followers see this frame's position (see ProcessOrder).
+        ProcessPriority = ProcessOrder.Player;
         MouseCapture.Apply();
 
         _ground = Ground as IGround;

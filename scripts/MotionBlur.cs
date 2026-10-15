@@ -36,8 +36,8 @@ public partial class MotionBlur : MeshInstance3D
 
     public override void _Ready()
     {
-        // After everything that moves the camera this frame.
-        ProcessPriority = 1000;
+        // After everything that moves the camera this frame (see ProcessOrder).
+        ProcessPriority = ProcessOrder.Last;
         _material = new ShaderMaterial { Shader = GD.Load<Shader>(ShaderPath), RenderPriority = (int)Material.RenderPriorityMin };
         Mesh = new QuadMesh { Size = new Vector2(2f, 2f) };
         MaterialOverride = _material;

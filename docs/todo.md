@@ -118,9 +118,12 @@ Performance items follow the perf rule in `CLAUDE.md`.
   distances still read them. Image: 2 and 1 pixels differ by one level
   (golden hour, morning); cost +0.015 ms, the global reads in the pixel
   shaders (`docs/perf/2026-10-15-canopy-globals/`).
-- [ ] **R3 Deterministic update order.** `Terrain`, `WorldData` and `Grass`
+- [X] **R3 Deterministic update order.** `Terrain`, `WorldData` and `Grass`
   read the player's position from the previous frame because of tree order.
   Set an explicit `ProcessPriority` so the player moves first.
+  Done: `scripts/ProcessOrder.cs` (player, floating origin, wind, default,
+  motion blur last); bench and screenshot unchanged
+  (`docs/perf/2026-10-15-process-order/`).
 - [ ] **R4 Input in one place.** `WindController` polls +/- directly (works
   with the pause menu open); `Hud` also handles the grass toggle, fullscreen
   and screenshots; the fullscreen check differs between `Hud` and

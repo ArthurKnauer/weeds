@@ -33,6 +33,9 @@ public partial class WindController : Node
     /// <summary>Field bend amount at a world XZ position (see <see cref="WorldOrigin"/>), as the grass feels it this frame.</summary>
     public float Amount(Vector2 xz) => Field?.Amount(xz, Offset, Scale, CurrentStrength) ?? 0f;
 
+    // Before the wind's CPU readers, e.g. WindAudio (see ProcessOrder).
+    public override void _Ready() => ProcessPriority = ProcessOrder.Wind;
+
     public override void _Process(double delta)
     {
         using var _ = FrameProfiler.Measure("Wind");

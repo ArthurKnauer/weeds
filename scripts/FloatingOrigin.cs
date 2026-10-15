@@ -21,6 +21,9 @@ public partial class FloatingOrigin : Node
 
     public override void _EnterTree() => WorldOrigin.Reset();
 
+    // Right after the player moves, before its followers (see ProcessOrder).
+    public override void _Ready() => ProcessPriority = ProcessOrder.FloatingOrigin;
+
     public override void _ExitTree() => WorldOrigin.Reset();
 
     public override void _Process(double delta)

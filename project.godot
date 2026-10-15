@@ -188,6 +188,10 @@ occlusion_top={
 "type": "float",
 "value": 0.5
 }
+canopy_sun_shadow={
+"type": "float",
+"value": 0.0
+}
 height_noise_size={
 "type": "float",
 "value": 1.5

@@ -19,6 +19,7 @@ render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 global uniform vec3 player_position;
 #include "res://shaders/wind.gdshaderinc"
 #include "res://shaders/grass_canopy.gdshaderinc"
+#include "res://shaders/canopy_light.gdshaderinc"
 
 uniform float wind_sheen = 0.45;
 // Distance band over which the ground goes from "seen between blades" to
@@ -69,6 +70,10 @@ instance uniform bool canopy_caster = false;
 
 varying vec2 v_world_xz;
 varying vec2 v_scene_xz;
+// For light() (canopy_light.gdshaderinc), set in fragment().
+varying float v_sun_through;
+varying float v_rim;
+varying float v_f0;
 
 void vertex() {
 	vec2 world_xz = VERTEX.xz + world_origin;
@@ -155,11 +160,28 @@ void fragment() {
 	EMISSION = grass_fuzz(n, view, canopy_sky) * far * ground_fuzz;
 	RIM = fuzz_sun * canopy_sky * far * ground_fuzz;
 	RIM_TINT = 0.5;
+	v_rim = RIM;
+
+	// Sun through the grass: the soil sits under the whole canopy, the far
+	// ground stands for the canopy itself.
+	float canopy = blade_height * grass_height_noise(v_scene_xz, dryness);
+	v_sun_through = mix(grass_sun_through(canopy), canopy_mean_sun_through(canopy), far);
 
 	ALBEDO = mix(near_col, far_col, far);
 	ROUGHNESS = mix(mix(0.95, 0.75, d.g), 0.85, far);
 	SPECULAR = mix(0.2, 0.15, far);
+	v_f0 = 0.16 * SPECULAR * SPECULAR;
 	AO = mix(ground_occlusion, 1.0, far);
 	AO_LIGHT_AFFECT = 0.3 * (1.0 - far);
 	BACKLIGHT = vec3(0.3, 0.38, 0.12) * far_col * far;
+}
+
+void light() {
+	float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(v_sun_through) : 1.0);
+	vec3 diffuse = DIFFUSE_LIGHT;
+	vec3 specular = SPECULAR_LIGHT;
+	canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO,
+			BACKLIGHT, v_rim, 0.5, v_f0, SPECULAR_AMOUNT, vec3(0.0), vec3(0.0), 0.0, diffuse, specular);
+	DIFFUSE_LIGHT = diffuse;
+	SPECULAR_LIGHT = specular;
 }

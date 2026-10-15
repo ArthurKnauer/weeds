@@ -87,6 +87,8 @@ varying float v_far;
 varying vec3 v_card_normal;
 varying vec3 v_card_along;
 varying vec3 v_field_normal;
+// Metres below the top of the surrounding grass (negative above it).
+varying float v_depth;
 
 // World cell of this chunk, set per chunk by GrassField.cs.
 instance uniform ivec2 chunk_cell;
@@ -118,8 +120,8 @@ void vertex() {
 	vec4 field = world_field(origin.xz);
 	float dryness = meadow_dryness_of(field.z);
 	float clump = field.w;
-	float scale = mix(scale_min, scale_max, r0)
-			* grass_height_noise(origin.xz, dryness);
+	float height_noise = grass_height_noise(origin.xz, dryness);
+	float scale = mix(scale_min, scale_max, r0) * height_noise;
 
 	// Random yaw per card; each column of the card is rooted on the terrain
 	// separately so wide cards drape over slopes instead of floating.
@@ -163,6 +165,8 @@ void vertex() {
 	v_tip_color = meadow_tip_color(dryness, r1 * 0.6 + clump * 0.4, meadow);
 	v_root_color = grass_far_root(meadow_root_color(meadow), v_tip_color, dist);
 	v_height = t;
+	// The grass around shares the patch noise (the card's own dry growth is close).
+	v_depth = blade_height * height_noise - t * height;
 	v_sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
 	v_dist = dist;
 
@@ -211,4 +215,8 @@ void fragment() {
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	GrassShading s = grass_shading(grass_light_at_fraction(t), cn, v_field_normal, v_far, view, roughness, transmit, v_dist);
 	GRASS_SHADING_OUTPUT(s, col);
+}
+
+void light() {
+	GRASS_LIGHT(grass_sun_through(v_depth));
 }

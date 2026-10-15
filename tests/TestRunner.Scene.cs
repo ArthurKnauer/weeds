@@ -48,7 +48,14 @@ public partial class TestRunner
             await NextFrame();
             float golden = settings.Lightings[0].SunEnergy;
             Check(Mathf.IsEqualApprox(golden, authored), $"golden hour captured {golden}, the authored sun has {authored}");
+            // From depth (the default): one whole sun, the shaders take Factor of it.
+            Check(canopy.DepthShadow, "the canopy shadow comes from depth by default");
+            Check(Mathf.IsEqualApprox(sun.LightEnergy, golden) && !canopy.Visible, "from depth, the sun is whole");
+            Check(Mathf.IsEqualApprox((float)ShaderGlobals.Get("canopy_sun_shadow").AsDouble(), factor), "from depth, the shaders get Factor");
+
             // Every change takes effect at once, without a frame in between.
+            canopy.DepthShadow = false;
+            Check(Mathf.IsEqualApprox((float)ShaderGlobals.Get("canopy_sun_shadow").AsDouble(), 0f), "with a second sun, the shaders cast no canopy shadow");
             Check(Mathf.IsEqualApprox(sun.LightEnergy + canopy.LightEnergy, golden), "the two lights must add up to the sun");
             Check(Mathf.IsEqualApprox(canopy.LightEnergy, golden * factor), "the canopy light gets Factor of the sun");
 

@@ -210,4 +210,12 @@ void fragment() {
 	GrassShading s = grass_shading(grass_light_at_depth(v_depth), bn, v_field_normal, v_far, view, blade_roughness, col, v_dist);
 	GRASS_SHADING_OUTPUT(s, col);
 	ANISOTROPY = blade_anisotropy * (1.0 - v_far);
+	// For light(): Godot's anisotropy frame (the default flow) and amount.
+	v_aniso_tangent = normalize(TANGENT);
+	v_aniso_binormal = normalize(BINORMAL);
+	v_anisotropy = ANISOTROPY;
+}
+
+void light() {
+	GRASS_LIGHT(grass_sun_through(v_depth));
 }

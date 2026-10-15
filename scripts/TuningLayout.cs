@@ -54,6 +54,7 @@ public static class TuningLayout
     public const string MoteLifetime = "mote_lifetime";
     public const string CanopyShadowOn = "canopy_shadow";
     public const string CanopyShadowFactor = "canopy_shadow_factor";
+    public const string CanopyDepthShadow = "canopy_depth_shadow";
     public const string CanopyShadowEnd = "canopy_shadow_end";
     public const string CanopySingleCascade = "canopy_single_cascade";
     public const string CanopyBias = "canopy_shadow_bias";
@@ -156,6 +157,7 @@ public static class TuningLayout
             {
                 new NodeEntry(GrassShadowDistance, "blades cast within (m)"),
                 new NodeEntry(CanopyShadowOn, "canopy shadow"), new NodeEntry(CanopyShadowFactor, "canopy shadow strength"),
+                new NodeEntry(CanopyDepthShadow, "canopy shadow from depth"),
                 T("canopy_lift", "canopy height share"), T("canopy_shadow_start", "canopy full up to (m)"),
                 new NodeEntry(CanopyShadowEnd, "canopy gone at (m)"), new NodeEntry(CanopySingleCascade, "canopy one cascade"),
                 new NodeEntry(CanopyBias, "canopy shadow bias"), new NodeEntry(CanopyNormalBias, "canopy normal bias"),

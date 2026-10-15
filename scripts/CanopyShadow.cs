@@ -18,6 +18,12 @@ namespace Meadow;
 /// <see cref="CasterLayer"/>, lifted to the canopy height in terrain.gdshader
 /// (instance uniform <c>canopy_caster</c>).
 ///
+/// With <see cref="DepthShadow"/> (the default) there is no second sun: the
+/// plants' and the ground's light() dim the direct sun by the depth below
+/// the canopy top (canopy_light.gdshaderinc, global <c>canopy_sun_shadow</c>),
+/// with no shadow map, so no range and no edge
+/// (docs/canopy-shadow-edge.md, section 4).
+///
 /// This node owns the sunlight: the lighting presets set the total through
 /// <see cref="TotalEnergy"/> and <see cref="SunColor"/>, never the sun's
 /// own energy, and every setter pushes the split at once (no polling).
@@ -44,6 +50,20 @@ public partial class CanopyShadow : DirectionalLight3D
         set
         {
             _enabled = value;
+            Apply();
+        }
+    }
+
+    /// <summary>
+    /// The canopy's shadow from its depth in the shaders' light() instead of
+    /// a second sun with a shadow map (see the class summary).
+    /// </summary>
+    [Export] public bool DepthShadow
+    {
+        get => _depthShadow;
+        set
+        {
+            _depthShadow = value;
             Apply();
         }
     }
@@ -110,9 +130,11 @@ public partial class CanopyShadow : DirectionalLight3D
     private const uint CasterBit = 1u << (CasterLayer - 1);
 
     private const float ShadowBeyondFade = 5f;
+    private const string CanopySunShadow = "canopy_sun_shadow";
 
     private float _factor = 0.75f;
     private bool _enabled = true;
+    private bool _depthShadow = true;
     private float _fadeEnd = 100f;
     private bool _singleCascade = true;
     private MeshInstance3D? _caster;
@@ -153,6 +175,7 @@ public partial class CanopyShadow : DirectionalLight3D
         // Leave the sun whole (the scene's resources outlive it).
         if (_split && IsInstanceValid(Sun))
             Sun.LightEnergy = _totalEnergy;
+        ShaderGlobals.Reset(CanopySunShadow);
         _split = false;
     }
 
@@ -161,11 +184,14 @@ public partial class CanopyShadow : DirectionalLight3D
         if (!_split)
             return;
         float share = _enabled ? Mathf.Clamp(_factor, 0f, 1f) : 0f;
-        Visible = _enabled;
+        bool secondSun = _enabled && !_depthShadow;
+        Visible = secondSun;
         if (_caster != null)
-            _caster.Visible = _enabled;
-        LightEnergy = _totalEnergy * share;
-        Sun.LightEnergy = _totalEnergy * (1f - share);
+            _caster.Visible = secondSun;
+        float sunShare = secondSun ? share : 0f;
+        LightEnergy = _totalEnergy * sunShare;
+        Sun.LightEnergy = _totalEnergy * (1f - sunShare);
+        ShaderGlobals.Set(CanopySunShadow, secondSun ? 0f : share);
     }
 
     private void ApplyFadeEnd()

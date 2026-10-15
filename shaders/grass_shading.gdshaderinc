@@ -5,6 +5,7 @@
 #define GRASS_SHADING_GDSHADERINC
 
 #include "res://shaders/grass_canopy.gdshaderinc"
+#include "res://shaders/canopy_light.gdshaderinc"
 
 group_uniforms shading;
 uniform vec3 translucency : source_color = vec3(0.55, 0.65, 0.25);
@@ -37,6 +38,15 @@ uniform float far_root_lift : hint_range(0.0, 1.0, 0.01) = 0.6;
 
 group_uniforms;
 
+// What GRASS_LIGHT needs from fragment(): light() cannot read RIM, SPECULAR
+// or the anisotropy. GRASS_SHADING_OUTPUT sets v_anisotropy to 0; blades
+// set the anisotropy after it.
+varying float v_rim;
+varying float v_f0;
+varying vec3 v_aniso_tangent;
+varying vec3 v_aniso_binormal;
+varying float v_anisotropy;
+
 // Writes a plant's shading (a GrassShading s) and colour to the fragment
 // outputs. A macro: functions cannot write the built-ins.
 #define GRASS_SHADING_OUTPUT(s, col) \
@@ -49,7 +59,25 @@ group_uniforms;
 	RIM_TINT = 0.5; \
 	AO = (s).ao; \
 	AO_LIGHT_AFFECT = ao_light_affect; \
-	BACKLIGHT = (s).backlight
+	BACKLIGHT = (s).backlight; \
+	v_rim = (s).rim; \
+	v_f0 = 0.16 * (s).specular * (s).specular; \
+	v_anisotropy = 0.0
+
+// The body of a plant's light(): Godot's lighting with the sun dimmed by the
+// canopy above (canopy_light.gdshaderinc); sun_through as grass_sun_through.
+// A macro: functions cannot write the built-ins.
+#define GRASS_LIGHT(sun_through) \
+	{ \
+		vec3 diffuse = DIFFUSE_LIGHT; \
+		vec3 specular = SPECULAR_LIGHT; \
+		float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(sun_through) : 1.0); \
+		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO, \
+				BACKLIGHT, v_rim, 0.5, v_f0, SPECULAR_AMOUNT, \
+				v_aniso_tangent, v_aniso_binormal, v_anisotropy, diffuse, specular); \
+		DIFFUSE_LIGHT = diffuse; \
+		SPECULAR_LIGHT = specular; \
+	}
 
 // Root colour of a plant at this distance from the viewer (see root_fade).
 vec3 grass_far_root(vec3 root, vec3 tip, float dist) {

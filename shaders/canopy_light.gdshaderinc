@@ -1,0 +1,95 @@
+// Direct lighting for a custom light() that dims only the sun under the grass
+// canopy (docs/canopy-shadow-edge.md, section 4). Godot gives a light one
+// shadow map; the canopy's shadow comes from the depth below the canopy top
+// instead (grass_sun_through), so it reaches any distance and has no edge.
+//
+// A custom light() replaces Godot's whole direct term, so this is Godot
+// 4.7's own light_compute (scene_forward_lights_inc.glsl) for the modes the
+// plants and the ground use: diffuse_burley, specular_schlick_ggx, BACKLIGHT
+// and RIM, and ANISOTROPY along a tangent t and binormal b (the
+// default flow). Left out: the light's angular size (0 on the sun) and the
+// specular energy compensation (from a DFG texture light() cannot read;
+// within 1 % of 1 for this f0). Godot still multiplies the diffuse by ALBEDO
+// and AO afterwards, as without light().
+//
+// Requires grass_canopy.gdshaderinc first (sun_direction, occlusion_depth).
+#ifndef CANOPY_LIGHT_GDSHADERINC
+#define CANOPY_LIGHT_GDSHADERINC
+
+// Share of the direct sun the canopy takes deep inside it
+// (CanopyShadow.Factor; 0 when off or when the second sun casts it).
+global uniform float canopy_sun_shadow;
+
+// The direct sun left at a point that gets sun_through of it through the canopy.
+float canopy_sun(float sun_through) {
+	return 1.0 - canopy_sun_shadow * (1.0 - sun_through);
+}
+
+// grass_sun_through averaged over a canopy h metres tall (the mean of
+// exp(-depth / d) over 0..h is d / h * (1 - exp(-h / d))): for the far
+// ground, which shows the whole canopy at once.
+float canopy_mean_sun_through(float h) {
+	float d = occlusion_depth * max(sun_direction.y, 0.25);
+	h = max(h, 1e-3);
+	return d / h * (1.0 - exp(-h / d));
+}
+
+float canopy_schlick(float u) {
+	float m = 1.0 - u;
+	float m2 = m * m;
+	return m2 * m2 * m;
+}
+
+// Godot's light_compute, non-metallic. f0: 0.16 * SPECULAR^2 (0 skips the
+// specular); rim and rim_tint as RIM and RIM_TINT; anisotropy as ANISOTROPY
+// (0: isotropic, t and b unused).
+void canopy_light(vec3 n, vec3 l, vec3 v, vec3 light_color, float attenuation, bool directional,
+		float roughness, vec3 albedo, vec3 backlight, float rim, float rim_tint, float f0, float specular_amount,
+		vec3 t, vec3 b, float anisotropy,
+		inout vec3 diffuse_light, inout vec3 specular_light) {
+	float ndotl = min(dot(n, l), 1.0);
+	float cndotv = max(dot(n, v), 1e-4);
+	float rim_light = pow(max(1e-4, 1.0 - cndotv), max(0.0, (1.0 - roughness) * 16.0));
+	diffuse_light += rim_light * rim * mix(vec3(1.0), albedo, rim_tint) * light_color;
+	if (!directional && attenuation <= 0.0) {
+		return;
+	}
+	float cndotl = max(ndotl, 0.0);
+	vec3 h = normalize(v + l);
+	float cldoth = clamp(dot(l, h), 0.0, 1.0);
+	float fd90_minus_1 = 2.0 * cldoth * cldoth * roughness - 0.5;
+	float fdv = 1.0 + fd90_minus_1 * canopy_schlick(cndotv);
+	float fdl = 1.0 + fd90_minus_1 * canopy_schlick(cndotl);
+	float diffuse_brdf_nl = (1.0 / PI) * fdv * fdl * cndotl;
+	diffuse_light += light_color * diffuse_brdf_nl * attenuation;
+	diffuse_light += light_color * (1.0 / PI - diffuse_brdf_nl) * backlight * attenuation;
+
+	if (f0 > 0.0 && roughness > 0.0) {
+		float cndoth = clamp(dot(n, h), 0.0, 1.0);
+		float alpha = roughness * roughness;
+		float d;
+		float g;
+		if (anisotropy > 0.0) {
+			float aspect = sqrt(1.0 - anisotropy * 0.9);
+			float ax = alpha / aspect;
+			float ay = alpha * aspect;
+			float a2 = ax * ay;
+			vec3 dv = vec3(ay * dot(t, h), ax * dot(b, h), a2 * cndoth);
+			float w2 = a2 / dot(dv, dv);
+			d = a2 * w2 * w2 * (1.0 / PI);
+			float lambda_v = cndotl * length(vec3(ax * dot(t, v), ay * dot(b, v), cndotv));
+			float lambda_l = cndotv * length(vec3(ax * dot(t, l), ay * dot(b, l), cndotl));
+			g = 0.5 / (lambda_v + lambda_l);
+		} else {
+			float a = cndoth * alpha;
+			float k = alpha / (1.0 - cndoth * cndoth + a * a);
+			d = k * k * (1.0 / PI);
+			g = 0.5 / mix(2.0 * cndotl * cndotv, cndotl + cndotv, alpha);
+		}
+		float f90 = clamp(f0 * 50.0 * 0.99, 0.0, 1.0);
+		float f = f0 + (f90 - f0) * canopy_schlick(cldoth);
+		specular_light += cndotl * d * f * g * light_color * attenuation * specular_amount;
+	}
+}
+
+#endif

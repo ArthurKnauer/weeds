@@ -674,7 +674,10 @@ public partial class TuningPanel : Control
         const string canopyHeading = "; CanopySun node (main.tscn)";
         yield return new Tunable("CanopyShadow", "Enabled", canopyHeading, "Enabled = ",
             () => CanopyShadow.Enabled, Loaded(CanopyShadow.Enabled), v => CanopyShadow.Enabled = v.AsBool(),
-            TuningLayout.CanopyShadowOn, "CanopyShadow.Enabled: a second sun casts the canopy's shadow");
+            TuningLayout.CanopyShadowOn, "CanopyShadow.Enabled: the canopy shadows the sun");
+        yield return new Tunable("CanopyShadow", "DepthShadow", canopyHeading, "DepthShadow = ",
+            () => CanopyShadow.DepthShadow, Loaded(CanopyShadow.DepthShadow), v => CanopyShadow.DepthShadow = v.AsBool(),
+            TuningLayout.CanopyDepthShadow, "CanopyShadow.DepthShadow: shadow from the depth in the canopy (light()); off: a second sun with a shadow map");
         yield return new Tunable("CanopyShadow", "Factor", canopyHeading, "Factor = ",
             () => CanopyShadow.Factor, Loaded(CanopyShadow.Factor), v => CanopyShadow.Factor = (float)v.AsDouble(),
             TuningLayout.CanopyShadowFactor, "CanopyShadow.Factor: share of the sun the canopy's shadow takes", (0, 1, 0.01));

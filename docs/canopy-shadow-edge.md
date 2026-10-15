@@ -100,5 +100,9 @@ instead of at the blade.
    brings it back. Range 100 m by default (0.186 ms, the original 0.190 ms
    at 35 m). Details:
    `docs/perf/2026-10-15-canopy-single-cascade/notes.md`.
-2. **Later:** prototype the depth-based shadow with `light()` and bench it
-   against the two suns.
+2. **Prototype (branch `canopy-depth-shadow`):** the depth-based shadow with
+   `light()`, one sun. The frame is 0.20 ms cheaper and the canopy shadow
+   costs nothing measurable. Godot's lighting is copied to within 1/255 when
+   the shadow is off. The middle and far field are 2–8 % darker, since the
+   old fade and range are gone. Details:
+   `docs/perf/2026-10-15-canopy-depth-shadow/notes.md`.

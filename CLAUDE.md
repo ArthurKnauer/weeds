@@ -38,6 +38,11 @@ grass): the full pair stays local for the diff. To commit an image for
 illustration, add a JPEG (`magick in.png -quality 85 out.jpg`, ~0.3 MB) or a
 small PNG crop (`git add -f`), and keep the diff result in `notes.md`.
 
+Name compared images by what they show first, then before or after:
+`morning-before.png` / `morning-after.png`, not `before-morning.png` /
+`after-morning.png`. Sorted alphabetically, each pair then sits side by side,
+which makes browsing and flipping between them easy.
+
 `--bench=5` (`scripts/GrassBench.cs`) measures the Grass node: 5 s with it,
 5 s without, 5 s with it casting no shadows, 5 s with it again, GPU medians.
 Add `--detail=Ultra` (or another preset) to measure other settings. When

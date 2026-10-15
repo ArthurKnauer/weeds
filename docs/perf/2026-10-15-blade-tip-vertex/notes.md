@@ -25,8 +25,8 @@ noted at the uniform.
 Noise between runs: ≤ 0.006 ms. No shader errors. Budget lowered from 1.52 to
 1.43 ms (10 % above 1.30).
 
-**Images:** `before.png` / `after.png` (golden hour) and `before-morning.png`
-/ `after-morning.png` (`--lighting=Morning`). Two identical before runs match
+**Images:** `before.png` / `after.png` (golden hour) and `morning-before.png`
+/ `morning-after.png` (`--lighting=Morning`). Two identical before runs match
 pixel for pixel. Before vs after: 112 k (golden hour) and 133 k (morning) of
 1.44 M pixels differ, max 138 / 178 levels, mean 4.8 / 4.9 levels over the
 differing pixels; 1.3 % / 1.7 % differ by more than 8 levels. Only grass, from

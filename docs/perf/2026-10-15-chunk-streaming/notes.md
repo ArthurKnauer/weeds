@@ -95,5 +95,5 @@ Noise ~0.005 ms; no GPU change, as expected (CPU only, same draws). No shader
 errors. Budget (1.43 ms) OK, unchanged.
 
 **Image diff:** golden hour (`before.png` / `after.png`) and morning
-(`before-morning.png` / `after-morning.png`) are identical, byte for byte:
+(`morning-before.png` / `morning-after.png`) are identical, byte for byte:
 the chunks, their cells and so every instance's randoms are unchanged.

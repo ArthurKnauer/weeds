@@ -68,7 +68,7 @@ cover slider, no `discard` in the ground shader.
 Without holes the canopy darkens a little more, so the lift went from 0.85
 to 0.78 to match the blade shadows again. Median of the grass: 0.222
 (blade shadows: 0.222); morning 0.366 (0.369). `after.png` and
-`after-morning.png` show this final version.
+`morning-after.png` show this final version.
 
 Same-session bench, two runs each:
 

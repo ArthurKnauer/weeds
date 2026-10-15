@@ -45,8 +45,8 @@ Variants (frame without grass, two runs unless noted):
   ALU is not what was saved; the gain shows only in the depth-only passes,
   where a baked vertex now does no noise at all.
 
-**Images:** `before.png` / `after.png` (golden hour) and `before-morning.png`
-/ `after-morning.png` (`--lighting=Morning`). Two identical before runs match
+**Images:** `before.png` / `after.png` (golden hour) and `morning-before.png`
+/ `morning-after.png` (`--lighting=Morning`). Two identical before runs match
 pixel for pixel. Before vs after: 461 pixels (golden hour, all by one level)
 and 669 pixels (morning, one by two levels) of 1.44 M differ, almost all in the
 near grass at the bottom left, a few at the horizon. The baked heights come

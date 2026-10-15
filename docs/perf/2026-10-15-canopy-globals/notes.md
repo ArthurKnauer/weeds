@@ -36,8 +36,8 @@ So the cost is reading the globals (a storage buffer) in the pixel shaders,
 about 0.01 ms; the remaining ~0.007 ms comes with the changed shader code.
 Within the budget (1.52 ms).
 
-**Images:** `before.png` / `after.png` (golden hour) and `before-morning.png`
-/ `after-morning.png` (`--lighting=Morning`). Two identical before runs match
+**Images:** `before.png` / `after.png` (golden hour) and `morning-before.png`
+/ `morning-after.png` (`--lighting=Morning`). Two identical before runs match
 pixel for pixel. Before vs after: 2 pixels (golden hour) and 1 pixel
 (morning) of 1.44 M differ, each by one level in one channel, scattered in
 the mid-distance grass: the shaders now read the values from the global

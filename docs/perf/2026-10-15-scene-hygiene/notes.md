@@ -46,7 +46,7 @@ Screenshots from the same commit before and after
 | shot | differing pixels |
 |---|---|
 | golden hour (`before.png` / `after.png`) | 0 |
-| `--lighting=Morning` (`before-morning.png` / `after-morning.png`) | 0 |
+| `--lighting=Morning` (`morning-before.png` / `morning-after.png`) | 0 |
 
 Two baseline runs were also identical, so the result is deterministic. No
 bench was run because no shader default or rendering setting changed.

@@ -59,6 +59,16 @@ Measured, not applied (revisit if the trade-off changes):
   view (`--pos`, `--yaw`, `--pitch`). The first test was rejected because
   flicker rose (`docs/visual/2026-10-14-pixel-width-strips`, with the patch),
   but near blades crossing the measured far band may have hidden the effect.
+- [ ] **Wind field shaped like real wind** (R1 in `docs/wind-research.md`):
+  gusts stretched along the wind that form and fade as they travel, plus
+  honami waves (crests across the wind, a few metres apart, frequency set by
+  the plants, not the wind speed). Stateless; GPU and CPU (sound) together.
+- [ ] **Damped per-blade response** (R2): a precomputed spectral motion
+  texture (Habel 2009) sampled per blade along its own line. Lag, overshoot
+  and a resonance by blade height instead of the sine flutter.
+- [ ] **Canopy simulation around the player** (R3): a grid of coupled
+  damped oscillators driven by the wind field. Inertia, propagating waves and
+  trampled grass that recovers over seconds; R1's field beyond the grid.
 - [ ] **Wind response by blade orientation and uprightness** (G8, Jahrmann).
   Blades edge-on to the wind, or already pushed flat, move less.
 - [ ] **Length-preserving blade curve** (G4, Jahrmann, AMD). A quadratic

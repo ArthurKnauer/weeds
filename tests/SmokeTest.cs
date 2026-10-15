@@ -158,10 +158,10 @@ public partial class SmokeTest : Node
     private async Task Run()
     {
         var steps = Steps();
-        string? only = Array.Find(OS.GetCmdlineUserArgs(), a => a.StartsWith("--only=", StringComparison.Ordinal));
+        string? only = CommandLine.Value("--only");
         if (only != null)
         {
-            string[] names = only["--only=".Length..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            string[] names = only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             string[] unknown = names.Where(n => !steps.Any(s => s.Name == n)).ToArray();
             Check(unknown.Length == 0, $"unknown step(s) {string.Join(", ", unknown)}; have {string.Join(", ", steps.Select(s => s.Name))}");
             steps = steps.Where(s => names.Contains(s.Name)).ToArray();

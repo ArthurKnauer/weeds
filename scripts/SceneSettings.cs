@@ -97,13 +97,10 @@ public partial class SceneSettings : Node
         _lightings.Add(LightingPreset.Morning);
 
         // `-- --detail=Ultra --lighting=Morning` pick presets at startup.
-        foreach (string arg in OS.GetCmdlineUserArgs())
-        {
-            if (arg.StartsWith("--detail=", StringComparison.Ordinal))
-                ApplyByName(arg["--detail=".Length..], Array.ConvertAll(DetailPreset.All, p => p.Name), ApplyDetail);
-            else if (arg.StartsWith("--lighting=", StringComparison.Ordinal))
-                ApplyByName(arg["--lighting=".Length..], _lightings.ConvertAll(l => l.Name).ToArray(), ApplyLighting);
-        }
+        if (CommandLine.Value("--detail") is string detail)
+            ApplyByName(detail, Array.ConvertAll(DetailPreset.All, p => p.Name), ApplyDetail);
+        if (CommandLine.Value("--lighting") is string lighting)
+            ApplyByName(lighting, _lightings.ConvertAll(l => l.Name).ToArray(), ApplyLighting);
     }
 
     private static void ApplyByName(string name, string[] names, Action<int> apply)

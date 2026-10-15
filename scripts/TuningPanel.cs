@@ -110,7 +110,7 @@ public partial class TuningPanel : Control
         BuildFrame();
         // `-- --tune` starts with the panel open.
         Visible = false;
-        if (Array.Exists(OS.GetCmdlineUserArgs(), a => a == "--tune"))
+        if (CommandLine.Has("--tune"))
             CallDeferred(MethodName.SetOpen, true);
     }
 

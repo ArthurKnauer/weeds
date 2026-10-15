@@ -37,6 +37,7 @@ public partial class TestRunner : Node
         Run("Player settings round-trip through a config file", PlayerSettingsRoundTrip);
         Run("Player settings leave missing or broken values unset", PlayerSettingsTolerateGaps);
         Run("Input autoload binds every action", InputActionsBound);
+        Run("Command line reads flags, values and the fixed fps", CommandLineParsing);
         await RunAsync("Tuned values round-trip through the saved file", TunedValuesRoundTrip);
         await RunAsync("Reset all restores the fog to the lighting preset", ResetAllRestoresFog);
         await RunAsync("Zero grass density streams no chunks", ZeroDensityStreamsNothing);

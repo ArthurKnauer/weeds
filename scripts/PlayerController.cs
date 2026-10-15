@@ -90,18 +90,15 @@ public partial class PlayerController : Node3D
         // Optional start pose, e.g. `-- --pos=120,-40 --yaw=180 --pitch=-10`
         // (world metres, degrees).
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
-        foreach (string arg in OS.GetCmdlineUserArgs())
-        {
-            if (arg.StartsWith("--yaw=") && float.TryParse(arg[6..], invariant, out float yaw))
-                RotateY(Mathf.DegToRad(yaw));
-            else if (arg.StartsWith("--pitch=") && float.TryParse(arg[8..], invariant, out float pitch))
-                _pitch = Mathf.DegToRad(pitch);
-            else if (arg.StartsWith("--bench=", StringComparison.Ordinal) || arg.StartsWith("--screenshot=", StringComparison.Ordinal))
-                InputEnabled = false; // a stray mouse move would change the view mid-measurement
-            else if (arg.StartsWith("--pos=") && arg[6..].Split(',') is [string xs, string zs]
-                     && double.TryParse(xs, invariant, out double x) && double.TryParse(zs, invariant, out double z))
-                GlobalPosition = WorldOrigin.ToScene(x, GlobalPosition.Y, z);
-        }
+        if (float.TryParse(CommandLine.Value("--yaw"), invariant, out float yaw))
+            RotateY(Mathf.DegToRad(yaw));
+        if (float.TryParse(CommandLine.Value("--pitch"), invariant, out float pitch))
+            _pitch = Mathf.DegToRad(pitch);
+        if (CommandLine.Value("--pos")?.Split(',') is [string xs, string zs]
+            && double.TryParse(xs, invariant, out double x) && double.TryParse(zs, invariant, out double z))
+            GlobalPosition = WorldOrigin.ToScene(x, GlobalPosition.Y, z);
+        if (CommandLine.AutomatedRun)
+            InputEnabled = false; // a stray mouse move would change the view mid-measurement
         if (_ground != null && _ground.TryGetHeight(GlobalPosition, out float spawnHeight))
             GlobalPosition = GlobalPosition with { Y = spawnHeight };
         if (Head != null)

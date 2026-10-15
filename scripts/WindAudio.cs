@@ -107,14 +107,11 @@ public partial class WindAudio : Node
         player.Play();
         _playback = player.GetStreamPlayback() as AudioStreamGeneratorPlayback;
 
-        foreach (string arg in OS.GetCmdlineUserArgs())
+        _recordPath = CommandLine.Value("--wind-wav");
+        if (_recordPath != null)
         {
-            if (arg.StartsWith("--wind-wav=", StringComparison.Ordinal))
-            {
-                _recordPath = arg["--wind-wav=".Length..];
-                _recording = new List<Vector2>();
-                _levels = new StringBuilder("time,rumble,whoosh,pitch,rustle_left,rustle_right\n");
-            }
+            _recording = new List<Vector2>();
+            _levels = new StringBuilder("time,rumble,whoosh,pitch,rustle_left,rustle_right\n");
         }
 
         if (_recording == null && _playback != null)

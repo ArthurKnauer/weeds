@@ -72,10 +72,9 @@ public partial class PerfPanel : Control
 
         // `-- --perf` starts with the panel open; `--perf-dump` also runs the
         // feature breakdown, prints the panel and quits.
-        string[] args = OS.GetCmdlineUserArgs();
-        bool startVisible = Array.Exists(args, a => a is "--perf" or "--perf-dump");
-        _dumpRequested = Array.Exists(args, a => a == "--perf-dump");
-        _bench = CreateBench(args);
+        _dumpRequested = CommandLine.Has("--perf-dump");
+        bool startVisible = _dumpRequested || CommandLine.Has("--perf");
+        _bench = CreateBench();
         SetPanelVisible(startVisible || _bench != null);
     }
 
@@ -289,14 +288,14 @@ public partial class PerfPanel : Control
     /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
     /// no matter how fast the GPU is; seconds count at that rate.
     /// </summary>
-    private GpuCostProbe? CreateBench(string[] args)
+    private GpuCostProbe? CreateBench()
     {
-        string? arg = Array.Find(args, a => a.StartsWith("--bench=", StringComparison.Ordinal));
+        string? arg = CommandLine.Value("--bench");
         if (arg == null || Grass == null)
             return null;
-        if (!double.TryParse(arg["--bench=".Length..], NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) || seconds <= 0)
+        if (!double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) || seconds <= 0)
         {
-            GD.PushWarning($"PerfPanel: bad {arg}, expected seconds like --bench=5.");
+            GD.PushWarning($"PerfPanel: bad --bench={arg}, expected seconds like --bench=5.");
             return null;
         }
         GrassField grass = Grass;
@@ -304,18 +303,8 @@ public partial class PerfPanel : Control
         return new GpuCostProbe(new[] { Toggle("Grass", Grass), shadows })
         {
             WarmupFrames = 30,
-            SampleFrames = (int)Math.Round(seconds * FixedFps()),
+            SampleFrames = (int)Math.Round(seconds * CommandLine.FixedFps),
         };
-    }
-
-    /// <summary>The engine's `--fixed-fps N`, or 60 when it is not set.</summary>
-    private static double FixedFps()
-    {
-        string[] args = OS.GetCmdlineArgs();
-        int i = Array.IndexOf(args, "--fixed-fps");
-        return i >= 0 && i + 1 < args.Length && double.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out double fps) && fps > 0
-            ? fps
-            : 60.0;
     }
 
     /// <summary>
@@ -345,7 +334,7 @@ public partial class PerfPanel : Control
             bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], cost, shadows, m[2] - m[1], blades);
 
         string adapter = RenderingServer.GetVideoAdapterName();
-        bool customised = OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--detail=", StringComparison.Ordinal));
+        bool customised = CommandLine.Value("--detail") != null;
         if (customised || !GrassBudgetMs.TryGetValue(adapter, out double budget))
             return (text + $"\nbudget: none for {adapter}{(customised ? " at this detail" : "")}", true);
         bool within = cost <= budget;

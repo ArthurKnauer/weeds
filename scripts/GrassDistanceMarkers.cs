@@ -60,7 +60,7 @@ public partial class GrassDistanceMarkers : Node3D
         layer.AddChild(_canvas);
         AddChild(layer);
         _canvas.Draw += DrawLabels;
-        Shown = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--distances") >= 0;
+        Shown = CommandLine.Has("--distances");
     }
 
     public bool Shown

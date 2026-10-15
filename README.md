@@ -30,9 +30,22 @@ flying, footsteps, walking across a floating-origin shift, teleports up to 250 k
 (bounded chunk counts, chunks placed around the player), every grass type, detail and
 lighting preset, and the menu through its widgets. It prints frame-time percentiles while moving.
 
-Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start pose in world metres and degrees; captures a frame after 4 s and quits),
-`--detail=Ultra`, `--lighting=Morning` (start with a preset), `--menu` (start with the pause menu open).
-`-- --wind-wav=out.wav` records 15 s of the wind sound (plus its driving levels in out.wav.csv) and quits; `-- --tune` opens the tuning panel at start; `-- --perf` opens the perf panel at start; `-- --perf-dump` runs the per-feature GPU breakdown, prints the panel and quits.
+Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment lists them too):
+
+- `--pos=-48,-14 --yaw=150 --pitch=-10`: start pose in world metres and degrees.
+- `--detail=Ultra`, `--lighting=Morning`: start with a preset (`golden-hour` finds "Golden hour").
+- `--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode.
+- `--menu`, `--tune`, `--perf`: start with the pause menu, the tuning panel or the perf panel open.
+- `--distances`: start with the grass distance markers shown.
+- `--screenshot=out.png`: captures a frame after 4 s and quits.
+- `--perf-dump`: runs the per-feature GPU breakdown, prints the panel and quits.
+- `--bench=5`: the grass bench (see CLAUDE.md), prints the GPU medians and quits; exit code 1 over budget.
+  Pass the engine flag `--fixed-fps 60` too; seconds count at that rate.
+- `--wind-wav=out.wav`: records 15 s of the wind sound (plus its driving levels in out.wav.csv) and quits.
+- `--only=movement,menu`: smoke test only, the steps to run.
+
+Screenshot, bench, perf dump, wind recording and Movie Maker (`--write-movie`) runs are automated:
+they neither load nor save the player's settings and ignore player input.
 
 ## Layout
 | Path | Purpose |
@@ -79,6 +92,7 @@ Debug args: `-- --pos=-48,-14 --yaw=150 --pitch=-10 --screenshot=out.png` (start
 | `scripts/IGround.cs` | Walkable-surface interface; `Terrain` implements it via `WorldNoise` |
 | `scripts/WindController.cs` | Global wind direction/strength shader parameters |
 | `scripts/Hud.cs`, `scripts/InputActions.cs` | Overlay; input bindings (an autoload) |
+| `scripts/CommandLine.cs` | Reads every command-line flag (the debug args above), the engine's `--fixed-fps` and what counts as an automated run |
 | `scripts/MouseCapture.cs` | Owns the mouse mode: free while the menu or tuning panel is open, else captured for mouse look |
 | `scripts/PerfPanel.cs` | F4 per-frame ms breakdown (CPU sections, physics, render, GPU passes, per-feature GPU cost) |
 | `scripts/FrameProfiler.cs` | `using var _ = FrameProfiler.Measure("Name");` CPU section timing |

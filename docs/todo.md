@@ -103,7 +103,7 @@ need no perf bench; run the unit tests and the smoke steps named.
   `tuning`, `menu`; unit tests.
   Done 2026-10-15: `TuningPanel.NodeTunables`; a test checks every node row
   has exactly one setting.
-- [ ] **One place for command-line arguments.** Eleven scripts parse their
+- [X] **One place for command-line arguments.** Eleven scripts parse their
   own `--x=` flags (`Hud`, `SceneSettings`, `ShadingRate`, `SettingsMenu`,
   `PerfPanel`, `WindAudio`, `PlayerController`, `GrassDistanceMarkers`,
   `PlayerSettings`, `TuningPanel`). "Automated run" is defined twice and
@@ -112,15 +112,18 @@ need no perf bench; run the unit tests and the smoke steps named.
   offsets (`arg[6..]`). Add a static `CommandLine` (`Has`, `Value`,
   `AutomatedRun`, `FixedFps`) whose doc comment lists every flag, and list
   them all in the README (`--vrs`, `--distances`, `--bench` are missing).
+  Done 2026-10-15: `scripts/CommandLine.cs`; an automated run (bench,
+  screenshot, perf dump, wind recording, Movie Maker) now also locks the
+  player input.
 - [ ] **Shared `Variant` helpers.** `TuningPanel.CurrentValue` duplicates
   `MaterialValues.Value`. `Terrain.SameValue` (exact) and
   `TuningPanel.SameValue` (approximate) both compare Variants; move both to
   `MaterialValues` with names that say which is which.
 - [ ] **Grass bench as its own class.** `PerfPanel.cs` is the F4 overlay, the
   `--perf-dump` run and the `--bench` runner with its budget. Move
-  `CreateBench`, `BenchText`, `GrassBudgetMs` and `FixedFps` (about 80
-  lines) into a `GrassBench`. Update CLAUDE.md, which names
-  `PerfPanel.GrassBudgetMs`. Check: one `--bench=5` run still prints and
+  `CreateBench`, `BenchText` and `GrassBudgetMs` (about 70 lines) into a
+  `GrassBench` (`FixedFps` is now `CommandLine.FixedFps`). Update
+  CLAUDE.md, which names `PerfPanel.GrassBudgetMs`. Check: one `--bench=5` run still prints and
   exits as before.
 - [ ] **Shared code in the plant shaders.** `grass.gdshader` and
   `grass_cards.gdshader` repeat the per-plant randoms (`r0`/`r1`/`r2`, same

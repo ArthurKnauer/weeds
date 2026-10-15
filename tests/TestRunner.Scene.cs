@@ -173,6 +173,27 @@ public partial class TestRunner
         Check(loaded.Detail == null && loaded.Volume == null && loaded.Sensitivity == null, "missing values must stay unset");
     }
 
+    private static void CommandLineParsing()
+    {
+        string[] args = { "--menu", "--bench=5", "--pos=1,-2", "--detail=Low", "--detail=Ultra", "--screenshotx" };
+        Check(CommandLine.Has(args, "--menu") && !CommandLine.Has(args, "--tune"), "bare flags");
+        Check(!CommandLine.Has(args, "--bench"), "a flag with a value is not a bare flag");
+        Check(CommandLine.Value(args, "--bench") == "5" && CommandLine.Value(args, "--pos") == "1,-2", "values after =");
+        Check(CommandLine.Value(args, "--detail") == "Ultra", "a repeated flag gives the last value");
+        Check(CommandLine.Value(args, "--screenshot") == null && CommandLine.Value(args, "--menu") == null, "missing values are null");
+
+        string[] none = Array.Empty<string>();
+        Check(!CommandLine.IsAutomated(new[] { "--menu", "--perf", "--pos=1,2" }, none), "debug flags are not an automated run");
+        foreach (string arg in new[] { "--screenshot=a.png", "--bench=5", "--wind-wav=a.wav", "--perf-dump" })
+            Check(CommandLine.IsAutomated(new[] { arg }, none), $"{arg} is an automated run");
+        Check(CommandLine.IsAutomated(none, new[] { "--write-movie", "a.avi" }), "Movie Maker is an automated run");
+
+        Check(CommandLine.FixedFpsOf(new[] { "--path", ".", "--fixed-fps", "30" }) == 30.0, "--fixed-fps N");
+        Check(CommandLine.FixedFpsOf(none) == 60.0, "60 without --fixed-fps");
+        Check(CommandLine.FixedFpsOf(new[] { "--fixed-fps" }) == 60.0 && CommandLine.FixedFpsOf(new[] { "--fixed-fps", "0" }) == 60.0,
+            "60 for a missing or bad --fixed-fps");
+    }
+
     private static void TuningSliderRange()
     {
         var hinted = TuningPanel.SliderRange(PropertyHint.Range, "0.1, 3.0", 0.4f);

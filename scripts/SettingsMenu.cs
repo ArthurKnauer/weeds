@@ -56,8 +56,7 @@ public partial class SettingsMenu : Control
         Build();
         Visible = false;
 
-        string[] args = OS.GetCmdlineUserArgs();
-        if (PlayerSettings.AutomatedRun)
+        if (CommandLine.AutomatedRun)
             PauseOnFocusLoss = false;
         _persist = PlayerSettings.Persist;
         if (_persist)
@@ -68,7 +67,7 @@ public partial class SettingsMenu : Control
                 Open();
         };
         // `-- --menu` starts with the menu open.
-        if (Array.Exists(args, a => a == "--menu"))
+        if (CommandLine.Has("--menu"))
             CallDeferred(MethodName.Open);
     }
 

@@ -47,16 +47,13 @@ public partial class ShadingRate : Node
     public override void _Ready()
     {
         Apply(StartMode);
-        foreach (string arg in OS.GetCmdlineUserArgs())
-        {
-            if (!arg.StartsWith("--vrs=", StringComparison.Ordinal))
-                continue;
-            int index = Array.IndexOf(ArgNames, arg["--vrs=".Length..].ToLowerInvariant());
-            if (index >= 0)
-                Apply((Mode)index);
-            else
-                GD.PushWarning($"ShadingRate: unknown {arg} (have: {string.Join(", ", ArgNames)}).");
-        }
+        if (CommandLine.Value("--vrs") is not string vrs)
+            return;
+        int index = Array.IndexOf(ArgNames, vrs.ToLowerInvariant());
+        if (index >= 0)
+            Apply((Mode)index);
+        else
+            GD.PushWarning($"ShadingRate: unknown --vrs={vrs} (have: {string.Join(", ", ArgNames)}).");
     }
 
     public override void _ExitTree() => Show(null);

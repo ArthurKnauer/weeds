@@ -6,9 +6,10 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the grass: LOD plan, settings, density curve, chunk streaming, star cards; registered in TestRunner._Ready.
+// Tests of the grass: LOD plan, settings, density curve, chunk streaming, star cards; marked [Test], run by TestRunner.
 public partial class TestRunner
 {
+    [Test("LOD plan halves down to a last level at the minimum fraction")]
     private static void LodPlanHalvesToMinimum()
     {
         var plan = GrassLod.PlanLods(100, 0.1f, 0.5f);
@@ -23,6 +24,7 @@ public partial class TestRunner
         Check(GrassLod.PlanLods(100, 1f, 0.5f).Count == 1, "minimum fraction 1 needs only the full level");
     }
 
+    [Test("LOD plan steps by the given ratio")]
     private static void LodPlanStepsByRatio()
     {
         var plan = GrassLod.PlanLods(1000, 0.2f, 0.7f);
@@ -35,11 +37,13 @@ public partial class TestRunner
             Check(Math.Abs(plan[i].Fraction / plan[i - 1].Fraction - 0.7f) < 1e-5f, $"level {i} must be 0.7x the previous");
     }
 
+    [Test("LOD plan is empty without blades")]
     private static void LodPlanEmptyWithoutBlades()
     {
         Check(GrassLod.PlanLods(0, 0.03f, 0.7f).Count == 0, "zero blades must produce no LODs");
     }
 
+    [Test("LOD start distance inverts the density curve")]
     private static void LodStartDistanceInvertsDensity()
     {
         // Base density (full / d)^2: a quarter of the blades at twice the full distance.
@@ -49,6 +53,7 @@ public partial class TestRunner
         Check(GrassLod.StartDistance(0.01f, 16f, 0.03f, 1f, 5f, 180f) < 0f, "a level below the density floor is never used");
     }
 
+    [Test("Far LOD levels get the coarse blade mesh")]
     private static void FarLevelsGetCoarseBlades()
     {
         int[] segments = GrassLod.PlanSegments(new[] { 0f, 20f, 25f, 40f }, 5, 2, 25f);
@@ -57,6 +62,7 @@ public partial class TestRunner
         Check(GrassLod.PlanSegments(new[] { 0f, -1f }, 5, 2, 25f)[1] == 2, "an unused level may use the coarse mesh");
     }
 
+    [Test("Grass settings reject degenerate values")]
     private static void GrassSettingsRejectDegenerateValues()
     {
         var defaults = new GrassField();
@@ -86,6 +92,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Grass height noise bound matches the chunk bounds")]
     private static void HeightNoiseBoundMatches()
     {
         string source = FileAccess.GetFileAsString("res://shaders/grass_canopy.gdshaderinc");
@@ -96,6 +103,7 @@ public partial class TestRunner
             $"HEIGHT_NOISE_MAX is {shader} but GrassField.MaxHeightNoiseFactor is {GrassField.MaxHeightNoiseFactor}: chunk bounds would clip tall grass");
     }
 
+    [Test("Grass fade start matches GrassLod.FadeStartFraction")]
     private static void FadeStartMatches()
     {
         string source = FileAccess.GetFileAsString("res://shaders/grass_common.gdshaderinc");
@@ -106,6 +114,7 @@ public partial class TestRunner
             $"FADE_START is {shader} but GrassLod.FadeStartFraction is {GrassLod.FadeStartFraction}: the distance markers would lie");
     }
 
+    [Test("Zero grass density streams no chunks")]
     private async Task ZeroDensityStreamsNothing()
     {
         var target = new Node3D();
@@ -132,6 +141,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("GPU density_fraction matches GrassLod.DensityFraction")]
     private async Task DensityParity()
     {
         // (full distance, min fraction, near multiplier, near distance): plain
@@ -168,6 +178,7 @@ public partial class TestRunner
             });
     }
 
+    [Test("Near density boost doubles only the near field")]
     private static void NearDensityBoost()
     {
         static float F(float d) => GrassLod.DensityFraction(d, 16f, 0.03f, 2f, 5f);
@@ -202,6 +213,7 @@ public partial class TestRunner
         return quads;
     }
 
+    [Test("Grass star cards cross at the centre, 60 degrees apart")]
     private static void GrassStarCardGeometry()
     {
         const float height = 0.6f;
@@ -217,6 +229,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Grass card stretch keeps width")]
     private static void GrassCardStretch()
     {
         // Stretching the texture vertically makes cards taller, not wider.
@@ -229,6 +242,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Grass card UVs map roots to the strip bottom")]
     private static void GrassCardUvs()
     {
         var arrays = GrassCardMesh.Create(TestStrips, 1f).SurfaceGetArrays(0);
@@ -247,6 +261,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Grass blade ends in one tip vertex")]
     private static void GrassBladeEndsInOneTipVertex()
     {
         foreach (int segments in new[] { 1, 2, 5 })
@@ -268,6 +283,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Flower strip atlas metadata loads")]
     private static void GrassStripsLoad()
     {
         var strips = GrassCardMesh.LoadStrips("res://assets/tansy_cards/tansy_strips.json");

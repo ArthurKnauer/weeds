@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Godot;
@@ -13,7 +15,8 @@ namespace Meadow.Tests;
 ///     godot --path . res://tests/run_tests.tscn
 ///
 /// Exits with code 0 when every test passes, 1 otherwise. The tests live in
-/// TestRunner.&lt;Area&gt;.cs beside this file; register new ones in <see cref="_Ready"/>.
+/// TestRunner.&lt;Area&gt;.cs beside this file; mark each with <see cref="TestAttribute"/>
+/// (sync or Task-returning, no arguments). They run file by file, in declaration order.
 /// </summary>
 public partial class TestRunner : Node
 {
@@ -24,76 +27,8 @@ public partial class TestRunner : Node
     public override async void _Ready()
     {
         PlayerSettings.Enabled = false; // tests load the main scene: never read or write the player's settings
-        Run("LOD plan halves down to a last level at the minimum fraction", LodPlanHalvesToMinimum);
-        Run("LOD plan steps by the given ratio", LodPlanStepsByRatio);
-        Run("LOD plan is empty without blades", LodPlanEmptyWithoutBlades);
-        Run("LOD start distance inverts the density curve", LodStartDistanceInvertsDensity);
-        Run("Far LOD levels get the coarse blade mesh", FarLevelsGetCoarseBlades);
-        Run("Grass settings reject degenerate values", GrassSettingsRejectDegenerateValues);
-        Run("Grass height noise bound matches the chunk bounds", HeightNoiseBoundMatches);
-        Run("Grass fade start matches GrassLod.FadeStartFraction", FadeStartMatches);
-        Run("Canopy uniforms are project globals with a tuning row", CanopyUniformsAreGlobals);
-        Run("Grass fields read the canopy globals, flowers their own dry growth", GrassFieldsReadCanopyGlobals);
-        Run("Player settings round-trip through a config file", PlayerSettingsRoundTrip);
-        Run("Player settings leave missing or broken values unset", PlayerSettingsTolerateGaps);
-        Run("Input autoload binds every action", InputActionsBound);
-        Run("Command line reads flags, values and the fixed fps", CommandLineParsing);
-        await RunAsync("Tuned values round-trip through the saved file", TunedValuesRoundTrip);
-        await RunAsync("Reset all restores the fog to the lighting preset", ResetAllRestoresFog);
-        await RunAsync("Zero grass density streams no chunks", ZeroDensityStreamsNothing);
-        await RunAsync("Player stands on any IGround", PlayerStandsOnInjectedGround);
-        await RunAsync("Main scene starts from project globals, not a previous run's", MainSceneResetsGlobals);
-        await RunAsync("Canopy shadow owns the sun: presets set the total, the split follows", CanopyShadowOwnsSun);
-        await RunAsync("GPU world_height matches WorldNoise.Height", HeightParity);
-        await RunAsync("GPU world_height_d slope matches finite differences", GradientParity);
-        Run("CPU slope matches finite differences of the CPU height", CpuSlopeMatchesHeight);
-        await RunAsync("GPU slope, dryness and clump match WorldNoise", WorldNoiseParity);
-        Run("Terrain mesh splits its cells as WorldData assumes", TerrainMeshDiagonal);
-        await RunAsync("GPU world_sample reads the baked world data", WorldDataParity);
-        Run("World data reaches past the farthest grass", WorldDataReachesFarthestGrass);
-        Run("World data rebakes into reused arrays like a fresh bake", WorldDataReusesArrays);
-        await RunAsync("GPU world_tile_uv stays exact far from the start", TileUvExactFarAway);
-        Run("Near density boost doubles only the near field", NearDensityBoost);
-        await RunAsync("GPU density_fraction matches GrassLod.DensityFraction", DensityParity);
-        Run("Grass star cards cross at the centre, 60 degrees apart", GrassStarCardGeometry);
-        Run("Grass card stretch keeps width", GrassCardStretch);
-        Run("Grass card UVs map roots to the strip bottom", GrassCardUvs);
-        Run("Grass blade ends in one tip vertex", GrassBladeEndsInOneTipVertex);
-        Run("Flower strip atlas metadata loads", GrassStripsLoad);
-        Run("Tuning slider range follows the shader hint", TuningSliderRange);
-        Run("Material values compare approximately for tuning", MaterialValueComparisons);
-        Run("Tuning layout places every grass and terrain uniform once", TuningLayoutComplete);
-        Run("Wind field samples like a repeating bilinear texture", WindFieldSampling);
-        Run("Wind offset wraps without changing the field", WindOffsetWrap);
-        await RunAsync("GPU wind_amount matches WindField.Amount", WindParity);
-        Run("Rustle weights follow a real field of grass", RustleWeightsArePhysical);
-        Run("Wind sound levels rise by the exponent around the reference wind", WindLevelExponents);
-        Run("Wind synth is silent without wind", WindSynthSilent);
-        Run("Wind synth layers grow louder with their gain", WindSynthLoudness);
-        Run("Wind synth whoosh rises in pitch", WindSynthPitch);
-        Run("Wind synth pans the rustle", WindSynthPan);
-        Run("Wind synth output stays bounded", WindSynthBounded);
-        Run("Wind synth pitch scale shifts the whole sound down", WindSynthPitchScale);
-        Run("Wind synth high cut softens the top, not the level", WindSynthHighCut);
-        Run("Cloud elevation includes Earth curvature", CloudElevationIncludesCurvature);
-        Run("Horizon dip matches the tangent ray", HorizonDipMatchesTangent);
-        Run("Far cloud bands sink below the horizon", FarCloudsSinkBelowHorizon);
-        Run("Cloud card base rests on the base altitude", CloudCardBaseRestsOnAltitude);
-        Run("Cloud offsets wrap around the viewer", CloudOffsetsWrap);
-        Run("Cloud scatter is deterministic and varied", CloudScatterDeterministicAndVaried);
-        Run("Cloud band fade dissolves at both ends", CloudBandFade);
-        Run("Cloud metadata matches the shader contract", CloudMetadataMatchesShader);
-        Run("Main scene materials have every texture assigned", MainSceneTexturesAssigned);
-        Run("Node references: non-nullable exports are required", NodeRefsFindUnsetRequiredExports);
-        Run("Main scene wires every required node reference", MainSceneWiresRequiredRefs);
-        Run("Footstep synth is deterministic, varied and bounded", FootstepSynthShape);
-        Run("Footstep synth has a low thud and a high swish", FootstepSynthSpectrum);
-        Run("Gait lands a footfall per whole phase at a natural cadence", GaitCadence);
-        Run("Floating origin shifts by whole quanta past the rebase distance", FloatingOriginShiftFor);
-        Run("World origin converts scene and world positions", WorldOriginConversions);
-        await RunAsync("Origin shift keeps the player's world position", OriginShiftKeepsPlayer);
-        await RunAsync("Origin shift keeps grass chunks in place", OriginShiftKeepsGrassChunks);
-        await RunAsync("Origin shift keeps the terrain grid and height", OriginShiftKeepsTerrain);
+        foreach ((TestAttribute test, MethodInfo method) in DiscoverTests())
+            await RunAsync(test.Name, method);
 
         GD.Print($"\n{_passed} passed, {_failures.Count} failed");
         foreach (string failure in _failures)
@@ -101,18 +36,32 @@ public partial class TestRunner : Node
         GetTree().Quit(_failures.Count == 0 ? 0 : 1);
     }
 
-    private void Run(string name, Action test) => RunAsync(name, () => { test(); return Task.CompletedTask; }).Wait();
+    /// <summary>The [Test] methods of every TestRunner.&lt;Area&gt;.cs, in file order, then declaration order.</summary>
+    private static IEnumerable<(TestAttribute, MethodInfo)> DiscoverTests() =>
+        typeof(TestRunner)
+            .GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+            .Select(method => (test: method.GetCustomAttribute<TestAttribute>(), method))
+            .Where(pair => pair.test != null)
+            .Select(pair => (test: pair.test!, pair.method))
+            .OrderBy(pair => System.IO.Path.GetFileName(pair.test.File), StringComparer.Ordinal)
+            .ThenBy(pair => pair.test.Line);
 
-    private async Task RunAsync(string name, Func<Task> test)
+    private async Task RunAsync(string name, MethodInfo method)
     {
         try
         {
-            await test();
+            if (method.GetParameters().Length != 0 || (method.ReturnType != typeof(void) && method.ReturnType != typeof(Task)))
+                throw new Exception($"[Test] method {method.Name} must take no arguments and return void or Task");
+            object? result = method.Invoke(method.IsStatic ? null : this, null);
+            if (result is Task task)
+                await task;
             _passed++;
             GD.Print("  ok   " + name);
         }
         catch (Exception e)
         {
+            if (e is TargetInvocationException { InnerException: { } inner })
+                e = inner;
             _failures.Add($"{name}: {e.Message}");
         }
     }
@@ -168,4 +117,16 @@ public partial class TestRunner : Node
             viewport.QueueFree();
         }
     }
+}
+
+/// <summary>
+/// Marks a <see cref="TestRunner"/> method as a test with a readable name. The
+/// compiler fills in the file and line, which give the run order.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class TestAttribute(string name, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0) : Attribute
+{
+    public string Name { get; } = name;
+    public string File { get; } = file;
+    public int Line { get; } = line;
 }

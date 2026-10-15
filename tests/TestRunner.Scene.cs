@@ -6,9 +6,10 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the main scene, settings, input and the tuning panel; registered in TestRunner._Ready.
+// Tests of the main scene, settings, input and the tuning panel; marked [Test], run by TestRunner.
 public partial class TestRunner
 {
+    [Test("Tuning layout places every grass and terrain uniform once")]
     private static void TuningLayoutComplete()
     {
         foreach (var (target, path) in new[] { (TuningTarget.Grass, "res://shaders/grass.gdshader"), (TuningTarget.Terrain, "res://shaders/terrain.gdshader") })
@@ -32,6 +33,7 @@ public partial class TestRunner
         Check(TuningLayout.Tabs.Select(t => t.Title).Distinct().Count() == TuningLayout.Tabs.Length, "tab titles must be unique");
     }
 
+    [Test("Canopy shadow owns the sun: presets set the total, the split follows")]
     private async Task CanopyShadowOwnsSun()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
@@ -76,6 +78,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Main scene starts from project globals, not a previous run's")]
     private async Task MainSceneResetsGlobals()
     {
         // A previous run (or test) left a tuned sky and limiter behind.
@@ -104,6 +107,7 @@ public partial class TestRunner
             "leaving the main scene must not leave its globals behind");
     }
 
+    [Test("Tuned values round-trip through the saved file")]
     private async Task TunedValuesRoundTrip()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
@@ -151,6 +155,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Reset all restores the fog to the lighting preset")]
     private async Task ResetAllRestoresFog()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
@@ -184,6 +189,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Input autoload binds every action")]
     private static void InputActionsBound()
     {
         var actions = typeof(InputActions).GetFields()
@@ -195,6 +201,7 @@ public partial class TestRunner
             Check(InputMap.HasAction(action) && InputMap.ActionGetEvents(action).Count > 0, $"{action} has no binding");
     }
 
+    [Test("Player settings round-trip through a config file")]
     private static void PlayerSettingsRoundTrip()
     {
         var saved = new PlayerSettings(Detail: "Ultra", Lighting: "Morning", Wind: 1.75f, MotionBlur: false, Fullscreen: true,
@@ -207,6 +214,7 @@ public partial class TestRunner
         Check(loaded == saved, $"round trip changed the settings: {loaded}");
     }
 
+    [Test("Player settings leave missing or broken values unset")]
     private static void PlayerSettingsTolerateGaps()
     {
         var config = new ConfigFile();
@@ -217,6 +225,7 @@ public partial class TestRunner
         Check(loaded.Detail == null && loaded.Volume == null && loaded.Sensitivity == null, "missing values must stay unset");
     }
 
+    [Test("Command line reads flags, values and the fixed fps")]
     private static void CommandLineParsing()
     {
         string[] args = { "--menu", "--bench=5", "--pos=1,-2", "--detail=Low", "--detail=Ultra", "--screenshotx" };
@@ -238,6 +247,7 @@ public partial class TestRunner
             "60 for a missing or bad --fixed-fps");
     }
 
+    [Test("Tuning slider range follows the shader hint")]
     private static void TuningSliderRange()
     {
         var hinted = TuningPanel.SliderRange(PropertyHint.Range, "0.1, 3.0", 0.4f);
@@ -252,6 +262,7 @@ public partial class TestRunner
         Check(negative.Min <= -4f && negative.Max >= 0f, $"negative values need a negative range: {negative}");
     }
 
+    [Test("Material values compare approximately for tuning")]
     private static void MaterialValueComparisons()
     {
         // A slider writes a float back over the scene's double: still equal.
@@ -276,6 +287,7 @@ public partial class TestRunner
     /// falls back to plain white or black (opaque cards, no gusts, box clouds).
     /// </summary>
     /// <summary>Non-nullable exports are required, nullable ones optional (see NodeRefs).</summary>
+    [Test("Node references: non-nullable exports are required")]
     private static void NodeRefsFindUnsetRequiredExports()
     {
         var hud = new Hud();
@@ -300,6 +312,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Main scene wires every required node reference")]
     private static void MainSceneWiresRequiredRefs()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
@@ -323,6 +336,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Main scene materials have every texture assigned")]
     private static void MainSceneTexturesAssigned()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();

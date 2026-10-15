@@ -5,4 +5,10 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Meadow</RootNamespace>
   </PropertyGroup>
+  <!-- The tests (tests/*.cs) build only in the editor's Debug configuration, not in
+       exports (ExportDebug, ExportRelease). Exclude their resources from an export
+       preset with the filter tests/* (README, Tests). -->
+  <ItemGroup Condition=" '$(Configuration)' != 'Debug' ">
+    <Compile Remove="tests/**" />
+  </ItemGroup>
 </Project>

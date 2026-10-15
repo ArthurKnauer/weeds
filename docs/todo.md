@@ -228,7 +228,11 @@ Performance items follow the perf rule in `CLAUDE.md`.
   local for the diff); illustrations go in as JPEG (~85 % smaller) or forced
   crops. No LFS: git-lfs isn't installed and there is no remote; lossless
   recompression saves only ~3 % (PNG) / ~23 % (WebP) on grass frames.
-- [ ] **R12 Tests not in the game build, discovered automatically.** `tests/*.cs`
+- [X] **R12 Tests not in the game build, discovered automatically.** `tests/*.cs`
   compile into the game assembly; exclude them from Release/export builds.
   Tests are registered by hand in `TestRunner._Ready`; discover them by
   attribute instead.
+  Done: `GrassField.csproj` drops `tests/**` from every configuration but
+  Debug (exports build ExportDebug/ExportRelease); README names the export
+  exclude filter `tests/*` (no export preset in the repo). Tests carry
+  `[Test("name")]` and run by file, then line; same 70 tests, no orphans.

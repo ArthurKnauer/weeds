@@ -6,7 +6,7 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the wind field, wind sound levels and the wind synth; registered in TestRunner._Ready.
+// Tests of the wind field, wind sound levels and the wind synth; marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     /// <summary>Deterministic 16x16 noise in [0, 1], the worst case for bilinear agreement.</summary>
@@ -26,6 +26,7 @@ public partial class TestRunner
         return image;
     }
 
+    [Test("Wind field samples like a repeating bilinear texture")]
     private static void WindFieldSampling()
     {
         Image image = TestWindImage();
@@ -42,6 +43,7 @@ public partial class TestRunner
         Check(Mathf.Abs(field.Sample(new Vector2(4f / 16f, 5.5f / 16f)) - (a + b) * 0.5f) < 1e-5f, "bilinear midpoint");
     }
 
+    [Test("Wind offset wraps without changing the field")]
     private static void WindOffsetWrap()
     {
         var field = WindField.FromImage(TestWindImage());
@@ -59,6 +61,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("GPU wind_amount matches WindField.Amount")]
     private async Task WindParity()
     {
         Image image = TestWindImage();
@@ -114,6 +117,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Wind sound levels rise by the exponent around the reference wind")]
     private static void WindLevelExponents()
     {
         foreach (float exponent in new[] { 0f, 0.5f, 1f, 2f, 3f })
@@ -125,6 +129,7 @@ public partial class TestRunner
         Check(WindAudio.Level(0f, 0.25f, 0.04f, 1.5f) == 0f, "no wind, no sound");
     }
 
+    [Test("Rustle weights follow a real field of grass")]
     private static void RustleWeightsArePhysical()
     {
         float[] radii = { 1f, 2f, 4f, 7f, 12f, 20f, 32f, 50f };
@@ -172,12 +177,14 @@ public partial class TestRunner
         return ((float)Math.Sqrt(l / frames.Length), (float)Math.Sqrt(r / frames.Length));
     }
 
+    [Test("Wind synth is silent without wind")]
     private static void WindSynthSilent()
     {
         var (l, r) = Rms(RenderSynth(default));
         Check(l < 1e-6f && r < 1e-6f, $"expected silence, got rms {l}, {r}");
     }
 
+    [Test("Wind synth layers grow louder with their gain")]
     private static void WindSynthLoudness()
     {
         var layers = new (string Name, Func<float, WindSound> Make)[]
@@ -207,6 +214,7 @@ public partial class TestRunner
         return crossings * (float)SynthRate / frames.Length;
     }
 
+    [Test("Wind synth whoosh rises in pitch")]
     private static void WindSynthPitch()
     {
         float low = CrossingRate(RenderSynth(new WindSound(Whoosh: 0.3f, Pitch: 0f)));
@@ -214,6 +222,7 @@ public partial class TestRunner
         Check(high > low * 2f, $"whoosh pitch barely moves: {low} -> {high} crossings/s");
     }
 
+    [Test("Wind synth pitch scale shifts the whole sound down")]
     private static void WindSynthPitchScale()
     {
         // The rustle is broadband (its top is shaped by the high cut, not the
@@ -231,6 +240,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Wind synth high cut softens the top, not the level")]
     private static void WindSynthHighCut()
     {
         var sound = new WindSound(Rumble: 0.3f, Whoosh: 0.3f, Pitch: 0.5f, RustleLeft: 0.4f, RustleRight: 0.4f);
@@ -240,12 +250,14 @@ public partial class TestRunner
         Check(level > 0.6f, $"high cut must not make it much quieter (level x{level:0.00})");
     }
 
+    [Test("Wind synth pans the rustle")]
     private static void WindSynthPan()
     {
         var (l, r) = Rms(RenderSynth(new WindSound(RustleLeft: 0.5f, RustleRight: 0.05f)));
         Check(l > r * 4f, $"rustle not panned left: rms {l} vs {r}");
     }
 
+    [Test("Wind synth output stays bounded")]
     private static void WindSynthBounded()
     {
         foreach (Vector2 f in RenderSynth(new WindSound(5f, 5f, 1f, 5f, 5f)))

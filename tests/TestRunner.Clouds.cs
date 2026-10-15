@@ -6,9 +6,10 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the cloud placement, scatter and metadata; registered in TestRunner._Ready.
+// Tests of the cloud placement, scatter and metadata; marked [Test], run by TestRunner.
 public partial class TestRunner
 {
+    [Test("Cloud elevation includes Earth curvature")]
     private static void CloudElevationIncludesCurvature()
     {
         // 1.5 km cloud base 100 km away: atan(1.5/100) = 0.86 deg, minus a ~785 m curvature drop.
@@ -17,6 +18,7 @@ public partial class TestRunner
         Check(CloudLayout.Elevation(500_000f, 1_500f, 0f) < 0f, "very distant clouds must sink below the horizon");
     }
 
+    [Test("Horizon dip matches the tangent ray")]
     private static void HorizonDipMatchesTangent()
     {
         foreach (float eye in new[] { 1.7f, 20f, 300f })
@@ -31,6 +33,7 @@ public partial class TestRunner
         Check(CloudLayout.HorizonDip(-5f) == 0f, "an eye below sea level has no dip");
     }
 
+    [Test("Far cloud bands sink below the horizon")]
     private static void FarCloudsSinkBelowHorizon()
     {
         CloudBand farthest = CloudField.DefaultBands[0];
@@ -43,6 +46,7 @@ public partial class TestRunner
             $"bases at {farthest.MaxDistance / 1000f} km should be hidden below the horizon, got {Mathf.RadToDeg(baseElevation)} deg");
     }
 
+    [Test("Cloud card base rests on the base altitude")]
     private static void CloudCardBaseRestsOnAltitude()
     {
         var sprite = new CloudSprite(0, CloudKind.Horizon, new Vector4(0f, 0.2f, 1f, 1f), 0.8f, 2f);
@@ -64,6 +68,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Cloud offsets wrap around the viewer")]
     private static void CloudOffsetsWrap()
     {
         var cloud = new CloudInstance(0, new Vector2(100f, -50f), 1_500f, 1f, false, 0f, 500f, 1_000f);
@@ -77,6 +82,7 @@ public partial class TestRunner
         Check(a.DistanceTo(b) < 1e-2f, "drifting a whole tile must return to the same place");
     }
 
+    [Test("Cloud scatter is deterministic and varied")]
     private static void CloudScatterDeterministicAndVaried()
     {
         var sprites = new List<CloudSprite>();
@@ -99,6 +105,7 @@ public partial class TestRunner
         Check(used.Count == 4, "a band must use every sprite before repeating one");
     }
 
+    [Test("Cloud band fade dissolves at both ends")]
     private static void CloudBandFade()
     {
         var cloud = new CloudInstance(0, Vector2.Zero, 0f, 1f, false, 1_000f, 9_000f, 18_000f);
@@ -107,6 +114,7 @@ public partial class TestRunner
         Check(CloudLayout.BandFade(cloud, 5_000f, 500f) == 1f, "must be solid inside the band");
     }
 
+    [Test("Cloud metadata matches the shader contract")]
     private static void CloudMetadataMatchesShader()
     {
         string shader = FileAccess.GetFileAsString("res://shaders/sky.gdshader");

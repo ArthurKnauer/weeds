@@ -6,7 +6,7 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the player grounding, footsteps, gait and the floating origin; registered in TestRunner._Ready.
+// Tests of the player grounding, footsteps, gait and the floating origin; marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     private sealed partial class FlatGround : Node, IGround
@@ -20,6 +20,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Player stands on any IGround")]
     private async Task PlayerStandsOnInjectedGround()
     {
         var ground = new FlatGround { Elevation = 123.5f };
@@ -42,6 +43,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Footstep synth is deterministic, varied and bounded")]
     private static void FootstepSynthShape()
     {
         float[] a = FootstepSynth.Render(SynthRate, 1);
@@ -57,6 +59,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Footstep synth has a low thud and a high swish")]
     private static void FootstepSynthSpectrum()
     {
         // One-pole splits around 200 Hz and 1.5 kHz: the thud lives below, the swish and crackle above.
@@ -77,6 +80,7 @@ public partial class TestRunner
         Check(highEnergy > 0.15 * total, $"swish too weak: {highEnergy / total:P0} of the energy above 1.5 kHz");
     }
 
+    [Test("Gait lands a footfall per whole phase at a natural cadence")]
     private static void GaitCadence()
     {
         Check(PlayerController.FootfallsBetween(0.9f, 1.1f) == 1, "crossing a whole phase lands a foot");
@@ -97,6 +101,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Floating origin shifts by whole quanta past the rebase distance")]
     private static void FloatingOriginShiftFor()
     {
         Check(FloatingOrigin.ShiftFor(new Vector2(1000f, -1023f), 1024f, 256) == Vector2I.Zero, "no shift within the rebase distance");
@@ -110,6 +115,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("World origin converts scene and world positions")]
     private static void WorldOriginConversions()
     {
         try
@@ -128,6 +134,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Origin shift keeps the player's world position")]
     private async Task OriginShiftKeepsPlayer()
     {
         var ground = new FlatGround { Elevation = 2f };
@@ -152,6 +159,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Origin shift keeps grass chunks in place")]
     private async Task OriginShiftKeepsGrassChunks()
     {
         var target = new Node3D { Position = new Vector3(900f, 0f, -300f) };
@@ -190,6 +198,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("Origin shift keeps the terrain grid and height")]
     private async Task OriginShiftKeepsTerrain()
     {
         var target = new Node3D { Position = new Vector3(1010.4f, 0f, -77.7f) };

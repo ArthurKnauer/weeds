@@ -32,6 +32,12 @@ flying, footsteps, walking across a floating-origin shift, teleports up to 250 k
 through its widgets, the tuning panel, motes, motion blur and the wind audio. It prints
 frame-time percentiles while moving.
 
+Unit tests are methods marked `[Test("readable name")]` in `tests/TestRunner.<Area>.cs`
+(sync or `Task`, no arguments); the runner finds them and runs them file by file, in
+declaration order. The tests compile only in the Debug configuration the editor uses, not
+in exports (`ExportDebug`, `ExportRelease`); give an export preset the exclude filter
+`tests/*` so the test scenes and shaders stay out of the pack too.
+
 Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment lists them too):
 
 - `--pos=-48,-14 --yaw=150 --pitch=-10`: start pose in world metres and degrees.

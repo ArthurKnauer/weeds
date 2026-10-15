@@ -6,7 +6,7 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the terrain: CPU/GPU height and slope parity, tile UVs, canopy globals; registered in TestRunner._Ready.
+// Tests of the terrain: CPU/GPU height and slope parity, tile UVs, canopy globals; marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     /// <summary>
@@ -15,6 +15,7 @@ public partial class TestRunner
     /// and on a global row of the tuning panel. No shader that includes it
     /// redeclares one as a material uniform (only the cards keep their own dry_growth).
     /// </summary>
+    [Test("Canopy uniforms are project globals with a tuning row")]
     private static void CanopyUniformsAreGlobals()
     {
         string source = FileAccess.GetFileAsString("res://shaders/grass_canopy.gdshaderinc");
@@ -42,6 +43,7 @@ public partial class TestRunner
     }
 
     /// <summary>The fields size their chunks from the canopy globals; the flowers' own dry_growth wins over the global.</summary>
+    [Test("Grass fields read the canopy globals, flowers their own dry growth")]
     private static void GrassFieldsReadCanopyGlobals()
     {
         var grass = new GrassField { GrassMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/grass.gdshader") } };
@@ -72,6 +74,7 @@ public partial class TestRunner
 
     private const float HeightTolerance = 1e-3f; // metres
 
+    [Test("GPU world_height matches WorldNoise.Height")]
     private async Task HeightParity()
     {
         // Wide sweep (hills, negative coordinates, far from the origin) and a
@@ -116,6 +119,7 @@ public partial class TestRunner
             });
     }
 
+    [Test("GPU world_height_d slope matches finite differences")]
     private async Task GradientParity()
     {
         // The analytic slope (chain rule through four octaves and two scales)
@@ -160,6 +164,7 @@ public partial class TestRunner
             });
     }
 
+    [Test("GPU world_tile_uv stays exact far from the start")]
     private async Task TileUvExactFarAway()
     {
         // Floating origins up to the 16,700 km limit, and tile periods of the
@@ -210,6 +215,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("CPU slope matches finite differences of the CPU height")]
     private static void CpuSlopeMatchesHeight()
     {
         const float e = 0.1f;
@@ -270,6 +276,7 @@ public partial class TestRunner
         _ => WorldNoise.Clump(world.X, world.Y),
     };
 
+    [Test("GPU slope, dryness and clump match WorldNoise")]
     private async Task WorldNoiseParity()
     {
         // Nothing baked (world_data_nodes is 0 in project.godot): the analytic fallback.
@@ -277,6 +284,7 @@ public partial class TestRunner
             await WorldSampleGrid(origin, spacing, $"analytic from {origin}", Analytic, c => c == 0 ? HeightTolerance : 1e-3f);
     }
 
+    [Test("Terrain mesh splits its cells as WorldData assumes")]
     private static void TerrainMeshDiagonal()
     {
         // A small grid like Terrain's (centred, even cell count): every triangle
@@ -307,6 +315,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("GPU world_sample reads the baked world data")]
     private async Task WorldDataParity()
     {
         // A bake far from the start, seen through a shifted floating origin; the
@@ -343,6 +352,7 @@ public partial class TestRunner
         }
     }
 
+    [Test("World data rebakes into reused arrays like a fresh bake")]
     private static void WorldDataReusesArrays()
     {
         WorldData.Bake old = WorldData.Compute(WorldData.OriginFor(new Vector2(-300f, 700f), 3, 41), 3, 41);
@@ -356,6 +366,7 @@ public partial class TestRunner
         Check(!ReferenceEquals(other.Heights, old.Heights) && other.Heights.Length == 21 * 21 * 4, "arrays of another size must not be reused");
     }
 
+    [Test("World data reaches past the farthest grass")]
     private static void WorldDataReachesFarthestGrass()
     {
         // Past the baked square plants fall back to the analytic functions:

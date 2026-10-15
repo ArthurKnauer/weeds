@@ -152,7 +152,7 @@ public partial class SmokeTest : Node
         ("detail", DetailPresets),         // detail presets add grass
         ("lighting", LightingPresets),     // lighting presets turn the sun
         ("menu", Menu),                    // pause menu widgets
-        ("tuning", TuningCursor),          // tuning panel cursor and Esc order
+        ("tuning", TuningCursor),          // tuning panel cursor, number fields and Esc order
         ("audio", AudioSurvivesHitch),     // wind audio keeps playing through a main-thread hitch
     };
 
@@ -455,6 +455,8 @@ public partial class SmokeTest : Node
         await Frames(2);
         Check(Input.MouseMode == Input.MouseModeEnum.Visible, "a click outside the tuning panel must keep the cursor");
 
+        await TuningNumberEdit(click);
+
         // Esc closes the panel first (back to mouse look), then opens the menu.
         SettingsMenu.Trigger(InputActions.PauseMenu);
         await Frames(2);
@@ -466,7 +468,49 @@ public partial class SmokeTest : Node
         Widget<Button>("Resume").EmitSignal(BaseButton.SignalName.Pressed);
         await Frames(1);
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        Step("tuning panel: Flowers tab, keeps the cursor on outside clicks, Esc closes it before the menu");
+        Step("tuning panel: Flowers tab, keeps the cursor on outside clicks, typed numbers (Enter, Esc, click away), Esc closes it before the menu");
+    }
+
+    /// <summary>A slider's number opens a field: Enter and a click elsewhere apply it, Esc discards it.</summary>
+    private async Task TuningNumberEdit(InputEventMouseButton outsideClick)
+    {
+        Button readout = _tuning.FindChildren("*", "Button", true, false).OfType<Button>()
+            .First(b => b.TooltipText == "Click to type a value" && b.IsVisibleInTree());
+        Button reset = readout.GetParent().GetChildren().OfType<Button>().First(b => b.Text == "↺");
+
+        async Task<LineEdit> Open()
+        {
+            readout.EmitSignal(BaseButton.SignalName.Pressed);
+            await Frames(1);
+            var edit = readout.GetParent().GetChildren().OfType<LineEdit>().FirstOrDefault();
+            Check(edit != null && edit.HasFocus() && !readout.Visible, "clicking a slider's number must open a focused text field");
+            return edit!;
+        }
+
+        LineEdit edit = await Open();
+        edit.Text = "0,5";
+        edit.EmitSignal(LineEdit.SignalName.TextSubmitted, edit.Text);
+        await Frames(1);
+        // The slider snaps to its step; the setting and the readout get the exact number.
+        Check(readout.Visible && readout.Text == "0.5", $"Enter must apply the typed number (readout {readout.Text})");
+
+        edit = await Open();
+        edit.Text = "0.25";
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = true });
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = false });
+        await Frames(2);
+        Check(readout.Visible && readout.Text == "0.5", $"Esc must discard the typed number (readout {readout.Text})");
+        Check(_tuning.Visible && !_menu.Visible, "Esc in the number field must leave the panel open and the menu shut");
+
+        edit = await Open();
+        edit.Text = "0.25";
+        Input.ParseInputEvent(outsideClick);
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = outsideClick.Position });
+        await Frames(2);
+        Check(readout.Visible && readout.Text == "0.25", $"a click elsewhere must apply the typed number (readout {readout.Text})");
+
+        reset.EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames(1);
     }
 
     private async Task Menu()

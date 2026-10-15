@@ -275,6 +275,18 @@ public partial class TestRunner
         Check(negative.Min <= -4f && negative.Max >= 0f, $"negative values need a negative range: {negative}");
     }
 
+    [Test("Typed tuning numbers parse in any locale")]
+    private static void TuningParseNumber()
+    {
+        Check(TuningPanel.ParseNumber(" 1.25 ") == 1.25, "a plain decimal");
+        Check(TuningPanel.ParseNumber("0,5") == 0.5, "a decimal comma");
+        Check(TuningPanel.ParseNumber("-3") == -3.0, "a negative whole number");
+        Check(TuningPanel.ParseNumber(".5") == 0.5, "no leading zero");
+        Check(TuningPanel.ParseNumber("1e-3") == 0.001, "an exponent");
+        foreach (string bad in new[] { "", "  ", "abc", "1.2.3", "NaN", "Infinity", "1,000.5" })
+            Check(TuningPanel.ParseNumber(bad) == null, $"'{bad}' must be rejected");
+    }
+
     [Test("Material values compare approximately for tuning")]
     private static void MaterialValueComparisons()
     {

@@ -8,7 +8,8 @@ namespace Meadow;
 /// (1: hides grass and flowers, to compare the bare ground with them), the
 /// wind view (2: hides them too and paints the wind field on the ground), the
 /// canopy simulation near the player (3: on or off, to compare),
-/// fullscreen (F11) and screenshots (F12). The pause menu's buttons fire the
+/// fullscreen (F11) and screenshots (F12). Each but fullscreen posts a
+/// <see cref="Toasts"/> note. The pause menu's buttons fire the
 /// same input actions (<see cref="SettingsMenu.Trigger"/>). The wind strength
 /// is set in the pause menu and the tuning panel (F7 → Wind).
 ///
@@ -69,14 +70,17 @@ public partial class AppCommands : Node
         {
             Grass.Visible = !Grass.Visible;
             Flowers.Visible = Grass.Visible;
+            Toasts.Post($"Grass and flowers: {Toasts.OnOff(Grass.Visible)}");
         }
         else if (@event.IsActionPressed(InputActions.ToggleWindView))
         {
             SetWindView(!WindView);
+            Toasts.Post($"Wind field view: {Toasts.OnOff(WindView)}");
         }
         else if (@event.IsActionPressed(InputActions.ToggleCanopySim))
         {
             CanopySim.Enabled = !CanopySim.Enabled;
+            Toasts.Post($"Wind simulation near you: {Toasts.OnOff(CanopySim.Enabled)}");
         }
         else if (@event.IsActionPressed(InputActions.ToggleFullscreen))
         {
@@ -85,7 +89,9 @@ public partial class AppCommands : Node
         else if (@event.IsActionPressed(InputActions.Screenshot))
         {
             DirAccess.MakeDirRecursiveAbsolute("user://screenshots");
-            SaveScreenshot($"user://screenshots/meadow_{DateTime.Now:yyyyMMdd_HHmmss}.png");
+            string path = $"user://screenshots/meadow_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+            if (SaveScreenshot(path))
+                Toasts.Post($"Screenshot saved: {path.GetFile()}");
         }
     }
 
@@ -100,7 +106,7 @@ public partial class AppCommands : Node
         Flowers.Visible = Grass.Visible;
     }
 
-    private void SaveScreenshot(string path)
+    private bool SaveScreenshot(string path)
     {
         Image image = GetViewport().GetTexture().GetImage();
         Error error = image.SavePng(path);
@@ -108,5 +114,6 @@ public partial class AppCommands : Node
             GD.Print($"Screenshot saved to {ProjectSettings.GlobalizePath(path)}");
         else
             GD.PushError($"Failed to save screenshot to {path}: {error}");
+        return error == Error.Ok;
     }
 }

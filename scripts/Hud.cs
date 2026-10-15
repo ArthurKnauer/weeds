@@ -3,7 +3,8 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// Minimal overlay: a fading controls hint and an optional stats readout (F3).
+/// Minimal overlay: a fading controls hint, an optional stats readout (F3)
+/// and the <see cref="Toasts"/>.
 /// Display only; the app commands (grass toggle, wind view, fullscreen,
 /// screenshots) live in <see cref="AppCommands"/>.
 /// </summary>
@@ -22,6 +23,7 @@ public partial class Hud : CanvasLayer
         if (!NodeRefs.Validate(this))
             return;
         Stats.Visible = false;
+        AddChild(new Toasts { Name = "Toasts" });
     }
 
     public override void _Process(double delta)

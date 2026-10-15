@@ -130,6 +130,7 @@ public partial class PlayerController : Node3D
         else if (@event.IsActionPressed(InputActions.ToggleFly))
         {
             SetFlying(!Flying);
+            Toasts.Post($"Flying: {Toasts.OnOff(Flying)}");
         }
         else if (@event is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured
                  && !MouseCapture.CursorWanted)

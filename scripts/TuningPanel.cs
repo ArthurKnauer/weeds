@@ -371,16 +371,26 @@ public partial class TuningPanel : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter,
             FocusMode = FocusModeEnum.None,
         };
-        var readout = new Label { Text = Format((float)value, step), CustomMinimumSize = new Vector2(56f, 0f), HorizontalAlignment = HorizontalAlignment.Right };
+        // Click the number to type one.
+        var readout = new Button
+        {
+            Text = Format((float)value, step), CustomMinimumSize = new Vector2(56f, 0f), Alignment = HorizontalAlignment.Right,
+            Flat = true, FocusMode = FocusModeEnum.None, TooltipText = "Click to type a value", MouseDefaultCursorShape = CursorShape.Ibeam,
+        };
         row.AddChild(slider);
         row.AddChild(readout);
-        Button reset = AddResetButton(row, () =>
+        Button reset = null!;
+        // Sets the value exactly: the slider snaps to its step, a reset or typed value need not.
+        void SetExactly(double v)
         {
-            // Step snapping could move the default off; set it exactly afterwards.
-            slider.SetValueNoSignal(initial);
-            changed(initial);
-            readout.Text = Format((float)initial, step);
-        });
+            slider.MinValue = Math.Min(slider.MinValue, v);
+            slider.MaxValue = Math.Max(slider.MaxValue, v);
+            slider.SetValueNoSignal(v);
+            changed(v);
+            readout.Text = Format((float)v, step);
+            reset.Disabled = Mathf.IsEqualApprox(v, initial);
+        }
+        reset = AddResetButton(row, () => SetExactly(initial));
         reset.Disabled = Mathf.IsEqualApprox(value, initial);
         slider.ValueChanged += v =>
         {
@@ -388,6 +398,69 @@ public partial class TuningPanel : Control
             readout.Text = Format((float)v, step);
             reset.Disabled = Mathf.IsEqualApprox(v, initial);
         };
+        readout.Pressed += () => EditNumber(readout, current(), step, SetExactly);
+    }
+
+    /// <summary>
+    /// Swaps a slider's readout for a text field holding the value. Enter or
+    /// clicking elsewhere applies a valid number (an invalid one is dropped),
+    /// Esc discards it.
+    /// </summary>
+    private void EditNumber(Button readout, double value, double step, Action<double> apply)
+    {
+        var edit = new LineEdit
+        {
+            Text = Format((float)value, step), CustomMinimumSize = readout.Size, Alignment = HorizontalAlignment.Right,
+            SelectAllOnFocus = true, CaretBlink = true,
+        };
+        readout.AddSibling(edit);
+        readout.Visible = false;
+        bool done = false;
+        void Finish(bool accept)
+        {
+            if (done)
+                return;
+            done = true;
+            if (accept && ParseNumber(edit.Text) is double typed)
+                apply(typed);
+            readout.Visible = true;
+            _numberEdit = null;
+            edit.QueueFree();
+        }
+        edit.TextSubmitted += _ => Finish(true);
+        edit.FocusExited += () => Finish(true);
+        edit.GuiInput += e =>
+        {
+            if (e.IsActionPressed(InputActions.PauseMenu))
+            {
+                edit.AcceptEvent(); // Esc: closes the field, not the panel
+                Finish(false);
+            }
+        };
+        _numberEdit = edit;
+        edit.GrabFocus();
+    }
+
+    /// <summary>The open number field, if any: a click outside it applies it.</summary>
+    private LineEdit? _numberEdit;
+
+    public override void _Input(InputEvent @event)
+    {
+        // Clicks on unfocusable controls (sliders, the page) would not take the focus away.
+        if (_numberEdit is LineEdit edit && @event is InputEventMouseButton { Pressed: true } click
+            && !edit.GetGlobalRect().HasPoint(click.Position))
+            edit.ReleaseFocus();
+    }
+
+    /// <summary>A typed number: invariant, a decimal comma also accepted; null unless finite.</summary>
+    public static double? ParseNumber(string text)
+    {
+        text = text.Trim();
+        if (text.Contains(',') && text.Contains('.'))
+            return null;
+        return double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v)
+            ? v
+            : null;
     }
 
     private void AddColorRow(string label, string tooltip, Color value, Func<Color> initial, Action<Color> changed)

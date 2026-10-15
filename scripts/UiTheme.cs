@@ -3,7 +3,7 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// The one look of the game's own UI (pause menu, tuning panel, perf panel):
+/// The one look of the game's own UI (pause menu, tuning panel, perf panel, toasts):
 /// palette, font sizes, panel styles and spacing. Each panel sets one of the
 /// themes below on its root, so its controls need no per-control overrides.
 /// The themes differ only in their font sizes. Sizes are in pixels at the base
@@ -49,6 +49,8 @@ public static class UiTheme
     public static Theme Tuning { get; } = Build(fontSize: 13, titleSize: 15);
     /// <summary>The F4 perf panel.</summary>
     public static Theme Perf { get; } = Build(fontSize: 14, titleSize: 14);
+    /// <summary>The toast notes at the top (<see cref="Toasts"/>).</summary>
+    public static Theme Toast { get; } = Build(fontSize: 15, titleSize: 15);
 
     private static Theme Build(int fontSize, int titleSize)
     {
@@ -99,7 +101,29 @@ public static class UiTheme
         theme.SetConstant("separation", Spaced, 10);
         theme.SetTypeVariation(Rows, "BoxContainer");
         theme.SetConstant("separation", Rows, 3);
+
+        // Godot's unchecked box is a faint outline, lost on the dark panels.
+        int box = fontSize + 3;
+        theme.SetIcon("unchecked", "CheckBox", CheckIcon(box, on: false, enabled: true));
+        theme.SetIcon("checked", "CheckBox", CheckIcon(box, on: true, enabled: true));
+        theme.SetIcon("unchecked_disabled", "CheckBox", CheckIcon(box, on: false, enabled: false));
+        theme.SetIcon("checked_disabled", "CheckBox", CheckIcon(box, on: true, enabled: false));
         return theme;
+    }
+
+    /// <summary>A check box icon: a clearly framed empty box, or an accent box with a tick.</summary>
+    private static ImageTexture CheckIcon(int size, bool on, bool enabled)
+    {
+        string Hex(Color c) => "#" + c.ToHtml(false);
+        string alpha = enabled ? "1" : "0.4";
+        string body = on
+            ? $"<rect x='1' y='1' width='14' height='14' rx='3' fill='{Hex(Accent)}'/>"
+              + "<path d='M4 8.2 L6.8 11 L12 5.2' fill='none' stroke='#1a1712' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
+            : $"<rect x='1.5' y='1.5' width='13' height='13' rx='2.5' fill='#000' fill-opacity='0.35' stroke='{Hex(Text)}' stroke-opacity='0.8' stroke-width='1.5'/>";
+        string svg = $"<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' opacity='{alpha}'>{body}</svg>";
+        var image = new Image();
+        image.LoadSvgFromString(svg, size / 16f);
+        return ImageTexture.CreateFromImage(image);
     }
 
 }

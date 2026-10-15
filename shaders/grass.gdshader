@@ -115,9 +115,8 @@ void vertex() {
 	if (keep <= 0.0) {
 		VERTEX = origin;
 	} else {
-		float r0 = world_hash(seed);
-		float r1 = world_hash(seed + ivec2(911, 37));
-		float r2 = world_hash(seed + ivec2(-71, 513));
+		vec3 r = grass_randoms(seed);
+		float r0 = r.x, r1 = r.y, r2 = r.z;
 		WorldSample world = world_sample(origin.xz);
 		origin.y = world.height;
 
@@ -154,8 +153,9 @@ void vertex() {
 		vec2 lean = facing.xz * blade_lean * (0.4 + r1) + out_dir * clump_splay;
 		vec2 bend = grass_bend(origin.xz, origin.y, lean, r0, r1, gust);
 
-		// Not in shadow passes (orthographic): shadows keep the real blade.
-		if (PROJECTION_MATRIX[3][3] != 1.0) {
+		// Not in shadow passes: shadows keep the real blade.
+		bool shadow_pass = is_shadow_pass(PROJECTION_MATRIX);
+		if (!shadow_pass) {
 			vec2 to_eye = normalize(CAMERA_POSITION_WORLD.xz - origin.xz + vec2(1e-5, 0.0));
 			float edge_on = abs(dot(side.xz, to_eye));
 			vec2 across = vec2(-to_eye.y, to_eye.x);
@@ -165,7 +165,7 @@ void vertex() {
 
 		float t = UV.y;
 		float taper = pow(1.0 - t, blade_taper);
-		if (width_strips && PROJECTION_MATRIX[3][3] != 1.0) {
+		if (width_strips && !shadow_pass) {
 			float view_depth = max(-(VIEW_MATRIX * vec4(origin, 1.0)).z, 0.05);
 			// abs: the projection flips y on some backends.
 			float pixels = width * abs(PROJECTION_MATRIX[1][1]) * 0.5 * VIEWPORT_SIZE.y / view_depth;
@@ -197,11 +197,7 @@ void vertex() {
 }
 
 void fragment() {
-	// With MSAA a pixel is shaded at its centre even when the triangle only
-	// covers one of its samples, so varyings are extrapolated: on sub-pixel
-	// far blades t ran far above 1 and the backlight (x t) lit single pixels
-	// white. Clamp everything derived from it.
-	float t = clamp(v_height, 0.0, 1.0);
+	float t = grass_height_fraction(v_height);
 	vec3 col = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));
 	// Gusts flatten blades and expose their lighter sides: visible waves.
 	col *= 1.0 + v_sheen * wind_sheen * t;
@@ -209,16 +205,6 @@ void fragment() {
 	vec3 bn = FRONT_FACING ? v_blade_normal : -v_blade_normal;
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	GrassShading s = grass_shading(grass_light_at_depth(v_depth), bn, v_field_normal, v_far, view, blade_roughness, col, v_dist);
-	NORMAL = normalize((VIEW_MATRIX * vec4(s.normal, 0.0)).xyz);
-
-	ALBEDO = col;
-	ROUGHNESS = s.roughness;
-	SPECULAR = s.specular;
+	GRASS_SHADING_OUTPUT(s, col);
 	ANISOTROPY = blade_anisotropy * (1.0 - v_far);
-	EMISSION = s.emission;
-	RIM = s.rim;
-	RIM_TINT = 0.5;
-	AO = s.ao;
-	AO_LIGHT_AFFECT = ao_light_affect;
-	BACKLIGHT = s.backlight;
 }

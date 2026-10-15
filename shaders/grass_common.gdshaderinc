@@ -94,10 +94,30 @@ vec3 grass_field_normal(vec3 ground_n, float gust, float tilt) {
 	return normalize(ground_n - vec3(wdir.x, 0.0, wdir.y) * bend);
 }
 
-// 0 for plants that cast no shadow at this distance, in shadow passes
-// (orthographic projection); 1 otherwise.
+// Per-plant randoms in [0, 1): x (r0) height or size and flutter phase, y (r1)
+// width, lean, flutter speed and colour, z (r2) yaw. In one place so blades
+// and cards draw them with the same seed offsets.
+vec3 grass_randoms(ivec2 seed) {
+	return vec3(world_hash(seed), world_hash(seed + ivec2(911, 37)), world_hash(seed + ivec2(-71, 513)));
+}
+
+// True in shadow passes: their cameras (directional shadows) are orthographic.
+bool is_shadow_pass(mat4 projection) {
+	return projection[3][3] == 1.0;
+}
+
+// Height fraction along a plant (0 root, 1 tip) from its interpolated value.
+// With MSAA a pixel is shaded at its centre even when the triangle only
+// covers one of its samples, so varyings are extrapolated: on sub-pixel
+// far blades t ran far above 1 and the backlight (x t) lit single pixels
+// white. Clamp everything derived from it.
+float grass_height_fraction(float v_height) {
+	return clamp(v_height, 0.0, 1.0);
+}
+
+// 0 for plants that cast no shadow at this distance, in shadow passes; 1 otherwise.
 float grass_shadow_keep(ivec2 seed, float dist, mat4 projection) {
-	if (projection[3][3] != 1.0) {
+	if (!is_shadow_pass(projection)) {
 		return 1.0;
 	}
 	float fade = smoothstep(shadow_fade_start, max(shadow_fade_end, shadow_fade_start + 1e-3), dist);

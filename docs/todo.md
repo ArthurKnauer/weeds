@@ -131,13 +131,17 @@ need no perf bench; run the unit tests and the smoke steps named.
   Done: `scripts/GrassBench.cs` holds the bench steps, its text and the
   budget; `PerfPanel` creates it, feeds it GPU times and quits with its
   exit code. Bench output and exit code unchanged.
-- [ ] **Shared code in the plant shaders.** `grass.gdshader` and
+- [X] **Shared code in the plant shaders.** `grass.gdshader` and
   `grass_cards.gdshader` repeat the per-plant randoms (`r0`/`r1`/`r2`, same
   seed offsets), the closing output block and the MSAA clamp comment. Add a
   `grass_randoms(seed)` to `grass_common.gdshaderinc` so the offsets can't
   drift, and an `is_shadow_pass()` for the three
   `PROJECTION_MATRIX[3][3] == 1.0` tests. A shader change: bench and
   screenshot diff, which should match pixel for pixel.
+  Done 2026-10-15: `grass_randoms`, `is_shadow_pass` and
+  `grass_height_fraction` (with the MSAA comment) in `grass_common`, the
+  output block as the `GRASS_SHADING_OUTPUT` macro in `grass_shading`
+  (functions cannot write built-ins). Screenshot identical, bench unchanged.
 - [ ] **Stale comments and docs.**
   - `grass_cards.gdshader` header: "F6 cycles grass variants" no longer
     exists.

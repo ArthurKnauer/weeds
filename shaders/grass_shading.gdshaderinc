@@ -37,6 +37,20 @@ uniform float far_root_lift : hint_range(0.0, 1.0, 0.01) = 0.6;
 
 group_uniforms;
 
+// Writes a plant's shading (a GrassShading s) and colour to the fragment
+// outputs. A macro: functions cannot write the built-ins.
+#define GRASS_SHADING_OUTPUT(s, col) \
+	NORMAL = normalize((VIEW_MATRIX * vec4((s).normal, 0.0)).xyz); \
+	ALBEDO = (col); \
+	ROUGHNESS = (s).roughness; \
+	SPECULAR = (s).specular; \
+	EMISSION = (s).emission; \
+	RIM = (s).rim; \
+	RIM_TINT = 0.5; \
+	AO = (s).ao; \
+	AO_LIGHT_AFFECT = ao_light_affect; \
+	BACKLIGHT = (s).backlight
+
 // Root colour of a plant at this distance from the viewer (see root_fade).
 vec3 grass_far_root(vec3 root, vec3 tip, float dist) {
 	return mix(root, tip, far_root_lift * smoothstep(root_lift_start, root_lift_end, dist));

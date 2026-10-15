@@ -98,9 +98,8 @@ float patch_mask(vec2 world_xz) {
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	ivec2 seed = grass_seed(chunk_cell, INSTANCE_ID);
-	float r0 = world_hash(seed);
-	float r1 = world_hash(seed + ivec2(911, 37));
-	float r2 = world_hash(seed + ivec2(-71, 513));
+	vec3 r = grass_randoms(seed);
+	float r0 = r.x, r1 = r.y, r2 = r.z;
 	float rank = INSTANCE_CUSTOM.r;
 
 	float dist = length(origin.xz - player_position.xz);
@@ -142,7 +141,7 @@ void vertex() {
 	// whole quad makes the same decision. Orthographic (directional shadow)
 	// cameras look along CAMERA_DIRECTION_WORLD; quads edge-on to the sun cast
 	// next to no shadow either.
-	vec3 to_card = PROJECTION_MATRIX[3][3] == 1.0 ? CAMERA_DIRECTION_WORLD : origin - CAMERA_POSITION_WORLD;
+	vec3 to_card = is_shadow_pass(PROJECTION_MATRIX) ? CAMERA_DIRECTION_WORLD : origin - CAMERA_POSITION_WORLD;
 	float view_facing = abs(dot(n_xz, normalize(to_card.xz + vec2(1e-6, 0.0))));
 	float threshold = edge_cull_max * smoothstep(edge_cull_near, edge_cull_far, dist);
 	v_edge_visibility = threshold > 0.0 ? smoothstep(threshold * (1.0 - edge_cull_fade), threshold, view_facing) : 1.0;
@@ -179,11 +178,7 @@ void fragment() {
 	ALPHA_ANTIALIASING_EDGE = alpha_cutoff * 0.6;
 	ALPHA_TEXTURE_COORDINATE = texel;
 
-	// With MSAA a pixel is shaded at its centre even when the triangle only
-	// covers one of its samples, so varyings are extrapolated: on sub-pixel
-	// far blades t ran far above 1 and the backlight (x t) lit single pixels
-	// white. Clamp everything derived from it.
-	float t = clamp(v_height, 0.0, 1.0);
+	float t = grass_height_fraction(v_height);
 	vec3 palette = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));
 	// The smallest mip is the atlas average (colour under transparency is
 	// bled from the blades), a stable reference for the texture's brightness.
@@ -209,15 +204,5 @@ void fragment() {
 
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	GrassShading s = grass_shading(grass_light_at_fraction(t), cn, v_field_normal, v_far, view, roughness, transmit, v_dist);
-	NORMAL = normalize((VIEW_MATRIX * vec4(s.normal, 0.0)).xyz);
-
-	ALBEDO = col;
-	ROUGHNESS = s.roughness;
-	SPECULAR = s.specular;
-	EMISSION = s.emission;
-	RIM = s.rim;
-	RIM_TINT = 0.5;
-	AO = s.ao;
-	AO_LIGHT_AFFECT = ao_light_affect;
-	BACKLIGHT = s.backlight;
+	GRASS_SHADING_OUTPUT(s, col);
 }

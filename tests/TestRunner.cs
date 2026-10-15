@@ -58,6 +58,7 @@ public partial class TestRunner : Node
         Run("Grass star cards cross at the centre, 60 degrees apart", GrassStarCardGeometry);
         Run("Grass card stretch keeps width", GrassCardStretch);
         Run("Grass card UVs map roots to the strip bottom", GrassCardUvs);
+        Run("Grass blade ends in one tip vertex", GrassBladeEndsInOneTipVertex);
         Run("Flower strip atlas metadata loads", GrassStripsLoad);
         Run("Tuning slider range follows the shader hint", TuningSliderRange);
         Run("Material values compare approximately for tuning", MaterialValueComparisons);

@@ -186,9 +186,15 @@ Performance items follow the perf rule in `CLAUDE.md`.
   1.18 → 0.35 MB/s; 20 s each: GCs 1 → 0, pause 9-18 → 0 ms, worst frame
   19-29 → 4-9 ms, p99 unchanged or better. F4 shows managed KB/frame and GCs.
   Bench and screenshot unchanged (`docs/perf/2026-10-15-managed-garbage/`).
-- [ ] **R8 Triangle blade tip.** While `width_strips` is off the two tip
+- [X] **R8 Triangle blade tip.** While `width_strips` is off the two tip
   vertices coincide; a single tip vertex saves a vertex and a triangle per
   blade. Measure.
+  Done: the blade ends in one vertex at UV (0.5, 1) (near 11 vertices / 9
+  triangles instead of 12 / 10, far 5 / 3 instead of 6 / 4). Grass 1.385 →
+  1.30 ms (−0.084 ms, −6 %), budget lowered to 1.43 ms. Image: tips now get
+  the centred normal (the old last triangle used the left tip vertex, so tips
+  were lit rounded to one side); same look by eye. `width_strips` keeps a
+  pointed last segment. `docs/perf/2026-10-15-blade-tip-vertex/`.
 - [ ] **R9 Chunk draw calls.** ~750 grass and ~120 flower chunk nodes. Measure
   render-thread CPU (F4); if it matters, merge far chunks at coarse LOD levels.
 - [ ] **R10 Scene file hygiene.** `main.tscn` serialises three 192-element

@@ -32,6 +32,8 @@ uniform float view_thicken : hint_range(0.0, 1.0, 0.05) = 0.5;
 // quad_width_px, untouched above quad_width_px + quad_width_span.
 // Off by default: in a first test it added flicker after view_thicken
 // (docs/visual/2026-10-14-pixel-width-strips); on for a second look.
+// The blade mesh ends in a single tip vertex (GrassBladeMesh), so strips
+// keep a pointed last segment.
 uniform bool width_strips = false;
 uniform float quad_width_px : hint_range(0.0, 8.0, 0.1) = 1.0;
 uniform float quad_width_span : hint_range(0.1, 8.0, 0.1) = 2.0;
@@ -170,7 +172,8 @@ void vertex() {
 			// abs: the projection flips y on some backends.
 			float pixels = width * abs(PROJECTION_MATRIX[1][1]) * 0.5 * VIEWPORT_SIZE.y / view_depth;
 			float strip = 1.0 - clamp((pixels - quad_width_px) / quad_width_span, 0.0, 1.0);
-			// The mean of (1 - t)^taper over the blade: the strip keeps the area.
+			// The mean of (1 - t)^taper over the blade: the strip keeps the area
+			// (bar the pointed last segment: the mesh has one tip vertex).
 			taper = mix(taper, 1.0 / (blade_taper + 1.0), strip);
 		}
 		VERTEX = grass_bent_point(origin, height, bend, t) + side * (UV.x - 0.5) * width * taper;

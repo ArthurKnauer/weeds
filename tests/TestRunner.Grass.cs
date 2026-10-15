@@ -247,6 +247,27 @@ public partial class TestRunner
         }
     }
 
+    private static void GrassBladeEndsInOneTipVertex()
+    {
+        foreach (int segments in new[] { 1, 2, 5 })
+        {
+            var arrays = GrassBladeMesh.Create(segments).SurfaceGetArrays(0);
+            Vector2[] uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+            int[] indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+            Check(uvs.Length == segments * 2 + 1, $"{segments} segments: expected {segments * 2 + 1} vertices, got {uvs.Length}");
+            Check(indices.Length == (segments * 2 - 1) * 3, $"{segments} segments: expected {segments * 2 - 1} triangles, got {indices.Length / 3}");
+            // The shader tapers the width to 0 at t = 1 and offsets by UV.x - 0.5: one centred tip.
+            Check(uvs.Count(uv => uv.Y == 1f) == 1 && uvs[^1] == new Vector2(0.5f, 1f), $"{segments} segments: tip must be a single vertex at UV (0.5, 1)");
+            for (int k = 0; k < indices.Length; k += 3)
+            {
+                Vector2 a = uvs[indices[k]], b = uvs[indices[k + 1]], c = uvs[indices[k + 2]];
+                float area = (b - a).Cross(c - a);
+                // The winding of the original quads (negative UV area), none degenerate.
+                Check(area < -1e-6f, $"{segments} segments: triangle {k / 3} is degenerate or flipped (UV area {area})");
+            }
+        }
+    }
+
     private static void GrassStripsLoad()
     {
         var strips = GrassCardMesh.LoadStrips("res://assets/tansy_cards/tansy_strips.json");

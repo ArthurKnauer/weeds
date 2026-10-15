@@ -21,12 +21,12 @@ public sealed class GrassBench
     /// <summary>
     /// Most the grass (default spawn, `--bench`, default detail) may cost per GPU,
     /// by adapter name as Godot reports it (driver included): about 10 % above
-    /// the last measurement (docs/perf/2026-10-15-canopy-shadow). A change
+    /// the last measurement (docs/perf/2026-10-15-blade-tip-vertex). A change
     /// that breaks it fails the bench; lower it when the grass gets cheaper.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, double> GrassBudgetMs = new Dictionary<string, double>
     {
-        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.52,
+        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.43,
     };
 
     private readonly GrassField _grass;

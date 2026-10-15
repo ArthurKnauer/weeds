@@ -58,6 +58,7 @@ public partial class TestRunner : Node
         Run("Grass card UVs map roots to the strip bottom", GrassCardUvs);
         Run("Flower strip atlas metadata loads", GrassStripsLoad);
         Run("Tuning slider range follows the shader hint", TuningSliderRange);
+        Run("Material values compare exactly for Terrain, approximately for tuning", MaterialValueComparisons);
         Run("Tuning layout places every grass and terrain uniform once", TuningLayoutComplete);
         Run("Wind field samples like a repeating bilinear texture", WindFieldSampling);
         Run("Wind offset wraps without changing the field", WindOffsetWrap);

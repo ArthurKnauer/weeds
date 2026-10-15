@@ -51,7 +51,7 @@ public partial class TuningPanel : Control
         Func<Variant> Get, Func<Variant> Default, Action<Variant> Set,
         string? Row = null, string Tooltip = "", (double Min, double Max, double Step)? Slider = null)
     {
-        public bool Changed => !SameValue(Get(), Default());
+        public bool Changed => !MaterialValues.EqualApprox(Get(), Default());
     }
 
     private readonly record struct UniformInfo(Variant.Type Type, PropertyHint Hint, string HintString);
@@ -322,7 +322,7 @@ public partial class TuningPanel : Control
                     ShaderGlobals.ProjectValue(g.Name).AsDouble(), v => ShaderGlobals.Set(g.Name, (float)v));
                 break;
             case GlobalColorEntry c:
-                AddColorRow(c.Label, c.Name, ToColor(ShaderGlobals.Get(c.Name)), () => ToColor(GlobalColorDefault(c)),
+                AddColorRow(c.Label, c.Name, MaterialValues.ToColor(ShaderGlobals.Get(c.Name)), () => MaterialValues.ToColor(GlobalColorDefault(c)),
                     color => ShaderGlobals.Set(c.Name, new Vector3(color.R, color.G, color.B)));
                 break;
             case EnvironmentEntry e when Environment is Godot.Environment env:
@@ -434,19 +434,19 @@ public partial class TuningPanel : Control
             || Info(shader, name) is not UniformInfo info)
             return;
         string tooltip = $"{name}  ({Materials.First(m => m.Target == target).Scene})";
-        Variant value = CurrentValue(material, shader, name);
+        Variant value = MaterialValues.Value(material, name);
         switch (info.Type)
         {
             case Variant.Type.Float:
             {
                 Range range = SliderRange(info.Hint, info.HintString, (float)initial.AsDouble());
-                AddSliderRow(label, tooltip, range.Min, range.Max, range.Step, () => CurrentValue(material, shader, name).AsDouble(),
+                AddSliderRow(label, tooltip, range.Min, range.Max, range.Step, () => MaterialValues.Value(material, name).AsDouble(),
                     initial.AsDouble(), v => material.SetShaderParameter(name, (float)v));
                 break;
             }
             case Variant.Type.Color:
             case Variant.Type.Vector3 when info.Hint == PropertyHint.ColorNoAlpha:
-                AddColorRow(label, tooltip, ToColor(value), () => ToColor(initial),
+                AddColorRow(label, tooltip, MaterialValues.ToColor(value), () => MaterialValues.ToColor(initial),
                     c => material.SetShaderParameter(name, info.Type == Variant.Type.Color ? c : new Vector3(c.R, c.G, c.B)));
                 break;
             case Variant.Type.Bool:
@@ -455,7 +455,7 @@ public partial class TuningPanel : Control
             case Variant.Type.Int:
             {
                 Range range = SliderRange(info.Hint, info.HintString, initial.AsInt64());
-                AddSliderRow(label, tooltip, range.Min, range.Max, Math.Max(1.0, Math.Round(range.Step)), () => CurrentValue(material, shader, name).AsInt64(),
+                AddSliderRow(label, tooltip, range.Min, range.Max, Math.Max(1.0, Math.Round(range.Step)), () => MaterialValues.Value(material, name).AsInt64(),
                     initial.AsInt64(), v => material.SetShaderParameter(name, (int)Math.Round(v)));
                 break;
             }
@@ -484,16 +484,10 @@ public partial class TuningPanel : Control
         if (material.Shader is Shader shader)
         {
             foreach (var (name, _) in TunableUniforms(shader))
-                defaults[name] = CurrentValue(material, shader, name);
+                defaults[name] = MaterialValues.Value(material, name);
         }
         _defaults[material] = defaults;
         return defaults;
-    }
-
-    private static Variant CurrentValue(ShaderMaterial material, Shader shader, string name)
-    {
-        Variant value = material.GetShaderParameter(name);
-        return value.VariantType != Variant.Type.Nil ? value : RenderingServer.ShaderGetParameterDefault(shader.GetRid(), name);
     }
 
     /// <summary>The layout's environment entries, <c>fog_mode</c> first: setting it resets the density.</summary>
@@ -581,10 +575,6 @@ public partial class TuningPanel : Control
         };
     }
 
-    private static Color ToColor(Variant value) => value.VariantType == Variant.Type.Vector3
-        ? new Color(value.AsVector3().X, value.AsVector3().Y, value.AsVector3().Z)
-        : value.AsColor();
-
     /// <summary>Every value back to its default (see the class summary).</summary>
     internal void ResetAll()
     {
@@ -614,14 +604,14 @@ public partial class TuningPanel : Control
     {
         foreach (var (target, scene) in Materials)
         {
-            if (Material(target) is not ShaderMaterial { Shader: Shader shader } material)
+            if (Material(target) is not ShaderMaterial { Shader: not null } material)
                 continue;
             IReadOnlyCollection<string> skip = TuningLayout.Untunable(target);
             foreach (var (name, initial) in Defaults(material))
             {
                 if (!skip.Contains(name))
                     yield return new Tunable(scene, name, $"; {scene} (main.tscn sub_resource)", $"shader_parameter/{name} = ",
-                        () => CurrentValue(material, shader, name), () => initial, v => material.SetShaderParameter(name, v));
+                        () => MaterialValues.Value(material, name), () => initial, v => material.SetShaderParameter(name, v));
             }
         }
         foreach (Tunable tunable in _nodeTunables)
@@ -801,14 +791,6 @@ public partial class TuningPanel : Control
             DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(SavePath));
         }
     }
-
-    /// <summary>Equal up to float precision: the scene stores doubles, sliders write floats back.</summary>
-    private static bool SameValue(Variant a, Variant b) => (a.VariantType, b.VariantType) switch
-    {
-        (Variant.Type.Float, Variant.Type.Float) => Mathf.IsEqualApprox((float)a.AsDouble(), (float)b.AsDouble()),
-        (Variant.Type.Color or Variant.Type.Vector3, Variant.Type.Color or Variant.Type.Vector3) => ToColor(a).IsEqualApprox(ToColor(b)),
-        _ => a.Equals(b),
-    };
 
     private static string Serialize(Variant value) => value.VariantType switch
     {

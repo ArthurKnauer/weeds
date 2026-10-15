@@ -208,6 +208,26 @@ public partial class TestRunner
         Check(negative.Min <= -4f && negative.Max >= 0f, $"negative values need a negative range: {negative}");
     }
 
+    private static void MaterialValueComparisons()
+    {
+        // A slider writes a float back over the scene's double: equal for the
+        // panel, a change for Terrain.
+        Variant scene = 0.1, slider = 0.1f;
+        Check(MaterialValues.EqualApprox(scene, slider), "a float written back must match its double");
+        Check(!MaterialValues.EqualExact(scene, slider), "exact comparison must see the float rounding");
+        Check(!MaterialValues.EqualApprox(0.1, 0.11), "approximate comparison must still see a real change");
+
+        Variant color = new Color(0.1f, 0.2f, 0.3f), vector = new Vector3(0.1f, 0.2f, 0.3f);
+        Check(MaterialValues.EqualApprox(color, vector), "a vec3 colour must match the same Color");
+        Check(!MaterialValues.EqualExact(color, vector), "exact comparison must see the type change");
+        Check(MaterialValues.EqualExact(color, new Color(0.1f, 0.2f, 0.3f)), "the same colour is unchanged");
+
+        Check(MaterialValues.EqualExact(true, true) && MaterialValues.EqualExact(3, 3), "the same bool or int is unchanged");
+        Check(!MaterialValues.EqualExact(3, 4) && !MaterialValues.EqualApprox(3, 4), "a different int is a change");
+        // Terrain starts with Nil copies, so Nil must never count as unchanged.
+        Check(!MaterialValues.EqualExact(default, default), "Nil must count as changed");
+    }
+
     /// <summary>Samplers that are deliberately left empty (their hint default is wanted).</summary>
     /// <summary>Samplers a material may leave empty: the cloud noise, and the card
     /// material maps (read only with use_material_maps).</summary>

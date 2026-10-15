@@ -64,7 +64,7 @@ public partial class Terrain : MeshInstance3D, IGround
             for (int i = 0; i < CanopyParameters.Length; i++)
             {
                 Variant value = MaterialValues.Value(grass, CanopyParameters[i]);
-                if (SameValue(value, _copied[i]))
+                if (MaterialValues.EqualExact(value, _copied[i]))
                     continue;
                 TerrainMaterial.SetShaderParameter(CanopyParameters[i], value);
                 _copied[i] = value;
@@ -84,16 +84,6 @@ public partial class Terrain : MeshInstance3D, IGround
         Size = new Vector2(size, size),
         SubdivideWidth = subdivisions - 1,
         SubdivideDepth = subdivisions - 1,
-    };
-
-    /// <summary>Equal canopy uniform values (floats and colours); anything else counts as changed.</summary>
-    public static bool SameValue(Variant a, Variant b) => a.VariantType == b.VariantType && a.VariantType switch
-    {
-        Variant.Type.Float => a.AsDouble() == b.AsDouble(),
-        Variant.Type.Color => a.AsColor() == b.AsColor(),
-        Variant.Type.Bool => a.AsBool() == b.AsBool(),
-        Variant.Type.Int => a.AsInt64() == b.AsInt64(),
-        _ => false,
     };
 
     public bool TryGetHeight(Vector3 position, out float height)

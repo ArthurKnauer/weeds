@@ -115,10 +115,13 @@ need no perf bench; run the unit tests and the smoke steps named.
   Done 2026-10-15: `scripts/CommandLine.cs`; an automated run (bench,
   screenshot, perf dump, wind recording, Movie Maker) now also locks the
   player input.
-- [ ] **Shared `Variant` helpers.** `TuningPanel.CurrentValue` duplicates
+- [X] **Shared `Variant` helpers.** `TuningPanel.CurrentValue` duplicates
   `MaterialValues.Value`. `Terrain.SameValue` (exact) and
   `TuningPanel.SameValue` (approximate) both compare Variants; move both to
   `MaterialValues` with names that say which is which.
+  Done: the panel reads `MaterialValues.Value`; the comparisons are
+  `MaterialValues.EqualExact` (Terrain) and `EqualApprox` (panel), with
+  `ToColor` beside them, and a unit test pins the difference.
 - [ ] **Grass bench as its own class.** `PerfPanel.cs` is the F4 overlay, the
   `--perf-dump` run and the `--bench` runner with its budget. Move
   `CreateBench`, `BenchText` and `GrassBudgetMs` (about 70 lines) into a

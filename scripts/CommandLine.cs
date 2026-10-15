@@ -17,7 +17,7 @@ namespace Meadow;
 /// <item>`--distances`: start with the grass distance markers shown (<see cref="GrassDistanceMarkers"/>).</item>
 /// <item>`--perf`: start with the perf panel open; `--perf-dump` also runs the per-feature
 /// GPU breakdown, prints it and quits (<see cref="PerfPanel"/>).</item>
-/// <item>`--bench=SECONDS`: the grass bench, prints and quits (<see cref="PerfPanel"/>).</item>
+/// <item>`--bench=SECONDS`: the grass bench, prints and quits (<see cref="GrassBench"/>).</item>
 /// <item>`--screenshot=PATH`: captures a frame after 4 s and quits (<see cref="Hud"/>).</item>
 /// <item>`--wind-wav=PATH`: records the wind sound and its levels, then quits (<see cref="WindAudio"/>).</item>
 /// <item>`--only=STEP,STEP`: smoke test steps to run (tests/SmokeTest.cs).</item>

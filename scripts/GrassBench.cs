@@ -1,0 +1,103 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Godot;
+
+namespace Meadow;
+
+/// <summary>
+/// `-- --bench=5` measures only the grass: 5 s with it, 5 s without, 5 s
+/// with it but casting no shadows, 5 s with it again, then prints the
+/// medians and quits; with exit code 1 when the grass is over its
+/// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
+/// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
+/// no matter how fast the GPU is; seconds count at that rate.
+///
+/// <see cref="PerfPanel"/> owns it and feeds it the GPU time of each frame.
+/// </summary>
+public sealed class GrassBench
+{
+    /// <summary>
+    /// Most the grass (default spawn, `--bench`, default detail) may cost per GPU,
+    /// by adapter name as Godot reports it (driver included): about 10 % above
+    /// the last measurement (docs/perf/2026-10-15-canopy-shadow). A change
+    /// that breaks it fails the bench; lower it when the grass gets cheaper.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, double> GrassBudgetMs = new Dictionary<string, double>
+    {
+        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.52,
+    };
+
+    private readonly GrassField _grass;
+    private readonly GpuCostProbe _probe;
+
+    private GrassBench(GrassField grass, GpuCostProbe probe)
+    {
+        _grass = grass;
+        _probe = probe;
+    }
+
+    /// <summary>The bench `--bench=SECONDS` asks for, or null without (or with a bad) flag.</summary>
+    public static GrassBench? FromCommandLine(GrassField? grass)
+    {
+        string? arg = CommandLine.Value("--bench");
+        if (arg == null || grass == null)
+            return null;
+        if (!double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) || seconds <= 0)
+        {
+            GD.PushWarning($"GrassBench: bad --bench={arg}, expected seconds like --bench=5.");
+            return null;
+        }
+        var shadows = new GpuCostProbe.Feature("Grass shadows", () => grass.CastsShadows = false, () => grass.CastsShadows = true);
+        var probe = new GpuCostProbe(new[] { PerfPanel.Toggle("Grass", grass), shadows })
+        {
+            WarmupFrames = 30,
+            SampleFrames = (int)Math.Round(seconds * CommandLine.FixedFps),
+        };
+        return new GrassBench(grass, probe);
+    }
+
+    public void Tick(double gpuMs) => _probe.Tick(gpuMs);
+
+    /// <summary>
+    /// Called once per panel window: starts the bench once the scene has
+    /// settled, and when it is done prints the result and returns the exit
+    /// code (0 within budget, 1 over); null while it is still running.
+    /// </summary>
+    public int? Update()
+    {
+        if (!_probe.Running && _probe.Results.Count == 0 && Engine.GetProcessFrames() > 120)
+            _probe.Start();
+        else if (!_probe.Running && _probe.Results.Count > 0)
+        {
+            var (text, withinBudget) = Text(_probe, _grass.ActiveBladeCount);
+            GD.Print(text);
+            return withinBudget ? 0 : 1;
+        }
+        return null;
+    }
+
+    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, long blades)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        IReadOnlyList<double> m = bench.StepMedians;
+        double cost = bench.Results.First(r => r.Name == "Grass").CostMs;
+        double shadows = bench.Results.First(r => r.Name == "Grass shadows").CostMs;
+        string text = string.Format(inv,
+            "--- bench ({0} frames per step, GPU median ms) ---\n" +
+            "with grass:    {1:0.000} (before {2:0.000}, after {3:0.000})\n" +
+            "without grass: {4:0.000}\n" +
+            "grass:         {5:0.000}\n" +
+            "grass shadows: {6:0.000} (grass without shadows {7:0.000})\n" +
+            "blades submitted: {8}",
+            bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], cost, shadows, m[2] - m[1], blades);
+
+        string adapter = RenderingServer.GetVideoAdapterName();
+        bool customised = CommandLine.Value("--detail") != null;
+        if (customised || !GrassBudgetMs.TryGetValue(adapter, out double budget))
+            return (text + $"\nbudget: none for {adapter}{(customised ? " at this detail" : "")}", true);
+        bool within = cost <= budget;
+        return (text + string.Format(inv, "\nbudget: grass <= {0:0.00} ms on {1}: {2}", budget, adapter, within ? "OK" : "OVER BUDGET"), within);
+    }
+}

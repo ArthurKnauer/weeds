@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using System.Text;
 using Godot;
 
@@ -52,7 +51,7 @@ public partial class PerfPanel : Control
     private readonly Dictionary<string, double> _passWindowMs = new();
     private readonly List<KeyValuePair<string, double>> _passSorted = new();
     private GpuCostProbe? _probe;
-    private GpuCostProbe? _bench;
+    private GrassBench? _bench;
     private Rid _viewport;
 
     // Window accumulators.
@@ -74,7 +73,7 @@ public partial class PerfPanel : Control
         // feature breakdown, prints the panel and quits.
         _dumpRequested = CommandLine.Has("--perf-dump");
         bool startVisible = _dumpRequested || CommandLine.Has("--perf");
-        _bench = CreateBench();
+        _bench = GrassBench.FromCommandLine(Grass);
         SetPanelVisible(startVisible || _bench != null);
     }
 
@@ -154,17 +153,10 @@ public partial class PerfPanel : Control
                 }
             }
 
-            if (_bench != null)
+            if (_bench?.Update() is int exitCode)
             {
-                if (!_bench.Running && _bench.Results.Count == 0 && Engine.GetProcessFrames() > 120)
-                    _bench.Start();
-                else if (!_bench.Running && _bench.Results.Count > 0)
-                {
-                    var (text, withinBudget) = BenchText(_bench, Grass?.ActiveBladeCount ?? 0);
-                    GD.Print(text);
-                    _bench = null;
-                    GetTree().Quit(withinBudget ? 0 : 1);
-                }
+                _bench = null;
+                GetTree().Quit(exitCode);
             }
         }
     }
@@ -280,68 +272,8 @@ public partial class PerfPanel : Control
         return features;
     }
 
-    /// <summary>
-    /// `-- --bench=5` measures only the grass: 5 s with it, 5 s without, 5 s
-    /// with it but casting no shadows, 5 s with it again, then prints the
-    /// medians and quits; with exit code 1 when the grass is over its
-    /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
-    /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
-    /// no matter how fast the GPU is; seconds count at that rate.
-    /// </summary>
-    private GpuCostProbe? CreateBench()
-    {
-        string? arg = CommandLine.Value("--bench");
-        if (arg == null || Grass == null)
-            return null;
-        if (!double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) || seconds <= 0)
-        {
-            GD.PushWarning($"PerfPanel: bad --bench={arg}, expected seconds like --bench=5.");
-            return null;
-        }
-        GrassField grass = Grass;
-        var shadows = new GpuCostProbe.Feature("Grass shadows", () => grass.CastsShadows = false, () => grass.CastsShadows = true);
-        return new GpuCostProbe(new[] { Toggle("Grass", Grass), shadows })
-        {
-            WarmupFrames = 30,
-            SampleFrames = (int)Math.Round(seconds * CommandLine.FixedFps),
-        };
-    }
-
-    /// <summary>
-    /// Most the grass (default spawn, `--bench`, default detail) may cost per GPU,
-    /// by adapter name as Godot reports it (driver included): about 10 % above
-    /// the last measurement (docs/perf/2026-10-15-canopy-shadow). A change
-    /// that breaks it fails the bench; lower it when the grass gets cheaper.
-    /// </summary>
-    public static readonly IReadOnlyDictionary<string, double> GrassBudgetMs = new Dictionary<string, double>
-    {
-        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.52,
-    };
-
-    private static (string Text, bool WithinBudget) BenchText(GpuCostProbe bench, long blades)
-    {
-        var inv = CultureInfo.InvariantCulture;
-        IReadOnlyList<double> m = bench.StepMedians;
-        double cost = bench.Results.First(r => r.Name == "Grass").CostMs;
-        double shadows = bench.Results.First(r => r.Name == "Grass shadows").CostMs;
-        string text = string.Format(inv,
-            "--- bench ({0} frames per step, GPU median ms) ---\n" +
-            "with grass:    {1:0.000} (before {2:0.000}, after {3:0.000})\n" +
-            "without grass: {4:0.000}\n" +
-            "grass:         {5:0.000}\n" +
-            "grass shadows: {6:0.000} (grass without shadows {7:0.000})\n" +
-            "blades submitted: {8}",
-            bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], cost, shadows, m[2] - m[1], blades);
-
-        string adapter = RenderingServer.GetVideoAdapterName();
-        bool customised = CommandLine.Value("--detail") != null;
-        if (customised || !GrassBudgetMs.TryGetValue(adapter, out double budget))
-            return (text + $"\nbudget: none for {adapter}{(customised ? " at this detail" : "")}", true);
-        bool within = cost <= budget;
-        return (text + string.Format(inv, "\nbudget: grass <= {0:0.00} ms on {1}: {2}", budget, adapter, within ? "OK" : "OVER BUDGET"), within);
-    }
-
-    private static GpuCostProbe.Feature Toggle(string name, Node3D node)
+    /// <summary>A feature that hides the node, then restores its visibility.</summary>
+    internal static GpuCostProbe.Feature Toggle(string name, Node3D node)
     {
         bool visible = true;
         return new GpuCostProbe.Feature(name, () => { visible = node.Visible; node.Visible = false; }, () => node.Visible = visible);

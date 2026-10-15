@@ -122,12 +122,15 @@ need no perf bench; run the unit tests and the smoke steps named.
   Done: the panel reads `MaterialValues.Value`; the comparisons are
   `MaterialValues.EqualExact` (Terrain) and `EqualApprox` (panel), with
   `ToColor` beside them, and a unit test pins the difference.
-- [ ] **Grass bench as its own class.** `PerfPanel.cs` is the F4 overlay, the
+- [X] **Grass bench as its own class.** `PerfPanel.cs` is the F4 overlay, the
   `--perf-dump` run and the `--bench` runner with its budget. Move
   `CreateBench`, `BenchText` and `GrassBudgetMs` (about 70 lines) into a
   `GrassBench` (`FixedFps` is now `CommandLine.FixedFps`). Update
   CLAUDE.md, which names `PerfPanel.GrassBudgetMs`. Check: one `--bench=5` run still prints and
   exits as before.
+  Done: `scripts/GrassBench.cs` holds the bench steps, its text and the
+  budget; `PerfPanel` creates it, feeds it GPU times and quits with its
+  exit code. Bench output and exit code unchanged.
 - [ ] **Shared code in the plant shaders.** `grass.gdshader` and
   `grass_cards.gdshader` repeat the per-plant randoms (`r0`/`r1`/`r2`, same
   seed offsets), the closing output block and the MSAA clamp comment. Add a

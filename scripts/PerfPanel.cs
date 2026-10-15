@@ -30,7 +30,6 @@ public partial class PerfPanel : Control
     /// <summary>The panel sits below this label while it is shown (the F3 stats, also top left).</summary>
     [Export] public Control? Above { get; set; }
     [Export] public float WindowSeconds { get; set; } = 0.5f;
-    [Export] public int FontSize { get; set; } = 14;
 
     private enum RowKind { Header, Value, Note }
 
@@ -40,7 +39,6 @@ public partial class PerfPanel : Control
     private static readonly Color GpuColor = new(1f, 0.62f, 0.3f);
     private static readonly Color FeatureColor = new(0.55f, 0.9f, 0.45f);
 
-    private const float Padding = 10f;
     private const float LabelWidth = 190f;
     private const float ValueWidth = 120f;
     private const float BarWidth = 110f;
@@ -66,6 +64,7 @@ public partial class PerfPanel : Control
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Ignore;
+        Theme = UiTheme.Perf;
         _viewport = GetViewport().GetViewportRid();
         _probe = new GpuCostProbe(BuildFeatures());
 
@@ -344,45 +343,51 @@ public partial class PerfPanel : Control
     public override void _Draw()
     {
         Font font = GetThemeDefaultFont();
-        float lineHeight = FontSize + 5f;
-        float width = Padding * 2 + LabelWidth + ValueWidth + BarWidth;
-        float height = Padding * 2 + lineHeight * _rows.Count;
+        int fontSize = GetThemeDefaultFontSize();
+        StyleBox background = GetThemeStylebox("panel", UiTheme.OverlayPanel);
+        float lineHeight = fontSize + 5f;
+        float width = background.GetMinimumSize().X + LabelWidth + ValueWidth + BarWidth;
+        float height = background.GetMinimumSize().Y + lineHeight * _rows.Count;
 
         // Top left, so the tuning panel (right) can be open beside it.
         float top = Above is { Visible: true } ? Above.GetGlobalRect().End.Y + 8f : 12f;
-        Vector2 origin = new(16f, top);
-        DrawRect(new Rect2(origin, width, height), new Color(0.05f, 0.06f, 0.08f, 0.78f));
+        var panel = new Rect2(new Vector2(16f, top), width, height);
+        DrawStyleBox(background, panel);
+        Vector2 origin = panel.Position + background.GetOffset();
 
         // Bars are scaled so a full bar is one frame at the display refresh rate.
         float refresh = Mathf.Max(DisplayServer.ScreenGetRefreshRate(), 30f);
         double budgetMs = 1000.0 / refresh;
 
-        float ascent = font.GetAscent(FontSize);
-        float y = origin.Y + Padding;
+        Color headerColor = GetThemeColor("font_color", UiTheme.Title);
+        Color valueColor = GetThemeColor("font_color", "Label");
+        Color noteColor = GetThemeColor("font_color", UiTheme.Note);
+        float ascent = font.GetAscent(fontSize);
+        float y = origin.Y;
         foreach (Row row in _rows)
         {
-            var textColor = row.Kind switch
+            Color textColor = row.Kind switch
             {
-                RowKind.Header => new Color(1f, 1f, 1f),
-                RowKind.Note => new Color(0.7f, 0.72f, 0.76f),
-                _ => new Color(0.88f, 0.9f, 0.92f),
+                RowKind.Header => headerColor,
+                RowKind.Note => noteColor,
+                _ => valueColor,
             };
-            float x = origin.X + Padding + row.Indent * 12f;
+            float x = origin.X + row.Indent * 12f;
             DrawString(font, new Vector2(x, y + ascent), row.Label, HorizontalAlignment.Left,
-                row.Kind == RowKind.Note ? -1 : LabelWidth - row.Indent * 12f, FontSize, textColor);
+                row.Kind == RowKind.Note ? -1 : LabelWidth - row.Indent * 12f, fontSize, textColor);
 
             if (row.Kind != RowKind.Note && (row.Ms != 0 || row.PeakMs >= 0))
             {
                 string value = row.PeakMs >= 0
                     ? $"{Display(row.Ms),5:0.00}  pk {row.PeakMs:0.0}"
                     : $"{Display(row.Ms),5:0.00} ms";
-                DrawString(font, new Vector2(origin.X + Padding + LabelWidth, y + ascent), value,
-                    HorizontalAlignment.Left, ValueWidth, FontSize, textColor);
+                DrawString(font, new Vector2(origin.X + LabelWidth, y + ascent), value,
+                    HorizontalAlignment.Left, ValueWidth, fontSize, textColor);
 
                 if (row.BarColor is { } barColor)
                 {
                     float fill = (float)Math.Clamp(row.Ms / budgetMs, 0.0, 1.0);
-                    var bar = new Rect2(origin.X + Padding + LabelWidth + ValueWidth, y + 3f, BarWidth - 4f, lineHeight - 8f);
+                    var bar = new Rect2(origin.X + LabelWidth + ValueWidth, y + 3f, BarWidth - 4f, lineHeight - 8f);
                     DrawRect(bar, new Color(1f, 1f, 1f, 0.08f));
                     DrawRect(bar with { Size = bar.Size with { X = bar.Size.X * fill } }, barColor);
                 }

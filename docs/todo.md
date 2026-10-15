@@ -92,10 +92,16 @@ Measured, not applied (revisit if the trade-off changes):
 Improvements to the current state (no new features), in working order.
 Performance items follow the perf rule in `CLAUDE.md`.
 
-- [ ] **R1 UI scales with resolution.** Set `display/window/stretch/mode`
+- [X] **R1 UI scales with resolution.** Set `display/window/stretch/mode`
   (`canvas_items`, aspect `expand`) and move the colours, fonts, styles and
   spacing of `SettingsMenu`, `TuningPanel` and `PerfPanel` into one shared
   `Theme` resource instead of per-control overrides.
+  Done: stretch `canvas_items` / `expand` at the 1600x900 base;
+  `scripts/UiTheme.cs` builds the shared themes (palette, font sizes, type
+  variations for title, heading, note, dialog and overlay panels, plain tabs,
+  spacing), set on each panel's root; PerfPanel draws with the theme's font,
+  colours and overlay style box. Menu pixel-identical at 1600x900; the tuning
+  panel gained the overlay style (10 px margin), the perf panel rounded corners.
 - [ ] **R2 One owner per value, no polling.** The sun's energy is written by
   `SceneSettings` and rewritten by `CanopyShadow`, which detects outside
   changes with `IsEqualApprox`: give it one owner. `Terrain._Process` copies

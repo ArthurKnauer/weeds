@@ -33,7 +33,6 @@ public partial class TuningPanel : Control
     [Export] public SceneSettings? Settings { get; set; }
     [Export] public GrassDistanceMarkers? DistanceMarkers { get; set; }
     [Export] public CanopyShadow? CanopyShadow { get; set; }
-    [Export] public int FontSize { get; set; } = 13;
 
     public const string SavePath = "user://tuning.cfg";
 
@@ -182,11 +181,13 @@ public partial class TuningPanel : Control
 
     private void BuildFrame()
     {
+        Theme = UiTheme.Tuning;
         var panel = new PanelContainer
         {
+            ThemeTypeVariation = UiTheme.OverlayPanel,
             AnchorLeft = 1f, AnchorRight = 1f, AnchorTop = 0f, AnchorBottom = 1f,
-            OffsetLeft = -540f, OffsetRight = -10f, OffsetTop = 10f, OffsetBottom = -80f,
-            // Wider than 530 px when the tabs need it, growing to the left.
+            OffsetLeft = -560f, OffsetRight = -10f, OffsetTop = 10f, OffsetBottom = -80f,
+            // Wider than 550 px when the tabs need it, growing to the left.
             GrowHorizontal = GrowDirection.Begin,
         };
         AddChild(panel);
@@ -195,12 +196,10 @@ public partial class TuningPanel : Control
 
         var header = new HBoxContainer();
         layout.AddChild(header);
-        var title = new Label { Text = "Tuning", TooltipText = "F7 closes; changes are kept for your next run (Copy values to make them the scene defaults)", MouseFilter = MouseFilterEnum.Pass, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        title.AddThemeFontSizeOverride("font_size", FontSize + 2);
+        var title = new Label { Text = "Tuning", TooltipText = "F7 closes; changes are kept for your next run (Copy values to make them the scene defaults)", MouseFilter = MouseFilterEnum.Pass, SizeFlagsHorizontal = SizeFlags.ExpandFill, ThemeTypeVariation = UiTheme.Title };
         header.AddChild(title);
         // A view toggle for every tab, not a tuned value (also in the Esc menu).
         _markers = new CheckBox { Text = "distance markers", FocusMode = FocusModeEnum.None, TooltipText = "Grass distance markers" };
-        _markers.AddThemeFontSizeOverride("font_size", FontSize);
         _markers.Toggled += on => { if (DistanceMarkers != null) DistanceMarkers.Shown = on; };
         header.AddChild(_markers);
         AddButton(header, "Copy values", CopyValues);
@@ -208,14 +207,12 @@ public partial class TuningPanel : Control
 
         // Every tab visible at once: the panel widens instead of scrolling the tab row.
         _tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill, ClipTabs = false };
-        _tabs.AddThemeFontSizeOverride("font_size", FontSize);
         layout.AddChild(_tabs);
     }
 
     private void AddButton(Container parent, string text, Action action)
     {
         var button = new Button { Text = text, FocusMode = FocusModeEnum.None };
-        button.AddThemeFontSizeOverride("font_size", FontSize);
         button.Pressed += action;
         parent.AddChild(button);
     }
@@ -257,7 +254,6 @@ public partial class TuningPanel : Control
         _tabTitle = title;
         var scroll = new ScrollContainer { Name = title, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         var page = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        page.AddThemeConstantOverride("separation", 4);
         scroll.AddChild(page);
         _tabs!.AddChild(scroll);
         return page;
@@ -267,8 +263,6 @@ public partial class TuningPanel : Control
     {
         string key = $"{_tabTitle}/{title}";
         var fold = new FoldableContainer { Title = title, Folded = _folded.GetValueOrDefault(key, folded), FocusMode = FocusModeEnum.None };
-        fold.AddThemeFontSizeOverride("font_size", FontSize + 1);
-        fold.AddThemeColorOverride("font_color", new Color(1f, 0.85f, 0.5f));
         fold.FoldingChanged += isFolded => _folded[key] = isFolded;
         _rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         fold.AddChild(_rows);
@@ -348,7 +342,6 @@ public partial class TuningPanel : Control
     {
         var row = new HBoxContainer();
         var text = new Label { Text = label, CustomMinimumSize = new Vector2(170f, 0f), ClipText = true, TooltipText = tooltip, MouseFilter = MouseFilterEnum.Pass };
-        text.AddThemeFontSizeOverride("font_size", FontSize);
         row.AddChild(text);
         _rows!.AddChild(row);
         return row;
@@ -358,7 +351,6 @@ public partial class TuningPanel : Control
     private Button AddResetButton(HBoxContainer row, Action reset)
     {
         var button = new Button { Text = "↺", TooltipText = "Reset to default", FocusMode = FocusModeEnum.None, Flat = true };
-        button.AddThemeFontSizeOverride("font_size", FontSize);
         button.Pressed += reset;
         row.AddChild(button);
         return button;
@@ -375,7 +367,6 @@ public partial class TuningPanel : Control
             FocusMode = FocusModeEnum.None,
         };
         var readout = new Label { Text = Format((float)value, step), CustomMinimumSize = new Vector2(56f, 0f), HorizontalAlignment = HorizontalAlignment.Right };
-        readout.AddThemeFontSizeOverride("font_size", FontSize);
         row.AddChild(slider);
         row.AddChild(readout);
         Button reset = AddResetButton(row, () =>

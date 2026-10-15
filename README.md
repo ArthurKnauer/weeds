@@ -89,6 +89,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/PlayerController.cs` | Kinematic first-person controller grounded on any `IGround`; its gait drives head bob and footsteps |
 | `scripts/FootstepSynth.cs`, `scripts/FootstepAudio.cs` | Synthesised footsteps in grass (thud, swish, crackle), played on each footfall |
 | `scripts/SettingsMenu.cs`, `scripts/PlayerSettings.cs` | Esc pause menu (World, Sound & controls, Debug tabs); its settings are kept in `user://settings.cfg` |
+| `scripts/UiTheme.cs` | The UI look shared by the pause menu, tuning and perf panels (palette, font sizes, panel styles, spacing) as `Theme`s; sizes are at the 1600x900 base, scaled with the window (`canvas_items` stretch) |
 | `scripts/MotionBlur.cs`, `shaders/motion_blur.gdshader` | Camera motion blur: full-screen quad reprojecting depth with last frame's camera (opaque geometry and sky; transparent materials such as the cards stay sharp) |
 | `scripts/ShadingRate.cs` | Variable-rate shading of the 3D view; by default 2x2 only while the camera turns fast (Esc menu → Debug, `--vrs`) |
 | `scripts/SceneSettings.cs`, `scripts/Presets.cs` | Detail and lighting presets (Balanced and golden hour are the scene as authored) |

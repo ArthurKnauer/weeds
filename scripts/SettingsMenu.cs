@@ -32,7 +32,6 @@ public partial class SettingsMenu : Control
     [Export] public Node3D? MotionBlur { get; set; }
     [Export] public GrassDistanceMarkers? DistanceMarkers { get; set; }
     [Export] public ShadingRate? ShadingRate { get; set; }
-    [Export] public int FontSize { get; set; } = 15;
     /// <summary>Open the menu when the window loses focus (off for automated runs).</summary>
     [Export] public bool PauseOnFocusLoss { get; set; } = true;
 
@@ -221,35 +220,24 @@ public partial class SettingsMenu : Control
         MouseFilter = MouseFilterEnum.Stop; // the scrim swallows clicks meant for the world
         ZIndex = 10;                        // above the HUD's hint and overlays
 
-        AddChild(new ColorRect { Color = new Color(0f, 0f, 0f, 0.35f), MouseFilter = MouseFilterEnum.Ignore, AnchorRight = 1f, AnchorBottom = 1f });
+        Theme = UiTheme.Menu;
+        AddChild(new ColorRect { Color = UiTheme.Scrim, MouseFilter = MouseFilterEnum.Ignore, AnchorRight = 1f, AnchorBottom = 1f });
 
-        var style = new StyleBoxFlat
-        {
-            BgColor = new Color(0.06f, 0.08f, 0.07f, 0.94f),
-            BorderColor = new Color(1f, 0.9f, 0.7f, 0.18f),
-            ContentMarginLeft = 24f, ContentMarginRight = 24f, ContentMarginTop = 20f, ContentMarginBottom = 20f,
-        };
-        style.SetCornerRadiusAll(8);
-        style.SetBorderWidthAll(1);
         var panel = new PanelContainer
         {
+            ThemeTypeVariation = UiTheme.DialogPanel,
             AnchorLeft = 0.5f, AnchorRight = 0.5f, AnchorTop = 0.5f, AnchorBottom = 0.5f,
             OffsetLeft = -270f, OffsetRight = 270f, OffsetTop = -270f, OffsetBottom = 270f,
             GrowHorizontal = GrowDirection.Both, GrowVertical = GrowDirection.Both,
         };
-        panel.AddThemeStyleboxOverride("panel", style);
         AddChild(panel);
 
-        var layout = new VBoxContainer();
-        layout.AddThemeConstantOverride("separation", 10);
+        var layout = new VBoxContainer { ThemeTypeVariation = UiTheme.Spaced };
         panel.AddChild(layout);
 
-        Label title = AddLabel(layout, "Paused", FontSize + 10, new Color(1f, 0.97f, 0.9f));
-        title.HorizontalAlignment = HorizontalAlignment.Center;
+        layout.AddChild(new Label { Text = "Paused", ThemeTypeVariation = UiTheme.Title, HorizontalAlignment = HorizontalAlignment.Center });
 
-        var tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill, TabAlignment = TabBar.AlignmentMode.Center };
-        tabs.AddThemeFontSizeOverride("font_size", FontSize);
-        tabs.AddThemeStyleboxOverride("panel", new StyleBoxEmpty { ContentMarginTop = 8f });
+        var tabs = new TabContainer { ThemeTypeVariation = UiTheme.PlainTabs, SizeFlagsVertical = SizeFlags.ExpandFill, TabAlignment = TabBar.AlignmentMode.Center };
         layout.AddChild(tabs);
 
         VBoxContainer world = AddTab(tabs, "World");
@@ -285,8 +273,7 @@ public partial class SettingsMenu : Control
         AddButton(debug, "Measure GPU cost per feature  (F5)", () => CloseThen(InputActions.MeasureGpuCosts));
         AddButton(debug, "Screenshot  (F12)", () => CloseThen(InputActions.Screenshot, framesLater: 2));
 
-        var footer = new HBoxContainer();
-        footer.AddThemeConstantOverride("separation", 10);
+        var footer = new HBoxContainer { ThemeTypeVariation = UiTheme.Spaced };
         layout.AddChild(footer);
         AddButton(footer, "Resume  (Esc)", Close).SizeFlagsHorizontal = SizeFlags.ExpandFill;
         AddButton(footer, "Quit", () => GetTree().Quit()).SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -294,8 +281,7 @@ public partial class SettingsMenu : Control
 
     private static VBoxContainer AddTab(TabContainer tabs, string title)
     {
-        var rows = new VBoxContainer { Name = title, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        rows.AddThemeConstantOverride("separation", 3);
+        var rows = new VBoxContainer { Name = title, ThemeTypeVariation = UiTheme.Rows, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         tabs.AddChild(rows);
         return rows;
     }
@@ -309,27 +295,13 @@ public partial class SettingsMenu : Control
         Trigger(action);
     }
 
-    private Label AddLabel(Container parent, string text, int size, Color color)
-    {
-        var label = new Label { Text = text };
-        label.AddThemeFontSizeOverride("font_size", size);
-        label.AddThemeColorOverride("font_color", color);
-        parent.AddChild(label);
-        return label;
-    }
+    private static void AddHeader(Container parent, string text) =>
+        parent.AddChild(new Label { Text = text, ThemeTypeVariation = UiTheme.Heading });
 
-    private void AddHeader(Container parent, string text)
-    {
-        parent.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 4f) });
-        if (text.Length > 0)
-            AddLabel(parent, text, FontSize + 1, new Color(1f, 0.85f, 0.5f));
-    }
-
-    private HBoxContainer AddRow(Container parent, string text)
+    private static HBoxContainer AddRow(Container parent, string text)
     {
         var row = new HBoxContainer();
-        Label label = AddLabel(row, text, FontSize, new Color(0.92f, 0.93f, 0.9f));
-        label.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        row.AddChild(new Label { Text = text, SizeFlagsHorizontal = SizeFlags.ExpandFill });
         parent.AddChild(row);
         return row;
     }
@@ -337,7 +309,6 @@ public partial class SettingsMenu : Control
     private Button AddButton(Container parent, string text, Action action)
     {
         var button = new Button { Text = text, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(0f, 30f) };
-        button.AddThemeFontSizeOverride("font_size", FontSize);
         button.Pressed += action;
         parent.AddChild(button);
         return button;
@@ -346,7 +317,6 @@ public partial class SettingsMenu : Control
     private OptionButton AddOption(Container parent, string text, System.Collections.Generic.IEnumerable<string> items, Action<int> selected)
     {
         var option = new OptionButton { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(220f, 0f) };
-        option.AddThemeFontSizeOverride("font_size", FontSize);
         foreach (string item in items)
             option.AddItem(item);
         option.ItemSelected += i => { if (!_syncing) selected((int)i); };
@@ -369,7 +339,6 @@ public partial class SettingsMenu : Control
     private CheckButton AddCheck(Container parent, string text, Action<bool> toggled)
     {
         var check = new CheckButton { Text = text, FocusMode = FocusModeEnum.None };
-        check.AddThemeFontSizeOverride("font_size", FontSize);
         check.Toggled += on => { if (!_syncing) toggled(on); };
         parent.AddChild(check);
         return check;

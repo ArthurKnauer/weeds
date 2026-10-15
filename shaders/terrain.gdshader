@@ -37,7 +37,7 @@ uniform float far_saturation : hint_range(0.0, 2.0, 0.01) = 1.2;
 // the grass's own (the shared fuzz_* globals).
 uniform float ground_fuzz : hint_range(0.0, 2.0, 0.01) = 1.0;
 // Debug view (key 2, AppCommands.cs): the ground shows the wind field's
-// noise unlit, as the grass reads it (wind_amount without the strength).
+// field unlit, as the grass reads it (its bend per unit wind strength).
 uniform bool wind_view = false;
 
 group_uniforms ground_detail;
@@ -144,7 +144,7 @@ void fragment() {
 	vec3 far_col = mix(root, tip, mix(0.35, 0.6, mottle));
 
 	// Mipmapped (texture, not textureLod): the far terrain needs filtering.
-	float gust = texture(wind_noise, wind_uv(xz)).r;
+	float gust = wind_envelope_filtered(xz);
 	far_col *= 1.0 + clamp(gust * gust * wind_strength, 0.0, 1.5) * wind_sheen * 0.75;
 	float far_luma = dot(far_col, vec3(0.2126, 0.7152, 0.0722));
 	far_col = max(mix(vec3(far_luma), far_col, far_saturation), vec3(0.0)) * far_brightness;
@@ -179,12 +179,12 @@ void fragment() {
 	BACKLIGHT = vec3(0.3, 0.38, 0.12) * far_col * far;
 
 	if (wind_view) {
-		// Mipmapped like the far sheen above, so the far field does not alias.
-		vec2 uv = wind_uv(xz);
-		float g = texture(wind_noise, uv).r;
-		float ripple = texture(wind_noise, uv * 4.3 + vec2(0.37, 0.71)).r;
+		// Gusts mipmapped like the far sheen above; the waves fade out with
+		// distance as on the grass.
+		vec2 f = wind_frame(xz);
+		float wave = wind_wave(f, texture(wind_noise, wind_group_uv(f)).r) * wind_wave_detail(dist);
 		ALBEDO = vec3(0.0);
-		EMISSION = vec3((g * g * 1.25 + ripple * 0.2) / 1.45);
+		EMISSION = vec3(wind_field(wind_envelope_filtered(xz), wave) / (WIND_GUST_GAIN + wind_shape.y));
 		RIM = 0.0;
 		v_rim = 0.0;
 		BACKLIGHT = vec3(0.0);

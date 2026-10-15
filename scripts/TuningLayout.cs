@@ -71,6 +71,13 @@ public static class TuningLayout
     public const string WindBreathing = "wind_breathing";
     public const string WindDirection = "wind_direction";
     public const string WindWander = "wind_wander";
+    public const string GustStretch = "wind_gust_stretch";
+    public const string GustEvolution = "wind_gust_evolution";
+    public const string WaveLength = "wind_wave_length";
+    public const string WaveFrequency = "wind_wave_frequency";
+    public const string WaveStrength = "wind_wave_strength";
+    public const string WaveGroupSize = "wind_wave_group_size";
+    public const string WaveFadeEnd = "wind_wave_fade_end";
     public const string NoiseSeed = "wind_noise_seed";
     public const string NoiseFrequency = "wind_noise_frequency";
     public const string NoiseOctaves = "wind_noise_octaves";
@@ -209,11 +216,18 @@ public static class TuningLayout
         }),
         new("Wind", new TuningSection[]
         {
-            new("Gusts (2 shows the noise on the ground)", new TuningEntry[]
+            new("Gusts (2 shows the wind field on the ground)", new TuningEntry[]
             {
                 new NodeEntry(WindSpeed, "travel speed (m/s)"), new NodeEntry(WindScale, "noise per metre"),
                 new NodeEntry(WindDirection, "direction (°)"), new NodeEntry(WindWander, "direction wander (°)"),
                 new NodeEntry(WindBreathing, "strength breathing"),
+                new NodeEntry(GustStretch, "length along the wind"), new NodeEntry(GustEvolution, "evolve (1: frozen)"),
+            }),
+            new("Honami waves (crests across the wind)", new TuningEntry[]
+            {
+                new NodeEntry(WaveLength, "wavelength (m)"), new NodeEntry(WaveFrequency, "frequency (Hz)"),
+                new NodeEntry(WaveStrength, "strength"), new NodeEntry(WaveGroupSize, "group noise tile (m)"),
+                new NodeEntry(WaveFadeEnd, "gone at (m)"),
             }),
             new("Gust noise (texture generated from FastNoiseLite)", new TuningEntry[]
             {

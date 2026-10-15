@@ -4,22 +4,45 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// CPU mirror of <c>wind_amount</c> in shaders/wind.gdshaderinc: samples the
-/// same noise image with the same bilinear, repeating filter and applies the
-/// same formula, so audio (and anything else on the CPU) feels the gusts the
-/// grass shows. A GPU parity test guards the two against drift.
+/// The wind field's parameters for one frame, packed exactly as the shaders
+/// get them (the wind globals of shaders/wind.gdshaderinc, which documents
+/// each). <see cref="WindController"/> builds one per frame; the shaders get
+/// it through <see cref="Apply"/> and the CPU evaluates it with
+/// <see cref="WindField.Amount(Vector2, in WindState, float, out float)"/>.
+/// </summary>
+public readonly record struct WindState(
+    float Strength, Vector2 Axis, float Scale, Vector4 GustOffsets, Vector4 Waves, Vector4 Shape)
+{
+    private static readonly StringName StrengthName = "wind_strength", AxisName = "wind_axis", ScaleName = "wind_scale",
+        GustOffsetsName = "wind_gust_offsets", WavesName = "wind_waves", ShapeName = "wind_shape";
+
+    /// <summary>The globals <see cref="Apply"/> sets (not <c>wind_direction</c>: the plants' bend, not the field).</summary>
+    public static readonly string[] GlobalNames =
+        { StrengthName, AxisName, ScaleName, GustOffsetsName, WavesName, ShapeName };
+
+    public void Apply()
+    {
+        RenderingServer.GlobalShaderParameterSet(StrengthName, Strength);
+        RenderingServer.GlobalShaderParameterSet(AxisName, Axis);
+        RenderingServer.GlobalShaderParameterSet(ScaleName, Scale);
+        RenderingServer.GlobalShaderParameterSet(GustOffsetsName, GustOffsets);
+        RenderingServer.GlobalShaderParameterSet(WavesName, Waves);
+        RenderingServer.GlobalShaderParameterSet(ShapeName, Shape);
+    }
+}
+
+/// <summary>
+/// CPU mirror of <c>wind_amount_detail</c> in shaders/wind.gdshaderinc:
+/// samples the same noise image with the same bilinear, repeating filter and
+/// applies the same formula, so audio (and anything else on the CPU) feels
+/// the gusts the grass shows. A GPU parity test guards the two against drift.
 /// </summary>
 public sealed class WindField
 {
-    public const float RippleScale = 4.3f;
-    public static readonly Vector2 RippleOffset = new(0.37f, 0.71f);
-
-    /// <summary>
-    /// UV period after which the field (gust and ripple layer) repeats exactly:
-    /// the smallest whole number of noise tiles that is also whole after the
-    /// ripple's 4.3x scale. The travelled offset wraps at this many tiles.
-    /// </summary>
-    public const float WrapUv = 10f;
+    /// <summary>WIND_LAYER_B_SCALE: the second gust sample's scale.</summary>
+    public const float LayerBScale = 1.37f;
+    /// <summary>WIND_GUST_GAIN: bend amount per squared gust.</summary>
+    public const float GustGain = 1.25f;
 
     private readonly float[] _values;
     private readonly int _width;
@@ -59,23 +82,36 @@ public sealed class WindField
         return Mathf.Lerp(top, bottom, ty);
     }
 
-    /// <summary>Field bend amount at xz; see <c>wind_amount</c>.</summary>
-    public float Amount(Vector2 xz, Vector2 offset, float scale, float strength, out float gust)
+    /// <summary>Field bend amount at xz; see <c>wind_amount_detail</c>.</summary>
+    public float Amount(Vector2 xz, in WindState s, float detail, out float gust)
     {
-        Vector2 uv = (xz - offset) * scale;
-        gust = Sample(uv);
-        float ripple = Sample(uv * RippleScale + RippleOffset);
-        return strength * (gust * gust * 1.25f + ripple * 0.2f);
+        var f = new Vector2(xz.Dot(s.Axis), xz.Dot(new Vector2(-s.Axis.Y, s.Axis.X)));
+        Vector2 uvA = new Vector2(f.X / s.Shape.X, f.Y) * s.Scale - new Vector2(s.GustOffsets.X, s.GustOffsets.Y);
+        Vector2 uvB = new Vector2(f.Y, -f.X / s.Shape.X) * (s.Scale * LayerBScale) - new Vector2(s.GustOffsets.Z, s.GustOffsets.W);
+        Vector2 uvGroup = f * s.Shape.Z - new Vector2(s.Waves.Z, s.Waves.W);
+        float envelope = Envelope(Sample(uvA), Sample(uvB));
+        float wave = Wave(f, Sample(uvGroup), s) * detail;
+        float field = envelope * envelope * GustGain + envelope * wave * s.Shape.Y;
+        gust = Mathf.Sqrt(field / GustGain);
+        return s.Strength * field;
     }
 
-    public float Amount(Vector2 xz, Vector2 offset, float scale, float strength) => Amount(xz, offset, scale, strength, out _);
+    public float Amount(Vector2 xz, in WindState s) => Amount(xz, s, 1f, out _);
 
-    /// <summary>Wraps a travelled offset into [0, WrapUv / scale) per axis; the field is unchanged.</summary>
-    public static Vector2 WrapOffset(Vector2 offset, float scale)
+    /// <summary><c>wind_envelope</c>.</summary>
+    public static float Envelope(float a, float b) => Mathf.Clamp(0.5f + (a + b - 1f) * 0.7071f, 0f, 1f);
+
+    /// <summary><c>wind_wave</c>.</summary>
+    public static float Wave(Vector2 f, float group, in WindState s)
     {
-        float period = WrapUv / scale;
-        return new Vector2(Mathf.PosMod(offset.X, period), Mathf.PosMod(offset.Y, period));
+        float phase = f.X * s.Waves.Y - s.Waves.X + (group - 0.5f) * 0.5f;
+        float crest = 0.5f + 0.5f * Mathf.Cos(Mathf.Tau * (phase - Mathf.Floor(phase)));
+        return crest * crest * Mathf.SmoothStep(0.3f, 0.7f, group);
     }
+
+    /// <summary><c>wind_wave_detail</c>: share of the waves kept at a distance (m) from the viewer.</summary>
+    public static float WaveDetail(float distance, in WindState s) =>
+        1f - Mathf.SmoothStep(s.Shape.W * 0.5f, s.Shape.W, distance);
 
     private static int Wrap(int i, int n) => ((i % n) + n) % n;
 }

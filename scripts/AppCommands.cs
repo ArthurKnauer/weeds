@@ -14,7 +14,8 @@ namespace Meadow;
 /// controls are taken away (pause menu open, automated runs).
 ///
 /// Passing <c>-- --screenshot=path.png</c> on the command line captures one
-/// frame after a short warm-up and quits (handy for automated checks).
+/// frame after a short warm-up and quits (handy for automated checks);
+/// <c>-- --wind-view</c> starts in the wind view.
 /// </summary>
 public partial class AppCommands : Node
 {
@@ -50,6 +51,8 @@ public partial class AppCommands : Node
         if (!NodeRefs.Validate(this))
             return;
         _autoScreenshotPath = CommandLine.Value("--screenshot");
+        if (CommandLine.Has("--wind-view"))
+            SetWindView(true);
     }
 
     public override void _Process(double delta)

@@ -151,14 +151,14 @@ float grass_push_reach(float height) {
 vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, float r1, out float gust) {
 	vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
 	vec2 world_xz = root_xz + world_origin;
-	float wind = wind_amount(world_xz, gust);
+	vec2 away = root_xz - player_position.xz;
+	float away_len = length(away);
+	float wind = wind_amount_detail(world_xz, wind_wave_detail(away_len), gust);
 	float flick = sin(TIME * (2.0 + r1 * 1.6) + r0 * TAU + dot(world_xz, wdir) * 0.8)
 			* flutter * (0.35 + wind_strength * 0.65);
 
 	vec2 bend = lean + (wdir * (wind + flick) + vec2(-wdir.y, wdir.x) * flick * 0.35) * wind_bend;
 
-	vec2 away = root_xz - player_position.xz;
-	float away_len = length(away);
 	float vertical = abs(root_y - player_position.y);
 	float push = (1.0 - smoothstep(push_radius * 0.25, push_radius, away_len))
 			* (1.0 - smoothstep(0.5, 1.5, vertical)) * push_strength * grass_push_reach(height);

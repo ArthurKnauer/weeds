@@ -15,6 +15,7 @@ namespace Meadow;
 /// <item>`--menu`: start with the pause menu open (<see cref="SettingsMenu"/>).</item>
 /// <item>`--tune`: start with the tuning panel open (<see cref="TuningPanel"/>).</item>
 /// <item>`--distances`: start with the grass distance markers shown (<see cref="GrassDistanceMarkers"/>).</item>
+/// <item>`--wind-view`: start in the wind view, key 2 (<see cref="AppCommands"/>).</item>
 /// <item>`--perf`: start with the perf panel open; `--perf-dump` also runs the per-feature
 /// GPU breakdown, prints it and quits (<see cref="PerfPanel"/>).</item>
 /// <item>`--bench=SECONDS`: the grass bench, prints and quits (<see cref="GrassBench"/>).</item>

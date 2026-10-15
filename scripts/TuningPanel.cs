@@ -717,7 +717,7 @@ public partial class TuningPanel : Control
             TuningLayout.WindSpeed, "Wind.Speed: how fast the gusts travel across the field", (0, 30, 0.1));
         yield return new Tunable("Wind", "Scale", windHeading, "Scale = ",
             () => Wind.Scale, Loaded(Wind.Scale), v => Wind.Scale = (float)v.AsDouble(),
-            TuningLayout.WindScale, "Wind.Scale: noise texture repeats per metre (smaller: larger gusts; 0.011 is one tile per 91 m)", (0.001, 0.05, 0.0005));
+            TuningLayout.WindScale, "Wind.Scale: noise texture repeats per metre across the wind (smaller: larger gusts; 0.011 is one tile per 91 m)", (0.001, 0.05, 0.0005));
         yield return new Tunable("Wind", "DirectionDegrees", windHeading, "DirectionDegrees = ",
             () => Wind.DirectionDegrees, Loaded(Wind.DirectionDegrees), v => Wind.DirectionDegrees = (float)v.AsDouble(),
             TuningLayout.WindDirection, "Wind.DirectionDegrees: mean direction the wind blows towards", (-180, 180, 1));
@@ -727,6 +727,26 @@ public partial class TuningPanel : Control
         yield return new Tunable("Wind", "Breathing", windHeading, "Breathing = ",
             () => Wind.Breathing, Loaded(Wind.Breathing), v => Wind.Breathing = (float)v.AsDouble(),
             TuningLayout.WindBreathing, "Wind.Breathing: how much the strength swells and fades over time", (0, 1, 0.05));
+        Tunable WindFloat(string property, Func<float> get, Action<float> set, string row, string tooltip, (double, double, double) slider)
+        {
+            float loaded = get();
+            return new Tunable("Wind", property, windHeading, $"{property} = ", () => get(), () => loaded,
+                v => set((float)v.AsDouble()), row, $"Wind.{property}: {tooltip}", slider);
+        }
+        yield return WindFloat("GustStretch", () => Wind.GustStretch, v => Wind.GustStretch = v,
+            TuningLayout.GustStretch, "gust length along the wind over their width across it", (0.5, 4, 0.05));
+        yield return WindFloat("GustEvolution", () => Wind.GustEvolution, v => Wind.GustEvolution = v,
+            TuningLayout.GustEvolution, "speed of the second gust sample relative to the first; lower: gusts change faster as they travel", (0, 1, 0.01));
+        yield return WindFloat("WaveLength", () => Wind.WaveLength, v => Wind.WaveLength = v,
+            TuningLayout.WaveLength, "distance between honami crests", (0.5, 10, 0.05));
+        yield return WindFloat("WaveFrequency", () => Wind.WaveFrequency, v => Wind.WaveFrequency = v,
+            TuningLayout.WaveFrequency, "crests per second: the plants' sway frequency, independent of the wind strength", (0.1, 3, 0.01));
+        yield return WindFloat("WaveStrength", () => Wind.WaveStrength, v => Wind.WaveStrength = v,
+            TuningLayout.WaveStrength, "wave bend relative to the gusts'", (0, 2, 0.01));
+        yield return WindFloat("WaveGroupSize", () => Wind.WaveGroupSize, v => Wind.WaveGroupSize = v,
+            TuningLayout.WaveGroupSize, "tile size of the noise that breaks the crests into groups", (5, 300, 1));
+        yield return WindFloat("WaveFadeEnd", () => Wind.WaveFadeEnd, v => Wind.WaveFadeEnd = v,
+            TuningLayout.WaveFadeEnd, "the waves fade out from half this distance to it (they alias on sparse far blades)", (5, 200, 1));
         // A change regenerates the texture (a moment later); WindController then refreshes its CPU copy.
         if (Wind.NoiseGenerator is FastNoiseLite noise)
         {

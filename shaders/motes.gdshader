@@ -42,8 +42,9 @@ group_uniforms drift;
 // scales with the strength.
 uniform float drift_speed : hint_range(0.0, 15.0, 0.05) = 1.6;
 // The gust field's median value per unit wind strength (measured over the
-// meadow: 5th-95th percentile 0.17-0.85), where motes drift at drift_speed.
-uniform float reference_wind : hint_range(0.05, 1.5, 0.01) = 0.4;
+// meadow, waves included: 5th-95th percentile 0.08-0.84), where motes drift
+// at drift_speed.
+uniform float reference_wind : hint_range(0.05, 1.5, 0.01) = 0.35;
 // How strongly gusts stand out: speed ~ (local wind / median)^gust_contrast.
 // At 1.5 the speed ranges about 0.3x (lulls) to 3x (gusts).
 uniform float gust_contrast : hint_range(0.0, 5.0, 0.05) = 1.5;

@@ -132,9 +132,21 @@ wind_strength={
 "type": "float",
 "value": 1.0
 }
-wind_offset={
+wind_axis={
 "type": "vec2",
-"value": Vector2(0, 0)
+"value": Vector2(0.8192, 0.5736)
+}
+wind_gust_offsets={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+wind_waves={
+"type": "vec4",
+"value": Vector4(0, 0.4, 0, 0)
+}
+wind_shape={
+"type": "vec4",
+"value": Vector4(2, 0.6, 0.008333, 60)
 }
 wind_scale={
 "type": "float",

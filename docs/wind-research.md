@@ -3,12 +3,13 @@
 How real wind moves over grass, how games and papers fake it, and what would
 make *Endless Meadow*'s wind more realistic. Compiled 2026-10-15.
 
-## What we have now
+## What we had (before R1)
 
 - **Gust field:** one seamless 512 px FastNoiseLite texture (3 octaves),
   sampled twice (gusts, and a 4.3× finer "ripple"), translated as a frozen
   pattern along a slowly wandering direction (`wind.gdshaderinc`,
   `WindController.cs`). Mirrored on the CPU for the wind sound.
+  R1 replaced it on 2026-10-15 (see "R1 as built" below).
 - **Blade response:** the bend is a direct function of the field at the
   blade, `strength · (gust² · 1.25 + ripple · 0.2)`, plus a per-blade sine
   flutter (`grass_bend` in `grass_common.gdshaderinc`). No state, so no
@@ -156,6 +157,19 @@ the sound working (it can keep sampling the driving field).
 
 The wind view (key 2) shows the result directly. Affects
 `wind.gdshaderinc` and `WindField.cs` together (parity test).
+
+**R1 as built (2026-10-15).** `wind.gdshaderinc` samples the noise three
+times per blade: two gust samples in the frame of the *mean* wind direction
+(fixed while the direction wanders, so the pattern never swings around the
+world origin), stretched 2× along the wind, the second 1.37× larger, turned
+90° and moving at 0.7× the speed; their mean (contrast restored) is the
+envelope. A third, slow sample (120 m tile) groups and bends honami crests:
+`cos²` crests across the wind, 2.5 m apart, 0.8 Hz whatever the strength,
+added as `envelope × wave × 0.6` and faded out from 30 to 60 m (sparse far
+blades would alias). The far terrain sheen uses the mipmapped envelope. The
+field is gustier than before: per unit strength the 5th–95th percentile is
+0.08–0.84 (was 0.16–0.83), the median 0.35 (was 0.40; the motes' reference
+followed). Every setting is in F7 → Wind; key 2 shows the field.
 
 ### R2. Give each blade a damped response (stateless, moderate)
 Habel-style (G2): a precomputed motion texture (a `tools/` script with

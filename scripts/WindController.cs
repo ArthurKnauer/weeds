@@ -5,8 +5,9 @@ namespace Meadow;
 /// <summary>
 /// Owns the global wind shader parameters. Direction slowly wanders and the
 /// strength breathes, so the field never settles into a visible loop. The gust
-/// pattern's travelled offset is integrated here (not from the shader clock),
-/// so the CPU knows exactly where every gust is: see <see cref="Amount"/>.
+/// samples' travelled offsets and the wave phase are integrated here (not from
+/// the shader clock), so the CPU knows exactly where every gust is: see
+/// <see cref="Amount"/>. The field itself: shaders/wind.gdshaderinc.
 /// Only simulates: <see cref="Strength"/> is set by the wind keys
 /// (<see cref="AppCommands"/>) and the pause menu.
 /// </summary>
@@ -21,25 +22,46 @@ public partial class WindController : Node
     [Export] public Texture2D Noise { get; set; } = null!;
     /// <summary>Speed at which gusts travel across the field, m/s.</summary>
     [Export(PropertyHint.Range, "0,30,0.1")] public float Speed { get; set; } = 7f;
-    /// <summary>Noise UV per metre (smaller: larger gusts).</summary>
+    /// <summary>Noise UV per metre across the wind (smaller: larger gusts).</summary>
     [Export(PropertyHint.Range, "0.001,0.1,0.0005")] public float Scale { get; set; } = 0.011f;
+    /// <summary>Gust length along the wind over their width across it.</summary>
+    [Export(PropertyHint.Range, "0.5,4,0.05")] public float GustStretch { get; set; } = 2f;
+    /// <summary>Speed of the second gust sample relative to the first: below 1 the
+    /// two drift apart, so gusts form and fade as they travel (1: a frozen pattern).</summary>
+    [Export(PropertyHint.Range, "0,1,0.01")] public float GustEvolution { get; set; } = 0.7f;
+
+    [ExportGroup("Honami waves")]
+    /// <summary>Distance between wave crests, m.</summary>
+    [Export(PropertyHint.Range, "0.5,10,0.05")] public float WaveLength { get; set; } = 2.5f;
+    /// <summary>Crests passing a plant per second: the plants' own sway frequency,
+    /// so it does not change with the wind strength.</summary>
+    [Export(PropertyHint.Range, "0.1,3,0.01")] public float WaveFrequency { get; set; } = 0.8f;
+    /// <summary>Wave bend relative to the gusts'.</summary>
+    [Export(PropertyHint.Range, "0,2,0.01")] public float WaveStrength { get; set; } = 0.6f;
+    /// <summary>Size (m) of one tile of the noise that groups the waves into patches.</summary>
+    [Export(PropertyHint.Range, "5,300,1")] public float WaveGroupSize { get; set; } = 120f;
+    /// <summary>Distance (m) at which the waves have faded out (from half of it).</summary>
+    [Export(PropertyHint.Range, "5,200,1")] public float WaveFadeEnd { get; set; } = 60f;
 
     /// <summary>Upper end of <see cref="Strength"/> for the wind keys and the menu.</summary>
     public const float MaxStrength = 3f;
     private double _time;
 
-    // Set every frame: StringNames made from strings each call would be finalizable garbage.
-    private static readonly StringName WindDirection = "wind_direction", WindStrength = "wind_strength",
-        WindOffset = "wind_offset", WindScale = "wind_scale";
+    // Set every frame: a StringName made from a string each call would be finalizable garbage.
+    private static readonly StringName WindDirection = "wind_direction";
+
+    private Vector2 _gustA, _gustB, _group;
+    private float _wavePhase;
 
     public float CurrentStrength { get; private set; }
     public Vector2 Direction { get; private set; } = Vector2.Right;
-    public Vector2 Offset { get; private set; }
+    /// <summary>The field as the shaders see it this frame.</summary>
+    public WindState State { get; private set; }
     /// <summary>CPU copy of the gust field; null until the noise texture has been generated.</summary>
     public WindField? Field { get; private set; }
 
     /// <summary>Field bend amount at a world XZ position (see <see cref="WorldOrigin"/>), as the grass feels it this frame.</summary>
-    public float Amount(Vector2 xz) => Field?.Amount(xz, Offset, Scale, CurrentStrength) ?? 0f;
+    public float Amount(Vector2 xz) => Field?.Amount(xz, State) ?? 0f;
 
     // Before the wind's CPU readers, e.g. WindAudio (see ProcessOrder).
     public override void _Ready()
@@ -66,7 +88,7 @@ public partial class WindController : Node
         float breath = (Mathf.Sin(t * 0.21f) * 0.6f + Mathf.Sin(t * 0.53f + 2.1f) * 0.4f) * Breathing;
         CurrentStrength = Strength * (1f + breath);
 
-        Offset = WindField.WrapOffset(Offset + Direction * Speed * (float)delta, Scale);
+        State = Advance((float)delta);
 
         // NoiseTexture2D generates its image asynchronously after load and after each change.
         if (Field == null && Noise.GetImage() is Image image)
@@ -77,8 +99,32 @@ public partial class WindController : Node
         }
 
         RenderingServer.GlobalShaderParameterSet(WindDirection, Direction);
-        RenderingServer.GlobalShaderParameterSet(WindStrength, CurrentStrength);
-        RenderingServer.GlobalShaderParameterSet(WindOffset, Offset);
-        RenderingServer.GlobalShaderParameterSet(WindScale, Scale);
+        State.Apply();
     }
+
+    /// <summary>Moves the gusts with the wind and the crests at their own frequency.
+    /// Offsets are in texture UV and wrap at one (seamless) tile.</summary>
+    private WindState Advance(float dt)
+    {
+        float axisAngle = Mathf.DegToRad(DirectionDegrees);
+        var axis = new Vector2(Mathf.Cos(axisAngle), Mathf.Sin(axisAngle));
+        // Wind velocity in the field's frame: along and across the mean wind.
+        Vector2 v = Direction * Speed;
+        var frame = new Vector2(v.Dot(axis), v.Dot(new Vector2(-axis.Y, axis.X)));
+        float stretch = Mathf.Max(GustStretch, 0.01f);
+        float groupScale = 1f / Mathf.Max(WaveGroupSize, 0.01f);
+
+        _gustA = Wrap(_gustA + new Vector2(frame.X / stretch, frame.Y) * Scale * dt);
+        Vector2 b = frame * GustEvolution;
+        _gustB = Wrap(_gustB + new Vector2(b.Y, -b.X / stretch) * Scale * WindField.LayerBScale * dt);
+        _group = Wrap(_group + frame * groupScale * dt);
+        _wavePhase = Mathf.PosMod(_wavePhase + WaveFrequency * dt, 1f);
+
+        return new WindState(CurrentStrength, axis, Scale,
+            new Vector4(_gustA.X, _gustA.Y, _gustB.X, _gustB.Y),
+            new Vector4(_wavePhase, 1f / Mathf.Max(WaveLength, 0.01f), _group.X, _group.Y),
+            new Vector4(stretch, WaveStrength, groupScale, Mathf.Max(WaveFadeEnd, 0.01f)));
+    }
+
+    private static Vector2 Wrap(Vector2 uv) => new(Mathf.PosMod(uv.X, 1f), Mathf.PosMod(uv.Y, 1f));
 }

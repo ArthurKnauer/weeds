@@ -43,22 +43,45 @@ public partial class TestRunner
         Check(Mathf.Abs(field.Sample(new Vector2(4f / 16f, 5.5f / 16f)) - (a + b) * 0.5f) < 1e-5f, "bilinear midpoint");
     }
 
-    [Test("Wind offset wraps without changing the field")]
+    /// <summary>A wind state with the scene's defaults (WindController), at strength 1.</summary>
+    private static WindState TestWindState(float strength = 1f, float scale = 0.011f, Vector4 offsets = default, float phase = 0f) =>
+        new(strength, new Vector2(0.8192f, 0.5736f), scale, offsets,
+            new Vector4(phase, 0.4f, 0.31f, 0.77f), new Vector4(2f, 0.6f, 1f / 60f, 60f));
+
+    [Test("Wind offsets and wave phase wrap without changing the field")]
     private static void WindOffsetWrap()
     {
         var field = WindField.FromImage(TestWindImage());
-        const float scale = 0.011f;
-        float period = WindField.WrapUv / scale;
-        Vector2 wrapped = WindField.WrapOffset(new Vector2(period * 3.25f, -period * 0.5f), scale);
-        Check(wrapped.X >= 0f && wrapped.X < period && wrapped.Y >= 0f && wrapped.Y < period, $"offset not wrapped: {wrapped}");
+        WindState state = TestWindState(offsets: new Vector4(0.2f, 0.7f, 0.45f, 0.05f), phase: 0.3f);
+        WindState shifted = state with
+        {
+            GustOffsets = state.GustOffsets + new Vector4(1f, -2f, 3f, -1f),
+            Waves = state.Waves + new Vector4(1f, 0f, -1f, 2f),
+        };
         for (int i = 0; i < 50; i++)
         {
             var xz = new Vector2(i * 13.7f - 300f, i * -7.3f + 40f);
-            var offset = new Vector2(i * 31f, i * 17f);
-            float before = field.Amount(xz, offset, scale, 1f);
-            float after = field.Amount(xz, offset + new Vector2(period, -period), scale, 1f);
-            Check(Mathf.Abs(before - after) < 2e-3f, $"wrapping by one period changed the field at {xz}: {before} vs {after}");
+            float before = field.Amount(xz, state), after = field.Amount(xz, shifted);
+            Check(Mathf.Abs(before - after) < 2e-3f, $"wrapping by whole tiles changed the field at {xz}: {before} vs {after}");
         }
+    }
+
+    [Test("Wind waves fade with distance and ride on the gusts")]
+    private static void WindWaveDetail()
+    {
+        var field = WindField.FromImage(TestWindImage());
+        WindState state = TestWindState();
+        Check(WindField.WaveDetail(0f, state) == 1f && WindField.WaveDetail(60f, state) == 0f, "waves: full near, gone at the fade end");
+        float withWaves = 0f, without = 0f;
+        for (int i = 0; i < 400; i++)
+        {
+            var xz = new Vector2(i * 1.37f, i * -0.71f);
+            withWaves += field.Amount(xz, state, 1f, out _);
+            without += field.Amount(xz, state, 0f, out _);
+            field.Amount(xz, state, 1f, out float gust);
+            Check(Mathf.IsEqualApprox(gust * gust * WindField.GustGain, field.Amount(xz, state, 1f, out _)), "gust is the equivalent gust of the amount");
+        }
+        Check(withWaves > without * 1.05f, $"waves must add bend: {withWaves} vs {without}");
     }
 
     [Test("GPU wind_amount matches WindField.Amount")]
@@ -67,12 +90,12 @@ public partial class TestRunner
         Image image = TestWindImage();
         var field = WindField.FromImage(image);
         var texture = ImageTexture.CreateFromImage(image);
-        // (offset, scale, strength) cases; samples cover several texture tiles.
-        var cases = new (Vector2 Offset, float Scale, float Strength)[]
+        // Samples cover several texture tiles.
+        var cases = new[]
         {
-            (Vector2.Zero, 0.011f, 1f),
-            (new Vector2(412.3f, 87.9f), 0.011f, 2.2f),
-            (new Vector2(5f, -3f), 0.03f, 0.7f),
+            TestWindState(),
+            TestWindState(2.2f, 0.011f, new Vector4(0.41f, 0.88f, 0.13f, 0.5f), 0.62f),
+            TestWindState(0.7f, 0.03f, new Vector4(0.9f, 0.1f, 0.7f, 0.3f), 0.95f) with { Shape = new Vector4(1f, 1.2f, 0.05f, 60f) },
         };
         const float spacing = 3.7f;
         var origin = new Vector2(-150f, -90f);
@@ -84,13 +107,11 @@ public partial class TestRunner
                     m.SetShaderParameter("wind_noise", texture);
                     m.SetShaderParameter("sample_origin", origin);
                     m.SetShaderParameter("sample_spacing", spacing);
-                    RenderingServer.GlobalShaderParameterSet("wind_offset", c.Offset);
-                    RenderingServer.GlobalShaderParameterSet("wind_scale", c.Scale);
-                    RenderingServer.GlobalShaderParameterSet("wind_strength", c.Strength);
+                    c.Apply();
                 })),
                 (index, values) =>
                 {
-                    var c = cases[index];
+                    WindState c = cases[index];
                     float maxError = 0f;
                     for (int y = 0; y < Grid; y++)
                     {
@@ -98,7 +119,7 @@ public partial class TestRunner
                         {
                             var xz = origin + new Vector2(x, y) * spacing;
                             float gpu = values[y * Grid + x];
-                            float cpu = field.Amount(xz, c.Offset, c.Scale, c.Strength);
+                            float cpu = field.Amount(xz, c);
                             maxError = Mathf.Max(maxError, float.IsFinite(gpu) ? Mathf.Abs(gpu - cpu) : float.PositiveInfinity);
                         }
                     }
@@ -111,9 +132,8 @@ public partial class TestRunner
         }
         finally
         {
-            RenderingServer.GlobalShaderParameterSet("wind_offset", Vector2.Zero);
-            RenderingServer.GlobalShaderParameterSet("wind_scale", 0.011f);
-            RenderingServer.GlobalShaderParameterSet("wind_strength", 1f);
+            foreach (string name in WindState.GlobalNames)
+                ShaderGlobals.Reset(name);
         }
     }
 

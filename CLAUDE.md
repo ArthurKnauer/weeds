@@ -32,7 +32,11 @@ same way both times:
 5. Report a before/after table (feature cost, frame with and without the
    feature) plus the noise and the image diff.
 
-`docs/perf/` has a `.gdignore` so Godot does not import the screenshots.
+`docs/perf/` and `docs/visual/` have a `.gdignore` so Godot does not import
+the screenshots. Their PNGs are gitignored (~2 MB each, near-incompressible
+grass): the full pair stays local for the diff. To commit an image for
+illustration, add a JPEG (`magick in.png -quality 85 out.jpg`, ~0.3 MB) or a
+small PNG crop (`git add -f`), and keep the diff result in `notes.md`.
 
 `--bench=5` (`scripts/GrassBench.cs`) measures the Grass node: 5 s with it,
 5 s without, 5 s with it casting no shadows, 5 s with it again, GPU medians.

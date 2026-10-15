@@ -222,8 +222,12 @@ Performance items follow the perf rule in `CLAUDE.md`.
   unchanged. Any editor save writes every shader default back, for all
   materials (Godot caches uniform defaults); trim them before committing.
   See `docs/perf/2026-10-15-scene-hygiene/`.
-- [ ] **R11 Screenshots out of the git history's growth path.** `docs/` holds
+- [X] **R11 Screenshots out of the git history's growth path.** `docs/` holds
   ~73 MB of PNGs; set up Git LFS for `docs/**/*.png` (or commit crops/JPEGs).
+  Done: new PNGs in docs/perf and docs/visual are gitignored (the pair stays
+  local for the diff); illustrations go in as JPEG (~85 % smaller) or forced
+  crops. No LFS: git-lfs isn't installed and there is no remote; lossless
+  recompression saves only ~3 % (PNG) / ~23 % (WebP) on grass frames.
 - [ ] **R12 Tests not in the game build, discovered automatically.** `tests/*.cs`
   compile into the game assembly; exclude them from Release/export builds.
   Tests are registered by hand in `TestRunner._Ready`; discover them by

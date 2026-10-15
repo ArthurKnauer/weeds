@@ -86,3 +86,55 @@ Measured, not applied (revisit if the trade-off changes):
     far hill crests, where the ground's outline is smooth. Cheaper ways to
     get that: a few alpha-tested shells over the far terrain, or drawing
     the grass a bit further near the horizon line.
+
+## Code cleanup
+
+From the code review of 2026-10-15. None of these change the image, so they
+need no perf bench; run the unit tests and the smoke steps named.
+
+- [ ] **One description per tuning setting** (`TuningPanel.cs`). Each node
+  setting (densities, card height, blade shadow distance, motes, canopy
+  shadow, valley mist, roughness limiter) is spelt out five times: an
+  `_initial*` field, its capture in `_Ready`, a row in `AddNodeRow`, a line
+  in `ResetAll` and a `Tunable` in `Tunables()`. Missing one fails quietly:
+  the value isn't saved, or Reset all skips it. Make `Tunable` the single
+  description (get, set, default, range, label, tooltip) and drive the rows,
+  Reset all, Copy and save/load from it. Saves about 200–250 lines. Smoke:
+  `tuning`, `menu`; unit tests.
+- [ ] **One place for command-line arguments.** Eleven scripts parse their
+  own `--x=` flags (`Hud`, `SceneSettings`, `ShadingRate`, `SettingsMenu`,
+  `PerfPanel`, `WindAudio`, `PlayerController`, `GrassDistanceMarkers`,
+  `PlayerSettings`, `TuningPanel`). "Automated run" is defined twice and
+  differently (`PlayerSettings.AutomatedRun` vs. `PlayerController`, which
+  only checks bench and screenshot); `PlayerController` slices with fixed
+  offsets (`arg[6..]`). Add a static `CommandLine` (`Has`, `Value`,
+  `AutomatedRun`, `FixedFps`) whose doc comment lists every flag, and list
+  them all in the README (`--vrs`, `--distances`, `--bench` are missing).
+- [ ] **Shared `Variant` helpers.** `TuningPanel.CurrentValue` duplicates
+  `MaterialValues.Value`. `Terrain.SameValue` (exact) and
+  `TuningPanel.SameValue` (approximate) both compare Variants; move both to
+  `MaterialValues` with names that say which is which.
+- [ ] **Grass bench as its own class.** `PerfPanel.cs` is the F4 overlay, the
+  `--perf-dump` run and the `--bench` runner with its budget. Move
+  `CreateBench`, `BenchText`, `GrassBudgetMs` and `FixedFps` (about 80
+  lines) into a `GrassBench`. Update CLAUDE.md, which names
+  `PerfPanel.GrassBudgetMs`. Check: one `--bench=5` run still prints and
+  exits as before.
+- [ ] **Shared code in the plant shaders.** `grass.gdshader` and
+  `grass_cards.gdshader` repeat the per-plant randoms (`r0`/`r1`/`r2`, same
+  seed offsets), the closing output block and the MSAA clamp comment. Add a
+  `grass_randoms(seed)` to `grass_common.gdshaderinc` so the offsets can't
+  drift, and an `is_shadow_pass()` for the three
+  `PROJECTION_MATRIX[3][3] == 1.0` tests. A shader change: bench and
+  screenshot diff, which should match pixel for pixel.
+- [ ] **Stale comments and docs.**
+  - `grass_cards.gdshader` header: "F6 cycles grass variants" no longer
+    exists.
+  - `grass_canopy.gdshaderinc` header: Terrain copies changes, not "every
+    frame"; it doesn't mention the height noise that now lives there.
+  - README: `WindController.cs` is listed twice; the F7 tab list lacks Fog
+    and Image.
+- [ ] **Named numbers in `GrassField`.** The chunk bounds' `0.6f` is the
+  shader's scatter jitter: name it and say where it is mirrored, as
+  `MaxHeightNoiseFactor` does. `DrawDistance => Range` aliases a private
+  property: keep one name.

@@ -41,11 +41,12 @@ public partial class CanopySim : Node
         }
     }
 
-    /// <summary>1: critically damped, no overshoot; lower: the canopy swings back past its rest.</summary>
-    [Export(PropertyHint.Range, "0.05,1.5,0.01")] public float DampingRatio { get; set; } = 0.5f;
+    /// <summary>1: critically damped, no overshoot; lower: the canopy swings back past its rest.
+    /// Single wheat shoots measure 0.08 (Berry et al.); leaves and neighbours add some.</summary>
+    [Export(PropertyHint.Range, "0.05,1.5,0.01")] public float DampingRatio { get; set; } = 0.15f;
     /// <summary>Speed (m/s) at which waves pass from plant to plant. The step stays
     /// stable up to about 0.7 x CellSize / MaxStep = 5 m/s.</summary>
-    [Export(PropertyHint.Range, "0,4,0.05")] public float CouplingSpeed { get; set; } = 1.5f;
+    [Export(PropertyHint.Range, "0,4,0.05")] public float CouplingSpeed { get; set; } = 1f;
 
     private static readonly StringName StateGlobal = "canopy_sim";
     private static readonly StringName WindowOrigin = "window_origin", PreviousOrigin = "previous_origin",

@@ -31,11 +31,14 @@ public partial class WindController : Node
     [Export(PropertyHint.Range, "0,1,0.01")] public float GustEvolution { get; set; } = 0.7f;
 
     [ExportGroup("Honami waves")]
-    /// <summary>Distance between wave crests, m.</summary>
+    /// <summary>Distance between wave crests, m: 1 to 4 plant heights, longer in
+    /// stronger wind (Py et al. 2006); 2.5 m is about 3.5 x the 0.7 m grass.</summary>
     [Export(PropertyHint.Range, "0.5,10,0.05")] public float WaveLength { get; set; } = 2.5f;
     /// <summary>Crests passing a plant per second: the plants' own sway frequency,
-    /// so it does not change with the wind strength.</summary>
-    [Export(PropertyHint.Range, "0.1,3,0.01")] public float WaveFrequency { get; set; } = 0.8f;
+    /// so it does not change with the wind strength. Measured on 0.7 m crops:
+    /// alfalfa 1.05 Hz, wheat 2.5 Hz (Py et al. 2006); soft meadow grass is
+    /// closer to alfalfa.</summary>
+    [Export(PropertyHint.Range, "0.1,3,0.01")] public float WaveFrequency { get; set; } = 1f;
     /// <summary>Wave bend relative to the gusts'.</summary>
     [Export(PropertyHint.Range, "0,2,0.01")] public float WaveStrength { get; set; } = 0.6f;
     /// <summary>Size (m) of one tile of the noise that groups the waves into patches.</summary>

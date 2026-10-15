@@ -188,7 +188,7 @@ public partial class TestRunner
             Vector2 after = Target();
             float along(Vector2 b) => (b - before).Dot(after - before) / (after - before).LengthSquared();
             float peak = 0f, simulated = 0f;
-            while (simulated < 3f)
+            while (simulated < 8f)
             {
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 simulated += Mathf.Min((float)GetProcessDeltaTime(), CanopySim.MaxStep);
@@ -199,7 +199,7 @@ public partial class TestRunner
             float expected = Mathf.Exp(-Mathf.Pi * sim.DampingRatio / Mathf.Sqrt(1f - sim.DampingRatio * sim.DampingRatio));
             Check(Mathf.Abs(peak - 1f - expected) < 0.05f, $"overshoot {peak - 1f:0.000}, a damped spring gives {expected:0.000}");
             // GPU and CPU wind agree within the parity test's 0.02 x strength.
-            Check((settled - after).Length() < 0.02f * wind.Strength, $"after 3 s the canopy settles at the new target: {settled} vs {after}");
+            Check((settled - after).Length() < 0.02f * wind.Strength, $"after 8 s the canopy settles at the new target: {settled} vs {after}");
         }
         finally
         {

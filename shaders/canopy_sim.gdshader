@@ -48,9 +48,20 @@ void fragment() {
 	vec2 cell = window_origin + mod(vec2(texel) - window_origin, CANOPY_SIM_SIZE);
 	vec2 world = (cell + 0.5) * CANOPY_SIM_CELL;
 
+	// The wind field at this cell (wind_amount_detail, taken apart). The
+	// honami waves drive the springs at their own frequency, where a spring
+	// answers 1 / (2 damping) times as strongly as to a steady push: their
+	// swing drives it that much more weakly (their mean push stays), so the
+	// waves near the player come out as strong as the wind field draws them
+	// beyond (no seam at the window), but as a resonance that rings on.
+	vec2 f = wind_frame(world);
+	float envelope = wind_envelope(textureLod(wind_noise, wind_uv_a(f), 0.0).r, textureLod(wind_noise, wind_uv_b(f), 0.0).r);
+	float group = textureLod(wind_noise, wind_group_uv(f), 0.0).r;
+	float detail = wind_wave_detail(length(world - player_world));
+	float steady = WIND_WAVE_MEAN * wind_wave_group(group) * detail;
+	float wave = steady + (wind_wave(f, group) * detail - steady) * min(2.0 * damping_ratio, 1.0);
 	vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
-	float gust;
-	vec2 target = wdir * wind_amount_detail(world, wind_wave_detail(length(world - player_world)), gust);
+	vec2 target = wdir * wind_strength * wind_field(envelope, wave);
 
 	vec4 state = vec4(target, 0.0, 0.0);
 	if (in_window(cell, previous_origin)) {

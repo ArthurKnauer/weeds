@@ -63,13 +63,22 @@ float wind_envelope(float a, float b) {
 	return clamp(0.5 + (a + b - 1.0) * 0.7071, 0.0, 1.0);
 }
 
+// Share of the waves where the wave-group noise is group.
+float wind_wave_group(float group) {
+	return smoothstep(0.3, 0.7, group);
+}
+
+// Mean of the crest profile (0.5 + 0.5 cos)^2 over a cycle: the steady part
+// of a wave's push, before wind_wave_group.
+const float WIND_WAVE_MEAN = 0.375;
+
 // Honami crest profile in [0, 1] at frame position f, where the wave-group
 // noise is group: sweeps narrower than the lulls between them, crests bent
 // and broken up by the groups.
 float wind_wave(vec2 f, float group) {
 	float phase = f.x * wind_waves.y - wind_waves.x + (group - 0.5) * 0.5;
 	float crest = 0.5 + 0.5 * cos(TAU * fract(phase));
-	return crest * crest * smoothstep(0.3, 0.7, group);
+	return crest * crest * wind_wave_group(group);
 }
 
 // Share of the waves kept at this distance (m) from the viewer.

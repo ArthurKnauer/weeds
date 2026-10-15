@@ -106,7 +106,7 @@ public sealed class WindField
     {
         float phase = f.X * s.Waves.Y - s.Waves.X + (group - 0.5f) * 0.5f;
         float crest = 0.5f + 0.5f * Mathf.Cos(Mathf.Tau * (phase - Mathf.Floor(phase)));
-        return crest * crest * Mathf.SmoothStep(0.3f, 0.7f, group);
+        return crest * crest * Mathf.SmoothStep(0.3f, 0.7f, group); // wind_wave_group
     }
 
     /// <summary><c>wind_wave_detail</c>: share of the waves kept at a distance (m) from the viewer.</summary>

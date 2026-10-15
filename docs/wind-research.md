@@ -202,13 +202,42 @@ per frame (clamped to 1/30 s). World cell (x, z) lives in texel
 data; cells entering the window start at their target. Each cell is a
 damped spring towards R1's bend (`wind_amount_detail` × direction) with the
 honami frequency as its natural frequency (W2: the plants set it; one
-setting for both), damping ratio 0.5 (a 16 % overshoot, unity response at
-resonance) and a coupling term `c² ∇²` (c = 1.5 m/s) to its neighbours.
+setting for both), a damping ratio and a coupling term `c² ∇²` to its
+neighbours (see "Defaults" below for the values).
 The plants read the state finished last frame, fading to R1 over the
 window's outer 6 m; the flutter and the player's push stay per blade. Over
 6 s at one cell the simulated bend swings as much as the target (std 0.20
 vs 0.20) but changes ~30 % less from frame to frame: the spring smooths the
 crests' harmonics. Off (key 3, `--canopy-sim=off`) renders as before.
+
+## Defaults and where they come from (2026-10-15)
+
+Our grass is 0.7 m tall (`blade_height`), the height of the alfalfa
+(0.69 m) and wheat (0.68 m) that Py, de Langre & Moulia measured
+([JFM 2006, table 1](https://yakari.polytechnique.fr/Django-pub/documents/py2006rp-1pp.pdf)),
+so their numbers carry over well.
+
+| setting | value | basis |
+|---|---|---|
+| honami frequency = the plants' sway frequency | 1.0 Hz (was 0.8) | Measured: alfalfa 1.05 Hz (0.8–1.5), wheat 2.5 Hz (2–3); cereals average 1.37 Hz ([Plant Methods 2019](https://link.springer.com/article/10.1186/s13007-019-0437-5)). Soft leafy grass is closer to alfalfa than to stiff wheat stems. Honami runs at this frequency, whatever the wind (f/f0 = 1.06 for alfalfa, 0.81 for wheat). |
+| wavelength | 2.5 m (kept) | Measured 1–4 plant heights, longer in stronger wind; one wheat example 1.4 m at 2.2 Hz, travelling 3.1 m/s. 2.5 m = 3.6 heights, a breezy day. Crests travel 2.5 m/s. |
+| damping ratio | 0.15 (was 0.5) | Single wheat shoots: 0.08, "high" for a structure ([Berry et al., Birmingham](https://research.birmingham.ac.uk/en/publications/determination-of-crop-dynamic-and-aerodynamic-parameters-for-lodg)). Leaves and neighbours add some in a dense canopy: 0.15 is our estimate, not a measurement. Overshoot after a quick push: 62 % (was 16 %); ringing fades within about a second. |
+| spread to neighbours | 1.0 m/s (was 1.5) | Not measured. Lower keeps a wavelength's own frequency near the plants' (at 1.5 m/s the coupling detuned 2.5 m waves by 17 %). |
+| gust travel speed | 7 m/s (kept) | Consistency check: honami travel at about 1.8 × the wind at the canopy top (Raupach et al. via Tse et al.), so 2.5 m/s crests mean ~1.4 m/s there; the canopy top typically sees a fifth to a third of the wind higher up, i.e. 4–7 m/s, about the gusts' 7 m/s. |
+
+**Resonance without a seam.** At the plants' frequency a spring answers
+1 / (2 × damping) = 3.3 times as strongly as to a steady push. The
+simulation therefore drives the springs with the waves' *swing* scaled by
+2 × damping (their mean push unchanged): near the player the honami comes
+out as strong as the wind field draws it beyond the window, but as a
+resonance that keeps ringing after the push. Measured over 10 s at three
+cells: mean bend 0.275 / 0.391 / 0.317 simulated against 0.276 / 0.398 /
+0.316 in the wind field, swing (std) 0.15 / 0.24 / 0.23 against 0.13 /
+0.24 / 0.20.
+
+Not modelled yet: the wavelength growing with the wind (it would need the
+crest phase reworked, since a changing wavelength shifts crests far from
+the origin).
 
 ### Also worth doing (already in `todo.md`)
 Wind response by blade orientation and uprightness (#9): blades edge-on

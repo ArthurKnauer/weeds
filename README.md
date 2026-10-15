@@ -93,7 +93,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/ShadingRate.cs` | Variable-rate shading of the 3D view; by default 2x2 only while the camera turns fast (Esc menu → Debug, `--vrs`) |
 | `scripts/SceneSettings.cs`, `scripts/Presets.cs` | Detail and lighting presets (Balanced and golden hour are the scene as authored) |
 | `scripts/ShaderGlobals.cs` | Global shader parameters with their current values (Godot cannot read them back at runtime) |
-| `scripts/MaterialValues.cs` | A material's shader parameters as it renders (set value or shader default), and exact comparisons of them |
+| `scripts/MaterialValues.cs` | A material's shader parameters as it renders (set value or shader default); exact comparison (Terrain's change check) and approximate (tuning panel) |
 | `scripts/IGround.cs` | Walkable-surface interface; `Terrain` implements it via `WorldNoise` |
 | `shaders/motes.gdshader` | Drifting motes (GPU particles around the player) carried by the gust field |
 | `scripts/Hud.cs`, `scripts/InputActions.cs` | Overlay; input bindings (an autoload) |
@@ -102,7 +102,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/PerfPanel.cs` | F4 per-frame ms breakdown (CPU sections, physics, render, GPU passes, per-feature GPU cost) |
 | `scripts/GrassBench.cs` | `--bench`: grass GPU cost against its budget per GPU (`GrassBudgetMs`) |
 | `scripts/FrameProfiler.cs` | `using var _ = FrameProfiler.Measure("Name");` CPU section timing |
-| `scripts/GpuCostProbe.cs` | Per-feature GPU cost by switching features off one at a time |
+| `scripts/GpuCostProbe.cs`, `scripts/GpuCostFeatures.cs` | Per-feature GPU cost by switching features off one at a time; scene features to switch |
 | `tests/` | In-engine tests, incl. GPU/CPU height parity, and the end-to-end smoke test |
 
 ## Photo clouds

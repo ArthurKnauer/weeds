@@ -50,7 +50,7 @@ public sealed class GrassBench
             return null;
         }
         var shadows = new GpuCostProbe.Feature("Grass shadows", () => grass.CastsShadows = false, () => grass.CastsShadows = true);
-        var probe = new GpuCostProbe(new[] { PerfPanel.Toggle("Grass", grass), shadows })
+        var probe = new GpuCostProbe(new[] { GpuCostFeatures.Hide("Grass", grass), shadows })
         {
             WarmupFrames = 30,
             SampleFrames = (int)Math.Round(seconds * CommandLine.FixedFps),

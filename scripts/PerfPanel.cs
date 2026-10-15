@@ -210,14 +210,14 @@ public partial class PerfPanel : Control
 
         if (Grass != null)
         {
-            features.Add(Toggle("Grass (incl. its shadows)", Grass));
+            features.Add(GpuCostFeatures.Hide("Grass (incl. its shadows)", Grass));
         }
         if (Flowers != null)
-            features.Add(Toggle("Flowers", Flowers));
+            features.Add(GpuCostFeatures.Hide("Flowers", Flowers));
         if (Terrain != null)
-            features.Add(Toggle("Terrain", Terrain));
+            features.Add(GpuCostFeatures.Hide("Terrain", Terrain));
         if (Motes != null)
-            features.Add(Toggle("Motes (particles)", Motes));
+            features.Add(GpuCostFeatures.Hide("Motes (particles)", Motes));
         // Each feature remembers its state when switched off, so restoring
         // respects settings changed since startup (e.g. detail presets).
         if (Sun != null)
@@ -270,13 +270,6 @@ public partial class PerfPanel : Control
         }
 
         return features;
-    }
-
-    /// <summary>A feature that hides the node, then restores its visibility.</summary>
-    internal static GpuCostProbe.Feature Toggle(string name, Node3D node)
-    {
-        bool visible = true;
-        return new GpuCostProbe.Feature(name, () => { visible = node.Visible; node.Visible = false; }, () => node.Visible = visible);
     }
 
     private void BuildRows()

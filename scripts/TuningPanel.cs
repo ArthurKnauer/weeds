@@ -81,7 +81,7 @@ public partial class TuningPanel : Control
     private ShaderMaterial? FlowerMaterial => Flowers?.GrassMaterial;
     private ShaderMaterial? MoteMaterial => Motes?.ProcessMaterial as ShaderMaterial;
 
-    private ShaderMaterial? Material(TuningTarget target) => target switch
+    private ShaderMaterial? MaterialOf(TuningTarget target) => target switch
     {
         TuningTarget.Grass => GrassMaterial,
         TuningTarget.Terrain => TerrainMaterial,
@@ -104,7 +104,7 @@ public partial class TuningPanel : Control
         }
         // Before anything can change them.
         foreach (var (target, _) in Materials)
-            if (Material(target) is ShaderMaterial material)
+            if (MaterialOf(target) is ShaderMaterial material)
                 Defaults(material);
         _nodeTunables = NodeTunables().ToList();
         BuildFrame();
@@ -235,7 +235,7 @@ public partial class TuningPanel : Control
 
         foreach (TuningTab tab in TuningLayout.Tabs)
         {
-            if (tab.AutoMaterial is TuningTarget auto && Material(auto) == null)
+            if (tab.AutoMaterial is TuningTarget auto && MaterialOf(auto) == null)
                 continue;
             VBoxContainer page = BeginTab(tab.Title);
             foreach (TuningSection section in tab.Sections)
@@ -244,7 +244,7 @@ public partial class TuningPanel : Control
                 foreach (TuningEntry entry in section.Entries)
                     AddEntry(entry);
             }
-            if (tab.AutoMaterial is TuningTarget target && Material(target) is ShaderMaterial material)
+            if (tab.AutoMaterial is TuningTarget target && MaterialOf(target) is ShaderMaterial material)
                 AddMaterialSections(page, target, material);
         }
         AddUnplaced();
@@ -296,7 +296,7 @@ public partial class TuningPanel : Control
         VBoxContainer? page = null;
         foreach (TuningTarget target in new[] { TuningTarget.Grass, TuningTarget.Terrain })
         {
-            if (Material(target) is not ShaderMaterial { Shader: Shader shader } material)
+            if (MaterialOf(target) is not ShaderMaterial { Shader: Shader shader } material)
                 continue;
             var placed = TuningLayout.PlacedUniforms(target).ToHashSet();
             IReadOnlyCollection<string> skip = TuningLayout.Untunable(target);
@@ -314,7 +314,7 @@ public partial class TuningPanel : Control
     {
         switch (entry)
         {
-            case UniformEntry u when Material(u.Target) is ShaderMaterial material:
+            case UniformEntry u when MaterialOf(u.Target) is ShaderMaterial material:
                 AddUniformRow(u.Target, material, u.Name, u.Label);
                 break;
             case GlobalFloatEntry g:
@@ -580,7 +580,7 @@ public partial class TuningPanel : Control
     {
         foreach (var (target, _) in Materials)
         {
-            if (Material(target) is not ShaderMaterial material)
+            if (MaterialOf(target) is not ShaderMaterial material)
                 continue;
             foreach (var (name, value) in Defaults(material))
                 material.SetShaderParameter(name, value);
@@ -604,7 +604,7 @@ public partial class TuningPanel : Control
     {
         foreach (var (target, scene) in Materials)
         {
-            if (Material(target) is not ShaderMaterial { Shader: not null } material)
+            if (MaterialOf(target) is not ShaderMaterial { Shader: not null } material)
                 continue;
             IReadOnlyCollection<string> skip = TuningLayout.Untunable(target);
             foreach (var (name, initial) in Defaults(material))

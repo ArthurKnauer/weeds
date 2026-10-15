@@ -41,6 +41,17 @@ Measured, not applied (revisit if the trade-off changes):
   1.155 ms (−0.14 ms), from 11 % fewer blades (finer LOD steps), but 4x the
   chunk streaming (flying p99 frame 12 ms). Worth it only with cheaper
   streaming, or get the finer LOD steps another way.
+- [ ] **Canopy values as material uniforms again** (R2 trade-off): −0.015 ms
+  grass. R2 made the 15 canopy uniforms global shader parameters (one source
+  for grass, flowers and ground) and the grass got 1.376 → 1.391 ms: about
+  0.01 ms from reading globals (a storage buffer) in the pixel shaders, the
+  rest from the changed shader code. Material uniforms with all 15 back
+  measured 1.382 ms. To win it back without the old per-frame copy: keep
+  material uniforms and let one owner push every change to the grass, flower
+  and terrain materials (the tuning panel and presets set values through
+  it). Risk: anything that sets one material directly drifts out of sync
+  again. Moving only the four vertex-stage values back didn't help
+  (`docs/perf/2026-10-15-canopy-globals`).
 
 ## Look
 

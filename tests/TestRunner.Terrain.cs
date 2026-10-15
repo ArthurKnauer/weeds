@@ -343,6 +343,19 @@ public partial class TestRunner
         }
     }
 
+    private static void WorldDataReusesArrays()
+    {
+        WorldData.Bake old = WorldData.Compute(WorldData.OriginFor(new Vector2(-300f, 700f), 3, 41), 3, 41);
+        Vector2I origin = WorldData.OriginFor(new Vector2(1000f, -2000f), 3, 41);
+        WorldData.Bake fresh = WorldData.Compute(origin, 3, 41);
+        WorldData.Bake reused = WorldData.Compute(origin, 3, 41, old);
+        Check(ReferenceEquals(reused.Heights, old.Heights) && ReferenceEquals(reused.Field, old.Field), "a fitting bake's arrays must be reused");
+        Check(reused.Heights.AsSpan().SequenceEqual(fresh.Heights) && reused.Field.AsSpan().SequenceEqual(fresh.Field),
+            "a bake into reused arrays must match a fresh one");
+        WorldData.Bake other = WorldData.Compute(origin, 3, 21, old);
+        Check(!ReferenceEquals(other.Heights, old.Heights) && other.Heights.Length == 21 * 21 * 4, "arrays of another size must not be reused");
+    }
+
     private static void WorldDataReachesFarthestGrass()
     {
         // Past the baked square plants fall back to the analytic functions:

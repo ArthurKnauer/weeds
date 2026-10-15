@@ -51,6 +51,7 @@ public partial class TestRunner : Node
         Run("Terrain mesh splits its cells as WorldData assumes", TerrainMeshDiagonal);
         await RunAsync("GPU world_sample reads the baked world data", WorldDataParity);
         Run("World data reaches past the farthest grass", WorldDataReachesFarthestGrass);
+        Run("World data rebakes into reused arrays like a fresh bake", WorldDataReusesArrays);
         await RunAsync("GPU world_tile_uv stays exact far from the start", TileUvExactFarAway);
         Run("Near density boost doubles only the near field", NearDensityBoost);
         await RunAsync("GPU density_fraction matches GrassLod.DensityFraction", DensityParity);

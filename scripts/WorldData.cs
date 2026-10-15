@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Threading.Tasks;
 using Godot;
 
@@ -33,9 +34,10 @@ public partial class WorldData : Node
     public const string NodesGlobal = "world_data_nodes";
 
     /// <summary>One bake: <see cref="Nodes"/>² heights from world <see cref="Origin"/> in
-    /// <see cref="Step"/> metre steps; the field, (Nodes - 1) * Step + 1 texels per side,
-    /// as RGBA half floats.</summary>
-    public sealed record Bake(Vector2I Origin, int Step, int Nodes, float[] Heights, byte[] Field)
+    /// <see cref="Step"/> metre steps, as little-endian 32-bit floats (the texture's bytes);
+    /// the field, (Nodes - 1) * Step + 1 texels per side, as RGBA half floats.
+    /// <see cref="WorldData"/> reuses the arrays for the bake after next.</summary>
+    public sealed record Bake(Vector2I Origin, int Step, int Nodes, byte[] Heights, byte[] Field)
     {
         public int FieldSize => (Nodes - 1) * Step + 1;
         /// <summary>World xz of the centre.</summary>
@@ -43,7 +45,11 @@ public partial class WorldData : Node
     }
 
     private Bake? _current;
+    /// <summary>The bake shown before <see cref="_current"/>: the textures hold copies, so its
+    /// arrays are free for the next bake. Null while the worker fills them.</summary>
+    private Bake? _spare;
     private Task<Bake>? _pending;
+    private Image? _heightsImage, _fieldImage;
     private ImageTexture? _heights, _field;
     private int _step;
 
@@ -93,7 +99,9 @@ public partial class WorldData : Node
             return;
         Vector2I origin = OriginFor(target, _step, Nodes);
         int nodes = Nodes, step = _step;
-        _pending = Task.Run(() => Compute(origin, step, nodes));
+        Bake? reuse = _spare;
+        _spare = null;
+        _pending = Task.Run(() => Compute(origin, step, nodes, reuse));
     }
 
     /// <summary>World origin (node 0) of a bake centred on <paramref name="center"/>: on the terrain grid.</summary>
@@ -127,18 +135,20 @@ public partial class WorldData : Node
         return h11 + (1f - fx) * (h01 - h11) + (1f - fz) * (h10 - h11);
     }
 
-    /// <summary>Bakes both textures' data; pure, safe on any thread.</summary>
-    public static Bake Compute(Vector2I origin, int step, int nodes)
+    /// <summary>Bakes both textures' data, into <paramref name="reuse"/>'s arrays when they
+    /// fit (nothing else may read them meanwhile); safe on any thread.</summary>
+    public static Bake Compute(Vector2I origin, int step, int nodes, Bake? reuse = null)
     {
-        var heights = new float[nodes * nodes];
+        bool fits = reuse != null && reuse.Nodes == nodes && reuse.Step == step;
+        byte[] heights = fits ? reuse!.Heights : new byte[nodes * nodes * 4];
         Parallel.For(0, nodes, j =>
         {
             for (int i = 0; i < nodes; i++)
-                heights[j * nodes + i] = WorldNoise.Height(origin.X + i * step, origin.Y + j * step);
+                BinaryPrimitives.WriteSingleLittleEndian(heights.AsSpan((j * nodes + i) * 4), WorldNoise.Height(origin.X + i * step, origin.Y + j * step));
         });
 
         int size = (nodes - 1) * step + 1;
-        var field = new byte[size * size * 8];
+        byte[] field = fits ? reuse!.Field : new byte[size * size * 8];
         Parallel.For(0, size, j =>
         {
             float z = origin.Y + j;
@@ -167,22 +177,24 @@ public partial class WorldData : Node
     public void Use(Bake bake)
     {
         using var _ = FrameProfiler.Measure("World data upload");
-        var heightBytes = new byte[bake.Heights.Length * 4];
-        Buffer.BlockCopy(bake.Heights, 0, heightBytes, 0, heightBytes.Length);
-        Image heights = Image.CreateFromData(bake.Nodes, bake.Nodes, false, Image.Format.Rf, heightBytes);
-        Image field = Image.CreateFromData(bake.FieldSize, bake.FieldSize, false, Image.Format.Rgbah, bake.Field);
         if (_heights == null || _current?.Nodes != bake.Nodes || _current.Step != bake.Step)
         {
-            _heights = ImageTexture.CreateFromImage(heights);
-            _field = ImageTexture.CreateFromImage(field);
+            _heightsImage = Image.CreateFromData(bake.Nodes, bake.Nodes, false, Image.Format.Rf, bake.Heights);
+            _fieldImage = Image.CreateFromData(bake.FieldSize, bake.FieldSize, false, Image.Format.Rgbah, bake.Field);
+            _heights = ImageTexture.CreateFromImage(_heightsImage);
+            _field = ImageTexture.CreateFromImage(_fieldImage);
             ShaderGlobals.Set(HeightsGlobal, _heights);
             ShaderGlobals.Set(FieldGlobal, _field);
         }
         else
         {
-            _heights.Update(heights);
-            _field!.Update(field);
+            _heightsImage!.SetData(bake.Nodes, bake.Nodes, false, Image.Format.Rf, bake.Heights);
+            _fieldImage!.SetData(bake.FieldSize, bake.FieldSize, false, Image.Format.Rgbah, bake.Field);
+            _heights.Update(_heightsImage);
+            _field!.Update(_fieldImage);
         }
+        if (!ReferenceEquals(bake, _current))
+            _spare = _current;
         _current = bake;
         ShaderGlobals.Set(StepGlobal, (float)bake.Step);
         ShaderGlobals.Set(NodesGlobal, bake.Nodes);

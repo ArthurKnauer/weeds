@@ -160,9 +160,23 @@ Performance items follow the perf rule in `CLAUDE.md`.
   grass 1.312 → 1.287 ms); fetching the slope from the field texture as well
   was slower (+0.016 ms). Shadow-filter pixels differ by one level (CPU vs GPU
   rounding of the heights). `docs/perf/2026-10-15-terrain-baked-heights`.
-- [ ] **R7 No large allocations per rebake.** `WorldData` allocates ~3 MB of
+- [X] **R7 No large allocations per rebake.** `WorldData` allocates ~3 MB of
   arrays (plus Image copies) per rebake, about twice a second when flying.
   Reuse buffers. Measure frame-time percentiles while flying.
+  Done: heights baked straight into the texture bytes, the bake before the
+  current one is the spare the next rebake writes into, `Image`s reused with
+  `SetData`. Flying 20 s at 60 m/s (36 rebakes): 3.17 MB → 19 KB per bake,
+  133 → 33 MB allocated, gen-2 GCs 18 → 0, `Use()` 1.05 → 0.5 ms; p50/p99
+  unchanged. Worst frame 9 → 24 ms: the rest of the game's garbage (R7b)
+  now gets collected in rare, long GCs, as it already did when standing
+  still. Bench and screenshot unchanged
+  (`docs/perf/2026-10-15-world-data-buffers/`).
+- [ ] **R7b Per-frame finalizable garbage.** Even standing still the game
+  allocates ~1.65 MB/s, ~5500 finalizable Godot wrapper objects per second
+  (110 000 pending after 20 s). Every ~10 s a GC processes them and pauses
+  13-30 ms: a visible hitch. Find the source with an allocation profiler
+  (`dotnet-trace`, gc-verbose; not the `StringName`s of `CloudField`,
+  `MotionBlur` and `ShaderGlobals`, tried) and remove it.
 - [ ] **R8 Triangle blade tip.** While `width_strips` is off the two tip
   vertices coincide; a single tip vertex saves a vertex and a triangle per
   blade. Measure.

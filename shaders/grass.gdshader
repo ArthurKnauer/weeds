@@ -207,13 +207,13 @@ void fragment() {
 
 	vec3 bn = FRONT_FACING ? v_blade_normal : -v_blade_normal;
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	GrassShading s = grass_shading(grass_light_at_depth(v_depth), bn, v_field_normal, v_far, view, blade_roughness, col, v_dist);
+	GrassShading s = grass_shading(grass_light_at_depth(v_depth), bn, v_field_normal, v_far, view, blade_roughness, vec3(1.0), v_dist);
 	GRASS_SHADING_OUTPUT(s, col);
 	ANISOTROPY = blade_anisotropy * (1.0 - v_far);
 	// For light(): Godot's anisotropy frame (the default flow) and amount.
 	v_aniso_tangent = normalize(TANGENT);
 	v_aniso_binormal = normalize(BINORMAL);
-	v_anisotropy = ANISOTROPY;
+	v_light.z = ANISOTROPY;
 }
 
 void light() {

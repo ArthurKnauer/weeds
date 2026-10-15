@@ -202,14 +202,16 @@ void fragment() {
 	// Back faces mirror only the horizontal part; the upward bend stays up.
 	vec3 cn = FRONT_FACING ? v_card_normal : v_card_normal * vec3(-1.0, 1.0, -1.0);
 	float roughness = blade_roughness;
-	vec3 transmit = col;
+	vec3 transmit = vec3(1.0);
 	if (use_material_maps) {
 		vec2 nm = (texture(strips_normal, UV).xy * 2.0 - 1.0) * normal_map_strength;
 		vec3 along = FRONT_FACING ? v_card_along : -v_card_along;
 		cn = normalize(cn * sqrt(max(1.0 - dot(nm, nm), 0.0)) + along * nm.x + vec3(0.0, nm.y, 0.0));
 		vec4 material = texture(strips_material, UV);
 		roughness = material.a;
-		transmit = meadow_tone(meadow_hue_shift(material.rgb, v_meadow.x), v_meadow);
+		// The material map's transmission colour, relative to the albedo.
+		vec3 through = meadow_tone(meadow_hue_shift(material.rgb, v_meadow.x), v_meadow);
+		transmit = min(through / max(col, vec3(1e-3)), vec3(2.0));
 	}
 
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);

@@ -8,7 +8,11 @@
 #include "res://shaders/canopy_light.gdshaderinc"
 
 group_uniforms shading;
-uniform vec3 translucency : source_color = vec3(0.55, 0.65, 0.25);
+// Sun shining through a blade, relative to what its lit side reflects: the
+// side away from the sun gets albedo x translucency x the sun at the same
+// angle (grass_transmission). White makes both sides alike, as on real
+// grass, which transmits about as much as it reflects; the tint colours it.
+uniform vec3 translucency : source_color = vec3(1.0, 1.0, 1.0);
 uniform float wind_sheen = 0.45;
 uniform float ground_normal_blend : hint_range(0.0, 1.0) = 0.45;
 // Waxy blades: glossier than a diffuse leaf, so sky and sun reflect in sheets.
@@ -39,13 +43,15 @@ uniform float far_root_lift : hint_range(0.0, 1.0, 0.01) = 0.6;
 group_uniforms;
 
 // What GRASS_LIGHT needs from fragment(): light() cannot read RIM, SPECULAR
-// or the anisotropy. GRASS_SHADING_OUTPUT sets v_anisotropy to 0; blades
-// set the anisotropy after it.
-varying float v_rim;
-varying float v_f0;
+// or the anisotropy. v_light packs the scalars (the flowers use all 32
+// varyings): x RIM, y f0, z ANISOTROPY. GRASS_SHADING_OUTPUT sets the
+// anisotropy to 0; blades set it after.
+varying vec3 v_light;
 varying vec3 v_aniso_tangent;
 varying vec3 v_aniso_binormal;
-varying float v_anisotropy;
+// The plant's own normal (view space, facing the viewer), before the field
+// normal blend: which side of the plant the sun shines on.
+varying vec3 v_plant_normal;
 
 // Writes a plant's shading (a GrassShading s) and colour to the fragment
 // outputs. A macro: functions cannot write the built-ins.
@@ -60,12 +66,21 @@ varying float v_anisotropy;
 	AO = (s).ao; \
 	AO_LIGHT_AFFECT = ao_light_affect; \
 	BACKLIGHT = (s).backlight; \
-	v_rim = (s).rim; \
-	v_f0 = 0.16 * (s).specular * (s).specular; \
-	v_anisotropy = 0.0
+	v_light = vec3((s).rim, 0.16 * (s).specular * (s).specular, 0.0); \
+	v_plant_normal = normalize((VIEW_MATRIX * vec4((s).plant_normal, 0.0)).xyz)
+
+// Light through a thin plant (BACKLIGHT carries its colour, see
+// translucency): Lambert on the side away from the light, by the plant's own
+// normal, so a plant is lit alike from both sides whichever side the viewer
+// sees. Godot's own BACKLIGHT term adds the same light at any angle and
+// none where the field normal blend tilts the normal toward the sun.
+vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 light_color, float attenuation, vec3 transmission) {
+	return light_color * (max(-dot(plant_n, l), 0.0) / PI) * transmission * attenuation;
+}
 
 // The body of a plant's light(): Godot's lighting with the sun dimmed by the
-// canopy above (canopy_light.gdshaderinc); sun_through as grass_sun_through.
+// canopy above (canopy_light.gdshaderinc) and grass_transmission in place of
+// BACKLIGHT; sun_through as grass_sun_through.
 // A macro: functions cannot write the built-ins.
 #define GRASS_LIGHT(sun_through) \
 	{ \
@@ -73,8 +88,9 @@ varying float v_anisotropy;
 		vec3 specular = SPECULAR_LIGHT; \
 		float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(sun_through) : 1.0); \
 		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO, \
-				BACKLIGHT, v_rim, 0.5, v_f0, SPECULAR_AMOUNT, \
-				v_aniso_tangent, v_aniso_binormal, v_anisotropy, diffuse, specular); \
+				vec3(0.0), v_light.x, 0.5, v_light.y, SPECULAR_AMOUNT, \
+				v_aniso_tangent, v_aniso_binormal, v_light.z, diffuse, specular); \
+		diffuse += grass_transmission(v_plant_normal, LIGHT, LIGHT_COLOR, attenuation, BACKLIGHT); \
 		DIFFUSE_LIGHT = diffuse; \
 		SPECULAR_LIGHT = specular; \
 	}
@@ -86,6 +102,7 @@ vec3 grass_far_root(vec3 root, vec3 tip, float dist) {
 
 struct GrassShading {
 	vec3 normal;      // world space
+	vec3 plant_normal; // world space, before the field normal blend
 	float roughness;
 	float specular;
 	vec3 emission;
@@ -95,28 +112,27 @@ struct GrassShading {
 };
 
 // How much light reaches a point of a plant: sky_visibility (fuzz, rim,
-// specular), openness (ambient occlusion, 0 none reaches, 1 all) and
-// sun_through (light shining through it). Blades derive them from their
-// depth in the canopy (grass_canopy_openness), cards from their height fraction.
+// specular) and openness (ambient occlusion, 0 none reaches, 1 all). Blades
+// derive them from their depth in the canopy (grass_canopy_openness), cards
+// from their height fraction. The sun's share is light()'s (GRASS_LIGHT).
 struct GrassLight {
 	float sky_visibility;
 	float openness;
-	float sun_through;
 };
 
 GrassLight grass_light_at_depth(float depth) {
 	float openness = grass_canopy_openness(depth);
-	return GrassLight(grass_sky_visibility_at(openness), openness, grass_sun_through(depth));
+	return GrassLight(grass_sky_visibility_at(openness), openness);
 }
 
 GrassLight grass_light_at_fraction(float t) {
-	return GrassLight(grass_sky_visibility(t), t, t);
+	return GrassLight(grass_sky_visibility(t), t);
 }
 
 // plant_n: the plant's own world normal, already facing the viewer; field_n:
 // the smooth field normal (grass_field_normal); view: world direction from
 // the surface to the eye. roughness: the plant's own; transmit: colour of
-// light through it; dist: distance from the viewer (for the specular fade).
+// light through it relative to the albedo (1: like the lit side); dist: distance from the viewer (for the specular fade).
 GrassShading grass_shading(GrassLight light, vec3 plant_n, vec3 field_n, float far, vec3 view, float roughness, vec3 transmit, float dist) {
 	GrassShading s;
 	float blend = mix(ground_normal_blend, far_normal_blend, far);
@@ -124,11 +140,12 @@ GrassShading grass_shading(GrassLight light, vec3 plant_n, vec3 field_n, float f
 	float sky_visibility = light.sky_visibility;
 
 	s.normal = n;
+	s.plant_normal = plant_n;
 	s.roughness = mix(roughness, far_roughness, far);
 	s.specular = blade_specular * sky_visibility * (1.0 - smoothstep(specular_fade_start, specular_fade_end, dist));
 	s.emission = grass_fuzz(n, view, sky_visibility);
 	s.rim = fuzz_sun * sky_visibility;
-	s.backlight = translucency * transmit * 2.5 * light.sun_through;
+	s.backlight = translucency * transmit;
 	s.ao = mix(root_ao, 1.0, light.openness);
 	return s;
 }

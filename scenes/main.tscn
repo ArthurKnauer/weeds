@@ -119,7 +119,6 @@ shader_parameter/blade_width = 0.035
 shader_parameter/blade_taper = 0.4
 shader_parameter/blade_lean = 0.35
 shader_parameter/normal_rounding = 0.6
-shader_parameter/translucency = Color(0.55, 0.65, 0.25, 1)
 shader_parameter/wind_sheen = 0.45
 shader_parameter/ground_normal_blend = 0.45
 shader_parameter/blade_roughness = 0.46
@@ -161,7 +160,6 @@ shader_parameter/edge_cull_near = 12.0
 shader_parameter/edge_cull_far = 60.0
 shader_parameter/edge_cull_max = 0.5
 shader_parameter/edge_cull_fade = 0.3
-shader_parameter/translucency = Color(0.55, 0.65, 0.25, 1)
 shader_parameter/wind_sheen = 0.1
 shader_parameter/ground_normal_blend = 0.45
 

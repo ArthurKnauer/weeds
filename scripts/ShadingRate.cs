@@ -27,7 +27,7 @@ public partial class ShadingRate : Node
     /// <summary>Its turning speed drives <see cref="Mode.WhileTurning"/>.</summary>
     [Export] public Camera3D Camera { get; set; } = null!;
     /// <summary>The mode at startup, unless <c>--vrs=</c> picks one.</summary>
-    [Export] public Mode StartMode { get; set; } = Mode.WhileTurning;
+    [Export] public Mode StartMode { get; set; } = Mode.Off;
     /// <summary>Turning faster than this (degrees per second) shades coarsely in <see cref="Mode.WhileTurning"/>.</summary>
     [Export(PropertyHint.Range, "10,720")] public float TurnDegreesPerSecond { get; set; } = 90f;
 

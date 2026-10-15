@@ -12,12 +12,13 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 ## Controls
 WASD move · Shift sprint · Space jump · F fly mode (Space up, Ctrl or C down, Shift fast) · Mouse look · +/- wind strength ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
-1 grass on/off (compare the bare ground with it) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Sky, Motes, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
+1 grass on/off (compare the bare ground with it) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
 Esc opens the pause menu (it also opens when the window loses focus), in three tabs:
 World (detail preset Performance / Balanced / Ultra, lighting golden hour / morning, wind,
 motion blur, fullscreen), Sound & controls, and Debug (overlays, grass on/off, distance
-markers, and a button for every F-key tool). Settings last for the session.
+markers, variable-rate shading, and a button for every F-key tool). World and Sound & controls
+settings are kept in `user://settings.cfg`, tuned values in `user://tuning.cfg`.
 
 Tests (need a display; exit code 0 on success):
 
@@ -27,8 +28,9 @@ Tests (need a display; exit code 0 on success):
 
 The smoke test drives the real scene through input actions: walking, sprinting, jumping,
 flying, footsteps, walking across a floating-origin shift, teleports up to 250 km away
-(bounded chunk counts, chunks placed around the player), every grass type, detail and
-lighting preset, and the menu through its widgets. It prints frame-time percentiles while moving.
+(bounded chunk counts, chunks placed around the player), detail and lighting presets, the menu
+through its widgets, the tuning panel, motes, motion blur and the wind audio. It prints
+frame-time percentiles while moving.
 
 Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment lists them too):
 
@@ -50,20 +52,20 @@ they neither load nor save the player's settings and ignore player input.
 ## Layout
 | Path | Purpose |
 | --- | --- |
-| `shaders/world.gdshaderinc` | Shared noise and terrain height (mirrored by `scripts/WorldNoise.cs`), in world coordinates; `world_tile_uv` for tiling textures that stay exact far from the start |
+| `shaders/world.gdshaderinc`, `scripts/WorldNoise.cs` | Shared noise and terrain height (the C# file mirrors it on the CPU), in world coordinates; `world_tile_uv` for tiling textures that stay exact far from the start |
 | `scripts/WorldData.cs`, `shaders/world_data.gdshaderinc` | Terrain heights, slope, dryness and clumps baked around the player for the plants, which fetch them instead of evaluating the noise; roots follow the terrain mesh's triangles |
-| `shaders/meadow.gdshaderinc` | Meadow palette (root, two lush greens, dry gold: sRGB globals with colour pickers in the F7 Meadow tab) and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |
+| `shaders/meadow.gdshaderinc` | Meadow palette (root, two lush greens, dry gold: sRGB globals with colour pickers in the F7 Colour tab) and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |
 | `tools/build_ground_textures.py` | Bakes `assets/ground/`: the meadow noise (four tiling Gaussian fields) and the ground detail seen between the grass (soil, moss, thatch masks + normal map) |
 | `scripts/WorldOrigin.cs`, `scripts/FloatingOrigin.cs` | Floating origin: scene = world - offset; shifts by whole 256 m steps once the player is 1 km out |
-| `shaders/grass.gdshader` | Blade shape and shading |
-| `shaders/grass_common.gdshaderinc` | LOD thinning, wind, player interaction, bending and the Gaussian height noise (`height_spread`, `height_noise_size`) shared by the grass and the flowers |
+| `shaders/grass.gdshader`, `scripts/GrassBladeMesh.cs` | Blade shape and shading; the one blade mesh every instance shares |
+| `shaders/grass_common.gdshaderinc` | LOD thinning, scatter, wind, player interaction, bending and shadow fade shared by the grass and the flowers |
 | `shaders/grass_cards.gdshader` | Alpha-tested cards for the flowers (size range, optional normal/translucency/roughness maps, patch mask, distance fade) |
 | `shaders/grass_shading.gdshaderinc` | Plant lighting shared by blades and cards: field normal, roughness, rim, translucency, specular fade, root fade (dark roots lift toward the tip colour with distance; plants only) |
-| `shaders/grass_canopy.gdshaderinc` | The shading the far ground copies from the plants: sky fuzz, root occlusion, distance filter; `Terrain.cs` copies these uniforms from the grass material when they change |
+| `shaders/grass_canopy.gdshaderinc` | What the far ground copies from the plants: sky fuzz, root occlusion, the Gaussian height noise (`height_spread`, `height_noise_size`, `dry_growth`) and canopy height, distance filter; `Terrain.cs` copies these uniforms from the grass material when they change |
 | `shaders/terrain.gdshader` | Displaced ground: detail texture up close, coloured with the meadow palette, blending into a "grass carpet" colour with distance |
 | `shaders/sky_common.gdshaderinc` | Sky colour gradient (global shader parameters), shared by the sky and the grass fuzz |
-| `shaders/wind.gdshaderinc` | The travelling gust field (`wind_amount`), shared by grass and terrain |
-| `scripts/WindController.cs` | Wind direction, strength, gust speed and scale; integrates the gust offset |
+| `shaders/wind.gdshaderinc` | The travelling gust field (`wind_amount`), shared by grass, terrain and motes |
+| `scripts/WindController.cs` | Global wind shader parameters: direction, strength, gust speed and scale; integrates the gust offset |
 | `scripts/WindField.cs` | CPU mirror of `wind_amount` (GPU parity test), so the CPU knows every gust |
 | `scripts/WindSynth.cs` | Procedural wind sound: rumble, whoosh (pitch follows gusts), stereo grass rustle |
 | `scripts/WindAudio.cs` | Drives the synth from the gusts at the ears and in the grass around the listener |
@@ -71,6 +73,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/TuningLayout.cs` | Where every tuning setting lives: tabs by topic, sections, readable labels; grass and ground settings that must match sit side by side |
 | `scripts/TuningPanel.cs` | F7 overlay built from `TuningLayout` (flowers and motes listed whole by shader group; grass or terrain uniforms missing from the layout land on an "Other" tab), each row resettable to its scene / project default; Copy puts the changed values on the clipboard; changed values are kept in `user://tuning.cfg` |
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
+| `scripts/CanopyShadow.cs` | Soft sun shadows of the grass canopy: splits the sun in two, one light shadowed by a lifted shadow-only copy of the terrain |
 | `shaders/sky.gdshader` | Gradient sky, sun disk/glow, optional procedural layer, re-lit photo clouds |
 | `scripts/CloudLayout.cs` | Physical cloud placement: distance, base altitude, Earth curvature, wrapping drift |
 | `scripts/CloudField.cs` | Scatters photo clouds and streams their cards to the sky shader each frame |
@@ -87,14 +90,17 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/FootstepSynth.cs`, `scripts/FootstepAudio.cs` | Synthesised footsteps in grass (thud, swish, crackle), played on each footfall |
 | `scripts/SettingsMenu.cs`, `scripts/PlayerSettings.cs` | Esc pause menu (World, Sound & controls, Debug tabs); its settings are kept in `user://settings.cfg` |
 | `scripts/MotionBlur.cs`, `shaders/motion_blur.gdshader` | Camera motion blur: full-screen quad reprojecting depth with last frame's camera (opaque geometry and sky; transparent materials such as the cards stay sharp) |
+| `scripts/ShadingRate.cs` | Variable-rate shading of the 3D view; by default 2x2 only while the camera turns fast (Esc menu → Debug, `--vrs`) |
 | `scripts/SceneSettings.cs`, `scripts/Presets.cs` | Detail and lighting presets (Balanced and golden hour are the scene as authored) |
 | `scripts/ShaderGlobals.cs` | Global shader parameters with their current values (Godot cannot read them back at runtime) |
+| `scripts/MaterialValues.cs` | A material's shader parameters as it renders (set value or shader default), and exact comparisons of them |
 | `scripts/IGround.cs` | Walkable-surface interface; `Terrain` implements it via `WorldNoise` |
-| `scripts/WindController.cs` | Global wind direction/strength shader parameters |
+| `shaders/motes.gdshader` | Drifting motes (GPU particles around the player) carried by the gust field |
 | `scripts/Hud.cs`, `scripts/InputActions.cs` | Overlay; input bindings (an autoload) |
 | `scripts/CommandLine.cs` | Reads every command-line flag (the debug args above), the engine's `--fixed-fps` and what counts as an automated run |
 | `scripts/MouseCapture.cs` | Owns the mouse mode: free while the menu or tuning panel is open, else captured for mouse look |
 | `scripts/PerfPanel.cs` | F4 per-frame ms breakdown (CPU sections, physics, render, GPU passes, per-feature GPU cost) |
+| `scripts/GrassBench.cs` | `--bench`: grass GPU cost against its budget per GPU (`GrassBudgetMs`) |
 | `scripts/FrameProfiler.cs` | `using var _ = FrameProfiler.Measure("Name");` CPU section timing |
 | `scripts/GpuCostProbe.cs` | Per-feature GPU cost by switching features off one at a time |
 | `tests/` | In-engine tests, incl. GPU/CPU height parity, and the end-to-end smoke test |

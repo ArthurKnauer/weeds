@@ -142,13 +142,18 @@ need no perf bench; run the unit tests and the smoke steps named.
   `grass_height_fraction` (with the MSAA comment) in `grass_common`, the
   output block as the `GRASS_SHADING_OUTPUT` macro in `grass_shading`
   (functions cannot write built-ins). Screenshot identical, bench unchanged.
-- [ ] **Stale comments and docs.**
+- [X] **Stale comments and docs.**
   - `grass_cards.gdshader` header: "F6 cycles grass variants" no longer
     exists.
   - `grass_canopy.gdshaderinc` header: Terrain copies changes, not "every
     frame"; it doesn't mention the height noise that now lives there.
   - README: `WindController.cs` is listed twice; the F7 tab list lacks Fog
     and Image.
+
+  Done. Also in the README: settings persist (not "for the session"), the
+  height noise row moved from grass_common to grass_canopy, the smoke test
+  list, and the Layout table now lists every script and shader. The
+  SmokeTest doc comment no longer claims "every grass type".
 - [ ] **Named numbers in `GrassField`.** The chunk bounds' `0.6f` is the
   shader's scatter jitter: name it and say where it is mirrored, as
   `MaxHeightNoiseFactor` does. `DrawDistance => Range` aliases a private

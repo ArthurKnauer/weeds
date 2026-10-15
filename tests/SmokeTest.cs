@@ -10,8 +10,9 @@ namespace Meadow.Tests;
 /// End-to-end check of the real main scene, driven like a player would:
 /// input actions for walking, sprinting, jumping and flying, footsteps,
 /// walking across a floating-origin shift, long teleports (also to negative
-/// and very large coordinates) with bounded streaming, every grass type,
-/// detail and lighting preset, and the settings menu through its widgets.
+/// and very large coordinates) with bounded streaming, every detail and
+/// lighting preset, the settings menu through its widgets, the tuning panel,
+/// motes, motion blur and the wind audio.
 /// Needs a display:
 ///
 ///     godot --path . res://tests/smoke_test.tscn

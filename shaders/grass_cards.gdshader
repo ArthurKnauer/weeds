@@ -1,8 +1,7 @@
-// Alpha-tested plant cards: the grass comparison variants (F6 cycles grass
-// variants) and the flowers. Instanced by GrassField.cs with the mesh from
-// GrassCardMesh.cs; LOD thinning, wind, player interaction, height noise,
-// meadow colour variation and lighting are shared with the blades via
-// grass_common, meadow and grass_shading.
+// Alpha-tested plant cards: the flowers. Instanced by GrassField.cs with the
+// mesh from GrassCardMesh.cs; LOD thinning, wind, player interaction, height
+// noise, meadow colour variation and lighting are shared with the blades via
+// grass_common, meadow and grass_shading (which brings grass_canopy).
 shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx, alpha_to_coverage;
 

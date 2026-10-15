@@ -1,8 +1,9 @@
 // The part of plant shading the far ground copies so it blends into the
-// grass: sky fuzz, root occlusion and the distance filter.
+// grass: sky fuzz, root occlusion, the height noise and canopy height, and
+// the distance filter.
 // Requires world.gdshaderinc and meadow.gdshaderinc first (the height noise).
 // Included by grass_shading.gdshaderinc and terrain.gdshader; Terrain.cs
-// copies these uniforms from the grass material every frame
+// copies these uniforms from the grass material when they change
 // (Terrain.CanopyParameters), so tuning the grass moves the ground with it.
 #ifndef GRASS_CANOPY_GDSHADERINC
 #define GRASS_CANOPY_GDSHADERINC

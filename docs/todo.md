@@ -20,6 +20,32 @@ perf rule in `CLAUDE.md`.
   writes the surviving instances and their count into an indirect MultiMesh
   (`MultimeshAllocateData(..., useIndirect: true)`). Estimated under 0.1 ms,
   since thinned blades already exit early. The biggest rework on this list.
+  It shares its compute pass with the next entry (tier 2).
+- [ ] **Per-blade work once per blade.** Godot has no per-blade stage, so
+  every vertex of a blade (11 near, 5 far) repeats the blade's own work.
+  Measured by stubbing it out and adding the fetches a cache would cost:
+  about −0.1 ms for the static work and −0.14 ms for the bend, about −0.2 ms
+  of 1.29 ms together, net of an estimated 0.02–0.03 ms compute pass
+  (`docs/perf/2026-10-16-per-blade-work-estimate`).
+  - *Tier 1, static, computed when a chunk streams in:* root with terrain
+    height, grown height, base width, facing, lean + splay, randoms, slope
+    normal, tip and root colour, canopy. A compute pass writes them into a
+    `Texture2DArrayRD` (one layer per chunk-pool slot, 2–3 RGBA32F texels
+    per blade); the vertex shader reads them with `texelFetch` by
+    `INSTANCE_ID` and a new `chunk_slot` instance uniform. The shared
+    per-LOD MultiMeshes stay. Recompute on a world rebake and when a tuning
+    value they depend on changes; store positions chunk-local so a
+    floating-origin shift needs nothing. Distance-dependent parts (widening,
+    far root colour, `v_far`) stay per vertex.
+  - *Tier 2, per frame:* LOD keep, `grass_bend` (wind, sway, canopy sim,
+    push), gust and sheen in one compute pass per frame, together with the
+    GPU culling above. That needs a per-chunk instance buffer in place of
+    the shared MultiMeshes.
+  - *Prerequisite:* the world, meadow and wind functions live in
+    `.gdshaderinc` (Godot's shader language); a compute shader needs GLSL.
+    Move the plain functions into dialect-neutral includes, declare the
+    uniforms per dialect, and extend the parity tests to the compute output,
+    so there is no second copy of the maths.
 - [X] **Blades sorted spatially within a chunk** (Morton order; G10,
   Jahrmann). Done 2026-10-16: sorted within each LOD band, so the prefixes
   are unchanged; −0.09 ms (1.33 → 1.24 ms), same image

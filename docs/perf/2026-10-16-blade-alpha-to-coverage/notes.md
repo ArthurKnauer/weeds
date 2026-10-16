@@ -91,3 +91,18 @@ Image diff (above the key hint, which changed):
 - coverage against `a2c-after.png` (B): 0 pixels.
 - dither against coverage: 19 % of pixels, the alpha pass's side effects plus
   the 5–10 m band.
+
+## Without MSAA: the dither
+
+Without MSAA there are no samples to drop, so coverage drew the boost-only
+blades solid. `AppCommands.NearFadeCoverage` (key 7, menu) now only sets the
+preference. The grass uses coverage while the viewport has MSAA and the
+dither otherwise. It watches `Msaa3D` every frame, so a preset (Performance
+turns MSAA off) or anything else that changes it switches the mode.
+
+- `--detail=Performance` default against `--detail=Performance --fade-dither`:
+  0.016 % of pixels (two identical runs: 0.014 %), so the dither is used. Against
+  the coverage variant without MSAA (`perf_after`, earlier): 13 %.
+- Default detail: unchanged (0 pixels against the A2C default); bench grass
+  1.299 ms, coverage +0.060 ms.
+- 77 unit tests and the `menu` and `detail` smoke steps pass.

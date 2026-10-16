@@ -10,8 +10,7 @@ namespace Meadow;
 /// canopy simulation near the player (3: on or off, to compare), each
 /// plant's own damped sway (4: on, or the sine flutter, to compare), a ball in
 /// the near density fade band (5: cycles colours, then off; <see cref="FadeBall"/>), how
-/// that band fades (7: MSAA coverage, on from the start, or the pixel dither;
-/// <see cref="GrassField.NearFadeCoverage"/>),
+/// that band fades (7: <see cref="NearFadeCoverage"/>),
 /// fullscreen (F11) and screenshots (F12). Each but fullscreen posts a
 /// <see cref="Toasts"/> note. The pause menu's buttons fire the
 /// same input actions (<see cref="SettingsMenu.Trigger"/>). The wind strength
@@ -39,8 +38,30 @@ public partial class AppCommands : Node
     private double _time;
     private bool _grassBeforeWindView;
     private string? _autoScreenshotPath;
+    private bool _nearFadeCoverage = true;
+    private bool _nearFadeMsaa;
 
     public bool WindView { get; private set; }
+
+    /// <summary>
+    /// The near fade as MSAA coverage (<see cref="GrassField.NearFadeCoverage"/>),
+    /// on from the start: wanted here, used while MSAA is on. Without MSAA
+    /// coverage has no samples to drop, so the grass falls back to the pixel
+    /// dither until MSAA is back (a detail preset can switch it off).
+    /// </summary>
+    public bool NearFadeCoverage
+    {
+        get => _nearFadeCoverage;
+        set
+        {
+            _nearFadeCoverage = value;
+            ApplyNearFade();
+        }
+    }
+
+    /// <summary>Whether MSAA is on, so <see cref="NearFadeCoverage"/> takes effect.</summary>
+    public bool HasMsaa => GetViewport().Msaa3D != Viewport.Msaa.Disabled;
+
     public FadeBall FadeBall { get; private set; } = null!;
 
     public static bool IsFullscreen =>
@@ -58,12 +79,20 @@ public partial class AppCommands : Node
         _autoScreenshotPath = CommandLine.Value("--screenshot");
         if (CommandLine.Has("--wind-view"))
             SetWindView(true);
-        Grass.NearFadeCoverage = !CommandLine.Has("--fade-dither");
+        NearFadeCoverage = !CommandLine.Has("--fade-dither");
+    }
+
+    private void ApplyNearFade()
+    {
+        _nearFadeMsaa = HasMsaa;
+        Grass.NearFadeCoverage = _nearFadeCoverage && _nearFadeMsaa;
     }
 
     public override void _Process(double delta)
     {
         _time += delta;
+        if (HasMsaa != _nearFadeMsaa)
+            ApplyNearFade();
 
         if (_autoScreenshotPath != null && _time > AutoScreenshotDelay)
         {
@@ -103,8 +132,8 @@ public partial class AppCommands : Node
         }
         else if (@event.IsActionPressed(InputActions.ToggleFadeCoverage))
         {
-            Grass.NearFadeCoverage = !Grass.NearFadeCoverage;
-            Toasts.Post($"Near fade: {(Grass.NearFadeCoverage ? "MSAA coverage" : "pixel dither")}");
+            NearFadeCoverage = !NearFadeCoverage;
+            Toasts.Post($"Near fade: {(!NearFadeCoverage ? "pixel dither" : HasMsaa ? "MSAA coverage" : "MSAA coverage (pixel dither while MSAA is off)")}");
         }
         else if (@event.IsActionPressed(InputActions.ToggleFullscreen))
         {

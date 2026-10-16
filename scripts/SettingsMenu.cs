@@ -201,7 +201,7 @@ public partial class SettingsMenu : Control
         _canopySim.ButtonPressed = Commands.CanopySim.Enabled;
         _bladeSway.ButtonPressed = Commands.BladeSway.Enabled;
         _fadeBall.ButtonPressed = Commands.FadeBall.Shown;
-        _fadeCoverage.ButtonPressed = Commands.Grass.NearFadeCoverage;
+        _fadeCoverage.ButtonPressed = Commands.NearFadeCoverage;
         _fullscreen.ButtonPressed = AppCommands.IsFullscreen;
         _shadingRate.Selected = (int)ShadingRate.Current;
         _syncing = false;
@@ -271,7 +271,7 @@ public partial class SettingsMenu : Control
         _canopySim = AddCheck(debug, "Wind simulation near you  (3)", on => { if (Commands.CanopySim.Enabled != on) Trigger(InputActions.ToggleCanopySim); });
         _bladeSway = AddCheck(debug, "Damped sway per plant  (4)", on => { if (Commands.BladeSway.Enabled != on) Trigger(InputActions.ToggleBladeSway); });
         _fadeBall = AddCheck(debug, "Ball in the near fade band  (5: colours)", on => { if (Commands.FadeBall.Shown != on) Commands.FadeBall.Shown = on; });
-        _fadeCoverage = AddCheck(debug, "Near fade as MSAA coverage  (7)", on => { if (Commands.Grass.NearFadeCoverage != on) Trigger(InputActions.ToggleFadeCoverage); });
+        _fadeCoverage = AddCheck(debug, "Near fade as MSAA coverage, with MSAA  (7)", on => { if (Commands.NearFadeCoverage != on) Trigger(InputActions.ToggleFadeCoverage); });
         _shadingRate = AddOption(debug, "Variable-rate shading", Meadow.ShadingRate.Names, i => ShadingRate.Apply((Meadow.ShadingRate.Mode)i));
         AddHeader(debug, "Tools");
         AddButton(debug, "Shader tuning panel  (F7)", () =>

@@ -205,7 +205,7 @@ public partial class GrassField : Node3D
     /// material switches to a variant of its shader compiled with
     /// <see cref="NearFadeCoverageDefine"/> (grass.gdshader), which runs in the
     /// alpha pass and costs more (docs/perf/2026-10-16-blade-alpha-to-coverage).
-    /// Off until set; <see cref="AppCommands"/> turns it on at start. For blades only
+    /// Off until set; <see cref="AppCommands.NearFadeCoverage"/> turns it on while MSAA is on. For blades only
     /// (flower cards ignore the define).
     /// </summary>
     public bool NearFadeCoverage

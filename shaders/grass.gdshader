@@ -70,7 +70,9 @@ uniform float clump_height : hint_range(0.0, 1.0, 0.05) = 0.5;
 uniform float clump_facing : hint_range(0.0, 1.0, 0.05) = 0.6;
 uniform float clump_splay : hint_range(0.0, 1.0, 0.05) = 0.25;
 uniform float clump_color : hint_range(0.0, 1.0, 0.05) = 0.5;
-// Tufts fade out over this distance band; past it no blade looks them up.
+// Tuft colours fade out over this distance band. Their shape (height,
+// facing, splay) does not: fading it turned and leaned the blades as you
+// walked towards or away from them, a wiggle in this band.
 uniform float clump_fade_start = 25.0;
 uniform float clump_fade_end = 40.0;
 
@@ -162,16 +164,16 @@ void vertex() {
 		float clump = world.clump;
 		// The surrounding blades' height: they share the patch and dryness factors.
 		float canopy = blade_height * grass_height_noise(origin.xz, dryness);
-		// Tufts (fading out with distance): z the tuft's random, 0.5 is neutral.
-		float tufted = tufts ? 1.0 - smoothstep(clump_fade_start, clump_fade_end, dist) : 0.0;
+		// Tufts: z the tuft's random, 0.5 is neutral. Only their colour fades with distance.
+		float tufted = tufts ? 1.0 : 0.0;
+		float tuft_color = tufted * (1.0 - smoothstep(clump_fade_start, clump_fade_end, dist));
 		vec3 tuft = vec3(0.0, 0.0, 0.5);
 		vec2 out_dir = vec2(0.0);
-		if (tufted > 0.0) {
+		if (tufts) {
 			vec2 world_xz = origin.xz + world_origin;
 			tuft = grass_tuft(world_xz);
 			vec2 from_centre = world_xz - tuft.xy;
-			out_dir = from_centre / max(length(from_centre), 1e-4) * tufted;
-			tuft.z = mix(0.5, tuft.z, tufted);
+			out_dir = from_centre / max(length(from_centre), 1e-4);
 		}
 		// Taller and shorter tufts stand out of the canopy (the canopy height stays the patch's).
 		float grown = canopy * (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
@@ -229,7 +231,7 @@ void vertex() {
 
 		// Per plant, so the palette (hue shifts are costly) is worked out per vertex.
 		vec3 meadow = meadow_variation(origin.xz);
-		v_tip_color = meadow_tip_color(dryness, mix(r1, tuft.z, clump_color * tufted) * 0.6 + clump * 0.4, meadow);
+		v_tip_color = meadow_tip_color(dryness, mix(r1, tuft.z, clump_color * tuft_color) * 0.6 + clump * 0.4, meadow);
 		v_root_color = grass_far_root(meadow_root_color(meadow), v_tip_color, dist);
 		v_height = t;
 		v_depth = canopy - t * height;

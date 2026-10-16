@@ -53,5 +53,19 @@ public static class TuningPresets
             Global("meadow_octave_10cm", 0.35f), Global("meadow_octave_1m", 0.35f),
             Global("meadow_octave_10m", 0.35f), Global("meadow_octave_100m", 0.75f),
         }),
+        // Soft greens with thin, short blades at 2000 per m², no flowers and a
+        // lighter canopy shadow.
+        new("Insane", new[]
+        {
+            ("Mat_grass", "blade_width", (Variant)0.015f),
+            ("Grass", "BladesPerSquareMeter", (Variant)2000f), ("Flowers", "BladesPerSquareMeter", (Variant)0f),
+            ("CanopyShadow", "Factor", (Variant)0.75f),
+            Global("blade_height", 0.315f),
+            Global("meadow_hue_cool", 120f), Global("meadow_hue_warm", 60f), Global("meadow_hue_amount", 1.0f),
+            Global("meadow_saturation_amount", 0.12f), Global("meadow_lightness_amount", 0.12f),
+            Global("meadow_dryness", 0.5f),
+            Global("meadow_octave_10cm", 0.35f), Global("meadow_octave_1m", 0.35f),
+            Global("meadow_octave_10m", 0.35f), Global("meadow_octave_100m", 0.75f),
+        }),
     };
 }

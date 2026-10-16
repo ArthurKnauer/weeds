@@ -14,11 +14,11 @@ WASD move · Shift sprint · Space jump · F fly mode (Space up, Ctrl or C down,
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
 1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground) · 3 wind simulation near you on/off · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
-Esc opens the pause menu (it also opens when the window loses focus), in three tabs:
-World (detail preset Performance / Balanced / Ultra, lighting golden hour / morning, wind,
-motion blur, fullscreen), Sound & controls, and Debug (overlays, grass on/off, distance
-markers, variable-rate shading, and a button for every F-key tool). World and Sound & controls
-settings are kept in `user://settings.cfg`, tuned values in `user://tuning.cfg`.
+Esc opens the pause menu (it also opens when the window loses focus), in four tabs:
+World (lighting golden hour / morning, wind), Graphics (fullscreen, motion blur, and
+antialiasing: MSAA, FXAA / SMAA, render scale for supersampling, roughness limiter),
+Sound & controls, and Debug (overlays, grass on/off, distance markers, variable-rate shading,
+and a button for every F-key tool). World, Graphics and Sound & controls settings are kept in `user://settings.cfg`, tuned values in `user://tuning.cfg`.
 
 Tests (need a display; exit code 0 on success):
 
@@ -41,7 +41,8 @@ in exports (`ExportDebug`, `ExportRelease`); give an export preset the exclude f
 Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment lists them too):
 
 - `--pos=-48,-14 --yaw=150 --pitch=-10`: start pose in world metres and degrees.
-- `--detail=Ultra`, `--lighting=Morning`: start with a preset (`golden-hour` finds "Golden hour").
+- `--lighting=Morning`: start with a preset (`golden-hour` finds "Golden hour").
+- `--msaa=off|2x|4x|8x`, `--screen-aa=off|fxaa|smaa`, `--render-scale=1.5`: start with this antialiasing.
 - `--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode.
 - `--menu`, `--tune`, `--perf`: start with the pause menu, the tuning panel or the perf panel open.
 - `--distances`: start with the grass distance markers shown.
@@ -83,7 +84,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/WindField.cs` | CPU mirror of `wind_amount` (GPU parity test), so the CPU knows every gust; `WindState`, the frame's field parameters as the shaders get them |
 | `scripts/WindSynth.cs` | Procedural wind sound: rumble, whoosh (pitch follows gusts), stereo grass rustle |
 | `scripts/WindAudio.cs` | Drives the synth from the gusts at the ears and in the grass around the listener |
-| `scripts/RoughnessLimiter.cs` | Live access to Godot's screen-space roughness limiter (specular anti-aliasing; F7 → Light) |
+| `scripts/RoughnessLimiter.cs` | Live access to Godot's screen-space roughness limiter (specular anti-aliasing; Esc menu → Graphics, F7 → Light) |
 | `scripts/TuningLayout.cs` | Where every tuning setting lives: tabs by topic, sections, readable labels; grass and ground settings that must match sit side by side |
 | `scripts/TuningPanel.cs` | F7 overlay built from `TuningLayout` (flowers and motes listed whole by shader group; grass or terrain uniforms missing from the layout land on an "Other" tab), each row resettable to its scene / project default; Copy puts the changed values on the clipboard; changed values are kept in `user://tuning.cfg` |
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
@@ -106,7 +107,8 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/UiTheme.cs` | The UI look shared by the pause menu, tuning and perf panels (palette, font sizes, panel styles, spacing) as `Theme`s; sizes are at the 1600x900 base, scaled with the window (`canvas_items` stretch) |
 | `scripts/MotionBlur.cs`, `shaders/motion_blur.gdshader` | Camera motion blur: full-screen quad reprojecting depth with last frame's camera (opaque geometry and sky; transparent materials such as the cards stay sharp) |
 | `scripts/ShadingRate.cs` | Variable-rate shading of the 3D view; by default 2x2 only while the camera turns fast (Esc menu → Debug, `--vrs`) |
-| `scripts/SceneSettings.cs`, `scripts/Presets.cs` | Detail and lighting presets (Balanced and golden hour are the scene as authored) |
+| `scripts/SceneSettings.cs`, `scripts/Presets.cs` | Lighting presets (golden hour is the scene as authored) |
+| `scripts/Antialiasing.cs` | MSAA, FXAA / SMAA and render scale of the 3D view (Esc menu → Graphics, `--msaa`, `--screen-aa`, `--render-scale`) |
 | `scripts/ShaderGlobals.cs` | Global shader parameters with their current values (Godot cannot read them back at runtime) |
 | `scripts/MaterialValues.cs` | A material's shader parameters as it renders (set value, shader default, or the global of that name); approximate comparison (tuning panel) |
 | `scripts/IGround.cs` | Walkable-surface interface; `Terrain` implements it via `WorldNoise` |

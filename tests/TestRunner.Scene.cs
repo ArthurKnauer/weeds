@@ -281,8 +281,8 @@ public partial class TestRunner
     [Test("Player settings round-trip through a config file")]
     private static void PlayerSettingsRoundTrip()
     {
-        var saved = new PlayerSettings(Detail: "Ultra", Lighting: "Morning", Wind: 1.75f, MotionBlur: false, Fullscreen: true,
-            Sound: false, Volume: 0.4f, Sensitivity: 1.5f, HeadBob: false);
+        var saved = new PlayerSettings(Lighting: "Morning", Wind: 1.75f, MotionBlur: false, Fullscreen: true,
+            Msaa: "4×", ScreenAA: "SMAA", RenderScale: 1.5f, Sound: false, Volume: 0.4f, Sensitivity: 1.5f, HeadBob: false);
         var config = new ConfigFile();
         saved.WriteTo(config);
         var parsed = new ConfigFile();
@@ -299,17 +299,17 @@ public partial class TestRunner
         PlayerSettings loaded = PlayerSettings.ReadFrom(config);
         Check(loaded.Wind == 1.2f, $"wind must load, got {loaded.Wind}");
         Check(loaded.MotionBlur == null, "a value of the wrong type must stay unset");
-        Check(loaded.Detail == null && loaded.Volume == null && loaded.Sensitivity == null, "missing values must stay unset");
+        Check(loaded.Msaa == null && loaded.Volume == null && loaded.Sensitivity == null, "missing values must stay unset");
     }
 
     [Test("Command line reads flags, values and the fixed fps")]
     private static void CommandLineParsing()
     {
-        string[] args = { "--menu", "--bench=5", "--pos=1,-2", "--detail=Low", "--detail=Ultra", "--screenshotx" };
+        string[] args = { "--menu", "--bench=5", "--pos=1,-2", "--lighting=Low", "--lighting=Morning", "--screenshotx" };
         Check(CommandLine.Has(args, "--menu") && !CommandLine.Has(args, "--tune"), "bare flags");
         Check(!CommandLine.Has(args, "--bench"), "a flag with a value is not a bare flag");
         Check(CommandLine.Value(args, "--bench") == "5" && CommandLine.Value(args, "--pos") == "1,-2", "values after =");
-        Check(CommandLine.Value(args, "--detail") == "Ultra", "a repeated flag gives the last value");
+        Check(CommandLine.Value(args, "--lighting") == "Morning", "a repeated flag gives the last value");
         Check(CommandLine.Value(args, "--screenshot") == null && CommandLine.Value(args, "--menu") == null, "missing values are null");
 
         string[] none = Array.Empty<string>();

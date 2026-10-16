@@ -89,14 +89,14 @@ public sealed class GrassBench
             _probe.Start();
         else if (!_probe.Running && _probe.Results.Count > 0)
         {
-            var (text, withinBudget) = Text(_probe, _grass.ActiveBladeCount, _grass.NearFadeCoverage);
+            var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage);
             GD.Print(text);
             return withinBudget ? 0 : 1;
         }
         return null;
     }
 
-    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, long blades, bool coverage)
+    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, GrassField grass, bool coverage)
     {
         var inv = CultureInfo.InvariantCulture;
         IReadOnlyList<double> m = bench.StepMedians;
@@ -109,7 +109,7 @@ public sealed class GrassBench
             "grass:         {5:0.000}\n" +
             "grass shadows: {6:0.000} (grass without shadows {7:0.000})\n" +
             "blades submitted: {8}",
-            bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], cost, shadows, m[2] - m[1], blades);
+            bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], cost, shadows, m[2] - m[1], grass.ActiveBladeCount);
         // A feature's cost is the baseline minus the frame without it (GpuCostProbe).
         if (bench.Results.FirstOrDefault(r => r.Name == CanopyName) is { } canopy)
             text += string.Format(inv, "\ncanopy shadow: {0:0.000} (frame without it {1:0.000})", canopy.CostMs, bench.BaselineMs - canopy.CostMs);
@@ -126,9 +126,9 @@ public sealed class GrassBench
         }
 
         string adapter = RenderingServer.GetVideoAdapterName();
-        bool customised = CommandLine.Value("--detail") != null;
+        bool customised = !Antialiasing.IsProjectDefault(grass.GetViewport());
         if (customised || !GrassBudgetMs.TryGetValue(adapter, out double budget))
-            return (text + $"\nbudget: none for {adapter}{(customised ? " at this detail" : "")}", true);
+            return (text + $"\nbudget: none for {adapter}{(customised ? " with this antialiasing" : "")}", true);
         bool within = cost <= budget;
         return (text + string.Format(inv, "\nbudget: grass <= {0:0.00} ms on {1}: {2}", budget, adapter, within ? "OK" : "OVER BUDGET"), within);
     }

@@ -48,7 +48,8 @@ which makes browsing and flipping between them easy.
 5 s without the wind simulation, 5 s with the sine flutter instead of the
 blade sway, 5 s with the other near fade mode (pixel dither / MSAA coverage),
 5 s with it again, GPU medians.
-Add `--detail=Ultra` (or another preset) to measure other settings. When
+Add `--msaa=4x`, `--screen-aa=smaa` or `--render-scale=1.5` to measure other
+antialiasing (the budget only applies to the project's own). When
 optimising another feature, extend the bench to toggle that feature rather
 than measuring by hand.
 
@@ -82,9 +83,8 @@ Use judgement; skipping is often right. Say what was run and what was skipped.
   | `movement`  | walk, sprint, jump, fly, footsteps                   | player, input, terrain height, footsteps |
   | `origin`    | floating-origin shift while walking                  | floating origin, player, streaming |
   | `teleports` | far teleports, bounded chunk streaming, terrain follows | streaming, chunks, floating origin, terrain |
-  | `detail`    | detail presets add grass                             | presets, blade counts, LOD plan |
   | `lighting`  | lighting presets turn the sun                        | lighting presets, sun |
-  | `menu`      | pause menu widgets                                   | settings menu, input |
+  | `menu`      | pause menu widgets, antialiasing options             | settings menu, input, antialiasing |
   | `tuning`    | tuning panel cursor, number fields, popups, wheel, Esc order | tuning panel, mouse capture |
   | `audio`     | wind audio survives a 300 ms main-thread hitch       | wind audio, audio threading |
 

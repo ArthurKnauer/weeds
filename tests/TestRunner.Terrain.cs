@@ -376,10 +376,9 @@ public partial class TestRunner
         {
             var data = main.GetNode<WorldData>("WorldData");
             var terrain = main.GetNode<Terrain>("Terrain");
-            float farthest = DetailPreset.All.Max(p => p.GrassDistance)
-                * new[] { "Grass", "Flowers" }.Max(n => main.GetNode<GrassField>(n).MaxDistance);
+            float farthest = new[] { "Grass", "Flowers" }.Max(n => main.GetNode<GrassField>(n).MaxDistance);
             Check(data.Reach(terrain.GridStep) >= farthest,
-                $"the world data reaches {data.Reach(terrain.GridStep)} m, the grass up to {farthest} m on the farthest preset");
+                $"the world data reaches {data.Reach(terrain.GridStep)} m, the grass up to {farthest} m");
         }
         finally
         {

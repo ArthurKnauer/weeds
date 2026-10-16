@@ -32,7 +32,7 @@ public static class GrassDistances
 
     public static Inputs InputsOf(GrassField field, ShaderMaterial? terrain = null) => new(
         field.FullDensityDistance, field.MinDensityFraction, field.NearDensityMultiplier, field.NearDensityFadeStart, field.NearDensityFadeEnd,
-        field.DrawDistance, field.ShadowDistance, field.UpdateDistance, field.LodFractions,
+        field.MaxDistance, field.ShadowCastingDistance, field.UpdateDistance, field.LodFractions,
         field.Shape == GrassField.GrassShape.Blades ? field.MaterialFloat("max_widen", 5.8f) : null,
         field.MaterialFloat("filter_start", 12f), field.MaterialFloat("filter_end", 60f),
         field.MaterialFloat("root_lift_start", 12f), field.MaterialFloat("root_lift_end", 60f),

@@ -402,14 +402,11 @@ script = ExtResource("31_distance_markers")
 Grass = NodePath("../Grass")
 Terrain = NodePath("../Terrain")
 
-[node name="SceneSettings" type="Node" parent="." unique_id=464502803 node_paths=PackedStringArray("Grass", "Flowers", "Sun", "CanopyShadow", "WorldEnvironment", "Motes")]
+[node name="SceneSettings" type="Node" parent="." unique_id=464502803 node_paths=PackedStringArray("Sun", "CanopyShadow", "WorldEnvironment")]
 script = ExtResource("23_settings")
-Grass = NodePath("../Grass")
-Flowers = NodePath("../Flowers")
 Sun = NodePath("../Sun")
 CanopyShadow = NodePath("../Sun/CanopySun")
 WorldEnvironment = NodePath("../WorldEnvironment")
-Motes = NodePath("../Player/Motes")
 
 [node name="Commands" type="Node" parent="." unique_id=1444454413 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "CanopySim", "BladeSway")]
 script = ExtResource("34_commands")

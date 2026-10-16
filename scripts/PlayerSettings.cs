@@ -5,13 +5,14 @@ namespace Meadow;
 /// <summary>
 /// The menu settings a player expects to keep between runs, stored in
 /// <see cref="Path"/>. A null value was never saved (or could not be read) and
-/// leaves the scene's own value alone. Presets are stored by name, so adding
-/// or reordering presets doesn't change what a saved file means.
+/// leaves the scene's own value alone. Presets and modes are stored by name,
+/// so adding or reordering them doesn't change what a saved file means. The
+/// specular antialiasing (roughness limiter) is kept with the tuned values.
 /// <see cref="SettingsMenu"/> captures, applies, loads and saves them.
 /// </summary>
 public sealed record PlayerSettings(
-    string? Detail = null, string? Lighting = null, float? Wind = null, bool? MotionBlur = null, bool? Fullscreen = null,
-    bool? Sound = null, float? Volume = null, float? Sensitivity = null, bool? HeadBob = null)
+    string? Lighting = null, float? Wind = null, bool? MotionBlur = null, bool? Fullscreen = null,
+    string? Msaa = null, string? ScreenAA = null, float? RenderScale = null, bool? Sound = null, float? Volume = null, float? Sensitivity = null, bool? HeadBob = null)
 {
     public const string Path = "user://settings.cfg";
 
@@ -24,11 +25,13 @@ public sealed record PlayerSettings(
 
     public void WriteTo(ConfigFile config)
     {
-        Write(config, "world", "detail", Detail);
         Write(config, "world", "lighting", Lighting);
         Write(config, "world", "wind", Wind);
         Write(config, "world", "motion_blur", MotionBlur);
         Write(config, "world", "fullscreen", Fullscreen);
+        Write(config, "graphics", "msaa", Msaa);
+        Write(config, "graphics", "screen_aa", ScreenAA);
+        Write(config, "graphics", "render_scale", RenderScale);
         Write(config, "sound", "enabled", Sound);
         Write(config, "sound", "volume", Volume);
         Write(config, "controls", "mouse_sensitivity", Sensitivity);
@@ -36,11 +39,13 @@ public sealed record PlayerSettings(
     }
 
     public static PlayerSettings ReadFrom(ConfigFile config) => new(
-        Detail: ReadString(config, "world", "detail"),
         Lighting: ReadString(config, "world", "lighting"),
         Wind: ReadFloat(config, "world", "wind"),
         MotionBlur: ReadBool(config, "world", "motion_blur"),
         Fullscreen: ReadBool(config, "world", "fullscreen"),
+        Msaa: ReadString(config, "graphics", "msaa"),
+        ScreenAA: ReadString(config, "graphics", "screen_aa"),
+        RenderScale: ReadFloat(config, "graphics", "render_scale"),
         Sound: ReadBool(config, "sound", "enabled"),
         Volume: ReadFloat(config, "sound", "volume"),
         Sensitivity: ReadFloat(config, "controls", "mouse_sensitivity"),

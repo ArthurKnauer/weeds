@@ -65,7 +65,7 @@ public partial class GrassField : Node3D
     /// <see cref="ChunkSize"/>. Further out, grass shadows on grass don't show
     /// (docs/perf/2026-10-14-grass-shadow-distance).</summary>
     [Export(PropertyHint.Range, "0,100,or_greater")] public float ShadowCastingDistance { get; set; } = 20f;
-    /// <summary>Over this distance before <see cref="ShadowDistance"/> plants stop casting
+    /// <summary>Over this distance before <see cref="ShadowCastingDistance"/> plants stop casting
     /// shadows one at a time (shader <c>grass_shadow_keep</c>), so the shadows have no edge.</summary>
     [Export(PropertyHint.Range, "0,20,or_greater")] public float ShadowFadeLength { get; set; } = 4f;
     /// <summary>The field is re-evaluated after the target moves this far.</summary>
@@ -108,17 +108,6 @@ public partial class GrassField : Node3D
     public int ActiveChunkCount => _active.Count;
     public long ActiveBladeCount { get; private set; }
 
-    /// <summary>Detail multipliers (see <see cref="SetDetail"/>) on top of the exported values.</summary>
-    public float DensityScale { get; private set; } = 1f;
-    public float DistanceScale { get; private set; } = 1f;
-    public float ShadowScale { get; private set; } = 1f;
-
-    private float Density => BladesPerSquareMeter * DensityScale;
-    /// <summary>Draw distance after the detail preset.</summary>
-    public float DrawDistance => MaxDistance * DistanceScale;
-    /// <summary>Distance (to a chunk's nearest point) up to which chunks cast shadows, after the detail preset.</summary>
-    public float ShadowDistance => ShadowCastingDistance * ShadowScale;
-
     /// <summary>Instance fraction of each LOD level, finest first.</summary>
     public IReadOnlyList<float> LodFractions => _lodFractions;
     /// <summary>Blade segments of each LOD level, finest first (empty for cards).</summary>
@@ -135,7 +124,7 @@ public partial class GrassField : Node3D
     {
         get
         {
-            int span = Mathf.CeilToInt(2f * DrawDistance / ChunkSize) + 2;
+            int span = Mathf.CeilToInt(2f * MaxDistance / ChunkSize) + 2;
             return span * span;
         }
     }
@@ -156,19 +145,6 @@ public partial class GrassField : Node3D
 
     public override void _Ready() => Initialize();
 
-    /// <summary>
-    /// Scales density, draw distance and shadow distance relative to the
-    /// exported values (detail presets), and rebuilds the field.
-    /// </summary>
-    public void SetDetail(float densityScale, float distanceScale, float shadowScale)
-    {
-        DensityScale = densityScale;
-        DistanceScale = distanceScale;
-        ShadowScale = shadowScale;
-        if (IsInsideTree())
-            Rebuild();
-    }
-
     /// <summary>Drops every chunk and LOD and builds them again from the current settings.</summary>
     public void Rebuild()
     {
@@ -187,7 +163,7 @@ public partial class GrassField : Node3D
         Initialize();
     }
 
-    /// <summary>Whether chunks within <see cref="ShadowDistance"/> cast shadows (off to measure what the shadows cost).</summary>
+    /// <summary>Whether chunks within <see cref="ShadowCastingDistance"/> cast shadows (off to measure what the shadows cost).</summary>
     public bool CastsShadows
     {
         get => _castsShadows;
@@ -247,11 +223,11 @@ public partial class GrassField : Node3D
 
         GrassMaterial!.SetShaderParameter("lod_full_distance", FullDensityDistance);
         GrassMaterial.SetShaderParameter("lod_min_fraction", MinDensityFraction);
-        GrassMaterial.SetShaderParameter("max_distance", DrawDistance);
+        GrassMaterial.SetShaderParameter("max_distance", MaxDistance);
         GrassMaterial.SetShaderParameter("lod_near_multiplier", NearDensityMultiplier);
         GrassMaterial.SetShaderParameter("lod_near_fade_start", NearDensityFadeStart);
         GrassMaterial.SetShaderParameter("lod_near_fade_end", NearDensityFadeEnd);
-        GrassMaterial.SetShaderParameter("instance_density", Density * NearDensityMultiplier);
+        GrassMaterial.SetShaderParameter("instance_density", BladesPerSquareMeter * NearDensityMultiplier);
         GrassMaterial.SetShaderParameter("instance_seed", Seed);
 
         BuildLods();
@@ -263,9 +239,9 @@ public partial class GrassField : Node3D
         var errors = new List<string>();
         if (!(ChunkSize > 0f))
             errors.Add($"ChunkSize must be positive (is {ChunkSize}).");
-        if (!(Density >= 0f))
-            errors.Add($"BladesPerSquareMeter must not be negative (is {BladesPerSquareMeter}, detail x{DensityScale}).");
-        else if (ChunkSize > 0f && (double)Density * NearDensityMultiplier * ChunkSize * ChunkSize > MaxBladesPerChunk)
+        if (!(BladesPerSquareMeter >= 0f))
+            errors.Add($"BladesPerSquareMeter must not be negative (is {BladesPerSquareMeter}).");
+        else if (ChunkSize > 0f && (double)BladesPerSquareMeter * NearDensityMultiplier * ChunkSize * ChunkSize > MaxBladesPerChunk)
             errors.Add($"BladesPerSquareMeter * NearDensityMultiplier * ChunkSize^2 exceeds {MaxBladesPerChunk} blades per chunk.");
         if (!(NearDensityMultiplier >= 1f))
             errors.Add($"NearDensityMultiplier must be at least 1 (is {NearDensityMultiplier}).");
@@ -277,8 +253,8 @@ public partial class GrassField : Node3D
             errors.Add($"FullDensityDistance must be positive (is {FullDensityDistance}).");
         if (!(MinDensityFraction > 0f && MinDensityFraction <= 1f))
             errors.Add($"MinDensityFraction must be in (0, 1] (is {MinDensityFraction}).");
-        if (!(DrawDistance > 0f))
-            errors.Add($"MaxDistance must be positive (is {MaxDistance}, detail x{DistanceScale}).");
+        if (!(MaxDistance > 0f))
+            errors.Add($"MaxDistance must be positive (is {MaxDistance}).");
         if (!(UpdateDistance >= 0f))
             errors.Add($"UpdateDistance must not be negative (is {UpdateDistance}).");
         if (!(LodStep > 0f && LodStep < 1f))
@@ -319,7 +295,7 @@ public partial class GrassField : Node3D
     /// <summary>A float parameter of the material, or the shader's default, or <paramref name="fallback"/>.</summary>
     public float MaterialFloat(string name, float fallback) => MaterialValues.Float(GrassMaterial, name, fallback);
 
-    private int BladeCountPerChunk() => Mathf.CeilToInt(Density * NearDensityMultiplier * ChunkSize * ChunkSize);
+    private int BladeCountPerChunk() => Mathf.CeilToInt(BladesPerSquareMeter * NearDensityMultiplier * ChunkSize * ChunkSize);
 
     public override void _Process(double delta)
     {
@@ -363,7 +339,7 @@ public partial class GrassField : Node3D
         else
         {
             // SelectLod never uses a level before its start distance (it subtracts the update margin).
-            var starts = levels.ConvertAll(l => GrassLod.StartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityFadeStart, NearDensityFadeEnd, DrawDistance));
+            var starts = levels.ConvertAll(l => GrassLod.StartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityFadeStart, NearDensityFadeEnd, MaxDistance));
             _lodSegments.AddRange(GrassLod.PlanSegments(starts, BladeSegments, FarBladeSegments, FarBladeDistance));
             var meshes = new Dictionary<int, Mesh>();
             meshOf = level =>
@@ -399,7 +375,7 @@ public partial class GrassField : Node3D
     /// <param name="center">Target position in world XZ.</param>
     private void UpdateChunks(Vector2 center)
     {
-        float range = DrawDistance;
+        float range = MaxDistance;
         int minX = Mathf.FloorToInt((center.X - range) / ChunkSize);
         int maxX = Mathf.FloorToInt((center.X + range) / ChunkSize);
         int minZ = Mathf.FloorToInt((center.Y - range) / ChunkSize);
@@ -436,9 +412,9 @@ public partial class GrassField : Node3D
                     chunk.Instance.Multimesh = _lods[lod];
                 }
 
-                // Plants fade out of the shadows by ShadowDistance (shader); a chunk casts
+                // Plants fade out of the shadows by ShadowCastingDistance (shader); a chunk casts
                 // while any of its plants may be nearer, until the next update.
-                bool castsShadow = _castsShadows && ShadowDistance > 0f && distance < ShadowDistance + UpdateDistance;
+                bool castsShadow = _castsShadows && ShadowCastingDistance > 0f && distance < ShadowCastingDistance + UpdateDistance;
                 if (castsShadow != chunk.CastsShadow)
                 {
                     chunk.CastsShadow = castsShadow;
@@ -469,7 +445,7 @@ public partial class GrassField : Node3D
     /// <summary>Hands the shadow fade band to the shader when the shadow distance changed.</summary>
     private void PublishShadowFade()
     {
-        float end = ShadowDistance;
+        float end = ShadowCastingDistance;
         if (end == _publishedShadowDistance || GrassMaterial == null)
             return;
         GrassMaterial.SetShaderParameter("shadow_fade_end", end);

@@ -5,9 +5,9 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// Pause and settings menu (Esc, or when the window loses focus), in three
-/// tabs: World (detail and lighting presets, wind, motion blur, fullscreen),
-/// Sound & controls, and Debug (a toggle or button for every debug tool
+/// Pause and settings menu (Esc, or when the window loses focus), in four
+/// tabs: World (lighting preset, wind), Graphics (fullscreen, motion blur,
+/// <see cref="Antialiasing"/>), Sound & controls, and Debug (a toggle or button for every debug tool
 /// otherwise reached by key, plus the grass distance markers).
 ///
 /// Buttons for key-driven tools fire the same input action the key does, so
@@ -15,7 +15,7 @@ namespace Meadow;
 /// behind the menu; only the player's controls are taken away (so the player's
 /// own options, like fly mode, are set on the player directly).
 ///
-/// The World and Sound &amp; controls settings persist (<see cref="PlayerSettings"/>):
+/// The World, Graphics and Sound &amp; controls settings persist (<see cref="PlayerSettings"/>):
 /// loaded at startup, saved when the menu closes and when the game exits, so
 /// changes made by key (wind, fullscreen) are kept too. Automated runs skip
 /// both, so measurements never depend on a player's file. Tuned values
@@ -45,10 +45,10 @@ public partial class SettingsMenu : Control
     private Window? _window;
 
     // Built in _Ready (Build).
-    private OptionButton _detail = null!, _lighting = null!, _shadingRate = null!;
+    private OptionButton _lighting = null!, _shadingRate = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
-        _distances = null!, _grass = null!, _windView = null!, _canopySim = null!, _bladeSway = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!;
+        _distances = null!, _grass = null!, _windView = null!, _canopySim = null!, _bladeSway = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _roughnessLimiter = null!;
 
     public event Action<bool>? OpenChanged;
 
@@ -119,11 +119,13 @@ public partial class SettingsMenu : Control
 
     /// <summary>The persistent settings as they are now.</summary>
     private PlayerSettings Capture() => new(
-        Detail: DetailPreset.All[Settings.Detail].Name,
         Lighting: Settings.Lightings[Settings.Lighting].Name,
         Wind: Wind.Strength,
         MotionBlur: MotionBlur.Visible,
         Fullscreen: AppCommands.IsFullscreen,
+        Msaa: Antialiasing.MsaaModes[Antialiasing.MsaaIndex(GetViewport())].Name,
+        ScreenAA: Antialiasing.ScreenModes[Antialiasing.ScreenIndex(GetViewport())].Name,
+        RenderScale: GetViewport().Scaling3DScale,
         Sound: !AudioServer.IsBusMute(MasterBus),
         Volume: Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus)),
         Sensitivity: Player.MouseSensitivity / _baseSensitivity,
@@ -132,9 +134,6 @@ public partial class SettingsMenu : Control
     /// <summary>Applies every saved value the same way its menu control does; unset or unknown ones are skipped.</summary>
     private void Apply(PlayerSettings s)
     {
-        int detail = Array.FindIndex(DetailPreset.All, p => p.Name == s.Detail);
-        if (detail >= 0 && detail != Settings.Detail)
-            Settings.ApplyDetail(detail);
         int lighting = Settings.Lightings.ToList().FindIndex(l => l.Name == s.Lighting);
         if (lighting >= 0 && lighting != Settings.Lighting)
             Settings.ApplyLighting(lighting);
@@ -144,6 +143,12 @@ public partial class SettingsMenu : Control
             MotionBlur.Visible = blur;
         if (s.Fullscreen is bool fullscreen && fullscreen != AppCommands.IsFullscreen)
             Trigger(InputActions.ToggleFullscreen);
+        if (s.Msaa != null && Antialiasing.FindByName(s.Msaa, Array.ConvertAll(Antialiasing.MsaaModes, m => m.Name)) is >= 0 and int msaa)
+            Antialiasing.SetMsaa(GetViewport(), msaa);
+        if (s.ScreenAA != null && Antialiasing.FindByName(s.ScreenAA, Array.ConvertAll(Antialiasing.ScreenModes, m => m.Name)) is >= 0 and int screen)
+            Antialiasing.SetScreen(GetViewport(), screen);
+        if (s.RenderScale is float scale)
+            Antialiasing.SetScale(GetViewport(), scale);
         if (s.Sound is bool sound)
             AudioServer.SetBusMute(MasterBus, !sound);
         if (s.Volume is float volume)
@@ -183,7 +188,6 @@ public partial class SettingsMenu : Control
     private void Sync()
     {
         _syncing = true;
-        _detail.Selected = Settings.Detail;
         Fill(_lighting, Settings.Lightings.Select(l => l.Name));
         _lighting.Selected = Settings.Lighting;
         _wind.Value = Wind.Strength;
@@ -203,6 +207,10 @@ public partial class SettingsMenu : Control
         _fadeBall.ButtonPressed = Commands.FadeBall.Shown;
         _fadeCoverage.ButtonPressed = Commands.NearFadeCoverage;
         _fullscreen.ButtonPressed = AppCommands.IsFullscreen;
+        _msaa.Selected = Antialiasing.MsaaIndex(GetViewport());
+        _screenAA.Selected = Antialiasing.ScreenIndex(GetViewport());
+        _renderScale.Selected = Antialiasing.ScaleIndex(GetViewport());
+        _roughnessLimiter.ButtonPressed = RoughnessLimiter.Enabled;
         _shadingRate.Selected = (int)ShadingRate.Current;
         _syncing = false;
     }
@@ -246,11 +254,18 @@ public partial class SettingsMenu : Control
         layout.AddChild(tabs);
 
         VBoxContainer world = AddTab(tabs, "World");
-        _detail = AddOption(world, "Detail", DetailPreset.All.Select(p => p.Name), i => Settings.ApplyDetail(i));
         _lighting = AddOption(world, "Lighting", Enumerable.Empty<string>(), i => Settings.ApplyLighting(i));
         _wind = AddSlider(world, "Wind", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v);
-        _motionBlur = AddCheck(world, "Motion blur", on => MotionBlur.Visible = on);
-        _fullscreen = AddCheck(world, "Fullscreen  (F11)", on => { if (AppCommands.IsFullscreen != on) Trigger(InputActions.ToggleFullscreen); });
+
+        VBoxContainer graphics = AddTab(tabs, "Graphics");
+        _fullscreen = AddCheck(graphics, "Fullscreen  (F11)", on => { if (AppCommands.IsFullscreen != on) Trigger(InputActions.ToggleFullscreen); });
+        _motionBlur = AddCheck(graphics, "Motion blur", on => MotionBlur.Visible = on);
+        AddHeader(graphics, "Antialiasing");
+        _msaa = AddOption(graphics, "MSAA (edges)", Antialiasing.MsaaModes.Select(m => m.Name), i => Antialiasing.SetMsaa(GetViewport(), i));
+        _screenAA = AddOption(graphics, "Screen-space AA", Antialiasing.ScreenModes.Select(m => m.Name), i => Antialiasing.SetScreen(GetViewport(), i));
+        _renderScale = AddOption(graphics, "Render scale (supersampling)", Antialiasing.RenderScales.Select(Antialiasing.ScaleName),
+            i => Antialiasing.SetScale(GetViewport(), Antialiasing.RenderScales[i]));
+        _roughnessLimiter = AddCheck(graphics, "Specular AA (roughness limiter)", on => RoughnessLimiter.Enabled = on);
 
         VBoxContainer input = AddTab(tabs, "Sound & controls");
         AddHeader(input, "Sound");

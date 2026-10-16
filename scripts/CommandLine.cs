@@ -10,7 +10,8 @@ namespace Meadow;
 ///
 /// <list type="bullet">
 /// <item>`--pos=X,Z`, `--yaw=DEG`, `--pitch=DEG`: start pose in world metres and degrees (<see cref="PlayerController"/>).</item>
-/// <item>`--detail=NAME`, `--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>
+/// <item>`--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>
+/// <item>`--msaa=4x`, `--screen-aa=smaa`, `--render-scale=1.5`: start with this antialiasing (<see cref="Antialiasing"/>).</item>
 /// <item>`--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode (<see cref="ShadingRate"/>).</item>
 /// <item>`--menu`: start with the pause menu open (<see cref="SettingsMenu"/>).</item>
 /// <item>`--tune`: start with the tuning panel open (<see cref="TuningPanel"/>).</item>

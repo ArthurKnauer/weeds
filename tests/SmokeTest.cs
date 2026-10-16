@@ -10,8 +10,8 @@ namespace Meadow.Tests;
 /// End-to-end check of the real main scene, driven like a player would:
 /// input actions for walking, sprinting, jumping and flying, footsteps,
 /// walking across a floating-origin shift, long teleports (also to negative
-/// and very large coordinates) with bounded streaming, every detail and
-/// lighting preset, the settings menu through its widgets, the tuning panel,
+/// and very large coordinates) with bounded streaming, every lighting
+/// preset, the settings menu through its widgets, the tuning panel,
 /// motes, motion blur and the wind audio.
 /// Needs a display:
 ///
@@ -19,7 +19,7 @@ namespace Meadow.Tests;
 ///
 /// Run only some steps (the startup checks always run) with
 ///
-///     godot --path . res://tests/smoke_test.tscn -- --only=teleports,detail
+///     godot --path . res://tests/smoke_test.tscn -- --only=teleports,menu
 ///
 /// See <see cref="Steps"/> for the names. Prints frame-time percentiles while
 /// moving. Exits with 0 on success, 1 on the first failure or when the
@@ -149,7 +149,6 @@ public partial class SmokeTest : Node
         ("movement", Movement),            // walk, sprint, jump, fly, footsteps
         ("origin", WalkAcrossOriginShift), // floating-origin shift while walking
         ("teleports", Teleports),          // far teleports, bounded chunk streaming, terrain follows
-        ("detail", DetailPresets),         // detail presets add grass
         ("lighting", LightingPresets),     // lighting presets turn the sun
         ("menu", Menu),                    // pause menu widgets
         ("tuning", TuningCursor),          // tuning panel cursor, number fields and Esc order
@@ -389,7 +388,7 @@ public partial class SmokeTest : Node
             {
                 Check(field.ActiveChunkCount > 0 && field.ActiveChunkCount <= field.MaxChunkCount,
                     $"({x}, {z}): {field.Name} streams {field.ActiveChunkCount} chunks (bound {field.MaxChunkCount})");
-                float reach = field.MaxDistance * field.DistanceScale + field.ChunkSize * 1.5f;
+                float reach = field.MaxDistance + field.ChunkSize * 1.5f;
                 foreach (Vector2I cell in field.ActiveCells)
                 {
                     Vector3 chunk = field.ChunkInstance(cell)!.GlobalPosition;
@@ -400,22 +399,6 @@ public partial class SmokeTest : Node
             Check(new Vector2(_terrain.GlobalPosition.X - scene.X, _terrain.GlobalPosition.Z - scene.Z).Length() < 5f, "terrain must follow the player");
             Step($"teleport to ({x}, {z}): origin {WorldOrigin.Offset}, {_grass.ActiveChunkCount} grass chunks");
         }
-    }
-
-    private async Task DetailPresets()
-    {
-        var blades = new List<long>();
-        for (int i = 0; i < DetailPreset.All.Length; i++)
-        {
-            _settings.ApplyDetail(i);
-            await Seconds(0.5);
-            Check(_flowers.ActiveChunkCount > 0, $"{DetailPreset.All[i].Name}: no flowers");
-            blades.Add(_grass.ActiveBladeCount);
-        }
-        Check(blades.Zip(blades.Skip(1)).All(pair => pair.First < pair.Second), $"detail presets must add grass: {string.Join(" < ", blades)}");
-        _settings.ApplyDetail(DetailPreset.Default);
-        await Seconds(0.5);
-        Step($"detail presets: {string.Join(" < ", blades)} grass instances");
     }
 
     private async Task LightingPresets()
@@ -613,11 +596,31 @@ public partial class SmokeTest : Node
         lighting.Select(0);
         lighting.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
 
+        Viewport view = GetViewport();
+        var antialiasing = new (string Label, int Index, Func<bool> State)[]
+        {
+            ("MSAA", 2, () => view.Msaa3D == Viewport.Msaa.Msaa4X),
+            ("Screen-space AA", 2, () => view.ScreenSpaceAA == Viewport.ScreenSpaceAAEnum.Smaa),
+            ("Render scale", 2, () => view.Scaling3DScale == 1.5f),
+        };
+        foreach (var (label, index, state) in antialiasing)
+        {
+            var option = Widget<OptionButton>(label);
+            int before = option.Selected;
+            option.Select(index);
+            option.EmitSignal(OptionButton.SignalName.ItemSelected, index);
+            await Frames(2);
+            Check(state(), $"menu '{label}' item {index} did not apply");
+            option.Select(before);
+            option.EmitSignal(OptionButton.SignalName.ItemSelected, before);
+        }
+        Check(Antialiasing.IsProjectDefault(view), "the antialiasing options must restore the project's settings");
+
         Widget<Button>("Resume").EmitSignal(BaseButton.SignalName.Pressed);
         await Frames(1);
         Check(!_menu.Visible && _player.InputEnabled, "Resume must close the menu and give back the controls");
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        Step("menu: opens, blocks movement, sets the wind, toggles tools, switches lighting, resumes");
+        Step("menu: opens, blocks movement, sets the wind, toggles tools, switches lighting and antialiasing, resumes");
     }
 
     private async Task AudioSurvivesHitch()

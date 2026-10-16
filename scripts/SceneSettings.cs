@@ -5,28 +5,25 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// Applies <see cref="DetailPreset"/>s and <see cref="LightingPreset"/>s to the
-/// scene. The authored scene is captured at startup: it is the "Balanced"
-/// detail level and the "Golden hour" lighting, so those values live only in
-/// main.tscn and project.godot.
+/// Applies <see cref="LightingPreset"/>s to the scene, and the
+/// <see cref="Antialiasing"/> flags of the command line. The authored scene is
+/// captured at startup: it is the "Golden hour" lighting, so those values live
+/// only in main.tscn and project.godot.
 ///
-/// Shader globals and the roughness limiter are engine-wide and outlive the
-/// scene, so they are reset to the project's values when the scene enters and
-/// leaves the tree: a reload (or the next test) never starts from, or
-/// captures, a previous run's tuning. (<see cref="FloatingOrigin"/> resets the
+/// Shader globals, the roughness limiter and the root viewport's antialiasing
+/// are engine-wide and outlive the scene, so they are reset to the project's
+/// values when the scene enters and leaves the tree: a reload (or the next
+/// test) never starts from, or captures, a previous run's tuning. (<see cref="FloatingOrigin"/> resets the
 /// world origin the same way; <see cref="MouseCapture"/> drops overlays that
 /// left the tree by itself.)
 /// </summary>
 public partial class SceneSettings : Node
 {
-    [Export] public GrassField Grass { get; set; } = null!;
-    [Export] public GrassField Flowers { get; set; } = null!;
     [Export] public DirectionalLight3D Sun { get; set; } = null!;
     /// <summary>Owns the sun's colour and energy (it splits the sun in two). Optional: a scene
     /// without the canopy shadow works too, then the presets set them on the sun.</summary>
     [Export] public CanopyShadow? CanopyShadow { get; set; }
     [Export] public WorldEnvironment WorldEnvironment { get; set; } = null!;
-    [Export] public GpuParticles3D Motes { get; set; } = null!;
     /// <summary>Height fog in the valleys (the lighting preset's <see cref="LightingPreset.FogHeightDensity"/>);
     /// off, the fog is distance haze only. Costs about 0.007 ms.</summary>
     [Export] public bool ValleyMist
@@ -57,13 +54,8 @@ public partial class SceneSettings : Node
     private static readonly string[] SkyGlobals = { "sky_zenith_color", "sky_horizon_color", "sky_sunset_color" };
 
     private readonly List<LightingPreset> _lightings = new();
-    private float _shadowDistance;
-    private bool _glow;
-    private Viewport.Msaa _msaa;
-    private int _motes;
 
     public IReadOnlyList<LightingPreset> Lightings => _lightings;
-    public int Detail { get; private set; } = DetailPreset.Default;
     public int Lighting { get; private set; }
 
     public override void _EnterTree() => ResetEngineState();
@@ -82,30 +74,26 @@ public partial class SceneSettings : Node
         }
     }
 
-    private static void ResetEngineState()
+    private void ResetEngineState()
     {
         ShaderGlobals.ResetAll();
         RoughnessLimiter.Reset();
+        Antialiasing.Reset(GetViewport());
     }
 
     public override void _Ready()
     {
         if (!NodeRefs.Validate(this))
             return;
-        _shadowDistance = Sun.DirectionalShadowMaxDistance;
-        _glow = WorldEnvironment.Environment?.GlowEnabled ?? false;
-        _msaa = GetViewport().Msaa3D;
-        _motes = Motes.Amount;
         _lightings.Add(CaptureLighting("Golden hour"));
         _valleyMistDensity = _lightings[0].FogHeightDensity;
         ApplyValleyMist();
         _lightings.Add(LightingPreset.Morning);
 
-        // `-- --detail=Ultra --lighting=Morning` pick presets at startup.
-        if (CommandLine.Value("--detail") is string detail)
-            ApplyByName(detail, Array.ConvertAll(DetailPreset.All, p => p.Name), ApplyDetail);
+        // `-- --lighting=Morning` picks a preset at startup.
         if (CommandLine.Value("--lighting") is string lighting)
             ApplyByName(lighting, _lightings.ConvertAll(l => l.Name).ToArray(), ApplyLighting);
+        Antialiasing.ApplyCommandLine(GetViewport());
     }
 
     private static void ApplyByName(string name, string[] names, Action<int> apply)
@@ -116,20 +104,6 @@ public partial class SceneSettings : Node
             apply(index);
         else
             GD.PushWarning($"SceneSettings: no preset named '{name}' (have: {string.Join(", ", names)}).");
-    }
-
-    public void ApplyDetail(int index)
-    {
-        Detail = Mathf.Clamp(index, 0, DetailPreset.All.Length - 1);
-        DetailPreset preset = DetailPreset.All[Detail];
-
-        foreach (GrassField field in new[] { Grass, Flowers })
-            field.SetDetail(preset.GrassDensity, preset.GrassDistance, preset.GrassShadows);
-        Sun.DirectionalShadowMaxDistance = _shadowDistance * preset.ShadowDistance;
-        if (WorldEnvironment.Environment is { } env)
-            env.GlowEnabled = preset.Glow ?? _glow;
-        GetViewport().Msaa3D = preset.Msaa ?? _msaa;
-        Motes.Amount = Mathf.Max(1, Mathf.RoundToInt(_motes * preset.Motes));
     }
 
     public void ApplyLighting(int index)

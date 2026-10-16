@@ -14,14 +14,17 @@ namespace Meadow;
 /// The flower and mote materials are listed whole, by shader uniform group;
 /// grass or terrain uniforms the layout misses appear on an "Other" tab.
 ///
-/// Each row has a reset button (lit while the value differs) back to its
-/// default: the value in main.tscn as loaded, project.godot for the globals,
-/// the current lighting preset for the sky. "Copy" puts the changed values on
-/// the clipboard in .tscn / project.godot syntax, to make them the defaults.
+/// Each value has a default: the value in main.tscn as loaded, project.godot for
+/// the globals, the current lighting preset for the sky. The preset list
+/// (<see cref="TuningPresets"/>) resets everything, then applies the preset's values.
+/// Each row has a reset button (lit while the value differs) back to the picked
+/// preset's value, else the default; "Reset all" does it for every row. "Copy"
+/// puts the values that differ from the defaults (the preset's too) on the
+/// clipboard in .tscn / project.godot syntax, to make them the defaults.
 /// Changed values are also saved to <see cref="SavePath"/> when the panel
 /// closes and when the game exits, and loaded at startup (by
-/// <see cref="SettingsMenu"/>, after the lighting preset); "Reset all" and
-/// closing clears the file. Automated runs skip both.
+/// <see cref="SettingsMenu"/>, after the lighting preset), with the picked
+/// preset; with every value at its default, closing clears the file. Automated runs skip both.
 /// </summary>
 public partial class TuningPanel : Control
 {
@@ -37,6 +40,12 @@ public partial class TuningPanel : Control
     [Export] public CanopySim CanopySim { get; set; } = null!;
 
     public const string SavePath = "user://tuning.cfg";
+    /// <summary>The saved file's section for the global shader parameters.</summary>
+    public const string GlobalsSection = "shader_globals";
+    /// <summary>The saved file's section for the environment properties.</summary>
+    private const string EnvironmentSection = "environment";
+    /// <summary>The saved file's entry for the picked preset (its name).</summary>
+    private const string PanelSection = "tuning_panel", PresetKey = "preset";
 
     public readonly record struct Range(float Min, float Max, float Step);
 
@@ -61,6 +70,9 @@ public partial class TuningPanel : Control
 
     private TabContainer? _tabs;
     private CheckBox? _markers;
+    private OptionButton? _presetList;
+    /// <summary>Index into <see cref="TuningPresets.All"/> of the preset last picked.</summary>
+    private int _preset;
     private VBoxContainer? _rows; // the section being filled
     private string _tabTitle = "";
     /// <summary>The node and project settings (<see cref="NodeTunables"/>), their defaults captured in <see cref="_Ready"/>.</summary>
@@ -208,8 +220,13 @@ public partial class TuningPanel : Control
         _markers = new CheckBox { Text = "distance markers", FocusMode = FocusModeEnum.None, TooltipText = "Grass distance markers" };
         _markers.Toggled += on => DistanceMarkers.Shown = on;
         header.AddChild(_markers);
+        _presetList = new OptionButton { FocusMode = FocusModeEnum.None, TooltipText = "Preset: resets every value, then applies the preset's" };
+        foreach (TuningPreset preset in TuningPresets.All)
+            _presetList.AddItem(preset.Name);
+        _presetList.ItemSelected += i => ApplyPreset((int)i);
+        header.AddChild(_presetList);
         AddButton(header, "Copy values", CopyValues);
-        AddButton(header, "Reset all", ResetAll);
+        AddButton(header, "Reset all", ResetToPreset);
 
         // Every tab visible at once: the panel widens instead of scrolling the tab row.
         _tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill, ClipTabs = false };
@@ -229,6 +246,7 @@ public partial class TuningPanel : Control
             return;
         int selected = _tabs.CurrentTab;
         _markers!.SetPressedNoSignal(DistanceMarkers.Shown);
+        _presetList!.Select(_preset);
         foreach (Node child in _tabs.GetChildren())
         {
             _tabs.RemoveChild(child);
@@ -318,10 +336,10 @@ public partial class TuningPanel : Control
                 break;
             case GlobalFloatEntry g:
                 AddSliderRow(g.Label, g.Name, g.Min, g.Max, g.Step, () => ShaderGlobals.Get(g.Name).AsDouble(),
-                    ShaderGlobals.ProjectValue(g.Name).AsDouble(), v => ShaderGlobals.Set(g.Name, (float)v));
+                    RowDefault(GlobalsSection, g.Name, ShaderGlobals.ProjectValue(g.Name)).AsDouble(), v => ShaderGlobals.Set(g.Name, (float)v));
                 break;
             case GlobalColorEntry c:
-                AddColorRow(c.Label, c.Name, PickerColor(c, ShaderGlobals.Get(c.Name)), () => PickerColor(c, GlobalColorDefault(c)),
+                AddColorRow(c.Label, c.Name, PickerColor(c, ShaderGlobals.Get(c.Name)), () => PickerColor(c, RowDefault(GlobalsSection, c.Name, GlobalColorDefault(c))),
                     color => ShaderGlobals.Set(c.Name, GlobalColorValue(c, color)));
                 break;
             case EnvironmentEntry e when Environment is Godot.Environment env:
@@ -335,11 +353,16 @@ public partial class TuningPanel : Control
 
     private void AddNodeRow(string label, Tunable tunable)
     {
+        Variant initial = RowDefault(tunable.Section, tunable.Key, tunable.Default());
         if (tunable.Slider is (double min, double max, double step))
-            AddSliderRow(label, tunable.Tooltip, min, max, step, () => tunable.Get().AsDouble(), tunable.Default().AsDouble(), v => tunable.Set(v));
+            AddSliderRow(label, tunable.Tooltip, min, max, step, () => tunable.Get().AsDouble(), initial.AsDouble(), v => tunable.Set(v));
         else
-            AddCheckRow(label, tunable.Tooltip, tunable.Get().AsBool(), tunable.Default().AsBool(), on => tunable.Set(on));
+            AddCheckRow(label, tunable.Tooltip, tunable.Get().AsBool(), initial.AsBool(), on => tunable.Set(on));
     }
+
+    /// <summary>What a row's reset button goes back to: the picked preset's value, else <paramref name="fallback"/> (the default).</summary>
+    private Variant RowDefault(string section, string key, Variant fallback) =>
+        TuningPresets.All[_preset].TryGet(section, key, out Variant value) ? value : fallback;
 
     // --- Rows ----------------------------------------------------------------
 
@@ -370,6 +393,7 @@ public partial class TuningPanel : Control
             MinValue = Math.Min(min, Math.Min(value, initial)), MaxValue = Math.Max(max, Math.Max(value, initial)), Step = step, Value = value,
             SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter,
             FocusMode = FocusModeEnum.None,
+            Scrollable = false, // the wheel scrolls the page, not the slider under the cursor
         };
         // Click the number to type one.
         var readout = new Button
@@ -502,7 +526,9 @@ public partial class TuningPanel : Control
         if (material.Shader is not Shader shader || !Defaults(material).TryGetValue(name, out Variant initial)
             || Info(shader, name) is not UniformInfo info)
             return;
-        string tooltip = $"{name}  ({Materials.First(m => m.Target == target).Scene})";
+        string scene = Materials.First(m => m.Target == target).Scene;
+        initial = RowDefault(scene, name, initial);
+        string tooltip = $"{name}  ({scene})";
         Variant value = MaterialValues.Value(material, name);
         switch (info.Type)
         {
@@ -609,6 +635,7 @@ public partial class TuningPanel : Control
         string tooltip = $"{entry.Property}  (Env_main)";
         // In depth fog, the density is the fog amount where the fog is full (0..1).
         bool depthDensity = entry.Property == "fog_density" && env.FogMode == Godot.Environment.FogModeEnum.Depth;
+        Variant initial = RowDefault(EnvironmentSection, entry.Property, EnvironmentDefault(entry));
         switch (value.VariantType)
         {
             case Variant.Type.Float when depthDensity:
@@ -616,16 +643,16 @@ public partial class TuningPanel : Control
                 break;
             case Variant.Type.Float:
                 AddSliderRow(entry.Label, tooltip, entry.Min, entry.Max, entry.Step, () => env.Get(entry.Property).AsDouble(),
-                    EnvironmentDefault(entry).AsDouble(), v => SetEnvironment(env, entry.Property, v));
+                    initial.AsDouble(), v => SetEnvironment(env, entry.Property, v));
                 break;
             case Variant.Type.Bool:
-                AddCheckRow(entry.Label, tooltip, value.AsBool(), EnvironmentDefault(entry).AsBool(), on => SetEnvironment(env, entry.Property, on));
+                AddCheckRow(entry.Label, tooltip, value.AsBool(), initial.AsBool(), on => SetEnvironment(env, entry.Property, on));
                 break;
             case Variant.Type.Int: // a two-value enum, such as fog_mode
-                AddCheckRow(entry.Label, tooltip, value.AsInt64() != 0, EnvironmentDefault(entry).AsInt64() != 0, on => SetEnvironment(env, entry.Property, on ? 1 : 0));
+                AddCheckRow(entry.Label, tooltip, value.AsInt64() != 0, initial.AsInt64() != 0, on => SetEnvironment(env, entry.Property, on ? 1 : 0));
                 break;
             case Variant.Type.Color:
-                AddColorRow(entry.Label, tooltip, value.AsColor(), () => EnvironmentDefault(entry).AsColor(), c => SetEnvironment(env, entry.Property, c));
+                AddColorRow(entry.Label, tooltip, value.AsColor(), () => initial.AsColor(), c => SetEnvironment(env, entry.Property, c));
                 break;
         }
     }
@@ -655,8 +682,22 @@ public partial class TuningPanel : Control
         };
     }
 
-    /// <summary>Every value back to its default (see the class summary).</summary>
-    internal void ResetAll()
+    /// <summary>Every value back to its default (see the class summary), the preset list to the first.</summary>
+    internal void ResetAll() => ApplyPreset(0);
+
+    /// <summary>"Reset all": every value back to the picked preset's (its default where the preset has none).</summary>
+    internal void ResetToPreset() => ApplyPreset(_preset);
+
+    /// <summary>Resets every value, then applies the preset's (an index into <see cref="TuningPresets.All"/>).</summary>
+    internal void ApplyPreset(int index)
+    {
+        ResetValues();
+        _preset = Mathf.Clamp(index, 0, TuningPresets.All.Length - 1);
+        ApplyValues(TuningPresets.All[_preset].ToConfig());
+        Rebuild();
+    }
+
+    private void ResetValues()
     {
         foreach (var (target, _) in Materials)
         {
@@ -676,7 +717,6 @@ public partial class TuningPanel : Control
         }
         foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())
             ShaderGlobals.Set(entry.Name, GlobalColorDefault(entry));
-        Rebuild();
     }
 
     /// <summary>Every tunable value: material uniforms, node settings, the roughness limiter and the globals.</summary>
@@ -700,15 +740,15 @@ public partial class TuningPanel : Control
         {
             const string heading = "; Env_main (main.tscn sub_resource; fog colour, density and height: the lighting preset)";
             foreach (EnvironmentEntry entry in EnvironmentEntries)
-                yield return new Tunable("environment", entry.Property, heading, $"{entry.Property} = ",
+                yield return new Tunable(EnvironmentSection, entry.Property, heading, $"{entry.Property} = ",
                     () => environment.Get(entry.Property), () => EnvironmentDefault(entry), v => SetEnvironment(environment, entry.Property, v));
         }
         const string globals = "; project.godot [shader_globals]";
         foreach (GlobalColorEntry entry in TuningLayout.Entries.OfType<GlobalColorEntry>())
-            yield return new Tunable("shader_globals", entry.Name, globals, $"{entry.Name} = ",
+            yield return new Tunable(GlobalsSection, entry.Name, globals, $"{entry.Name} = ",
                 () => ShaderGlobals.Get(entry.Name), () => GlobalColorDefault(entry), v => ShaderGlobals.Set(entry.Name, v));
         foreach (GlobalFloatEntry entry in TuningLayout.Entries.OfType<GlobalFloatEntry>())
-            yield return new Tunable("shader_globals", entry.Name, globals, $"{entry.Name} = ",
+            yield return new Tunable(GlobalsSection, entry.Name, globals, $"{entry.Name} = ",
                 () => ShaderGlobals.Get(entry.Name), () => ShaderGlobals.ProjectValue(entry.Name), v => ShaderGlobals.Set(entry.Name, (float)v.AsDouble()));
     }
 
@@ -901,22 +941,32 @@ public partial class TuningPanel : Control
         GD.Print(text.ToString());
     }
 
-    /// <summary>The changed values, as saved (empty when nothing changed).</summary>
+    /// <summary>The changed values and the picked preset, as saved (empty when nothing changed).</summary>
     internal ConfigFile ChangedValues()
     {
         var config = new ConfigFile();
         foreach (Tunable tunable in Tunables().Where(t => t.Saved && t.Changed))
             config.SetValue(tunable.Section, tunable.Key, tunable.Get());
+        if (_preset > 0 && config.GetSections().Length > 0)
+            config.SetValue(PanelSection, PresetKey, TuningPresets.All[_preset].Name);
         return config;
     }
 
+    /// <summary>Whether a saved value of <paramref name="section"/>/<paramref name="key"/> would be applied (for the tests).</summary>
+    internal bool IsSavedTunable(string section, string key) => Tunables().Any(t => t.Saved && t.Section == section && t.Key == key);
+
     /// <summary>
     /// Sets every tunable the file has a usable value for: same type as its default
-    /// (whole floats may come back as ints). Unknown keys, such as a uniform since
-    /// removed, are ignored.
+    /// (whole floats may come back as ints), and selects the preset it names. Unknown
+    /// keys, such as a uniform since removed, are ignored.
     /// </summary>
     internal void ApplyValues(ConfigFile config)
     {
+        if (config.HasSectionKey(PanelSection, PresetKey))
+        {
+            string name = config.GetValue(PanelSection, PresetKey).AsString();
+            _preset = Math.Max(0, Array.FindIndex(TuningPresets.All, p => p.Name == name));
+        }
         foreach (Tunable tunable in Tunables().Where(t => t.Saved).ToList())
         {
             if (!config.HasSectionKey(tunable.Section, tunable.Key))

@@ -1,0 +1,57 @@
+using Godot;
+
+namespace Meadow;
+
+/// <summary>
+/// A named set of tuning values on top of the defaults, picked in the tuning
+/// panel's preset list. Each value is addressed like the saved file
+/// (<see cref="TuningPanel.SavePath"/>): section and key; anything left out
+/// keeps its default.
+/// </summary>
+public sealed record TuningPreset(string Name, (string Section, string Key, Variant Value)[] Values)
+{
+    /// <summary>The preset's value for <paramref name="section"/>/<paramref name="key"/>, if it sets one.</summary>
+    public bool TryGet(string section, string key, out Variant value)
+    {
+        foreach (var (s, k, v) in Values)
+        {
+            if (s == section && k == key)
+            {
+                value = v;
+                return true;
+            }
+        }
+        value = default;
+        return false;
+    }
+
+    /// <summary>The values as the panel loads them (<see cref="TuningPanel.ApplyValues"/>).</summary>
+    public ConfigFile ToConfig()
+    {
+        var config = new ConfigFile();
+        foreach (var (section, key, value) in Values)
+            config.SetValue(section, key, value);
+        return config;
+    }
+}
+
+public static class TuningPresets
+{
+    private static (string, string, Variant) Global(string name, float value) => (TuningPanel.GlobalsSection, name, value);
+
+    /// <summary>The first is the defaults: no changes.</summary>
+    public static readonly TuningPreset[] All =
+    {
+        new("Default", System.Array.Empty<(string, string, Variant)>()),
+        // Hues between yellow-green and green (the default spans bluish green to orange),
+        // weaker octaves with the 100 m patches still strongest, more dry patches.
+        new("Soft greens", new[]
+        {
+            Global("meadow_hue_cool", 120f), Global("meadow_hue_warm", 60f), Global("meadow_hue_amount", 1.0f),
+            Global("meadow_saturation_amount", 0.12f), Global("meadow_lightness_amount", 0.12f),
+            Global("meadow_dryness", 0.5f),
+            Global("meadow_octave_10cm", 0.35f), Global("meadow_octave_1m", 0.35f),
+            Global("meadow_octave_10m", 0.35f), Global("meadow_octave_100m", 0.75f),
+        }),
+    };
+}

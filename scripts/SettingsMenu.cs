@@ -65,9 +65,13 @@ public partial class SettingsMenu : Control
         _persist = PlayerSettings.Persist;
         if (_persist)
             CallDeferred(MethodName.LoadSettings); // once every node the settings touch is ready
-        GetWindow().FocusExited += () =>
+        Window window = GetWindow();
+        window.FocusExited += () =>
         {
-            if (PauseOnFocusLoss && !Visible)
+            // An embedded popup (the tuning panel's preset list, a colour picker) takes the
+            // focus from the window too, while the game keeps it: only pause when the OS
+            // window lost it.
+            if (PauseOnFocusLoss && !Visible && !DisplayServer.WindowIsFocused(window.GetWindowId()))
                 Open();
         };
         // `-- --menu` starts with the menu open.

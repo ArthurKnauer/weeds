@@ -456,6 +456,8 @@ public partial class SmokeTest : Node
         Check(Input.MouseMode == Input.MouseModeEnum.Visible, "a click outside the tuning panel must keep the cursor");
 
         await TuningNumberEdit(click);
+        await TuningPopups();
+        await TuningWheel();
 
         // Esc closes the panel first (back to mouse look), then opens the menu.
         SettingsMenu.Trigger(InputActions.PauseMenu);
@@ -468,7 +470,59 @@ public partial class SmokeTest : Node
         Widget<Button>("Resume").EmitSignal(BaseButton.SignalName.Pressed);
         await Frames(1);
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        Step("tuning panel: Flowers tab, keeps the cursor on outside clicks, typed numbers (Enter, Esc, click away), Esc closes it before the menu");
+        Step("tuning panel: Flowers tab, keeps the cursor on outside clicks, typed numbers (Enter, Esc, click away), popups do not pause, the wheel scrolls past sliders, Esc closes it before the menu");
+    }
+
+    /// <summary>The wheel over a slider scrolls the page and leaves the value alone.</summary>
+    private async Task TuningWheel()
+    {
+        HSlider slider = _tuning.FindChildren("*", "HSlider", true, false).OfType<HSlider>().First(s => s.IsVisibleInTree());
+        ScrollContainer? scroll = null;
+        for (Node? n = slider; n != null && scroll == null; n = n.GetParent())
+            scroll = n as ScrollContainer;
+        double value = slider.Value;
+        int scrolled = scroll!.ScrollVertical;
+        Vector2 at = slider.GetGlobalRect().GetCenter();
+        Input.WarpMouse(at);
+        for (int i = 0; i < 3; i++)
+        {
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown, Pressed = true, Position = at, GlobalPosition = at, Factor = 1f });
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown, Pressed = false, Position = at, GlobalPosition = at, Factor = 1f });
+        }
+        await Frames(2);
+        Check(slider.Value == value, $"the wheel over a slider must not change it ({value} -> {slider.Value})");
+        Check(scroll.ScrollVertical > scrolled, "the wheel over a slider must scroll the page");
+        scroll.ScrollVertical = scrolled;
+    }
+
+    /// <summary>The panel's popups (preset list, colour picker) must not count as the game losing focus.</summary>
+    private async Task TuningPopups()
+    {
+        _menu.PauseOnFocusLoss = true;
+        try
+        {
+            var presets = _tuning.FindChildren("*", "OptionButton", true, false).OfType<OptionButton>().First();
+            presets.ShowPopup();
+            await Frames(3);
+            Check(!_menu.Visible, "opening the preset list must not open the menu");
+            presets.GetPopup().Hide();
+            await Frames(2);
+            Check(!_menu.Visible, "closing the preset list must not open the menu");
+
+            var picker = _tuning.FindChildren("*", "ColorPickerButton", true, false).OfType<ColorPickerButton>().First();
+            picker.EmitSignal(BaseButton.SignalName.Pressed);
+            await Frames(3);
+            Check(!_menu.Visible, "opening a colour picker must not open the menu");
+            picker.GetPopup().Hide();
+            await Frames(2);
+            Check(!_menu.Visible, "closing a colour picker must not open the menu");
+        }
+        finally
+        {
+            _menu.PauseOnFocusLoss = false;
+            if (_menu.Visible)
+                _menu.Close();
+        }
     }
 
     /// <summary>A slider's number opens a field: Enter and a click elsewhere apply it, Esc discards it.</summary>

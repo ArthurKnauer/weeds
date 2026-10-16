@@ -168,6 +168,70 @@ public partial class TestRunner
         }
     }
 
+    [Test("Tuning presets set their values, save their name, and the resets return to them")]
+    private async Task TuningPresetsApply()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        var panel = main.GetNode<TuningPanel>("Hud/TuningPanel");
+        try
+        {
+            await NextFrame();
+            Check(TuningPresets.All[0].Values.Length == 0, "the first preset is the defaults");
+            Check(TuningPresets.All.Select(p => p.Name).Distinct().Count() == TuningPresets.All.Length, "preset names must be unique");
+            for (int i = 1; i < TuningPresets.All.Length; i++)
+            {
+                TuningPreset preset = TuningPresets.All[i];
+                foreach (var (section, key, _) in preset.Values)
+                    Check(panel.IsSavedTunable(section, key), $"preset '{preset.Name}' sets {section}/{key}, which the panel does not tune");
+                panel.ApplyPreset(i);
+                foreach (var (section, key, value) in preset.Values.Where(v => v.Section == TuningPanel.GlobalsSection))
+                    Check(Mathf.IsEqualApprox((float)ShaderGlobals.Get(key).AsDouble(), (float)value.AsDouble()), $"preset '{preset.Name}' leaves {key} at {ShaderGlobals.Get(key)}");
+
+                var saved = new ConfigFile();
+                Check(saved.Parse(panel.ChangedValues().EncodeToText()) == Error.Ok, "the saved text must parse");
+
+                // A row's reset button goes back to the preset's value, not to the default.
+                foreach (var (section, key, value) in preset.Values.Where(v => v.Section == TuningPanel.GlobalsSection))
+                {
+                    var label = panel.FindChildren("*", "Label", true, false).OfType<Label>().FirstOrDefault(l => l.TooltipText == key);
+                    Check(label != null, $"no tuning row for {key}");
+                    if (label == null)
+                        continue;
+                    Node row = label.GetParent();
+                    Button reset = row.GetChildren().OfType<Button>().First(b => b.Text == "↺");
+                    HSlider slider = row.GetChildren().OfType<HSlider>().First();
+                    Check(reset.Disabled, $"{key} at the preset's value must not offer a reset");
+                    slider.Value = slider.Value == slider.MaxValue ? slider.MinValue : slider.MaxValue;
+                    Check(!reset.Disabled, $"{key} off the preset's value must offer a reset");
+                    reset.EmitSignal(BaseButton.SignalName.Pressed);
+                    Check(Mathf.IsEqualApprox((float)ShaderGlobals.Get(key).AsDouble(), (float)value.AsDouble()), $"the reset button leaves {key} at {ShaderGlobals.Get(key)}, preset '{preset.Name}' has {value}");
+                }
+
+                // "Reset all" goes back to the preset, not to the defaults.
+                foreach (var (section, key, value) in preset.Values.Where(v => v.Section == TuningPanel.GlobalsSection))
+                    ShaderGlobals.Set(key, (float)value.AsDouble() + 0.1f);
+                panel.ResetToPreset();
+                foreach (var (section, key, value) in preset.Values.Where(v => v.Section == TuningPanel.GlobalsSection))
+                    Check(Mathf.IsEqualApprox((float)ShaderGlobals.Get(key).AsDouble(), (float)value.AsDouble()), $"reset all leaves {key} at {ShaderGlobals.Get(key)}, preset '{preset.Name}' has {value}");
+                Check(panel.ChangedValues().EncodeToText() == saved.EncodeToText(), "reset all must restore exactly the preset");
+
+                panel.ResetAll();
+                Check(panel.ChangedValues().GetSections().Length == 0, "reset all leaves nothing to save");
+                panel.ApplyValues(saved);
+                Check(panel.ChangedValues().GetValue("tuning_panel", "preset", "").AsString() == preset.Name, $"the saved preset '{preset.Name}' comes back");
+                panel.ResetAll();
+            }
+        }
+        finally
+        {
+            panel.ResetAll();
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     [Test("Reset all restores the fog to the lighting preset")]
     private async Task ResetAllRestoresFog()
     {

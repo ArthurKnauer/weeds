@@ -27,6 +27,9 @@ public partial class InputActions : Node
     public static readonly StringName ToggleWindView = "toggle_wind_view";
     public static readonly StringName ToggleCanopySim = "toggle_canopy_sim";
     public static readonly StringName ToggleBladeSway = "toggle_blade_sway";
+    public static readonly StringName ToggleFadeBall = "toggle_fade_ball";
+    public static readonly StringName ToggleDistanceMarkers = "toggle_distance_markers";
+    public static readonly StringName ToggleFadeCoverage = "toggle_fade_coverage";
     public static readonly StringName ToggleFly = "toggle_fly";
     public static readonly StringName ToggleTuning = "toggle_tuning";
     public static readonly StringName Descend = "descend";
@@ -48,6 +51,9 @@ public partial class InputActions : Node
         Add(ToggleWindView, Key.Key2);
         Add(ToggleCanopySim, Key.Key3);
         Add(ToggleBladeSway, Key.Key4);
+        Add(ToggleFadeBall, Key.Key5);
+        Add(ToggleDistanceMarkers, Key.Key6);
+        Add(ToggleFadeCoverage, Key.Key7);
         Add(ToggleFly, Key.F);
         Add(ToggleTuning, Key.F7);
         Add(Descend, Key.Ctrl, Key.C);

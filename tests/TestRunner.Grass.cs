@@ -9,6 +9,38 @@ namespace Meadow.Tests;
 // Tests of the grass: LOD plan, settings, density curve, chunk streaming, star cards; marked [Test], run by TestRunner.
 public partial class TestRunner
 {
+    /// <summary>main.tscn's grass material is shared by every instance of the scene, so a
+    /// field must recognise the coverage variant another field put on it.</summary>
+    [Test("Near fade coverage swaps the shared material's shader and back")]
+    private static void NearFadeCoverageOnSharedMaterial()
+    {
+        Shader blades = GD.Load<Shader>("res://shaders/grass.gdshader");
+        var material = new ShaderMaterial { Shader = blades };
+        material.SetShaderParameter("blade_width", 0.05f);
+        var first = new GrassField { GrassMaterial = material };
+        var second = new GrassField { GrassMaterial = material };
+        try
+        {
+            Check(!first.NearFadeCoverage, "off until set");
+            first.NearFadeCoverage = true;
+            Shader variant = material.Shader;
+            Check(variant != blades && variant.Code.StartsWith($"#define {GrassField.NearFadeCoverageDefine}\n"), "on: the variant with the define");
+            Check(second.NearFadeCoverage, "another field on the same material sees it on");
+            second.NearFadeCoverage = true;
+            Check(material.Shader == variant, "setting it again builds no variant of the variant");
+            Check(Mathf.IsEqualApprox(MaterialValues.Float(material, "blade_width", 0f), 0.05f), "the material keeps its parameters");
+            second.NearFadeCoverage = false;
+            Check(material.Shader == blades && !first.NearFadeCoverage, "off: back to the scene's shader");
+            first.NearFadeCoverage = true;
+            Check(material.Shader == variant, "the variant is built once");
+        }
+        finally
+        {
+            first.Free();
+            second.Free();
+        }
+    }
+
     [Test("LOD plan halves down to a last level at the minimum fraction")]
     private static void LodPlanHalvesToMinimum()
     {

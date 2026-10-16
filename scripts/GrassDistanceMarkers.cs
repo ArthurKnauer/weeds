@@ -4,7 +4,7 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// Debug overlay (settings menu, Tools): a vertical line into the ground at every distance in
+/// Debug overlay (6, settings menu → Debug): a vertical line into the ground at every distance in
 /// <see cref="GrassDistances"/> for the grass field, labelled
 /// "name: N m". The lines fan out ahead of the view, nearest on the left, each
 /// at its exact horizontal distance from the viewer; they follow the view's
@@ -81,6 +81,14 @@ public partial class GrassDistanceMarkers : Node3D
             Visible = value;
             _canvas.Visible = value; // a CanvasLayer does not inherit a Node3D's visibility
         }
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (!@event.IsActionPressed(InputActions.ToggleDistanceMarkers))
+            return;
+        Shown = !Shown;
+        Toasts.Post($"Grass distance markers: {Toasts.OnOff(Shown)}");
     }
 
     public override void _Process(double delta)

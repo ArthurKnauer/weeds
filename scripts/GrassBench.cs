@@ -10,7 +10,8 @@ namespace Meadow;
 /// `-- --bench=5` measures only the grass: 5 s with it, 5 s without, 5 s
 /// with it but casting no shadows, 5 s without the canopy shadow, 5 s
 /// without the wind simulation and 5 s with the sine flutter instead of the
-/// blade sway (when the scene has them), 5 s with it all again, then prints the
+/// blade sway (when the scene has them), 5 s with the other near fade mode
+/// (<see cref="GrassField.NearFadeCoverage"/>), 5 s with it all again, then prints the
 /// medians and quits; with exit code 1 when the grass is over its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
@@ -23,17 +24,18 @@ public sealed class GrassBench
     /// <summary>
     /// Most the grass (default spawn, `--bench`, default detail) may cost per GPU,
     /// by adapter name as Godot reports it (driver included): about 10 % above
-    /// the last measurement (docs/perf/2026-10-15-near-density-radius). A change
+    /// the last measurement (docs/perf/2026-10-16-blade-alpha-to-coverage). A change
     /// that breaks it fails the bench; lower it when the grass gets cheaper.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, double> GrassBudgetMs = new Dictionary<string, double>
     {
-        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.36,
+        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.43,
     };
 
     private const string CanopyName = "Canopy shadow";
     private const string SimName = "Wind simulation";
     private const string SwayName = "Blade sway";
+    private const string FadeName = "Near fade mode";
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -63,6 +65,9 @@ public sealed class GrassBench
             features.Add(GpuCostFeatures.Switch(SimName, () => sim.Enabled, on => sim.Enabled = on));
         if (sway != null)
             features.Add(GpuCostFeatures.Switch(SwayName, () => sway.Enabled, on => sway.Enabled = on));
+        // The other near fade mode: its cost is the frame difference either way round.
+        bool coverage = grass.NearFadeCoverage;
+        features.Add(new GpuCostProbe.Feature(FadeName, () => grass.NearFadeCoverage = !coverage, () => grass.NearFadeCoverage = coverage));
         var probe = new GpuCostProbe(features)
         {
             WarmupFrames = 30,
@@ -84,14 +89,14 @@ public sealed class GrassBench
             _probe.Start();
         else if (!_probe.Running && _probe.Results.Count > 0)
         {
-            var (text, withinBudget) = Text(_probe, _grass.ActiveBladeCount);
+            var (text, withinBudget) = Text(_probe, _grass.ActiveBladeCount, _grass.NearFadeCoverage);
             GD.Print(text);
             return withinBudget ? 0 : 1;
         }
         return null;
     }
 
-    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, long blades)
+    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, long blades, bool coverage)
     {
         var inv = CultureInfo.InvariantCulture;
         IReadOnlyList<double> m = bench.StepMedians;
@@ -112,6 +117,13 @@ public sealed class GrassBench
             text += string.Format(inv, "\nwind simulation: {0:0.000} (frame without it {1:0.000})", sim.CostMs, bench.BaselineMs - sim.CostMs);
         if (bench.Results.FirstOrDefault(r => r.Name == SwayName) is { } sway)
             text += string.Format(inv, "\nblade sway: {0:0.000} over the sine flutter (frame with the flutter {1:0.000})", sway.CostMs, bench.BaselineMs - sway.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == FadeName) is { } fade)
+        {
+            // CostMs = baseline (the mode in use) minus the frame with the other mode.
+            double coverageExtra = coverage ? fade.CostMs : -fade.CostMs;
+            text += string.Format(inv, "\nnear fade as MSAA coverage: {0:0.000} over the pixel dither (frame with the {1} {2:0.000})",
+                coverageExtra, coverage ? "dither" : "coverage", bench.BaselineMs - fade.CostMs);
+        }
 
         string adapter = RenderingServer.GetVideoAdapterName();
         bool customised = CommandLine.Value("--detail") != null;

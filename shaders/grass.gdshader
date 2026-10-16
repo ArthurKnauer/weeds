@@ -4,7 +4,16 @@
 // else (terrain height, shape, colour, wind, LOD thinning) is derived here,
 // the world data mostly fetched (world_data.gdshaderinc).
 shader_type spatial;
+// NEAR_FADE_COVERAGE: GrassField.NearFadeCoverage compiles a second shader
+// from this code with it defined (key 7). Writing ALPHA puts that variant in
+// Godot's alpha pass; depth_prepass_alpha keeps its depth prepass and shadows
+// (docs/perf/2026-10-16-blade-alpha-to-coverage). Keep both lists the same
+// but for those two modes.
+#ifdef NEAR_FADE_COVERAGE
+render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx, alpha_to_coverage, depth_prepass_alpha;
+#else
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
+#endif
 
 #include "res://shaders/world.gdshaderinc"
 #include "res://shaders/world_data.gdshaderinc"
@@ -43,8 +52,9 @@ uniform bool width_strips = false;
 uniform float quad_width_px : hint_range(0.0, 8.0, 0.1) = 1.0;
 uniform float quad_width_span : hint_range(0.1, 8.0, 0.1) = 2.0;
 // Blades that only the near density boost adds fade out by dropping pixels
-// (screen-space dither) at full height instead of shrinking, so nothing
-// visibly grows as you walk. Other thinning still shrinks.
+// (a screen-space dither, or MSAA coverage with NEAR_FADE_COVERAGE) at full
+// height instead of shrinking, so nothing visibly grows as you walk. Other
+// thinning still shrinks.
 uniform bool near_fade_dither = true;
 
 group_uniforms clumping;
@@ -228,10 +238,15 @@ void vertex() {
 }
 
 void fragment() {
+#ifdef NEAR_FADE_COVERAGE
+	// The share of MSAA samples covered: a see-through blade (none without MSAA).
+	ALPHA = v_dither_keep;
+#else
 	// Interleaved gradient noise (Jimenez 2014): an even screen-space threshold in [0, 1).
 	if (v_dither_keep < 1.0 && v_dither_keep <= fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
 		discard;
 	}
+#endif
 	float t = grass_height_fraction(v_height);
 	vec3 col = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));
 	// Gusts flatten blades and expose their lighter sides: visible waves.

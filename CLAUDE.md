@@ -45,7 +45,9 @@ which makes browsing and flipping between them easy.
 
 `--bench=5` (`scripts/GrassBench.cs`) measures the Grass node: 5 s with it,
 5 s without, 5 s with it casting no shadows, 5 s without the canopy shadow,
-5 s without the wind simulation, 5 s with it again, GPU medians.
+5 s without the wind simulation, 5 s with the sine flutter instead of the
+blade sway, 5 s with the other near fade mode (pixel dither / MSAA coverage),
+5 s with it again, GPU medians.
 Add `--detail=Ultra` (or another preset) to measure other settings. When
 optimising another feature, extend the bench to toggle that feature rather
 than measuring by hand.

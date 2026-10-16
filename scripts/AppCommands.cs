@@ -8,7 +8,10 @@ namespace Meadow;
 /// (1: hides grass and flowers, to compare the bare ground with them), the
 /// wind view (2: hides them too and paints the wind field on the ground), the
 /// canopy simulation near the player (3: on or off, to compare), each
-/// plant's own damped sway (4: on, or the sine flutter, to compare),
+/// plant's own damped sway (4: on, or the sine flutter, to compare), a ball in
+/// the near density fade band (5: cycles colours, then off; <see cref="FadeBall"/>), how
+/// that band fades (7: MSAA coverage, on from the start, or the pixel dither;
+/// <see cref="GrassField.NearFadeCoverage"/>),
 /// fullscreen (F11) and screenshots (F12). Each but fullscreen posts a
 /// <see cref="Toasts"/> note. The pause menu's buttons fire the
 /// same input actions (<see cref="SettingsMenu.Trigger"/>). The wind strength
@@ -16,7 +19,8 @@ namespace Meadow;
 ///
 /// Passing <c>-- --screenshot=path.png</c> on the command line captures one
 /// frame after a short warm-up and quits (handy for automated checks);
-/// <c>-- --wind-view</c> starts in the wind view.
+/// <c>-- --wind-view</c> starts in the wind view, <c>-- --fade-ball</c> with the ball shown,
+/// <c>-- --fade-dither</c> with the near fade as the pixel dither instead of MSAA coverage.
 /// </summary>
 public partial class AppCommands : Node
 {
@@ -37,6 +41,7 @@ public partial class AppCommands : Node
     private string? _autoScreenshotPath;
 
     public bool WindView { get; private set; }
+    public FadeBall FadeBall { get; private set; } = null!;
 
     public static bool IsFullscreen =>
         DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
@@ -48,9 +53,12 @@ public partial class AppCommands : Node
     {
         if (!NodeRefs.Validate(this))
             return;
+        FadeBall = new FadeBall { Grass = Grass, Shown = CommandLine.Has("--fade-ball") };
+        AddChild(FadeBall);
         _autoScreenshotPath = CommandLine.Value("--screenshot");
         if (CommandLine.Has("--wind-view"))
             SetWindView(true);
+        Grass.NearFadeCoverage = !CommandLine.Has("--fade-dither");
     }
 
     public override void _Process(double delta)
@@ -88,6 +96,15 @@ public partial class AppCommands : Node
         {
             BladeSway.Enabled = !BladeSway.Enabled;
             Toasts.Post($"Damped sway per plant: {Toasts.OnOff(BladeSway.Enabled)}");
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleFadeBall))
+        {
+            Toasts.Post($"Ball in the near fade band: {FadeBall.Cycle()}");
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleFadeCoverage))
+        {
+            Grass.NearFadeCoverage = !Grass.NearFadeCoverage;
+            Toasts.Post($"Near fade: {(Grass.NearFadeCoverage ? "MSAA coverage" : "pixel dither")}");
         }
         else if (@event.IsActionPressed(InputActions.ToggleFullscreen))
         {

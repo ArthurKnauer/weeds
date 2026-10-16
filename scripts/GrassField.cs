@@ -200,6 +200,28 @@ public partial class GrassField : Node3D
 
     private bool _castsShadows = true;
 
+    /// <summary>
+    /// The near-boost fade as MSAA coverage instead of the pixel dither: the
+    /// material switches to a variant of its shader compiled with
+    /// <see cref="NearFadeCoverageDefine"/> (grass.gdshader), which runs in the
+    /// alpha pass and costs more (docs/perf/2026-10-16-blade-alpha-to-coverage).
+    /// Off until set; <see cref="AppCommands"/> turns it on at start. For blades only
+    /// (flower cards ignore the define).
+    /// </summary>
+    public bool NearFadeCoverage
+    {
+        get => ShaderVariants.Has(GrassMaterial?.Shader, NearFadeCoverageDefine);
+        set
+        {
+            if (GrassMaterial?.Shader is not Shader current || value == NearFadeCoverage)
+                return;
+            Shader baseShader = ShaderVariants.BaseOf(current);
+            GrassMaterial.Shader = value ? ShaderVariants.With(baseShader, NearFadeCoverageDefine) : baseShader;
+        }
+    }
+
+    public const string NearFadeCoverageDefine = "NEAR_FADE_COVERAGE";
+
     /// <summary>Re-evaluates the chunks on the next frame, even if the target has not moved.</summary>
     public void ForceUpdate() => _hasUpdated = false;
 

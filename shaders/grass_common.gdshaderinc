@@ -3,6 +3,9 @@
 // Requires world.gdshaderinc and meadow.gdshaderinc to be included first.
 
 #include "res://shaders/wind.gdshaderinc"
+// blade_height (grass_sway). Shaders that define CANOPY_OWN_DRY_GROWTH do so
+// before including this file.
+#include "res://shaders/grass_canopy.gdshaderinc"
 
 global uniform vec3 player_position;
 #include "res://shaders/canopy_sim.gdshaderinc"
@@ -39,6 +42,18 @@ group_uniforms wind;
 // stems (flowers). The plant's own lean and the player's push are separate.
 uniform float wind_bend : hint_range(0.0, 2.0, 0.05) = 1.0;
 uniform float flutter = 0.1;
+// Blade sway (BladeSway.cs, key 4): the flutter comes from the motion texture
+// (tools/build_sway_texture.py) instead of a sine, so each plant rings like a
+// damped spring at its own resonance. sway_frequency is the resonance (Hz)
+// of a plant blade_height tall with wind_bend 1.
+uniform bool blade_sway = false;
+uniform float sway_frequency = 1.0;
+// Shorter plants are stiffer: their sway scales with (height / blade_height)
+// to this power. 0: the same bend whatever the height; 1: a blade whose
+// thickness grows with its length (half as tall, half the tilt); more: also
+// the shelter of the canopy above.
+uniform float sway_height_stiffness : hint_range(0.0, 3.0, 0.05) = 1.0;
+uniform sampler2D sway_motion : hint_default_black, filter_linear, repeat_enable;
 
 group_uniforms interaction;
 uniform float push_radius = 1.3;
@@ -48,6 +63,13 @@ uniform float push_strength = 1.0;
 uniform float push_min_height : hint_range(0.0, 1.0, 0.01) = 0.2;
 
 group_uniforms;
+
+// The motion texture's resonance (cycles per tile along x) and the range of
+// rows a plant's path drifts per column. Mirrored by build_sway_texture.py
+// (a test checks).
+const float SWAY_RESONANCE_CYCLES = 16.0;
+const float SWAY_DRIFT_MIN = 0.1;
+const float SWAY_DRIFT_MAX = 0.2;
 
 // Plants fade out from this fraction of max_distance to all of it
 // (mirrored by GrassLod.FadeStartFraction).
@@ -144,29 +166,51 @@ float grass_push_reach(float height) {
 	return clamp(1.0 - push_min_height / max(height, 1e-3), 0.0, 1.0);
 }
 
+// A plant's sway from the motion texture: x along the wind, y across, each
+// N(0, 1) times the stiffness by height (sway_height_stiffness). The plant reads the texture along its own line, so the speed sets
+// its resonance: sway_frequency for blade_height, higher for shorter plants
+// (f ~ 1 / height) and stiffer ones (f ~ sqrt(stiffness), wind_bend ~
+// 1 / stiffness), +-15 % per plant. r0, r1: per-plant randoms.
+vec2 grass_sway(float height, float r0, float r1) {
+	float h1 = fract(r0 * 97.0 + r1 * 61.0);
+	float h2 = fract(r0 * 53.0 + r1 * 29.0);
+	float relative = clamp(height / max(blade_height, 1e-3), 0.5, 2.0);
+	float f = sway_frequency / relative * inversesqrt(max(wind_bend, 0.1)) * (0.85 + 0.3 * h1);
+	vec2 path = vec2(1.0, mix(SWAY_DRIFT_MIN, SWAY_DRIFT_MAX, h2));
+	return textureLod(sway_motion, vec2(r0, r1) + path * (TIME * f / SWAY_RESONANCE_CYCLES), 0.0).xy
+			* pow(relative, sway_height_stiffness);
+}
+
 // Horizontal tip displacement (in units of plant height) at a root position
 // (scene coordinates, like player_position): the plant's own lean, travelling
 // gusts (simulated near the player while the canopy simulation runs), a
-// per-plant flutter and the player parting the grass. height is the
-// plant's full height (m); r0, r1 are per-plant randoms; gust returns the
-// gust strength for wind sheen.
+// per-plant flutter (or sway, see grass_sway) and the player parting the
+// grass. height is the plant's full height (m); r0, r1 are per-plant
+// randoms; gust returns the gust strength for wind sheen.
 vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, float r1, out float gust) {
 	vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
 	vec2 world_xz = root_xz + world_origin;
 	vec2 away = root_xz - player_position.xz;
 	float away_len = length(away);
 	float wind = wind_amount_detail(world_xz, wind_wave_detail(away_len), gust);
-	float flick = sin(TIME * (2.0 + r1 * 1.6) + r0 * TAU + dot(world_xz, wdir) * 0.8)
-			* flutter * (0.35 + wind_strength * 0.65);
-	vec2 sway = wdir * (wind + flick);
+	// Flutter along (x) and across (y, at 0.35 of it) the wind; the sway
+	// has the sine's standard deviation.
+	float flutter_amount = flutter * (0.35 + wind_strength * 0.65);
+	vec2 flick;
+	if (blade_sway) {
+		flick = grass_sway(height, r0, r1) * (flutter_amount * 0.70710678);
+	} else {
+		flick = vec2(sin(TIME * (2.0 + r1 * 1.6) + r0 * TAU + dot(world_xz, wdir) * 0.8) * flutter_amount);
+	}
+	vec2 sway = wdir * (wind + flick.x);
 	float sim = canopy_sim_weight(root_xz);
 	if (sim > 0.0) {
 		vec2 field = mix(wdir * wind, canopy_sim_bend(world_xz), sim);
 		gust = sqrt(length(field) / max(wind_strength * WIND_GUST_GAIN, 1e-4));
-		sway = field + wdir * flick;
+		sway = field + wdir * flick.x;
 	}
 
-	vec2 bend = lean + (sway + vec2(-wdir.y, wdir.x) * flick * 0.35) * wind_bend;
+	vec2 bend = lean + (sway + vec2(-wdir.y, wdir.x) * flick.y * 0.35) * wind_bend;
 
 	float vertical = abs(root_y - player_position.y);
 	float push = (1.0 - smoothstep(push_radius * 0.25, push_radius, away_len))

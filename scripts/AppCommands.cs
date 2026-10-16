@@ -7,7 +7,8 @@ namespace Meadow;
 /// App and debug commands reached by key: the grass toggle
 /// (1: hides grass and flowers, to compare the bare ground with them), the
 /// wind view (2: hides them too and paints the wind field on the ground), the
-/// canopy simulation near the player (3: on or off, to compare),
+/// canopy simulation near the player (3: on or off, to compare), each
+/// plant's own damped sway (4: on, or the sine flutter, to compare),
 /// fullscreen (F11) and screenshots (F12). Each but fullscreen posts a
 /// <see cref="Toasts"/> note. The pause menu's buttons fire the
 /// same input actions (<see cref="SettingsMenu.Trigger"/>). The wind strength
@@ -25,6 +26,7 @@ public partial class AppCommands : Node
     /// <summary>Shows the wind field in the wind view.</summary>
     [Export] public Terrain Terrain { get; set; } = null!;
     [Export] public CanopySim CanopySim { get; set; } = null!;
+    [Export] public BladeSway BladeSway { get; set; } = null!;
 
     private const double AutoScreenshotDelay = 4.0;
 
@@ -81,6 +83,11 @@ public partial class AppCommands : Node
         {
             CanopySim.Enabled = !CanopySim.Enabled;
             Toasts.Post($"Wind simulation near you: {Toasts.OnOff(CanopySim.Enabled)}");
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleBladeSway))
+        {
+            BladeSway.Enabled = !BladeSway.Enabled;
+            Toasts.Post($"Damped sway per plant: {Toasts.OnOff(BladeSway.Enabled)}");
         }
         else if (@event.IsActionPressed(InputActions.ToggleFullscreen))
         {

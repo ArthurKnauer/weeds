@@ -244,13 +244,13 @@ public static class TuningLayout
                 new NodeEntry(NoiseOctaves, "octaves"), new NodeEntry(NoiseLacunarity, "octave scale"),
                 new NodeEntry(NoiseGain, "octave strength"),
             }),
-            new("Blades", new TuningEntry[] { G("wind_bend", "bend"), G("flutter", "flutter"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt") }),
+            new("Blades", new TuningEntry[] { G("wind_bend", "bend"), G("flutter", "flutter"), G("sway_height_stiffness", "sway stiffness by height (4)"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt") }),
             new("Walking through", new TuningEntry[] { G("push_radius", "push radius (m)"), G("push_strength", "push strength"), G("push_min_height", "unpushed below (m)") }),
         }),
         new("Flowers", new TuningSection[]
         {
             new("Field", new TuningEntry[] { new NodeEntry(FlowerDensity, "plants per m²"), new NodeEntry(FlowerCardHeight, "card height (m)") }),
-            new("Wind (stiffer than the grass)", new TuningEntry[] { F("wind_bend", "bend"), F("flutter", "flutter") }),
+            new("Wind (stiffer than the grass)", new TuningEntry[] { F("wind_bend", "bend"), F("flutter", "flutter"), F("sway_height_stiffness", "sway stiffness by height (4)") }),
         }, AutoMaterial: TuningTarget.Flowers),
         new("Motes", new TuningSection[]
         {
@@ -313,7 +313,7 @@ public static class TuningLayout
     /// <summary>Uniforms that are not tuned as uniforms in the panel: driven by code.</summary>
     public static IReadOnlyCollection<string> Untunable(TuningTarget target) => target switch
     {
-        TuningTarget.Grass or TuningTarget.Flowers => GrassField.DrivenShaderParameters,
+        TuningTarget.Grass or TuningTarget.Flowers => [.. GrassField.DrivenShaderParameters, .. BladeSway.DrivenShaderParameters],
         TuningTarget.Terrain => TerrainDriven,
         _ => System.Array.Empty<string>(),
     };

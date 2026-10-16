@@ -51,6 +51,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
   Pass the engine flag `--fixed-fps 60` too; seconds count at that rate.
 - `--wind-view`: starts in the wind view (key 2).
 - `--canopy-sim=off|on`: the wind simulation near the player (key 3).
+- `--blade-sway=off|on`: each plant's damped sway from the motion texture, or the sine flutter (key 4).
 - `--wind-wav=out.wav`: records 15 s of the wind sound (plus its driving levels in out.wav.csv) and quits.
 - `--only=movement,menu`: smoke test only, the steps to run.
 
@@ -78,6 +79,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/WindController.cs` | Global wind shader parameters: direction, strength (set by the menu and F7), gust speed, size, stretch and evolution, honami waves; integrates the gust offsets and the wave phase into a `WindState` |
 | `shaders/canopy_sim.gdshader`, `canopy_sim.gdshaderinc` | The canopy simulation near the player: a 256² grid of damped springs (0.25 m cells, 64 m) driven by the wind field and coupled to their neighbours, in wrapping world-cell texels; the plants read it within the window, the wind field beyond |
 | `scripts/CanopySim.cs` | Runs the canopy simulation: two half-float SubViewports take turns stepping it, the window follows the player; key 3 toggles it |
+| `tools/build_sway_texture.py`, `scripts/BladeSway.cs` | Bakes `assets/wind/blade_sway.exr`, a motion texture each plant reads along its own line (`grass_sway`), so it sways like a damped spring at its own resonance (the honami frequency, higher for shorter or stiffer plants; shorter ones also swing less, F7 `sway_height_stiffness`); key 4 toggles it against the sine flutter |
 | `scripts/WindField.cs` | CPU mirror of `wind_amount` (GPU parity test), so the CPU knows every gust; `WindState`, the frame's field parameters as the shaders get them |
 | `scripts/WindSynth.cs` | Procedural wind sound: rumble, whoosh (pitch follows gusts), stereo grass rustle |
 | `scripts/WindAudio.cs` | Drives the synth from the gusts at the ears and in the grass around the listener |

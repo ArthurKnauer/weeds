@@ -8,9 +8,9 @@ namespace Meadow;
 
 /// <summary>
 /// `-- --bench=5` measures only the grass: 5 s with it, 5 s without, 5 s
-/// with it but casting no shadows, 5 s without the canopy shadow and 5 s
-/// without the wind simulation (when the scene has them), 5 s with it all
-/// again, then prints the
+/// with it but casting no shadows, 5 s without the canopy shadow, 5 s
+/// without the wind simulation and 5 s with the sine flutter instead of the
+/// blade sway (when the scene has them), 5 s with it all again, then prints the
 /// medians and quits; with exit code 1 when the grass is over its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
@@ -33,6 +33,7 @@ public sealed class GrassBench
 
     private const string CanopyName = "Canopy shadow";
     private const string SimName = "Wind simulation";
+    private const string SwayName = "Blade sway";
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -44,7 +45,7 @@ public sealed class GrassBench
     }
 
     /// <summary>The bench `--bench=SECONDS` asks for, or null without (or with a bad) flag.</summary>
-    public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy, CanopySim? sim)
+    public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy, CanopySim? sim, BladeSway? sway)
     {
         string? arg = CommandLine.Value("--bench");
         if (arg == null)
@@ -60,6 +61,8 @@ public sealed class GrassBench
             features.Add(GpuCostFeatures.Switch(CanopyName, () => canopy.Enabled, on => canopy.Enabled = on));
         if (sim != null)
             features.Add(GpuCostFeatures.Switch(SimName, () => sim.Enabled, on => sim.Enabled = on));
+        if (sway != null)
+            features.Add(GpuCostFeatures.Switch(SwayName, () => sway.Enabled, on => sway.Enabled = on));
         var probe = new GpuCostProbe(features)
         {
             WarmupFrames = 30,
@@ -102,10 +105,13 @@ public sealed class GrassBench
             "grass shadows: {6:0.000} (grass without shadows {7:0.000})\n" +
             "blades submitted: {8}",
             bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], cost, shadows, m[2] - m[1], blades);
+        // A feature's cost is the baseline minus the frame without it (GpuCostProbe).
         if (bench.Results.FirstOrDefault(r => r.Name == CanopyName) is { } canopy)
-            text += string.Format(inv, "\ncanopy shadow: {0:0.000} (frame without it {1:0.000})", canopy.CostMs, m[3]);
+            text += string.Format(inv, "\ncanopy shadow: {0:0.000} (frame without it {1:0.000})", canopy.CostMs, bench.BaselineMs - canopy.CostMs);
         if (bench.Results.FirstOrDefault(r => r.Name == SimName) is { } sim)
-            text += string.Format(inv, "\nwind simulation: {0:0.000} (frame without it {1:0.000})", sim.CostMs, m[^2]); // added last: the step before the final baseline
+            text += string.Format(inv, "\nwind simulation: {0:0.000} (frame without it {1:0.000})", sim.CostMs, bench.BaselineMs - sim.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == SwayName) is { } sway)
+            text += string.Format(inv, "\nblade sway: {0:0.000} over the sine flutter (frame with the flutter {1:0.000})", sway.CostMs, bench.BaselineMs - sway.CostMs);
 
         string adapter = RenderingServer.GetVideoAdapterName();
         bool customised = CommandLine.Value("--detail") != null;

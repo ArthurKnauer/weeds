@@ -355,4 +355,30 @@ public partial class TestRunner
         foreach (Vector2 f in RenderSynth(new WindSound(5f, 5f, 1f, 5f, 5f)))
             Check(Mathf.Abs(f.X) <= 1f && Mathf.Abs(f.Y) <= 1f && float.IsFinite(f.X), $"sample out of range: {f}");
     }
+
+    [Test("Blade sway texture imports as signed floats")]
+    private static void BladeSwayTexture()
+    {
+        // A VRAM-compressed or 8-bit import would clamp the signed N(0, 1) motion.
+        var texture = GD.Load<Texture2D>("res://assets/wind/blade_sway.exr");
+        Image image = texture.GetImage();
+        Check(image.GetFormat() is Image.Format.Rgh or Image.Format.Rgf or Image.Format.Rgbah or Image.Format.Rgbaf,
+            $"format {image.GetFormat()}, expected float");
+        double sum = 0, sumSq = 0, min = 0, max = 0;
+        for (int y = 0; y < image.GetHeight(); y++)
+        {
+            for (int x = 0; x < image.GetWidth(); x++)
+            {
+                float v = image.GetPixel(x, y).R;
+                sum += v;
+                sumSq += v * v;
+                min = Math.Min(min, v);
+                max = Math.Max(max, v);
+            }
+        }
+        int n = image.GetWidth() * image.GetHeight();
+        double mean = sum / n, std = Math.Sqrt(sumSq / n - mean * mean);
+        Check(Math.Abs(mean) < 0.01 && Math.Abs(std - 1.0) < 0.01, $"mean {mean:0.000}, std {std:0.000}, expected N(0, 1)");
+        Check(min < -2.5 && max > 2.5, $"range {min:0.00}..{max:0.00}: clamped?");
+    }
 }

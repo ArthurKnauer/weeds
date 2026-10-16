@@ -32,6 +32,8 @@ public partial class PerfPanel : Control
     [Export] public CanopyShadow? CanopyShadow { get; set; }
     /// <summary>Optional: the bench and the per-feature costs include the wind simulation when set.</summary>
     [Export] public CanopySim? CanopySim { get; set; }
+    /// <summary>Optional: the bench and the per-feature costs include the blade sway when set.</summary>
+    [Export] public BladeSway? BladeSway { get; set; }
     /// <summary>The panel sits below this label while it is shown (the F3 stats, also top left).
     /// Optional: only placement depends on it; without it the panel sits at the top.</summary>
     [Export] public Control? Above { get; set; }
@@ -81,7 +83,7 @@ public partial class PerfPanel : Control
         // feature breakdown, prints the panel and quits.
         _dumpRequested = CommandLine.Has("--perf-dump");
         bool startVisible = _dumpRequested || CommandLine.Has("--perf");
-        _bench = GrassBench.FromCommandLine(Grass, CanopyShadow, CanopySim);
+        _bench = GrassBench.FromCommandLine(Grass, CanopyShadow, CanopySim, BladeSway);
         SetPanelVisible(startVisible || _bench != null);
     }
 
@@ -223,6 +225,8 @@ public partial class PerfPanel : Control
         features.Add(GpuCostFeatures.Hide("Motes (particles)", Motes));
         if (CanopySim is { } sim)
             features.Add(GpuCostFeatures.Switch("Wind simulation", () => sim.Enabled, on => sim.Enabled = on));
+        if (BladeSway is { } sway)
+            features.Add(GpuCostFeatures.Switch("Blade sway (vs sine flutter)", () => sway.Enabled, on => sway.Enabled = on));
         // Each feature remembers its state when switched off, so restoring
         // respects settings changed since startup (e.g. detail presets).
         bool shadows = true;

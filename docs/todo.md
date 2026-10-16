@@ -64,9 +64,11 @@ Measured, not applied (revisit if the trade-off changes):
   honami waves (crests across the wind, a few metres apart, frequency set by
   the plants, not the wind speed). Stateless; GPU and CPU (sound) together.
   Done 2026-10-15 (`docs/visual/2026-10-15-wind-field`): +0.02-0.03 ms grass.
-- [ ] **Damped per-blade response** (R2): a precomputed spectral motion
+- [X] **Damped per-blade response** (R2): a precomputed spectral motion
   texture (Habel 2009) sampled per blade along its own line. Lag, overshoot
   and a resonance by blade height instead of the sine flutter.
+  Done 2026-10-16 (`docs/visual/2026-10-16-blade-sway`): key 4 toggles it,
+  +0.03 ms grass.
 - [X] **Canopy simulation around the player** (R3): a grid of coupled
   damped oscillators driven by the wind field. Inertia, propagating waves and
   trampled grass that recovers over seconds; R1's field beyond the grid.

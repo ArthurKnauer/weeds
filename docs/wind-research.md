@@ -178,6 +178,23 @@ added on top of the field bend. It replaces the sine flutter with motion
 that lags, overshoots and has a resonance per blade height (taller blades
 slower, flowers stiffer). One extra fetch per blade.
 
+**R2 as built (2026-10-16).** `tools/build_sway_texture.py` bakes
+`assets/wind/blade_sway.exr`: two N(0, 1) fields (along and across the
+wind) whose spectrum along x is high-passed turbulence (f^-5/3 tail) times
+the response of a damped oscillator (damping 0.15) at 16 cycles per tile.
+`grass_sway` reads it along a line per plant at f / 16 tiles per second:
+the honami frequency for a plant `blade_height` tall, scaled by
+`blade_height / height` and `1 / sqrt(wind_bend)`, ±15 % at random, and
+swinging as `(height / blade_height)^sway_height_stiffness` (default 1: a
+blade whose thickness grows with its length tilts in proportion to it). It
+replaces the sine flutter at the same standard deviation. Unlike Habel, the
+spectrum is not isotropic. A line through a 2D field sees the spectrum
+projected onto it, and an isotropic resonance ring projects to slow drift
+at ~35 % of the peak. Here the spectrum runs along x and is narrow across,
+and plants drift 0.1–0.2 rows per column, so their motion has the wanted
+spectrum and does not loop. Key 4 (`--blade-sway=off`) brings back the
+sine. +0.03 ms grass.
+
 ### R3. Simulate the canopy around the player (stateful, biggest change)
 A grid around the player (e.g. 256² cells at 0.25 m = 64 m) where each
 cell is a damped oscillator for the canopy's bend, driven by R1's field

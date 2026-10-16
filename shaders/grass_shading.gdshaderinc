@@ -22,23 +22,12 @@ uniform float blade_specular : hint_range(0.0, 1.0) = 0.0;
 // their sheen, far away it only adds glitter on sub-pixel plants.
 uniform float specular_fade_start = 10.0;
 uniform float specular_fade_end = 60.0;
-// How far gusts tilt the field normal (travelling waves of shine).
-uniform float field_tilt = 0.8;
 
 group_uniforms ambient_occlusion;
 // Ambient light reaching a plant, from root_ao where the canopy lets none
 // through to all of it; ao_light_affect lets that occlusion darken sun light too.
 uniform float root_ao : hint_range(0.0, 1.0, 0.01) = 0.45;
 uniform float ao_light_affect : hint_range(0.0, 1.0, 0.01) = 0.35;
-
-group_uniforms root_fade;
-// Between these distances the dark root colour lifts toward the tip colour,
-// by far_root_lift at root_lift_end and beyond: thinned far grass shows its
-// lower parts through the gaps, which would otherwise read as dark speckle.
-// Plants only: the ground keeps its own root colour.
-uniform float root_lift_start = 12.0;
-uniform float root_lift_end = 60.0;
-uniform float far_root_lift : hint_range(0.0, 1.0, 0.01) = 0.6;
 
 group_uniforms;
 
@@ -94,11 +83,6 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 light_color, float attenuatio
 		DIFFUSE_LIGHT = diffuse; \
 		SPECULAR_LIGHT = specular; \
 	}
-
-// Root colour of a plant at this distance from the viewer (see root_fade).
-vec3 grass_far_root(vec3 root, vec3 tip, float dist) {
-	return mix(root, tip, far_root_lift * smoothstep(root_lift_start, root_lift_end, dist));
-}
 
 struct GrassShading {
 	vec3 normal;      // world space

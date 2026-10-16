@@ -64,8 +64,9 @@ write `world_data_heights` and `world_data_field` on the GPU directly: no
 bake thread, no upload, no 2.9 MB buffers, and the bake would use the
 shaders' own functions instead of a CPU copy. `WorldNoise.cs` would remain
 only for what the CPU itself needs (the player's ground height, chunk
-bounds). It shares the compute setup with the planned GPU-driven blade
-culling (`docs/todo.md`).
+bounds). The GPU-driven grass (`GrassGpuField.cs`) already runs the
+shaders' own functions in compute: `GdShaderGlsl.cs` turns the Godot
+includes into GLSL, so a bake shader could reuse them the same way.
 
 ## When C++ would be the right call
 

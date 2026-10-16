@@ -42,6 +42,7 @@ public partial class Hud : CanvasLayer
                 $"{Engine.GetFramesPerSecond()} fps\n" +
                 $"grass chunks: {Grass.ActiveChunkCount}\n" +
                 $"grass instances: {Grass.ActiveBladeCount / 1000}k\n" +
+                (Grass.GpuField?.DrawnBlades is int drawn and >= 0 ? $"grass drawn: {drawn / 1000}k (GPU culled)\n" : "") +
                 $"wind: {Wind.CurrentStrength:0.00}  (F7 → Wind)";
         }
     }

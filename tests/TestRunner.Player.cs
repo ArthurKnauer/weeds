@@ -172,7 +172,7 @@ public partial class TestRunner
             await NextFrame();
             var before = new Dictionary<Vector2I, (double, double)>();
             foreach (Vector2I cell in field.ActiveCells)
-                before[cell] = WorldOrigin.ToWorldPrecise(field.ChunkInstance(cell)!.GlobalPosition);
+                before[cell] = WorldOrigin.ToWorldPrecise(field.ChunkPosition(cell)!.Value);
             Check(before.Count > 0 && before.Count <= field.MaxChunkCount, $"unexpected chunk count {before.Count}");
 
             // Shift as FloatingOrigin would, moving the target along with the scene.
@@ -185,9 +185,9 @@ public partial class TestRunner
             foreach (Vector2I cell in field.ActiveCells)
             {
                 Check(before.TryGetValue(cell, out var world), $"new chunk {cell} after a shift without movement");
-                var now = WorldOrigin.ToWorldPrecise(field.ChunkInstance(cell)!.GlobalPosition);
+                var now = WorldOrigin.ToWorldPrecise(field.ChunkPosition(cell)!.Value);
                 Check(Math.Abs(now.X - world.Item1) < 1e-3 && Math.Abs(now.Z - world.Item2) < 1e-3, $"chunk {cell} moved: {world} -> {now}");
-                Check(field.ChunkInstance(cell)!.GetInstanceShaderParameter("chunk_cell").AsVector2I() == cell, $"chunk {cell} has the wrong chunk_cell");
+                Check(field.ChunkSeedCell(cell) == cell, $"chunk {cell} has the wrong chunk_cell");
             }
         }
         finally

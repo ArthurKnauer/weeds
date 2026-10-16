@@ -391,7 +391,7 @@ public partial class SmokeTest : Node
                 float reach = field.MaxDistance + field.ChunkSize * 1.5f;
                 foreach (Vector2I cell in field.ActiveCells)
                 {
-                    Vector3 chunk = field.ChunkInstance(cell)!.GlobalPosition;
+                    Vector3 chunk = field.ChunkPosition(cell)!.Value;
                     Check(new Vector2(chunk.X - scene.X, chunk.Z - scene.Z).Length() <= reach,
                         $"({x}, {z}): {field.Name} chunk {cell} placed at {chunk}, far from the player");
                 }

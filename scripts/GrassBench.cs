@@ -12,7 +12,8 @@ namespace Meadow;
 /// without the wind simulation and 5 s with the sine flutter instead of the
 /// blade sway (when the scene has them), 5 s with the other near fade mode
 /// (<see cref="GrassField.NearFadeCoverage"/>), 5 s without tufts
-/// (<see cref="GrassField.Tufts"/>), 5 s with it all again, then prints the
+/// (<see cref="GrassField.Tufts"/>), 5 s drawn per chunk instead of
+/// GPU-driven (<see cref="GrassField.GpuDriven"/>), 5 s with it all again, then prints the
 /// medians and quits; with exit code 1 when the grass is over its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
@@ -25,12 +26,13 @@ public sealed class GrassBench
     /// <summary>
     /// Most the grass (default spawn, `--bench`, default detail) may cost per GPU,
     /// by adapter name as Godot reports it (driver included): about 10 % above
-    /// the last measurement (docs/perf/2026-10-16-blade-alpha-to-coverage). A change
-    /// that breaks it fails the bench; lower it when the grass gets cheaper.
+    /// the last measurement (docs/perf/2026-10-16-gpu-driven-blades), compute
+    /// passes included. A change that breaks it fails the bench; lower it when
+    /// the grass gets cheaper.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, double> GrassBudgetMs = new Dictionary<string, double>
     {
-        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 1.43,
+        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 0.70,
     };
 
     private const string CanopyName = "Canopy shadow";
@@ -38,6 +40,7 @@ public sealed class GrassBench
     private const string SwayName = "Blade sway";
     private const string FadeName = "Near fade mode";
     private const string TuftsName = "Tufts";
+    private const string GpuName = "GPU-driven blades";
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -71,6 +74,8 @@ public sealed class GrassBench
         bool coverage = grass.NearFadeCoverage;
         features.Add(new GpuCostProbe.Feature(FadeName, () => grass.NearFadeCoverage = !coverage, () => grass.NearFadeCoverage = coverage));
         features.Add(GpuCostFeatures.Switch(TuftsName, () => grass.Tufts, on => grass.Tufts = on));
+        if (grass.UsesGpu)
+            features.Add(GpuCostFeatures.Switch(GpuName, () => grass.GpuDriven, on => grass.GpuDriven = on));
         var probe = new GpuCostProbe(features)
         {
             WarmupFrames = 30,
@@ -79,7 +84,15 @@ public sealed class GrassBench
         return new GrassBench(grass, probe);
     }
 
-    public void Tick(double gpuMs) => _probe.Tick(gpuMs);
+    private readonly List<double> _computeMs = new();
+
+    /// <param name="computeMs">GPU time of the GPU-driven grass's compute passes, included in <paramref name="gpuMs"/>.</param>
+    public void Tick(double gpuMs, double computeMs)
+    {
+        if (_probe.Running && computeMs > 0.0)
+            _computeMs.Add(computeMs);
+        _probe.Tick(gpuMs);
+    }
 
     /// <summary>
     /// Called once per panel window: starts the bench once the scene has
@@ -92,14 +105,14 @@ public sealed class GrassBench
             _probe.Start();
         else if (!_probe.Running && _probe.Results.Count > 0)
         {
-            var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage);
+            var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage, _computeMs);
             GD.Print(text);
             return withinBudget ? 0 : 1;
         }
         return null;
     }
 
-    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, GrassField grass, bool coverage)
+    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, GrassField grass, bool coverage, List<double> computeMs)
     {
         var inv = CultureInfo.InvariantCulture;
         IReadOnlyList<double> m = bench.StepMedians;
@@ -129,6 +142,18 @@ public sealed class GrassBench
         }
         if (bench.Results.FirstOrDefault(r => r.Name == TuftsName) is { } tufts)
             text += string.Format(inv, "\ntufts: {0:0.000} (frame without them {1:0.000})", tufts.CostMs, bench.BaselineMs - tufts.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == GpuName) is { } gpu)
+            text += string.Format(inv, "\nGPU-driven blades: {0:0.000} over drawing per chunk (frame drawn per chunk {1:0.000})", gpu.CostMs, bench.BaselineMs - gpu.CostMs);
+        if (computeMs.Count > 0)
+        {
+            computeMs.Sort();
+            text += string.Format(inv, "\ngrass compute (part of the grass cost): {0:0.000}", computeMs[computeMs.Count / 2]);
+        }
+        if (grass.GpuField is { } field)
+        {
+            text += string.Format(inv, "\nblades drawn: {0} (classes {1}, capacity {2})", field.DrawnBlades,
+                string.Join(" / ", Enumerable.Range(0, GrassGpuField.Classes).Select(field.DrawnInClass)), string.Join(" / ", field.Capacity));
+        }
 
         string adapter = RenderingServer.GetVideoAdapterName();
         bool customised = !Antialiasing.IsProjectDefault(grass.GetViewport());

@@ -1,0 +1,656 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Threading;
+using Godot;
+
+namespace Meadow;
+
+/// <summary>
+/// The GPU-driven grass field: a compute shader
+/// (<c>shaders/grass_cull.glsl.gdshaderinc</c>) culls the blades of every
+/// chunk once per blade and per frame, works out the survivors once instead
+/// of once per vertex, and writes them into four indirect MultiMeshes, which
+/// the blade shader (grass.gdshader with <see cref="Define"/>) only has to
+/// unpack and bend. Each class is one draw: near blades with all segments,
+/// far blades with fewer (by each blade's distance, not its chunk's), each
+/// with and without shadows, so shadow passes draw only the shadow casters.
+///
+/// <see cref="GrassField"/> streams the chunks and hands them over each frame
+/// through <see cref="Submit"/>; this class owns the GPU side. Its resources
+/// live on the render thread (<see cref="RenderingServer.CallOnRenderThread"/>);
+/// the main thread only fills frame data, which the render thread takes in order.
+/// </summary>
+public sealed class GrassGpuField : IDisposable
+{
+    /// <summary>Shader define of the blade shader variant that reads this field's instances.</summary>
+    public const string Define = "GPU_DRIVEN";
+    public const string ShaderPath = "res://shaders/grass_cull.glsl.gdshaderinc";
+
+    /// <summary>
+    /// GPU timestamp before the compute passes; the next one ends them. The
+    /// viewport's measured GPU time leaves them out (they run before the
+    /// viewport renders), so <see cref="PerfPanel"/> adds this span.
+    /// </summary>
+    public const string TimestampName = "Grass cull (compute)";
+    // A group marker ('<'): the perf panel's pass list skips the gap after it.
+    private const string TimestampEnd = "<Grass cull";
+
+    /// <summary>Draw classes, as the compute shader numbers them.</summary>
+    public const int Classes = 4;
+    /// <summary>Whether a class draws near blades (all segments) or far ones.</summary>
+    public static readonly bool[] ClassNear = { true, true, false, false };
+    /// <summary>Whether a class casts shadows.</summary>
+    public static readonly bool[] ClassCasts = { true, false, false, true };
+
+    /// <summary>Bytes per chunk record (struct Chunk in the shader).</summary>
+    public const int ChunkStride = 48;
+    /// <summary>Bytes of the Frame block.</summary>
+    public const int FrameStride = 160;
+    private const int PointStride = 16;
+    /// <summary>Blades per batch: the compute shader's workgroup size (GROUP).</summary>
+    public const int BatchSize = 256;
+    // A dispatch has at most this many workgroups along x.
+    private const int MaxBatches = 65535;
+
+    /// <summary>One chunk as the compute shader reads it: its blades are the first <paramref name="Count"/> of the layout.</summary>
+    public readonly record struct ChunkData(Basis Basis, Vector3 Origin, Vector2I Cell, int Count, bool CastsShadow);
+
+    /// <summary>What the field needs from the frame besides the chunks.</summary>
+    public struct FrameInput
+    {
+        public Vector4 Plane0, Plane1, Plane2, Plane3, Plane4, Plane5;
+        public Vector3 Sun;
+        public bool CastsShadows;
+        public float FarBladeDistance, MaxPlantHeight, MaxReach, MaxShadowLength;
+    }
+
+    private sealed class FrameData
+    {
+        public byte[] Chunks = Array.Empty<byte>();
+        public int ChunkCount;
+        public byte[] Batches = Array.Empty<byte>();
+        public int BatchCount;
+        public int ClassEntries;
+        public readonly byte[] Frame = new byte[FrameStride];
+        public byte[] Params = Array.Empty<byte>();
+        public Rid[]? Textures;
+        public readonly Rid[] MultiMeshes = new Rid[Classes];
+        public byte[]? Points;
+    }
+
+    private readonly ShaderMaterial _material;
+    private readonly Mesh _nearMesh, _farMesh;
+    private readonly Rid[] _multiMesh = new Rid[Classes];
+    private readonly Rid[] _instance = new Rid[Classes];
+    private readonly int[] _capacity = new int[Classes];
+    private readonly Aabb[] _aabb = new Aabb[Classes];
+    private readonly ShaderUniformValues _values;
+    private readonly string[] _passSources = new string[3];
+    private readonly ImageTexture _black, _white;
+    private readonly Callable _dispatch;
+
+    // Frame data in flight: filled on the main thread, taken on the render thread.
+    private readonly FrameData[] _ring = { new(), new(), new() };
+    private readonly Queue<FrameData> _queue = new();
+    private readonly object _lock = new();
+    private int _next;
+    private byte[]? _pendingPoints;
+    private bool _texturesStale = true;
+    private int _framesSinceTextures;
+    private double _time = double.NaN;
+    private readonly double _timeRollover;
+    private bool _visible = true;
+    private bool _disposed;
+
+    // Render thread.
+    private RenderingDevice? _rd;
+    private bool _gpuReady, _gpuFailed;
+    private readonly Rid[] _shader = new Rid[3], _pipeline = new Rid[3];
+    private Rid _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer;
+    private int _chunkBufferBytes, _countsBufferBytes, _classesBufferBytes, _pointsBufferBytes, _batchBufferBytes;
+    private Rid[] _samplers = Array.Empty<Rid>();
+    private readonly Rid[] _set0 = new Rid[3], _set1 = new Rid[3];
+    private Rid[] _set0Textures = Array.Empty<Rid>();
+    private readonly Rid[] _set1Buffers = new Rid[Classes * 2 + 5];
+    private readonly Rid[] _boundBuffers = new Rid[Classes * 2 + 5];
+    private Rid[] _rsTextures = Array.Empty<Rid>();
+
+    /// <summary>Instances each class's buffer holds (grown by <see cref="EnsureCapacity"/>).</summary>
+    public IReadOnlyList<int> Capacity => _capacity;
+
+    /// <summary>Blades drawn per class, read back from the indirect draws every
+    /// <see cref="DrawnReadInterval"/> frames (a frame or two late); -1 before the first read.</summary>
+    public int DrawnInClass(int c) => Volatile.Read(ref _drawn[c]);
+
+    /// <summary>Blades drawn in all classes (see <see cref="DrawnInClass"/>), or -1 before the first read.</summary>
+    public int DrawnBlades
+    {
+        get
+        {
+            int sum = 0;
+            for (int c = 0; c < Classes; c++)
+            {
+                int n = DrawnInClass(c);
+                if (n < 0)
+                    return -1;
+                sum += n;
+            }
+            return sum;
+        }
+    }
+
+    private const int DrawnReadInterval = 30;
+    private readonly int[] _drawn = { -1, -1, -1, -1 };
+    private readonly Callable[] _drawnRead = new Callable[Classes];
+    private int _dispatches;
+
+    public GrassGpuField(ShaderMaterial material, Mesh nearMesh, Mesh farMesh, Rid scenario)
+    {
+        _material = material;
+        _nearMesh = nearMesh;
+        _farMesh = farMesh;
+        _timeRollover = ProjectSettings.GetSetting("rendering/limits/time/time_rollover_secs", 3600.0).AsDouble();
+
+        GdShaderGlsl.Result translated = Translate();
+        _values = new ShaderUniformValues(translated.Uniforms);
+        for (int pass = 0; pass < 3; pass++)
+            _passSources[pass] = PassSource(translated, pass + 1);
+
+        _black = Solid(new Color(0, 0, 0, 0));
+        _white = Solid(Colors.White);
+        for (int c = 0; c < Classes; c++)
+        {
+            _instance[c] = RenderingServer.InstanceCreate();
+            RenderingServer.InstanceSetScenario(_instance[c], scenario);
+            RenderingServer.InstanceSetTransform(_instance[c], Transform3D.Identity);
+            RenderingServer.InstanceGeometrySetCastShadowsSetting(_instance[c],
+                ClassCasts[c] ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off);
+            Allocate(c, 1024);
+        }
+        _dispatch = Callable.From(Dispatch);
+        for (int c = 0; c < Classes; c++)
+        {
+            int cls = c;
+            _drawnRead[c] = Callable.From((byte[] data) =>
+            {
+                if (data.Length >= 4)
+                    Volatile.Write(ref _drawn[cls], BinaryPrimitives.ReadInt32LittleEndian(data));
+            });
+        }
+    }
+
+    // Godot's TAU and friends, and texture() sampled at level 0 as a vertex shader does.
+    private const string Prologue =
+        "#define TAU 6.28318530717958647692\n" +
+        "#define PI 3.14159265358979323846\n" +
+        "#define E 2.71828182845904523536\n" +
+        "#define texture(s, uv) textureLod(s, uv, 0.0)\n";
+
+    private static GdShaderGlsl.Result Translate() =>
+        GdShaderGlsl.Translate(Godot.FileAccess.GetFileAsString(ShaderPath), Godot.FileAccess.GetFileAsString);
+
+    private static string PassSource(GdShaderGlsl.Result translated, int pass) =>
+        $"#version 450\n#define PASS {pass}\n#define GROUP {BatchSize}\n{Prologue}\n" +
+        translated.Code.Replace("#pragma godot_uniforms", GdShaderGlsl.Declarations(translated.Uniforms));
+
+    /// <summary>The GLSL of one pass (1 count, 2 offsets, 3 write), as the field compiles it.</summary>
+    public static string BuildPassSource(int pass) => PassSource(Translate(), pass);
+
+    private static ImageTexture Solid(Color color)
+    {
+        Image image = Image.CreateEmpty(1, 1, false, Image.Format.Rgbaf);
+        image.Fill(color);
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    /// <summary>The shared layout every chunk turns and moves (GrassInstances' buffer: 16 floats per blade).</summary>
+    public void SetLayout(float[] instances)
+    {
+        int count = instances.Length / GrassInstances.FloatsPerInstance;
+        var points = new byte[count * PointStride];
+        for (int i = 0; i < count; i++)
+        {
+            int o = i * GrassInstances.FloatsPerInstance;
+            Span<byte> p = points.AsSpan(i * PointStride);
+            BinaryPrimitives.WriteSingleLittleEndian(p, instances[o + 3]);
+            BinaryPrimitives.WriteSingleLittleEndian(p[4..], instances[o + 11]);
+            BinaryPrimitives.WriteSingleLittleEndian(p[8..], instances[o + 12]);
+            BinaryPrimitives.WriteSingleLittleEndian(p[12..], instances[o + 13]);
+        }
+        _pendingPoints = points;
+    }
+
+    /// <summary>Grows each class's buffer to hold at least <paramref name="bounds"/> instances.</summary>
+    public void EnsureCapacity(ReadOnlySpan<int> bounds)
+    {
+        for (int c = 0; c < Classes; c++)
+            if (bounds[c] > _capacity[c])
+                Allocate(c, bounds[c] + bounds[c] / 4 + 1024);
+    }
+
+    // A new MultiMesh rather than a reallocated one: Godot makes the indirect
+    // command buffer only when the mesh is set, which it skips for the same mesh.
+    private void Allocate(int c, int capacity)
+    {
+        Rid old = _multiMesh[c];
+        Rid mm = RenderingServer.MultimeshCreate();
+        RenderingServer.MultimeshAllocateData(mm, capacity, RenderingServer.MultimeshTransformFormat.Transform3D,
+            colorFormat: true, customDataFormat: true, useIndirect: true);
+        RenderingServer.MultimeshSetMesh(mm, (ClassNear[c] ? _nearMesh : _farMesh).GetRid());
+        RenderingServer.InstanceSetBase(_instance[c], mm);
+        if (old.IsValid)
+            FreeMultiMesh(old);
+        _multiMesh[c] = mm;
+        _capacity[c] = capacity;
+    }
+
+    // Godot frees a MultiMesh's buffer but not its indirect command buffer (4.7.2:
+    // _multimesh_allocate_data drops the RID), so free that first, on the render thread.
+    private static void FreeMultiMesh(Rid mm)
+    {
+        RenderingServer.CallOnRenderThread(Callable.From(() =>
+        {
+            Rid command = RenderingServer.MultimeshGetCommandBufferRdRid(mm);
+            if (command.IsValid)
+                RenderingServer.GetRenderingDevice()?.FreeRid(command);
+            RenderingServer.FreeRid(mm);
+        }));
+    }
+
+    /// <summary>Culling bounds of each class's draw (scene space).</summary>
+    public void SetBounds(ReadOnlySpan<Aabb> bounds)
+    {
+        for (int c = 0; c < Classes; c++)
+        {
+            if (bounds[c] == _aabb[c])
+                continue;
+            _aabb[c] = bounds[c];
+            RenderingServer.InstanceSetCustomAabb(_instance[c], bounds[c]);
+        }
+    }
+
+    public bool Visible
+    {
+        get => _visible;
+        set
+        {
+            if (_visible == value)
+                return;
+            _visible = value;
+            foreach (Rid instance in _instance)
+                RenderingServer.InstanceSetVisible(instance, value);
+        }
+    }
+
+    /// <summary>Texture uniforms are read again next frame (a material texture changed).</summary>
+    public void RefreshTextures() => _texturesStale = true;
+
+    /// <summary>
+    /// Queues this frame's culling and build: <paramref name="chunks"/> near to far,
+    /// <paramref name="delta"/> the frame's process step (the renderer's TIME advances by it).
+    /// </summary>
+    public void Submit(ReadOnlySpan<ChunkData> chunks, in FrameInput input, double delta)
+    {
+        if (_disposed)
+            return;
+        AdvanceTime(delta);
+        FrameData f = _ring[_next];
+        _next = (_next + 1) % _ring.Length;
+
+        int bytes = Math.Max(chunks.Length, 1) * ChunkStride;
+        if (f.Chunks.Length < bytes)
+            f.Chunks = new byte[bytes + bytes / 2];
+        int entries = 0;
+        for (int i = 0; i < chunks.Length; i++)
+        {
+            ChunkData c = chunks[i];
+            Span<byte> o = f.Chunks.AsSpan(i * ChunkStride);
+            // Row-wise, as MODEL_MATRIX * (x, 0, z, 1) places a chunk's instance.
+            WriteFloats(o, c.Basis.X.X, c.Basis.Z.X, c.Basis.X.Z, c.Basis.Z.Z);
+            WriteFloats(o[16..], c.Origin.X, c.Origin.Y, c.Origin.Z, c.CastsShadow ? 1f : 0f);
+            BinaryPrimitives.WriteInt32LittleEndian(o[32..], c.Cell.X);
+            BinaryPrimitives.WriteInt32LittleEndian(o[36..], c.Cell.Y);
+            BinaryPrimitives.WriteInt32LittleEndian(o[40..], c.Count);
+            BinaryPrimitives.WriteInt32LittleEndian(o[44..], entries);
+            entries += c.Count;
+        }
+        f.ChunkCount = chunks.Length;
+        f.ClassEntries = entries;
+
+        // Each chunk's blades in batches of BatchSize, one workgroup each.
+        int batches = 0;
+        foreach (ChunkData c in chunks)
+            batches += (c.Count + BatchSize - 1) / BatchSize;
+        if (batches > MaxBatches)
+        {
+            GD.PushError($"GrassGpuField: {batches} batches exceed one dispatch ({MaxBatches}); the farthest blades are dropped.");
+            batches = MaxBatches;
+        }
+        if (f.Batches.Length < Math.Max(batches, 1) * 8)
+            f.Batches = new byte[Math.Max(batches, 1) * 12];
+        int b = 0;
+        for (int i = 0; i < chunks.Length && b < batches; i++)
+        {
+            for (int first = 0; first < chunks[i].Count && b < batches; first += BatchSize, b++)
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(f.Batches.AsSpan(b * 8), i);
+                BinaryPrimitives.WriteInt32LittleEndian(f.Batches.AsSpan(b * 8 + 4), first);
+            }
+        }
+        f.BatchCount = batches;
+
+        bool textures = _texturesStale || ++_framesSinceTextures >= 120;
+        _values.Update(_material, textures);
+        if (f.Params.Length != _values.Block.Length)
+            f.Params = new byte[_values.Block.Length];
+        _values.Block.CopyTo(f.Params, 0);
+        f.Textures = null;
+        if (textures)
+        {
+            _texturesStale = false;
+            _framesSinceTextures = 0;
+            f.Textures = new Rid[_values.Textures.Length];
+            for (int i = 0; i < f.Textures.Length; i++)
+            {
+                Rid rid = _values.Textures[i];
+                f.Textures[i] = rid.IsValid ? rid : (GdShaderGlsl.DefaultWhite(_values.Samplers[i].Hints) ? _white : _black).GetRid();
+            }
+        }
+
+        Span<byte> frame = f.Frame;
+        WriteFloats(frame, input.Plane0);
+        WriteFloats(frame[16..], input.Plane1);
+        WriteFloats(frame[32..], input.Plane2);
+        WriteFloats(frame[48..], input.Plane3);
+        WriteFloats(frame[64..], input.Plane4);
+        WriteFloats(frame[80..], input.Plane5);
+        WriteFloats(frame[96..], input.Sun.X, input.Sun.Y, input.Sun.Z, input.CastsShadows ? 1f : 0f);
+        for (int c = 0; c < Classes; c++)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(frame[(112 + c * 4)..], _capacity[c]);
+            f.MultiMeshes[c] = _multiMesh[c];
+        }
+        BinaryPrimitives.WriteSingleLittleEndian(frame[128..], (float)_time);
+        BinaryPrimitives.WriteInt32LittleEndian(frame[132..], batches);
+        BinaryPrimitives.WriteSingleLittleEndian(frame[136..], input.FarBladeDistance);
+        BinaryPrimitives.WriteSingleLittleEndian(frame[140..], input.MaxPlantHeight);
+        BinaryPrimitives.WriteSingleLittleEndian(frame[144..], input.MaxReach);
+        BinaryPrimitives.WriteSingleLittleEndian(frame[148..], input.MaxShadowLength);
+
+        f.Points = _pendingPoints;
+        _pendingPoints = null;
+        lock (_lock)
+            _queue.Enqueue(f);
+        RenderingServer.CallOnRenderThread(_dispatch);
+    }
+
+    // The renderer's TIME: the frame steps summed in double from its first frame, wrapped at
+    // the rollover. Started from the frames drawn so far, so with --fixed-fps it matches exactly.
+    private void AdvanceTime(double delta)
+    {
+        if (double.IsNaN(_time))
+        {
+            _time = 0.0;
+            for (ulong i = 0; i < (ulong)Engine.GetFramesDrawn(); i++)
+                _time = (_time + delta) % _timeRollover;
+        }
+        _time = (_time + delta) % _timeRollover;
+    }
+
+    private static void WriteFloats(Span<byte> at, Vector4 v) => WriteFloats(at, v.X, v.Y, v.Z, v.W);
+
+    private static void WriteFloats(Span<byte> at, float x, float y, float z, float w)
+    {
+        BinaryPrimitives.WriteSingleLittleEndian(at, x);
+        BinaryPrimitives.WriteSingleLittleEndian(at[4..], y);
+        BinaryPrimitives.WriteSingleLittleEndian(at[8..], z);
+        BinaryPrimitives.WriteSingleLittleEndian(at[12..], w);
+    }
+
+    // ---- Render thread ----
+
+    private void Dispatch()
+    {
+        FrameData? f;
+        lock (_lock)
+            f = _queue.Count > 0 ? _queue.Dequeue() : null;
+        if (f == null || _disposed || !InitializeGpu())
+            return;
+        RenderingDevice rd = _rd!;
+
+        if (f.Points != null)
+        {
+            EnsureBuffer(ref _pointsBuffer, ref _pointsBufferBytes, f.Points.Length);
+            rd.BufferUpdate(_pointsBuffer, 0, (uint)f.Points.Length, f.Points);
+        }
+        if (f.BatchCount == 0 || !_pointsBuffer.IsValid)
+        {
+            ClearCounts(f);
+            return;
+        }
+        EnsureBuffer(ref _chunkBuffer, ref _chunkBufferBytes, f.ChunkCount * ChunkStride);
+        EnsureBuffer(ref _batchBuffer, ref _batchBufferBytes, f.BatchCount * 8);
+        EnsureBuffer(ref _countsBuffer, ref _countsBufferBytes, f.BatchCount * 16);
+        EnsureBuffer(ref _classesBuffer, ref _classesBufferBytes, Math.Max(f.ClassEntries, 1) * 4);
+        rd.BufferUpdate(_chunkBuffer, 0, (uint)(f.ChunkCount * ChunkStride), f.Chunks);
+        rd.BufferUpdate(_batchBuffer, 0, (uint)(f.BatchCount * 8), f.Batches);
+        rd.BufferUpdate(_frameBuffer, 0, FrameStride, f.Frame);
+        rd.BufferUpdate(_paramsBuffer, 0, (uint)f.Params.Length, f.Params);
+
+        if (f.Textures != null)
+            _rsTextures = f.Textures;
+        if (!UpdateSets(f))
+            return;
+
+        rd.CaptureTimestamp(TimestampName);
+        long list = rd.ComputeListBegin();
+        for (int pass = 0; pass < 3; pass++)
+        {
+            rd.ComputeListBindComputePipeline(list, _pipeline[pass]);
+            if (pass != 1)
+                rd.ComputeListBindUniformSet(list, _set0[pass], 0);
+            rd.ComputeListBindUniformSet(list, _set1[pass], 1);
+            rd.ComputeListDispatch(list, pass == 1 ? 1u : (uint)f.BatchCount, 1, 1);
+            if (pass < 2)
+                rd.ComputeListAddBarrier(list);
+        }
+        rd.ComputeListEnd();
+        rd.CaptureTimestamp(TimestampEnd);
+
+        if (++_dispatches % DrawnReadInterval == 1)
+            for (int c = 0; c < Classes; c++)
+                rd.BufferGetDataAsync(_boundBuffers[Classes + c], _drawnRead[c], 4, 4);
+    }
+
+    // Nothing to draw this frame: zero the instance counts.
+    private void ClearCounts(FrameData f)
+    {
+        var zero = new byte[4];
+        foreach (Rid mm in f.MultiMeshes)
+        {
+            Rid cmd = RenderingServer.MultimeshGetCommandBufferRdRid(mm);
+            if (cmd.IsValid)
+                _rd!.BufferUpdate(cmd, 4, 4, zero);
+        }
+    }
+
+    private bool InitializeGpu()
+    {
+        if (_gpuReady || _gpuFailed)
+            return _gpuReady;
+        _rd = RenderingServer.GetRenderingDevice();
+        if (_rd == null)
+        {
+            _gpuFailed = true;
+            GD.PushError("GrassGpuField: no RenderingDevice (the Compatibility renderer has no compute).");
+            return false;
+        }
+        for (int pass = 0; pass < 3; pass++)
+        {
+            var source = new RDShaderSource { SourceCompute = _passSources[pass], Language = RenderingDevice.ShaderLanguage.Glsl };
+            RDShaderSpirV spirv = _rd.ShaderCompileSpirVFromSource(source);
+            if (!string.IsNullOrEmpty(spirv.CompileErrorCompute))
+            {
+                _gpuFailed = true;
+                GD.PushError($"GrassGpuField: pass {pass + 1} does not compile:\n{spirv.CompileErrorCompute}");
+                return false;
+            }
+            _shader[pass] = _rd.ShaderCreateFromSpirV(spirv, $"grass_cull_pass{pass + 1}");
+            _pipeline[pass] = _rd.ComputePipelineCreate(_shader[pass]);
+        }
+        _paramsBuffer = _rd.UniformBufferCreate((uint)_values.Block.Length);
+        _frameBuffer = _rd.UniformBufferCreate(FrameStride);
+        _samplers = new Rid[_values.Samplers.Count];
+        for (int i = 0; i < _samplers.Length; i++)
+        {
+            var (linear, mipmaps, repeat) = GdShaderGlsl.SamplerState(_values.Samplers[i].Hints);
+            RenderingDevice.SamplerFilter filter = linear ? RenderingDevice.SamplerFilter.Linear : RenderingDevice.SamplerFilter.Nearest;
+            RenderingDevice.SamplerRepeatMode wrap = repeat ? RenderingDevice.SamplerRepeatMode.Repeat : RenderingDevice.SamplerRepeatMode.ClampToEdge;
+            _samplers[i] = _rd.SamplerCreate(new RDSamplerState
+            {
+                MinFilter = filter, MagFilter = filter, MipFilter = mipmaps ? filter : RenderingDevice.SamplerFilter.Nearest,
+                MaxLod = mipmaps ? 1000f : 0f, RepeatU = wrap, RepeatV = wrap, RepeatW = wrap,
+            });
+        }
+        _set0Textures = new Rid[_samplers.Length];
+        _gpuReady = true;
+        return true;
+    }
+
+    // A storage buffer of at least this size, made again (larger) when it is too small.
+    private void EnsureBuffer(ref Rid buffer, ref int bytes, int needed)
+    {
+        if (buffer.IsValid && bytes >= needed)
+            return;
+        if (buffer.IsValid)
+            _rd!.FreeRid(buffer);
+        bytes = Math.Max(needed + needed / 2, 256);
+        buffer = _rd!.StorageBufferCreate((uint)bytes);
+    }
+
+    // The uniform sets, made again when a texture or buffer they hold changed (or died with it).
+    private bool UpdateSets(FrameData f)
+    {
+        RenderingDevice rd = _rd!;
+        bool set0Changed = false;
+        for (int i = 0; i < _samplers.Length; i++)
+        {
+            Rid rd_texture = i < _rsTextures.Length && _rsTextures[i].IsValid ? RenderingServer.TextureGetRdTexture(_rsTextures[i]) : default;
+            if (!rd_texture.IsValid)
+                rd_texture = RenderingServer.TextureGetRdTexture((GdShaderGlsl.DefaultWhite(_values.Samplers[i].Hints) ? _white : _black).GetRid());
+            if (rd_texture != _set0Textures[i])
+            {
+                _set0Textures[i] = rd_texture;
+                set0Changed = true;
+            }
+        }
+        if (set0Changed || !rd.UniformSetIsValid(_set0[0]) || !rd.UniformSetIsValid(_set0[2]))
+        {
+            var uniforms = new Godot.Collections.Array<RDUniform> { Uniform(RenderingDevice.UniformType.UniformBuffer, 0, _paramsBuffer) };
+            for (int i = 0; i < _samplers.Length; i++)
+            {
+                var u = new RDUniform { UniformType = RenderingDevice.UniformType.SamplerWithTexture, Binding = GdShaderGlsl.FirstSamplerBinding + i };
+                u.AddId(_samplers[i]);
+                u.AddId(_set0Textures[i]);
+                uniforms.Add(u);
+            }
+            foreach (int pass in new[] { 0, 2 })
+            {
+                FreeSet(_set0[pass]);
+                _set0[pass] = rd.UniformSetCreate(uniforms, _shader[pass], 0);
+            }
+        }
+
+        for (int c = 0; c < Classes; c++)
+        {
+            _boundBuffers[c] = RenderingServer.MultimeshGetBufferRdRid(f.MultiMeshes[c]);
+            _boundBuffers[Classes + c] = RenderingServer.MultimeshGetCommandBufferRdRid(f.MultiMeshes[c]);
+            if (!_boundBuffers[c].IsValid || !_boundBuffers[Classes + c].IsValid)
+                return false;
+        }
+        _boundBuffers[Classes * 2] = _chunkBuffer;
+        _boundBuffers[Classes * 2 + 1] = _pointsBuffer;
+        _boundBuffers[Classes * 2 + 2] = _countsBuffer;
+        _boundBuffers[Classes * 2 + 3] = _classesBuffer;
+        _boundBuffers[Classes * 2 + 4] = _batchBuffer;
+        bool set1Changed = false;
+        for (int i = 0; i < _boundBuffers.Length; i++)
+        {
+            if (_boundBuffers[i] != _set1Buffers[i])
+            {
+                _set1Buffers[i] = _boundBuffers[i];
+                set1Changed = true;
+            }
+        }
+        if (set1Changed || !rd.UniformSetIsValid(_set1[0]) || !rd.UniformSetIsValid(_set1[1]) || !rd.UniformSetIsValid(_set1[2]))
+        {
+            var uniforms = new Godot.Collections.Array<RDUniform>
+            {
+                Uniform(RenderingDevice.UniformType.StorageBuffer, 0, _chunkBuffer),
+                Uniform(RenderingDevice.UniformType.StorageBuffer, 1, _pointsBuffer),
+                Uniform(RenderingDevice.UniformType.StorageBuffer, 2, _countsBuffer),
+                Uniform(RenderingDevice.UniformType.StorageBuffer, 3, _classesBuffer),
+                Uniform(RenderingDevice.UniformType.UniformBuffer, 12, _frameBuffer),
+                Uniform(RenderingDevice.UniformType.StorageBuffer, 13, _batchBuffer),
+            };
+            for (int c = 0; c < Classes; c++)
+            {
+                uniforms.Add(Uniform(RenderingDevice.UniformType.StorageBuffer, 4 + c, _boundBuffers[c]));
+                uniforms.Add(Uniform(RenderingDevice.UniformType.StorageBuffer, 8 + c, _boundBuffers[Classes + c]));
+            }
+            for (int pass = 0; pass < 3; pass++)
+            {
+                FreeSet(_set1[pass]);
+                _set1[pass] = rd.UniformSetCreate(uniforms, _shader[pass], 1);
+            }
+        }
+        return rd.UniformSetIsValid(_set1[0]) && rd.UniformSetIsValid(_set1[1]) && rd.UniformSetIsValid(_set1[2])
+            && rd.UniformSetIsValid(_set0[0]) && rd.UniformSetIsValid(_set0[2]);
+    }
+
+    private void FreeSet(Rid set)
+    {
+        if (set.IsValid && _rd!.UniformSetIsValid(set))
+            _rd.FreeRid(set);
+    }
+
+    private static RDUniform Uniform(RenderingDevice.UniformType type, int binding, Rid id)
+    {
+        var u = new RDUniform { UniformType = type, Binding = binding };
+        u.AddId(id);
+        return u;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        foreach (Rid instance in _instance)
+            RenderingServer.FreeRid(instance);
+        foreach (Rid mm in _multiMesh)
+            if (mm.IsValid)
+                FreeMultiMesh(mm);
+        RenderingServer.CallOnRenderThread(Callable.From(FreeGpu));
+        _black.Dispose();
+        _white.Dispose();
+    }
+
+    private void FreeGpu()
+    {
+        if (_rd == null)
+            return;
+        // Freeing a shader frees its pipelines; freeing a buffer, its uniform sets.
+        foreach (Rid rid in _shader)
+            if (rid.IsValid)
+                _rd.FreeRid(rid);
+        foreach (Rid rid in new[] { _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer })
+            if (rid.IsValid)
+                _rd.FreeRid(rid);
+        foreach (Rid rid in _samplers)
+            if (rid.IsValid)
+                _rd.FreeRid(rid);
+        _rd = null;
+    }
+}

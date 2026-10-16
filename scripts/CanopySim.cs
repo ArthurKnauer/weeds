@@ -37,7 +37,7 @@ public partial class CanopySim : Node
             _enabled = value;
             _restart = true;
             if (!value)
-                RenderingServer.GlobalShaderParameterSet(StateGlobal, Vector2.Zero);
+                ShaderGlobals.Publish(StateGlobal, Vector2.Zero);
         }
     }
 
@@ -97,13 +97,13 @@ public partial class CanopySim : Node
             material?.SetShaderParameter("canopy_state_a", _states[0].GetTexture());
             material?.SetShaderParameter("canopy_state_b", _states[1].GetTexture());
         }
-        RenderingServer.GlobalShaderParameterSet(StateGlobal, Vector2.Zero);
+        ShaderGlobals.Publish(StateGlobal, Vector2.Zero);
         if (CommandLine.Value("--canopy-sim") is string flag)
             Enabled = flag != "off";
     }
 
     // Plants must not read the states once they are gone (e.g. tests leaving the scene).
-    public override void _ExitTree() => RenderingServer.GlobalShaderParameterSet(StateGlobal, Vector2.Zero);
+    public override void _ExitTree() => ShaderGlobals.Publish(StateGlobal, Vector2.Zero);
 
     public override void _Process(double delta)
     {
@@ -132,7 +132,7 @@ public partial class CanopySim : Node
         _states[_next].RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
 
         // The plants read the state finished last frame (none yet right after a restart).
-        RenderingServer.GlobalShaderParameterSet(StateGlobal, new Vector2(_hasState ? 1f : 0f, 1 - _next));
+        ShaderGlobals.Publish(StateGlobal, new Vector2(_hasState ? 1f : 0f, 1 - _next));
         _hasState = true;
         _previousOrigin = origin;
         _next = 1 - _next;

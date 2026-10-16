@@ -54,5 +54,7 @@ public static class WorldOrigin
         Publish();
     }
 
-    private static void Publish() => RenderingServer.GlobalShaderParameterSet(ShaderGlobal, new Vector2(Offset.X, Offset.Y));
+    private static readonly StringName ShaderGlobalName = ShaderGlobal;
+
+    private static void Publish() => ShaderGlobals.Publish(ShaderGlobalName, new Vector2(Offset.X, Offset.Y));
 }

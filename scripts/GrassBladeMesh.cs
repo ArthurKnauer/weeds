@@ -8,10 +8,12 @@ namespace Meadow;
 /// so vertex positions here only matter for bounds. The width tapers to 0 at
 /// the tip, so the strip ends in one vertex (UV 0.5, 1): segments - 1 quads
 /// and a tip triangle, 2 * segments + 1 vertices.
+/// With white set, the vertices are white: the shader's COLOR is
+/// then exactly the instance colour (the GPU-driven field packs data into it).
 /// </summary>
 public static class GrassBladeMesh
 {
-    public static ArrayMesh Create(int segments)
+    public static ArrayMesh Create(int segments, bool white = false)
     {
         int tip = segments * 2;
         var vertices = new Vector3[tip + 1];
@@ -48,6 +50,8 @@ public static class GrassBladeMesh
         arrays[(int)Mesh.ArrayType.Normal] = normals;
         arrays[(int)Mesh.ArrayType.TexUV] = uvs;
         arrays[(int)Mesh.ArrayType.Index] = indices;
+        if (white)
+            arrays[(int)Mesh.ArrayType.Color] = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Repeat(Colors.White, vertices.Length));
 
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);

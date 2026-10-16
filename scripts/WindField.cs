@@ -22,12 +22,12 @@ public readonly record struct WindState(
 
     public void Apply()
     {
-        RenderingServer.GlobalShaderParameterSet(StrengthName, Strength);
-        RenderingServer.GlobalShaderParameterSet(AxisName, Axis);
-        RenderingServer.GlobalShaderParameterSet(ScaleName, Scale);
-        RenderingServer.GlobalShaderParameterSet(GustOffsetsName, GustOffsets);
-        RenderingServer.GlobalShaderParameterSet(WavesName, Waves);
-        RenderingServer.GlobalShaderParameterSet(ShapeName, Shape);
+        ShaderGlobals.Publish(StrengthName, Strength);
+        ShaderGlobals.Publish(AxisName, Axis);
+        ShaderGlobals.Publish(ScaleName, Scale);
+        ShaderGlobals.Publish(GustOffsetsName, GustOffsets);
+        ShaderGlobals.Publish(WavesName, Waves);
+        ShaderGlobals.Publish(ShapeName, Shape);
     }
 }
 

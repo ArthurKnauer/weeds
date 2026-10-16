@@ -101,7 +101,7 @@ public partial class WindController : Node
             Field = WindField.FromImage(image);
         }
 
-        RenderingServer.GlobalShaderParameterSet(WindDirection, Direction);
+        ShaderGlobals.Publish(WindDirection, Direction);
         State.Apply();
     }
 

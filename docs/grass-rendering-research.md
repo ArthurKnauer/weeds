@@ -226,6 +226,13 @@ vertex work in the depth prepass, the colour pass and the shadow pass.
    blades already collapse at the top of the vertex shader, it would win back
    only their remaining vertex invocations: probably under 0.1 ms, for the
    largest change on this list.
+   **Done 2026-10-16, and worth far more than that:** together with doing
+   each blade's setup once instead of per vertex (and per pass), grass went
+   1.29 → 0.64 ms with the compute included
+   (`docs/perf/2026-10-16-gpu-driven-blades`). Godot 4.7.2 drops a
+   MultiMesh's indirect command buffer without freeing it, and only makes
+   one when the mesh is set: `GrassGpuField` frees it and makes a new
+   MultiMesh to resize.
 7. **Persistent trampling (G9).** A small force-map texture around the player with
    Jahrmann's decaying `η` would let trails persist and recover. This is a gameplay
    feel feature rather than a performance one.

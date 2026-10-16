@@ -16,36 +16,23 @@ perf rule in `CLAUDE.md`.
   blurrier clouds, so a depth-driven rate image is not worth building.
   "2×2 while turning" looks clean in motion; it was the default for a
   while on 2026-10-15, then off again.
-- [ ] **GPU-driven per-blade culling** (G1, G10, Jahrmann). A compute shader
-  writes the surviving instances and their count into an indirect MultiMesh
-  (`MultimeshAllocateData(..., useIndirect: true)`). Estimated under 0.1 ms,
-  since thinned blades already exit early. The biggest rework on this list.
-  It shares its compute pass with the next entry (tier 2).
-- [ ] **Per-blade work once per blade.** Godot has no per-blade stage, so
-  every vertex of a blade (11 near, 5 far) repeats the blade's own work.
-  Measured by stubbing it out and adding the fetches a cache would cost:
-  about −0.1 ms for the static work and −0.14 ms for the bend, about −0.2 ms
-  of 1.29 ms together, net of an estimated 0.02–0.03 ms compute pass
-  (`docs/perf/2026-10-16-per-blade-work-estimate`).
-  - *Tier 1, static, computed when a chunk streams in:* root with terrain
-    height, grown height, base width, facing, lean + splay, randoms, slope
-    normal, tip and root colour, canopy. A compute pass writes them into a
-    `Texture2DArrayRD` (one layer per chunk-pool slot, 2–3 RGBA32F texels
-    per blade); the vertex shader reads them with `texelFetch` by
-    `INSTANCE_ID` and a new `chunk_slot` instance uniform. The shared
-    per-LOD MultiMeshes stay. Recompute on a world rebake and when a tuning
-    value they depend on changes; store positions chunk-local so a
-    floating-origin shift needs nothing. Distance-dependent parts (widening,
-    far root colour, `v_far`) stay per vertex.
-  - *Tier 2, per frame:* LOD keep, `grass_bend` (wind, sway, canopy sim,
-    push), gust and sheen in one compute pass per frame, together with the
-    GPU culling above. That needs a per-chunk instance buffer in place of
-    the shared MultiMeshes.
-  - *Prerequisite:* the world, meadow and wind functions live in
-    `.gdshaderinc` (Godot's shader language); a compute shader needs GLSL.
-    Move the plain functions into dialect-neutral includes, declare the
-    uniforms per dialect, and extend the parity tests to the compute output,
-    so there is no second copy of the maths.
+- [X] **GPU-driven blades: per-blade culling and per-blade work once per
+  blade** (G1, G10, Jahrmann). Done 2026-10-16: a compute shader culls the
+  blades each chunk's LOD submits (thinning, frustum, shadow casters) and
+  works the survivors out once (`grass_blade.gdshaderinc`, shared with the
+  vertex shader through `GdShaderGlsl.cs`) into four indirect MultiMeshes
+  (near/far segments, with/without shadows). −0.65 ms (1.29 → 0.64 ms,
+  compute 0.07 ms included); 20 % of the submitted blades are drawn; the
+  segment count now follows each blade's distance
+  (`docs/perf/2026-10-16-gpu-driven-blades`). The estimate before was
+  −0.2 ms (`docs/perf/2026-10-16-per-blade-work-estimate`): it left out the
+  prepass and the off-screen blades.
+- [ ] **GPU-drive the flower cards too.** `grass_cards.gdshader` still
+  draws per chunk with its setup per vertex. The compute side would need a
+  card variant of `grass_blade` and its own pack layout.
+- [ ] **Grass submit CPU** (0.14 ms a frame, perf panel): reading ~90
+  material and global values into the compute's uniform block each frame.
+  Could read only what changed, if the tuning panel and presets reported it.
 - [X] **Blades sorted spatially within a chunk** (Morton order; G10,
   Jahrmann). Done 2026-10-16: sorted within each LOD band, so the prefixes
   are unchanged; −0.09 ms (1.33 → 1.24 ms), same image
@@ -57,18 +44,20 @@ Measured, not applied (revisit if the trade-off changes):
   streaks toward the sun, so it's an artistic choice.
 - [ ] **Cull edge-on blades** (G1): −0.047 ms. Thins the far field by 29 %.
 - [ ] **1-segment far blades** (`FarBladeSegments = 1`): −0.07 ms more than
-  2 segments, with more visible change.
+  2 segments, with more visible change (measured drawing per chunk; re-measure
+  GPU-driven, where the switch now follows each blade's distance).
 - [ ] **No HSV colour round trips**: −0.025 ms if removed entirely.
 - [ ] **Terrain reads dryness and clump from the baked world data**: −0.002 ms.
 - [ ] **Terrain reads its slope from the baked field** (R6): +0.016 ms, slower
   than evaluating it (cache misses in the 2.9 MB field texture).
-- [ ] **Merge far chunks into super-chunks** (R9): fewer draw calls saves at
-  most ~0.05-0.1 ms render-thread CPU, which the GPU-bound frame doesn't wait
-  for; the GPU showed no per-draw cost.
-- [ ] **Smaller chunks** (R9 finding): `ChunkSize = 6` measured grass 1.30 →
-  1.155 ms (−0.14 ms), from 11 % fewer blades (finer LOD steps), but 4x the
-  chunk streaming (flying p99 frame 12 ms). Worth it only with cheaper
-  streaming, or get the finer LOD steps another way.
+- [X] **Merge far chunks into super-chunks** (R9): obsolete. GPU-driven
+  blades draw in four draws whatever the chunk count (693 → 201 draws in
+  the scene); the flower cards still draw per chunk.
+- [X] **Smaller chunks** (R9 finding): `ChunkSize = 6` measured grass 1.30 →
+  1.155 ms (−0.14 ms) drawing per chunk, from 11 % fewer blades (finer LOD
+  steps), but 4x the chunk streaming. GPU-driven, the extra blades a coarse
+  LOD submits are culled in the compute pass instead: a finer `LodStep`
+  (0.7) no longer saves anything (docs/perf/2026-10-16-gpu-driven-blades).
 - [ ] **Canopy values as material uniforms again** (R2 trade-off): −0.015 ms
   grass. R2 made the 15 canopy uniforms global shader parameters (one source
   for grass, flowers and ground) and the grass got 1.376 → 1.391 ms: about

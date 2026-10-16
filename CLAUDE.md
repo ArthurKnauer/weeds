@@ -47,8 +47,11 @@ which makes browsing and flipping between them easy.
 5 s without, 5 s with it casting no shadows, 5 s without the canopy shadow,
 5 s without the wind simulation, 5 s with the sine flutter instead of the
 blade sway, 5 s with the other near fade mode (pixel dither / MSAA coverage),
-5 s without tufts, 5 s with it again,
-GPU medians.
+5 s without tufts, 5 s drawn per chunk instead of GPU-driven, 5 s with it again,
+GPU medians. The grass cost includes the GPU-driven field's compute passes:
+the viewport's GPU time leaves out compute dispatched before it renders,
+so they are timed with GPU timestamps and added (`grass compute` line).
+`--gpu-grass=off` draws the blades per chunk, the old way.
 Add `--msaa=4x`, `--screen-aa=smaa` or `--render-scale=1.5` to measure other
 antialiasing (the budget only applies to the project's own). When
 optimising another feature, extend the bench to toggle that feature rather

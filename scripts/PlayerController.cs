@@ -76,7 +76,7 @@ public partial class PlayerController : Node3D
     private void OnOriginShifted(Vector3 shift)
     {
         GlobalPosition -= shift;
-        RenderingServer.GlobalShaderParameterSet(PlayerPosition, GlobalPosition);
+        ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
     }
 
     public override void _Ready()
@@ -175,7 +175,7 @@ public partial class PlayerController : Node3D
         AdvanceGait(dt, horizontal.Length(), wasGrounded, fallSpeed);
         UpdateCamera(dt, horizontal.Length(), sprinting);
 
-        RenderingServer.GlobalShaderParameterSet(PlayerPosition, GlobalPosition);
+        ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
     }
 
     private Vector3 Walk(float dt, Vector2 input, bool sprinting)

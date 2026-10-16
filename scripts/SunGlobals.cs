@@ -14,6 +14,6 @@ public partial class SunGlobals : DirectionalLight3D
     public override void _Process(double delta)
     {
         // A directional light shines along -Z, so the sun lies along +Z.
-        RenderingServer.GlobalShaderParameterSet(SunDirection, GlobalBasis.Z.Normalized());
+        ShaderGlobals.Publish(SunDirection, GlobalBasis.Z.Normalized());
     }
 }

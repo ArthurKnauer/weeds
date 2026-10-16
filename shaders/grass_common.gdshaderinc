@@ -55,6 +55,18 @@ uniform float sway_frequency = 1.0;
 uniform float sway_height_stiffness : hint_range(0.0, 3.0, 0.05) = 1.0;
 uniform sampler2D sway_motion : hint_default_black, filter_linear, repeat_enable;
 
+// How far gusts tilt the field normal (travelling waves of shine).
+uniform float field_tilt = 0.8;
+
+group_uniforms root_fade;
+// Between these distances the dark root colour lifts toward the tip colour,
+// by far_root_lift at root_lift_end and beyond: thinned far grass shows its
+// lower parts through the gaps, which would otherwise read as dark speckle.
+// Plants only: the ground keeps its own root colour.
+uniform float root_lift_start = 12.0;
+uniform float root_lift_end = 60.0;
+uniform float far_root_lift : hint_range(0.0, 1.0, 0.01) = 0.6;
+
 group_uniforms interaction;
 uniform float push_radius = 1.3;
 uniform float push_strength = 1.0;
@@ -144,13 +156,18 @@ float grass_height_fraction(float v_height) {
 	return clamp(v_height, 0.0, 1.0);
 }
 
+// 1 for plants that cast a shadow at this distance, 0 for those that don't.
+float grass_casts_shadow(ivec2 seed, float dist) {
+	float fade = smoothstep(shadow_fade_start, max(shadow_fade_end, shadow_fade_start + 1e-3), dist);
+	return step(fade, world_hash(seed + ivec2(-6113, 2333)));
+}
+
 // 0 for plants that cast no shadow at this distance, in shadow passes; 1 otherwise.
 float grass_shadow_keep(ivec2 seed, float dist, mat4 projection) {
 	if (!is_shadow_pass(projection)) {
 		return 1.0;
 	}
-	float fade = smoothstep(shadow_fade_start, max(shadow_fade_end, shadow_fade_start + 1e-3), dist);
-	return step(fade, world_hash(seed + ivec2(-6113, 2333)));
+	return grass_casts_shadow(seed, dist);
 }
 
 // 1 for instances the LOD keeps, falling to 0 just before one is culled.
@@ -220,6 +237,11 @@ vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, f
 
 	float len = length(bend);
 	return len > 1.25 ? bend * (1.25 / len) : bend;
+}
+
+// Root colour of a plant at this distance from the viewer (see root_fade).
+vec3 grass_far_root(vec3 root, vec3 tip, float dist) {
+	return mix(root, tip, far_root_lift * smoothstep(root_lift_start, root_lift_end, dist));
 }
 
 // Position along a bent stem at height fraction t, roughly preserving length.

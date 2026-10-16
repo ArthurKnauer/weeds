@@ -17,6 +17,11 @@ namespace Meadow;
 /// Chunks are keyed by world cell, so the field stays put when the
 /// <see cref="WorldOrigin"/> shifts; each chunk passes its cell to the shader
 /// (<c>chunk_cell</c>), which seeds every instance's randoms from it.
+///
+/// Blades are GPU-driven by default (<see cref="GpuDriven"/>): the chunks are
+/// then only records handed to <see cref="GrassGpuField"/> each frame, whose
+/// compute shader culls their blades and draws the survivors in four draws;
+/// the same streaming and LOD counts decide which blades it looks at.
 /// </summary>
 public partial class GrassField : Node3D
 {
@@ -31,13 +36,38 @@ public partial class GrassField : Node3D
     [Export] public ShaderMaterial? GrassMaterial { get; set; }
     [Export] public GrassShape Shape { get; set; } = GrassShape.Blades;
 
+    /// <summary>
+    /// Blades culled and worked out once per blade by a compute shader
+    /// (<see cref="GrassGpuField"/>) instead of per vertex in every chunk's
+    /// draw. Cards are always drawn per chunk. Changing it rebuilds the field.
+    /// </summary>
+    [Export] public bool GpuDriven
+    {
+        get => _gpuDriven;
+        set
+        {
+            if (_gpuDriven == value)
+                return;
+            _gpuDriven = value;
+            if (_initialized)
+                Rebuild();
+        }
+    }
+
+    private bool _gpuDriven = true;
+    private bool _initialized;
+
+    /// <summary>Whether this field draws through <see cref="GrassGpuField"/> (GPU-driven blades).</summary>
+    public bool UsesGpu => _gpuDriven && Shape == GrassShape.Blades;
+
     [ExportGroup("Layout")]
     [Export(PropertyHint.Range, "1,64,or_greater")] public float ChunkSize { get; set; } = 12f;
     /// <summary>Instances (blades, or whole cards) per square metre; 0 disables the grass.</summary>
     [Export(PropertyHint.Range, "0,200,or_greater")] public float BladesPerSquareMeter { get; set; } = 44f;
     [Export(PropertyHint.Range, "2,8")] public int BladeSegments { get; set; } = 5;
-    /// <summary>Segments of blades in LOD levels never used closer than <see cref="FarBladeDistance"/>:
-    /// far blades are a few pixels tall, so their bend needs fewer vertices.</summary>
+    /// <summary>Segments of blades in LOD levels never used closer than <see cref="FarBladeDistance"/>
+    /// (GPU-driven: of every blade farther away): far blades are a few pixels tall, so their
+    /// bend needs fewer vertices.</summary>
     [Export(PropertyHint.Range, "1,8")] public int FarBladeSegments { get; set; } = 2;
     [Export(PropertyHint.Range, "0,200,or_greater")] public float FarBladeDistance { get; set; } = 25f;
     /// <summary>Strip atlas metadata for cards (from tools/build_plant_cards.py).</summary>
@@ -91,6 +121,15 @@ public partial class GrassField : Node3D
     private static readonly StringName ChunkCell = "chunk_cell";
 
     private readonly List<MultiMesh> _lods = new();
+    private readonly List<int> _lodCounts = new();
+    private GrassGpuField? _gpu;
+    // Active chunks nearest first (GPU-driven: the order the compute shader writes them).
+    private readonly List<Chunk> _ordered = new();
+    private GrassGpuField.ChunkData[] _frameChunks = Array.Empty<GrassGpuField.ChunkData>();
+    private readonly int[] _classBounds = new int[GrassGpuField.Classes];
+    private readonly Aabb[] _classAabbs = new Aabb[GrassGpuField.Classes];
+    private float _maxReach;
+    private static readonly StringName SunDirection = "sun_direction";
     private float _plantHeight;
     private float _scatterJitter;
     private readonly List<float> _lodFractions = new();
@@ -116,8 +155,17 @@ public partial class GrassField : Node3D
     /// <summary>World cells of the streamed chunks, for tests and diagnostics.</summary>
     public IEnumerable<Vector2I> ActiveCells => _active.Keys;
 
-    /// <summary>Scene node of an active chunk, or null.</summary>
-    public MultiMeshInstance3D? ChunkInstance(Vector2I cell) => _active.TryGetValue(cell, out Chunk? chunk) ? chunk.Instance : null;
+    /// <summary>Scene position of an active chunk's centre (its node's, when it has one), or null.</summary>
+    public Vector3? ChunkPosition(Vector2I cell) =>
+        _active.TryGetValue(cell, out Chunk? chunk) ? chunk.Instance?.GlobalPosition ?? chunk.Position : null;
+
+    /// <summary>The world cell an active chunk seeds its blades from (its <c>chunk_cell</c>), or null.</summary>
+    public Vector2I? ChunkSeedCell(Vector2I cell) =>
+        !_active.TryGetValue(cell, out Chunk? chunk) ? null
+        : chunk.Instance != null ? chunk.Instance.GetInstanceShaderParameter(ChunkCell).AsVector2I() : chunk.Cell;
+
+    /// <summary>The GPU-driven field, while <see cref="UsesGpu"/>.</summary>
+    public GrassGpuField? GpuField => _gpu;
 
     /// <summary>Upper bound on <see cref="ActiveChunkCount"/> for the current settings.</summary>
     public int MaxChunkCount
@@ -129,21 +177,48 @@ public partial class GrassField : Node3D
         }
     }
 
-    /// <summary>A chunk node and the settings last given to it; the node is only touched
-    /// when one changes (each setter is a rendering server call, and a new MultiMesh
-    /// rebuilds the instance there).</summary>
+    /// <summary>A chunk and the settings last given to it. Drawn per chunk, it has a node,
+    /// only touched when a setting changes (each setter is a rendering server call, and a
+    /// new MultiMesh rebuilds the instance there); GPU-driven, it is only this record.</summary>
     private sealed class Chunk
     {
-        public required MultiMeshInstance3D Instance;
+        public MultiMeshInstance3D? Instance;
         public int Lod = -1;
         public bool CastsShadow;
+        public Vector2I Cell;
+        public Vector3 Position;
+        public Basis Basis;
+        /// <summary>Culling bounds in scene space.</summary>
+        public Aabb Bounds;
+        /// <summary>Nearest and farthest distance of the chunk's square from the target at the last update.</summary>
+        public float Distance, FarDistance;
+        /// <summary>GPU-driven: whether it may hold blades nearer and farther than FarBladeDistance until the next update.</summary>
+        public bool NearBlades, FarBlades;
     }
 
-    public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
+    public override void _EnterTree()
+    {
+        WorldOrigin.Shifted += OnOriginShifted;
+        // Leaving the tree freed the GPU-driven field; _Ready does not run again.
+        if (IsNodeReady() && _initialized && UsesGpu && _gpu == null)
+            Rebuild();
+    }
 
-    public override void _ExitTree() => WorldOrigin.Shifted -= OnOriginShifted;
+    public override void _ExitTree()
+    {
+        WorldOrigin.Shifted -= OnOriginShifted;
+        _gpu?.Dispose();
+        _gpu = null;
+    }
 
-    public override void _Ready() => Initialize();
+    // Late: the GPU-driven field reads this frame's camera, wind and shader values.
+    public override void _Ready()
+    {
+        ProcessPriority = ProcessOrder.Plants;
+        if (CommandLine.Value("--gpu-grass") is string flag)
+            _gpuDriven = flag != "off";
+        Initialize();
+    }
 
     /// <summary>Drops every chunk and LOD and builds them again from the current settings.</summary>
     public void Rebuild()
@@ -151,12 +226,27 @@ public partial class GrassField : Node3D
         foreach (Chunk chunk in _active.Values)
             Release(chunk);
         _active.Clear();
-        foreach (Chunk pooled in _pool)
+        _ordered.Clear();
+        // A GPU-driven field has no chunk nodes; a field drawn per chunk keeps its pooled ones.
+        var pooled = new List<Chunk>(_pool);
+        _pool.Clear();
+        foreach (Chunk chunk in pooled)
         {
-            pooled.Instance.Multimesh = null;
-            pooled.Lod = -1;
+            chunk.Lod = -1;
+            if (chunk.Instance == null)
+                continue;
+            if (UsesGpu)
+            {
+                chunk.Instance.QueueFree();
+                continue;
+            }
+            chunk.Instance.Multimesh = null;
+            _pool.Push(chunk);
         }
+        _gpu?.Dispose();
+        _gpu = null;
         _lods.Clear();
+        _lodCounts.Clear();
         _lodFractions.Clear();
         _lodSegments.Clear();
         ActiveBladeCount = 0;
@@ -191,8 +281,7 @@ public partial class GrassField : Node3D
         {
             if (GrassMaterial?.Shader is not Shader current || value == NearFadeCoverage)
                 return;
-            Shader baseShader = ShaderVariants.BaseOf(current);
-            GrassMaterial.Shader = value ? ShaderVariants.With(baseShader, NearFadeCoverageDefine) : baseShader;
+            GrassMaterial.Shader = value ? ShaderVariants.With(current, NearFadeCoverageDefine) : ShaderVariants.Without(current, NearFadeCoverageDefine);
         }
     }
 
@@ -229,6 +318,12 @@ public partial class GrassField : Node3D
             return;
         }
         SetProcess(true);
+        _initialized = true;
+        if (GrassMaterial!.Shader is Shader shader)
+            GrassMaterial.Shader = UsesGpu ? ShaderVariants.With(shader, GrassGpuField.Define) : ShaderVariants.Without(shader, GrassGpuField.Define);
+        // Farthest a blade's geometry reaches sideways from its root: its bend (under its
+        // height) and half its width, widened at most max_widen times, with room to spare.
+        _maxReach = _plantHeight + MaterialFloat("blade_width", 0.035f) * 1.3f * MaterialFloat("max_widen", 5.8f) * 2f + 0.25f;
 
         GrassMaterial!.SetShaderParameter("lod_full_distance", FullDensityDistance);
         GrassMaterial.SetShaderParameter("lod_min_fraction", MinDensityFraction);
@@ -308,24 +403,108 @@ public partial class GrassField : Node3D
 
     public override void _Process(double delta)
     {
-        using var _ = FrameProfiler.Measure("Grass streaming");
-
-        Vector3 position = Target!.GlobalPosition; // processing only runs once Initialize found it
-        Vector2 moved = new(position.X - _lastUpdatePosition.X, position.Z - _lastUpdatePosition.Z);
-        if (_hasUpdated && moved.LengthSquared() < UpdateDistance * UpdateDistance)
-            return;
-
-        _lastUpdatePosition = position;
-        _hasUpdated = true;
-        UpdateChunks(WorldOrigin.ToWorld(position));
+        using (FrameProfiler.Measure("Grass streaming"))
+        {
+            Vector3 position = Target!.GlobalPosition; // processing only runs once Initialize found it
+            Vector2 moved = new(position.X - _lastUpdatePosition.X, position.Z - _lastUpdatePosition.Z);
+            if (!_hasUpdated || moved.LengthSquared() >= UpdateDistance * UpdateDistance)
+            {
+                _lastUpdatePosition = position;
+                _hasUpdated = true;
+                UpdateChunks(WorldOrigin.ToWorld(position));
+            }
+        }
+        if (_gpu != null)
+        {
+            using var _ = FrameProfiler.Measure("Grass GPU submit");
+            SubmitGpuFrame(delta);
+        }
     }
 
     /// <summary>Keeps chunks where they are in the world when the scene origin moves.</summary>
     private void OnOriginShifted(Vector3 shift)
     {
         foreach (Chunk chunk in _active.Values)
-            chunk.Instance.GlobalPosition -= shift;
+        {
+            if (chunk.Instance != null)
+                chunk.Instance.GlobalPosition -= shift;
+            chunk.Position -= shift;
+            chunk.Bounds.Position -= shift;
+        }
         _lastUpdatePosition -= shift;
+        if (_gpu != null)
+            UpdateGpuClasses();
+    }
+
+    /// <summary>
+    /// Hands this frame's chunks to the GPU-driven field: those whose bounds the
+    /// camera sees, and those near enough to cast shadows into view.
+    /// </summary>
+    private void SubmitGpuFrame(double delta)
+    {
+        bool visible = IsVisibleInTree();
+        _gpu!.Visible = visible;
+        Camera3D? camera = GetViewport()?.GetCamera3D();
+        if (!visible || camera == null)
+            return;
+        Span<Vector4> planes = stackalloc Vector4[6];
+        GrassGpuCulling.FrustumPlanes(camera.GetCameraProjection(), camera.GlobalTransform, planes);
+        if (_frameChunks.Length < _ordered.Count)
+            _frameChunks = new GrassGpuField.ChunkData[_ordered.Count + _ordered.Count / 2];
+        int count = 0;
+        Array.Clear(_classBounds);
+        foreach (Chunk chunk in _ordered)
+        {
+            if (!chunk.CastsShadow && !GrassGpuCulling.Intersects(planes, chunk.Bounds))
+                continue;
+            int n = _lodCounts[chunk.Lod];
+            _frameChunks[count++] = new GrassGpuField.ChunkData(chunk.Basis, chunk.Position, chunk.Cell, n, chunk.CastsShadow);
+            for (int c = 0; c < GrassGpuField.Classes; c++)
+                if (MayHold(chunk, c))
+                    _classBounds[c] += n;
+        }
+        // The buffers grow to what the views so far needed (all of the field only
+        // when it is all in view, as from high above), never to the worst case at once.
+        _gpu.EnsureCapacity(_classBounds);
+        Variant sun = ShaderGlobals.Get(SunDirection);
+        var input = new GrassGpuField.FrameInput
+        {
+            Plane0 = planes[0], Plane1 = planes[1], Plane2 = planes[2], Plane3 = planes[3], Plane4 = planes[4], Plane5 = planes[5],
+            Sun = sun.VariantType == Variant.Type.Vector3 ? sun.AsVector3() : Vector3.Up,
+            CastsShadows = _castsShadows,
+            FarBladeDistance = FarBladeDistance,
+            MaxPlantHeight = _plantHeight,
+            MaxReach = _maxReach,
+            MaxShadowLength = MaxShadowLength,
+        };
+        _gpu.Submit(_frameChunks.AsSpan(0, count), input, delta);
+    }
+
+    /// <summary>Longest shadow (m) a blade outside the view may cast into it (a low sun casts them longer).</summary>
+    private const float MaxShadowLength = 20f;
+
+    /// <summary>Whether a chunk may hold blades of a GPU draw class until the next update.</summary>
+    private static bool MayHold(Chunk chunk, int c) =>
+        (GrassGpuField.ClassNear[c] ? chunk.NearBlades : chunk.FarBlades) && (!GrassGpuField.ClassCasts[c] || chunk.CastsShadow);
+
+    /// <summary>After the chunks changed: which classes each may hold, and each class's culling bounds.</summary>
+    private void UpdateGpuClasses()
+    {
+        // Blades sit up to the scatter jitter outside their chunk, and the target may
+        // get up to the update distance closer before the next update.
+        float margin = UpdateDistance + _scatterJitter;
+        var bounds = new Aabb?[GrassGpuField.Classes];
+        foreach (Chunk chunk in _ordered)
+        {
+            chunk.NearBlades = chunk.Distance - margin < FarBladeDistance;
+            chunk.FarBlades = chunk.FarDistance + margin >= FarBladeDistance;
+            for (int c = 0; c < GrassGpuField.Classes; c++)
+                if (MayHold(chunk, c))
+                    bounds[c] = bounds[c] is Aabb b ? b.Merge(chunk.Bounds) : chunk.Bounds;
+        }
+        for (int c = 0; c < GrassGpuField.Classes; c++)
+            _classAabbs[c] = bounds[c] ?? new Aabb(Vector3.Zero, Vector3.One);
+        _gpu!.SetBounds(_classAabbs);
     }
 
     private float DensityFraction(float distance) =>
@@ -337,6 +516,22 @@ public partial class GrassField : Node3D
         float[] full = GrassInstances.Generate(fullCount, ChunkSize, Seed);
         var levels = GrassLod.PlanLods(fullCount, MinDensityFraction / NearDensityMultiplier, LodStep);
         GrassInstances.SortWithinBands(full, levels.ConvertAll(l => l.Count), ChunkSize);
+
+        foreach (var level in levels)
+            _lodCounts.Add(level.Count);
+        if (UsesGpu)
+        {
+            // Every blade's distance picks its segments; the LOD levels only set counts.
+            ArrayMesh near = GrassBladeMesh.Create(BladeSegments, white: true);
+            ArrayMesh far = GrassBladeMesh.Create(Mathf.Min(FarBladeSegments, BladeSegments), white: true);
+            near.SurfaceSetMaterial(0, GrassMaterial);
+            far.SurfaceSetMaterial(0, GrassMaterial);
+            _gpu = new GrassGpuField(GrassMaterial!, near, far, GetWorld3D().Scenario);
+            _gpu.SetLayout(full);
+            foreach (var level in levels)
+                _lodFractions.Add(level.Fraction);
+            return;
+        }
 
         Func<int, Mesh> meshOf;
         if (Shape == GrassShape.StarCards)
@@ -408,9 +603,11 @@ public partial class GrassField : Node3D
                 if (!_active.TryGetValue(key, out Chunk? chunk))
                 {
                     chunk = AcquireChunk();
-                    PlaceChunk(chunk.Instance, key);
+                    PlaceChunk(chunk, key);
                     _active.Add(key, chunk);
                 }
+                chunk.Distance = distance;
+                chunk.FarDistance = FarDistanceToChunk(center, cx, cz);
 
                 // Be conservative by the update distance: the target may get
                 // that much closer before we re-evaluate.
@@ -418,7 +615,8 @@ public partial class GrassField : Node3D
                 if (lod != chunk.Lod)
                 {
                     chunk.Lod = lod;
-                    chunk.Instance.Multimesh = _lods[lod];
+                    if (chunk.Instance != null)
+                        chunk.Instance.Multimesh = _lods[lod];
                 }
 
                 // Plants fade out of the shadows by ShadowCastingDistance (shader); a chunk casts
@@ -427,12 +625,13 @@ public partial class GrassField : Node3D
                 if (castsShadow != chunk.CastsShadow)
                 {
                     chunk.CastsShadow = castsShadow;
-                    chunk.Instance.CastShadow = castsShadow
-                        ? GeometryInstance3D.ShadowCastingSetting.On
-                        : GeometryInstance3D.ShadowCastingSetting.Off;
+                    if (chunk.Instance != null)
+                        chunk.Instance.CastShadow = castsShadow
+                            ? GeometryInstance3D.ShadowCastingSetting.On
+                            : GeometryInstance3D.ShadowCastingSetting.Off;
                 }
 
-                ActiveBladeCount += _lods[lod].InstanceCount;
+                ActiveBladeCount += _lodCounts[lod];
             }
         }
 
@@ -447,6 +646,14 @@ public partial class GrassField : Node3D
         }
         foreach (var key in _toRemove)
             _active.Remove(key);
+
+        if (_gpu != null)
+        {
+            _ordered.Clear();
+            _ordered.AddRange(_active.Values);
+            _ordered.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            UpdateGpuClasses();
+        }
     }
 
     private float _publishedShadowDistance = float.NaN;
@@ -464,6 +671,15 @@ public partial class GrassField : Node3D
 
     private int SelectLod(float distance) => GrassLod.SelectLevel(_lodFractions, DensityFraction(distance));
 
+    private float FarDistanceToChunk(Vector2 point, int cx, int cz)
+    {
+        float x0 = cx * ChunkSize;
+        float z0 = cz * ChunkSize;
+        float dx = Mathf.Max(Mathf.Abs(x0 - point.X), Mathf.Abs(x0 + ChunkSize - point.X));
+        float dz = Mathf.Max(Mathf.Abs(z0 - point.Y), Mathf.Abs(z0 + ChunkSize - point.Y));
+        return Mathf.Sqrt(dx * dx + dz * dz);
+    }
+
     private float DistanceToChunk(Vector2 point, int cx, int cz)
     {
         float x0 = cx * ChunkSize;
@@ -475,7 +691,8 @@ public partial class GrassField : Node3D
 
     private void Release(Chunk chunk)
     {
-        chunk.Instance.Visible = false;
+        if (chunk.Instance != null)
+            chunk.Instance.Visible = false;
         _pool.Push(chunk);
     }
 
@@ -484,9 +701,12 @@ public partial class GrassField : Node3D
         if (_pool.Count > 0)
         {
             Chunk pooled = _pool.Pop();
-            pooled.Instance.Visible = true;
+            if (pooled.Instance != null)
+                pooled.Instance.Visible = true;
             return pooled;
         }
+        if (UsesGpu)
+            return new Chunk();
 
         // A new node starts without shadows, matching CastsShadow = false.
         var instance = new MultiMeshInstance3D { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -494,7 +714,7 @@ public partial class GrassField : Node3D
         return new Chunk { Instance = instance };
     }
 
-    private void PlaceChunk(MultiMeshInstance3D instance, Vector2I key)
+    private void PlaceChunk(Chunk chunk, Vector2I key)
     {
         float half = ChunkSize * 0.5f;
         double worldX = key.X * (double)ChunkSize + half;
@@ -505,8 +725,15 @@ public partial class GrassField : Node3D
         // Rotate each chunk by a multiple of 90 degrees to hide the tiling.
         int quarterTurns = (int)(WorldNoise.Hash(key.X, key.Y) * 4f);
         var basis = new Basis(Vector3.Up, quarterTurns * Mathf.Pi * 0.5f);
-        instance.GlobalTransform = new Transform3D(basis, WorldOrigin.ToScene(worldX, 0f, worldZ));
-        instance.SetInstanceShaderParameter(ChunkCell, key);
+        chunk.Cell = key;
+        chunk.Basis = basis;
+        chunk.Position = WorldOrigin.ToScene(worldX, 0f, worldZ);
+        MultiMeshInstance3D? instance = chunk.Instance;
+        if (instance != null)
+        {
+            instance.GlobalTransform = new Transform3D(basis, chunk.Position);
+            instance.SetInstanceShaderParameter(ChunkCell, key);
+        }
 
         // Instances sit at y = 0 and are lifted onto the terrain in the shader,
         // so frustum culling needs explicit bounds that include the terrain.
@@ -528,8 +755,12 @@ public partial class GrassField : Node3D
         // Reach of instances beyond the chunk: scatter jitter plus a bend of up to
         // ~0.95 of the plant height (or half a card's width), at least BoundsMargin.
         float margin = Mathf.Max(BoundsMargin, _scatterJitter + _plantHeight);
-        instance.CustomAabb = new Aabb(
+        var local = new Aabb(
             new Vector3(-half - margin, minH - margin, -half - margin),
             new Vector3(ChunkSize + margin * 2f, maxH - minH + _plantHeight + margin * 2f, ChunkSize + margin * 2f));
+        // Square around the centre: the quarter turns leave it as it is.
+        chunk.Bounds = new Aabb(local.Position + chunk.Position, local.Size);
+        if (instance != null)
+            instance.CustomAabb = local;
     }
 }

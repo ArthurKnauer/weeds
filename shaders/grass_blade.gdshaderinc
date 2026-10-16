@@ -1,0 +1,204 @@
+// The work done once per grass blade: where it stands, how tall and wide it
+// grows, which way it faces and bends, its colours and its LOD thinning.
+// grass.gdshader runs it per vertex (the CPU-driven chunks); the GPU-driven
+// field (GrassGpuField.cs) runs it once per blade in a compute shader
+// (grass_cull.glsl.gdshaderinc, which includes this file through
+// GdShaderGlsl.cs) and hands the result to the vertex shader in the
+// instance data (grass_blade_pack / grass_blade_unpack). Keep it free of
+// stage built-ins other than TIME, so both can compile it.
+// Requires world.gdshaderinc, world_data.gdshaderinc, meadow.gdshaderinc and
+// grass_common.gdshaderinc first.
+#ifndef GRASS_BLADE_GDSHADERINC
+#define GRASS_BLADE_GDSHADERINC
+
+group_uniforms blade;
+// blade_height: a global in grass_canopy.gdshaderinc (the ground needs it too).
+uniform float blade_height_variation : hint_range(0.0, 0.9) = 0.35;
+uniform float blade_width = 0.035;
+// Width follows the blade's height as (height / blade_height)^this: short
+// blades are narrower, tall ones wider. 0 keeps every blade blade_width wide,
+// 1 keeps the blade's shape whatever its height. The distance shrink before
+// culling is left out: fading blades keep their width.
+uniform float width_follows_height : hint_range(0.0, 1.0, 0.05) = 0.5;
+uniform float blade_lean = 0.35;
+// Blades that only the near density boost adds fade out by dropping pixels
+// (a screen-space dither, or MSAA coverage with NEAR_FADE_COVERAGE) at full
+// height instead of shrinking, so nothing visibly grows as you walk. Other
+// thinning still shrinks.
+uniform bool near_fade_dither = true;
+
+group_uniforms clumping;
+// Grass grows in tufts: the blades nearest one jittered point per cell of
+// clump_size metres (a Voronoi cell, grass_tuft) share traits. Heights vary
+// by up to +-40 % x clump_height per tuft; clump_facing turns blades to face
+// out from the tuft's centre; clump_splay leans them outward; clump_color
+// gives each tuft its own tip colour.
+// Off: blades ignore tufts and skip the tuft lookup (GrassField.Tufts, key 9).
+uniform bool tufts = true;
+uniform float clump_size : hint_range(0.1, 3.0, 0.05) = 0.6;
+uniform float clump_height : hint_range(0.0, 1.0, 0.05) = 0.5;
+uniform float clump_facing : hint_range(0.0, 1.0, 0.05) = 0.6;
+uniform float clump_splay : hint_range(0.0, 1.0, 0.05) = 0.25;
+uniform float clump_color : hint_range(0.0, 1.0, 0.05) = 0.5;
+
+group_uniforms;
+
+// The tuft a blade at world_xz belongs to: xy the world position of its
+// centre (the nearest of one jittered point per clump_size cell), z a random
+// value per tuft. Searches only the 2 x 2 cells whose middles are nearest the
+// blade, not all 3 x 3 around it: a centre jittered far into a farther cell is
+// missed, which moves 0.9 % of blades, all on tuft borders, to the
+// neighbouring tuft (invisible), for less than half the cost.
+vec3 grass_tuft(vec2 world_xz) {
+	vec2 p = world_xz / clump_size;
+	ivec2 first = ivec2(floor(p - 0.5));
+	float best = 1e9;
+	vec2 centre = p;
+	ivec2 best_cell = first;
+	for (int y = 0; y < 2; y++) {
+		for (int x = 0; x < 2; x++) {
+			ivec2 cell = first + ivec2(x, y);
+			uint bits = world_hash_bits(cell + ivec2(5113, -771)); // 16 bits per axis
+			vec2 q = vec2(cell) + vec2(float(bits & 65535u), float(bits >> 16u)) * (1.0 / 65536.0);
+			float d = dot(q - p, q - p);
+			if (d < best) {
+				best = d;
+				centre = q;
+				best_cell = cell;
+			}
+		}
+	}
+	return vec3(centre * clump_size, world_hash(best_cell + ivec2(77, 1999)));
+}
+
+// Distance thinning of a blade with this rank at dist from the player: 1 for
+// blades the LOD keeps, shrinking to 0 just before one is culled, and the
+// survivors widen to keep the field looking full (grass_blade). dither_keep
+// returns the share of its pixels drawn: below 1 only for blades that just the
+// near density boost adds (near_fade_dither), which keep their full height.
+float grass_blade_lod(float rank, float dist, out float dither_keep) {
+	float frac = density_fraction(dist);
+	float lod = lod_keep(rank, frac, dist);
+	dither_keep = 1.0;
+	// With the dither, the near boost changes no blade's height: blades the base
+	// density keeps take their base height, the ones only the boost adds dither out.
+	if (near_fade_dither && lod > 0.0) {
+		float base_keep = lod_keep(rank, density_base(dist) / lod_near_multiplier, dist);
+		if (base_keep > 0.0) {
+			lod = base_keep;
+		} else {
+			// Its window ends at frac = 1 (lod_keep's does not for ranks above 0.7), so up
+			// close every blade is solid; it still reaches 0 where the LOD may drop it.
+			dither_keep = clamp((frac - rank) / max(min(frac * 0.3, 1.0 - rank), 1e-4), 0.0, 1.0);
+			lod = 1.0;
+		}
+	}
+	return lod;
+}
+
+// One blade, everything about it that does not depend on the vertex or the
+// camera. In grass_blade_pack's order.
+struct GrassBlade {
+	vec3 root;          // scene position of the root, on the terrain
+	float height;       // drawn height (m): grown x keep
+	float width;        // full width at the root (m)
+	vec2 facing;        // unit xz the blade faces (its width runs across it)
+	vec2 bend;          // tip displacement in units of the height
+	float canopy;       // height of the surrounding grass (m), for the canopy depth
+	vec3 field_normal;  // smooth normal of the grass surface (grass_field_normal)
+	float sheen;        // gust sheen
+	vec3 tip_color;
+	vec3 root_color;
+	float dither_keep;  // share of its pixels drawn (grass_blade_lod)
+};
+
+// The blade standing at origin (scene xz after grass_scatter; y is replaced by
+// the terrain height), seed its randoms, keep its thinning (grass_blade_lod,
+// times 0 or 1 in shadow passes that drop it), dist its distance from the player.
+GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float dither_keep) {
+	GrassBlade b;
+	vec3 r = grass_randoms(seed);
+	float r0 = r.x, r1 = r.y, r2 = r.z;
+	WorldSample world = world_sample(origin.xz);
+	origin.y = world.height;
+
+	float dryness = meadow_dryness_of(world.dryness_noise);
+	float clump = world.clump;
+	// The surrounding blades' height: they share the patch and dryness factors.
+	float canopy = blade_height * grass_height_noise(origin.xz, dryness);
+	// Tufts: z the tuft's random, 0.5 is neutral. Nothing about them fades with
+	// distance: fading their shape turned and leaned the blades as you walked.
+	float tufted = tufts ? 1.0 : 0.0;
+	vec3 tuft = vec3(0.0, 0.0, 0.5);
+	vec2 out_dir = vec2(0.0);
+	if (tufts) {
+		vec2 world_xz = origin.xz + world_origin;
+		tuft = grass_tuft(world_xz);
+		vec2 from_centre = world_xz - tuft.xy;
+		out_dir = from_centre / max(length(from_centre), 1e-4);
+	}
+	// Taller and shorter tufts stand out of the canopy (the canopy height stays the patch's).
+	float grown = canopy * (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
+			* (1.0 + (tuft.z - 0.5) * 0.8 * clump_height);
+	// Widen against the base density only: the extra near blades stay thin.
+	float width = blade_width * mix(0.7, 1.3, r1) * min(inversesqrt(density_base(dist)), max_widen)
+			* pow(grown / max(blade_height, 1e-3), width_follows_height);
+
+	// Facing out from the tuft's centre (either side: blades are double-sided).
+	float angle = r2 * TAU;
+	vec2 own = vec2(sin(angle), cos(angle));
+	vec2 out_facing = (dot(own, out_dir) < 0.0 ? -out_dir : out_dir) + own * (1.0 - tufted);
+	vec2 facing_xz = normalize(mix(own, out_facing, clump_facing) + vec2(1e-5, 0.0));
+
+	float gust;
+	vec2 lean = facing_xz * blade_lean * (0.4 + r1) + out_dir * clump_splay;
+	b.bend = grass_bend(origin.xz, origin.y, grown, lean, r0, r1, gust);
+
+	b.root = origin;
+	b.height = grown * keep;
+	b.width = width;
+	b.facing = facing_xz;
+	b.canopy = canopy;
+	b.field_normal = grass_field_normal(world_slope_normal(world.slope), gust, field_tilt);
+	b.sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
+	// Per plant, so the palette (hue shifts are costly) is worked out per blade.
+	vec3 meadow = meadow_variation(origin.xz);
+	b.tip_color = meadow_tip_color(dryness, mix(r1, tuft.z, clump_color * tufted) * 0.6 + clump * 0.4, meadow);
+	b.root_color = grass_far_root(meadow_root_color(meadow), b.tip_color, dist);
+	b.dither_keep = dither_keep;
+	return b;
+}
+
+// A blade as the GPU-driven field's instance data: five vec4s, in the order
+// of Godot's MultiMesh buffer with colour and custom data (three rows of the
+// 3x4 transform, then COLOR, then INSTANCE_CUSTOM). Only plain floats: the
+// renderer multiplies the transform by the node's (identity) matrix and
+// COLOR by the vertex colour (white), which a bit-packed value would not
+// survive. The transform's origin column is the root, as for any instance.
+void grass_blade_pack(GrassBlade b, out vec4 row0, out vec4 row1, out vec4 row2, out vec4 color, out vec4 custom) {
+	row0 = vec4(b.facing.x, b.bend.y, b.canopy, b.root.x);
+	row1 = vec4(b.facing.y, b.height, b.field_normal.x, b.root.y);
+	row2 = vec4(b.bend.x, b.width, b.field_normal.z, b.root.z);
+	color = vec4(b.tip_color, b.sheen);
+	custom = vec4(b.root_color, b.dither_keep);
+}
+
+// grass_blade_pack undone, from MODEL_MATRIX (the transposed rows), COLOR and INSTANCE_CUSTOM.
+GrassBlade grass_blade_unpack(mat4 model, vec4 color, vec4 custom) {
+	GrassBlade b;
+	b.facing = vec2(model[0].x, model[0].y);
+	b.bend = vec2(model[0].z, model[1].x);
+	b.height = model[1].y;
+	b.width = model[1].z;
+	b.canopy = model[2].x;
+	// A unit vector pointing up: y follows from x and z.
+	b.field_normal = vec3(model[2].y, sqrt(max(1.0 - model[2].y * model[2].y - model[2].z * model[2].z, 0.0)), model[2].z);
+	b.root = model[3].xyz;
+	b.tip_color = color.rgb;
+	b.sheen = color.a;
+	b.root_color = custom.rgb;
+	b.dither_keep = custom.a;
+	return b;
+}
+
+#endif

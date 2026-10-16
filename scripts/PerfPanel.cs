@@ -124,7 +124,9 @@ public partial class PerfPanel : Control
     {
         using var _ = FrameProfiler.Measure("Perf panel");
 
-        double gpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(_viewport);
+        // The GPU-driven grass culls in compute before the viewport renders: count it too.
+        double grassComputeMs = TimestampSpanMs(GrassGpuField.TimestampName);
+        double gpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(_viewport) + grassComputeMs;
         double frameMs = delta * 1000.0;
         double processMs = Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000.0;
 
@@ -141,7 +143,7 @@ public partial class PerfPanel : Control
         AccumulatePasses();
 
         _probe?.Tick(gpuMs);
-        _bench?.Tick(gpuMs);
+        _bench?.Tick(gpuMs, grassComputeMs);
 
         _windowAge += delta;
         if (_windowAge >= WindowSeconds)
@@ -187,6 +189,19 @@ public partial class PerfPanel : Control
     /// Each RenderingDevice timestamp marks the start of a step; its duration
     /// is the gap to the next timestamp.
     /// </summary>
+    /// <summary>GPU time (ms) from the last frame's timestamp of this name to the next one; 0 without it.</summary>
+    private static double TimestampSpanMs(string name)
+    {
+        RenderingDevice? rd = RenderingServer.GetRenderingDevice();
+        if (rd == null)
+            return 0.0;
+        uint count = rd.GetCapturedTimestampsCount();
+        for (uint i = 0; i + 1 < count; i++)
+            if (rd.GetCapturedTimestampName(i) == name)
+                return Math.Max((rd.GetCapturedTimestampGpuTime(i + 1) - (double)rd.GetCapturedTimestampGpuTime(i)) / 1e6, 0.0);
+        return 0.0;
+    }
+
     private void AccumulatePasses()
     {
         RenderingDevice? rd = RenderingServer.GetRenderingDevice();

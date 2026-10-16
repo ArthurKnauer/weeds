@@ -14,6 +14,8 @@ namespace Meadow;
 /// <item>Everything else at the default 0, in tree order: followers of the
 /// player or camera (terrain, world data, grass, flowers, clouds, wind audio,
 /// distance markers, shading rate) and the HUD.</item>
+/// <item><see cref="Plants"/>: <c>GrassField</c> streams its chunks and hands the
+/// GPU-driven field this frame's camera and every shader value set before it.</item>
 /// <item><see cref="Last"/>: <c>MotionBlur</c> records the final camera.</item>
 /// </list>
 /// </summary>
@@ -23,5 +25,6 @@ public static class ProcessOrder
     public const int FloatingOrigin = -200;
     public const int Wind = -100;
     public const int CanopySim = -50;
+    public const int Plants = 900;
     public const int Last = 1000;
 }

@@ -217,7 +217,7 @@ public static class TuningLayout
             new("Far: grass colour", new TuningEntry[]
             {
                 T("far_brightness", "brightness"), T("far_saturation", "saturation"),
-                T("ground_fuzz", "fuzz (x grass fuzz)"), T("wind_sheen", "gust sheen"),
+                T("ground_fuzz", "fuzz (x grass fuzz)"), T("far_translucency", "translucency"), T("wind_sheen", "gust sheen"),
             }),
         }),
         new("Wind", new TuningSection[]

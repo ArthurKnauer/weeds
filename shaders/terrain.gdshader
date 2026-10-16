@@ -37,6 +37,10 @@ uniform float far_saturation : hint_range(0.0, 2.0, 0.01) = 1.2;
 // Strength of the plants' sky fuzz and sun rim on the far ground, relative to
 // the grass's own (the shared fuzz_* globals).
 uniform float ground_fuzz : hint_range(0.0, 2.0, 0.01) = 1.0;
+// Sun through the far canopy, relative to its albedo (Godot's BACKLIGHT): a
+// lightness factor like the plants' translucency, so the hue stays the
+// ground's own noise-varied canopy colour.
+uniform float far_translucency : hint_range(0.0, 1.0, 0.01) = 0.08;
 // Debug view (key 2, AppCommands.cs): the ground shows the wind field's
 // field unlit, as the grass reads it (its bend per unit wind strength).
 uniform bool wind_view = false;
@@ -182,7 +186,7 @@ void fragment() {
 	v_f0 = 0.16 * SPECULAR * SPECULAR;
 	AO = mix(ground_occlusion, 1.0, far);
 	AO_LIGHT_AFFECT = 0.3 * (1.0 - far);
-	BACKLIGHT = vec3(0.3, 0.38, 0.12) * far_col * far;
+	BACKLIGHT = vec3(far_translucency * far);
 
 	if (wind_view) {
 		// Gusts mipmapped like the far sheen above; the waves fade out with

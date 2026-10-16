@@ -9,10 +9,12 @@
 
 group_uniforms shading;
 // Sun shining through a blade, relative to what its lit side reflects: the
-// side away from the sun gets albedo x translucency x the sun at the same
-// angle (grass_transmission). White makes both sides alike, as on real
-// grass, which transmits about as much as it reflects; the tint colours it.
-uniform vec3 translucency : source_color = vec3(1.0, 1.0, 1.0);
+// side away from the sun gets the plant's own albedo x translucency x the sun
+// at the same angle (grass_transmission). A lightness factor, not a colour:
+// the albedo already carries each plant's hue, dryness and noise. 1 makes
+// both sides alike, as on real grass, which transmits about as much as it
+// reflects.
+uniform float translucency : hint_range(0.0, 2.0, 0.01) = 1.0;
 uniform float wind_sheen = 0.45;
 uniform float ground_normal_blend : hint_range(0.0, 1.0) = 0.45;
 // Waxy blades: glossier than a diffuse leaf, so sky and sun reflect in sheets.
@@ -58,8 +60,8 @@ varying vec3 v_plant_normal;
 	v_light = vec3((s).rim, 0.16 * (s).specular * (s).specular, 0.0); \
 	v_plant_normal = normalize((VIEW_MATRIX * vec4((s).plant_normal, 0.0)).xyz)
 
-// Light through a thin plant (BACKLIGHT carries its colour, see
-// translucency): Lambert on the side away from the light, by the plant's own
+// Light through a thin plant (BACKLIGHT carries its strength relative to the
+// albedo, see translucency): Lambert on the side away from the light, by the plant's own
 // normal, so a plant is lit alike from both sides whichever side the viewer
 // sees. Godot's own BACKLIGHT term adds the same light at any angle and
 // none where the field normal blend tilts the normal toward the sun.

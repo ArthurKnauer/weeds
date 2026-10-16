@@ -126,6 +126,21 @@ Measured, not applied (revisit if the trade-off changes):
     far hill crests, where the ground's outline is smooth. Cheaper ways to
     get that: a few alpha-tested shells over the far terrain, or drawing
     the grass a bit further near the horizon line.
+- [ ] **Per-object motion blur, once something moves on its own** (animals).
+  The blur (`MotionBlurEffect`) only reprojects with the camera, so a
+  running or flying animal would stay sharp, or be smeared by the motion of
+  what is behind it. Godot can provide a velocity buffer
+  (`CompositorEffect.NeedsMotionVectors`), and an opaque animal gets correct
+  vectors in it (Godot keeps previous node and bone transforms). The snag is
+  the grass and the flower cards: they render in the alpha pass, which
+  writes no velocity (Godot turns motion vectors off there), so their pixels
+  would carry the motion of the terrain behind them, wrong as soon as the
+  camera moves sideways or forward. So keep the camera reprojection as the
+  base and take the velocity only where something moves by itself, which
+  needs those pixels marked: e.g. a stencil value on the animals' materials
+  (Godot 4.5+), if a compositor effect can read the stencil; to check. The
+  velocity buffer also costs a write for everything opaque (mainly the
+  terrain): bench it. Do it together with the first animal, to test on.
 
 ## Code review 2026-10-15
 

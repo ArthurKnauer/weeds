@@ -381,7 +381,7 @@ current = true
 fov = 72.0
 far = 900.0
 
-[node name="MotionBlur" type="MeshInstance3D" parent="Player/Head/Camera3D" unique_id=841339785 node_paths=PackedStringArray("Camera")]
+[node name="MotionBlur" type="Node3D" parent="Player/Head/Camera3D" unique_id=841339785 node_paths=PackedStringArray("Camera")]
 script = ExtResource("27_motion_blur")
 Camera = NodePath("..")
 

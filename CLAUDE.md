@@ -79,7 +79,7 @@ Use judgement; skipping is often right. Say what was run and what was skipped.
   | step        | covers                                               | run after changes to |
   |-------------|------------------------------------------------------|----------------------|
   | `motes`     | motes drift with the wind, height, size uniform      | motes, wind |
-  | `blur`      | motion blur when turning, sharp when still           | motion blur, camera |
+  | `blur`      | motion blur when turning, sharp when still           | motion blur, camera, grass/flower render modes (alpha pass) |
   | `movement`  | walk, sprint, jump, fly, footsteps                   | player, input, terrain height, footsteps |
   | `origin`    | floating-origin shift while walking                  | floating origin, player, streaming |
   | `teleports` | far teleports, bounded chunk streaming, terrain follows | streaming, chunks, floating origin, terrain |

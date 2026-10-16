@@ -44,6 +44,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--lighting=Morning`: start with a preset (`golden-hour` finds "Golden hour").
 - `--msaa=off|2x|4x|8x`, `--screen-aa=off|fxaa|smaa`, `--render-scale=1.5`: start with this antialiasing.
 - `--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode.
+- `--motion-blur=off`: start without the motion blur. `--blur-probe=YAW,PITCH[,FORWARD]`: the blur sees a camera turned by these degrees (and moved forward this many metres) every frame, for screenshots and the bench.
 - `--menu`, `--tune`, `--perf`: start with the pause menu, the tuning panel or the perf panel open.
 - `--distances`: start with the grass distance markers shown.
 - `--screenshot=out.png`: captures a frame after 4 s and quits.
@@ -105,7 +106,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/FootstepSynth.cs`, `scripts/FootstepAudio.cs` | Synthesised footsteps in grass (thud, swish, crackle), played on each footfall |
 | `scripts/SettingsMenu.cs`, `scripts/PlayerSettings.cs` | Esc pause menu (World, Sound & controls, Debug tabs); its settings are kept in `user://settings.cfg` |
 | `scripts/UiTheme.cs` | The UI look shared by the pause menu, tuning and perf panels (palette, font sizes, panel styles, spacing) as `Theme`s; sizes are at the 1600x900 base, scaled with the window (`canvas_items` stretch) |
-| `scripts/MotionBlur.cs`, `shaders/motion_blur.gdshader` | Camera motion blur: full-screen quad reprojecting depth with last frame's camera (opaque geometry and sky; transparent materials such as the cards stay sharp) |
+| `scripts/MotionBlur.cs`, `scripts/MotionBlurEffect.cs`, `shaders/motion_blur*.glsl` | Camera motion blur: a compositor effect after the transparent pass reprojects depth with last frame's camera and smears along the motion (everything, including the alpha-pass grass and flowers); off while the camera is still |
 | `scripts/ShadingRate.cs` | Variable-rate shading of the 3D view; by default 2x2 only while the camera turns fast (Esc menu → Debug, `--vrs`) |
 | `scripts/SceneSettings.cs`, `scripts/Presets.cs` | Lighting presets (golden hour is the scene as authored) |
 | `scripts/Antialiasing.cs` | MSAA, FXAA / SMAA and render scale of the 3D view (Esc menu → Graphics, `--msaa`, `--screen-aa`, `--render-scale`) |

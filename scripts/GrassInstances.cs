@@ -17,16 +17,18 @@ public static class GrassInstances
     /// </summary>
     public static float[] Generate(int count, float chunkSize, int seed)
     {
-        const float a1 = 0.7548776662f;
-        const float a2 = 0.5698402910f;
+        // Double: in float, a * i leaves few bits for the fraction once i is
+        // large, which snapped dense layouts to a grid (~5 cm at 50k blades).
+        const double a1 = 0.7548776662;
+        const double a2 = 0.5698402910;
         var rng = new RandomNumberGenerator { Seed = (ulong)seed };
         float jitter = 0.35f / Mathf.Sqrt(count);
 
         var buffer = new float[count * FloatsPerInstance];
         for (int i = 0; i < count; i++)
         {
-            float u = Mathf.PosMod(0.5f + a1 * i + rng.RandfRange(-jitter, jitter), 1f);
-            float v = Mathf.PosMod(0.5f + a2 * i + rng.RandfRange(-jitter, jitter), 1f);
+            float u = Mathf.PosMod((float)((0.5 + a1 * i) % 1.0) + rng.RandfRange(-jitter, jitter), 1f);
+            float v = Mathf.PosMod((float)((0.5 + a2 * i) % 1.0) + rng.RandfRange(-jitter, jitter), 1f);
 
             int o = i * FloatsPerInstance;
             // Row-major 3x4 transform: identity basis, origin in the last column.

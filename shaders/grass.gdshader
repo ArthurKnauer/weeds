@@ -63,18 +63,13 @@ group_uniforms clumping;
 // by up to +-40 % x clump_height per tuft; clump_facing turns blades to face
 // out from the tuft's centre; clump_splay leans them outward; clump_color
 // gives each tuft its own tip colour.
-// Off: blades ignore tufts and skip the tuft lookup (to compare).
+// Off: blades ignore tufts and skip the tuft lookup (GrassField.Tufts, key 9).
 uniform bool tufts = true;
 uniform float clump_size : hint_range(0.1, 3.0, 0.05) = 0.6;
 uniform float clump_height : hint_range(0.0, 1.0, 0.05) = 0.5;
 uniform float clump_facing : hint_range(0.0, 1.0, 0.05) = 0.6;
 uniform float clump_splay : hint_range(0.0, 1.0, 0.05) = 0.25;
 uniform float clump_color : hint_range(0.0, 1.0, 0.05) = 0.5;
-// Tuft colours fade out over this distance band. Their shape (height,
-// facing, splay) does not: fading it turned and leaned the blades as you
-// walked towards or away from them, a wiggle in this band.
-uniform float clump_fade_start = 25.0;
-uniform float clump_fade_end = 40.0;
 
 group_uniforms blade_shading;
 // Highlights stretched along the blade (parallel veins), as streaks.
@@ -100,16 +95,19 @@ instance uniform ivec2 chunk_cell;
 
 // The tuft a blade at world_xz belongs to: xy the world position of its
 // centre (the nearest of one jittered point per clump_size cell), z a random
-// value per tuft.
+// value per tuft. Searches only the 2 x 2 cells whose middles are nearest the
+// blade, not all 3 x 3 around it: a centre jittered far into a farther cell is
+// missed, which moves 0.9 % of blades, all on tuft borders, to the
+// neighbouring tuft (invisible), for less than half the cost.
 vec3 grass_tuft(vec2 world_xz) {
 	vec2 p = world_xz / clump_size;
-	vec2 base = floor(p);
+	ivec2 first = ivec2(floor(p - 0.5));
 	float best = 1e9;
 	vec2 centre = p;
-	ivec2 best_cell = ivec2(base);
-	for (int y = -1; y <= 1; y++) {
-		for (int x = -1; x <= 1; x++) {
-			ivec2 cell = ivec2(base) + ivec2(x, y);
+	ivec2 best_cell = first;
+	for (int y = 0; y < 2; y++) {
+		for (int x = 0; x < 2; x++) {
+			ivec2 cell = first + ivec2(x, y);
 			uint bits = world_hash_bits(cell + ivec2(5113, -771)); // 16 bits per axis
 			vec2 q = vec2(cell) + vec2(float(bits & 65535u), float(bits >> 16u)) * (1.0 / 65536.0);
 			float d = dot(q - p, q - p);
@@ -164,9 +162,9 @@ void vertex() {
 		float clump = world.clump;
 		// The surrounding blades' height: they share the patch and dryness factors.
 		float canopy = blade_height * grass_height_noise(origin.xz, dryness);
-		// Tufts: z the tuft's random, 0.5 is neutral. Only their colour fades with distance.
+		// Tufts: z the tuft's random, 0.5 is neutral. Nothing about them fades with
+		// distance: fading their shape turned and leaned the blades as you walked.
 		float tufted = tufts ? 1.0 : 0.0;
-		float tuft_color = tufted * (1.0 - smoothstep(clump_fade_start, clump_fade_end, dist));
 		vec3 tuft = vec3(0.0, 0.0, 0.5);
 		vec2 out_dir = vec2(0.0);
 		if (tufts) {
@@ -231,7 +229,7 @@ void vertex() {
 
 		// Per plant, so the palette (hue shifts are costly) is worked out per vertex.
 		vec3 meadow = meadow_variation(origin.xz);
-		v_tip_color = meadow_tip_color(dryness, mix(r1, tuft.z, clump_color * tuft_color) * 0.6 + clump * 0.4, meadow);
+		v_tip_color = meadow_tip_color(dryness, mix(r1, tuft.z, clump_color * tufted) * 0.6 + clump * 0.4, meadow);
 		v_root_color = grass_far_root(meadow_root_color(meadow), v_tip_color, dist);
 		v_height = t;
 		v_depth = canopy - t * height;

@@ -198,6 +198,15 @@ public partial class GrassField : Node3D
 
     public const string NearFadeCoverageDefine = "NEAR_FADE_COVERAGE";
 
+    private const string TuftsParam = "tufts";
+
+    /// <summary>Whether blades grow in tufts (<c>tufts</c> in grass.gdshader, key 9); flower cards have none.</summary>
+    public bool Tufts
+    {
+        get => MaterialValues.Value(GrassMaterial, TuftsParam).AsBool();
+        set => GrassMaterial?.SetShaderParameter(TuftsParam, value);
+    }
+
     /// <summary>Re-evaluates the chunks on the next frame, even if the target has not moved.</summary>
     public void ForceUpdate() => _hasUpdated = false;
 

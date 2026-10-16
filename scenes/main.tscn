@@ -167,14 +167,11 @@ shader_parameter/width_strips = false
 shader_parameter/quad_width_px = 1.0
 shader_parameter/quad_width_span = 2.0
 shader_parameter/near_fade_dither = true
-shader_parameter/tufts = true
 shader_parameter/clump_size = 0.6
 shader_parameter/clump_height = 0.9
 shader_parameter/clump_facing = 0.6
 shader_parameter/clump_splay = 0.25
 shader_parameter/clump_color = 0.5
-shader_parameter/clump_fade_start = 25.0
-shader_parameter/clump_fade_end = 40.0
 shader_parameter/blade_anisotropy = 0.6
 
 [sub_resource type="ShaderMaterial" id="Mat_flowers"]
@@ -441,7 +438,7 @@ theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
 theme_override_font_sizes/font_size = 17
 text = "WASD move  ·  Shift sprint  ·  Space jump  ·  F fly (Space up, Ctrl down)  ·  Esc menu & settings  ·  F11 fullscreen
-F3 stats  ·  F4 perf  ·  F7 tune  ·  1 grass on/off  ·  2 wind view  ·  3 wind sim  ·  4 sway  ·  5 fade ball  ·  6 distances  ·  7 fade A/B  ·  8 blur A/B"
+F3 stats  ·  F4 perf  ·  F7 tune  ·  1 grass on/off  ·  2 wind view  ·  3 wind sim  ·  4 sway  ·  5 fade ball  ·  6 distances  ·  7 fade A/B  ·  8 blur A/B  ·  9 tufts on/off"
 horizontal_alignment = 1
 
 [node name="Stats" type="Label" parent="Hud" unique_id=979952541]

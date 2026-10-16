@@ -10,7 +10,8 @@ namespace Meadow;
 /// canopy simulation near the player (3: on or off, to compare), each
 /// plant's own damped sway (4: on, or the sine flutter, to compare), a ball in
 /// the near density fade band (5: cycles colours, then off; <see cref="FadeBall"/>), how
-/// that band fades (7: <see cref="NearFadeCoverage"/>),
+/// that band fades (7: <see cref="NearFadeCoverage"/>), tufts (9: on or off,
+/// <see cref="GrassField.Tufts"/>),
 /// fullscreen (F11) and screenshots (F12). Each but fullscreen posts a
 /// <see cref="Toasts"/> note. The pause menu's buttons fire the
 /// same input actions (<see cref="SettingsMenu.Trigger"/>). The wind strength
@@ -134,6 +135,11 @@ public partial class AppCommands : Node
         {
             NearFadeCoverage = !NearFadeCoverage;
             Toasts.Post($"Near fade: {(!NearFadeCoverage ? "pixel dither" : HasMsaa ? "MSAA coverage" : "MSAA coverage (pixel dither while MSAA is off)")}");
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleTufts))
+        {
+            Grass.Tufts = !Grass.Tufts;
+            Toasts.Post($"Blades in tufts: {Toasts.OnOff(Grass.Tufts)}");
         }
         else if (@event.IsActionPressed(InputActions.ToggleFullscreen))
         {

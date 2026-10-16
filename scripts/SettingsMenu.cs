@@ -45,10 +45,11 @@ public partial class SettingsMenu : Control
     private Window? _window;
 
     // Built in _Ready (Build).
+    private TabContainer _tabs = null!;
     private OptionButton _lighting = null!, _shadingRate = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
-        _distances = null!, _grass = null!, _windView = null!, _canopySim = null!, _bladeSway = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _roughnessLimiter = null!, _blurTaming = null!;
+        _distances = null!, _grass = null!, _windView = null!, _canopySim = null!, _bladeSway = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!;
 
     public event Action<bool>? OpenChanged;
 
@@ -69,8 +70,11 @@ public partial class SettingsMenu : Control
         // The window outlives this menu: disconnected in _ExitTree.
         _window = GetWindow();
         _window.FocusExited += OnWindowFocusExited;
-        // `-- --menu` starts with the menu open.
-        if (CommandLine.Has("--menu"))
+        // `-- --menu` starts with the menu open, `-- --menu=Debug` on that tab.
+        string? tab = CommandLine.Value("--menu");
+        if (tab != null && _tabs.GetNodeOrNull<Control>(tab) is Control page)
+            _tabs.CurrentTab = page.GetIndex();
+        if (tab != null || CommandLine.Has("--menu"))
             CallDeferred(MethodName.Open);
     }
 
@@ -213,6 +217,7 @@ public partial class SettingsMenu : Control
         _renderScale.Selected = Antialiasing.ScaleIndex(GetViewport());
         _roughnessLimiter.ButtonPressed = RoughnessLimiter.Enabled;
         _shadingRate.Selected = (int)ShadingRate.Current;
+        _tufts.ButtonPressed = Commands.Grass.Tufts;
         _syncing = false;
     }
 
@@ -253,6 +258,7 @@ public partial class SettingsMenu : Control
 
         var tabs = new TabContainer { ThemeTypeVariation = UiTheme.PlainTabs, SizeFlagsVertical = SizeFlags.ExpandFill, TabAlignment = TabBar.AlignmentMode.Center };
         layout.AddChild(tabs);
+        _tabs = tabs;
 
         VBoxContainer world = AddTab(tabs, "World");
         _lighting = AddOption(world, "Lighting", Enumerable.Empty<string>(), i => Settings.ApplyLighting(i));
@@ -289,6 +295,7 @@ public partial class SettingsMenu : Control
         _fadeBall = AddCheck(debug, "Ball in the near fade band  (5: colours)", on => { if (Commands.FadeBall.Shown != on) Commands.FadeBall.Shown = on; });
         _fadeCoverage = AddCheck(debug, "Near fade as MSAA coverage, with MSAA  (7)", on => { if (Commands.NearFadeCoverage != on) Trigger(InputActions.ToggleFadeCoverage); });
         _blurTaming = AddCheck(debug, "Motion blur tames only glow highlights  (8)", on => { if (MotionBlur.TameAboveGlowOnly != on) Trigger(InputActions.ToggleBlurTaming); });
+        _tufts = AddCheck(debug, "Blades in tufts  (9)", on => { if (Commands.Grass.Tufts != on) Trigger(InputActions.ToggleTufts); });
         _shadingRate = AddOption(debug, "Variable-rate shading", Meadow.ShadingRate.Names, i => ShadingRate.Apply((Meadow.ShadingRate.Mode)i));
         AddHeader(debug, "Tools");
         AddButton(debug, "Shader tuning panel  (F7)", () =>

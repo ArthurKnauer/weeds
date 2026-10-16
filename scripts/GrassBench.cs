@@ -11,7 +11,8 @@ namespace Meadow;
 /// with it but casting no shadows, 5 s without the canopy shadow, 5 s
 /// without the wind simulation and 5 s with the sine flutter instead of the
 /// blade sway (when the scene has them), 5 s with the other near fade mode
-/// (<see cref="GrassField.NearFadeCoverage"/>), 5 s with it all again, then prints the
+/// (<see cref="GrassField.NearFadeCoverage"/>), 5 s without tufts
+/// (<see cref="GrassField.Tufts"/>), 5 s with it all again, then prints the
 /// medians and quits; with exit code 1 when the grass is over its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
@@ -36,6 +37,7 @@ public sealed class GrassBench
     private const string SimName = "Wind simulation";
     private const string SwayName = "Blade sway";
     private const string FadeName = "Near fade mode";
+    private const string TuftsName = "Tufts";
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -68,6 +70,7 @@ public sealed class GrassBench
         // The other near fade mode: its cost is the frame difference either way round.
         bool coverage = grass.NearFadeCoverage;
         features.Add(new GpuCostProbe.Feature(FadeName, () => grass.NearFadeCoverage = !coverage, () => grass.NearFadeCoverage = coverage));
+        features.Add(GpuCostFeatures.Switch(TuftsName, () => grass.Tufts, on => grass.Tufts = on));
         var probe = new GpuCostProbe(features)
         {
             WarmupFrames = 30,
@@ -124,6 +127,8 @@ public sealed class GrassBench
             text += string.Format(inv, "\nnear fade as MSAA coverage: {0:0.000} over the pixel dither (frame with the {1} {2:0.000})",
                 coverageExtra, coverage ? "dither" : "coverage", bench.BaselineMs - fade.CostMs);
         }
+        if (bench.Results.FirstOrDefault(r => r.Name == TuftsName) is { } tufts)
+            text += string.Format(inv, "\ntufts: {0:0.000} (frame without them {1:0.000})", tufts.CostMs, bench.BaselineMs - tufts.CostMs);
 
         string adapter = RenderingServer.GetVideoAdapterName();
         bool customised = !Antialiasing.IsProjectDefault(grass.GetViewport());

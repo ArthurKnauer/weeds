@@ -878,6 +878,15 @@ public partial class TuningPanel : Control
         yield return new Tunable("CanopySim", "CouplingSpeed", simHeading, "CouplingSpeed = ",
             () => CanopySim.CouplingSpeed, Loaded(CanopySim.CouplingSpeed), v => CanopySim.CouplingSpeed = (float)v.AsDouble(),
             TuningLayout.SimCoupling, "CanopySim.CouplingSpeed: speed of waves passing from plant to plant; 0: every patch on its own", (0, 4, 0.05));
+        yield return new Tunable("CanopySim", "TrampleDepth", simHeading, "TrampleDepth = ",
+            () => CanopySim.TrampleDepth, Loaded(CanopySim.TrampleDepth), v => CanopySim.TrampleDepth = (float)v.AsDouble(),
+            TuningLayout.TrampleDepth, "CanopySim.TrampleDepth: bend (in plant heights) of plants where you walk, pushed to either side of your path; 0: no trail", (0, 1.25, 0.01));
+        yield return new Tunable("CanopySim", "TrampleRadius", simHeading, "TrampleRadius = ",
+            () => CanopySim.TrampleRadius, Loaded(CanopySim.TrampleRadius), v => CanopySim.TrampleRadius = (float)v.AsDouble(),
+            TuningLayout.TrampleRadius, "CanopySim.TrampleRadius: plants within it are pressed down, deepest at your position, none at the rim", (0.1, 2, 0.05));
+        yield return new Tunable("CanopySim", "TrampleRecovery", simHeading, "TrampleRecovery = ",
+            () => CanopySim.TrampleRecovery, Loaded(CanopySim.TrampleRecovery), v => CanopySim.TrampleRecovery = (float)v.AsDouble(),
+            TuningLayout.TrampleRecovery, "CanopySim.TrampleRecovery: seconds until trampled plants have risen to a third of their bend", (0.5, 60, 0.5));
         // A change regenerates the texture (a moment later); WindController then refreshes its CPU copy.
         if (Wind.NoiseGenerator is FastNoiseLite noise)
         {

@@ -25,6 +25,7 @@ public partial class InputActions : Node
     public static readonly StringName MeasureGpuCosts = "measure_gpu_costs";
     public static readonly StringName ToggleGrass = "toggle_grass";
     public static readonly StringName ToggleWindView = "toggle_wind_view";
+    public static readonly StringName ToggleTrampleView = "toggle_trample_view";
     public static readonly StringName ToggleCanopySim = "toggle_canopy_sim";
     public static readonly StringName ToggleBladeSway = "toggle_blade_sway";
     public static readonly StringName ToggleFadeBall = "toggle_fade_ball";
@@ -58,6 +59,7 @@ public partial class InputActions : Node
         Add(ToggleFadeCoverage, Key.Key7);
         Add(ToggleBlurTaming, Key.Key8);
         Add(ToggleTufts, Key.Key9);
+        Add(ToggleTrampleView, Key.Key0);
         Add(ToggleFly, Key.F);
         Add(ToggleTuning, Key.F7);
         Add(Descend, Key.Ctrl, Key.C);

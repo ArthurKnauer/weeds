@@ -82,6 +82,9 @@ public static class TuningLayout
     public const string SimOn = "canopy_sim_on";
     public const string SimDamping = "canopy_sim_damping";
     public const string SimCoupling = "canopy_sim_coupling";
+    public const string TrampleDepth = "canopy_trample_depth";
+    public const string TrampleRadius = "canopy_trample_radius";
+    public const string TrampleRecovery = "canopy_trample_recovery";
     public const string NoiseSeed = "wind_noise_seed";
     public const string NoiseFrequency = "wind_noise_frequency";
     public const string NoiseOctaves = "wind_noise_octaves";
@@ -236,6 +239,8 @@ public static class TuningLayout
             {
                 new NodeEntry(SimOn, "on"), new NodeEntry(SimDamping, "damping (1: no overshoot)"),
                 new NodeEntry(SimCoupling, "spread speed (m/s)"),
+                new NodeEntry(TrampleDepth, "trampled bend (0: no trail)"), new NodeEntry(TrampleRadius, "trampled radius (m)"),
+                new NodeEntry(TrampleRecovery, "trail recovery (s)"),
             }),
             new("Gust noise (texture generated from FastNoiseLite)", new TuningEntry[]
             {
@@ -306,8 +311,8 @@ public static class TuningLayout
     public static IEnumerable<string> PlacedUniforms(TuningTarget target) =>
         Entries.OfType<UniformEntry>().Where(e => e.Target == target).Select(e => e.Name);
 
-    /// <summary>Terrain uniforms a node sets: <see cref="CanopyShadow.FadeEnd"/> (a node row) and the wind view (key 2, <see cref="AppCommands"/>).</summary>
-    private static readonly string[] TerrainDriven = { "canopy_shadow_end", "wind_view" };
+    /// <summary>Terrain uniforms a node sets: <see cref="CanopyShadow.FadeEnd"/> (a node row) and the wind and trample views (keys 2 and 0, <see cref="AppCommands"/>).</summary>
+    private static readonly string[] TerrainDriven = { "canopy_shadow_end", "wind_view", "trample_view" };
 
     /// <summary>Uniforms that are not tuned as uniforms in the panel: driven by code.</summary>
     public static IReadOnlyCollection<string> Untunable(TuningTarget target) => target switch

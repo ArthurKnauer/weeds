@@ -36,6 +36,7 @@
 [ext_resource type="Shader" uid="uid://d1ef7o2ydh4ut" path="res://shaders/canopy_sim.gdshader" id="36_canopy_sim_shader"]
 [ext_resource type="Script" path="res://scripts/BladeSway.cs" id="37_blade_sway"]
 [ext_resource type="Texture2D" path="res://assets/wind/blade_sway.exr" id="38_blade_sway_motion"]
+[ext_resource type="Shader" uid="uid://cj4h7rik3fy1h" path="res://shaders/canopy_trample.gdshader" id="39_canopy_trample_shader"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -323,6 +324,7 @@ Grass = NodePath("../Grass")
 Flowers = NodePath("../Flowers")
 Terrain = NodePath("../Terrain")
 SimShader = ExtResource("36_canopy_sim_shader")
+TrampleShader = ExtResource("39_canopy_trample_shader")
 
 [node name="BladeSway" type="Node" parent="." node_paths=PackedStringArray("Wind", "Grass", "Flowers")]
 script = ExtResource("37_blade_sway")
@@ -438,7 +440,7 @@ theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
 theme_override_font_sizes/font_size = 17
 text = "WASD move  ·  Shift sprint  ·  Space jump  ·  F fly (Space up, Ctrl down)  ·  Esc menu & settings  ·  F11 fullscreen
-F3 stats  ·  F4 perf  ·  F7 tune  ·  1 grass on/off  ·  2 wind view  ·  3 wind sim  ·  4 sway  ·  5 fade ball  ·  6 distances  ·  7 fade A/B  ·  8 blur A/B  ·  9 tufts on/off"
+F3 stats  ·  F4 perf  ·  F7 tune  ·  1 grass on/off  ·  2 wind view  ·  3 wind sim  ·  4 sway  ·  5 fade ball  ·  6 distances  ·  7 fade A/B  ·  8 blur A/B  ·  9 tufts on/off  ·  0 trample view"
 horizontal_alignment = 1
 
 [node name="Stats" type="Label" parent="Hud" unique_id=979952541]

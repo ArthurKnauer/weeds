@@ -91,9 +91,14 @@ Measured, not applied (revisit if the trade-off changes):
   trampled grass that recovers over seconds; R1's field beyond the grid.
   Done 2026-10-15 without trampling (`docs/visual/2026-10-15-canopy-sim`):
   key 3 toggles it, +0.04 ms.
-- [ ] **Trampled grass in the canopy simulation** (R3, Jahrmann's force map):
+- [X] **Trampled grass in the canopy simulation** (R3, Jahrmann's force map):
   the player's push written into the grid, recovering over seconds, instead
   of the per-blade push that springs back at once.
+  Done 2026-10-16 (`docs/visual/2026-10-16-trampling`): a trample pass over
+  the simulation grid presses the plants away from where the player passed
+  closest (to either side of the path), deepest at the player, none at
+  0.6 m, and lets them rise (1/e after 8 s); the body push stays. F7 → Wind,
+  key 0 shows it on the ground; +0.01 ms.
 - [ ] **Wind response by blade orientation and uprightness** (G8, Jahrmann).
   Blades edge-on to the wind, or already pushed flat, move less.
 - [ ] **Length-preserving blade curve** (G4, Jahrmann, AMD). A quadratic
@@ -115,7 +120,9 @@ Measured, not applied (revisit if the trade-off changes):
 - [ ] **Screen-space contact shadows in the grass** (G11, Ghost of Tsushima).
   Partly covered by the canopy-depth darkening.
 - [ ] **Persistent trampling** (G9, Jahrmann). Trails stay down and recover
-  slowly, using a decaying force map. A gameplay-feel feature.
+  slowly, using a decaying force map. A gameplay-feel feature. Within 32 m
+  of the player this is the trample pass with a long `TrampleRecovery`;
+  what's left is keeping trails once they leave the simulation window.
 - [ ] **Shape blending at the 5 → 2 segment switch** (G3, Ghost of Tsushima).
   Skipped so far, because no pop was visible.
 - [ ] **Far grass as texture slices** (G12, Boulanger et al. 2009). Low

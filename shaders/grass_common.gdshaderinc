@@ -202,9 +202,10 @@ vec2 grass_sway(float height, float r0, float r1) {
 // Horizontal tip displacement (in units of plant height) at a root position
 // (scene coordinates, like player_position): the plant's own lean, travelling
 // gusts (simulated near the player while the canopy simulation runs), a
-// per-plant flutter (or sway, see grass_sway) and the player parting the
-// grass. height is the plant's full height (m); r0, r1 are per-plant
-// randoms; gust returns the gust strength for wind sheen.
+// per-plant flutter (or sway, see grass_sway), the player parting the
+// grass and the trail the player's feet leave (simulated too). height is
+// the plant's full height (m); r0, r1 are per-plant randoms; gust returns
+// the gust strength for wind sheen.
 vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, float r1, out float gust) {
 	vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
 	vec2 world_xz = root_xz + world_origin;
@@ -221,11 +222,13 @@ vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, f
 		flick = vec2(sin(TIME * (2.0 + r1 * 1.6) + r0 * TAU + dot(world_xz, wdir) * 0.8) * flutter_amount);
 	}
 	vec2 sway = wdir * (wind + flick.x);
+	vec2 trampled = vec2(0.0);
 	float sim = canopy_sim_weight(root_xz);
 	if (sim > 0.0) {
 		vec2 field = mix(wdir * wind, canopy_sim_bend(world_xz), sim);
 		gust = sqrt(length(field) / max(wind_strength * WIND_GUST_GAIN, 1e-4));
 		sway = field + wdir * flick.x;
+		trampled = canopy_trample_bend(world_xz, fract(r0 * 37.0 + r1 * 17.0)) * sim;
 	}
 
 	vec2 bend = lean + (sway + vec2(-wdir.y, wdir.x) * flick.y * 0.35) * wind_bend;
@@ -233,7 +236,7 @@ vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, f
 	float vertical = abs(root_y - player_position.y);
 	float push = (1.0 - smoothstep(push_radius * 0.25, push_radius, away_len))
 			* (1.0 - smoothstep(0.5, 1.5, vertical)) * push_strength * grass_push_reach(height);
-	bend += away / max(away_len, 1e-3) * push * 1.4;
+	bend += away / max(away_len, 1e-3) * push * 1.4 + trampled;
 
 	float len = length(bend);
 	return len > 1.25 ? bend * (1.25 / len) : bend;

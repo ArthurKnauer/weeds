@@ -26,16 +26,11 @@ uniform float damping_ratio;
 // neighbours); 0: every cell on its own.
 uniform float coupling_speed;
 
-bool in_window(vec2 cell, vec2 origin) {
-	vec2 r = cell - origin;
-	return all(greaterThanEqual(r, vec2(0.0))) && all(lessThan(r, vec2(CANOPY_SIM_SIZE)));
-}
-
 // A neighbour's bend; its own bend where the neighbour has no valid state
 // (outside the window or just entered it).
 vec2 neighbour(ivec2 texel, vec2 cell, ivec2 offset, vec2 own) {
 	vec2 other = cell + vec2(offset);
-	if (!in_window(other, window_origin) || !in_window(other, previous_origin)) {
+	if (!canopy_sim_in_window(other, window_origin) || !canopy_sim_in_window(other, previous_origin)) {
 		return own;
 	}
 	int size = int(CANOPY_SIM_SIZE);
@@ -64,7 +59,7 @@ void fragment() {
 	vec2 target = wdir * wind_strength * wind_field(envelope, wave);
 
 	vec4 state = vec4(target, 0.0, 0.0);
-	if (in_window(cell, previous_origin)) {
+	if (canopy_sim_in_window(cell, previous_origin)) {
 		state = texelFetch(previous, texel, 0);
 		vec2 bend = state.xy;
 		vec2 lap = (neighbour(texel, cell, ivec2(1, 0), bend) + neighbour(texel, cell, ivec2(-1, 0), bend)

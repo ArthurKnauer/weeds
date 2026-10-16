@@ -11,7 +11,8 @@ namespace Meadow;
 /// plant's own damped sway (4: on, or the sine flutter, to compare), a ball in
 /// the near density fade band (5: cycles colours, then off; <see cref="FadeBall"/>), how
 /// that band fades (7: <see cref="NearFadeCoverage"/>), tufts (9: on or off,
-/// <see cref="GrassField.Tufts"/>),
+/// <see cref="GrassField.Tufts"/>), the trample view (0: like the wind view,
+/// with the trampled canopy on the ground; <see cref="CanopySim"/>),
 /// fullscreen (F11) and screenshots (F12). Each but fullscreen posts a
 /// <see cref="Toasts"/> note. The pause menu's buttons fire the
 /// same input actions (<see cref="SettingsMenu.Trigger"/>). The wind strength
@@ -19,7 +20,7 @@ namespace Meadow;
 ///
 /// Passing <c>-- --screenshot=path.png</c> on the command line captures one
 /// frame after a short warm-up and quits (handy for automated checks);
-/// <c>-- --wind-view</c> starts in the wind view, <c>-- --fade-ball</c> with the ball shown,
+/// <c>-- --wind-view</c> starts in the wind view, <c>-- --trample-view</c> in the trample view, <c>-- --fade-ball</c> with the ball shown,
 /// <c>-- --fade-dither</c> with the near fade as the pixel dither instead of MSAA coverage.
 /// </summary>
 public partial class AppCommands : Node
@@ -34,15 +35,17 @@ public partial class AppCommands : Node
 
     private const double AutoScreenshotDelay = 4.0;
 
-    private static readonly StringName WindViewParam = "wind_view";
+    private static readonly StringName WindViewParam = "wind_view", TrampleViewParam = "trample_view";
 
     private double _time;
-    private bool _grassBeforeWindView;
+    private bool _grassBeforeView;
     private string? _autoScreenshotPath;
     private bool _nearFadeCoverage = true;
     private bool _nearFadeMsaa;
 
     public bool WindView { get; private set; }
+    /// <summary>The ground shows the trampled canopy (key 0); like the wind view, it hides the grass.</summary>
+    public bool TrampleView { get; private set; }
 
     /// <summary>
     /// The near fade as MSAA coverage (<see cref="GrassField.NearFadeCoverage"/>),
@@ -80,6 +83,8 @@ public partial class AppCommands : Node
         _autoScreenshotPath = CommandLine.Value("--screenshot");
         if (CommandLine.Has("--wind-view"))
             SetWindView(true);
+        if (CommandLine.Has("--trample-view"))
+            SetTrampleView(true);
         NearFadeCoverage = !CommandLine.Has("--fade-dither");
     }
 
@@ -116,6 +121,11 @@ public partial class AppCommands : Node
         {
             SetWindView(!WindView);
             Toasts.Post($"Wind field view: {Toasts.OnOff(WindView)}");
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleTrampleView))
+        {
+            SetTrampleView(!TrampleView);
+            Toasts.Post($"Trampled grass view: {Toasts.OnOff(TrampleView)}");
         }
         else if (@event.IsActionPressed(InputActions.ToggleCanopySim))
         {
@@ -154,15 +164,25 @@ public partial class AppCommands : Node
         }
     }
 
-    /// <summary>The wind view hides the grass; leaving it restores what the grass toggle had.</summary>
-    private void SetWindView(bool on)
+    /// <summary>The ground views hide the grass, one at a time; leaving them restores what the grass toggle had.</summary>
+    private void SetWindView(bool on) => SetGroundView(on, false);
+
+    private void SetTrampleView(bool on) => SetGroundView(false, on);
+
+    private void SetGroundView(bool wind, bool trample)
     {
-        if (on)
-            _grassBeforeWindView = Grass.Visible;
-        WindView = on;
-        Terrain.TerrainMaterial.SetShaderParameter(WindViewParam, on);
-        Grass.Visible = !on && _grassBeforeWindView;
-        Flowers.Visible = Grass.Visible;
+        bool wasOn = WindView || TrampleView, on = wind || trample;
+        if (on && !wasOn)
+            _grassBeforeView = Grass.Visible;
+        WindView = wind;
+        TrampleView = trample;
+        Terrain.TerrainMaterial.SetShaderParameter(WindViewParam, wind);
+        Terrain.TerrainMaterial.SetShaderParameter(TrampleViewParam, trample);
+        if (on != wasOn)
+        {
+            Grass.Visible = !on && _grassBeforeView;
+            Flowers.Visible = Grass.Visible;
+        }
     }
 
     private bool SaveScreenshot(string path)

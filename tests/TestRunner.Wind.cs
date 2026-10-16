@@ -209,6 +209,134 @@ public partial class TestRunner
         }
     }
 
+    [Test("Trampled canopy: pressed to the sides of the path, deepest near the player, recovering at the set rate")]
+    private async Task CanopyTrampleRecovery()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            var sim = main.GetNode<CanopySim>("CanopySim");
+            var player = main.GetNode<PlayerController>("Player");
+            float Step() => Mathf.Min((float)GetProcessDeltaTime(), CanopySim.MaxStep);
+            sim.TrampleRecovery = 60f; // hardly any recovery while pressing
+            sim.Enabled = true;
+            // Standing for a second: ten press times.
+            for (float pressedFor = 0f; pressedFor < 1f || !player.Grounded; pressedFor += Step())
+                await NextFrame();
+
+            Vector2I Cell(Vector2 world) => new(Mathf.FloorToInt(world.X / CanopySim.CellSize), Mathf.FloorToInt(world.Y / CanopySim.CellSize));
+            Vector2 Centre(Vector2I cell) => ((Vector2)cell + new Vector2(0.5f, 0.5f)) * CanopySim.CellSize;
+            Color Texel(Image image, Vector2I cell) =>
+                image.GetPixelv(new Vector2I(Mathf.PosMod(cell.X, CanopySim.GridSize), Mathf.PosMod(cell.Y, CanopySim.GridSize)));
+            // canopy_trample_bend without the jitter on the path: away from the
+            // closest point of the path (xy: that offset times the bend in b).
+            Vector2 BendOf(Color c) => new Vector2(-c.R, -c.G).Normalized() * c.B;
+            Vector2 Trampled(Image image, Vector2I cell) => BendOf(Texel(image, cell));
+            // Bilinear between cell centres, like the plants' fetch.
+            Vector2 TrampledAt(Image image, Vector2 world)
+            {
+                Vector2 f = world / CanopySim.CellSize - new Vector2(0.5f, 0.5f);
+                var c0 = new Vector2I(Mathf.FloorToInt(f.X), Mathf.FloorToInt(f.Y));
+                Vector2 w = f - (Vector2)c0;
+                Color Lerp(Color a, Color b, float t) => a.Lerp(b, t);
+                Color top = Lerp(Texel(image, c0), Texel(image, c0 + new Vector2I(1, 0)), w.X);
+                Color bottom = Lerp(Texel(image, c0 + new Vector2I(0, 1)), Texel(image, c0 + new Vector2I(1, 1)), w.X);
+                return BendOf(Lerp(top, bottom, w.Y));
+            }
+            // CanopySim's depth profile: deepest at the player, none at the rim.
+            float Depth(float d) => sim.TrampleDepth * (1f - Mathf.SmoothStep(0f, sim.TrampleRadius, d));
+
+            // Standing: pressed outwards, by the profile at each cell's distance.
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            Vector2 start = WorldOrigin.ToWorld(player.GlobalPosition);
+            Image image = sim.LatestOutput!.GetTexture().GetImage();
+            Vector2I home = Cell(start);
+            foreach (Vector2I cell in new[] { home, home + new Vector2I(1, 1), home + new Vector2I(-2, 0), home + new Vector2I(0, 4) })
+            {
+                Vector2 away = Centre(cell) - start, bend = Trampled(image, cell);
+                float expected = Depth(away.Length());
+                Check(Mathf.Abs(bend.Length() - expected) < 0.03f + 0.03f * expected,
+                    $"standing, the plants {away.Length():0.00} m away bend by {bend.Length():0.000}, the profile gives {expected:0.000}");
+                if (expected > 0.05f)
+                    Check(bend.Normalized().Dot(away.Normalized()) > 0.98f, $"standing, the plants bend outwards: {bend} at {away}");
+            }
+
+            // Walking 4 m along +x at 1.5 m/s, starting 3 m away from the standing
+            // patch, right between two rows of cells (where unit bends from the
+            // left and right cells would cancel).
+            Vector3 scene = player.GlobalPosition + new Vector3(0f, 0f, 3f);
+            float pathZ = WorldOrigin.ToWorld(scene).Y;
+            scene.Z += Mathf.Round(pathZ / CanopySim.CellSize) * CanopySim.CellSize - pathZ;
+            Vector2 path = WorldOrigin.ToWorld(scene);
+            for (float walked = 0f; walked < 4f;)
+            {
+                player.GlobalPosition = scene + new Vector3(walked, 0f, 0f);
+                await NextFrame();
+                walked += 1.5f * Step();
+            }
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            image = sim.LatestOutput!.GetTexture().GetImage();
+            Vector2I middle = Cell(path + new Vector2(2f, 0f));
+            float previousLeft = float.MaxValue, previousRight = float.MaxValue;
+            for (int k = 0; k <= 4; k++)
+                foreach (int sign in new[] { -1, 1 })
+                {
+                    if (k == 0 && sign < 0)
+                        continue; // the same cell as k = 0, sign 1
+                    Vector2I cell = middle + new Vector2I(0, sign * k);
+                    float offset = Centre(cell).Y - path.Y;
+                    Vector2 bend = Trampled(image, cell);
+                    if (Mathf.Abs(offset) < 0.1f)
+                        continue;
+                    if (Mathf.Abs(offset) >= sim.TrampleRadius)
+                    {
+                        Check(bend.Length() < 0.02f, $"beyond the radius ({offset:0.00} m) nothing is pressed: {bend}");
+                        continue;
+                    }
+                    Check(bend.Y * Mathf.Sign(offset) > 0f && Mathf.Abs(bend.X) < 0.1f * Mathf.Abs(bend.Y),
+                        $"walking, the plants {offset:0.00} m to the side bend to that side: {bend}");
+                    ref float previous = ref (offset < 0f ? ref previousLeft : ref previousRight);
+                    Check(bend.Length() < previous, $"further from the path the plants bend less: {bend.Length():0.000} at {offset:0.00} m");
+                    previous = bend.Length();
+                }
+
+            foreach (float offset in new[] { -0.04f, 0.04f })
+            {
+                // The depth blends between the rows on either side, 0.125 m off the path.
+                Vector2 bend = TrampledAt(image, path + new Vector2(2.05f, offset));
+                float expected = Depth(CanopySim.CellSize * 0.5f);
+                Check(bend.Y * Mathf.Sign(offset) > 0f && Mathf.Abs(bend.Length() - expected) < 0.05f * expected,
+                    $"between the cells on the path, plants {offset:0.00} m to the side bend to that side by {bend.Length():0.000}, the cells give {expected:0.000}");
+            }
+
+            // Left alone, the trail rises at the recovery rate: slowly (less than
+            // a half-float step per frame, see canopy_trample.gdshader) and fast.
+            Vector2I standing = home;
+            foreach (float recovery in new[] { 30f, 1f })
+            {
+                sim.TrampleRecovery = recovery;
+                image = sim.LatestOutput!.GetTexture().GetImage();
+                float left = Trampled(image, standing).Length(), simulated = 0f;
+                while (simulated < 1f)
+                {
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    simulated += Step();
+                }
+                image = sim.LatestOutput!.GetTexture().GetImage();
+                float ratio = Trampled(image, standing).Length() / left, expectedRatio = Mathf.Exp(-simulated / recovery);
+                Check(Mathf.Abs(ratio - expectedRatio) < (recovery > 10f ? 0.015f : 0.1f) * expectedRatio,
+                    $"after {simulated:0.00} s the trail keeps {ratio:0.0000} of its bend, exp(-t / {recovery} s) gives {expectedRatio:0.0000}");
+            }
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     [Test("Wind sound levels rise by the exponent around the reference wind")]
     private static void WindLevelExponents()
     {

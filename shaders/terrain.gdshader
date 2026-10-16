@@ -40,6 +40,11 @@ uniform float ground_fuzz : hint_range(0.0, 2.0, 0.01) = 1.0;
 // Debug view (key 2, AppCommands.cs): the ground shows the wind field's
 // field unlit, as the grass reads it (its bend per unit wind strength).
 uniform bool wind_view = false;
+// Debug view (key 0, AppCommands.cs): the ground shows the trampled canopy
+// unlit, as the plants read it: hue by the direction the plants are pressed
+// (red: +x, then yellow, green, cyan towards +z...), brightness by the bend,
+// over the 0.25 m cells of the simulation grid.
+uniform bool trample_view = false;
 
 group_uniforms ground_detail;
 // RGBA: brightness, thatch cover, moss priority, height (see the tool).
@@ -198,10 +203,26 @@ void fragment() {
 		SPECULAR = 0.0;
 		v_f0 = 0.0;
 	}
+	if (trample_view) {
+		vec2 bend = canopy_trample_bend(xz, 0.0) * canopy_sim_weight(v_scene_xz);
+		float hue = atan(bend.y, bend.x) / TAU;
+		vec3 colour = clamp(abs(fract(hue + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+		// Cell borders, one pixel wide at any distance.
+		vec2 cell = xz / CANOPY_SIM_CELL;
+		vec2 border = abs(fract(cell - 0.5) - 0.5) / max(fwidth(cell), vec2(1e-4));
+		float grid = 1.0 - clamp(min(border.x, border.y), 0.0, 1.0);
+		ALBEDO = vec3(0.0);
+		EMISSION = colour * length(bend) + vec3(0.04) * grid;
+		RIM = 0.0;
+		v_rim = 0.0;
+		BACKLIGHT = vec3(0.0);
+		SPECULAR = 0.0;
+		v_f0 = 0.0;
+	}
 }
 
 void light() {
-	if (wind_view) {
+	if (wind_view || trample_view) {
 		DIFFUSE_LIGHT = vec3(0.0);
 		SPECULAR_LIGHT = vec3(0.0);
 	} else {

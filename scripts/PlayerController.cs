@@ -50,6 +50,9 @@ public partial class PlayerController : Node3D
 
     public bool Flying { get; private set; }
 
+    /// <summary>The feet are on the ground (not jumping, falling or flying).</summary>
+    public bool Grounded => _grounded;
+
     public void SetFlying(bool flying)
     {
         Flying = flying;

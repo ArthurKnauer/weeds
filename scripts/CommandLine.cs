@@ -17,6 +17,7 @@ namespace Meadow;
 /// <item>`--tune`: start with the tuning panel open (<see cref="TuningPanel"/>).</item>
 /// <item>`--distances`: start with the grass distance markers shown (<see cref="GrassDistanceMarkers"/>).</item>
 /// <item>`--wind-view`: start in the wind view, key 2 (<see cref="AppCommands"/>).</item>
+/// <item>`--trample-view`: start in the trample view, key 0 (<see cref="AppCommands"/>).</item>
 /// <item>`--canopy-sim=off|on`: the wind simulation near the player, key 3 (<see cref="CanopySim"/>).</item>
 /// <item>`--blade-sway=off|on`: each plant's damped sway, key 4 (<see cref="BladeSway"/>).</item>
 /// <item>`--perf`: start with the perf panel open; `--perf-dump` also runs the per-feature

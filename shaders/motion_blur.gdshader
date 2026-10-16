@@ -18,9 +18,13 @@ uniform mat4 previous_view;      // last frame's world -> view transform
 uniform float blur_scale = 1.0;  // exposure time / frame time: share of a frame's motion smeared
 uniform float max_blur_pixels = 64.0;
 uniform int samples = 12;
-// Weights each tap by 1 / (1 + brightness), so a tiny HDR highlight can't
-// smear into a long streak bright enough for glow to bloom (and flicker).
+// Weights each tap by 1 / (1 + brightness above highlight_knee), so a tiny
+// HDR highlight can't smear into a long streak bright enough for glow to bloom
+// (and flicker). Below the knee every tap counts fully: weighting all of them
+// biases the mean towards the darker ones, and a far field of bright tips and
+// dark gaps then dims while the camera turns.
 uniform bool tame_highlights = true;
+uniform float highlight_knee = 1.2; // MotionBlur.cs: the glow HDR threshold
 
 void vertex() {
 	// Full-screen quad, whatever the camera does.
@@ -64,7 +68,7 @@ void fragment() {
 		for (int i = 0; i < taps; i++) {
 			float t = (float(i) + 0.5 + jitter) / float(taps) - 0.5;
 			vec3 tap = textureLod(screen_texture, uv + motion * t, lod).rgb;
-			float weight = tame_highlights ? 1.0 / (1.0 + dot(tap, vec3(0.2126, 0.7152, 0.0722))) : 1.0;
+			float weight = tame_highlights ? 1.0 / (1.0 + max(dot(tap, vec3(0.2126, 0.7152, 0.0722)) - highlight_knee, 0.0)) : 1.0;
 			sum += tap * weight;
 			weights += weight;
 		}

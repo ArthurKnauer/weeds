@@ -20,11 +20,14 @@ public partial class MotionBlur : MeshInstance3D
     [Export(PropertyHint.Range, "2,48")] public int Samples { get; set; } = 12;
     /// <summary>Longest blur in pixels, so fast turns stay readable.</summary>
     [Export(PropertyHint.Range, "1,256")] public float MaxBlurPixels { get; set; } = 64f;
+    /// <summary>Only taps brighter than the glow threshold weigh less (key 8 off: every tap
+    /// by its brightness, as before, which dims a far field while turning).</summary>
+    public bool TameAboveGlowOnly { get; set; } = true;
 
     private const string ShaderPath = "res://shaders/motion_blur.gdshader";
     // Set every frame: StringNames made from strings each call would be finalizable garbage.
     private static readonly StringName BlurScale = "blur_scale", PreviousView = "previous_view",
-        MaxBlurPixelsParam = "max_blur_pixels", SamplesParam = "samples";
+        MaxBlurPixelsParam = "max_blur_pixels", SamplesParam = "samples", HighlightKnee = "highlight_knee";
 
     private ShaderMaterial? _material;
     private Transform3D _previousCamera;
@@ -52,6 +55,16 @@ public partial class MotionBlur : MeshInstance3D
         ExtraCullMargin = 16384f;
     }
 
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (!@event.IsActionPressed(InputActions.ToggleBlurTaming))
+            return;
+        TameAboveGlowOnly = !TameAboveGlowOnly;
+        Toasts.Post(TameAboveGlowOnly
+            ? $"Motion blur tames highlights above the glow threshold ({GlowThreshold:0.##})"
+            : "Motion blur tames every tap by its brightness (old)");
+    }
+
     public override void _Process(double delta)
     {
         if (_material == null)
@@ -71,6 +84,10 @@ public partial class MotionBlur : MeshInstance3D
             _material.SetShaderParameter(PreviousView, view);
         _material.SetShaderParameter(MaxBlurPixelsParam, MaxBlurPixels);
         _material.SetShaderParameter(SamplesParam, Samples);
+        _material.SetShaderParameter(HighlightKnee, TameAboveGlowOnly ? GlowThreshold : 0f);
         _previousCamera = camera;
     }
+
+    /// <summary>Brightness above which glow blooms: what a smeared highlight must not reach.</summary>
+    public float GlowThreshold => (Camera.Environment ?? Camera.GetWorld3D()?.Environment)?.GlowHdrThreshold ?? 1f;
 }

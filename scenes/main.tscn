@@ -441,7 +441,7 @@ theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
 theme_override_font_sizes/font_size = 17
 text = "WASD move  ·  Shift sprint  ·  Space jump  ·  F fly (Space up, Ctrl down)  ·  Esc menu & settings  ·  F11 fullscreen
-F3 stats  ·  F4 perf  ·  F7 tune  ·  1 grass on/off  ·  2 wind view  ·  3 wind sim  ·  4 sway  ·  5 fade ball  ·  6 distances  ·  7 fade A/B"
+F3 stats  ·  F4 perf  ·  F7 tune  ·  1 grass on/off  ·  2 wind view  ·  3 wind sim  ·  4 sway  ·  5 fade ball  ·  6 distances  ·  7 fade A/B  ·  8 blur A/B"
 horizontal_alignment = 1
 
 [node name="Stats" type="Label" parent="Hud" unique_id=979952541]

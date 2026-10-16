@@ -30,7 +30,7 @@ public partial class SettingsMenu : Control
     [Export] public AppCommands Commands { get; set; } = null!;
     [Export] public PerfPanel Perf { get; set; } = null!;
     [Export] public TuningPanel Tuning { get; set; } = null!;
-    [Export] public Node3D MotionBlur { get; set; } = null!;
+    [Export] public MotionBlur MotionBlur { get; set; } = null!;
     [Export] public GrassDistanceMarkers DistanceMarkers { get; set; } = null!;
     [Export] public ShadingRate ShadingRate { get; set; } = null!;
     /// <summary>Open the menu when the window loses focus (off for automated runs).</summary>
@@ -48,7 +48,7 @@ public partial class SettingsMenu : Control
     private OptionButton _lighting = null!, _shadingRate = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
-        _distances = null!, _grass = null!, _windView = null!, _canopySim = null!, _bladeSway = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _roughnessLimiter = null!;
+        _distances = null!, _grass = null!, _windView = null!, _canopySim = null!, _bladeSway = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _roughnessLimiter = null!, _blurTaming = null!;
 
     public event Action<bool>? OpenChanged;
 
@@ -206,6 +206,7 @@ public partial class SettingsMenu : Control
         _bladeSway.ButtonPressed = Commands.BladeSway.Enabled;
         _fadeBall.ButtonPressed = Commands.FadeBall.Shown;
         _fadeCoverage.ButtonPressed = Commands.NearFadeCoverage;
+        _blurTaming.ButtonPressed = MotionBlur.TameAboveGlowOnly;
         _fullscreen.ButtonPressed = AppCommands.IsFullscreen;
         _msaa.Selected = Antialiasing.MsaaIndex(GetViewport());
         _screenAA.Selected = Antialiasing.ScreenIndex(GetViewport());
@@ -287,6 +288,7 @@ public partial class SettingsMenu : Control
         _bladeSway = AddCheck(debug, "Damped sway per plant  (4)", on => { if (Commands.BladeSway.Enabled != on) Trigger(InputActions.ToggleBladeSway); });
         _fadeBall = AddCheck(debug, "Ball in the near fade band  (5: colours)", on => { if (Commands.FadeBall.Shown != on) Commands.FadeBall.Shown = on; });
         _fadeCoverage = AddCheck(debug, "Near fade as MSAA coverage, with MSAA  (7)", on => { if (Commands.NearFadeCoverage != on) Trigger(InputActions.ToggleFadeCoverage); });
+        _blurTaming = AddCheck(debug, "Motion blur tames only glow highlights  (8)", on => { if (MotionBlur.TameAboveGlowOnly != on) Trigger(InputActions.ToggleBlurTaming); });
         _shadingRate = AddOption(debug, "Variable-rate shading", Meadow.ShadingRate.Names, i => ShadingRate.Apply((Meadow.ShadingRate.Mode)i));
         AddHeader(debug, "Tools");
         AddButton(debug, "Shader tuning panel  (F7)", () =>

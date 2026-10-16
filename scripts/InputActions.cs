@@ -30,6 +30,7 @@ public partial class InputActions : Node
     public static readonly StringName ToggleFadeBall = "toggle_fade_ball";
     public static readonly StringName ToggleDistanceMarkers = "toggle_distance_markers";
     public static readonly StringName ToggleFadeCoverage = "toggle_fade_coverage";
+    public static readonly StringName ToggleBlurTaming = "toggle_blur_taming";
     public static readonly StringName ToggleFly = "toggle_fly";
     public static readonly StringName ToggleTuning = "toggle_tuning";
     public static readonly StringName Descend = "descend";
@@ -54,6 +55,7 @@ public partial class InputActions : Node
         Add(ToggleFadeBall, Key.Key5);
         Add(ToggleDistanceMarkers, Key.Key6);
         Add(ToggleFadeCoverage, Key.Key7);
+        Add(ToggleBlurTaming, Key.Key8);
         Add(ToggleFly, Key.F);
         Add(ToggleTuning, Key.F7);
         Add(Descend, Key.Ctrl, Key.C);

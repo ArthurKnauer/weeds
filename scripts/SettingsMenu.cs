@@ -42,6 +42,7 @@ public partial class SettingsMenu : Control
     private float _baseHeadBob;
     private bool _syncing;
     private bool _persist;
+    private Window? _window;
 
     // Built in _Ready (Build).
     private OptionButton _detail = null!, _lighting = null!, _shadingRate = null!;
@@ -65,15 +66,9 @@ public partial class SettingsMenu : Control
         _persist = PlayerSettings.Persist;
         if (_persist)
             CallDeferred(MethodName.LoadSettings); // once every node the settings touch is ready
-        Window window = GetWindow();
-        window.FocusExited += () =>
-        {
-            // An embedded popup (the tuning panel's preset list, a colour picker) takes the
-            // focus from the window too, while the game keeps it: only pause when the OS
-            // window lost it.
-            if (PauseOnFocusLoss && !Visible && !DisplayServer.WindowIsFocused(window.GetWindowId()))
-                Open();
-        };
+        // The window outlives this menu: disconnected in _ExitTree.
+        _window = GetWindow();
+        _window.FocusExited += OnWindowFocusExited;
         // `-- --menu` starts with the menu open.
         if (CommandLine.Has("--menu"))
             CallDeferred(MethodName.Open);
@@ -92,8 +87,19 @@ public partial class SettingsMenu : Control
         GetViewport().SetInputAsHandled();
     }
 
+    private void OnWindowFocusExited()
+    {
+        // An embedded popup (the tuning panel's preset list, a colour picker) takes the
+        // focus from the window too, while the game keeps it: only pause when the OS
+        // window lost it.
+        if (PauseOnFocusLoss && !Visible && !DisplayServer.WindowIsFocused(_window!.GetWindowId()))
+            Open();
+    }
+
     public override void _ExitTree()
     {
+        if (_window != null)
+            _window.FocusExited -= OnWindowFocusExited;
         MouseCapture.SetCursorWanted(this, false);
         SaveSettings();
     }

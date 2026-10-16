@@ -113,7 +113,7 @@ vec3 grass_tuft(vec2 world_xz) {
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
-	ivec2 seed = grass_seed(chunk_cell, INSTANCE_ID);
+	ivec2 seed = grass_seed(chunk_cell, int(INSTANCE_CUSTOM.g));
 	float rank = INSTANCE_CUSTOM.r;
 
 	origin.xz += grass_scatter(seed, rank);

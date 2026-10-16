@@ -11,7 +11,8 @@ namespace Meadow;
 /// Every LOD is a prefix of the same low-discrepancy point set, so a coarser
 /// LOD is simply "the first N blades" of the finest one. Each blade stores its
 /// rank (index / count) and the shader thins blades by rank with the same
-/// density curve used here, so LOD switches are invisible.
+/// density curve used here, so LOD switches are invisible. Within each band
+/// between two LOD counts the blades are sorted spatially (Morton order).
 ///
 /// Chunks are keyed by world cell, so the field stays put when the
 /// <see cref="WorldOrigin"/> shifts; each chunk passes its cell to the shader
@@ -328,6 +329,7 @@ public partial class GrassField : Node3D
         int fullCount = BladeCountPerChunk();
         float[] full = GrassInstances.Generate(fullCount, ChunkSize, Seed);
         var levels = GrassLod.PlanLods(fullCount, MinDensityFraction / NearDensityMultiplier, LodStep);
+        GrassInstances.SortWithinBands(full, levels.ConvertAll(l => l.Count), ChunkSize);
 
         Func<int, Mesh> meshOf;
         if (Shape == GrassShape.StarCards)

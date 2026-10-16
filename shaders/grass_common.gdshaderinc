@@ -92,7 +92,8 @@ float density_fraction(float d) {
 
 // Random seed of one instance, made only of exact integers: the chunk's
 // world cell (an instance uniform set by GrassField.cs), the field's seed and
-// the instance's index in the shared layout (INSTANCE_ID). Hashing positions
+// the instance's index in the low-discrepancy sequence (INSTANCE_CUSTOM.g; not
+// INSTANCE_ID, as the buffer is reordered spatially). Hashing positions
 // instead would re-roll instances near cell edges whenever the floating
 // origin shifts and float rounding of their position changes.
 ivec2 grass_seed(ivec2 chunk_cell, int instance_id) {

@@ -105,7 +105,7 @@ float patch_mask(vec2 world_xz) {
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
-	ivec2 seed = grass_seed(chunk_cell, INSTANCE_ID);
+	ivec2 seed = grass_seed(chunk_cell, int(INSTANCE_CUSTOM.g));
 	vec3 r = grass_randoms(seed);
 	float r0 = r.x, r1 = r.y, r2 = r.z;
 	float rank = INSTANCE_CUSTOM.r;

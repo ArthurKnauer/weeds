@@ -37,6 +37,34 @@ public partial class TestRunner
             Check(Math.Abs(plan[i].Fraction / plan[i - 1].Fraction - 0.7f) < 1e-5f, $"level {i} must be 0.7x the previous");
     }
 
+    [Test("Sorting within LOD bands keeps every prefix and each blade's data")]
+    private static void SortWithinBandsKeepsPrefixes()
+    {
+        const int n = 1000;
+        const int stride = GrassInstances.FloatsPerInstance;
+        float[] original = GrassInstances.Generate(n, 16f, 7);
+        float[] sorted = (float[])original.Clone();
+        var plan = GrassLod.PlanLods(n, 0.1f, 0.5f);
+        GrassInstances.SortWithinBands(sorted, plan.ConvertAll(l => l.Count), 16f);
+
+        // Each instance is the original one with that seed index, unchanged.
+        int moved = 0;
+        for (int i = 0; i < n; i++)
+        {
+            int from = (int)sorted[i * stride + 13];
+            moved += from != i ? 1 : 0;
+            for (int f = 0; f < stride; f++)
+                Check(sorted[i * stride + f] == original[from * stride + f], $"instance {i} (seed {from}) changed in float {f}");
+        }
+        Check(moved > n / 2, $"expected the order to change, only {moved} instances moved");
+        // Every LOD prefix holds exactly the instances it held before.
+        foreach (var (count, _) in plan)
+        {
+            var seeds = Enumerable.Range(0, count).Select(i => (int)sorted[i * stride + 13]).ToHashSet();
+            Check(seeds.SetEquals(Enumerable.Range(0, count)), $"the first {count} instances changed set");
+        }
+    }
+
     [Test("LOD plan is empty without blades")]
     private static void LodPlanEmptyWithoutBlades()
     {

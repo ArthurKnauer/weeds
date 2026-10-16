@@ -20,8 +20,10 @@ perf rule in `CLAUDE.md`.
   writes the surviving instances and their count into an indirect MultiMesh
   (`MultimeshAllocateData(..., useIndirect: true)`). Estimated under 0.1 ms,
   since thinned blades already exit early. The biggest rework on this list.
-- [ ] **Blades sorted spatially within a chunk** (Morton order; G10,
-  Jahrmann). Possibly better cache behaviour; the benefit is unknown.
+- [X] **Blades sorted spatially within a chunk** (Morton order; G10,
+  Jahrmann). Done 2026-10-16: sorted within each LOD band, so the prefixes
+  are unchanged; −0.09 ms (1.33 → 1.24 ms), same image
+  (`docs/perf/2026-10-16-morton-order`).
 
 Measured, not applied (revisit if the trade-off changes):
 

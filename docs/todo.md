@@ -466,16 +466,16 @@ Line numbers below are from those commits and from our tree on 2026-10-17.
     normal_rounding` per vertex. The mesh has vertices only at the two edges
     (`scripts/GrassBladeMesh.cs`), so the vertex shader can't place a
     crease. Do it per pixel instead, with no new geometry.
-  - **How:** replace `varying vec3 v_blade_normal` (L62) with two world
-    varyings, `v_flat_normal` (the unrounded `blade_n`) and `v_side`
-    (`side` after `view_thicken`, L114). In `fragment()`, before L164
-    (`vec3 bn = FRONT_FACING ? ...`):
+  - **How:** replace `varying vec3 v_blade_normal` with a world varying
+    `v_side` (`own_side`: the shading ignores `view_thicken`), next to the
+    existing `v_flat_normal` (the unrounded normal). In `fragment()`, before
+    `blade_face_normal(...)`:
     ```glsl
     float u = UV.x * 2.0 - 1.0;
     float across = mix(u, sign(u), midrib_fold * (1.0 - v_far));
     vec3 blade_n = normalize(v_flat_normal + v_side * across * normal_rounding);
     ```
-    and use it in the `FRONT_FACING` flip. With `midrib_fold` 0 this is what
+    and pass it to `blade_face_normal` (the back-face flip). With `midrib_fold` 0 this is what
     the vertex shader computes now (bar interpolating before normalizing,
     which should match within the screenshot diff; check). Fading by
     `v_far` keeps the per-pixel normal step from aliasing on far blades,

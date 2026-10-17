@@ -42,15 +42,12 @@ float canopy_schlick(float u) {
 
 // Godot's light_compute, non-metallic. f0: 0.16 * SPECULAR^2 (0 skips the
 // specular); rim and rim_tint as RIM and RIM_TINT; anisotropy as ANISOTROPY
-// (0: isotropic, t and b unused). n_diffuse: the normal the diffuse N.L
-// (and Burley's light term) uses; n everything else, rim, specular and
-// Burley's view term (canopy_light: the same normal).
-void canopy_light_split(vec3 n, vec3 n_diffuse, vec3 l, vec3 v, vec3 light_color, float attenuation, bool directional,
+// (0: isotropic, t and b unused).
+void canopy_light(vec3 n, vec3 l, vec3 v, vec3 light_color, float attenuation, bool directional,
 		float roughness, vec3 albedo, vec3 backlight, float rim, float rim_tint, float f0, float specular_amount,
 		vec3 t, vec3 b, float anisotropy,
 		inout vec3 diffuse_light, inout vec3 specular_light) {
 	float ndotl = min(dot(n, l), 1.0);
-	float cndotl_diffuse = max(min(dot(n_diffuse, l), 1.0), 0.0);
 	float cndotv = max(dot(n, v), 1e-4);
 	float rim_light = pow(max(1e-4, 1.0 - cndotv), max(0.0, (1.0 - roughness) * 16.0));
 	diffuse_light += rim_light * rim * mix(vec3(1.0), albedo, rim_tint) * light_color;
@@ -62,8 +59,8 @@ void canopy_light_split(vec3 n, vec3 n_diffuse, vec3 l, vec3 v, vec3 light_color
 	float cldoth = clamp(dot(l, h), 0.0, 1.0);
 	float fd90_minus_1 = 2.0 * cldoth * cldoth * roughness - 0.5;
 	float fdv = 1.0 + fd90_minus_1 * canopy_schlick(cndotv);
-	float fdl = 1.0 + fd90_minus_1 * canopy_schlick(cndotl_diffuse);
-	float diffuse_brdf_nl = (1.0 / PI) * fdv * fdl * cndotl_diffuse;
+	float fdl = 1.0 + fd90_minus_1 * canopy_schlick(cndotl);
+	float diffuse_brdf_nl = (1.0 / PI) * fdv * fdl * cndotl;
 	diffuse_light += light_color * diffuse_brdf_nl * attenuation;
 	diffuse_light += light_color * (1.0 / PI - diffuse_brdf_nl) * backlight * attenuation;
 
@@ -93,14 +90,6 @@ void canopy_light_split(vec3 n, vec3 n_diffuse, vec3 l, vec3 v, vec3 light_color
 		float f = f0 + (f90 - f0) * canopy_schlick(cldoth);
 		specular_light += cndotl * d * f * g * light_color * attenuation * specular_amount;
 	}
-}
-
-void canopy_light(vec3 n, vec3 l, vec3 v, vec3 light_color, float attenuation, bool directional,
-		float roughness, vec3 albedo, vec3 backlight, float rim, float rim_tint, float f0, float specular_amount,
-		vec3 t, vec3 b, float anisotropy,
-		inout vec3 diffuse_light, inout vec3 specular_light) {
-	canopy_light_split(n, n, l, v, light_color, attenuation, directional, roughness, albedo, backlight, rim, rim_tint,
-			f0, specular_amount, t, b, anisotropy, diffuse_light, specular_light);
 }
 
 #endif

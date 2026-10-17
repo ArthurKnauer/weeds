@@ -60,6 +60,8 @@ varying vec3 v_root_color;
 varying vec3 v_tip_color;
 varying float v_sheen;
 varying vec3 v_blade_normal;
+// The flat blade's normal (front face): the back face mirrors v_blade_normal across the blade.
+varying vec3 v_flat_normal;
 varying vec3 v_field_normal;
 varying float v_far;
 varying float v_dist;
@@ -128,11 +130,12 @@ void vertex() {
 		VERTEX = grass_bent_point(b.root, b.height, b.bend, t) + side * (UV.x - 0.5) * b.width * taper;
 
 		vec3 along = normalize(grass_bent_tangent(b.bend, t));
-		vec3 blade_n = normalize(cross(side, along));
+		vec3 flat_n = normalize(cross(side, along));
 		TANGENT = along;
 		BINORMAL = side;
-		blade_n = normalize(blade_n + side * (UV.x - 0.5) * 2.0 * normal_rounding);
+		vec3 blade_n = normalize(flat_n + side * (UV.x - 0.5) * 2.0 * normal_rounding);
 		v_blade_normal = blade_n;
+		v_flat_normal = flat_n;
 		v_field_normal = b.field_normal;
 		v_far = grass_far(dist);
 		v_dist = dist;
@@ -161,7 +164,10 @@ void fragment() {
 	// Gusts flatten blades and expose their lighter sides: visible waves.
 	col *= 1.0 + v_sheen * wind_sheen * t;
 
-	vec3 bn = FRONT_FACING ? v_blade_normal : -v_blade_normal;
+	// The back face negates only the flat part: the rounding still tilts each
+	// edge outwards, so the blade looks convex from both sides.
+	vec3 flat_n = normalize(v_flat_normal);
+	vec3 bn = FRONT_FACING ? v_blade_normal : v_blade_normal - 2.0 * dot(v_blade_normal, flat_n) * flat_n;
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	GrassShading s = grass_shading(grass_light_at_depth(v_depth), bn, v_field_normal, v_far, view, blade_roughness, vec3(1.0), v_dist);
 	GRASS_SHADING_OUTPUT(s, col);

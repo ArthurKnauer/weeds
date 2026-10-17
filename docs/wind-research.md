@@ -192,8 +192,8 @@ spectrum is not isotropic. A line through a 2D field sees the spectrum
 projected onto it, and an isotropic resonance ring projects to slow drift
 at ~35 % of the peak. Here the spectrum runs along x and is narrow across,
 and plants drift 0.1–0.2 rows per column, so their motion has the wanted
-spectrum and does not loop. Key 4 (`--blade-sway=off`) brings back the
-sine. +0.03 ms grass.
+spectrum and does not loop. +0.03 ms grass over the sine. The sine and its
+toggle (key 4) were removed on 2026-10-17.
 
 ### R3. Simulate the canopy around the player (stateful, biggest change)
 A grid around the player (e.g. 256² cells at 0.25 m = 64 m) where each

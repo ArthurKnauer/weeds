@@ -8,7 +8,7 @@ namespace Meadow;
 /// (assets/wind/blade_sway.exr, baked by tools/build_sway_texture.py) along
 /// a line per plant, so each one lags, overshoots and rings at its own
 /// resonance instead of following a sine (grass_sway in
-/// grass_common.gdshaderinc). Key 4 toggles it (<see cref="AppCommands"/>).
+/// grass_common.gdshaderinc).
 /// </summary>
 public partial class BladeSway : Node
 {
@@ -17,23 +17,11 @@ public partial class BladeSway : Node
     [Export] public GrassField Flowers { get; set; } = null!;
     [Export] public Texture2D Motion { get; set; } = null!;
 
-    [Export] public bool Enabled
-    {
-        get => _enabled;
-        set
-        {
-            _enabled = value;
-            SetOnMaterials(EnabledParam, value);
-        }
-    }
-
-    private static readonly StringName EnabledParam = "blade_sway", FrequencyParam = "sway_frequency",
-        MotionParam = "sway_motion";
+    private static readonly StringName FrequencyParam = "sway_frequency", MotionParam = "sway_motion";
 
     /// <summary>Plant shader parameters this node sets; tuning them on the material has no effect.</summary>
-    public static readonly string[] DrivenShaderParameters = { EnabledParam, FrequencyParam };
+    public static readonly string[] DrivenShaderParameters = { FrequencyParam };
 
-    private bool _enabled = true;
     private float _frequency = float.NaN;
 
     public override void _Ready()
@@ -41,9 +29,6 @@ public partial class BladeSway : Node
         if (!NodeRefs.Validate(this))
             return;
         SetOnMaterials(MotionParam, Motion);
-        if (CommandLine.Value("--blade-sway") is string flag)
-            _enabled = flag != "off";
-        Enabled = _enabled;
     }
 
     // The plants' resonance is the honami frequency (WindController.WaveFrequency:

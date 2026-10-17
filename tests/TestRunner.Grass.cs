@@ -113,15 +113,6 @@ public partial class TestRunner
         Check(GrassLod.StartDistance(0.01f, 16f, 0.03f, 1f, 5f, 10f, 180f) < 0f, "a level below the density floor is never used");
     }
 
-    [Test("Far LOD levels get the coarse blade mesh")]
-    private static void FarLevelsGetCoarseBlades()
-    {
-        int[] segments = GrassLod.PlanSegments(new[] { 0f, 20f, 25f, 40f }, 5, 2, 25f);
-        Check(segments.SequenceEqual(new[] { 5, 5, 2, 2 }), $"expected 5, 5, 2, 2, got {string.Join(", ", segments)}");
-        Check(GrassLod.PlanSegments(new[] { 0f, 30f }, 5, 7, 25f).All(n => n == 5), "far blades are never finer than near ones");
-        Check(GrassLod.PlanSegments(new[] { 0f, -1f }, 5, 2, 25f)[1] == 2, "an unused level may use the coarse mesh");
-    }
-
     [Test("Grass settings reject degenerate values")]
     private static void GrassSettingsRejectDegenerateValues()
     {

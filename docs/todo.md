@@ -183,9 +183,8 @@ these includes); skip the smoke test.
   by orientation) and may make it unnecessary.
   - **Where:** `grass_blade()` in `grass_blade.gdshaderinc`, right after
     `b.bend = grass_bend(...)`. `b.facing` is already packed
-    (`grass_blade_pack` row0.x / row1.x), so the GPU-driven path and the
-    per-chunk path both get it, with no change to the layout or the vertex
-    shader. `side` in `grass.gdshader` follows from `b.facing`, so
+    (`grass_blade_pack` row0.x / row1.x), so the vertex shader gets it with
+    no change to the layout. `side` in `grass.gdshader` follows from `b.facing`, so
     `view_thicken`, the normals and the shadows all follow.
   - **How:** `vec2 wind_part = b.bend - lean;` (the wind, the push and the
     trampling, but not the blade's own lean). Pick the target on the nearer
@@ -229,7 +228,7 @@ these includes); skip the smoke test.
     `TuningLayout.cs` → Blades → "Tufts"
     (`G("clump_stiffness", "stiffness spread")`).
   - **Cost:** on the GPU-driven path this runs once per blade in the
-    compute pass, so it's nearly free; per chunk it runs per vertex. Bench
+    compute pass, so it's nearly free (the flower cards pass 1.0). Bench
     `clump_stiffness` 0 against tuned. `gust`, the sheen and the field
     normal don't change.
 
@@ -237,19 +236,17 @@ these includes); skip the smoke test.
   ready to implement. GodotGrass samples the wind a second time at
   `TIME + height_factor² × 0.25`, so the tip follows the middle with a
   delay. Our curve (`grass_bent_point`) takes one bend vector per blade.
-  A tip lag needs a second bend (2 floats) per blade. The per-chunk path
-  could compute it in the vertex shader. The GPU-driven pack is full,
+  A tip lag needs a second bend (2 floats) per blade. The GPU-driven pack is full,
   though: 5 × vec4, Godot's MultiMesh transform + COLOR + CUSTOM, plain
   floats only (no bit packing, see `grass_blade_pack`), and the vertex
   shader can't recompute anything without the seed. Options:
   - (a) Recompute `field_normal` in the vertex shader. That needs the
     ground slope, one world-data fetch per vertex instead of per blade, and
     it frees only 1 float, so (a) alone is not enough.
-  - (b) Lag only on the per-chunk path. The two paths would then differ.
-  - (c) Skip it. Damped sway (R2) and the canopy simulation already give
+  - (b) Skip it. Damped sway (R2) and the canopy simulation already give
     lag and overshoot between blades.
 
-  Recommendation: (c) unless the motion still looks stiff after "blades
+  Recommendation: (b) unless the motion still looks stiff after "blades
   turn into the wind" and "stiffness per tuft".
 
 ### From Hexaquo (2026-10-17)
@@ -498,7 +495,7 @@ Line numbers below are from those commits and from our tree on 2026-10-17.
     So: about 1.2 swings over 1.6 s, quickening and fading.
   - **Ours:** `shaders/grass_common.gdshaderinc` L236–L239, the push
     `smoothstep` over `push_radius`, in `grass_bend` (runs per blade in the
-    compute pass, per vertex per chunk). The canopy springs:
+    compute pass, per vertex in the flower cards). The canopy springs:
     `shaders/canopy_sim.gdshader` (RGBA = bend, velocity: full; ring at
     `natural_frequency` = the honami frequency, too slow for a brushed
     blade). The trample pass: `shaders/canopy_trample.gdshader` (RGBA =
@@ -555,7 +552,7 @@ Line numbers below are from those commits and from our tree on 2026-10-17.
     now uses `player_world`, keeping the strongest `asked` (as it keeps the
     peak now). The player becomes mover 0. In `grass_bend`, sum the pushes
     of the same movers (a loop per blade: on the GPU-driven path once per
-    blade, cheap; per chunk once per vertex). `CanopySim.cs` collects the
+    blade, cheap; in the flower cards once per vertex). `CanopySim.cs` collects the
     movers from a node group (e.g. `"grass_movers"`) each step.
 
 ### From the smaller projects (2026-10-17)

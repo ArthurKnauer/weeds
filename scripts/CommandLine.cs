@@ -21,7 +21,6 @@ namespace Meadow;
 /// <item>`--shading-view=albedo|normal|plant-normal|roughness|specular|ao|diffuse-light|specular-light|transmission|emission`:
 /// start in a shading debug view, key P (<see cref="ShadingView"/>).</item>
 /// <item>`--canopy-sim=off|on`: the wind simulation near the player, key 3 (<see cref="CanopySim"/>).</item>
-/// <item>`--blade-sway=off|on`: each plant's damped sway, key 4 (<see cref="BladeSway"/>).</item>
 /// <item>`--perf`: start with the perf panel open; `--perf-dump` also runs the per-feature
 /// GPU breakdown, prints it and quits (<see cref="PerfPanel"/>).</item>
 /// <item>`--bench=SECONDS`: the grass bench, prints and quits (<see cref="GrassBench"/>).</item>

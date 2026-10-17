@@ -252,13 +252,13 @@ public static class TuningLayout
                 new NodeEntry(NoiseOctaves, "octaves"), new NodeEntry(NoiseLacunarity, "octave scale"),
                 new NodeEntry(NoiseGain, "octave strength"),
             }),
-            new("Blades", new TuningEntry[] { G("wind_bend", "bend"), G("flutter", "flutter"), G("sway_height_stiffness", "sway stiffness by height (4)"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt") }),
+            new("Blades", new TuningEntry[] { G("wind_bend", "bend"), G("flutter", "flutter"), G("sway_height_stiffness", "sway stiffness by height"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt") }),
             new("Walking through", new TuningEntry[] { G("push_radius", "push radius (m)"), G("push_strength", "push strength"), G("push_min_height", "unpushed below (m)") }),
         }),
         new("Flowers", new TuningSection[]
         {
             new("Field", new TuningEntry[] { new NodeEntry(FlowerDensity, "plants per m²"), new NodeEntry(FlowerCardHeight, "card height (m)") }),
-            new("Wind (stiffer than the grass)", new TuningEntry[] { F("wind_bend", "bend"), F("flutter", "flutter"), F("sway_height_stiffness", "sway stiffness by height (4)") }),
+            new("Wind (stiffer than the grass)", new TuningEntry[] { F("wind_bend", "bend"), F("flutter", "flutter"), F("sway_height_stiffness", "sway stiffness by height") }),
         }, AutoMaterial: TuningTarget.Flowers),
         new("Motes", new TuningSection[]
         {

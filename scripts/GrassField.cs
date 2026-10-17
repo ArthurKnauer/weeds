@@ -18,10 +18,11 @@ namespace Meadow;
 /// <see cref="WorldOrigin"/> shifts; each chunk passes its cell to the shader
 /// (<c>chunk_cell</c>), which seeds every instance's randoms from it.
 ///
-/// Blades are GPU-driven by default (<see cref="GpuDriven"/>): the chunks are
-/// then only records handed to <see cref="GrassGpuField"/> each frame, whose
-/// compute shader culls their blades and draws the survivors in four draws;
-/// the same streaming and LOD counts decide which blades it looks at.
+/// Blades are GPU-driven: their chunks are only records handed to
+/// <see cref="GrassGpuField"/> each frame, whose compute shader culls their
+/// blades and draws the survivors in four draws; the same streaming and LOD
+/// counts decide which blades it looks at. Cards are drawn per chunk, a
+/// MultiMesh node each.
 /// </summary>
 public partial class GrassField : Node3D
 {
@@ -36,38 +37,18 @@ public partial class GrassField : Node3D
     [Export] public ShaderMaterial? GrassMaterial { get; set; }
     [Export] public GrassShape Shape { get; set; } = GrassShape.Blades;
 
-    /// <summary>
-    /// Blades culled and worked out once per blade by a compute shader
-    /// (<see cref="GrassGpuField"/>) instead of per vertex in every chunk's
-    /// draw. Cards are always drawn per chunk. Changing it rebuilds the field.
-    /// </summary>
-    [Export] public bool GpuDriven
-    {
-        get => _gpuDriven;
-        set
-        {
-            if (_gpuDriven == value)
-                return;
-            _gpuDriven = value;
-            if (_initialized)
-                Rebuild();
-        }
-    }
-
-    private bool _gpuDriven = true;
     private bool _initialized;
 
-    /// <summary>Whether this field draws through <see cref="GrassGpuField"/> (GPU-driven blades).</summary>
-    public bool UsesGpu => _gpuDriven && Shape == GrassShape.Blades;
+    /// <summary>Whether this field draws through <see cref="GrassGpuField"/>: blades do, cards are drawn per chunk.</summary>
+    public bool UsesGpu => Shape == GrassShape.Blades;
 
     [ExportGroup("Layout")]
     [Export(PropertyHint.Range, "1,64,or_greater")] public float ChunkSize { get; set; } = 12f;
     /// <summary>Instances (blades, or whole cards) per square metre; 0 disables the grass.</summary>
     [Export(PropertyHint.Range, "0,200,or_greater")] public float BladesPerSquareMeter { get; set; } = 44f;
     [Export(PropertyHint.Range, "2,8")] public int BladeSegments { get; set; } = 5;
-    /// <summary>Segments of blades in LOD levels never used closer than <see cref="FarBladeDistance"/>
-    /// (GPU-driven: of every blade farther away): far blades are a few pixels tall, so their
-    /// bend needs fewer vertices.</summary>
+    /// <summary>Segments of every blade farther away than <see cref="FarBladeDistance"/>: far
+    /// blades are a few pixels tall, so their bend needs fewer vertices.</summary>
     [Export(PropertyHint.Range, "1,8")] public int FarBladeSegments { get; set; } = 2;
     [Export(PropertyHint.Range, "0,200,or_greater")] public float FarBladeDistance { get; set; } = 25f;
     /// <summary>Strip atlas metadata for cards (from tools/build_plant_cards.py).</summary>
@@ -133,7 +114,6 @@ public partial class GrassField : Node3D
     private float _plantHeight;
     private float _scatterJitter;
     private readonly List<float> _lodFractions = new();
-    private readonly List<int> _lodSegments = new();
     private readonly Dictionary<Vector2I, Chunk> _active = new();
     // Released chunks keep their node, LOD and shadow setting: a chunk streamed in at
     // the edge usually takes over one that left at the same LOD, so nothing changes.
@@ -149,8 +129,6 @@ public partial class GrassField : Node3D
 
     /// <summary>Instance fraction of each LOD level, finest first.</summary>
     public IReadOnlyList<float> LodFractions => _lodFractions;
-    /// <summary>Blade segments of each LOD level, finest first (empty for cards).</summary>
-    public IReadOnlyList<int> LodSegments => _lodSegments;
 
     /// <summary>World cells of the streamed chunks, for tests and diagnostics.</summary>
     public IEnumerable<Vector2I> ActiveCells => _active.Keys;
@@ -177,9 +155,9 @@ public partial class GrassField : Node3D
         }
     }
 
-    /// <summary>A chunk and the settings last given to it. Drawn per chunk, it has a node,
-    /// only touched when a setting changes (each setter is a rendering server call, and a
-    /// new MultiMesh rebuilds the instance there); GPU-driven, it is only this record.</summary>
+    /// <summary>A chunk and the settings last given to it. A card chunk has a node, only
+    /// touched when a setting changes (each setter is a rendering server call, and a new
+    /// MultiMesh rebuilds the instance there); a blade chunk is only this record.</summary>
     private sealed class Chunk
     {
         public MultiMeshInstance3D? Instance;
@@ -215,8 +193,6 @@ public partial class GrassField : Node3D
     public override void _Ready()
     {
         ProcessPriority = ProcessOrder.Plants;
-        if (CommandLine.Value("--gpu-grass") is string flag)
-            _gpuDriven = flag != "off";
         Initialize();
     }
 
@@ -227,28 +203,18 @@ public partial class GrassField : Node3D
             Release(chunk);
         _active.Clear();
         _ordered.Clear();
-        // A GPU-driven field has no chunk nodes; a field drawn per chunk keeps its pooled ones.
-        var pooled = new List<Chunk>(_pool);
-        _pool.Clear();
-        foreach (Chunk chunk in pooled)
+        // Card chunks keep their pooled nodes, without a LOD.
+        foreach (Chunk chunk in _pool)
         {
             chunk.Lod = -1;
-            if (chunk.Instance == null)
-                continue;
-            if (UsesGpu)
-            {
-                chunk.Instance.QueueFree();
-                continue;
-            }
-            chunk.Instance.Multimesh = null;
-            _pool.Push(chunk);
+            if (chunk.Instance != null)
+                chunk.Instance.Multimesh = null;
         }
         _gpu?.Dispose();
         _gpu = null;
         _lods.Clear();
         _lodCounts.Clear();
         _lodFractions.Clear();
-        _lodSegments.Clear();
         ActiveBladeCount = 0;
         Initialize();
     }
@@ -319,8 +285,6 @@ public partial class GrassField : Node3D
         }
         SetProcess(true);
         _initialized = true;
-        if (GrassMaterial!.Shader is Shader shader)
-            GrassMaterial.Shader = UsesGpu ? ShaderVariants.With(shader, GrassGpuField.Define) : ShaderVariants.Without(shader, GrassGpuField.Define);
         // Farthest a blade's geometry reaches sideways from its root: its bend (under its
         // height) and half its width, widened at most max_widen times, with room to spare.
         _maxReach = _plantHeight + MaterialFloat("blade_width", 0.035f) * 1.3f * MaterialFloat("max_widen", 5.8f) * 2f + 0.25f;
@@ -522,8 +486,8 @@ public partial class GrassField : Node3D
         if (UsesGpu)
         {
             // Every blade's distance picks its segments; the LOD levels only set counts.
-            ArrayMesh near = GrassBladeMesh.Create(BladeSegments, white: true);
-            ArrayMesh far = GrassBladeMesh.Create(Mathf.Min(FarBladeSegments, BladeSegments), white: true);
+            ArrayMesh near = GrassBladeMesh.Create(BladeSegments);
+            ArrayMesh far = GrassBladeMesh.Create(Mathf.Min(FarBladeSegments, BladeSegments));
             near.SurfaceSetMaterial(0, GrassMaterial);
             far.SurfaceSetMaterial(0, GrassMaterial);
             _gpu = new GrassGpuField(GrassMaterial!, near, far, GetWorld3D().Scenario);
@@ -533,40 +497,15 @@ public partial class GrassField : Node3D
             return;
         }
 
-        Func<int, Mesh> meshOf;
-        if (Shape == GrassShape.StarCards)
+        ArrayMesh cards = GrassCardMesh.Create(GrassCardMesh.LoadStrips(CardStripsPath), CardHeight, CardStretch);
+        cards.SurfaceSetMaterial(0, GrassMaterial);
+        foreach (var (count, fraction) in levels)
         {
-            ArrayMesh cards = GrassCardMesh.Create(GrassCardMesh.LoadStrips(CardStripsPath), CardHeight, CardStretch);
-            cards.SurfaceSetMaterial(0, GrassMaterial);
-            meshOf = _ => cards;
-        }
-        else
-        {
-            // SelectLod never uses a level before its start distance (it subtracts the update margin).
-            var starts = levels.ConvertAll(l => GrassLod.StartDistance(l.Fraction, FullDensityDistance, MinDensityFraction, NearDensityMultiplier, NearDensityFadeStart, NearDensityFadeEnd, MaxDistance));
-            _lodSegments.AddRange(GrassLod.PlanSegments(starts, BladeSegments, FarBladeSegments, FarBladeDistance));
-            var meshes = new Dictionary<int, Mesh>();
-            meshOf = level =>
-            {
-                int segments = _lodSegments[level];
-                if (!meshes.TryGetValue(segments, out Mesh? mesh))
-                {
-                    ArrayMesh blade = GrassBladeMesh.Create(segments);
-                    blade.SurfaceSetMaterial(0, GrassMaterial);
-                    meshes[segments] = mesh = blade;
-                }
-                return mesh;
-            };
-        }
-
-        for (int level = 0; level < levels.Count; level++)
-        {
-            var (count, fraction) = levels[level];
             var multiMesh = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                 UseCustomData = true,
-                Mesh = meshOf(level),
+                Mesh = cards,
             };
             multiMesh.InstanceCount = count;
             multiMesh.Buffer = full[..(count * GrassInstances.FloatsPerInstance)];

@@ -21,15 +21,14 @@ public static class GrassDistances
     /// <summary>The settings the distances derive from.</summary>
     /// <param name="MaxWiden">Cap on blade widening (<c>max_widen</c>); null for cards, which do not widen.</param>
     /// <param name="LodFractions">Instance fraction per LOD level, finest first.</param>
-    /// <param name="LodSegments">Blade segments per LOD level, finest first; empty for cards and GPU-driven blades.</param>
-    /// <param name="FarSegments">GPU-driven blades: the distance where each blade drops to fewer segments, and how many.</param>
+    /// <param name="FarSegments">Blades: the distance where each blade drops to fewer segments, and how many.</param>
     /// <param name="GroundBlend">terrain.gdshader blend_start / blend_end: soil between the blades
     /// turning into the colour of the grass canopy; null without a terrain.</param>
     public sealed record Inputs(
         float FullDensityDistance, float MinDensityFraction, float NearDensityMultiplier, float NearDensityFadeStart, float NearDensityFadeEnd,
         float DrawDistance, float ShadowDistance, float UpdateDistance, IReadOnlyList<float> LodFractions,
         float? MaxWiden, float FilterStart, float FilterEnd, float RootLiftStart, float RootLiftEnd, float SpecularFadeStart, float SpecularFadeEnd, float PushRadius,
-        (float Start, float End)? GroundBlend = null, IReadOnlyList<int>? LodSegments = null, (float Meters, int Segments)? FarSegments = null);
+        (float Start, float End)? GroundBlend = null, (float Meters, int Segments)? FarSegments = null);
 
     public static Inputs InputsOf(GrassField field, ShaderMaterial? terrain = null) => new(
         field.FullDensityDistance, field.MinDensityFraction, field.NearDensityMultiplier, field.NearDensityFadeStart, field.NearDensityFadeEnd,
@@ -40,7 +39,6 @@ public static class GrassDistances
         field.MaterialFloat("specular_fade_start", 10f), field.MaterialFloat("specular_fade_end", 60f),
         field.MaterialFloat("push_radius", 1.3f),
         terrain == null ? null : (MaterialValues.Float(terrain, "blend_start", 6f), MaterialValues.Float(terrain, "blend_end", 40f)),
-        field.LodSegments,
         field.UsesGpu && field.FarBladeSegments < field.BladeSegments ? (field.FarBladeDistance, field.FarBladeSegments) : null);
 
     public static List<GrassDistance> Of(GrassField field, ShaderMaterial? terrain = null) => Compute(InputsOf(field, terrain));
@@ -86,9 +84,7 @@ public static class GrassDistances
             float d = InverseDensityFraction(s, s.LodFractions[i]);
             if (d < 0f)
                 continue;
-            // Name the level where blades lose segments (GrassField.FarBladeSegments).
-            string mesh = s.LodSegments is { } seg && i < seg.Count && seg[i] < seg[i - 1] ? $", {seg[i]}-segment blades" : "";
-            Add($"chunk LOD {i} ({s.LodFractions[i] * 100f:0.##}%{mesh})", d + s.UpdateDistance, GrassDistanceKind.Lod);
+            Add($"chunk LOD {i} ({s.LodFractions[i] * 100f:0.##}%)", d + s.UpdateDistance, GrassDistanceKind.Lod);
         }
 
         if (s.FarSegments is var (farMeters, farSegments))

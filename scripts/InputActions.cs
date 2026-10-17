@@ -27,7 +27,6 @@ public partial class InputActions : Node
     public static readonly StringName ToggleWindView = "toggle_wind_view";
     public static readonly StringName ToggleTrampleView = "toggle_trample_view";
     public static readonly StringName ToggleCanopySim = "toggle_canopy_sim";
-    public static readonly StringName ToggleBladeSway = "toggle_blade_sway";
     public static readonly StringName ToggleFadeBall = "toggle_fade_ball";
     public static readonly StringName ToggleDistanceMarkers = "toggle_distance_markers";
     public static readonly StringName ToggleFadeCoverage = "toggle_fade_coverage";
@@ -56,7 +55,6 @@ public partial class InputActions : Node
         Add(ToggleGrass, Key.Key1);
         Add(ToggleWindView, Key.Key2);
         Add(ToggleCanopySim, Key.Key3);
-        Add(ToggleBladeSway, Key.Key4);
         Add(ToggleFadeBall, Key.Key5);
         Add(ToggleDistanceMarkers, Key.Key6);
         Add(ToggleFadeCoverage, Key.Key7);

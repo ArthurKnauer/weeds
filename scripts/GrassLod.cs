@@ -81,21 +81,6 @@ public static class GrassLod
         return hi;
     }
 
-    /// <summary>
-    /// Blade segments per LOD level from where each level starts (see
-    /// <see cref="StartDistance"/>): levels never used closer than
-    /// <paramref name="farDistance"/> get <paramref name="farSegments"/>, but
-    /// never more than <paramref name="segments"/>.
-    /// </summary>
-    public static int[] PlanSegments(IReadOnlyList<float> startDistances, int segments, int farSegments, float farDistance)
-    {
-        int far = Mathf.Min(farSegments, segments);
-        var plan = new int[startDistances.Count];
-        for (int i = 0; i < plan.Length; i++)
-            plan[i] = startDistances[i] < 0f || startDistances[i] >= farDistance ? far : segments;
-        return plan;
-    }
-
     /// <summary>Coarsest level (fractions finest first) that still contains every blade the shader may show.</summary>
     public static int SelectLevel(IReadOnlyList<float> fractions, float required)
     {

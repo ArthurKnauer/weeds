@@ -42,11 +42,10 @@ group_uniforms wind;
 // stems (flowers). The plant's own lean and the player's push are separate.
 uniform float wind_bend : hint_range(0.0, 2.0, 0.05) = 1.0;
 uniform float flutter = 0.1;
-// Blade sway (BladeSway.cs, key 4): the flutter comes from the motion texture
-// (tools/build_sway_texture.py) instead of a sine, so each plant rings like a
-// damped spring at its own resonance. sway_frequency is the resonance (Hz)
-// of a plant blade_height tall with wind_bend 1.
-uniform bool blade_sway = false;
+// Blade sway (BladeSway.cs): the flutter comes from the motion texture
+// (tools/build_sway_texture.py), so each plant rings like a damped spring at
+// its own resonance. sway_frequency is the resonance (Hz) of a plant
+// blade_height tall with wind_bend 1.
 uniform float sway_frequency = 1.0;
 // Shorter plants are stiffer: their sway scales with (height / blade_height)
 // to this power. 0: the same bend whatever the height; 1: a blade whose
@@ -202,7 +201,7 @@ vec2 grass_sway(float height, float r0, float r1) {
 // Horizontal tip displacement (in units of plant height) at a root position
 // (scene coordinates, like player_position): the plant's own lean, travelling
 // gusts (simulated near the player while the canopy simulation runs), a
-// per-plant flutter (or sway, see grass_sway), the player parting the
+// per-plant flutter (see grass_sway), the player parting the
 // grass and the trail the player's feet leave (simulated too). height is
 // the plant's full height (m); r0, r1 are per-plant randoms; gust returns
 // the gust strength for wind sheen.
@@ -212,15 +211,11 @@ vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, f
 	vec2 away = root_xz - player_position.xz;
 	float away_len = length(away);
 	float wind = wind_amount_detail(world_xz, wind_wave_detail(away_len), gust);
-	// Flutter along (x) and across (y, at 0.35 of it) the wind; the sway
-	// has the sine's standard deviation.
+	// Flutter along (x) and across (y, at 0.35 of it) the wind, with the
+	// standard deviation of a sine of amplitude flutter_amount (the flutter
+	// the sway replaced, docs/visual/2026-10-16-blade-sway).
 	float flutter_amount = flutter * (0.35 + wind_strength * 0.65);
-	vec2 flick;
-	if (blade_sway) {
-		flick = grass_sway(height, r0, r1) * (flutter_amount * 0.70710678);
-	} else {
-		flick = vec2(sin(TIME * (2.0 + r1 * 1.6) + r0 * TAU + dot(world_xz, wdir) * 0.8) * flutter_amount);
-	}
+	vec2 flick = grass_sway(height, r0, r1) * (flutter_amount * 0.70710678);
 	vec2 sway = wdir * (wind + flick.x);
 	vec2 trampled = vec2(0.0);
 	float sim = canopy_sim_weight(root_xz);

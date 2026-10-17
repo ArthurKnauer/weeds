@@ -119,7 +119,7 @@ public partial class TestRunner
         }
     }
 
-    [Test("GPU-driven grass draws in the main scene, within its buffers, and switches off cleanly")]
+    [Test("GPU-driven grass draws in the main scene, within its buffers")]
     private async Task GpuGrassDraws()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
@@ -141,16 +141,6 @@ public partial class TestRunner
             Check(field.DrawnInClass(0) + field.DrawnInClass(1) > 0 && field.DrawnInClass(2) > 0, $"near and far blades are drawn: classes {classes}");
             // The main scene's blades cast no shadows (the canopy shadow stands in for them).
             Check(grass.ShadowCastingDistance > 0f || field.DrawnInClass(0) + field.DrawnInClass(3) == 0, $"no shadow casters without grass shadows: classes {classes}");
-
-            Shader material = grass.GrassMaterial!.Shader;
-            Check(ShaderVariants.Has(material, GrassGpuField.Define), "the material runs the GPU-driven variant");
-            grass.GpuDriven = false;
-            await NextFrame();
-            Check(grass.GpuField == null && !ShaderVariants.Has(grass.GrassMaterial.Shader, GrassGpuField.Define), "drawn per chunk again");
-            Check(grass.ActiveChunkCount > 0 && grass.ChunkSeedCell(grass.ActiveCells.First()) == grass.ActiveCells.First(), "chunks have nodes again");
-            grass.GpuDriven = true;
-            await NextFrame();
-            Check(grass.GpuField != null && ShaderVariants.Has(grass.GrassMaterial.Shader, GrassGpuField.Define), "GPU-driven again");
         }
         finally
         {

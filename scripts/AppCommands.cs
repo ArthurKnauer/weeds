@@ -7,8 +7,7 @@ namespace Meadow;
 /// App and debug commands reached by key: the grass toggle
 /// (1: hides grass and flowers, to compare the bare ground with them), the
 /// wind view (2: hides them too and paints the wind field on the ground), the
-/// canopy simulation near the player (3: on or off, to compare), each
-/// plant's own damped sway (4: on, or the sine flutter, to compare), a ball in
+/// canopy simulation near the player (3: on or off, to compare), a ball in
 /// the near density fade band (5: cycles colours, then off; <see cref="FadeBall"/>), how
 /// that band fades (7: <see cref="NearFadeCoverage"/>), tufts (9: on or off,
 /// <see cref="GrassField.Tufts"/>), the trample view (0: like the wind view,
@@ -34,7 +33,6 @@ public partial class AppCommands : Node
     /// <summary>Shows the wind field in the wind view.</summary>
     [Export] public Terrain Terrain { get; set; } = null!;
     [Export] public CanopySim CanopySim { get; set; } = null!;
-    [Export] public BladeSway BladeSway { get; set; } = null!;
     /// <summary>Gets the shading views' environment.</summary>
     [Export] public Camera3D Camera { get; set; } = null!;
     /// <summary>Hidden in the shading views.</summary>
@@ -91,7 +89,8 @@ public partial class AppCommands : Node
         AddChild(FadeBall);
         ShadingView = new ShadingView
         {
-            Materials = new[] { Grass.GrassMaterial, Flowers.GrassMaterial, Terrain.TerrainMaterial, FadeBall.Material },
+            // GrassField reports a missing material itself.
+            Materials = new[] { Grass.GrassMaterial!, Flowers.GrassMaterial!, Terrain.TerrainMaterial, FadeBall.Material },
             Camera = Camera,
             Motes = Motes,
         };
@@ -147,11 +146,6 @@ public partial class AppCommands : Node
         {
             CanopySim.Enabled = !CanopySim.Enabled;
             Toasts.Post($"Wind simulation near you: {Toasts.OnOff(CanopySim.Enabled)}");
-        }
-        else if (@event.IsActionPressed(InputActions.ToggleBladeSway))
-        {
-            BladeSway.Enabled = !BladeSway.Enabled;
-            Toasts.Post($"Damped sway per plant: {Toasts.OnOff(BladeSway.Enabled)}");
         }
         else if (@event.IsActionPressed(InputActions.ToggleFadeBall))
         {

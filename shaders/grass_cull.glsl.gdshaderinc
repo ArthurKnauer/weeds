@@ -4,7 +4,7 @@
 // and compiles it once per pass (PASS 1, 2, 3).
 //
 // It culls and builds the GPU-driven grass field each frame, once per blade
-// instead of once per vertex (grass.gdshader GPU_DRIVEN draws the result).
+// instead of once per vertex (grass.gdshader draws the result).
 // The blades each chunk's LOD submits are cut into batches of GROUP, one
 // workgroup each (a workgroup per chunk made the near, full chunks long
 // serial chains: docs/perf/2026-10-16-gpu-driven-blades):

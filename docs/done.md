@@ -257,3 +257,10 @@ Performance items follow the perf rule in `CLAUDE.md`.
   Debug (exports build ExportDebug/ExportRelease); README names the export
   exclude filter `tests/*` (no export preset in the repo). Tests carry
   `[Test("name")]` and run by file, then line; same 70 tests, no orphans.
+
+## Cleanup 2026-10-17
+
+- [X] **Old comparison paths removed.** The per-chunk blade path
+  (`--gpu-grass=off`) and the sine flutter (key 4, `--blade-sway`) are
+  gone; the flower cards still draw per chunk. Same image, same cost
+  (`docs/perf/2026-10-17-retire-old-paths`).

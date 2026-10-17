@@ -11,7 +11,7 @@ namespace Meadow;
 /// (<c>shaders/grass_cull.glsl.gdshaderinc</c>) culls the blades of every
 /// chunk once per blade and per frame, works out the survivors once instead
 /// of once per vertex, and writes them into four indirect MultiMeshes, which
-/// the blade shader (grass.gdshader with <see cref="Define"/>) only has to
+/// the blade shader (grass.gdshader) only has to
 /// unpack and bend. Each class is one draw: near blades with all segments,
 /// far blades with fewer (by each blade's distance, not its chunk's), each
 /// with and without shadows, so shadow passes draw only the shadow casters.
@@ -23,8 +23,6 @@ namespace Meadow;
 /// </summary>
 public sealed class GrassGpuField : IDisposable
 {
-    /// <summary>Shader define of the blade shader variant that reads this field's instances.</summary>
-    public const string Define = "GPU_DRIVEN";
     public const string ShaderPath = "res://shaders/grass_cull.glsl.gdshaderinc";
 
     /// <summary>

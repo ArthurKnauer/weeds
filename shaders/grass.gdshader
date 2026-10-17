@@ -1,11 +1,7 @@
-// Procedural grass blades, instanced via MultiMesh chunks (see GrassField.cs).
-//
-// Each instance only carries its XZ position and a density rank; everything
-// else (terrain height, shape, colour, wind, LOD thinning) is derived here,
-// the world data mostly fetched (world_data.gdshaderinc).
-// GPU_DRIVEN: GrassField.GpuDriven compiles a variant with it defined
-// (ShaderVariants) that draws GrassGpuField's instances instead: the
-// per-blade work (grass_blade.gdshaderinc) already done once per blade.
+// Procedural grass blades, drawn from GrassGpuField's indirect MultiMeshes
+// (see GrassField.cs). A compute pass culls the blades and works each
+// survivor out once (grass_blade.gdshaderinc: terrain height, shape, colour,
+// wind, LOD thinning); this shader unpacks the result and builds the blade.
 shader_type spatial;
 // NEAR_FADE_COVERAGE: GrassField.NearFadeCoverage compiles a second shader
 // from this code with it defined (key 7). Writing ALPHA puts that variant in
@@ -72,87 +68,59 @@ varying float v_depth;
 // Share of the blade's pixels drawn (near_fade_dither); 1 for most blades.
 varying flat float v_dither_keep;
 
-#ifndef GPU_DRIVEN
-// World cell of this chunk, set per chunk by GrassField.cs.
-instance uniform ivec2 chunk_cell;
-#endif
-
 void vertex() {
-#ifdef GPU_DRIVEN
 	// GrassGpuField culled the blades and worked each survivor out once
 	// (grass_blade, in a compute shader); the instance carries the result.
 	GrassBlade b = grass_blade_unpack(MODEL_MATRIX, COLOR, INSTANCE_CUSTOM);
 	float dist = length(b.root.xz - player_position.xz);
 	v_dither_keep = b.dither_keep;
-	{
-#else
-	vec3 origin = MODEL_MATRIX[3].xyz;
-	ivec2 seed = grass_seed(chunk_cell, int(INSTANCE_CUSTOM.g));
-	float rank = INSTANCE_CUSTOM.r;
+	vec3 facing = vec3(b.facing.x, 0.0, b.facing.y);
+	vec3 side = vec3(facing.z, 0.0, -facing.x);
+	// The blade's own width axis, before view_thicken turns it.
+	vec3 own_side = side;
 
-	origin.xz += grass_scatter(seed, rank);
-	float dist = length(origin.xz - player_position.xz);
-
-	// A thinned-out blade collapses to a point (zero-area triangles, nothing
-	// rasterised) before any of the costly work in grass_blade. ('return' is
-	// not allowed in vertex().)
-	float dither_keep;
-	float lod = grass_blade_lod(rank, dist, dither_keep);
-	v_dither_keep = dither_keep;
-	float keep = lod * grass_shadow_keep(seed, dist, PROJECTION_MATRIX);
-	if (keep <= 0.0) {
-		VERTEX = origin;
-	} else {
-		GrassBlade b = grass_blade(origin, seed, keep, dist, dither_keep);
-#endif
-		vec3 facing = vec3(b.facing.x, 0.0, b.facing.y);
-		vec3 side = vec3(facing.z, 0.0, -facing.x);
-		// The blade's own width axis, before view_thicken turns it.
-		vec3 own_side = side;
-
-		// Not in shadow passes: shadows keep the real blade.
-		bool shadow_pass = is_shadow_pass(PROJECTION_MATRIX);
-		if (!shadow_pass) {
-			vec2 to_eye = normalize(CAMERA_POSITION_WORLD.xz - b.root.xz + vec2(1e-5, 0.0));
-			float edge_on = abs(dot(side.xz, to_eye));
-			vec2 across = vec2(-to_eye.y, to_eye.x);
-			across *= dot(across, side.xz) < 0.0 ? -1.0 : 1.0;
-			side.xz = normalize(mix(side.xz, across, view_thicken * smoothstep(0.5, 1.0, edge_on)));
-		}
-
-		float t = UV.y;
-		float taper = pow(1.0 - t, blade_taper);
-		if (width_strips && !shadow_pass) {
-			float view_depth = max(-(VIEW_MATRIX * vec4(b.root, 1.0)).z, 0.05);
-			// abs: the projection flips y on some backends.
-			float pixels = b.width * abs(PROJECTION_MATRIX[1][1]) * 0.5 * VIEWPORT_SIZE.y / view_depth;
-			float strip = 1.0 - clamp((pixels - quad_width_px) / quad_width_span, 0.0, 1.0);
-			// The mean of (1 - t)^taper over the blade: the strip keeps the area
-			// (bar the pointed last segment: the mesh has one tip vertex).
-			taper = mix(taper, 1.0 / (blade_taper + 1.0), strip);
-		}
-		VERTEX = grass_bent_point(b.root, b.height, b.bend, t) + side * (UV.x - 0.5) * b.width * taper;
-
-		vec3 along = normalize(grass_bent_tangent(b.bend, t));
-		// Shaded by its own facing (see view_thicken). The turned axis stays
-		// on the own axis's side, so UV.x edges keep their tilt.
-		vec3 flat_n = normalize(cross(own_side, along));
-		TANGENT = along;
-		BINORMAL = own_side;
-		vec3 blade_n = normalize(flat_n + own_side * (UV.x - 0.5) * 2.0 * normal_rounding);
-		v_blade_normal = blade_n;
-		v_flat_normal = flat_n;
-		v_field_normal = b.field_normal;
-		v_far = grass_far(dist);
-		v_dist = dist;
-		NORMAL = blade_n;
-
-		v_tip_color = b.tip_color;
-		v_root_color = b.root_color;
-		v_height = t;
-		v_depth = b.canopy - t * b.height;
-		v_sheen = b.sheen;
+	// Not in shadow passes: shadows keep the real blade.
+	bool shadow_pass = is_shadow_pass(PROJECTION_MATRIX);
+	if (!shadow_pass) {
+		vec2 to_eye = normalize(CAMERA_POSITION_WORLD.xz - b.root.xz + vec2(1e-5, 0.0));
+		float edge_on = abs(dot(side.xz, to_eye));
+		vec2 across = vec2(-to_eye.y, to_eye.x);
+		across *= dot(across, side.xz) < 0.0 ? -1.0 : 1.0;
+		side.xz = normalize(mix(side.xz, across, view_thicken * smoothstep(0.5, 1.0, edge_on)));
 	}
+
+	float t = UV.y;
+	float taper = pow(1.0 - t, blade_taper);
+	if (width_strips && !shadow_pass) {
+		float view_depth = max(-(VIEW_MATRIX * vec4(b.root, 1.0)).z, 0.05);
+		// abs: the projection flips y on some backends.
+		float pixels = b.width * abs(PROJECTION_MATRIX[1][1]) * 0.5 * VIEWPORT_SIZE.y / view_depth;
+		float strip = 1.0 - clamp((pixels - quad_width_px) / quad_width_span, 0.0, 1.0);
+		// The mean of (1 - t)^taper over the blade: the strip keeps the area
+		// (bar the pointed last segment: the mesh has one tip vertex).
+		taper = mix(taper, 1.0 / (blade_taper + 1.0), strip);
+	}
+	VERTEX = grass_bent_point(b.root, b.height, b.bend, t) + side * (UV.x - 0.5) * b.width * taper;
+
+	vec3 along = normalize(grass_bent_tangent(b.bend, t));
+	// Shaded by its own facing (see view_thicken). The turned axis stays
+	// on the own axis's side, so UV.x edges keep their tilt.
+	vec3 flat_n = normalize(cross(own_side, along));
+	TANGENT = along;
+	BINORMAL = own_side;
+	vec3 blade_n = normalize(flat_n + own_side * (UV.x - 0.5) * 2.0 * normal_rounding);
+	v_blade_normal = blade_n;
+	v_flat_normal = flat_n;
+	v_field_normal = b.field_normal;
+	v_far = grass_far(dist);
+	v_dist = dist;
+	NORMAL = blade_n;
+
+	v_tip_color = b.tip_color;
+	v_root_color = b.root_color;
+	v_height = t;
+	v_depth = b.canopy - t * b.height;
+	v_sheen = b.sheen;
 }
 
 // The blade normal n facing the viewer: the back face negates only the flat

@@ -46,6 +46,7 @@ Measured, not applied (revisit if the trade-off changes):
 - [ ] **1-segment far blades** (`FarBladeSegments = 1`): −0.07 ms more than
   2 segments, with more visible change (measured drawing per chunk; re-measure
   GPU-driven, where the switch now follows each blade's distance).
+  GodotGrass's far mesh is the same idea (`grass_low.obj`, one segment).
 - [ ] **No HSV colour round trips**: −0.025 ms if removed entirely.
 - [ ] **Terrain reads dryness and clump from the baked world data**: −0.002 ms.
 - [ ] **Terrain reads its slope from the baked field** (R6): +0.016 ms, slower
@@ -117,6 +118,126 @@ Measured, not applied (revisit if the trade-off changes):
   `height_spread`, `height_noise_size`; they keep their own `dry_growth`, so
   use the global one for the grass canopy). Then compute the depth from the
   grass canopy height at the card's root.
+### From GodotGrass (2026-10-17)
+
+Ideas taken from [2Retr0/GodotGrass](https://github.com/2Retr0/GodotGrass)
+(`assets/shaders/spatial/grass.gdshader`; see `docs/reference-projects.md`).
+Each new uniform defaults to its "off" value, so the before/after screenshots
+match pixel for pixel before tuning. Then tune by eye in F7 and hand over
+motion changes with the slider to compare. Shader-only changes: run the
+bench (perf rule) and `run_tests.tscn` (the compute passes compile from
+these includes); skip the smoke test.
+
+- [ ] **Blades turn into the wind.** GodotGrass turns each blade around its
+  vertical axis toward the wind as the wind strengthens
+  (`rotate_y(mix(own_angle, wind_dir, strength))`). We never turn
+  `facing`: `grass_bend` adds the bend in any direction, so a blade edge-on
+  to the wind bends within its own plane, which is stiff on a real blade.
+  Real blades twist and fold over their flat face. In a gust, whole patches
+  would turn their faces alike and change brightness through the real
+  normals, which `wind_sheen` only fakes now. Complements G8 (wind response
+  by orientation) and may make it unnecessary.
+  - **Where:** `grass_blade()` in `grass_blade.gdshaderinc`, right after
+    `b.bend = grass_bend(...)`. `b.facing` is already packed
+    (`grass_blade_pack` row0.x / row1.x), so the GPU-driven path and the
+    per-chunk path both get it, with no change to the layout or the vertex
+    shader. `side` in `grass.gdshader` follows from `b.facing`, so
+    `view_thicken`, the normals and the shadows all follow.
+  - **How:** `vec2 wind_part = b.bend - lean;` (the wind, the push and the
+    trampling, but not the blade's own lean). Pick the target on the nearer
+    side, because blades are double-sided:
+    `target = normalize(wind_part + 1e-5); target *= dot(target, facing_xz) < 0.0 ? -1.0 : 1.0;`.
+    Then `b.facing = normalize(mix(facing_xz, target, wind_twist * smoothstep(0.0, 0.6, b.sheen)) + vec2(1e-5, 0.0));`,
+    the same mix-and-normalize style as `clump_facing`. Move the
+    `b.sheen = ...` line above it. The amount comes from `b.sheen` (gust²
+    × `wind_strength`, the slow travelling gusts), not from
+    `length(wind_part)`. That part includes the 2–3 Hz flutter, which
+    would spin blades back and forth and shimmer.
+  - **Uniform:** `uniform float wind_twist : hint_range(0.0, 1.0, 0.05) = 0.0;`
+    in the `blade` group of `grass_blade.gdshaderinc`.
+    `GdShaderGlsl` parses it into the compute uniform block on its own.
+    Add a row to `TuningLayout.cs` → Wind → "Blades"
+    (`G("wind_twist", "blades turn into the wind")`); the test "Tuning
+    layout places every grass and terrain uniform once" fails without it.
+  - **Cards:** skip them (`grass_cards.gdshader` has its own facing). A
+    flower card turned edge-on to the viewer disappears.
+  - **After tuning:** compare against `wind_sheen` 0. The fake sheen
+    probably needs lowering once the real normals carry the waves.
+
+- [ ] **Forward-scattering glow toward the sun.** GodotGrass adds
+  `max(-dot(VIEW, LIGHT), 0) * sss_color`, so blades glow when the viewer
+  looks toward the sun. Our `grass_transmission`
+  (`grass_shading.gdshaderinc`) is Lambert by the plant normal only and
+  ignores the view, so grass against a low golden-hour sun is no brighter
+  than grass with the sun to the side.
+  - **How:** make the lobe a multiplier on the existing back-side term. It
+    stays 0 on the lit side, and `translucency` keeps its meaning with the
+    lobe off. Add a view argument to `grass_transmission`:
+    `float glow = 1.0 + forward_scatter * pow(max(-dot(v, l), 0.0), forward_scatter_power);`
+    and `return light_color * (max(-dot(plant_n, l), 0.0) / PI) * glow * transmission * attenuation;`.
+    `GRASS_LIGHT` passes `VIEW`; `VIEW`, `LIGHT` and `v_plant_normal` are
+    all view space in `light()`. The canopy's `attenuation` already dims
+    it deep in the grass, so roots don't glow. Blades and flower cards both
+    use `GRASS_LIGHT`, so both get it.
+  - **Far ground too, or there is a seam** where the blades end when
+    looking toward the sun. In `terrain.gdshader` `light()`, scale the
+    `BACKLIGHT` passed to `canopy_light` by the same `glow`. So make the two
+    values canopy globals: `global uniform float forward_scatter;` and
+    `forward_scatter_power` in `grass_canopy.gdshaderinc`, entries in
+    `project.godot` `[shader_globals]` (0 and 8), and `C(...)` rows in
+    `TuningLayout.cs` → Light → "Blade surface" next to translucency (0–4
+    step 0.05; 1–32 step 0.5). The test "Canopy uniforms are project globals
+    with a tuning row" enforces this. New globals: restart the editor
+    before it saves `main.tscn` (it keeps a stale `project.godot`).
+  - **Check:** screenshot at golden hour from a pose looking toward the sun
+    (`--pos`, `--yaw`, `--pitch`; keep it the same before and after). Check
+    the blade/ground boundary for a seam. Cost: one `pow` per light per
+    pixel in the blades, cards and ground; bench it.
+
+- [ ] **Stiffness per tuft.** GodotGrass varies the bend and the wind
+  amplitude per clump (`clump_noise`). Our tufts share height, facing,
+  splay and colour, but every blade gets the same `wind_bend`, so tufts
+  don't sway as units.
+  - **How:** add a `float stiffness` factor to `grass_bend` and
+    `grass_sway` (`grass_common.gdshaderinc`). In `grass_bend` multiply the
+    `* wind_bend` on the sway line (`vec2 bend = lean + (...) * wind_bend;`)
+    by it; lean, push and trampling stay unscaled. In `grass_sway` use
+    `wind_bend * stiffness` in the `inversesqrt(max(wind_bend, 0.1))`, so a
+    stiffer tuft also sways faster (f ~ sqrt(stiffness)). Pass the factor
+    from `grass_bend` to `grass_sway`. `grass_cards.gdshader` passes 1.0.
+  - **In `grass_blade()`:** use a random that isn't the height's
+    `tuft.z`, otherwise taller tufts would always be softer. Use the
+    project's derived-hash idiom: `float soft = fract(tuft.z * 61.0);`, then
+    `float stiffness = tufts ? mix(1.0 - clump_stiffness, 1.0 + clump_stiffness, soft) : 1.0;`.
+    Pass it to `grass_bend`.
+  - **Uniform:** `uniform float clump_stiffness : hint_range(0.0, 0.9, 0.05) = 0.0;`
+    in the `clumping` group of `grass_blade.gdshaderinc`. Add a row to
+    `TuningLayout.cs` → Blades → "Tufts"
+    (`G("clump_stiffness", "stiffness spread")`).
+  - **Cost:** on the GPU-driven path this runs once per blade in the
+    compute pass, so it's nearly free; per chunk it runs per vertex. Bench
+    `clump_stiffness` 0 against tuned. `gust`, the sheen and the field
+    normal don't change.
+
+- [ ] **Tip lags behind the middle (whip).** Decide on a design first: not
+  ready to implement. GodotGrass samples the wind a second time at
+  `TIME + height_factor² × 0.25`, so the tip follows the middle with a
+  delay. Our curve (`grass_bent_point`) takes one bend vector per blade.
+  A tip lag needs a second bend (2 floats) per blade. The per-chunk path
+  could compute it in the vertex shader. The GPU-driven pack is full,
+  though: 5 × vec4, Godot's MultiMesh transform + COLOR + CUSTOM, plain
+  floats only (no bit packing, see `grass_blade_pack`), and the vertex
+  shader can't recompute anything without the seed. Options:
+  - (a) Recompute `field_normal` in the vertex shader. That needs the
+    ground slope, one world-data fetch per vertex instead of per blade, and
+    it frees only 1 float, so (a) alone is not enough.
+  - (b) Lag only on the per-chunk path. The two paths would then differ.
+  - (c) Skip it. Damped sway (R2) and the canopy simulation already give
+    lag and overshoot between blades.
+
+  Recommendation: (c) unless the motion still looks stiff after "blades
+  turn into the wind" and "stiffness per tuft".
+
 - [ ] **Screen-space contact shadows in the grass** (G11, Ghost of Tsushima).
   Partly covered by the canopy-depth darkening.
 - [ ] **Persistent trampling** (G9, Jahrmann). Trails stay down and recover

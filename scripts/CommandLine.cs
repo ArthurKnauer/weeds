@@ -14,7 +14,7 @@ namespace Meadow;
 /// <item>`--msaa=4x`, `--screen-aa=smaa`, `--render-scale=1.5`: start with this antialiasing (<see cref="Antialiasing"/>).</item>
 /// <item>`--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode (<see cref="ShadingRate"/>).</item>
 /// <item>`--menu`: start with the pause menu open (<see cref="SettingsMenu"/>).</item>
-/// <item>`--tune`: start with the tuning panel open (<see cref="TuningPanel"/>).</item>
+/// <item>`--tune`: start with the tuning panel open; `--tune=wind` on that tab (<see cref="TuningPanel"/>).</item>
 /// <item>`--distances`: start with the grass distance markers shown (<see cref="GrassDistanceMarkers"/>).</item>
 /// <item>`--wind-view`: start in the wind view, key 2 (<see cref="AppCommands"/>).</item>
 /// <item>`--trample-view`: start in the trample view, key 0 (<see cref="AppCommands"/>).</item>

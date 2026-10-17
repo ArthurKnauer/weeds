@@ -1,0 +1,215 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace Meadow;
+
+/// <summary>
+/// The node and project settings the tuning panel tunes besides the shader
+/// uniforms: one <see cref="Tunable"/> each, with its row in
+/// <see cref="TuningLayout"/>, its tooltip and slider range.
+/// </summary>
+public partial class TuningPanel
+{
+    /// <summary>
+    /// One tunable value with its default: <see cref="Section"/>/<see cref="Key"/> in
+    /// the saved file, <see cref="Heading"/> and <see cref="CopyKey"/> where Copy puts it.
+    /// A node setting also describes its own row: <see cref="Row"/> is its
+    /// <see cref="NodeEntry"/> key in the layout (null: no row), a slider over
+    /// <see cref="Slider"/> or, without one, a check box. Saving, Copy and Reset all
+    /// go through the same description, so a setting cannot miss one of them.
+    /// <see cref="Saved"/> false: another owner saves it (a player setting); the
+    /// panel still shows, copies and resets it.
+    /// </summary>
+    private sealed record Tunable(string Section, string Key, string Heading, string CopyKey,
+        Func<Variant> Get, Func<Variant> Default, Action<Variant> Set,
+        string? Row = null, string Tooltip = "", (double Min, double Max, double Step)? Slider = null, bool Saved = true)
+    {
+        public bool Changed => !MaterialValues.EqualApprox(Get(), Default());
+    }
+
+    /// <summary>
+    /// The settings of the scene's nodes and the roughness limiter. Their default is
+    /// the value as loaded (captured as this is enumerated), the lighting preset's for
+    /// the valley mist density and project.godot's for the limiter.
+    /// </summary>
+    private IEnumerable<Tunable> NodeTunables()
+    {
+        var fields = new (GrassField Field, double MaxDensity, string DensityRow, string? CardHeightRow, string? ShadowRow)[]
+        {
+            (Grass, 200, TuningLayout.GrassDensity, null, TuningLayout.GrassShadowDistance),
+            (Flowers, 5, TuningLayout.FlowerDensity, TuningLayout.FlowerCardHeight, null),
+        };
+        foreach (var (field, maxDensity, densityRow, cardHeightRow, shadowRow) in fields)
+        {
+            string heading = $"; {field.Name} node (main.tscn)";
+            yield return new Tunable(field.Name, "BladesPerSquareMeter", heading, "BladesPerSquareMeter = ",
+                () => field.BladesPerSquareMeter, Loaded(field.BladesPerSquareMeter),
+                Rebuilding(field, () => field.BladesPerSquareMeter, v => field.BladesPerSquareMeter = v),
+                densityRow, $"{field.Name}.BladesPerSquareMeter", (0, maxDensity, maxDensity / 1000));
+            yield return new Tunable(field.Name, "CardHeight", heading, "CardHeight = ",
+                () => field.CardHeight, Loaded(field.CardHeight),
+                Rebuilding(field, () => field.CardHeight, v => field.CardHeight = v),
+                cardHeightRow, $"{field.Name}.CardHeight", (0.1, 2, 0.025));
+            // Measured against each chunk's nearest point, so it acts in chunk steps (ChunkSize).
+            yield return new Tunable(field.Name, "ShadowCastingDistance", heading, "ShadowCastingDistance = ",
+                () => field.ShadowCastingDistance, Loaded(field.ShadowCastingDistance),
+                v => { field.ShadowCastingDistance = (float)v.AsDouble(); field.ForceUpdate(); },
+                shadowRow, $"{field.Name}.ShadowCastingDistance", (0, 60, 1));
+        }
+        const string grassHeading = "; Grass node (main.tscn)";
+        yield return new Tunable(Grass.Name, "NearDensityFadeStart", grassHeading, "NearDensityFadeStart = ",
+            () => Grass.NearDensityFadeStart, Loaded(Grass.NearDensityFadeStart),
+            Rebuilding(Grass, () => Grass.NearDensityFadeStart, v => Grass.NearDensityFadeStart = v),
+            TuningLayout.GrassNearFadeStart, "Grass.NearDensityFadeStart: the near density boost starts to blend out here", (0, 32, 0.5));
+        yield return new Tunable(Grass.Name, "NearDensityFadeEnd", grassHeading, "NearDensityFadeEnd = ",
+            () => Grass.NearDensityFadeEnd, Loaded(Grass.NearDensityFadeEnd),
+            Rebuilding(Grass, () => Grass.NearDensityFadeEnd, v => Grass.NearDensityFadeEnd = v),
+            TuningLayout.GrassNearFadeEnd, "Grass.NearDensityFadeEnd: back to the base density from here", (0, 32, 0.5));
+        const string motesHeading = "; Motes node (main.tscn)";
+        yield return new Tunable("Motes", "amount", motesHeading, "amount = ",
+            () => Motes.Amount, Loaded(Motes.Amount), v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()),
+            TuningLayout.MoteCount, "Motes.amount", (0, 20000, 100));
+        yield return new Tunable("Motes", "lifetime", motesHeading, "lifetime = ",
+            () => Motes.Lifetime, Loaded(Motes.Lifetime), v => Motes.Lifetime = v.AsDouble(),
+            TuningLayout.MoteLifetime, "Motes.lifetime", (1, 40, 0.5));
+        const string canopyHeading = "; CanopySun node (main.tscn)";
+        yield return new Tunable("CanopyShadow", "Enabled", canopyHeading, "Enabled = ",
+            () => CanopyShadow.Enabled, Loaded(CanopyShadow.Enabled), v => CanopyShadow.Enabled = v.AsBool(),
+            TuningLayout.CanopyShadowOn, "CanopyShadow.Enabled: the canopy shadows the sun");
+        yield return new Tunable("CanopyShadow", "DepthShadow", canopyHeading, "DepthShadow = ",
+            () => CanopyShadow.DepthShadow, Loaded(CanopyShadow.DepthShadow), v => CanopyShadow.DepthShadow = v.AsBool(),
+            TuningLayout.CanopyDepthShadow, "CanopyShadow.DepthShadow: shadow from the depth in the canopy (light()); off: a second sun with a shadow map");
+        yield return new Tunable("CanopyShadow", "Factor", canopyHeading, "Factor = ",
+            () => CanopyShadow.Factor, Loaded(CanopyShadow.Factor), v => CanopyShadow.Factor = (float)v.AsDouble(),
+            TuningLayout.CanopyShadowFactor, "CanopyShadow.Factor: share of the sun the canopy's shadow takes", (0, 1, 0.01));
+        yield return new Tunable("CanopyShadow", "FadeEnd", canopyHeading, "FadeEnd = ",
+            () => CanopyShadow.FadeEnd, Loaded(CanopyShadow.FadeEnd), v => CanopyShadow.FadeEnd = (float)v.AsDouble(),
+            TuningLayout.CanopyShadowEnd, "CanopyShadow.FadeEnd: the canopy caster is gone at this distance (terrain canopy_shadow_end)", (0, 100, 0.5));
+        yield return new Tunable("CanopyShadow", "SingleCascade", canopyHeading, "SingleCascade = ",
+            () => CanopyShadow.SingleCascade, Loaded(CanopyShadow.SingleCascade), v => CanopyShadow.SingleCascade = v.AsBool(),
+            TuningLayout.CanopySingleCascade, "CanopyShadow.SingleCascade: one shadow cascade (two end the shadow at a tenth of the range)");
+        // Godot's defaults (0.1, 1.0) swallow the ~0.5 m gap between the canopy and the ground.
+        yield return new Tunable("CanopyShadow", "shadow_bias", canopyHeading, "shadow_bias = ",
+            () => CanopyShadow.ShadowBias, Loaded(CanopyShadow.ShadowBias), v => CanopyShadow.ShadowBias = (float)v.AsDouble(),
+            TuningLayout.CanopyBias, "CanopySun.shadow_bias", (0, 0.2, 0.005));
+        yield return new Tunable("CanopyShadow", "shadow_normal_bias", canopyHeading, "shadow_normal_bias = ",
+            () => CanopyShadow.ShadowNormalBias, Loaded(CanopyShadow.ShadowNormalBias), v => CanopyShadow.ShadowNormalBias = (float)v.AsDouble(),
+            TuningLayout.CanopyNormalBias, "CanopySun.shadow_normal_bias", (0, 2, 0.05));
+        yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",
+            () => Settings.ValleyMist, Loaded(Settings.ValleyMist), v => Settings.ValleyMist = v.AsBool(),
+            TuningLayout.ValleyMist, "SceneSettings.ValleyMist");
+        yield return new Tunable("SceneSettings", "ValleyMistDensity", "; the lighting preset (golden hour: Env_main fog_height_density)",
+            "fog_height_density = ", () => Settings.ValleyMistDensity, () => ValleyMistDensityDefault,
+            v => Settings.ValleyMistDensity = (float)v.AsDouble(),
+            TuningLayout.ValleyMistDensity, "fog_height_density while the mist is on (lighting preset)", (0, 0.1, 0.001));
+        const string windHeading = "; Wind node (main.tscn)";
+        // A player setting: the pause menu saves it.
+        yield return new Tunable("Wind", "Strength", windHeading, "Strength = ",
+            () => Wind.Strength, Loaded(Wind.Strength), v => Wind.Strength = (float)v.AsDouble(),
+            TuningLayout.WindStrength, "Wind.Strength: how hard the wind blows (the pause menu's Wind, saved with the player settings)",
+            (0, WindController.MaxStrength, 0.05), Saved: false);
+        yield return new Tunable("Wind", "Speed", windHeading, "Speed = ",
+            () => Wind.Speed, Loaded(Wind.Speed), v => Wind.Speed = (float)v.AsDouble(),
+            TuningLayout.WindSpeed, "Wind.Speed: how fast the gusts travel across the field", (0, 30, 0.1));
+        yield return new Tunable("Wind", "Scale", windHeading, "Scale = ",
+            () => Wind.Scale, Loaded(Wind.Scale), v => Wind.Scale = (float)v.AsDouble(),
+            TuningLayout.WindScale, "Wind.Scale: noise texture repeats per metre across the wind (smaller: larger gusts; 0.011 is one tile per 91 m)", (0.001, 0.05, 0.0005));
+        yield return new Tunable("Wind", "DirectionDegrees", windHeading, "DirectionDegrees = ",
+            () => Wind.DirectionDegrees, Loaded(Wind.DirectionDegrees), v => Wind.DirectionDegrees = (float)v.AsDouble(),
+            TuningLayout.WindDirection, "Wind.DirectionDegrees: mean direction the wind blows towards", (-180, 180, 1));
+        yield return new Tunable("Wind", "DirectionWanderDegrees", windHeading, "DirectionWanderDegrees = ",
+            () => Wind.DirectionWanderDegrees, Loaded(Wind.DirectionWanderDegrees), v => Wind.DirectionWanderDegrees = (float)v.AsDouble(),
+            TuningLayout.WindWander, "Wind.DirectionWanderDegrees: how far the direction slowly swings either side", (0, 90, 1));
+        yield return new Tunable("Wind", "Breathing", windHeading, "Breathing = ",
+            () => Wind.Breathing, Loaded(Wind.Breathing), v => Wind.Breathing = (float)v.AsDouble(),
+            TuningLayout.WindBreathing, "Wind.Breathing: how much the strength swells and fades over time", (0, 1, 0.05));
+        Tunable WindFloat(string property, Func<float> get, Action<float> set, string row, string tooltip, (double, double, double) slider)
+        {
+            float loaded = get();
+            return new Tunable("Wind", property, windHeading, $"{property} = ", () => get(), () => loaded,
+                v => set((float)v.AsDouble()), row, $"Wind.{property}: {tooltip}", slider);
+        }
+        yield return WindFloat("GustStretch", () => Wind.GustStretch, v => Wind.GustStretch = v,
+            TuningLayout.GustStretch, "gust length along the wind over their width across it", (0.5, 4, 0.05));
+        yield return WindFloat("GustEvolution", () => Wind.GustEvolution, v => Wind.GustEvolution = v,
+            TuningLayout.GustEvolution, "speed of the second gust sample relative to the first; lower: gusts change faster as they travel", (0, 1, 0.01));
+        yield return WindFloat("WaveLength", () => Wind.WaveLength, v => Wind.WaveLength = v,
+            TuningLayout.WaveLength, "distance between honami crests", (0.5, 10, 0.05));
+        yield return WindFloat("WaveFrequency", () => Wind.WaveFrequency, v => Wind.WaveFrequency = v,
+            TuningLayout.WaveFrequency, "crests per second: the plants' sway frequency, independent of the wind strength", (0.1, 3, 0.01));
+        yield return WindFloat("WaveStrength", () => Wind.WaveStrength, v => Wind.WaveStrength = v,
+            TuningLayout.WaveStrength, "wave bend relative to the gusts'", (0, 2, 0.01));
+        yield return WindFloat("WaveGroupSize", () => Wind.WaveGroupSize, v => Wind.WaveGroupSize = v,
+            TuningLayout.WaveGroupSize, "tile size of the noise that breaks the crests into groups", (5, 300, 1));
+        yield return WindFloat("WaveFadeEnd", () => Wind.WaveFadeEnd, v => Wind.WaveFadeEnd = v,
+            TuningLayout.WaveFadeEnd, "the waves fade out from half this distance to it (they alias on sparse far blades)", (5, 200, 1));
+        const string simHeading = "; CanopySim node (main.tscn)";
+        yield return new Tunable("CanopySim", "Enabled", simHeading, "Enabled = ",
+            () => CanopySim.Enabled, Loaded(CanopySim.Enabled), v => CanopySim.Enabled = v.AsBool(),
+            TuningLayout.SimOn, "CanopySim.Enabled: grass near the player swings with inertia and passes waves on (key 3); off: it follows the wind field directly");
+        yield return new Tunable("CanopySim", "DampingRatio", simHeading, "DampingRatio = ",
+            () => CanopySim.DampingRatio, Loaded(CanopySim.DampingRatio), v => CanopySim.DampingRatio = (float)v.AsDouble(),
+            TuningLayout.SimDamping, "CanopySim.DampingRatio: 1 follows the wind without overshoot, lower swings back further (natural frequency: the honami frequency)", (0.05, 1.5, 0.01));
+        yield return new Tunable("CanopySim", "CouplingSpeed", simHeading, "CouplingSpeed = ",
+            () => CanopySim.CouplingSpeed, Loaded(CanopySim.CouplingSpeed), v => CanopySim.CouplingSpeed = (float)v.AsDouble(),
+            TuningLayout.SimCoupling, "CanopySim.CouplingSpeed: speed of waves passing from plant to plant; 0: every patch on its own", (0, 4, 0.05));
+        yield return new Tunable("CanopySim", "TrampleDepth", simHeading, "TrampleDepth = ",
+            () => CanopySim.TrampleDepth, Loaded(CanopySim.TrampleDepth), v => CanopySim.TrampleDepth = (float)v.AsDouble(),
+            TuningLayout.TrampleDepth, "CanopySim.TrampleDepth: bend (in plant heights) of plants where you walk, pushed to either side of your path; 0: no trail", (0, 1.25, 0.01));
+        yield return new Tunable("CanopySim", "TrampleRadius", simHeading, "TrampleRadius = ",
+            () => CanopySim.TrampleRadius, Loaded(CanopySim.TrampleRadius), v => CanopySim.TrampleRadius = (float)v.AsDouble(),
+            TuningLayout.TrampleRadius, "CanopySim.TrampleRadius: plants within it are pressed down, deepest at your position, none at the rim", (0.1, 2, 0.05));
+        yield return new Tunable("CanopySim", "TrampleRecovery", simHeading, "TrampleRecovery = ",
+            () => CanopySim.TrampleRecovery, Loaded(CanopySim.TrampleRecovery), v => CanopySim.TrampleRecovery = (float)v.AsDouble(),
+            TuningLayout.TrampleRecovery, "CanopySim.TrampleRecovery: seconds until trampled plants have risen to a third of their bend", (0.5, 60, 0.5));
+        // A change regenerates the texture (a moment later); WindController then refreshes its CPU copy.
+        if (Wind.NoiseGenerator is FastNoiseLite noise)
+        {
+            const string noiseHeading = "; Noise_wind (main.tscn sub_resource)";
+            yield return new Tunable("Noise_wind", "seed", noiseHeading, "seed = ",
+                () => noise.Seed, Loaded(noise.Seed), v => noise.Seed = (int)Math.Round(v.AsDouble()),
+                TuningLayout.NoiseSeed, "Noise_wind.seed: a different gust pattern of the same character", (0, 100, 1));
+            yield return new Tunable("Noise_wind", "frequency", noiseHeading, "frequency = ",
+                () => noise.Frequency, Loaded(noise.Frequency), v => noise.Frequency = (float)v.AsDouble(),
+                TuningLayout.NoiseFrequency, "Noise_wind.frequency: noise cells per texel of the 512 px texture (higher: more, smaller gusts per tile)", (0.002, 0.05, 0.0005));
+            yield return new Tunable("Noise_wind", "fractal_octaves", noiseHeading, "fractal_octaves = ",
+                () => noise.FractalOctaves, Loaded(noise.FractalOctaves), v => noise.FractalOctaves = (int)Math.Round(v.AsDouble()),
+                TuningLayout.NoiseOctaves, "Noise_wind.fractal_octaves: layers of finer detail on the gusts", (1, 8, 1));
+            yield return new Tunable("Noise_wind", "fractal_lacunarity", noiseHeading, "fractal_lacunarity = ",
+                () => noise.FractalLacunarity, Loaded(noise.FractalLacunarity), v => noise.FractalLacunarity = (float)v.AsDouble(),
+                TuningLayout.NoiseLacunarity, "Noise_wind.fractal_lacunarity: how much finer each octave is", (1, 4, 0.05));
+            yield return new Tunable("Noise_wind", "fractal_gain", noiseHeading, "fractal_gain = ",
+                () => noise.FractalGain, Loaded(noise.FractalGain), v => noise.FractalGain = (float)v.AsDouble(),
+                TuningLayout.NoiseGain, "Noise_wind.fractal_gain: how strong each finer octave is (higher: choppier gusts)", (0, 1, 0.01));
+        }
+        const string rendering = "; project.godot [rendering]";
+        yield return new Tunable("roughness_limiter", "enabled", rendering, RoughnessLimiter.Setting + "enabled=",
+            () => RoughnessLimiter.Enabled, () => RoughnessLimiter.ProjectEnabled, v => RoughnessLimiter.Enabled = v.AsBool(),
+            TuningLayout.LimiterEnabled, RoughnessLimiter.Setting + "enabled");
+        yield return new Tunable("roughness_limiter", "amount", rendering, RoughnessLimiter.Setting + "amount=",
+            () => RoughnessLimiter.Amount, () => RoughnessLimiter.ProjectAmount, v => RoughnessLimiter.Amount = (float)v.AsDouble(),
+            TuningLayout.LimiterAmount, RoughnessLimiter.Setting + "amount", (0, 1, 0.01));
+        yield return new Tunable("roughness_limiter", "limit", rendering, RoughnessLimiter.Setting + "limit=",
+            () => RoughnessLimiter.Limit, () => RoughnessLimiter.ProjectLimit, v => RoughnessLimiter.Limit = (float)v.AsDouble(),
+            TuningLayout.LimiterLimit, RoughnessLimiter.Setting + "limit", (0, 1, 0.01));
+    }
+
+    /// <summary>A default fixed at the value passed: the setting as loaded.</summary>
+    private static Func<Variant> Loaded(Variant value) => () => value;
+
+    /// <summary>Sets a grass field property its chunks are built from; a change rebuilds the field.</summary>
+    private static Action<Variant> Rebuilding(GrassField field, Func<float> get, Action<float> set) => v =>
+    {
+        float value = (float)v.AsDouble();
+        if (get() == value)
+            return;
+        set(value);
+        field.CallDeferred(GrassField.MethodName.Rebuild);
+    };
+
+    /// <summary>The current lighting preset's valley mist strength.</summary>
+    private float ValleyMistDensityDefault => Settings.Lighting < Settings.Lightings.Count
+        ? Settings.Lightings[Settings.Lighting].FogHeightDensity
+        : 0f;
+}

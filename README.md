@@ -45,7 +45,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--msaa=off|2x|4x|8x`, `--screen-aa=off|fxaa|smaa`, `--render-scale=1.5`: start with this antialiasing.
 - `--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode.
 - `--motion-blur=off`: start without the motion blur. `--blur-probe=YAW,PITCH[,FORWARD]`: the blur sees a camera turned by these degrees (and moved forward this many metres) every frame, for screenshots and the bench.
-- `--menu`, `--tune`, `--perf`: start with the pause menu, the tuning panel or the perf panel open.
+- `--menu`, `--tune`, `--perf`: start with the pause menu, the tuning panel or the perf panel open; `--tune=wind` opens the tuning panel on that tab.
 - `--distances`: start with the grass distance markers shown.
 - `--shading-view=normal` (or `albedo`, `plant-normal`, `roughness`, `specular`, `ao`, `diffuse-light`, `specular-light`, `transmission`, `emission`): start in a shading debug view (key P).
 - `--screenshot=out.png`: captures a frame after 4 s and quits.
@@ -88,6 +88,8 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/RoughnessLimiter.cs` | Live access to Godot's screen-space roughness limiter (specular anti-aliasing; Esc menu → Graphics, F7 → Light) |
 | `scripts/TuningLayout.cs` | Where every tuning setting lives: tabs by topic, sections, readable labels; grass and ground settings that must match sit side by side |
 | `scripts/TuningPanel.cs` | F7 overlay built from `TuningLayout` (flowers and motes listed whole by shader group; grass or terrain uniforms missing from the layout land on an "Other" tab), each row resettable to its scene / project default; Copy puts the changed values on the clipboard; changed values are kept in `user://tuning.cfg` |
+| `scripts/TuningPanel.NodeSettings.cs` | The node and project settings the panel tunes besides the shader uniforms (grass fields, wind, canopy shadow and simulation, motes, roughness limiter) |
+| `scripts/TuningRows.cs` | The panel's row widgets: slider with a typed-number readout, colour, check box, dropdown, each with a reset button; one label column fitted to the longest label |
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
 | `scripts/CanopyShadow.cs` | Soft sun shadows of the grass canopy: splits the sun in two, one light shadowed by a lifted shadow-only copy of the terrain; owns the sun's energy and colour (lighting presets set them through it) and the canopy's fade-out distance |
 | `shaders/sky.gdshader` | Gradient sky, sun disk/glow, optional procedural layer, re-lit photo clouds |

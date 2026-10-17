@@ -1,0 +1,243 @@
+using System;
+using System.Globalization;
+using Godot;
+
+namespace Meadow;
+
+/// <summary>
+/// The row widgets of the <see cref="TuningPanel"/>: a label, the control
+/// (slider with a typed-number readout, colour picker, check box or
+/// dropdown) and a reset button, lit while the value differs from its
+/// default. Rows go into <see cref="Section"/>, the section being filled.
+/// The labels share one column, as wide as the longest label up to
+/// <see cref="MaxLabelWidth"/> (<see cref="FitLabels"/>).
+/// </summary>
+public sealed class TuningRows
+{
+    /// <summary>The section the next rows go into.</summary>
+    public VBoxContainer? Section { get; set; }
+
+    /// <summary>Narrowest and widest label column (px at the 1600x900 base). Longer
+    /// labels end in an ellipsis and show in full in their tooltip.</summary>
+    public const float MinLabelWidth = 150f, MaxLabelWidth = 240f;
+
+    /// <summary>The labels added since the last <see cref="FitLabels"/>.</summary>
+    private readonly System.Collections.Generic.List<Label> _labels = new();
+
+    /// <summary>The open number field, if any: a click outside it applies it.</summary>
+    private LineEdit? _numberEdit;
+
+    private HBoxContainer AddRow(string label, string tooltip)
+    {
+        var row = new HBoxContainer();
+        var text = new Label
+        {
+            Text = label, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            TooltipText = tooltip, MouseFilter = Control.MouseFilterEnum.Pass,
+        };
+        row.AddChild(text);
+        Section!.AddChild(row);
+        _labels.Add(text);
+        return row;
+    }
+
+    /// <summary>
+    /// Gives the labels added since the last call one column width: the
+    /// longest label's, within <see cref="MinLabelWidth"/>..<see cref="MaxLabelWidth"/>.
+    /// Call once the rows are in the tree (the font comes from the theme).
+    /// </summary>
+    public void FitLabels()
+    {
+        float width = MinLabelWidth;
+        foreach (Label label in _labels)
+            width = Mathf.Max(width, TextWidth(label) + 8f);
+        width = Mathf.Min(width, MaxLabelWidth);
+        foreach (Label label in _labels)
+        {
+            label.CustomMinimumSize = new Vector2(width, 0f);
+            if (TextWidth(label) + 8f > width)
+                label.TooltipText = $"{label.Text}\n{label.TooltipText}";
+        }
+        _labels.Clear();
+    }
+
+    private static float TextWidth(Label label) =>
+        label.GetThemeFont("font").GetStringSize(label.Text, HorizontalAlignment.Left, -1, label.GetThemeFontSize("font_size")).X;
+
+    /// <summary>The row's reset button: enabled while the value differs from its default.</summary>
+    private static Button AddResetButton(HBoxContainer row, Action reset)
+    {
+        var button = new Button { Text = "↺", TooltipText = "Reset to default", FocusMode = Control.FocusModeEnum.None, Flat = true };
+        button.Pressed += reset;
+        row.AddChild(button);
+        return button;
+    }
+
+    public void AddSlider(string label, string tooltip, double min, double max, double step, Func<double> current, double initial, Action<double> changed)
+    {
+        HBoxContainer row = AddRow(label, tooltip);
+        double value = current();
+        var slider = new HSlider
+        {
+            MinValue = Math.Min(min, Math.Min(value, initial)), MaxValue = Math.Max(max, Math.Max(value, initial)), Step = step, Value = value,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            FocusMode = Control.FocusModeEnum.None,
+            Scrollable = false, // the wheel scrolls the page, not the slider under the cursor
+        };
+        // Click the number to type one.
+        var readout = new Button
+        {
+            Text = Format((float)value, step), CustomMinimumSize = new Vector2(56f, 0f), Alignment = HorizontalAlignment.Right,
+            Flat = true, FocusMode = Control.FocusModeEnum.None, TooltipText = "Click to type a value", MouseDefaultCursorShape = Control.CursorShape.Ibeam,
+        };
+        row.AddChild(slider);
+        row.AddChild(readout);
+        Button reset = null!;
+        // Sets the value exactly: the slider snaps to its step, a reset or typed value need not.
+        void SetExactly(double v)
+        {
+            slider.MinValue = Math.Min(slider.MinValue, v);
+            slider.MaxValue = Math.Max(slider.MaxValue, v);
+            slider.SetValueNoSignal(v);
+            changed(v);
+            readout.Text = Format((float)v, step);
+            reset.Disabled = Mathf.IsEqualApprox(v, initial);
+        }
+        reset = AddResetButton(row, () => SetExactly(initial));
+        reset.Disabled = Mathf.IsEqualApprox(value, initial);
+        slider.ValueChanged += v =>
+        {
+            changed(v);
+            readout.Text = Format((float)v, step);
+            reset.Disabled = Mathf.IsEqualApprox(v, initial);
+        };
+        readout.Pressed += () => EditNumber(readout, current(), step, SetExactly);
+    }
+
+    /// <summary>
+    /// Swaps a slider's readout for a text field holding the value. Enter or
+    /// clicking elsewhere applies a valid number (an invalid one is dropped),
+    /// Esc discards it.
+    /// </summary>
+    private void EditNumber(Button readout, double value, double step, Action<double> apply)
+    {
+        var edit = new LineEdit
+        {
+            Text = Format((float)value, step), CustomMinimumSize = readout.Size, Alignment = HorizontalAlignment.Right,
+            SelectAllOnFocus = true, CaretBlink = true,
+        };
+        readout.AddSibling(edit);
+        readout.Visible = false;
+        bool done = false;
+        void Finish(bool accept)
+        {
+            if (done)
+                return;
+            done = true;
+            if (accept && ParseNumber(edit.Text) is double typed)
+                apply(typed);
+            readout.Visible = true;
+            _numberEdit = null;
+            edit.QueueFree();
+        }
+        edit.TextSubmitted += _ => Finish(true);
+        edit.FocusExited += () => Finish(true);
+        edit.GuiInput += e =>
+        {
+            if (e.IsActionPressed(InputActions.PauseMenu))
+            {
+                edit.AcceptEvent(); // Esc: closes the field, not the panel
+                Finish(false);
+            }
+        };
+        _numberEdit = edit;
+        edit.GrabFocus();
+    }
+
+    /// <summary>The panel's <see cref="Node._Input"/>: clicks on unfocusable controls (sliders,
+    /// the page) would not take the focus away from an open number field.</summary>
+    public void Input(InputEvent @event)
+    {
+        if (_numberEdit is LineEdit edit && @event is InputEventMouseButton { Pressed: true } click
+            && !edit.GetGlobalRect().HasPoint(click.Position))
+            edit.ReleaseFocus();
+    }
+
+    /// <summary>A typed number: invariant, a decimal comma also accepted; null unless finite.</summary>
+    public static double? ParseNumber(string text)
+    {
+        text = text.Trim();
+        if (text.Contains(',') && text.Contains('.'))
+            return null;
+        return double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v)
+            ? v
+            : null;
+    }
+
+    public void AddColor(string label, string tooltip, Color value, Func<Color> initial, Action<Color> changed)
+    {
+        HBoxContainer row = AddRow(label, tooltip);
+        var picker = new ColorPickerButton { Color = value, EditAlpha = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0f, 22f) };
+        row.AddChild(picker);
+        Button reset = null!;
+        reset = AddResetButton(row, () =>
+        {
+            picker.Color = initial(); // does not emit ColorChanged
+            changed(picker.Color);
+            reset.Disabled = true;
+        });
+        reset.Disabled = value.IsEqualApprox(initial());
+        picker.ColorChanged += c =>
+        {
+            changed(c);
+            reset.Disabled = c.IsEqualApprox(initial());
+        };
+    }
+
+    public void AddCheck(string label, string tooltip, bool value, bool initial, Action<bool> changed)
+    {
+        HBoxContainer row = AddRow(label, tooltip);
+        var check = new CheckBox { ButtonPressed = value, FocusMode = Control.FocusModeEnum.None, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        row.AddChild(check);
+        Button reset = AddResetButton(row, () => check.ButtonPressed = initial);
+        reset.Disabled = value == initial;
+        check.Toggled += on =>
+        {
+            changed(on);
+            reset.Disabled = on == initial;
+        };
+    }
+
+    /// <summary>A dropdown over <paramref name="choices"/> (an enum uniform: index = value).</summary>
+    public void AddChoice(string label, string tooltip, string[] choices, int value, int initial, Action<int> changed)
+    {
+        HBoxContainer row = AddRow(label, tooltip);
+        var list = new OptionButton { FocusMode = Control.FocusModeEnum.None, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        foreach (string choice in choices)
+            list.AddItem(choice.Trim());
+        list.Selected = value;
+        row.AddChild(list);
+        Button reset = null!;
+        reset = AddResetButton(row, () =>
+        {
+            list.Selected = initial;
+            changed(initial);
+            reset.Disabled = true;
+        });
+        reset.Disabled = value == initial;
+        list.ItemSelected += i =>
+        {
+            changed((int)i);
+            reset.Disabled = i == initial;
+        };
+    }
+
+    /// <summary>A slider readout: at least three decimals, more when the slider's step is finer.</summary>
+    private static string Format(float v, double step)
+    {
+        int decimals = 3;
+        while (decimals < 6 && step > 0 && step < Math.Pow(10, -decimals) * 0.999)
+            decimals++;
+        return v.ToString("0." + new string('#', decimals), CultureInfo.InvariantCulture);
+    }
+}

@@ -67,5 +67,17 @@ public static class TuningPresets
             Global("meadow_octave_10cm", 0.35f), Global("meadow_octave_1m", 0.35f),
             Global("meadow_octave_10m", 0.35f), Global("meadow_octave_100m", 0.75f),
         }),
+        // For diagnosing blade shading: few, wide, tall, upright, still blades
+        // without tufts, translucency or canopy shadow, with strongly rounded normals.
+        new("Blade debug", new[]
+        {
+            ("Mat_grass", "flutter", (Variant)0f), ("Mat_grass", "translucency", (Variant)0f),
+            ("Mat_grass", "blade_width", (Variant)0.195f), ("Mat_grass", "blade_lean", (Variant)0f),
+            ("Mat_grass", "tufts", (Variant)false), ("Mat_grass", "normal_rounding", (Variant)4f),
+            ("Grass", "BladesPerSquareMeter", (Variant)0.1f),
+            ("CanopyShadow", "Enabled", (Variant)false),
+            ("Wind", "Strength", (Variant)0f),
+            Global("blade_height", 1.475f),
+        }),
     };
 }

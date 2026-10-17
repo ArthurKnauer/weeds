@@ -693,7 +693,7 @@ public partial class TuningPanel : Control
     {
         ResetValues();
         _preset = Mathf.Clamp(index, 0, TuningPresets.All.Length - 1);
-        ApplyValues(TuningPresets.All[_preset].ToConfig());
+        ApplyValues(TuningPresets.All[_preset].ToConfig(), includePlayerSettings: true);
         Rebuild();
     }
 
@@ -962,21 +962,26 @@ public partial class TuningPanel : Control
     }
 
     /// <summary>Whether a saved value of <paramref name="section"/>/<paramref name="key"/> would be applied (for the tests).</summary>
-    internal bool IsSavedTunable(string section, string key) => Tunables().Any(t => t.Saved && t.Section == section && t.Key == key);
+    internal bool IsTunable(string section, string key) => Tunables().Any(t => t.Section == section && t.Key == key);
+
+    /// <summary>The current value of a tunable, by its saved section and key.</summary>
+    internal Variant TunableValue(string section, string key) => Tunables().First(t => t.Section == section && t.Key == key).Get();
 
     /// <summary>
     /// Sets every tunable the file has a usable value for: same type as its default
     /// (whole floats may come back as ints), and selects the preset it names. Unknown
-    /// keys, such as a uniform since removed, are ignored.
+    /// keys, such as a uniform since removed, are ignored. Player settings
+    /// (<see cref="Tunable.Saved"/> false) only with <paramref name="includePlayerSettings"/>:
+    /// a preset sets them, the saved file leaves them to their owner.
     /// </summary>
-    internal void ApplyValues(ConfigFile config)
+    internal void ApplyValues(ConfigFile config, bool includePlayerSettings = false)
     {
         if (config.HasSectionKey(PanelSection, PresetKey))
         {
             string name = config.GetValue(PanelSection, PresetKey).AsString();
             _preset = Math.Max(0, Array.FindIndex(TuningPresets.All, p => p.Name == name));
         }
-        foreach (Tunable tunable in Tunables().Where(t => t.Saved).ToList())
+        foreach (Tunable tunable in Tunables().Where(t => t.Saved || includePlayerSettings).ToList())
         {
             if (!config.HasSectionKey(tunable.Section, tunable.Key))
                 continue;

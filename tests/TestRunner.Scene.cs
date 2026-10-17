@@ -194,8 +194,10 @@ public partial class TestRunner
             {
                 TuningPreset preset = TuningPresets.All[i];
                 foreach (var (section, key, _) in preset.Values)
-                    Check(panel.IsSavedTunable(section, key), $"preset '{preset.Name}' sets {section}/{key}, which the panel does not tune");
+                    Check(panel.IsTunable(section, key), $"preset '{preset.Name}' sets {section}/{key}, which the panel does not tune");
                 panel.ApplyPreset(i);
+                foreach (var (section, key, value) in preset.Values.Where(v => v.Section != TuningPanel.GlobalsSection))
+                    Check(MaterialValues.EqualApprox(panel.TunableValue(section, key), value), $"preset '{preset.Name}' leaves {section}/{key} at {panel.TunableValue(section, key)}");
                 foreach (var (section, key, value) in preset.Values.Where(v => v.Section == TuningPanel.GlobalsSection))
                     Check(Mathf.IsEqualApprox((float)ShaderGlobals.Get(key).AsDouble(), (float)value.AsDouble()), $"preset '{preset.Name}' leaves {key} at {ShaderGlobals.Get(key)}");
 

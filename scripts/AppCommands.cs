@@ -7,7 +7,8 @@ namespace Meadow;
 /// App and debug commands reached by key: the grass toggle
 /// (1: hides grass and flowers, to compare the bare ground with them), the
 /// wind view (2: hides them too and paints the wind field on the ground), the
-/// canopy simulation near the player (3: on or off, to compare), a ball in
+/// canopy simulation near the player (3: on or off, to compare), blades
+/// turning into the wind (4: <see cref="GrassField.WindTurn"/>), a ball in
 /// the near density fade band (5: cycles colours, then off; <see cref="FadeBall"/>), how
 /// that band fades (7: <see cref="NearFadeCoverage"/>), tufts (9: on or off,
 /// <see cref="GrassField.Tufts"/>), the trample view (0: like the wind view,
@@ -146,6 +147,11 @@ public partial class AppCommands : Node
         {
             CanopySim.Enabled = !CanopySim.Enabled;
             Toasts.Post($"Wind simulation near you: {Toasts.OnOff(CanopySim.Enabled)}");
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleWindTurn))
+        {
+            Grass.WindTurn = !Grass.WindTurn;
+            Toasts.Post($"Blades turn into the wind: {Toasts.OnOff(Grass.WindTurn)}");
         }
         else if (@event.IsActionPressed(InputActions.ToggleFadeBall))
         {

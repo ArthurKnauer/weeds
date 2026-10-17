@@ -26,6 +26,15 @@ uniform float blade_lean = 0.35;
 // height instead of shrinking, so nothing visibly grows as you walk. Other
 // thinning still shrinks.
 uniform bool near_fade_dither = true;
+// In gusts blades turn their flat face into the wind, as real blades twist
+// and fold over their face instead of bending edge-on (GodotGrass): patches
+// turn alike and change brightness through the real normals. wind_twist is
+// the share of the turn in a full gust (b.sheen 0.6), following the slow
+// travelling gusts, not the flutter, so blades don't spin back and forth.
+// view_thicken still turns edge-on blades' width toward the camera, from
+// the turned facing. Off: blades keep their own facing (key 4).
+uniform bool wind_turn = true;
+uniform float wind_twist : hint_range(0.0, 1.0, 0.05) = 0.5;
 
 group_uniforms clumping;
 // Grass grows in tufts: the blades nearest one jittered point per cell of
@@ -161,6 +170,13 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 	b.canopy = canopy;
 	b.field_normal = grass_field_normal(world_slope_normal(world.slope), gust, field_tilt);
 	b.sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
+	if (wind_turn) {
+		// The wind, the push and the trampling, not the blade's own lean; the
+		// target on the nearer side, as blades are double-sided.
+		vec2 target = normalize(b.bend - lean + vec2(1e-5, 0.0));
+		target *= dot(target, facing_xz) < 0.0 ? -1.0 : 1.0;
+		b.facing = normalize(mix(facing_xz, target, wind_twist * smoothstep(0.0, 0.6, b.sheen)) + vec2(1e-5, 0.0));
+	}
 	// Per plant, so the palette (hue shifts are costly) is worked out per blade.
 	vec3 meadow = meadow_variation(origin.xz);
 	b.tip_color = meadow_tip_color(dryness, mix(r1, tuft.z, clump_color * tufted) * 0.6 + clump * 0.4, meadow);

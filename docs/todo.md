@@ -64,7 +64,7 @@ Measured, not applied (revisit if the trade-off changes):
     `mix(1.0, upright, wind_upright)` before `* wind_bend`. Uniform
     `wind_upright : hint_range(0.0, 1.0, 0.05) = 0.0` in grass_common's
     wind group; a row in Wind → "Blades". The facing part (blades edge-on
-    to the wind) is "Blades turn into the wind" below.
+    to the wind) is done: "Blades turn into the wind" (`docs/done.md`).
 - [ ] **Length-preserving blade curve** (G4, Jahrmann, AMD). A quadratic
   Bézier with Gravesen's length correction. The current bend only roughly
   preserves length (the "sag" term).
@@ -171,41 +171,6 @@ match pixel for pixel before tuning. Then tune by eye in F7 and hand over
 motion changes with the slider to compare. Shader-only changes: run the
 bench (perf rule) and `run_tests.tscn` (the compute passes compile from
 these includes); skip the smoke test.
-
-- [ ] **Blades turn into the wind.** GodotGrass turns each blade around its
-  vertical axis toward the wind as the wind strengthens
-  (`rotate_y(mix(own_angle, wind_dir, strength))`). We never turn
-  `facing`: `grass_bend` adds the bend in any direction, so a blade edge-on
-  to the wind bends within its own plane, which is stiff on a real blade.
-  Real blades twist and fold over their flat face. In a gust, whole patches
-  would turn their faces alike and change brightness through the real
-  normals, which `wind_sheen` only fakes now. Complements G8 (wind response
-  by orientation) and may make it unnecessary.
-  - **Where:** `grass_blade()` in `grass_blade.gdshaderinc`, right after
-    `b.bend = grass_bend(...)`. `b.facing` is already packed
-    (`grass_blade_pack` row0.x / row1.x), so the vertex shader gets it with
-    no change to the layout. `side` in `grass.gdshader` follows from `b.facing`, so
-    `view_thicken`, the normals and the shadows all follow.
-  - **How:** `vec2 wind_part = b.bend - lean;` (the wind, the push and the
-    trampling, but not the blade's own lean). Pick the target on the nearer
-    side, because blades are double-sided:
-    `target = normalize(wind_part + 1e-5); target *= dot(target, facing_xz) < 0.0 ? -1.0 : 1.0;`.
-    Then `b.facing = normalize(mix(facing_xz, target, wind_twist * smoothstep(0.0, 0.6, b.sheen)) + vec2(1e-5, 0.0));`,
-    the same mix-and-normalize style as `clump_facing`. Move the
-    `b.sheen = ...` line above it. The amount comes from `b.sheen` (gust²
-    × `wind_strength`, the slow travelling gusts), not from
-    `length(wind_part)`. That part includes the 2–3 Hz flutter, which
-    would spin blades back and forth and shimmer.
-  - **Uniform:** `uniform float wind_twist : hint_range(0.0, 1.0, 0.05) = 0.0;`
-    in the `blade` group of `grass_blade.gdshaderinc`.
-    `GdShaderGlsl` parses it into the compute uniform block on its own.
-    Add a row to `TuningLayout.cs` → Wind → "Blades"
-    (`G("wind_twist", "blades turn into the wind")`); the test "Tuning
-    layout places every grass and terrain uniform once" fails without it.
-  - **Cards:** skip them (`grass_cards.gdshader` has its own facing). A
-    flower card turned edge-on to the viewer disappears.
-  - **After tuning:** compare against `wind_sheen` 0. The fake sheen
-    probably needs lowering once the real normals carry the waves.
 
 - [ ] **Stiffness per tuft.** GodotGrass varies the bend and the wind
   amplitude per clump (`clump_noise`). Our tufts share height, facing,

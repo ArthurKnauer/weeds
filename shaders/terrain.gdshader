@@ -42,9 +42,13 @@ uniform float ground_fuzz : hint_range(0.0, 2.0, 0.01) = 1.0;
 // lightness factor like the plants' translucency, so the hue stays the
 // ground's own noise-varied canopy colour.
 uniform float far_translucency : hint_range(0.0, 1.0, 0.01) = 0.08;
-// Debug view (key 2, AppCommands.cs): the ground shows the wind field's
-// field unlit, as the grass reads it (its bend per unit wind strength).
+// Debug view (key 2, AppCommands.cs): the ground shows the wind field
+// unlit. By default the bend the grass feels (times wind_strength: lulls
+// darken, strong wind brightens; strength 1 shows the pattern as is);
+// wind_view_pattern leaves the strength out, so the gust pattern and its
+// travel stay readable in light air.
 uniform bool wind_view = false;
+uniform bool wind_view_pattern = false;
 // Debug view (key 0, AppCommands.cs): the ground shows the trampled canopy
 // unlit, as the plants read it: hue by the direction the plants are pressed
 // (red: +x, then yellow, green, cyan towards +z...), brightness by the bend,
@@ -200,6 +204,7 @@ void fragment() {
 		if (sim > 0.0) {
 			field = mix(field, length(canopy_sim_bend(xz)) / max(wind_strength, 1e-3), sim);
 		}
+		field *= wind_view_pattern ? 1.0 : wind_strength;
 		ALBEDO = vec3(0.0);
 		EMISSION = vec3(field / (WIND_GUST_GAIN + wind_shape.y));
 		RIM = 0.0;

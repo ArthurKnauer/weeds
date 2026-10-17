@@ -291,7 +291,7 @@ public partial class SettingsMenu : Control
         _perf = AddCheck(debug, "Performance panel  (F4)", on => { if (Perf.Visible != on) Trigger(InputActions.TogglePerf); });
         _distances = AddCheck(debug, "Grass distance markers  (6)", on => { if (DistanceMarkers.Shown != on) Trigger(InputActions.ToggleDistanceMarkers); });
         _grass = AddCheck(debug, "Grass and flowers  (1)", on => { if (Commands.Grass.Visible != on) Trigger(InputActions.ToggleGrass); });
-        _windView = AddCheck(debug, "Wind field on the ground  (2)", on => { if (Commands.WindView != on) Trigger(InputActions.ToggleWindView); });
+        _windView = AddCheck(debug, "Wind field on the ground  (2: bend, pattern)", on => { if (Commands.WindView != on) Commands.SetWindView(on); });
         _trampleView = AddCheck(debug, "Trampled grass on the ground  (0)", on => { if (Commands.TrampleView != on) Trigger(InputActions.ToggleTrampleView); });
         _canopySim = AddCheck(debug, "Wind simulation near you  (3)", on => { if (Commands.CanopySim.Enabled != on) Trigger(InputActions.ToggleCanopySim); });
         _windTurn = AddCheck(debug, "Blades turn into the wind  (4)", on => { if (Commands.Grass.WindTurn != on) Trigger(InputActions.ToggleWindTurn); });

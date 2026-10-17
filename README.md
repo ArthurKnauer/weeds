@@ -12,7 +12,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 ## Controls
 WASD move · Shift sprint · Space jump · F fly mode (Space up, Ctrl or C down, Shift fast) · Mouse look · wind strength in the menu or F7 → Wind ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
-1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground) · 3 wind simulation near you on/off · P shading debug views (albedo, normals, roughness, specular, AO, diffuse / specular light, light through plants, emission; Shift+P back, Ctrl+P to the scene) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
+1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground: the bend the grass feels, 2 again the gust pattern without the strength, 2 again off) · 3 wind simulation near you on/off · 4 blades turn into the wind on/off · P shading debug views (albedo, normals, roughness, specular, AO, diffuse / specular light, light through plants, emission; Shift+P back, Ctrl+P to the scene) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
 Esc opens the pause menu (it also opens when the window loses focus), in four tabs:
 World (lighting golden hour / morning, wind), Graphics (fullscreen, motion blur, and
@@ -52,7 +52,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--perf-dump`: runs the per-feature GPU breakdown, prints the panel and quits.
 - `--bench=5`: the grass bench (see CLAUDE.md), prints the GPU medians and quits; exit code 1 over budget.
   Pass the engine flag `--fixed-fps 60` too; seconds count at that rate.
-- `--wind-view`: starts in the wind view (key 2).
+- `--wind-view`: starts in the wind view (key 2); `--wind-view=pattern` in its gust-pattern mode.
 - `--canopy-sim=off|on`: the wind simulation near the player (key 3).
 - `--wind-wav=out.wav`: records 15 s of the wind sound (plus its driving levels in out.wav.csv) and quits.
 - `--only=movement,menu`: smoke test only, the steps to run.

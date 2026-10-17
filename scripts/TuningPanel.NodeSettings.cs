@@ -111,7 +111,7 @@ public partial class TuningPanel
             (0, WindController.MaxStrength, 0.05), Saved: false);
         yield return new Tunable("Wind", "Speed", windHeading, "Speed = ",
             () => Wind.Speed, Loaded(Wind.Speed), v => Wind.Speed = (float)v.AsDouble(),
-            TuningLayout.WindSpeed, "Wind.Speed: how fast the gusts travel across the field", (0, 30, 0.1));
+            TuningLayout.WindSpeed, "Wind.Speed: how fast the gusts travel across the field at strength 1 (x sqrt of the strength)", (0, 30, 0.1));
         yield return new Tunable("Wind", "Scale", windHeading, "Scale = ",
             () => Wind.Scale, Loaded(Wind.Scale), v => Wind.Scale = (float)v.AsDouble(),
             TuningLayout.WindScale, "Wind.Scale: noise texture repeats per metre across the wind (smaller: larger gusts; 0.011 is one tile per 91 m)", (0.001, 0.05, 0.0005));

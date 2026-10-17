@@ -20,7 +20,9 @@ public partial class WindController : Node
     /// <summary>Gust noise texture; the same resource the grass and terrain materials sample.
     /// When it regenerates (its noise tuned), the CPU copy follows.</summary>
     [Export] public Texture2D Noise { get; set; } = null!;
-    /// <summary>Speed at which gusts travel across the field, m/s.</summary>
+    /// <summary>Speed at which gusts travel across the field at strength 1, m/s. It follows
+    /// the square root of the current strength (the bend goes with the drag, about the
+    /// wind speed squared), lulls included: light air carries its gusts slowly.</summary>
     [Export(PropertyHint.Range, "0,30,0.1")] public float Speed { get; set; } = 7f;
     /// <summary>Noise UV per metre across the wind (smaller: larger gusts).</summary>
     [Export(PropertyHint.Range, "0.001,0.1,0.0005")] public float Scale { get; set; } = 0.011f;
@@ -112,7 +114,7 @@ public partial class WindController : Node
         float axisAngle = Mathf.DegToRad(DirectionDegrees);
         var axis = new Vector2(Mathf.Cos(axisAngle), Mathf.Sin(axisAngle));
         // Wind velocity in the field's frame: along and across the mean wind.
-        Vector2 v = Direction * Speed;
+        Vector2 v = Direction * Speed * Mathf.Sqrt(Mathf.Max(CurrentStrength, 0f));
         var frame = new Vector2(v.Dot(axis), v.Dot(new Vector2(-axis.Y, axis.X)));
         float stretch = Mathf.Max(GustStretch, 0.01f);
         float groupScale = 1f / Mathf.Max(WaveGroupSize, 0.01f);

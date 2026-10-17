@@ -6,7 +6,8 @@ namespace Meadow;
 /// <summary>
 /// App and debug commands reached by key: the grass toggle
 /// (1: hides grass and flowers, to compare the bare ground with them), the
-/// wind view (2: hides them too and paints the wind field on the ground), the
+/// wind view (2: hides them too and paints the wind field on the ground: the
+/// bend the grass feels, 2 again the gust pattern without the strength, 2 again off), the
 /// canopy simulation near the player (3: on or off, to compare), blades
 /// turning into the wind (4: <see cref="GrassField.WindTurn"/>), a ball in
 /// the near density fade band (5: cycles colours, then off; <see cref="FadeBall"/>), how
@@ -22,7 +23,7 @@ namespace Meadow;
 ///
 /// Passing <c>-- --screenshot=path.png</c> on the command line captures one
 /// frame after a short warm-up and quits (handy for automated checks);
-/// <c>-- --wind-view</c> starts in the wind view, <c>-- --trample-view</c> in the trample view, <c>-- --fade-ball</c> with the ball shown,
+/// <c>-- --wind-view</c> starts in the wind view (<c>--wind-view=pattern</c> in its pattern mode), <c>-- --trample-view</c> in the trample view, <c>-- --fade-ball</c> with the ball shown,
 /// <c>-- --fade-dither</c> with the near fade as the pixel dither instead of MSAA coverage,
 /// <c>-- --shading-view=&lt;key&gt;</c> in a shading view.
 /// </summary>
@@ -41,7 +42,7 @@ public partial class AppCommands : Node
 
     private const double AutoScreenshotDelay = 4.0;
 
-    private static readonly StringName WindViewParam = "wind_view", TrampleViewParam = "trample_view";
+    private static readonly StringName WindViewParam = "wind_view", WindViewPatternParam = "wind_view_pattern", TrampleViewParam = "trample_view";
 
     private double _time;
     private bool _grassBeforeView;
@@ -50,6 +51,8 @@ public partial class AppCommands : Node
     private bool _nearFadeMsaa;
 
     public bool WindView { get; private set; }
+    /// <summary>The wind view leaves the strength out: the gust pattern at full contrast whatever the wind.</summary>
+    public bool WindViewPattern { get; private set; }
     /// <summary>The ground shows the trampled canopy (key 0); like the wind view, it hides the grass.</summary>
     public bool TrampleView { get; private set; }
 
@@ -97,8 +100,8 @@ public partial class AppCommands : Node
         };
         AddChild(ShadingView);
         _autoScreenshotPath = CommandLine.Value("--screenshot");
-        if (CommandLine.Has("--wind-view"))
-            SetWindView(true);
+        if (CommandLine.Has("--wind-view") || CommandLine.Value("--wind-view") == "pattern")
+            SetWindView(true, CommandLine.Value("--wind-view") == "pattern");
         if (CommandLine.Has("--trample-view"))
             SetTrampleView(true);
         NearFadeCoverage = !CommandLine.Has("--fade-dither");
@@ -135,8 +138,16 @@ public partial class AppCommands : Node
         }
         else if (@event.IsActionPressed(InputActions.ToggleWindView))
         {
-            SetWindView(!WindView);
-            Toasts.Post($"Wind field view: {Toasts.OnOff(WindView)}");
+            // Off, then the bend, then the pattern.
+            if (!WindView)
+                SetWindView(true);
+            else if (!WindViewPattern)
+                SetWindView(true, pattern: true);
+            else
+                SetWindView(false);
+            Toasts.Post(!WindView ? "Wind field view: off"
+                : WindViewPattern ? "Wind field view: gust pattern, strength left out  (2: off)"
+                : "Wind field view: bend the grass feels  (2: gust pattern)");
         }
         else if (@event.IsActionPressed(InputActions.ToggleTrampleView))
         {
@@ -190,8 +201,15 @@ public partial class AppCommands : Node
         }
     }
 
-    /// <summary>The ground views hide the grass, one at a time; leaving them restores what the grass toggle had.</summary>
-    private void SetWindView(bool on) => SetGroundView(on, false);
+    /// <summary>The wind view (key 2): the bend the grass feels, or with <paramref name="pattern"/> the gust
+    /// pattern without the strength. The ground views hide the grass, one at a time; leaving them restores
+    /// what the grass toggle had.</summary>
+    public void SetWindView(bool on, bool pattern = false)
+    {
+        SetGroundView(on, false);
+        WindViewPattern = on && pattern;
+        Terrain.TerrainMaterial.SetShaderParameter(WindViewPatternParam, WindViewPattern);
+    }
 
     private void SetTrampleView(bool on) => SetGroundView(false, on);
 

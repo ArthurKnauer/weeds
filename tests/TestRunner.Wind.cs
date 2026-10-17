@@ -66,6 +66,34 @@ public partial class TestRunner
         }
     }
 
+    [Test("Gusts travel at the speed times the square root of the strength")]
+    private static void GustSpeedFollowsStrength()
+    {
+        Vector4 Travel(float strength)
+        {
+            // Unparented: _Process only moves the field and publishes the globals.
+            var wind = new WindController { Strength = strength, Breathing = 0f, DirectionWanderDegrees = 0f, Noise = new NoiseTexture2D() };
+            try
+            {
+                wind._Process(0.1);
+                // Offsets wrap into [0, 1): a small step backwards lands just below 1.
+                Vector4 o = wind.State.GustOffsets;
+                float Unwrap(float v) => v > 0.5f ? v - 1f : v;
+                return new Vector4(Unwrap(o.X), Unwrap(o.Y), Unwrap(o.Z), Unwrap(o.W));
+            }
+            finally
+            {
+                wind.Free();
+                foreach (string name in WindState.GlobalNames)
+                    ShaderGlobals.Reset(name);
+            }
+        }
+        Vector4 full = Travel(1f), quarter = Travel(0.25f), calm = Travel(0f);
+        Check(full.LengthSquared() > 1e-6f, $"gusts moved at strength 1: {full}");
+        Check((quarter - full * 0.5f).Length() < 1e-5f, $"a quarter of the strength travels half as far: {quarter} vs {full}");
+        Check(calm.Length() < 1e-7f, $"no wind, no travel: {calm}");
+    }
+
     [Test("Wind waves fade with distance and ride on the gusts")]
     private static void WindWaveDetail()
     {

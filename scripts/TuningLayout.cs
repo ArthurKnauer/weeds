@@ -228,7 +228,7 @@ public static class TuningLayout
         {
             new("Gusts (2 shows the wind field on the ground)", new TuningEntry[]
             {
-                new NodeEntry(WindStrength, "strength"), new NodeEntry(WindSpeed, "travel speed (m/s)"), new NodeEntry(WindScale, "noise per metre"),
+                new NodeEntry(WindStrength, "strength"), new NodeEntry(WindSpeed, "travel speed at strength 1 (m/s)"), new NodeEntry(WindScale, "noise per metre"),
                 new NodeEntry(WindDirection, "direction (°)"), new NodeEntry(WindWander, "direction wander (°)"),
                 new NodeEntry(WindBreathing, "strength breathing"),
                 new NodeEntry(GustStretch, "length along the wind"), new NodeEntry(GustEvolution, "evolve (1: frozen)"),
@@ -339,7 +339,7 @@ public static class TuningLayout
         Entries.OfType<UniformEntry>().Where(e => e.Target == target).Select(e => e.Name);
 
     /// <summary>Terrain uniforms a node sets: <see cref="CanopyShadow.FadeEnd"/> (a node row) and the wind and trample views (keys 2 and 0, <see cref="AppCommands"/>).</summary>
-    private static readonly string[] TerrainDriven = { "canopy_shadow_end", "wind_view", "trample_view" };
+    private static readonly string[] TerrainDriven = { "canopy_shadow_end", "wind_view", "wind_view_pattern", "trample_view" };
 
     /// <summary>Uniforms that are not tuned as uniforms in the panel: driven by code.</summary>
     public static IReadOnlyCollection<string> Untunable(TuningTarget target) => target switch

@@ -521,6 +521,30 @@ public partial class TuningPanel : Control
         };
     }
 
+    /// <summary>A dropdown over <paramref name="choices"/> (an enum uniform: index = value).</summary>
+    private void AddChoiceRow(string label, string tooltip, string[] choices, int value, int initial, Action<int> changed)
+    {
+        HBoxContainer row = AddRow(label, tooltip);
+        var list = new OptionButton { FocusMode = FocusModeEnum.None, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        foreach (string choice in choices)
+            list.AddItem(choice.Trim());
+        list.Selected = value;
+        row.AddChild(list);
+        Button reset = null!;
+        reset = AddResetButton(row, () =>
+        {
+            list.Selected = initial;
+            changed(initial);
+            reset.Disabled = true;
+        });
+        reset.Disabled = value == initial;
+        list.ItemSelected += i =>
+        {
+            changed((int)i);
+            reset.Disabled = i == initial;
+        };
+    }
+
     private void AddUniformRow(TuningTarget target, ShaderMaterial material, string name, string label)
     {
         if (material.Shader is not Shader shader || !Defaults(material).TryGetValue(name, out Variant initial)
@@ -546,6 +570,10 @@ public partial class TuningPanel : Control
                 break;
             case Variant.Type.Bool:
                 AddCheckRow(label, tooltip, value.AsBool(), initial.AsBool(), on => material.SetShaderParameter(name, on));
+                break;
+            case Variant.Type.Int when info.Hint == PropertyHint.Enum:
+                AddChoiceRow(label, tooltip, info.HintString.Split(','), (int)value.AsInt64(), (int)initial.AsInt64(),
+                    i => material.SetShaderParameter(name, i));
                 break;
             case Variant.Type.Int:
             {

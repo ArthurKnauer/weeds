@@ -18,6 +18,10 @@ render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 #endif
 
+// Split shading: light() takes the diffuse N.L from the blade's own normal
+// (v_diffuse_normal), the rest from the turned one (NORMAL).
+#define GRASS_DIFFUSE_NORMAL (blade_shading == 2 ? v_diffuse_normal : NORMAL)
+
 #include "res://shaders/world.gdshaderinc"
 #include "res://shaders/world_data.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"
@@ -37,6 +41,13 @@ uniform float normal_rounding = 0.6;
 // (view-space thickening), so they never go paper-thin and shimmer. Only the
 // width axis turns: lean and wind keep the blade's own facing.
 uniform float view_thicken : hint_range(0.0, 1.0, 0.05) = 0.5;
+// Which facing the blade is shaded by. turned: the normal turns with the
+// geometry, so the lit side follows the camera. own: the blade's own facing,
+// lit and dark sides fixed in the world, and edge-on blades glint (fuzz, rim,
+// specular at grazing angles over the widened blade). split: lit and dark
+// (diffuse N.L, light through) by its own facing, the view-dependent terms
+// (fuzz, rim, specular) by the turned surface.
+uniform int blade_shading : hint_enum("turned", "own", "split") = 0;
 // Blades narrower on screen than quad_width_px pixels lose their taper and
 // become strips of the same area (Jahrmann & Wimmer's width correction), so
 // far blades never end in sub-pixel tips that flicker; fully a strip below
@@ -62,6 +73,8 @@ varying float v_sheen;
 varying vec3 v_blade_normal;
 // The flat blade's normal (front face): the back face mirrors v_blade_normal across the blade.
 varying vec3 v_flat_normal;
+// Split shading, fragment to light(): the diffuse normal (view space).
+varying vec3 v_diffuse_normal;
 varying vec3 v_field_normal;
 varying float v_far;
 varying float v_dist;
@@ -105,6 +118,8 @@ void vertex() {
 #endif
 		vec3 facing = vec3(b.facing.x, 0.0, b.facing.y);
 		vec3 side = vec3(facing.z, 0.0, -facing.x);
+		// The blade's own width axis, before view_thicken turns it.
+		vec3 own_side = side;
 
 		// Not in shadow passes: shadows keep the real blade.
 		bool shadow_pass = is_shadow_pass(PROJECTION_MATRIX);
@@ -130,10 +145,15 @@ void vertex() {
 		VERTEX = grass_bent_point(b.root, b.height, b.bend, t) + side * (UV.x - 0.5) * b.width * taper;
 
 		vec3 along = normalize(grass_bent_tangent(b.bend, t));
-		vec3 flat_n = normalize(cross(side, along));
+		// Lit and dark by light_side, the view-dependent terms by view_side
+		// (see blade_shading). The turned axis stays on the own axis's side,
+		// so UV.x edges keep their tilt either way.
+		vec3 light_side = blade_shading == 0 ? side : own_side;
+		vec3 view_side = blade_shading == 1 ? own_side : side;
+		vec3 flat_n = normalize(cross(light_side, along));
 		TANGENT = along;
-		BINORMAL = side;
-		vec3 blade_n = normalize(flat_n + side * (UV.x - 0.5) * 2.0 * normal_rounding);
+		BINORMAL = view_side;
+		vec3 blade_n = normalize(flat_n + light_side * (UV.x - 0.5) * 2.0 * normal_rounding);
 		v_blade_normal = blade_n;
 		v_flat_normal = flat_n;
 		v_field_normal = b.field_normal;
@@ -147,6 +167,14 @@ void vertex() {
 		v_depth = b.canopy - t * b.height;
 		v_sheen = b.sheen;
 	}
+}
+
+// The blade normal n facing the viewer: the back face negates only the flat
+// part, so the rounding still tilts each edge outwards and the blade looks
+// convex from both sides.
+vec3 blade_face_normal(vec3 n, vec3 flat_normal, bool front) {
+	vec3 f = normalize(flat_normal);
+	return front ? n : n - 2.0 * dot(n, f) * f;
 }
 
 void fragment() {
@@ -164,12 +192,24 @@ void fragment() {
 	// Gusts flatten blades and expose their lighter sides: visible waves.
 	col *= 1.0 + v_sheen * wind_sheen * t;
 
-	// The back face negates only the flat part: the rounding still tilts each
-	// edge outwards, so the blade looks convex from both sides.
-	vec3 flat_n = normalize(v_flat_normal);
-	vec3 bn = FRONT_FACING ? v_blade_normal : v_blade_normal - 2.0 * dot(v_blade_normal, flat_n) * flat_n;
+	vec3 bn = blade_face_normal(v_blade_normal, v_flat_normal, FRONT_FACING);
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	GrassShading s = grass_shading(grass_light_at_depth(v_depth), bn, v_field_normal, v_far, view, blade_roughness, vec3(1.0), v_dist);
+	GrassLight light = grass_light_at_depth(v_depth);
+	GrassShading s = grass_shading(light, bn, v_field_normal, v_far, view, blade_roughness, vec3(1.0), v_dist);
+	if (blade_shading == 2) {
+		// Lit and dark (and the light through, by s.plant_normal) by the own
+		// facing; NORMAL and the fuzz by the turned surface.
+		// The turned blade's normal, rebuilt from its frame (BINORMAL is
+		// view_side, all varyings are taken).
+		vec3 view_flat = (INV_VIEW_MATRIX * vec4(normalize(cross(BINORMAL, TANGENT)), 0.0)).xyz;
+		vec3 view_bn = (INV_VIEW_MATRIX * vec4(normalize(BINORMAL), 0.0)).xyz;
+		vec3 vn = normalize(view_flat + view_bn * (UV.x - 0.5) * 2.0 * normal_rounding);
+		vn = blade_face_normal(vn, view_flat, FRONT_FACING);
+		GrassShading seen = grass_shading(light, vn, v_field_normal, v_far, view, blade_roughness, vec3(1.0), v_dist);
+		v_diffuse_normal = normalize((VIEW_MATRIX * vec4(s.normal, 0.0)).xyz);
+		s.normal = seen.normal;
+		s.emission = seen.emission;
+	}
 	GRASS_SHADING_OUTPUT(s, col);
 	ANISOTROPY = blade_anisotropy * (1.0 - v_far);
 	// For light(): Godot's anisotropy frame (the default flow) and amount.

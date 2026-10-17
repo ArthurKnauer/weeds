@@ -70,6 +70,12 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 light_color, float attenuatio
 	return light_color * (max(-dot(plant_n, l), 0.0) / PI) * transmission * attenuation;
 }
 
+// The normal light() takes the diffuse N.L from (view space): NORMAL unless a
+// plant defines its own before including this file (grass.gdshader, split shading).
+#ifndef GRASS_DIFFUSE_NORMAL
+#define GRASS_DIFFUSE_NORMAL NORMAL
+#endif
+
 // The body of a plant's light(): Godot's lighting with the sun dimmed by the
 // canopy above (canopy_light.gdshaderinc) and grass_transmission in place of
 // BACKLIGHT; sun_through as grass_sun_through.
@@ -79,7 +85,7 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 light_color, float attenuatio
 		vec3 diffuse = DIFFUSE_LIGHT; \
 		vec3 specular = SPECULAR_LIGHT; \
 		float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(sun_through) : 1.0); \
-		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO, \
+		canopy_light_split(NORMAL, GRASS_DIFFUSE_NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO, \
 				vec3(0.0), v_light.x, 0.5, v_light.y, SPECULAR_AMOUNT, \
 				v_aniso_tangent, v_aniso_binormal, v_light.z, diffuse, specular); \
 		vec3 through = grass_transmission(v_plant_normal, LIGHT, LIGHT_COLOR, attenuation, BACKLIGHT); \

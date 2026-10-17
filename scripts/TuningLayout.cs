@@ -129,7 +129,8 @@ public static class TuningLayout
             }),
             new("Anti-aliasing", new TuningEntry[]
             {
-                G("view_thicken", "edge-on blades turn"), G("width_strips", "far blades as strips"),
+                G("view_thicken", "edge-on blades turn"), G("blade_shading", "shade by facing"),
+                G("width_strips", "far blades as strips"),
                 G("quad_width_px", "strip below (px)"), G("quad_width_span", "strip blend (px)"),
             }),
         }),

@@ -46,7 +46,8 @@ Measured, not applied (revisit if the trade-off changes):
 - [ ] **1-segment far blades** (`FarBladeSegments = 1`): −0.07 ms more than
   2 segments, with more visible change (measured drawing per chunk; re-measure
   GPU-driven, where the switch now follows each blade's distance).
-  GodotGrass's far mesh is the same idea (`grass_low.obj`, one segment).
+  GodotGrass's far mesh is the same idea (`grass_low.obj`, one segment), and
+  Hexaquo's far blades are a single triangle.
 - [ ] **No HSV colour round trips**: −0.025 ms if removed entirely.
 - [ ] **Terrain reads dryness and clump from the baked world data**: −0.002 ms.
 - [ ] **Terrain reads its slope from the baked field** (R6): +0.016 ms, slower
@@ -118,6 +119,53 @@ Measured, not applied (revisit if the trade-off changes):
   `height_spread`, `height_noise_size`; they keep their own `dry_growth`, so
   use the global one for the grass canopy). Then compute the depth from the
   grass canopy height at the card's root.
+- [ ] **Screen-space contact shadows in the grass** (G11, Ghost of Tsushima).
+  Partly covered by the canopy-depth darkening.
+- [ ] **Persistent trampling** (G9, Jahrmann). Trails stay down and recover
+  slowly, using a decaying force map. A gameplay-feel feature. Within 32 m
+  of the player this is the trample pass with a long `TrampleRecovery`;
+  what's left is keeping trails once they leave the simulation window.
+- [ ] **Shape blending at the 5 → 2 segment switch** (G3, Ghost of Tsushima).
+  Skipped so far, because no pop was visible.
+- [ ] **Far grass as texture slices** (G12, Boulanger et al. 2009). Low
+  priority. Assessed 2026-10-15:
+  - **Nanite Voxels are out.** They are built into Unreal's renderer, and
+    Godot has no voxel rasterizer.
+  - **Boulanger's slices would work in Godot.** A grid of alpha-tested
+    vertical and horizontal quads in a ring from about 60 m, with textures
+    baked from the blades through an orthographic `SubViewport`. Blades
+    would thin out where the slices fade in, both dithered. The slices would
+    need the same palette, dryness, height patches and gust sheen; wind
+    could only shift their texture.
+  - **Little to gain in speed.** Measured with the 0.7 m / 70 per m² defaults:
+    grass costs 1.582 ms at 180 m (707 k blades), 1.430 ms at 100 m and
+    1.351 ms at 60 m (454 k). So the blades from 60 to 180 m cost only
+    0.23 ms, and alpha-tested slices cost something too. Cards cost 7–44 %
+    more than blades here, from overdraw.
+  - **Grazing angles:** slices seen almost edge-on near the horizon show
+    up as lines.
+  - **Beyond the grass, the ground already plays the far tier** (canopy
+    colour, fuzz, sheen).
+  - **The only real gain would be the look:** fuzzy grass silhouettes on
+    far hill crests, where the ground's outline is smooth. Cheaper ways to
+    get that: a few alpha-tested shells over the far terrain, or drawing
+    the grass a bit further near the horizon line.
+- [ ] **Per-object motion blur, once something moves on its own** (animals).
+  The blur (`MotionBlurEffect`) only reprojects with the camera, so a
+  running or flying animal would stay sharp, or be smeared by the motion of
+  what is behind it. Godot can provide a velocity buffer
+  (`CompositorEffect.NeedsMotionVectors`), and an opaque animal gets correct
+  vectors in it (Godot keeps previous node and bone transforms). The snag is
+  the grass and the flower cards: they render in the alpha pass, which
+  writes no velocity (Godot turns motion vectors off there), so their pixels
+  would carry the motion of the terrain behind them, wrong as soon as the
+  camera moves sideways or forward. So keep the camera reprojection as the
+  base and take the velocity only where something moves by itself, which
+  needs those pixels marked: e.g. a stencil value on the animals' materials
+  (Godot 4.5+), if a compositor effect can read the stencil; to check. The
+  velocity buffer also costs a write for everything opaque (mainly the
+  terrain): bench it. Do it together with the first animal, to test on.
+
 ### From GodotGrass (2026-10-17)
 
 Ideas taken from [2Retr0/GodotGrass](https://github.com/2Retr0/GodotGrass)
@@ -238,52 +286,90 @@ these includes); skip the smoke test.
   Recommendation: (c) unless the motion still looks stiff after "blades
   turn into the wind" and "stiffness per tuft".
 
-- [ ] **Screen-space contact shadows in the grass** (G11, Ghost of Tsushima).
-  Partly covered by the canopy-depth darkening.
-- [ ] **Persistent trampling** (G9, Jahrmann). Trails stay down and recover
-  slowly, using a decaying force map. A gameplay-feel feature. Within 32 m
-  of the player this is the trample pass with a long `TrampleRecovery`;
-  what's left is keeping trails once they leave the simulation window.
-- [ ] **Shape blending at the 5 → 2 segment switch** (G3, Ghost of Tsushima).
-  Skipped so far, because no pop was visible.
-- [ ] **Far grass as texture slices** (G12, Boulanger et al. 2009). Low
-  priority. Assessed 2026-10-15:
-  - **Nanite Voxels are out.** They are built into Unreal's renderer, and
-    Godot has no voxel rasterizer.
-  - **Boulanger's slices would work in Godot.** A grid of alpha-tested
-    vertical and horizontal quads in a ring from about 60 m, with textures
-    baked from the blades through an orthographic `SubViewport`. Blades
-    would thin out where the slices fade in, both dithered. The slices would
-    need the same palette, dryness, height patches and gust sheen; wind
-    could only shift their texture.
-  - **Little to gain in speed.** Measured with the 0.7 m / 70 per m² defaults:
-    grass costs 1.582 ms at 180 m (707 k blades), 1.430 ms at 100 m and
-    1.351 ms at 60 m (454 k). So the blades from 60 to 180 m cost only
-    0.23 ms, and alpha-tested slices cost something too. Cards cost 7–44 %
-    more than blades here, from overdraw.
-  - **Grazing angles:** slices seen almost edge-on near the horizon show
-    up as lines.
-  - **Beyond the grass, the ground already plays the far tier** (canopy
-    colour, fuzz, sheen).
-  - **The only real gain would be the look:** fuzzy grass silhouettes on
-    far hill crests, where the ground's outline is smooth. Cheaper ways to
-    get that: a few alpha-tested shells over the far terrain, or drawing
-    the grass a bit further near the horizon line.
-- [ ] **Per-object motion blur, once something moves on its own** (animals).
-  The blur (`MotionBlurEffect`) only reprojects with the camera, so a
-  running or flying animal would stay sharp, or be smeared by the motion of
-  what is behind it. Godot can provide a velocity buffer
-  (`CompositorEffect.NeedsMotionVectors`), and an opaque animal gets correct
-  vectors in it (Godot keeps previous node and bone transforms). The snag is
-  the grass and the flower cards: they render in the alpha pass, which
-  writes no velocity (Godot turns motion vectors off there), so their pixels
-  would carry the motion of the terrain behind them, wrong as soon as the
-  camera moves sideways or forward. So keep the camera reprojection as the
-  base and take the velocity only where something moves by itself, which
-  needs those pixels marked: e.g. a stencil value on the animals' materials
-  (Godot 4.5+), if a compositor effect can read the stencil; to check. The
-  velocity buffer also costs a write for everything opaque (mainly the
-  terrain): bench it. Do it together with the first animal, to test on.
+### From Hexaquo (2026-10-17)
+
+Ideas taken from the
+[Hexaquo grass rendering series](https://hexaquo.at/pages/grass-rendering-series-part-1-theory/)
+(see `docs/reference-projects.md`). Its LOD tricks mostly match what the far
+ground and the distance filter already do; the items below are what is new
+or open.
+
+- [ ] **Far ground seen from above.** Check first, then decide. The far
+  ground's colour is "a grass canopy seen at a grazing angle"
+  (`terrain.gdshader`: `far_col = mix(root, tip, mix(0.35, 0.6, mottle))`,
+  `far_brightness` and `far_saturation` tuned by eye from the walking
+  height). Hexaquo's impostor noticed that real blades look different by
+  view angle: from above you see down between the blades (darker, more root
+  colour and soil, more contrast), at a grazing angle only the tips. Flying
+  (or a hilltop) looks down at the far ground, so it may look too bright and
+  flat against the blades where they end.
+  - **Check:** fly up 20–40 m and screenshot looking down across the end of
+    the grass (`--pos`, `--yaw`, `--pitch`), and the same with the grass off
+    (key 1). A brightness step where the blades end means the item is worth
+    doing.
+  - **How:** in `fragment()`, compute `view` before `far_col`, and
+    `float top = max(dot(view, n), 0.0)` with `n` the smooth terrain normal
+    in world space, before the detail relief tilts it: 0 at a grazing angle,
+    1 looking straight down.
+    Lower the tip share and mix toward `root` and `soil_color` by
+    `top * far_top_view`. Use only the mean: at that distance a pixel
+    covers many gaps, so Hexaquo's speckle (a high-frequency noise
+    threshold) would only alias. The taller canopy (`grass_height_noise`,
+    computed further down for `v_sun_through`; move it up) hides more
+    ground, as in Hexaquo's
+    `- patch_factor * 0.2`.
+  - **Uniform:** `far_top_view` (0–1) in `terrain.gdshader`, default 0, so
+    the grazing view and the screenshots stay identical. Add a row to
+    `TuningLayout.cs` next to `far_brightness`.
+  - **Cost:** a dot and a few mixes per far-ground pixel; bench it.
+- [ ] **Wind-bent grass: brighter or darker?** Figure out which is right
+  before tuning further; the two approaches are opposite.
+  [Hexaquo part 3](https://hexaquo.at/pages/grass-rendering-series-part-3-animating-and-interacting-with-grass-in-godot/)
+  ("Blowing Gusts of Wind Through the Grass", last paragraph) *darkens*
+  bent grass: `AO = bottom_to_top - current_wind_bend * wind_ao_affect`,
+  reasoning that pressed-down grass is denser, so it shadows itself more.
+  We *brighten* it: `col *= 1.0 + v_sheen * wind_sheen * t` in
+  `grass.gdshader` ("gusts flatten blades and expose their lighter sides"),
+  the same on the far ground (`terrain.gdshader`, `far_col *= ...
+  wind_sheen`), and the field normal tilts upwind in gusts so sheets of sky
+  reflection move (`docs/grass-rendering-research.md`, "Shine").
+  - **To weigh:** what photos and videos of honami show (do the waves read
+    as light crests or dark troughs, and does it flip with the sun and view
+    direction?); whether both happen at once (lighter, more reflective blade
+    sides plus darker gaps between them); and whether our canopy-depth
+    shading already darkens bent grass. It doesn't now: `v_depth` uses the
+    unbent height (`b.canopy - t * b.height`).
+  - **Possible outcomes:** keep the sheen; replace it with darkening; or
+    both, each on its own uniform (e.g. `wind_ao` next to `wind_sheen`,
+    default 0), and compare in F7 against a reference video.
+- [ ] **Far grass: smooth or sparkling?** Figure out which is right; the
+  two approaches are opposite.
+  [Hexaquo part 4](https://hexaquo.at/pages/grass-rendering-series-part-4-level-of-detail-tricks-for-infinite-plains-of-grass-in-godot/)
+  ("Lighting and Fine-Tuning", from "There's one more detail") argues that
+  grass is *supposed* to be noisy at a distance: highlights flickering in
+  and out on single blades are what make a field read as a volume of
+  stalks rather than a plane, most of all against the light. Its far plane
+  is smooth by default (mipmapped normal map), so it adds the noise back
+  with a mip bias of −3 on the baked normals and the gap noise, and warns
+  that this flickers when the camera moves. It also offers the opposite
+  ("Using our Impostors in a LOD System"): flatten the blades' normals and
+  AO as they fade, so the near grass gets less noisy instead.
+  We do the opposite of the sparkle: between `filter_start` and
+  `filter_end` the blade normals blend into the field normal
+  (`far_normal_blend`), roughness rises to `far_roughness`, and the
+  specular fades out from `specular_fade_start` to `specular_fade_end`
+  (`grass_shading.gdshaderinc`: "far away it only adds glitter on
+  sub-pixel plants"; `docs/grass-rendering-research.md`, "Specular
+  filtering (G5)"). The far ground is smooth too.
+  - **To weigh:** how a real meadow against a low sun looks at 30–150 m
+    (glitter, or a smooth sheen?); whether sparkle that is right in a still
+    photo becomes shimmer in motion, which we have rejected before (pixel-
+    width strips, `docs/visual/2026-10-14-pixel-width-strips`); and with
+    TAA/SMAA or MSAA on, whether the sparkle survives or turns to crawl.
+  - **To try:** raise `specular_fade_end` and lower `far_normal_blend` in
+    F7 against the light at golden hour, and compare standing still and
+    walking. If sparkle wins, the far ground needs a matching
+    high-frequency term where the blades end, or there is a seam.
 
 ## Code review 2026-10-15
 

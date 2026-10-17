@@ -8,7 +8,7 @@ ground that keeps the canopy's shading. Each covers a part.
 
 ## Closest in technique
 
-### [2Retr0/GodotGrass](https://github.com/2Retr0/GodotGrass)
+### [2Retr0/GodotGrass](https://github.com/2Retr0/GodotGrass) (read)
 
 MIT, ~600 stars, the best-known one. Per-blade grass with MultiMesh
 instancing, inspired by Ghost of Tsushima.
@@ -21,23 +21,35 @@ instancing, inspired by Ghost of Tsushima.
 - LOD by tiles; the README says the switches are very visible.
 - No streaming, no player interaction, no compute culling.
 
-Most useful to compare our blade shading against.
+Most useful to compare our blade shading against. Read 2026-10-17; its ideas
+are in `docs/todo.md` → "From GodotGrass".
 
-### [Hexaquo grass rendering series](https://hexaquo.at/pages/grass-rendering-series-part-1-theory/)
+### [Hexaquo grass rendering series](https://hexaquo.at/pages/grass-rendering-series-part-1-theory/) (read)
 
 Source: [git.hexaquo.at/karl/godot-grass](https://git.hexaquo.at/karl/godot-grass/)
-(CC BY-SA). Four tutorial parts: theory, full-geometry blades, wind and
+(CC BY-SA). Four tutorial parts (2025): theory, full-geometry blades, wind and
 interaction, and
 [LOD for infinite plains](https://hexaquo.at/pages/grass-rendering-series-part-4-level-of-detail-tricks-for-infinite-plains-of-grass-in-godot/).
 
-- Follows the camera: detailed chunks nearby, impostors beyond.
-- Blades go from 9 triangles down to 1 with distance, then flat planes that
-  sample albedo in world space (matching the blade shader), with baked normals,
-  procedural AO moved by the wind, and depth faked from the viewing angle.
-- Alpha-blended fades between levels.
+- Blades: a 9-triangle mesh in a hand-placed MultiMesh (5 × 5 m chunks of
+  10 000 blades), normals rounded in Blender, bent to straight up toward the
+  tip for highlights, AO from root to tip, no shadows. Size and colour from a
+  world-space patch noise.
+- Wind: one scrolling ridged-noise texture, bend in world space, and AO that
+  darkens bent grass (we brighten it instead, `wind_sheen`). One object pushes
+  the grass away; cutting clamps the blade height.
+- LOD: a 1-triangle blade, then an impostor plane that recomputes the blade
+  shader's world-space albedo and wind AO per pixel. The view angle
+  (`1 - dot(VIEW, NORMAL)`) shifts it toward tip colour at grazing angles and
+  lets ground show through from above; a normal map baked from an orthographic
+  shot of the blades, with mip bias −3 to keep the sparkle. Fades are
+  dithered (`ALPHA_HASH_SCALE`), with the blades' AO and normals flattened as
+  they fade. About 2 ms for the whole effect on the author's machine.
 
-The idea is close to our far ground that keeps looking like grass; the
-view-angle depth trick is worth a look.
+Read 2026-10-17. Most of it we already have (far ground with the canopy's
+shading, normals converging to the field normal with distance, dithered
+fades, GPU culling) or have planned (1-segment far blades). New ideas are in
+`docs/todo.md` → "From Hexaquo".
 
 ## Plugins (hand-placed scenes, not endless fields)
 

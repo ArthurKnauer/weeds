@@ -371,6 +371,219 @@ or open.
     walking. If sparkle wins, the far ground needs a matching
     high-frequency term where the blades end, or there is a seam.
 
+### From the plugins (2026-10-17)
+
+Ideas from the hand-placed grass plugins in `docs/reference-projects.md`.
+None of them is faster than what we do: their LOD is per node or per cell,
+with no per-blade culling. So these are all look items. Same rules as "From
+GodotGrass": each uniform defaults to off, so the before/after screenshots
+match pixel for pixel; then tune in F7 and hand motion changes over with the
+slider. Shader-only items: run the bench (perf rule) and `run_tests.tscn`
+(the compute pass compiles `grass_blade.gdshaderinc` and
+`grass_common.gdshaderinc`); skip the smoke test.
+
+Source links are pinned to the commits read:
+[GP] = grass_painter `4e3e1be`
+(`https://github.com/lgz4324/grass_painter/blob/4e3e1be38558b9d06b074ebaecdef8f4a66fe402/addons/grass_painter/`),
+[SGT] = SimpleGrassTextured `88ff153`
+(`https://github.com/IcterusGames/SimpleGrassTextured/blob/88ff153711dad115d42717542bb9009e1c862440/addons/simplegrasstextured/`).
+Line numbers below are from those commits and from our tree on 2026-10-17.
+
+- [ ] **Folded blades (midrib crease).** One half of each blade catches the
+  light and the other doesn't, as on real keeled grass leaves. Our
+  `normal_rounding` bends the normal linearly across the width, so a blade
+  shades like a smooth half-cylinder.
+  - **Source:** [GP] [`core/grass_leaf_mesh.gd` L160–L185](https://github.com/lgz4324/grass_painter/blob/4e3e1be38558b9d06b074ebaecdef8f4a66fe402/addons/grass_painter/core/grass_leaf_mesh.gd#L160-L185):
+    3 vertices per ring (left edge, ridge raised by `face * w * ridge_ratio`,
+    right edge), ridge_ratio 0.60–0.85. Each half gets its own analytic
+    normal, `normalize(face * w/2 ∓ side * ridge)`; the ridge vertex gets
+    `face`. With these numbers the halves tilt about 50–60° apart.
+  - **Ours:** `shaders/grass.gdshader` L131–L135 build `blade_n =
+    cross(side, along)`, then add `side * (UV.x - 0.5) * 2.0 *
+    normal_rounding` per vertex. The mesh has vertices only at the two edges
+    (`scripts/GrassBladeMesh.cs`), so the vertex shader can't place a
+    crease. Do it per pixel instead, with no new geometry.
+  - **How:** replace `varying vec3 v_blade_normal` (L62) with two world
+    varyings, `v_flat_normal` (the unrounded `blade_n`) and `v_side`
+    (`side` after `view_thicken`, L114). In `fragment()`, before L164
+    (`vec3 bn = FRONT_FACING ? ...`):
+    ```glsl
+    float u = UV.x * 2.0 - 1.0;
+    float across = mix(u, sign(u), midrib_fold * (1.0 - v_far));
+    vec3 blade_n = normalize(v_flat_normal + v_side * across * normal_rounding);
+    ```
+    and use it in the `FRONT_FACING` flip. With `midrib_fold` 0 this is what
+    the vertex shader computes now (bar interpolating before normalizing,
+    which should match within the screenshot diff; check). Fading by
+    `v_far` keeps the per-pixel normal step from aliasing on far blades,
+    whose normals blend into the field normal anyway. If the hard `sign`
+    still sparkles near, use `clamp(u * 4.0, -1.0, 1.0)` (a soft crease).
+  - **Uniform:** `uniform float midrib_fold : hint_range(0.0, 1.0, 0.05) = 0.0;`
+    in grass.gdshader's `blade_shading` group. Row in `TuningLayout.cs` →
+    Light → "Blade surface", next to `G("normal_rounding", ...)` (L171):
+    `G("midrib_fold", "midrib fold")`. Cost: one more vec3 varying and a
+    few ALU per pixel; bench.
+
+- [ ] **Twist along the blade.** The light changes along each blade, and a
+  blade turning edge-on narrows on screen partway up. Ours are flat ribbons.
+  - **Source:** [GP] [`core/grass_leaf_mesh.gd` L133, L158–L162](https://github.com/lgz4324/grass_painter/blob/4e3e1be38558b9d06b074ebaecdef8f4a66fe402/addons/grass_painter/core/grass_leaf_mesh.gd#L158-L162):
+    `twist = randf_range(-1.5, 1.5) * PI` per blade, then per ring
+    `yaw_t = yaw + twist * t` and `side = (cos(yaw_t), 0, sin(yaw_t))`, in
+    the mesh. ±270° is far too much for a meadow; aim for up to about ±90°.
+  - **Ours:** `shaders/grass.gdshader` L104–L105 derive `facing` and
+    `side` from `b.facing`, once per vertex but the same for all vertices.
+  - **How:** between L104 and L105, turn `facing` by an angle growing with
+    `UV.y` (the vertex shader reads it as `t` only at L117, below):
+    ```glsl
+    float h = fract(b.facing.x * 97.0 + b.facing.y * 61.0); // per-blade random
+    float a = blade_twist * (h * 2.0 - 1.0) * PI * UV.y;
+    facing.xz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * facing.xz;
+    ```
+    `h` comes from `b.facing` because the GPU pack is full and the root
+    moves with the floating origin. `side`, `blade_n`, `TANGENT`, `BINORMAL`
+    (L105–L133) follow on their own. `view_thicken` (L107–L115) then turns
+    the twisted width per vertex, which is right. Shadow passes take it too,
+    so shadows match. The bend (`grass_bent_point`) is not turned; only the
+    width axis is.
+  - **Uniform:** `uniform float blade_twist : hint_range(0.0, 0.5, 0.05) = 0.0;`
+    (half turns over the blade) in grass.gdshader's `blade` group. Row in
+    Blades → "Shape" (`TuningLayout.cs` L113): `G("blade_twist", "twist")`.
+    Cost: a sin/cos per vertex; bench.
+
+- [ ] **Postures: some blades upright, some flopped over.** Our lean is
+  `blade_lean * (0.4 + r1)`, an even spread, so every blade leans about the
+  same.
+  - **Source:** [GP] [`core/grass_leaf_mesh.gd` L118–L130, L145](https://github.com/lgz4324/grass_painter/blob/4e3e1be38558b9d06b074ebaecdef8f4a66fe402/addons/grass_painter/core/grass_leaf_mesh.gd#L118-L145):
+    20 % half flattened (bend 0.45–0.85 of the height), 18 % upright
+    (0.02–0.12), the rest 0.12–0.42; 30 % also get an S-wave,
+    `s_wave * t² * sin(1.5 π t)` added to the quadratic bend. Lean
+    direction is the facing ± 80° (`randf_range(-1.4, 1.4)`).
+  - **Ours:** `shaders/grass_blade.gdshaderinc` L154:
+    `vec2 lean = facing_xz * blade_lean * (0.4 + r1) + out_dir * clump_splay;`.
+    `r1` also sets the width (L144) and colour (L166).
+  - **How:** a skewed random with the same mean, instead of three classes
+    (no hard steps for the tuning slider):
+    ```glsl
+    float q = fract(r1 * 73.0 + r0 * 19.0); // not r1: that sets width and colour
+    float own = (0.4 + r1) * mix(1.0, 0.2 + 2.4 * q * q, lean_spread);
+    vec2 lean = facing_xz * blade_lean * own + out_dir * clump_splay;
+    ```
+    The mean of `0.2 + 2.4 q²` is 1: about 40 % of blades get under 0.6×
+    (upright), 18 % over 1.8× (flopped). `grass_bend` clamps the total at
+    1.25 (`grass_common.gdshaderinc` L241–L242), so flopped blades stay
+    within what `grass_bent_point` can draw. The S-wave would need a second
+    bend per blade, which the pack has no room for (see "Tip lags behind").
+  - **Uniform:** `uniform float lean_spread : hint_range(0.0, 1.0, 0.05) = 0.0;`
+    next to `blade_lean` (L23). Row in Blades → "Shape" (`TuningLayout.cs`
+    L113): `G("lean_spread", "lean spread")`. Computed once per blade on
+    the GPU-driven path: nearly free.
+
+- [ ] **Dry tips.** A random share of blades brown from partway up. Our
+  blades run from the root colour to the tip colour only, so a green patch
+  has no blade in between.
+  - **Source:** [GP] [`shaders/grass_procedural.gdshader` L99–L103 (per-blade randoms), L184–L224 (fragment)](https://github.com/lgz4324/grass_painter/blob/4e3e1be38558b9d06b074ebaecdef8f4a66fe402/addons/grass_painter/shaders/grass_procedural.gdshader#L184-L224):
+    tip start `mix(0.58, 0.82, rand)`;
+    `dry_amt = dry * smoothstep(start, start + 0.2, t)`; on a third of those
+    blades also a band `1 - smoothstep(w, w + 0.06, abs(t - c))` with
+    centre 0.35–0.68 and width 0.05–0.12, only within `detail_dist`; then
+    `col = mix(col, dry_tint * (0.85 + 0.3 * rand), dry_amt * 0.92)`.
+    Which blades are dry and how much (`dry` 0.45–1) is rolled on the CPU
+    per instance ([`core/grass_region.gd` L291–L310](https://github.com/lgz4324/grass_painter/blob/4e3e1be38558b9d06b074ebaecdef8f4a66fe402/addons/grass_painter/core/grass_region.gd#L291-L310)).
+  - **Ours:** `shaders/grass.gdshader` L160:
+    `vec3 col = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));`.
+    The dry gold is `MEADOW_DRY` (`meadow.gdshaderinc` L43).
+  - **How:** in the vertex shader, next to `v_far` (L137), roll the blade
+    from `b.facing` as in the twist (a different multiplier):
+    `float h = fract(b.facing.x * 41.0 + b.facing.y * 89.0);` and
+    `v_dry_tip = vec2(step(1.0 - dry_tip_share, h), mix(0.58, 0.82, fract(h * 13.0)));`
+    (`varying flat vec2 v_dry_tip;`). In `fragment()`, after L160:
+    ```glsl
+    float dry = v_dry_tip.x * smoothstep(v_dry_tip.y, v_dry_tip.y + 0.2, t) * (1.0 - v_far);
+    col = mix(col, MEADOW_DRY * (0.85 + 0.3 * fract(v_dry_tip.y * 7.0)), dry * dry_tips);
+    ```
+    Skip the mid band at first (needs another random; adds little at our
+    blade sizes).
+  - **Far ground:** browned tips shift the field's mean colour. The
+    `(1.0 - v_far)` above fades them out before the blades end, so no seam
+    with `far_col` (`terrain.gdshader` L154). If that fade itself shows,
+    add the mean (`dry_tips * dry_tip_share * ~0.15`) to `far_col` instead.
+  - **Uniforms:** `dry_tips : hint_range(0.0, 1.0, 0.05) = 0.0` (strength)
+    and `dry_tip_share : hint_range(0.0, 1.0, 0.05) = 0.3` in grass.gdshader.
+    Rows in the Colour tab (`TuningLayout.cs` L136). Later perhaps more
+    where `meadow_dryness` is high: the dryness doesn't reach the fragment
+    shader now (it is folded into `tip_color`).
+
+- [ ] **Spring-back after the push.** Check first. Our push is stateless:
+  blades lean away by the player's distance and stand up exactly as the
+  distance grows, with no lag and no overshoot.
+  - **Source:** [SGT] `shaders/distance.gdshader` L31–L47 (a camera
+    below the ground renders the meshes on layer 17; the per-texel gap to
+    the terrain height map, 0 = touching, saturating at 0.35 m),
+    [`shaders/motion1.gdshader` L42–L51](https://github.com/IcterusGames/SimpleGrassTextured/blob/88ff153711dad115d42717542bb9009e1c862440/addons/simplegrasstextured/shaders/motion1.gdshader#L42-L51)
+    (the state: `value = min(gap_now, previous + 40000 * delta)` in 16 bits,
+    so a released cell counts up to 1 within about 1.6 s; scrolled by the
+    player's movement), `shaders/normal.gdshader` L38–L46 and `blur1/2`
+    (the push direction: gradient of the gap, blurred),
+    [`shaders/grass.gdshaderinc` L124–L134](https://github.com/IcterusGames/SimpleGrassTextured/blob/88ff153711dad115d42717542bb9009e1c862440/addons/simplegrasstextured/shaders/grass.gdshaderinc#L124-L134)
+    (`time` = that 0–1 phase; `VERTEX.xz += push * (sin(time² × 15) / 2 × (1 − time))`
+    plus a constant `push * 0.5`), wired in `singleton.gd` L104–L175.
+    So: about 1.2 swings over 1.6 s, quickening and fading.
+  - **Ours:** `shaders/grass_common.gdshaderinc` L236–L239, the push
+    `smoothstep` over `push_radius`, in `grass_bend` (runs per blade in the
+    compute pass, per vertex per chunk). The canopy springs:
+    `shaders/canopy_sim.gdshader` (RGBA = bend, velocity: full; ring at
+    `natural_frequency` = the honami frequency, too slow for a brushed
+    blade). The trample pass: `shaders/canopy_trample.gdshader` (RGBA =
+    offset × bend, bend, peak: full), driven by `scripts/CanopySim.cs`
+    L157–L175.
+  - **Check:** walk through tall grass and watch the blades behind the legs
+    (user judges motion). Skip the item if the push doesn't read as stiff.
+  - **If needed, recommended (b):** a third ping-pong pass beside the
+    trample pass in `CanopySim.cs`: an RGBA16F texture per
+    cell (bend xy, velocity zw), a damped spring at about 2–3 Hz (the
+    flutter's `sway_frequency`), damping ratio ~0.3, pulled towards the
+    push target the shader computes now (move the push term from
+    `grass_bend` into this pass; it needs the player position and
+    `push_radius` / `push_strength` as pass uniforms). Use the semi-implicit
+    Euler step of `canopy_sim.gdshader` (L69–L74) and `dither_half` from
+    `canopy_trample.gdshader` (L45–L49). `grass_bend` then reads it like
+    `canopy_trample_bend` (`canopy_sim.gdshaderinc` L62), under the same
+    `sim` weight, keeping the stateless push outside the window. A new
+    `sampler2D` in `canopy_sim.gdshaderinc` reaches the compute pass by
+    itself (`GdShaderGlsl` parses it; `GrassGpuField.cs` L504–L553 binds
+    material samplers), but set it on the materials in `CanopySim.cs`
+    L108–L113. Per-blade push height (`grass_push_reach`) and the vertical
+    falloff stay in `grass_bend`, multiplied onto the sampled bend.
+    Option (a), adding the push to the canopy springs' target, needs no new
+    texture but rings at the honami frequency. (c) Skip.
+
+- [ ] **Trampling by things other than the player**, once something else
+  moves through the grass (animals; see "Per-object motion blur").
+  - **Source:** [SGT] a 50 × 50 m orthographic camera follows the player
+    and renders everything on visual layer 17 (cull mask 65536 in
+    `singleton.tscn` L75/L84) into the gap map above; anything on that
+    layer parts the grass. General, but costs a render pass and a 16-bit
+    pack per frame.
+  - **Ours:** one mover. `canopy_trample.gdshader` L26 (`player_world`),
+    L64–L70 (the press), fed by `CanopySim.cs` L169–L170; the push in
+    `grass_common.gdshaderinc` (`away` at L212, the push at L236–L239) reads `player_position`.
+  - **How:** a uniform array instead of a camera, enough for a few animals:
+    `uniform vec4 movers[8];` (xy world position, z radius, w contact) and
+    `uniform int mover_count;` in the trample pass; loop over them where it
+    now uses `player_world`, keeping the strongest `asked` (as it keeps the
+    peak now). The player becomes mover 0. In `grass_bend`, sum the pushes
+    of the same movers (a loop per blade: on the GPU-driven path once per
+    blade, cheap; per chunk once per vertex). `CanopySim.cs` collects the
+    movers from a node group (e.g. `"grass_movers"`) each step.
+
+Looked at and not taken: Terrain3D's shadow impostors (a lower LOD draws
+the shadow); our blade shadows already end at a few metres. Its particle
+example's wind computed per instance at a low process rate, which our
+per-blade compute pass does better. Its slope filter, since our terrain has
+no cliffs. grass_painter's vertex-shrink fade, which we already use for
+thinning. Proton Scatter's relax and Poisson placement, which our rank-aware
+`grass_scatter` covers for an endless field.
+
 ## Code review 2026-10-15
 
 Improvements to the current state (no new features), in working order.

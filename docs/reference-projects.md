@@ -51,21 +51,38 @@ shading, normals converging to the field normal with distance, dithered
 fades, GPU culling) or have planned (1-segment far blades). New ideas are in
 `docs/todo.md` → "From Hexaquo".
 
-## Plugins (hand-placed scenes, not endless fields)
+## Plugins (hand-placed scenes, not endless fields) (read)
+
+Read 2026-10-17. None is faster than our approach: their LOD is per node or
+per cell (visibility ranges, cells of 32 m), with no per-blade culling.
+Their look and interaction ideas are in `docs/todo.md` → "From the plugins".
 
 - **[IcterusGames/SimpleGrassTextured](https://github.com/IcterusGames/SimpleGrassTextured)**:
   paint grass onto a StaticBody3D; interactive mode bends it around a mesh on
-  the character. In the asset library, widely used.
+  the character. In the asset library, widely used. Interaction: an
+  orthographic camera renders meshes on layer 17 into a top-down depth map;
+  its gradient gives the push direction, and a time-since-touched texture
+  adds a fading wobble when the grass is released. Wind is a scrolling
+  pattern texture; distance LOD scales random instances to zero.
 - **[lgz4324/grass_painter](https://github.com/lgz4324/grass_painter)**:
   MIT, Godot 4.4+ (tested on 4.6), small. Painted regions, procedural blades up
   close, crossed cards far away, a global `grass_player_pos` that bends grass
   away from the player, a dry straw variant with little sway. Close to our
-  handling of flowers and dryness, but not procedural over terrain.
+  handling of flowers and dryness, but not procedural over terrain. Its
+  blades are the most detailed: a V-shaped cross-section with a midrib,
+  twist, serrated edges, split tips, three postures; in the fragment shader
+  a midrib line, veins, mottling and dry tips, skipped beyond 20 m.
 - **[HungryProton/scatter](https://github.com/HungryProton/scatter)** (Proton
-  Scatter): general scattering tool, often used for grass.
+  Scatter): general scattering tool, often used for grass. Placement
+  modifiers (Poisson, relax on a compute shader, clusterize by a mask);
+  nothing grass-specific.
 - **[Terrain3D](https://github.com/TokisanGames/Terrain3D)**: C++ clipmap
   terrain with a built-in foliage instancer. Terrain that has grass, not a
-  grass system.
+  grass system. MultiMeshes in 32 m cells with per-cell LOD, shadow
+  impostors (a lower LOD draws the shadow); a particle-shader example
+  (`extras/particle_example`) places grass around the camera from the
+  height map and computes the wind per instance at the particle process
+  rate.
 
 ## Smaller items
 

@@ -3,40 +3,17 @@
 Documented ideas not yet done, from `docs/grass-rendering-research.md`
 (G1–G12), the 2026-10-14 review and our own measurements. Costs are grass
 GPU time on the RX 6800 (`--bench=5`). Each performance change follows the
-perf rule in `CLAUDE.md`.
+perf rule in `CLAUDE.md`. Finished items move to `docs/done.md`, under the
+same heading.
 
 ## Performance
 
-- [X] **Hardware variable-rate shading** (G6). Tried 2026-10-15; it's a debug
-  toggle, off by default (Esc → Debug, `--vrs=`). 2×2 saves 0.34 ms of the
-  frame, all of it in the sky, clouds and ground; the grass gains nothing.
-  It costs stair-stepped grass highlights and black pixels at the flower
-  cards (`docs/perf/2026-10-15-variable-rate-shading`). Sky-only VRS would
-  save only about 0.1 ms, and a half-resolution sky pass 0.05 ms with
-  blurrier clouds, so a depth-driven rate image is not worth building.
-  "2×2 while turning" looks clean in motion; it was the default for a
-  while on 2026-10-15, then off again.
-- [X] **GPU-driven blades: per-blade culling and per-blade work once per
-  blade** (G1, G10, Jahrmann). Done 2026-10-16: a compute shader culls the
-  blades each chunk's LOD submits (thinning, frustum, shadow casters) and
-  works the survivors out once (`grass_blade.gdshaderinc`, shared with the
-  vertex shader through `GdShaderGlsl.cs`) into four indirect MultiMeshes
-  (near/far segments, with/without shadows). −0.65 ms (1.29 → 0.64 ms,
-  compute 0.07 ms included); 20 % of the submitted blades are drawn; the
-  segment count now follows each blade's distance
-  (`docs/perf/2026-10-16-gpu-driven-blades`). The estimate before was
-  −0.2 ms (`docs/perf/2026-10-16-per-blade-work-estimate`): it left out the
-  prepass and the off-screen blades.
 - [ ] **GPU-drive the flower cards too.** `grass_cards.gdshader` still
   draws per chunk with its setup per vertex. The compute side would need a
   card variant of `grass_blade` and its own pack layout.
 - [ ] **Grass submit CPU** (0.14 ms a frame, perf panel): reading ~90
   material and global values into the compute's uniform block each frame.
   Could read only what changed, if the tuning panel and presets reported it.
-- [X] **Blades sorted spatially within a chunk** (Morton order; G10,
-  Jahrmann). Done 2026-10-16: sorted within each LOD band, so the prefixes
-  are unchanged; −0.09 ms (1.33 → 1.24 ms), same image
-  (`docs/perf/2026-10-16-morton-order`).
 
 Measured, not applied (revisit if the trade-off changes):
 
@@ -52,14 +29,6 @@ Measured, not applied (revisit if the trade-off changes):
 - [ ] **Terrain reads dryness and clump from the baked world data**: −0.002 ms.
 - [ ] **Terrain reads its slope from the baked field** (R6): +0.016 ms, slower
   than evaluating it (cache misses in the 2.9 MB field texture).
-- [X] **Merge far chunks into super-chunks** (R9): obsolete. GPU-driven
-  blades draw in four draws whatever the chunk count (693 → 201 draws in
-  the scene); the flower cards still draw per chunk.
-- [X] **Smaller chunks** (R9 finding): `ChunkSize = 6` measured grass 1.30 →
-  1.155 ms (−0.14 ms) drawing per chunk, from 11 % fewer blades (finer LOD
-  steps), but 4x the chunk streaming. GPU-driven, the extra blades a coarse
-  LOD submits are culled in the compute pass instead: a finer `LodStep`
-  (0.7) no longer saves anything (docs/perf/2026-10-16-gpu-driven-blades).
 - [ ] **Canopy values as material uniforms again** (R2 trade-off): −0.015 ms
   grass. R2 made the 15 canopy uniforms global shader parameters (one source
   for grass, flowers and ground) and the grass got 1.376 → 1.391 ms: about
@@ -74,33 +43,6 @@ Measured, not applied (revisit if the trade-off changes):
 
 ## Look
 
-- [X] **Re-test the pixel-width strips** (G5, Jahrmann) from an unobstructed
-  view (`--pos`, `--yaw`, `--pitch`). The first test was rejected because
-  flicker rose (`docs/visual/2026-10-14-pixel-width-strips`, with the patch),
-  but near blades crossing the measured far band may have hidden the effect.
-- [X] **Wind field shaped like real wind** (R1 in `docs/wind-research.md`):
-  gusts stretched along the wind that form and fade as they travel, plus
-  honami waves (crests across the wind, a few metres apart, frequency set by
-  the plants, not the wind speed). Stateless; GPU and CPU (sound) together.
-  Done 2026-10-15 (`docs/visual/2026-10-15-wind-field`): +0.02-0.03 ms grass.
-- [X] **Damped per-blade response** (R2): a precomputed spectral motion
-  texture (Habel 2009) sampled per blade along its own line. Lag, overshoot
-  and a resonance by blade height instead of the sine flutter.
-  Done 2026-10-16 (`docs/visual/2026-10-16-blade-sway`): key 4 toggles it,
-  +0.03 ms grass.
-- [X] **Canopy simulation around the player** (R3): a grid of coupled
-  damped oscillators driven by the wind field. Inertia, propagating waves and
-  trampled grass that recovers over seconds; R1's field beyond the grid.
-  Done 2026-10-15 without trampling (`docs/visual/2026-10-15-canopy-sim`):
-  key 3 toggles it, +0.04 ms.
-- [X] **Trampled grass in the canopy simulation** (R3, Jahrmann's force map):
-  the player's push written into the grid, recovering over seconds, instead
-  of the per-blade push that springs back at once.
-  Done 2026-10-16 (`docs/visual/2026-10-16-trampling`): a trample pass over
-  the simulation grid presses the plants away from where the player passed
-  closest (to either side of the path), deepest at the player, none at
-  0.6 m, and lets them rise (1/e after 8 s); the body push stays. F7 → Wind,
-  key 0 shows it on the ground; +0.01 ms.
 - [ ] **Wind response by blade orientation and uprightness** (G8, Jahrmann).
   Blades edge-on to the wind, or already pushed flat, move less.
   - **Source:** [PP] (see "From GPU-driven grass outside Godot")
@@ -165,8 +107,6 @@ Measured, not applied (revisit if the trade-off changes):
     the old look at 0 for the before/after screenshots.
 - [ ] **Tufts mixed with single blades** (G7, Jahrmann). Some blades belong to
   no tuft; currently every blade belongs to one.
-- [X] **Tufts on/off checkbox** in F7, to compare the tufts easily. It should
-  also skip the tuft lookup when off.
 - [ ] **Flowers in the grass canopy.** Grass blades are shaded by their depth
   below the surrounding grass (`grass_light_at_depth`). The flower cards
   still use their own height fraction (`grass_light_at_fraction`, with
@@ -267,46 +207,6 @@ these includes); skip the smoke test.
     flower card turned edge-on to the viewer disappears.
   - **After tuning:** compare against `wind_sheen` 0. The fake sheen
     probably needs lowering once the real normals carry the waves.
-
-- [X] **Forward-scattering glow toward the sun.** Done 2026-10-17
-  (`docs/visual/2026-10-17-forward-scatter`): globals `forward_scatter`
-  (3) and `forward_scatter_power` (8), F7 → Light → "Blade surface";
-  blades, cards and far ground; +0.005 ms. Tuned with `translucency` 0.33,
-  `blade_specular` 0.15 and soft-light glow. Plan as written:
-  GodotGrass adds
-  `max(-dot(VIEW, LIGHT), 0) * sss_color`, so blades glow when the viewer
-  looks toward the sun. Our `grass_transmission`
-  (`grass_shading.gdshaderinc`) is Lambert by the plant normal only and
-  ignores the view, so grass against a low golden-hour sun is no brighter
-  than grass with the sun to the side.
-  [EH] (see "From GPU-driven grass outside Godot") has the same lobe,
-  [`IndirectDrawObject.shader` L373, L400–L402](https://github.com/EricHu33/UnityGrassIndirectRenderingExample/blob/8a8ebaac83df1e2b28bda302bec10f4d5fbded52/Assets/Shaders/ProceduralGrassRender/IndirectDrawObject.shader#L400-L402):
-  `pow(saturate(dot(-(L + 0.2 * up), V)), sharpness)`, so the glow peaks a
-  little below the sun, and it fades toward the root by height along the
-  blade (our canopy `attenuation` does that).
-  - **How:** make the lobe a multiplier on the existing back-side term. It
-    stays 0 on the lit side, and `translucency` keeps its meaning with the
-    lobe off. Add a view argument to `grass_transmission`:
-    `float glow = 1.0 + forward_scatter * pow(max(-dot(v, l), 0.0), forward_scatter_power);`
-    and `return light_color * (max(-dot(plant_n, l), 0.0) / PI) * glow * transmission * attenuation;`.
-    `GRASS_LIGHT` passes `VIEW`; `VIEW`, `LIGHT` and `v_plant_normal` are
-    all view space in `light()`. The canopy's `attenuation` already dims
-    it deep in the grass, so roots don't glow. Blades and flower cards both
-    use `GRASS_LIGHT`, so both get it.
-  - **Far ground too, or there is a seam** where the blades end when
-    looking toward the sun. In `terrain.gdshader` `light()`, scale the
-    `BACKLIGHT` passed to `canopy_light` by the same `glow`. So make the two
-    values canopy globals: `global uniform float forward_scatter;` and
-    `forward_scatter_power` in `grass_canopy.gdshaderinc`, entries in
-    `project.godot` `[shader_globals]` (0 and 8), and `C(...)` rows in
-    `TuningLayout.cs` → Light → "Blade surface" next to translucency (0–4
-    step 0.05; 1–32 step 0.5). The test "Canopy uniforms are project globals
-    with a tuning row" enforces this. New globals: restart the editor
-    before it saves `main.tscn` (it keeps a stale `project.godot`).
-  - **Check:** screenshot at golden hour from a pose looking toward the sun
-    (`--pos`, `--yaw`, `--pitch`; keep it the same before and after). Check
-    the blade/ground boundary for a seam. Cost: one `pow` per light per
-    pixel in the blades, cards and ground; bench it.
 
 - [ ] **Stiffness per tuft.** GodotGrass varies the bend and the wind
   amplitude per clump (`clump_noise`). Our tufts share height, facing,
@@ -868,144 +768,3 @@ Looked at in the two projects and not taken:
   tessellation shader: Godot has no tessellation stage. Its
   orientation culling (`|dot(view, blade_dir)| > 0.98`): "Cull edge-on
   blades" above.
-
-## Code review 2026-10-15
-
-Improvements to the current state (no new features), in working order.
-Performance items follow the perf rule in `CLAUDE.md`.
-
-- [X] **R1 UI scales with resolution.** Set `display/window/stretch/mode`
-  (`canvas_items`, aspect `expand`) and move the colours, fonts, styles and
-  spacing of `SettingsMenu`, `TuningPanel` and `PerfPanel` into one shared
-  `Theme` resource instead of per-control overrides.
-  Done: stretch `canvas_items` / `expand` at the 1600x900 base;
-  `scripts/UiTheme.cs` builds the shared themes (palette, font sizes, type
-  variations for title, heading, note, dialog and overlay panels, plain tabs,
-  spacing), set on each panel's root; PerfPanel draws with the theme's font,
-  colours and overlay style box. Menu pixel-identical at 1600x900; the tuning
-  panel gained the overlay style (10 px margin), the perf panel rounded corners.
-- [X] **R2 One owner per value, no polling.** The sun's energy is written by
-  `SceneSettings` and rewritten by `CanopyShadow`, which detects outside
-  changes with `IsEqualApprox`: give it one owner. `Terrain._Process` copies
-  15 canopy uniforms from the grass material every frame and `CanopyShadow`
-  reads a material parameter every frame: make the canopy uniforms global
-  shader parameters (or push changes) so there is a single source.
-  Done: `CanopyShadow` owns the sunlight (`TotalEnergy`, `SunColor`, set by
-  the lighting presets; `Factor`, `Enabled` and the new `FadeEnd`, which sets
-  the terrain's `canopy_shadow_end`, push the split at once; no `_Process`).
-  The 15 canopy uniforms are global shader parameters in project.godot, on
-  F7 global rows (`fuzz_color` stored linear, the picker shows sRGB); the
-  flowers keep their own `dry_growth` (`CANOPY_OWN_DRY_GROWTH`).
-  `MaterialValues.Value` falls back to the global, so the chunk bounds and
-  distances still read them. Image: 2 and 1 pixels differ by one level
-  (golden hour, morning); cost +0.015 ms, the global reads in the pixel
-  shaders (`docs/perf/2026-10-15-canopy-globals/`).
-- [X] **R3 Deterministic update order.** `Terrain`, `WorldData` and `Grass`
-  read the player's position from the previous frame because of tree order.
-  Set an explicit `ProcessPriority` so the player moves first.
-  Done: `scripts/ProcessOrder.cs` (player, floating origin, wind, default,
-  motion blur last); bench and screenshot unchanged
-  (`docs/perf/2026-10-15-process-order/`).
-- [X] **R4 Input in one place.** `WindController` polls +/- directly (works
-  with the pause menu open); `Hud` also handles the grass toggle, fullscreen
-  and screenshots; the fullscreen check differs between `Hud` and
-  `SettingsMenu`. One node for app/debug commands; `Hud` only displays,
-  `WindController` only simulates.
-  Done: `scripts/AppCommands.cs` (node `Commands` in `main.tscn`) handles wind
-  +/- (only while `PlayerController.InputEnabled`, so not with the menu open;
-  runs before the wind, `ProcessOrder.Commands`), grass toggle, fullscreen,
-  screenshots and the `--screenshot` run; `AppCommands.IsFullscreen` (incl.
-  exclusive) is shared with `SettingsMenu`. `Hud` keeps the hint and F3 stats;
-  `WindController.MaxStrength` is the one wind limit. Smoke `menu` step checks
-  the wind keys and the grass toggle; screenshot pixel-identical.
-- [X] **R5 Validate node references once.** `SettingsMenu`, `PerfPanel` and
-  `TuningPanel` (and others) treat every export as optional (`?.`, `!`), so a
-  missing wire silently does nothing. Check required references in `_Ready`,
-  report an error, and treat them as non-null afterwards.
-  Done: `scripts/NodeRefs.cs`. The declaration decides: a non-nullable export
-  (`= null!`) is required, `NodeRefs.Validate` checks it in `_Ready` (error
-  naming node and export, processing and input off), then it is used without
-  guards. Optional, documented: `PlayerController.Head`/`Camera` (unit tests
-  build a bare player), `SceneSettings.CanopyShadow`, `PerfPanel.Above`.
-  `GrassField` keeps nullable references (built off-tree in tests) and now
-  reports a missing `Target` too. Unit tests: bare nodes miss exactly their
-  required exports; `main.tscn` wires all. Screenshot pixel-identical.
-- [X] **R6 Terrain reads the baked heights.** `terrain.gdshader` evaluates the
-  analytic height and slope per vertex (also in shadow passes) although
-  `world_data_heights` holds exactly those node heights for the inner square.
-  Fetch them there, analytic outside. Measure.
-  Done: `world_node_height` (`world_data.gdshaderinc`) fetches the node height
-  inside the bake, analytic outside; the normal stays analytic, so depth and
-  shadow passes skip the noise for baked vertices. −0.025 ms (frame without
-  grass 1.312 → 1.287 ms); fetching the slope from the field texture as well
-  was slower (+0.016 ms). Shadow-filter pixels differ by one level (CPU vs GPU
-  rounding of the heights). `docs/perf/2026-10-15-terrain-baked-heights`.
-- [X] **R7 No large allocations per rebake.** `WorldData` allocates ~3 MB of
-  arrays (plus Image copies) per rebake, about twice a second when flying.
-  Reuse buffers. Measure frame-time percentiles while flying.
-  Done: heights baked straight into the texture bytes, the bake before the
-  current one is the spare the next rebake writes into, `Image`s reused with
-  `SetData`. Flying 20 s at 60 m/s (36 rebakes): 3.17 MB → 19 KB per bake,
-  133 → 33 MB allocated, gen-2 GCs 18 → 0, `Use()` 1.05 → 0.5 ms; p50/p99
-  unchanged. Worst frame 9 → 24 ms: the rest of the game's garbage (R7b)
-  now gets collected in rare, long GCs, as it already did when standing
-  still. Bench and screenshot unchanged
-  (`docs/perf/2026-10-15-world-data-buffers/`).
-- [X] **R7b Per-frame finalizable garbage.** Even standing still the game
-  allocates ~1.65 MB/s, ~5500 finalizable Godot wrapper objects per second
-  (110 000 pending after 20 s). Every ~10 s a GC processes them and pauses
-  13-30 ms: a visible hitch. Find the source with an allocation profiler
-  (`dotnet-trace`, gc-verbose; not the `StringName`s of `CloudField`,
-  `MotionBlur` and `ShaderGlobals`, tried) and remove it.
-  Done (`dotnet-trace` gc-verbose): `StringName`s converted from strings
-  (shader parameter names in six nodes, every input action check) and array /
-  `Projection` Variants (clouds, motion blur) left for the finalizer. Action
-  names and per-frame parameter names are now cached `StringName`s, the
-  Variants are disposed at once, `WorldData` no longer makes a closure per
-  frame. Standing still 1.51 → 0.16 MB/s (4.2 → 0.45 KB/frame), flying
-  1.18 → 0.35 MB/s; 20 s each: GCs 1 → 0, pause 9-18 → 0 ms, worst frame
-  19-29 → 4-9 ms, p99 unchanged or better. F4 shows managed KB/frame and GCs.
-  Bench and screenshot unchanged (`docs/perf/2026-10-15-managed-garbage/`).
-- [X] **R8 Triangle blade tip.** While `width_strips` is off the two tip
-  vertices coincide; a single tip vertex saves a vertex and a triangle per
-  blade. Measure.
-  Done: the blade ends in one vertex at UV (0.5, 1) (near 11 vertices / 9
-  triangles instead of 12 / 10, far 5 / 3 instead of 6 / 4). Grass 1.385 →
-  1.30 ms (−0.084 ms, −6 %), budget lowered to 1.43 ms. Image: tips now get
-  the centred normal (the old last triangle used the left tip vertex, so tips
-  were lit rounded to one side); same look by eye. `width_strips` keeps a
-  pointed last segment. `docs/perf/2026-10-15-blade-tip-vertex/`.
-- [X] **R9 Chunk draw calls.** ~750 grass and ~120 flower chunk nodes. Measure
-  render-thread CPU (F4); if it matters, merge far chunks at coarse LOD levels.
-  Measured: ~417 visible chunk draws cost ~0.15 ms render-thread CPU, hidden
-  behind the GPU-bound frame; 3.4x the draws (`ChunkSize = 6`) cost nothing
-  on the GPU, so no merging (see "Measured, not applied"). The flying hitch
-  was streaming: every update set `CastShadow` on every chunk, and pooled
-  nodes always got their MultiMesh again (a rendering-server instance rebuild).
-  Chunks now remember both and only touch the node on a change. Flying
-  60 m/s: frame p99 3.75 → 3.2 ms, render CPU p99 1.33 → 0.44 ms, streaming
-  p99 0.8 → 0.5 ms. Bench and screenshots unchanged
-  (`docs/perf/2026-10-15-chunk-streaming/`).
-- [X] **R10 Scene file hygiene.** `main.tscn` serialises three 192-element
-  zero arrays (`cloud_dir`, `cloud_size`, `cloud_rect`) filled at runtime;
-  several `ext_resource` entries lack a `uid`.
-  Done: removed the arrays, `cloud_count` and `horizon_dip` (set by
-  `CloudField` every frame, equal to the shader defaults); added the missing
-  uids (also in `tests/*.tscn`) and the editor's `unique_id`s. Image
-  unchanged. Any editor save writes every shader default back, for all
-  materials (Godot caches uniform defaults); trim them before committing.
-  See `docs/perf/2026-10-15-scene-hygiene/`.
-- [X] **R11 Screenshots out of the git history's growth path.** `docs/` holds
-  ~73 MB of PNGs; set up Git LFS for `docs/**/*.png` (or commit crops/JPEGs).
-  Done: new PNGs in docs/perf and docs/visual are gitignored (the pair stays
-  local for the diff); illustrations go in as JPEG (~85 % smaller) or forced
-  crops. No LFS: git-lfs isn't installed and there is no remote; lossless
-  recompression saves only ~3 % (PNG) / ~23 % (WebP) on grass frames.
-- [X] **R12 Tests not in the game build, discovered automatically.** `tests/*.cs`
-  compile into the game assembly; exclude them from Release/export builds.
-  Tests are registered by hand in `TestRunner._Ready`; discover them by
-  attribute instead.
-  Done: `GrassField.csproj` drops `tests/**` from every configuration but
-  Debug (exports build ExportDebug/ExportRelease); README names the export
-  exclude filter `tests/*` (no export preset in the repo). Tests carry
-  `[Test("name")]` and run by file, then line; same 70 tests, no orphans.

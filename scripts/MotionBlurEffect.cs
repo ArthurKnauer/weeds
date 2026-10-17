@@ -139,7 +139,7 @@ public partial class MotionBlurEffect : CompositorEffect
         // as long as the viewport: holding their wrapper makes Godot hand back the
         // same one. The scene data and the render data are new every frame:
         // disposing their wrappers at once keeps them off the finalizer queue
-        // (R7b in docs/todo.md: finalizable garbage ends in GC hitches).
+        // (R7b in docs/done.md: finalizable garbage ends in GC hitches).
         _buffers = renderData.GetRenderSceneBuffers();
         RenderSceneData? sceneWrapper = renderData.GetRenderSceneData();
         try

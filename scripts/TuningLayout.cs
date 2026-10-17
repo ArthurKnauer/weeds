@@ -22,11 +22,12 @@ public sealed record GlobalColorEntry(string Name, string Label, bool FromLighti
 
 /// <summary>
 /// A property of the scene's <see cref="Godot.Environment"/>: a slider for floats
-/// (Min..Max), a check box for bools and for 0/1 enums, a colour picker for
-/// colours. Its default is the scene's value, or the current lighting preset's
+/// (Min..Max), a check box for bools and for 0/1 enums, a dropdown for enums
+/// with <see cref="Choices"/> (index = value), a colour picker for colours.
+/// Its default is the scene's value, or the current lighting preset's
 /// for <see cref="LightingPreset.EnvironmentProperties"/>.
 /// </summary>
-public sealed record EnvironmentEntry(string Property, string Label, float Min = 0f, float Max = 1f, float Step = 0.01f) : TuningEntry(Label);
+public sealed record EnvironmentEntry(string Property, string Label, float Min = 0f, float Max = 1f, float Step = 0.01f, string[]? Choices = null) : TuningEntry(Label);
 
 /// <summary>A node setting, by key: the panel describes it (range, tooltip, default) in <c>TuningPanel.NodeTunables</c>.</summary>
 public sealed record NodeEntry(string Key, string Label) : TuningEntry(Label);
@@ -303,6 +304,28 @@ public static class TuningLayout
                 new EnvironmentEntry("adjustment_contrast", "contrast (after tonemap)", 0.5f, 2f, 0.01f),
                 new EnvironmentEntry("adjustment_saturation", "saturation (after tonemap)", 0f, 2f, 0.01f),
             }),
+            new("Glow (bloom around bright highlights, such as glints)", new TuningEntry[]
+            {
+                new EnvironmentEntry("glow_enabled", "on"),
+                new EnvironmentEntry("glow_intensity", "intensity", 0f, 4f, 0.01f),
+                new EnvironmentEntry("glow_strength", "strength (spread)", 0f, 2f, 0.01f),
+                new EnvironmentEntry("glow_hdr_threshold", "glows above (HDR)", 0f, 4f, 0.01f),
+                new EnvironmentEntry("glow_hdr_scale", "scale above the threshold", 0f, 4f, 0.01f),
+                new EnvironmentEntry("glow_hdr_luminance_cap", "brightness cap", 0f, 64f, 0.5f),
+                new EnvironmentEntry("glow_bloom", "bloom (any brightness)", 0f, 1f, 0.01f),
+                new EnvironmentEntry("glow_blend_mode", "blend", Choices: new[] { "additive", "screen", "soft light", "replace", "mix" }),
+                new EnvironmentEntry("glow_mix", "mix amount (blend: mix)", 0f, 1f, 0.01f),
+            }),
+            new("Glow size (levels: 1 smallest and sharpest, 7 widest)", new TuningEntry[]
+            {
+                new EnvironmentEntry("glow_levels/1", "level 1", 0f, 1f, 0.01f),
+                new EnvironmentEntry("glow_levels/2", "level 2", 0f, 1f, 0.01f),
+                new EnvironmentEntry("glow_levels/3", "level 3", 0f, 1f, 0.01f),
+                new EnvironmentEntry("glow_levels/4", "level 4", 0f, 1f, 0.01f),
+                new EnvironmentEntry("glow_levels/5", "level 5", 0f, 1f, 0.01f),
+                new EnvironmentEntry("glow_levels/6", "level 6", 0f, 1f, 0.01f),
+                new EnvironmentEntry("glow_levels/7", "level 7", 0f, 1f, 0.01f),
+            }, Folded: true),
         }),
     };
 

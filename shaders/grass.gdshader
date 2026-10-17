@@ -210,6 +210,9 @@ void fragment() {
 		s.normal = seen.normal;
 		s.emission = seen.emission;
 	}
+	// A blade dithering in shines in step: a full-strength glint on a few
+	// pixels made the fade obvious (f0 goes with SPECULAR squared).
+	s.specular *= v_dither_keep;
 	GRASS_SHADING_OUTPUT(s, col);
 	ANISOTROPY = blade_anisotropy * (1.0 - v_far);
 	// For light(): Godot's anisotropy frame (the default flow) and amount.

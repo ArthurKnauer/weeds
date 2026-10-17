@@ -676,6 +676,9 @@ public partial class TuningPanel : Control
             case Variant.Type.Bool:
                 AddCheckRow(entry.Label, tooltip, value.AsBool(), initial.AsBool(), on => SetEnvironment(env, entry.Property, on));
                 break;
+            case Variant.Type.Int when entry.Choices != null:
+                AddChoiceRow(entry.Label, tooltip, entry.Choices, (int)value.AsInt64(), (int)initial.AsInt64(), i => SetEnvironment(env, entry.Property, i));
+                break;
             case Variant.Type.Int: // a two-value enum, such as fog_mode
                 AddCheckRow(entry.Label, tooltip, value.AsInt64() != 0, initial.AsInt64() != 0, on => SetEnvironment(env, entry.Property, on ? 1 : 0));
                 break;

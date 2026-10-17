@@ -268,7 +268,12 @@ these includes); skip the smoke test.
   - **After tuning:** compare against `wind_sheen` 0. The fake sheen
     probably needs lowering once the real normals carry the waves.
 
-- [ ] **Forward-scattering glow toward the sun.** GodotGrass adds
+- [X] **Forward-scattering glow toward the sun.** Done 2026-10-17
+  (`docs/visual/2026-10-17-forward-scatter`): globals `forward_scatter`
+  (3) and `forward_scatter_power` (8), F7 → Light → "Blade surface";
+  blades, cards and far ground; +0.005 ms. Tuned with `translucency` 0.33,
+  `blade_specular` 0.15 and soft-light glow. Plan as written:
+  GodotGrass adds
   `max(-dot(VIEW, LIGHT), 0) * sss_color`, so blades glow when the viewer
   looks toward the sun. Our `grass_transmission`
   (`grass_shading.gdshaderinc`) is Lambert by the plant normal only and

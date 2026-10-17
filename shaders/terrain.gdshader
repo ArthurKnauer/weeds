@@ -235,8 +235,10 @@ void light() {
 		float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(v_sun_through) : 1.0);
 		vec3 diffuse = DIFFUSE_LIGHT;
 		vec3 specular = SPECULAR_LIGHT;
+		// The far ground stands for the canopy: its light through glows
+		// toward the sun as on the blades, or they would end in a seam.
 		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO,
-				BACKLIGHT, v_rim, 0.5, v_f0, SPECULAR_AMOUNT, vec3(0.0), vec3(0.0), 0.0, diffuse, specular);
+				BACKLIGHT * canopy_forward_scatter(VIEW, LIGHT), v_rim, 0.5, v_f0, SPECULAR_AMOUNT, vec3(0.0), vec3(0.0), 0.0, diffuse, specular);
 #ifdef DEBUG_VIEW_TRANSMISSION
 		// The far canopy's light through it: the same light without BACKLIGHT, taken away.
 		vec3 opaque = DIFFUSE_LIGHT;

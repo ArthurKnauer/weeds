@@ -172,6 +172,8 @@ public static class TuningLayout
                 G("blade_roughness", "roughness"), G("blade_anisotropy", "anisotropy"),
                 G("normal_rounding", "normal rounding"), G("ground_normal_blend", "field normal blend"),
                 G("translucency", "translucency"),
+                C("forward_scatter", "glow toward the sun (global)", 0f, 4f, 0.05f),
+                C("forward_scatter_power", "glow narrowness (global)", 1f, 32f, 0.5f),
             }),
             new("Specular", new TuningEntry[]
             {

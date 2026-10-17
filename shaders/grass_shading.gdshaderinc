@@ -64,10 +64,11 @@ varying vec3 v_plant_normal;
 // Light through a thin plant (BACKLIGHT carries its strength relative to the
 // albedo, see translucency): Lambert on the side away from the light, by the plant's own
 // normal, so a plant is lit alike from both sides whichever side the viewer
-// sees. Godot's own BACKLIGHT term adds the same light at any angle and
-// none where the field normal blend tilts the normal toward the sun.
-vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 light_color, float attenuation, vec3 transmission) {
-	return light_color * (max(-dot(plant_n, l), 0.0) / PI) * transmission * attenuation;
+// sees, and brighter looking toward the light (canopy_forward_scatter; v:
+// surface to eye). Godot's own BACKLIGHT term adds the same light at any
+// angle and none where the field normal blend tilts the normal toward the sun.
+vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 v, vec3 light_color, float attenuation, vec3 transmission) {
+	return light_color * (max(-dot(plant_n, l), 0.0) / PI) * canopy_forward_scatter(v, l) * transmission * attenuation;
 }
 
 // The body of a plant's light(): Godot's lighting with the sun dimmed by the
@@ -82,7 +83,7 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 light_color, float attenuatio
 		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO, \
 				vec3(0.0), v_light.x, 0.5, v_light.y, SPECULAR_AMOUNT, \
 				v_aniso_tangent, v_aniso_binormal, v_light.z, diffuse, specular); \
-		vec3 through = grass_transmission(v_plant_normal, LIGHT, LIGHT_COLOR, attenuation, BACKLIGHT); \
+		vec3 through = grass_transmission(v_plant_normal, LIGHT, VIEW, LIGHT_COLOR, attenuation, BACKLIGHT); \
 		diffuse += through; \
 		DEBUG_VIEW_LIGHT(DIFFUSE_LIGHT, SPECULAR_LIGHT, through, diffuse, specular); \
 		DIFFUSE_LIGHT = diffuse; \

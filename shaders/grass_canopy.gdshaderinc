@@ -25,6 +25,13 @@ global uniform float fuzz_strength;
 global uniform float fuzz_power;
 global uniform float fuzz_sun;
 
+// Thin plants scatter the light through them mostly forward: looking toward
+// the sun, the light through a blade or the far canopy is brighter by up to
+// 1 + forward_scatter (canopy_forward_scatter); forward_scatter_power narrows
+// the glow around the sun. 0 leaves the light through the plants as it is.
+global uniform float forward_scatter;
+global uniform float forward_scatter_power;
+
 // Neighbouring plants hide the sky from the lower parts: reflections and
 // fuzz fade toward the root, by root_occlusion where no sky is left.
 global uniform float root_occlusion;
@@ -58,6 +65,14 @@ global uniform float filter_start;
 global uniform float filter_end;
 global uniform float far_normal_blend;
 global uniform float far_roughness;
+
+// Factor on the light through the plants (BACKLIGHT, grass_transmission)
+// by how directly the viewer looks toward the light: 1 with the light to the
+// side or behind the viewer. v: surface to eye, l: surface to light, any
+// one space.
+float canopy_forward_scatter(vec3 v, vec3 l) {
+	return 1.0 + forward_scatter * pow(max(-dot(v, l), 0.0), forward_scatter_power);
+}
 
 // Bounds of the height noise factor; GrassField.MaxHeightNoiseFactor mirrors
 // the maximum for the chunk bounds.

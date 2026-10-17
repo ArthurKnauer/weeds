@@ -193,6 +193,14 @@ fuzz_sun={
 "type": "float",
 "value": 0.2
 }
+forward_scatter={
+"type": "float",
+"value": 3.0
+}
+forward_scatter_power={
+"type": "float",
+"value": 8.0
+}
 root_occlusion={
 "type": "float",
 "value": 0.55

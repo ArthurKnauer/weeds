@@ -46,7 +46,7 @@ public partial class SettingsMenu : Control
 
     // Built in _Ready (Build).
     private TabContainer _tabs = null!;
-    private OptionButton _lighting = null!, _shadingRate = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
+    private OptionButton _lighting = null!, _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
         _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _bladeSway = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!;
@@ -207,6 +207,7 @@ public partial class SettingsMenu : Control
         _grass.ButtonPressed = Commands.Grass.Visible;
         _windView.ButtonPressed = Commands.WindView;
         _trampleView.ButtonPressed = Commands.TrampleView;
+        _shadingView.Selected = Commands.ShadingView.Current;
         _canopySim.ButtonPressed = Commands.CanopySim.Enabled;
         _bladeSway.ButtonPressed = Commands.BladeSway.Enabled;
         _fadeBall.ButtonPressed = Commands.FadeBall.Shown;
@@ -299,6 +300,7 @@ public partial class SettingsMenu : Control
         _blurTaming = AddCheck(debug, "Motion blur tames only glow highlights  (8)", on => { if (MotionBlur.TameAboveGlowOnly != on) Trigger(InputActions.ToggleBlurTaming); });
         _tufts = AddCheck(debug, "Blades in tufts  (9)", on => { if (Commands.Grass.Tufts != on) Trigger(InputActions.ToggleTufts); });
         _shadingRate = AddOption(debug, "Variable-rate shading", Meadow.ShadingRate.Names, i => ShadingRate.Apply((Meadow.ShadingRate.Mode)i));
+        _shadingView = AddOption(debug, "Shading view  (P, Shift+P back)", ShadingView.Views.Select(v => v.Name), i => Commands.ShadingView.Show(i));
         AddHeader(debug, "Tools");
         AddButton(debug, "Shader tuning panel  (F7)", () =>
         {

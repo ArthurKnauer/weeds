@@ -18,6 +18,8 @@ namespace Meadow;
 /// <item>`--distances`: start with the grass distance markers shown (<see cref="GrassDistanceMarkers"/>).</item>
 /// <item>`--wind-view`: start in the wind view, key 2 (<see cref="AppCommands"/>).</item>
 /// <item>`--trample-view`: start in the trample view, key 0 (<see cref="AppCommands"/>).</item>
+/// <item>`--shading-view=albedo|normal|plant-normal|roughness|specular|ao|diffuse-light|specular-light|transmission|emission`:
+/// start in a shading debug view, key P (<see cref="ShadingView"/>).</item>
 /// <item>`--canopy-sim=off|on`: the wind simulation near the player, key 3 (<see cref="CanopySim"/>).</item>
 /// <item>`--blade-sway=off|on`: each plant's damped sway, key 4 (<see cref="BladeSway"/>).</item>
 /// <item>`--perf`: start with the perf panel open; `--perf-dump` also runs the per-feature

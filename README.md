@@ -12,7 +12,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 ## Controls
 WASD move · Shift sprint · Space jump · F fly mode (Space up, Ctrl or C down, Shift fast) · Mouse look · wind strength in the menu or F7 → Wind ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
-1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground) · 3 wind simulation near you on/off · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
+1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground) · 3 wind simulation near you on/off · P shading debug views (albedo, normals, roughness, specular, AO, diffuse / specular light, light through plants, emission; Shift+P back, Ctrl+P to the scene) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
 Esc opens the pause menu (it also opens when the window loses focus), in four tabs:
 World (lighting golden hour / morning, wind), Graphics (fullscreen, motion blur, and
@@ -47,6 +47,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--motion-blur=off`: start without the motion blur. `--blur-probe=YAW,PITCH[,FORWARD]`: the blur sees a camera turned by these degrees (and moved forward this many metres) every frame, for screenshots and the bench.
 - `--menu`, `--tune`, `--perf`: start with the pause menu, the tuning panel or the perf panel open.
 - `--distances`: start with the grass distance markers shown.
+- `--shading-view=normal` (or `albedo`, `plant-normal`, `roughness`, `specular`, `ao`, `diffuse-light`, `specular-light`, `transmission`, `emission`): start in a shading debug view (key P).
 - `--screenshot=out.png`: captures a frame after 4 s and quits.
 - `--perf-dump`: runs the per-feature GPU breakdown, prints the panel and quits.
 - `--bench=5`: the grass bench (see CLAUDE.md), prints the GPU medians and quits; exit code 1 over budget.
@@ -116,6 +117,7 @@ they neither load nor save the player's settings and ignore player input.
 | `shaders/motes.gdshader` | Drifting motes (GPU particles around the player) carried by the gust field |
 | `scripts/Hud.cs`, `scripts/InputActions.cs` | Overlay (controls hint, F3 stats); input bindings (an autoload) |
 | `scripts/AppCommands.cs` | App and debug commands by key: grass on/off, wind view, wind simulation, fullscreen, screenshots, the `--screenshot` run; the shared fullscreen check |
+| `scripts/ShadingView.cs`, `shaders/debug_view.gdshaderinc` | Shading debug views (P, Shift+P back, Ctrl+P to the scene): plants, ground and the fade ball (`shaders/fade_ball.gdshader`) swap to a shader variant that shows one part of their shading (albedo, normals, roughness, specular, AO, diffuse / specular light, light through plants, emission), on a black background with a linear tonemap; the scene view keeps the unchanged shaders |
 | `scripts/CommandLine.cs` | Reads every command-line flag (the debug args above), the engine's `--fixed-fps` and what counts as an automated run |
 | `scripts/MouseCapture.cs` | Owns the mouse mode: free while the menu or tuning panel is open, else captured for mouse look |
 | `scripts/PerfPanel.cs` | F4 per-frame ms breakdown (CPU sections, physics, render, GPU passes, per-feature GPU cost), managed allocations per frame and GCs |

@@ -6,6 +6,7 @@
 
 #include "res://shaders/grass_canopy.gdshaderinc"
 #include "res://shaders/canopy_light.gdshaderinc"
+#include "res://shaders/debug_view.gdshaderinc"
 
 group_uniforms shading;
 // Sun shining through a blade, relative to what its lit side reflects: the
@@ -81,7 +82,9 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 light_color, float attenuatio
 		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO, \
 				vec3(0.0), v_light.x, 0.5, v_light.y, SPECULAR_AMOUNT, \
 				v_aniso_tangent, v_aniso_binormal, v_light.z, diffuse, specular); \
-		diffuse += grass_transmission(v_plant_normal, LIGHT, LIGHT_COLOR, attenuation, BACKLIGHT); \
+		vec3 through = grass_transmission(v_plant_normal, LIGHT, LIGHT_COLOR, attenuation, BACKLIGHT); \
+		diffuse += through; \
+		DEBUG_VIEW_LIGHT(DIFFUSE_LIGHT, SPECULAR_LIGHT, through, diffuse, specular); \
 		DIFFUSE_LIGHT = diffuse; \
 		SPECULAR_LIGHT = specular; \
 	}

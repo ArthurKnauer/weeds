@@ -170,6 +170,7 @@ void fragment() {
 	v_aniso_tangent = normalize(TANGENT);
 	v_aniso_binormal = normalize(BINORMAL);
 	v_light.z = ANISOTROPY;
+	DEBUG_VIEW_FRAGMENT(s.plant_normal);
 }
 
 void light() {

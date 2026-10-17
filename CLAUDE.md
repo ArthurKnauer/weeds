@@ -90,6 +90,7 @@ Use judgement; skipping is often right. Say what was run and what was skipped.
   | `lighting`  | lighting presets turn the sun                        | lighting presets, sun |
   | `menu`      | pause menu widgets, antialiasing options             | settings menu, input, antialiasing |
   | `tuning`    | tuning panel cursor, number fields, popups, wheel, Esc order | tuning panel, mouse capture |
+  | `shading`   | P / Shift+P step through the shading views, Ctrl+P restores | shading views, debug_view include, input |
   | `audio`     | wind audio survives a 300 ms main-thread hitch       | wind audio, audio threading |
 
   Skip it entirely when the change is minimal, confined to shaders or

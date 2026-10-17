@@ -48,6 +48,7 @@ public partial class SmokeTest : Node
     private GpuParticles3D _motes = null!;
     private WindController _wind = null!;
     private WindAudio _windAudio = null!;
+    private AppCommands _commands = null!;
 
     public override async void _Ready()
     {
@@ -69,6 +70,7 @@ public partial class SmokeTest : Node
         _motes = main.GetNode<GpuParticles3D>("Player/Motes");
         _wind = main.GetNode<WindController>("Wind");
         _windAudio = main.GetNode<WindAudio>("WindAudio");
+        _commands = main.GetNode<AppCommands>("Commands");
 
         // The test window may lose focus; don't let the menu pop up, and leave the cursor alone.
         _menu.PauseOnFocusLoss = false;
@@ -150,6 +152,7 @@ public partial class SmokeTest : Node
         ("origin", WalkAcrossOriginShift), // floating-origin shift while walking
         ("teleports", Teleports),          // far teleports, bounded chunk streaming, terrain follows
         ("lighting", LightingPresets),     // lighting presets turn the sun
+        ("shading", ShadingViews),         // P steps through the shading views, Shift+P back, Ctrl+P to the scene
         ("menu", Menu),                    // pause menu widgets
         ("tuning", TuningCursor),          // tuning panel cursor, number fields and Esc order
         ("audio", AudioSurvivesHitch),     // wind audio keeps playing through a main-thread hitch
@@ -411,6 +414,36 @@ public partial class SmokeTest : Node
         await Frames(2);
         Check(_sun.GlobalBasis.Z.DistanceTo(golden) < 1e-3f, "golden hour must restore the authored sun");
         Step("lighting presets: morning and back");
+    }
+
+    private static void PressKey(Key key, bool ctrl = false, bool shift = false)
+    {
+        foreach (bool pressed in new[] { true, false })
+            Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, CtrlPressed = ctrl, ShiftPressed = shift, Pressed = pressed });
+    }
+
+    private async Task ShadingViews()
+    {
+        ShadingView view = _commands.ShadingView;
+        Camera3D camera = _player.Camera!;
+        Shader grassShader = _grass.GrassMaterial!.Shader, terrainShader = _terrain.TerrainMaterial.Shader;
+        Check(view.Current == 0 && camera.Environment == null, "starts in the scene view");
+        PressKey(Key.P);
+        PressKey(Key.P);
+        await Frames(2);
+        Check(view.Current == 2, $"two presses of P must reach the second view, got {view.Current}");
+        string define = ShadingView.Views[2].Define!;
+        Check(ShaderVariants.Has(_grass.GrassMaterial!.Shader, define) && ShaderVariants.Has(_terrain.TerrainMaterial.Shader, define), "grass and terrain must use the view's variant");
+        Check(camera.Environment != null && (camera.CullMask & ShadingView.SceneryLayer) == 0, "a view has its own environment and hides the motes");
+        PressKey(Key.P, shift: true);
+        await Frames(2);
+        Check(view.Current == 1, $"Shift+P must step back, got view {view.Current}");
+        PressKey(Key.P, ctrl: true);
+        await Frames(2);
+        Check(view.Current == 0, $"Ctrl+P must go back to the scene, not step on (view {view.Current})");
+        Check(_grass.GrassMaterial!.Shader == grassShader && _terrain.TerrainMaterial.Shader == terrainShader, "the scene view must restore the shaders");
+        Check(camera.Environment == null && (camera.CullMask & ShadingView.SceneryLayer) != 0, "the scene view must restore the environment and the motes");
+        Step("shading views: P steps, Shift+P back, Ctrl+P to the scene");
     }
 
     private T Widget<T>(string text) where T : Control

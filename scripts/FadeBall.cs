@@ -9,7 +9,8 @@ namespace Meadow;
 /// <see cref="GrassField.NearDensityFadeEnd"/>), so the fading blades are seen
 /// against a plain backdrop. It follows the view every frame. Each press of 5
 /// steps through <see cref="Colours"/>, then off.
-/// Lit like any object in the scene (sun, sky, fog, shadows).
+/// Lit like any object in the scene (sun, sky, fog, shadows), and shown in
+/// the shading debug views too (shaders/fade_ball.gdshader, <see cref="ShadingView"/>).
 /// </summary>
 public partial class FadeBall : MeshInstance3D
 {
@@ -23,7 +24,10 @@ public partial class FadeBall : MeshInstance3D
         ("black", new Color(0f, 0f, 0f)),
     };
 
-    private readonly StandardMaterial3D _material = new();
+    private static readonly StringName AlbedoParam = "albedo";
+
+    /// <summary>Its material; the shading debug views swap its shader.</summary>
+    public ShaderMaterial Material { get; } = new() { Shader = GD.Load<Shader>("res://shaders/fade_ball.gdshader") };
     private int _colour = -1; // index into Colours; -1 is off
 
     /// <summary>Its fade band.</summary>
@@ -35,7 +39,7 @@ public partial class FadeBall : MeshInstance3D
         Visible = false;
         TopLevel = true;
         Mesh = new SphereMesh { Radius = Diameter * 0.5f, Height = Diameter };
-        MaterialOverride = _material;
+        MaterialOverride = Material;
     }
 
     /// <summary>Shown in its first colour, or hidden.</summary>
@@ -57,7 +61,7 @@ public partial class FadeBall : MeshInstance3D
         _colour = index;
         Visible = index >= 0;
         if (Visible)
-            _material.AlbedoColor = Colours[index].Color;
+            Material.SetShaderParameter(AlbedoParam, Colours[index].Color);
     }
 
     public override void _Process(double delta)

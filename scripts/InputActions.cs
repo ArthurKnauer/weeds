@@ -36,6 +36,9 @@ public partial class InputActions : Node
     public static readonly StringName ToggleFly = "toggle_fly";
     public static readonly StringName ToggleTuning = "toggle_tuning";
     public static readonly StringName Descend = "descend";
+    public static readonly StringName CycleShadingView = "cycle_shading_view";
+    public static readonly StringName CycleShadingViewBack = "cycle_shading_view_back";
+    public static readonly StringName ResetShadingView = "reset_shading_view";
 
     public override void _EnterTree()
     {
@@ -64,6 +67,17 @@ public partial class InputActions : Node
         Add(ToggleTuning, Key.F7);
         Add(Descend, Key.Ctrl, Key.C);
         Add(Screenshot, Key.F12);
+        Add(CycleShadingView, Key.P);
+        AddWithModifier(CycleShadingViewBack, Key.P, shift: true);
+        AddWithModifier(ResetShadingView, Key.P, ctrl: true);
+    }
+
+    /// <summary>Shift+key or Ctrl+key. The plain key's action matches it too: check this one first.</summary>
+    private static void AddWithModifier(StringName action, Key key, bool shift = false, bool ctrl = false)
+    {
+        if (!InputMap.HasAction(action))
+            InputMap.AddAction(action);
+        InputMap.ActionAddEvent(action, new InputEventKey { PhysicalKeycode = key, ShiftPressed = shift, CtrlPressed = ctrl });
     }
 
     private static void Add(StringName action, params Key[] keys)

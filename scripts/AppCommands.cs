@@ -12,7 +12,9 @@ namespace Meadow;
 /// the near density fade band (5: cycles colours, then off; <see cref="FadeBall"/>), how
 /// that band fades (7: <see cref="NearFadeCoverage"/>), tufts (9: on or off,
 /// <see cref="GrassField.Tufts"/>), the trample view (0: like the wind view,
-/// with the trampled canopy on the ground; <see cref="CanopySim"/>),
+/// with the trampled canopy on the ground; <see cref="CanopySim"/>), the
+/// shading debug views (P steps through them, Shift+P back, Ctrl+P to the scene;
+/// <see cref="ShadingView"/>),
 /// fullscreen (F11) and screenshots (F12). Each but fullscreen posts a
 /// <see cref="Toasts"/> note. The pause menu's buttons fire the
 /// same input actions (<see cref="SettingsMenu.Trigger"/>). The wind strength
@@ -21,7 +23,8 @@ namespace Meadow;
 /// Passing <c>-- --screenshot=path.png</c> on the command line captures one
 /// frame after a short warm-up and quits (handy for automated checks);
 /// <c>-- --wind-view</c> starts in the wind view, <c>-- --trample-view</c> in the trample view, <c>-- --fade-ball</c> with the ball shown,
-/// <c>-- --fade-dither</c> with the near fade as the pixel dither instead of MSAA coverage.
+/// <c>-- --fade-dither</c> with the near fade as the pixel dither instead of MSAA coverage,
+/// <c>-- --shading-view=&lt;key&gt;</c> in a shading view.
 /// </summary>
 public partial class AppCommands : Node
 {
@@ -32,6 +35,10 @@ public partial class AppCommands : Node
     [Export] public Terrain Terrain { get; set; } = null!;
     [Export] public CanopySim CanopySim { get; set; } = null!;
     [Export] public BladeSway BladeSway { get; set; } = null!;
+    /// <summary>Gets the shading views' environment.</summary>
+    [Export] public Camera3D Camera { get; set; } = null!;
+    /// <summary>Hidden in the shading views.</summary>
+    [Export] public GeometryInstance3D Motes { get; set; } = null!;
 
     private const double AutoScreenshotDelay = 4.0;
 
@@ -68,6 +75,8 @@ public partial class AppCommands : Node
 
     public FadeBall FadeBall { get; private set; } = null!;
 
+    public ShadingView ShadingView { get; private set; } = null!;
+
     public static bool IsFullscreen =>
         DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
 
@@ -80,6 +89,13 @@ public partial class AppCommands : Node
             return;
         FadeBall = new FadeBall { Grass = Grass, Shown = CommandLine.Has("--fade-ball") };
         AddChild(FadeBall);
+        ShadingView = new ShadingView
+        {
+            Materials = new[] { Grass.GrassMaterial, Flowers.GrassMaterial, Terrain.TerrainMaterial, FadeBall.Material },
+            Camera = Camera,
+            Motes = Motes,
+        };
+        AddChild(ShadingView);
         _autoScreenshotPath = CommandLine.Value("--screenshot");
         if (CommandLine.Has("--wind-view"))
             SetWindView(true);
@@ -150,6 +166,16 @@ public partial class AppCommands : Node
         {
             Grass.Tufts = !Grass.Tufts;
             Toasts.Post($"Blades in tufts: {Toasts.OnOff(Grass.Tufts)}");
+        }
+        else if (@event.IsActionPressed(InputActions.ResetShadingView))
+        {
+            ShadingView.Show(0);
+            Toasts.Post($"Shading view: {ShadingView.CurrentName}");
+        }
+        else if (@event.IsActionPressed(InputActions.CycleShadingViewBack) || @event.IsActionPressed(InputActions.CycleShadingView))
+        {
+            ShadingView.Cycle(@event.IsActionPressed(InputActions.CycleShadingViewBack) ? -1 : 1);
+            Toasts.Post($"Shading view: {ShadingView.CurrentName}  ({ShadingView.Current + 1}/{ShadingView.Views.Length})");
         }
         else if (@event.IsActionPressed(InputActions.ToggleFullscreen))
         {

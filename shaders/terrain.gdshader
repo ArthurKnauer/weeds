@@ -21,6 +21,7 @@ global uniform vec3 player_position;
 #include "res://shaders/canopy_sim.gdshaderinc"
 #include "res://shaders/grass_canopy.gdshaderinc"
 #include "res://shaders/canopy_light.gdshaderinc"
+#include "res://shaders/debug_view.gdshaderinc"
 
 uniform float wind_sheen = 0.45;
 // Distance band over which the ground goes from "seen between blades" to
@@ -223,6 +224,7 @@ void fragment() {
 		SPECULAR = 0.0;
 		v_f0 = 0.0;
 	}
+	DEBUG_VIEW_FRAGMENT(n);
 }
 
 void light() {
@@ -235,6 +237,17 @@ void light() {
 		vec3 specular = SPECULAR_LIGHT;
 		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO,
 				BACKLIGHT, v_rim, 0.5, v_f0, SPECULAR_AMOUNT, vec3(0.0), vec3(0.0), 0.0, diffuse, specular);
+#ifdef DEBUG_VIEW_TRANSMISSION
+		// The far canopy's light through it: the same light without BACKLIGHT, taken away.
+		vec3 opaque = DIFFUSE_LIGHT;
+		vec3 opaque_specular = SPECULAR_LIGHT;
+		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO,
+				vec3(0.0), v_rim, 0.5, v_f0, SPECULAR_AMOUNT, vec3(0.0), vec3(0.0), 0.0, opaque, opaque_specular);
+		vec3 through = diffuse - opaque;
+#else
+		vec3 through = vec3(0.0);
+#endif
+		DEBUG_VIEW_LIGHT(DIFFUSE_LIGHT, SPECULAR_LIGHT, through, diffuse, specular);
 		DIFFUSE_LIGHT = diffuse;
 		SPECULAR_LIGHT = specular;
 	}

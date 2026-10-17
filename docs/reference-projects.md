@@ -106,7 +106,7 @@ Read 2026-10-17. Ideas are in `docs/todo.md` → "From the smaller projects".
   screen-space sun shafts as a compositor effect. Its grass is
   SimpleGrassTextured's.
 
-## Outside Godot: GPU-driven grass
+## Outside Godot: GPU-driven grass (read)
 
 No Godot project found culls blades in a compute shader and draws them
 indirectly. Godot gained `draw_list_draw_indirect` only in 4.4; exposing an
@@ -115,6 +115,24 @@ indirect-count draw is
 Closest equivalents elsewhere:
 
 - [EricHu33/UnityGrassIndirectRenderingExample](https://github.com/EricHu33/UnityGrassIndirectRenderingExample):
-  Unity, compute shader plus `DrawMeshInstancedIndirect`.
-- [GPU-driven Interactive Realtime Grass](https://phuongpham7112.github.io/2024/08/22/interactive-grass/)
-  (Phuong Pham): write-up of a GPU-driven grass with interaction.
+  Unity URP hobby project (written around 2022), compute shader plus
+  `DrawMeshInstancedIndirect` on a painted Unity terrain. CPU culling of 16
+  cells, then a compute pass that scatters blades from the detail map and
+  one that culls them against the frustum and a Hi-Z pyramid of the last
+  frame's depth. Interaction through a 512² texture (push direction and a
+  recovering amount per texel, typed: push, explosion, burn, freeze), with
+  a shiver while the grass rises. Shading after Ghost of Tsushima: base to
+  tip colour, a forward-scattering lobe, specular, ground tint.
+- [GPU-driven Interactive Realtime Grass](https://github.com/shaderw1tch/PhuongPham7112.github.io/blob/22429378035f5337e4ddbed52c0bc2ae270fe020/highlights/_posts/2024-08-22-interactive-grass.md)
+  (Phuong Pham, 2024; the github.io page is gone, the account is now
+  `shaderw1tch`; code:
+  [shaderw1tch/unity-interactive-grass](https://github.com/shaderw1tch/unity-interactive-grass)).
+  A Unity demo of Jahrmann 2017 with 121 blades: per-blade Bézier state with
+  stiffness, gravity, wind and sphere collisions, the arc length by
+  Gauss–Legendre quadrature, and culling by orientation, frustum and the
+  last frame's depth.
+
+Read 2026-10-17. Neither is ahead of us on culling except for occlusion;
+ideas are in `docs/todo.md` → "From GPU-driven grass outside Godot". The
+most useful finding came from the arc length: our bent blades are up to
+25 % too long (G4).

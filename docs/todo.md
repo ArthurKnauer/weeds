@@ -103,10 +103,66 @@ Measured, not applied (revisit if the trade-off changes):
   key 0 shows it on the ground; +0.01 ms.
 - [ ] **Wind response by blade orientation and uprightness** (G8, Jahrmann).
   Blades edge-on to the wind, or already pushed flat, move less.
+  - **Source:** [PP] (see "From GPU-driven grass outside Godot")
+    [`GrassPhysics.compute` L78–L84](https://github.com/shaderw1tch/unity-interactive-grass/blob/4efb5ffcbce62aeefc0f551f8f2ff0ec9c3f0ae8/Assets/Scripts/Shaders/GrassPhysics.compute#L78-L84),
+    Jahrmann's terms: the wind force × `(1 - |dot(ŵ, normalize(v2 - v0))|)`
+    × `dot(v2 - v0, up) / h`. The first term uses the direction of the tip
+    (v2 − v0), not the blade's facing: a blade already bent along the wind
+    takes less. The second is uprightness: a flattened blade takes less.
+  - **Ours:** `grass_bend` (`grass_common.gdshaderinc` L209–L243) adds the
+    sway to `lean`, the push and `trampled`, and only clamps the sum at
+    1.25. So a trampled or pushed-flat blade sways as much as an upright
+    one. Our bend is stateless, so take the tip direction from the part
+    that isn't wind: `rest = lean + push + trampled`. With that, the first
+    term adds little to the second (the horizontal part of the tip
+    direction is about `|rest| / 1.25`), so use uprightness only.
+  - **How:** compute the push before the sway line, then
+    `float upright = 1.0 - smoothstep(0.0, 1.25, length(rest));` and
+    multiply the sway (`sway + ... * flick.y * 0.35`) by
+    `mix(1.0, upright, wind_upright)` before `* wind_bend`. Uniform
+    `wind_upright : hint_range(0.0, 1.0, 0.05) = 0.0` in grass_common's
+    wind group; a row in Wind → "Blades". The facing part (blades edge-on
+    to the wind) is "Blades turn into the wind" below.
 - [ ] **Length-preserving blade curve** (G4, Jahrmann, AMD). A quadratic
   Bézier with Gravesen's length correction. The current bend only roughly
-  preserves length (the "sag" term), so strongly bent blades stretch or
-  shrink a little.
+  preserves length (the "sag" term).
+  - **Measured 2026-10-17** (arc length of `grass_bent_point` for
+    `height` 1, integrated numerically): `bend` 0.25 → 1.006, 0.5 → 1.027,
+    0.75 → 1.071, 1.0 → 1.144, 1.25 (the clamp, reached under the push and
+    trampling) → 1.254. So bent blades are too long, by up to a quarter,
+    and they don't shrink: the error is all one way.
+  - **Source:** [PP] (see "From GPU-driven grass outside Godot")
+    [`GrassPhysics.compute` L23–L41, L158–L175](https://github.com/shaderw1tch/unity-interactive-grass/blob/4efb5ffcbce62aeefc0f551f8f2ff0ec9c3f0ae8/Assets/Scripts/Shaders/GrassPhysics.compute#L23-L41):
+    the arc length by 3-point Gauss–Legendre quadrature
+    ([Pomax](https://pomax.github.io/bezierinfo/#arclength): nodes 0 and
+    ±0.7746, weights 8/9 and 5/9), then both legs scaled by
+    `original / current`. On our curve this matches the numbers above
+    within 0.02 %. (Its code measures the old control points in 2D, so it
+    corrects a frame late; measure the current bend.)
+  - **How:** we needn't change the curve, only scale it. Since `bend` is in
+    units of height and `sag` depends only on `bend`, `grass_bent_point`
+    with `height / L(bend)` has exactly the length `height`. Add to
+    `grass_common.gdshaderinc`:
+    ```glsl
+    // Arc length of grass_bent_point per unit height (3-point Gauss-Legendre).
+    float grass_bent_length(vec2 bend) {
+    	return (8.0 / 9.0 * length(grass_bent_tangent(bend, 0.5))
+    			+ 5.0 / 9.0 * (length(grass_bent_tangent(bend, 0.1127017))
+    					+ length(grass_bent_tangent(bend, 0.8872983)))) * 0.5;
+    }
+    ```
+    and divide `height` by it inside `grass_bent_point` (both callers,
+    `grass.gdshader` L128 and `grass_cards.gdshader` L144, and the shadow
+    passes follow), or once per blade in `grass_blade()`. Per vertex it costs
+    3 square roots per vertex; per blade it is free in the compute pass but
+    would also shrink `v_depth` (canopy depth uses `b.height`). Start per
+    vertex; bench. `grass_bent_tangent` is per unit height already, so the
+    normals don't change.
+  - **Image:** an intended change: bent blades get shorter, most in gusts
+    and around the player. Pushed-flat blades lose up to 20 % of their
+    reach, so `push_strength` or the trample depth may need retuning by
+    eye. A uniform (`length_keep`, 0–1, mixing the divisor with 1) keeps
+    the old look at 0 for the before/after screenshots.
 - [ ] **Tufts mixed with single blades** (G7, Jahrmann). Some blades belong to
   no tuft; currently every blade belongs to one.
 - [X] **Tufts on/off checkbox** in F7, to compare the tufts easily. It should
@@ -218,6 +274,11 @@ these includes); skip the smoke test.
   (`grass_shading.gdshaderinc`) is Lambert by the plant normal only and
   ignores the view, so grass against a low golden-hour sun is no brighter
   than grass with the sun to the side.
+  [EH] (see "From GPU-driven grass outside Godot") has the same lobe,
+  [`IndirectDrawObject.shader` L373, L400–L402](https://github.com/EricHu33/UnityGrassIndirectRenderingExample/blob/8a8ebaac83df1e2b28bda302bec10f4d5fbded52/Assets/Shaders/ProceduralGrassRender/IndirectDrawObject.shader#L400-L402):
+  `pow(saturate(dot(-(L + 0.2 * up), V)), sharpness)`, so the glow peaks a
+  little below the sun, and it fades toward the root by height along the
+  blade (our canopy `attenuation` does that).
   - **How:** make the lobe a multiplier on the existing back-side term. It
     stays 0 on the lit side, and `translucency` keeps its meaning with the
     lobe off. Add a view argument to `grass_transmission`:
@@ -557,7 +618,21 @@ Line numbers below are from those commits and from our tree on 2026-10-17.
     L108–L113. Per-blade push height (`grass_push_reach`) and the vertical
     falloff stay in `grass_bend`, multiplied onto the sampled bend.
     Option (a), adding the push to the canopy springs' target, needs no new
-    texture but rings at the honami frequency. (c) Skip.
+    texture but rings at the honami frequency.
+    Option (d), cheapest, for the trail only: a shiver while the trampled
+    plants rise again, with no new state. [EH] (see "From GPU-driven grass
+    outside Godot") stores per texel a push direction and an amount that
+    eases back to 0
+    ([`ImagePaint.compute` L86–L96](https://github.com/EricHu33/UnityGrassIndirectRenderingExample/blob/8a8ebaac83df1e2b28bda302bec10f4d5fbded52/Assets/Shaders/ProceduralGrassRender/Resources/ImagePaint.compute#L86-L96)),
+    and adds `dir * sin(root.xz * 3 + TIME * wiggle_frequency) * amount *
+    (1 - 2 * push)`
+    ([`ShaderInclude_ProceduralInstancingGrass.hlsl` L331–L332, L394](https://github.com/EricHu33/UnityGrassIndirectRenderingExample/blob/8a8ebaac83df1e2b28bda302bec10f4d5fbded52/Assets/Shaders/ProceduralGrassRender/ShaderInclude_ProceduralInstancingGrass.hlsl#L331-L332)):
+    nothing while pressed down, most halfway up. Ours: in
+    `canopy_trample_bend` the bend `b` decays the same way, so add, along its
+    direction, `sin(TIME * 2π f + r * TAU) * trample_shiver * b * (1 - b /
+    trample_depth)` (f near `sway_frequency`). It is not a spring (no
+    overshoot after the body push), but costs only a sine per blade.
+    (c) Skip.
 
 - [ ] **Trampling by things other than the player**, once something else
   moves through the grass (animals; see "Per-object motion blur").
@@ -682,6 +757,112 @@ per-blade compute pass does better. Its slope filter, since our terrain has
 no cliffs. grass_painter's vertex-shrink fade, which we already use for
 thinning. Proton Scatter's relax and Poisson placement, which our rank-aware
 `grass_scatter` covers for an endless field.
+
+### From GPU-driven grass outside Godot (2026-10-17)
+
+From the two Unity projects in `docs/reference-projects.md` → "Outside
+Godot". Both cull in a compute shader and draw indirectly, as we do, but on
+a fixed terrain and with less per-blade work. Source links are pinned to the
+commits read:
+[EH] = EricHu33/UnityGrassIndirectRenderingExample `8a8ebaa`
+(`https://github.com/EricHu33/UnityGrassIndirectRenderingExample/blob/8a8ebaac83df1e2b28bda302bec10f4d5fbded52/Assets/`),
+[PP] = shaderw1tch/unity-interactive-grass `4efb5ff`, the code behind
+Phuong Pham's write-up
+(`https://github.com/shaderw1tch/unity-interactive-grass/blob/4efb5ffcbce62aeefc0f551f8f2ff0ec9c3f0ae8/Assets/Scripts/Shaders/`).
+One idea is new: occlusion culling, below. The rest adds to items above:
+G4 "Length-preserving blade curve" (measured: bent blades are up to 25 %
+too long; a fix), G8 "Wind response by blade orientation", "Spring-back
+after the push" (a cheap option) and "Forward-scattering glow" (a second
+source).
+
+- [ ] **Cull blades hidden behind hills** (occlusion culling). Measure the
+  gain first. Both projects cull what the scene hides, and we cull only by
+  the frustum. Our hills rise ±17 m with a wavelength of about 220 m, and
+  the grass reaches 180 m. So from a valley or a slope the grass behind the
+  next crest is drawn and then lost in the depth test. The prepass
+  (`depth_prepass_alpha`) keeps its pixel cost low, but each of those
+  blades still costs its vertices, its rasterization and its prepass depth.
+  - **Sources:** [EH] `Shaders/ProceduralGrassRender/Resources/FrustrumCulling.compute`
+    [L41–L91](https://github.com/EricHu33/UnityGrassIndirectRenderingExample/blob/8a8ebaac83df1e2b28bda302bec10f4d5fbded52/Assets/Shaders/ProceduralGrassRender/Resources/FrustrumCulling.compute#L41-L91),
+    a Hi-Z test (after ellioman's Indirect-Rendering-With-Compute-Shaders).
+    It projects the 8 corners of a fixed 0.75 × 1.6 m box per blade, picks
+    the depth-pyramid mip from the screen rectangle, and samples it 8 × 25
+    times. The pyramid keeps the farthest depth per texel
+    (`ShaderInclude_HiZ.cginc` L52–L72, a `GatherRed` min). It comes from the
+    last frame's depth. [PP] `GrassCulling.compute`
+    [L41–L53, L83–L111](https://github.com/shaderw1tch/unity-interactive-grass/blob/4efb5ffcbce62aeefc0f551f8f2ff0ec9c3f0ae8/Assets/Scripts/Shaders/GrassCulling.compute#L41-L111)
+    is simpler: it tests the root, the curve's midpoint and the tip against
+    the camera depth texture, and drops the blade only if all three are in
+    front of the depth there.
+  - **Ours:** `classify()` in `shaders/grass_cull.glsl.gdshaderinc`
+    L105–L134: LOD thinning, then a sphere against the frustum, widened along
+    the sun for shadow casters. The compute runs on the render thread before
+    the frame draws (`GrassGpuField.Dispatch`, `CallOnRenderThread`), so this
+    frame's depth doesn't exist yet.
+  - **Why not Hi-Z:** a depth pyramid would come from the last frame (a
+    `CompositorEffect` copying and reducing the depth, like
+    `MotionBlurEffect`) and would need reprojecting with the last frame's
+    camera. When turning fast, after a teleport or after a floating-origin
+    shift, grass that the last frame hid would be missing for a frame: holes
+    at the screen edge. It is also a full extra pass each frame.
+  - **Recommended: a horizon test against the terrain.** The terrain is our
+    only large occluder, and it is a height field, so its occlusion can be
+    computed exactly for this frame, before culling. A small pass 0 before
+    pass 1: one thread per azimuth column around the camera (e.g. 2048
+    columns, or only those within the horizontal field of view plus a
+    margin). Each thread marches outward over `world_sample(xz).height`
+    (steps growing with distance, e.g. 0.5 m near and 4 m at 180 m; the
+    baked heights inside `world_data`, analytic outside) and writes, per
+    distance ring, the largest elevation slope so far,
+    `(height - eye_y) / d`, into a small image (columns × rings, R16F or
+    R32F). In `classify()`, a blade is hidden when the slope of its highest
+    point, `(ground + max_plant_height - eye_y) / dist`, is below the
+    horizon slope at its column and at the ring just before
+    `dist - max_reach`. Stay conservative: take the maximum of the
+    neighbouring columns the plant's radius covers, and subtract a small
+    margin. Shadow casters skip the test: they all stand within
+    `shadow_fade_end` of the player (`grass_casts_shadow`), where hardly
+    anything hides them, and a hidden caster's shadow can still fall into
+    view.
+  - **Measure first:** count the blades the test would drop (a fifth class
+    in pass 1's counts, read back like the drawn count) at a few poses: in
+    a valley looking at a slope, on a crest looking down, on flat ground.
+    The cost saved is about that share of the drawn blades' cost. If the
+    share is small (flat poses dominate), skip the item.
+  - **Flower cards too:** they still draw per chunk. A chunk-level version
+    on the CPU (the same horizon over chunk corners) could hide whole card
+    chunks; `WorldNoise.cs` mirrors the height.
+  - **Cost:** 2048 columns × ~150 steps ≈ 300 k height lookups per frame
+    in one dispatch, plus one image fetch per blade in pass 1. Bench it
+    with the perf rule and compare the screenshots: identical, unless the
+    test hides something visible (then the margin is too small).
+
+Looked at in the two projects and not taken:
+- [EH]'s cell culling on the CPU before the compute (to bound the memory
+  of the instance buffers): our chunks with their LOD submit counts do
+  that. Its painted detail map and terrain-layer include/exclude: our field
+  is procedural. Its distance bands (fewer blades per texel far away), its
+  "grows in with distance" shrink (Breath of the Wild), its widening with
+  distance: we have all three (rank-aware thinning, the shrink fade,
+  `density_base` widening and `view_thicken`).
+- [EH]'s ground tint, blending the blade roots toward the terrain's
+  colour: our roots and our ground both take `meadow_root_color`, so they
+  match already.
+- [EH]'s "length correction" in `ProceduralBezierMotion_float`
+  (`subRootY * sphereDir * 0.5`): a rough fix for its own curve; the G4
+  fix is exact for ours.
+- [EH]'s interaction types (`InteractMotionBufferController.cs`:
+  explosion, absorb, burning, freeze; fire and frost colours in the pixel
+  shader): gameplay effects. If something ever burns or pushes the grass
+  outward, it is a mover in "Trampling by things other than the player".
+- [EH]'s note that alpha clipping almost halved its frame rate: our near
+  fade modes (pixel dither / MSAA coverage) are measured by the bench.
+- [PP]'s per-blade physics (Jahrmann's v1/v2 state with stiffness,
+  gravity, wind and sphere collisions, 121 blades): our canopy simulation
+  and trample pass do this per cell, which scales to a field. Its
+  tessellation shader: Godot has no tessellation stage. Its
+  orientation culling (`|dot(view, blade_dir)| > 0.98`): "Cull edge-on
+  blades" above.
 
 ## Code review 2026-10-15
 

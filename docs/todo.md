@@ -342,6 +342,8 @@ or open.
   - **Possible outcomes:** keep the sheen; replace it with darkening; or
     both, each on its own uniform (e.g. `wind_ao` next to `wind_sheen`,
     default 0), and compare in F7 against a reference video.
+  - The "Wandering Clipmap" shader darkens too (`wind_darken`: albedo ×
+    the scrolling wind noise), but it is stylized and gives no reason.
 - [ ] **Far grass: smooth or sparkling?** Figure out which is right; the
   two approaches are opposite.
   [Hexaquo part 4](https://hexaquo.at/pages/grass-rendering-series-part-4-level-of-detail-tricks-for-infinite-plains-of-grass-in-godot/)
@@ -575,6 +577,103 @@ Line numbers below are from those commits and from our tree on 2026-10-17.
     of the same movers (a loop per blade: on the GPU-driven path once per
     blade, cheap; per chunk once per vertex). `CanopySim.cs` collects the
     movers from a node group (e.g. `"grass_movers"`) each step.
+
+### From the smaller projects (2026-10-17)
+
+From the "Smaller items" in `docs/reference-projects.md`. All four are
+simpler than our field, so only two ideas are new: one for the sky and one
+for the blade colour. Source links are pinned to the commits read:
+[FD] = godot-forest-demo `623212f`
+(`https://github.com/GamesNotDeveloped/godot-forest-demo/blob/623212ffeb4efbf4c95323a4a6a57e726be4f6e9/`),
+[KY] = kyecedar/godot4.1-grass `e72e70e`
+(`https://github.com/kyecedar/godot4.1-grass/blob/e72e70ea04aa47ea8340c20fec51f7b45c417439/`).
+
+- [ ] **Sun shafts (screen-space light rays).** At golden hour, looking
+  toward a low sun, the light would stream through gaps in the clouds and
+  over hill crests and grass tips. We have glow, but no rays.
+  - **Source:** [FD] [`scenery/SunShaftsCompositorEffect.gd` L22–L70](https://github.com/GamesNotDeveloped/godot-forest-demo/blob/623212ffeb4efbf4c95323a4a6a57e726be4f6e9/scenery/SunShaftsCompositorEffect.gd#L22-L70):
+    a compute `CompositorEffect` (post-transparent, resolved colour). Each
+    pixel takes 40 samples along the line toward the sun's screen
+    position (`density` 0.92 of the way). Each sample adds
+    `smoothstep(threshold 0.7, 1, luminance) × weight 0.028`, and each step
+    multiplies the weight by `decay` 0.95. The sum is faded radially
+    (`max_radius` 0.9) and added in the shaft colour.
+    [`SunShaftsController.gd` L366–L394](https://github.com/GamesNotDeveloped/godot-forest-demo/blob/623212ffeb4efbf4c95323a4a6a57e726be4f6e9/scenery/SunShaftsController.gd#L366-L394)
+    projects a point 10 km toward the sun to screen space each frame, and
+    turns the effect off when that point is behind the camera.
+  - **Ours:** `MotionBlurEffect.cs` is already a compute `CompositorEffect`
+    with resolved colour and depth, installed on the camera by
+    `MotionBlur.cs`. Use it as the template, and run the shafts before
+    the blur in the effect list.
+  - **How:** take the occluders from depth, not from a luminance
+    threshold: a sample emits only where the depth is the sky's (the far
+    plane), weighted by the sky's luminance there. Bright blade
+    highlights and the sunlit ground then cast no rays, and clouds hide
+    the sun because the sky shader already darkens it behind them.
+    Start at full resolution and bench it. If it costs too much, gather
+    at half resolution and upsample bilinearly. Scale the strength
+    with the sun's elevation (none at noon) and with the lighting
+    preset.
+  - **Not Godot's volumetric fog:** it would cast real shafts from the
+    shadow maps, but our sun shadows end after a few metres (grass shadows,
+    canopy shadow), and it costs far more.
+  - **Toggle and check:** a toggle in Esc → Graphics and a row in F7,
+    defaulting to off at first. Screenshot at golden hour toward the sun
+    (`--pos`, `--yaw`, `--pitch`). Add a bench toggle for the frame with
+    and without it (the perf rule). In motion: rays from a fixed sun
+    stay put while the camera moves, which the user judges.
+
+- [ ] **The tallest blades paler (gone to seed).** In a real meadow the
+  stems that stand above the rest are flowering stalks, paler and
+  straw-coloured. Ours get the tip colour of their patch whatever their
+  height.
+  - **Source:** [KY] [`scenes/grass/grass_material.gdshader` L43–L47](https://github.com/kyecedar/godot4.1-grass/blob/e72e70ea04aa47ea8340c20fec51f7b45c417439/scenes/grass/grass_material.gdshader#L43-L47):
+    blades taller than `old_grass_height` fade from root to a straw
+    `tip_color`, the rest to a green `mid_color` (a hard threshold).
+  - **Ours:** `grass_blade.gdshaderinc` L141–L142 computes `grown` from
+    `canopy` (the patch's height), the blade's own random and its tuft's.
+    L166: `b.tip_color = meadow_tip_color(dryness, ...)`.
+  - **How:** a smooth step on how far the blade stands above its canopy,
+    passed in as extra dryness so the meadow palette and tone stay in
+    charge:
+    ```glsl
+    float above = smoothstep(1.15, 1.5, grown / max(canopy, 1e-3));
+    b.tip_color = meadow_tip_color(min(dryness + tall_dry * above, 1.0), ...);
+    ```
+    With `blade_height_variation` 0.35 and `clump_height` 0.5 the ratio
+    reaches about 1.6, so a few percent of the blades qualify. Tall tufts
+    turn pale together, as a clump of flowering stems does. It runs once
+    per blade (compute pass), so it is nearly free.
+  - **Uniform:** `uniform float tall_dry : hint_range(0.0, 1.0, 0.05) = 0.0;`
+    in `grass_blade.gdshaderinc`. Add a row in Colour → "Variation"
+    (`TuningLayout.cs` L149) or Blades → "Tufts":
+    `G("tall_dry", "tallest blades dry")`.
+  - **Far ground:** the shift in mean colour is small, but check for a
+    seam where the blades end. Goes well with "Dry tips" (random blades);
+    this one follows the height.
+
+Looked at in the smaller projects and not taken:
+- kyecedar's `GPUParticles3D` grid follows the camera, snapped to the
+  blade spacing, with 1 M particles redrawn every frame. Our chunks and
+  compute culling do more with less.
+- The Wandering Clipmap shader's ideas we already have: Bayer dither
+  fade, blades lit by the terrain normal (our field normal), wind
+  darkening (see "Wind-bent grass: brighter or darker?").
+- ChaoticByte:
+  - Blades shrink under the camera. The player push already parts the
+    grass, and the eye is above the blades.
+  - The light through a blade keeps at least 20 % in shadow
+    (`max(0.2, ATTENUATION)`, `procedural_grass.gdshader` L45–L46). A
+    shadowed blade has no direct sun to pass through.
+  - Prism-shaped blades.
+- The forest demo:
+  - Its grass is SimpleGrassTextured's (read above).
+  - Its density LOD keeps instances by a hash priority. Our rank-aware
+    thinning does the same.
+  - Its fog density follows a painted biome mask. Our valley mist follows
+    the height.
+  - Its sky is a panorama with scrolling cloud layers; ours is
+    procedural.
 
 Looked at and not taken: Terrain3D's shadow impostors (a lower LOD draws
 the shadow); our blade shadows already end at a few metres. Its particle

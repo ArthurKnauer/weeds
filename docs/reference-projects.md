@@ -84,17 +84,27 @@ Their look and interaction ideas are in `docs/todo.md` → "From the plugins".
   height map and computes the wind per instance at the particle process
   rate.
 
-## Smaller items
+## Smaller items (read)
+
+Read 2026-10-17. Ideas are in `docs/todo.md` → "From the smaller projects".
 
 - [ChaoticByte/godot-procedural-grass](https://remotebranch.eu/ChaoticByte/godot-procedural-grass):
-  Godot 4.3, wind and translucency. Archived in 2025.
+  Godot 4.3, archived in 2025. One baked mesh of prism-shaped blades, wind
+  from a scrolling noise along one direction, light through the back side
+  of the blades, and blades that shrink under the camera.
 - [kyecedar/godot4.1-grass](https://github.com/kyecedar/godot4.1-grass): a
-  grass field from GPUParticles3D.
+  grass field from GPUParticles3D: 1 M blades on a grid that follows the
+  camera, height from a noise, sine wind, and straw tips on blades above a
+  height threshold.
 - [Wandering Clipmap – Stylized Grass](https://godotshaders.com/shader/wandering-clipmap-stylized-grass/):
-  stylized shader for grass particles that move with the camera.
-- [Procedural Forest Demo](https://godotengine.org/asset-library/asset/edit/21945)
-  (Godot 4.6): procedural terrain, wind-reactive foliage and grass. Only the
-  asset library listing was checked, not the code.
+  stylized shader for grass particles that move with the camera. Bayer
+  dither fade, normals from the terrain, wind that shifts and darkens.
+- [Procedural Forest Demo](https://github.com/GamesNotDeveloped/godot-forest-demo)
+  ([asset library](https://godotengine.org/asset-library/asset/edit/21945),
+  Godot 4.6, CC BY 4.0): biome scattering with paint masks and billboard
+  trees, procedural terrain, a panorama sky with cloud layers, and
+  screen-space sun shafts as a compositor effect. Its grass is
+  SimpleGrassTextured's.
 
 ## Outside Godot: GPU-driven grass
 

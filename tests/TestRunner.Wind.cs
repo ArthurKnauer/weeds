@@ -94,6 +94,54 @@ public partial class TestRunner
         Check(calm.Length() < 1e-7f, $"no wind, no travel: {calm}");
     }
 
+    // Mean and spread of the sheen lightness over a field other than the histogram's
+    // (other scales, offsets, phase and positions), at this strength.
+    private static (float Mean, float Spread) SheenOver(WindField field, float strength, float saturation, float detail)
+    {
+        WindState s = TestWindState(scale: 0.023f, offsets: new Vector4(0.31f, 0.62f, 0.13f, 0.87f), phase: 0.4f);
+        double sum = 0, squares = 0;
+        const int n = 200;
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                field.Amount(new Vector2(x * 9.37f - 700f, y * 6.11f + 250f), s, detail, out float gust);
+                float l = WindField.SheenLightness(strength * gust * gust, saturation);
+                sum += l;
+                squares += l * l;
+            }
+        double mean = sum / (n * n);
+        return ((float)mean, (float)Math.Sqrt(Math.Max(squares / (n * n) - mean * mean, 0)));
+    }
+
+    [Test("Gust sheen averages to zero in any wind, whatever the scales, offsets and wave strength")]
+    private static void GustSheenMeanNeutral()
+    {
+        var field = WindField.FromImage(TestWindImage());
+        const float saturation = 0.4f;
+        foreach (float detail in new[] { 0f, 1f })
+        {
+            float[] histogram = field.GustHistogram(0.6f, detail); // TestWindState's wave strength
+            Check(Mathf.Abs(histogram.Sum() - 1f) < 1e-3f, $"the histogram sums to 1: {histogram.Sum()}");
+            foreach (float strength in new[] { 0.25f, 1f, 3f })
+            {
+                float mean = SheenOver(field, strength, saturation, detail).Mean;
+                float published = WindField.MeanSheen(histogram, strength, saturation);
+                Check(Mathf.Abs(mean - published) < 0.01f,
+                    $"detail {detail}, strength {strength}: the lightness averages {mean}, the mean sheen says {published}");
+            }
+        }
+    }
+
+    [Test("Gust patches contrast most at a middle strength: little in calm, less in a gale")]
+    private static void GustSheenSweetSpot()
+    {
+        var field = WindField.FromImage(TestWindImage());
+        float Spread(float strength) => SheenOver(field, strength, 0.4f, 1f).Spread;
+        float calm = Spread(0.1f), middle = Spread(1.3f), gale = Spread(8f);
+        // The field's lulls reach still air, whose plants stay up in any wind, so a gale only lowers the contrast.
+        Check(middle > calm * 2f && middle > gale * 1.4f, $"spread of the lightness: {calm} at 0.1, {middle} at 1.3, {gale} at 8");
+    }
+
     [Test("Wind waves fade with distance and ride on the gusts")]
     private static void WindWaveDetail()
     {
@@ -162,6 +210,52 @@ public partial class TestRunner
         {
             foreach (string name in WindState.GlobalNames)
                 ShaderGlobals.Reset(name);
+        }
+    }
+
+    [Test("GPU wind_sheen_lightness matches WindField.SheenLightness")]
+    private async Task WindSheenParity()
+    {
+        Image image = TestWindImage();
+        var field = WindField.FromImage(image);
+        var texture = ImageTexture.CreateFromImage(image);
+        var cases = new[] { (TestWindState(0.4f), 0.2f), (TestWindState(2.5f), 0.7f) };
+        const float spacing = 3.7f;
+        var origin = new Vector2(-150f, -90f);
+        var sheenShape = new StringName("wind_sheen_shape");
+        try
+        {
+            await GpuFloatGrid("res://tests/wind_parity.gdshader",
+                cases.Select(c => (Action<ShaderMaterial>)(m =>
+                {
+                    m.SetShaderParameter("wind_noise", texture);
+                    m.SetShaderParameter("sample_origin", origin);
+                    m.SetShaderParameter("sample_spacing", spacing);
+                    m.SetShaderParameter("output_sheen", true);
+                    c.Item1.Apply();
+                    ShaderGlobals.Publish(sheenShape, new Vector3(c.Item2, 0f, 0f));
+                })),
+                (index, values) =>
+                {
+                    (WindState state, float saturation) = cases[index];
+                    float maxError = 0f;
+                    for (int y = 0; y < Grid; y++)
+                        for (int x = 0; x < Grid; x++)
+                        {
+                            field.Amount(origin + new Vector2(x, y) * spacing, state, 1f, out float gust);
+                            float cpu = WindField.SheenLightness(state.Strength * gust * gust, saturation);
+                            float gpu = values[y * Grid + x];
+                            maxError = Mathf.Max(maxError, float.IsFinite(gpu) ? Mathf.Abs(gpu - cpu) : float.PositiveInfinity);
+                        }
+                    GD.Print($"       case {index}: max |gpu - cpu| = {maxError:G3}");
+                    Check(maxError <= 0.02f, $"case {index}: sheen lightness mismatch {maxError}; wind_sheen_lightness and WindField.SheenLightness have drifted apart");
+                });
+        }
+        finally
+        {
+            foreach (string name in WindState.GlobalNames)
+                ShaderGlobals.Reset(name);
+            ShaderGlobals.Reset(sheenShape);
         }
     }
 

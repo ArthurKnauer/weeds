@@ -75,6 +75,7 @@ public static class TuningLayout
     public const string WindWander = "wind_wander";
     public const string GustStretch = "wind_gust_stretch";
     public const string GustEvolution = "wind_gust_evolution";
+    public const string SheenSaturation = "wind_sheen_saturation";
     public const string WaveLength = "wind_wave_length";
     public const string WaveFrequency = "wind_wave_frequency";
     public const string WaveStrength = "wind_wave_strength";
@@ -252,7 +253,7 @@ public static class TuningLayout
                 new NodeEntry(NoiseOctaves, "octaves"), new NodeEntry(NoiseLacunarity, "octave scale"),
                 new NodeEntry(NoiseGain, "octave strength"),
             }),
-            new("Blades", new TuningEntry[] { G("wind_bend", "bend"), G("flutter", "flutter"), G("sway_height_stiffness", "sway stiffness by height"), G("wind_sheen", "gust sheen"), G("field_tilt", "gust shine tilt"),
+            new("Blades", new TuningEntry[] { G("wind_bend", "bend"), G("flutter", "flutter"), G("sway_height_stiffness", "sway stiffness by height"), G("wind_sheen", "gust sheen"), new NodeEntry(SheenSaturation, "sheen saturates at bend"), G("field_tilt", "gust shine tilt"),
                 G("wind_turn", "turn into the wind (key 4)"), G("wind_twist", "turn in a full gust") }),
             new("Walking through", new TuningEntry[] { G("push_radius", "push radius (m)"), G("push_strength", "push strength"), G("push_min_height", "unpushed below (m)") }),
         }),

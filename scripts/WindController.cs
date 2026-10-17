@@ -32,6 +32,12 @@ public partial class WindController : Node
     /// two drift apart, so gusts form and fade as they travel (1: a frozen pattern).</summary>
     [Export(PropertyHint.Range, "0,1,0.01")] public float GustEvolution { get; set; } = 0.7f;
 
+    /// <summary>Bend (strength x gust²) at which swaying grass shows about two thirds of the
+    /// lightness it would lying flat (<c>wind_sheen_lightness</c>). The gust sheen saturates
+    /// past it: patches contrast most around strength = this / the typical gust² (0.3), and
+    /// even out in a gale, when the whole field lies flat.</summary>
+    [Export(PropertyHint.Range, "0.05,2,0.01")] public float SheenSaturation { get; set; } = 0.4f;
+
     [ExportGroup("Honami waves")]
     /// <summary>Distance between wave crests, m: 1 to 4 plant heights, longer in
     /// stronger wind (Py et al. 2006); 2.5 m is about 3.5 x the 0.7 m grass.</summary>
@@ -53,9 +59,12 @@ public partial class WindController : Node
     private double _time;
 
     // Set every frame: a StringName made from a string each call would be finalizable garbage.
-    private static readonly StringName WindDirection = "wind_direction";
+    private static readonly StringName WindDirection = "wind_direction", SheenShape = "wind_sheen_shape";
 
     private Vector2 _gustA, _gustB, _group;
+    // The field's gust² without and with the waves, for the mean sheen; rebuilt with the noise or the wave strength.
+    private float[]? _calmGusts, _wavedGusts;
+    private float _histogramWaveStrength = float.NaN;
     private float _wavePhase;
 
     public float CurrentStrength { get; private set; }
@@ -101,10 +110,29 @@ public partial class WindController : Node
             if (image.IsCompressed())
                 image.Decompress();
             Field = WindField.FromImage(image);
+            _histogramWaveStrength = float.NaN;
         }
+        PublishSheen();
 
         ShaderGlobals.Publish(WindDirection, Direction);
         State.Apply();
+    }
+
+    /// <summary>The sheen's saturation and the field's mean lightness at the current strength
+    /// (without and with the waves), so the gust sheen leaves the average brightness alone.</summary>
+    private void PublishSheen()
+    {
+        if (Field == null)
+            return;
+        if (WaveStrength != _histogramWaveStrength)
+        {
+            _calmGusts = Field.GustHistogram(WaveStrength, 0f);
+            _wavedGusts = Field.GustHistogram(WaveStrength, 1f);
+            _histogramWaveStrength = WaveStrength;
+        }
+        ShaderGlobals.Publish(SheenShape, new Vector3(SheenSaturation,
+            WindField.MeanSheen(_calmGusts!, CurrentStrength, SheenSaturation),
+            WindField.MeanSheen(_wavedGusts!, CurrentStrength, SheenSaturation)));
     }
 
     /// <summary>Moves the gusts with the wind and the crests at their own frequency.

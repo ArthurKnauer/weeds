@@ -143,7 +143,8 @@ void fragment() {
 #endif
 	float t = grass_height_fraction(v_height);
 	vec3 col = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));
-	// Gusts flatten blades and expose their lighter sides: visible waves.
+	// Gusts flatten blades and expose their lighter sides, lulls let them
+	// stand darker: visible waves, the same average brightness in any wind.
 	col *= 1.0 + v_sheen * wind_sheen * t;
 
 	vec3 bn = blade_face_normal(v_blade_normal, v_flat_normal, FRONT_FACING);

@@ -134,6 +134,8 @@ public partial class TuningPanel
             TuningLayout.GustStretch, "gust length along the wind over their width across it", (0.5, 4, 0.05));
         yield return WindFloat("GustEvolution", () => Wind.GustEvolution, v => Wind.GustEvolution = v,
             TuningLayout.GustEvolution, "speed of the second gust sample relative to the first; lower: gusts change faster as they travel", (0, 1, 0.01));
+        yield return WindFloat("SheenSaturation", () => Wind.SheenSaturation, v => Wind.SheenSaturation = v,
+            TuningLayout.SheenSaturation, "bend (strength x gust²) where the gust sheen saturates; the patches contrast most around strength = this / 0.3", (0.05, 2, 0.01));
         yield return WindFloat("WaveLength", () => Wind.WaveLength, v => Wind.WaveLength = v,
             TuningLayout.WaveLength, "distance between honami crests", (0.5, 10, 0.05));
         yield return WindFloat("WaveFrequency", () => Wind.WaveFrequency, v => Wind.WaveFrequency = v,

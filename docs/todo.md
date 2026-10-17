@@ -272,6 +272,12 @@ or open.
     default 0), and compare in F7 against a reference video.
   - The "Wandering Clipmap" shader darkens too (`wind_darken`: albedo ×
     the scrolling wind noise), but it is stylized and gives no reason.
+  - **2026-10-18:** the sheen now saturates (`1 − exp(−bend / saturation)`)
+    and is centred on the field's mean at the current strength
+    (`wind_sheen_term`, `docs/visual/2026-10-18-mean-neutral-sheen`): gusts
+    lighten and lulls darken, the wind no longer changes the average
+    brightness, and the contrast peaks at a middle strength. Whether gusts
+    should be the light or the dark part is still open.
 - [ ] **Far grass: smooth or sparkling?** Figure out which is right; the
   two approaches are opposite.
   [Hexaquo part 4](https://hexaquo.at/pages/grass-rendering-series-part-4-level-of-detail-tricks-for-infinite-plains-of-grass-in-godot/)

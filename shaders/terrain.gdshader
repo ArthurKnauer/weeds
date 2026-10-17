@@ -23,7 +23,8 @@ global uniform vec3 player_position;
 #include "res://shaders/canopy_light.gdshaderinc"
 #include "res://shaders/debug_view.gdshaderinc"
 
-uniform float wind_sheen = 0.45;
+// How much lighter the far canopy looks lying flat (x 0.75; see grass_shading).
+uniform float wind_sheen = 0.7;
 // Distance band over which the ground goes from "seen between blades" to
 // "seen as a carpet of blade tips". Past the grass's full-density distance
 // blades thin out and gaps open, so the soil must be gone by then or it
@@ -160,7 +161,9 @@ void fragment() {
 
 	// Mipmapped (texture, not textureLod): the far terrain needs filtering.
 	float gust = wind_envelope_filtered(xz);
-	far_col *= 1.0 + clamp(gust * gust * wind_strength, 0.0, 1.5) * wind_sheen * 0.75;
+	// The far ground has no waves (detail 0). Mipmapping evens the gusts out
+	// far away, which moves the lightness a little off the field's mean there.
+	far_col *= 1.0 + wind_sheen_term(gust * gust, 0.0) * wind_sheen * 0.75;
 	float far_luma = dot(far_col, vec3(0.2126, 0.7152, 0.0722));
 	far_col = max(mix(vec3(far_luma), far_col, far_saturation), vec3(0.0)) * far_brightness;
 

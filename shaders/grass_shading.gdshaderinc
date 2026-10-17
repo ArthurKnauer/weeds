@@ -16,7 +16,9 @@ group_uniforms shading;
 // both sides alike, as on real grass, which transmits about as much as it
 // reflects.
 uniform float translucency : hint_range(0.0, 2.0, 0.01) = 1.0;
-uniform float wind_sheen = 0.45;
+// How much lighter plants lying flat look than upright ones, scaled by the
+// gust sheen around its mean (wind_sheen_term, wind.gdshaderinc).
+uniform float wind_sheen = 0.5;
 uniform float ground_normal_blend : hint_range(0.0, 1.0) = 0.45;
 // Waxy blades: glossier than a diffuse leaf, so sky and sun reflect in sheets.
 uniform float blade_roughness : hint_range(0.0, 1.0) = 0.46;

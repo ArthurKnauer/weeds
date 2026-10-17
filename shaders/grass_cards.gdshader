@@ -167,7 +167,7 @@ void vertex() {
 	v_height = t;
 	// The grass around shares the patch noise (the card's own dry growth is close).
 	v_depth = blade_height * height_noise - t * height;
-	v_sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
+	v_sheen = wind_sheen_term(gust * gust, wind_wave_detail(dist));
 	v_dist = dist;
 
 	if (v_edge_visibility <= 0.0) {
@@ -196,7 +196,8 @@ void fragment() {
 	float mean_luma = max(dot(textureLod(strips, vec2(0.5), 16.0).rgb, LUMA), 1e-3);
 	vec3 own = meadow_tone(meadow_hue_shift(tex.rgb, v_meadow.x), v_meadow);
 	vec3 col = mix(own, palette * dot(tex.rgb, LUMA) / mean_luma, palette_amount);
-	// Gusts flatten plants and expose their lighter sides: visible waves.
+	// Gusts lighten plants, lulls darken them (wind_sheen_term): visible
+	// waves, the same average brightness in any wind.
 	col *= 1.0 + v_sheen * wind_sheen * t;
 
 	// Back faces mirror only the horizontal part; the upward bend stays up.

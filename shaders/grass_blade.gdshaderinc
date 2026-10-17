@@ -29,7 +29,7 @@ uniform bool near_fade_dither = true;
 // In gusts blades turn their flat face into the wind, as real blades twist
 // and fold over their face instead of bending edge-on (GodotGrass): patches
 // turn alike and change brightness through the real normals. wind_twist is
-// the share of the turn in a full gust (b.sheen 0.6), following the slow
+// the share of the turn in a full gust (gust^2 x strength 0.6), following the slow
 // travelling gusts, not the flutter, so blades don't spin back and forth.
 // view_thicken still turns edge-on blades' width toward the camera, from
 // the turned facing. Off: blades keep their own facing (key 4).
@@ -115,7 +115,7 @@ struct GrassBlade {
 	vec2 bend;          // tip displacement in units of the height
 	float canopy;       // height of the surrounding grass (m), for the canopy depth
 	vec3 field_normal;  // smooth normal of the grass surface (grass_field_normal)
-	float sheen;        // gust sheen
+	float sheen;        // gust sheen around its mean (wind_sheen_term)
 	vec3 tip_color;
 	vec3 root_color;
 	float dither_keep;  // share of its pixels drawn (grass_blade_lod)
@@ -169,13 +169,13 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 	b.facing = facing_xz;
 	b.canopy = canopy;
 	b.field_normal = grass_field_normal(world_slope_normal(world.slope), gust, field_tilt);
-	b.sheen = clamp(gust * gust * wind_strength, 0.0, 1.5);
+	b.sheen = wind_sheen_term(gust * gust, wind_wave_detail(dist));
 	if (wind_turn) {
 		// The wind, the push and the trampling, not the blade's own lean; the
 		// target on the nearer side, as blades are double-sided.
 		vec2 target = normalize(b.bend - lean + vec2(1e-5, 0.0));
 		target *= dot(target, facing_xz) < 0.0 ? -1.0 : 1.0;
-		b.facing = normalize(mix(facing_xz, target, wind_twist * smoothstep(0.0, 0.6, b.sheen)) + vec2(1e-5, 0.0));
+		b.facing = normalize(mix(facing_xz, target, wind_twist * smoothstep(0.0, 0.6, gust * gust * wind_strength)) + vec2(1e-5, 0.0));
 	}
 	// Per plant, so the palette (hue shifts are costly) is worked out per blade.
 	vec3 meadow = meadow_variation(origin.xz);

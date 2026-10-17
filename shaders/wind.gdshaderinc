@@ -31,6 +31,10 @@ global uniform vec4 wind_waves;
 // UV per metre, w distance (m) where waves have faded out (they would alias
 // on the sparse far blades).
 global uniform vec4 wind_shape;
+// Gust sheen: x the bend where it saturates (WindController.SheenSaturation),
+// y and z the field's mean wind_sheen_lightness at the current strength,
+// without and with the waves (WindField.MeanSheen).
+global uniform vec3 wind_sheen_shape;
 
 uniform sampler2D wind_noise : hint_default_white, filter_linear_mipmap, repeat_enable;
 
@@ -107,6 +111,22 @@ float wind_amount_detail(vec2 xz, float detail, out float gust) {
 
 float wind_amount(vec2 xz, out float gust) {
 	return wind_amount_detail(xz, 1.0, gust);
+}
+
+// How much of their lighter sides plants bent by bend (strength x gust^2)
+// show: 0 upright, 1 lying flat. Saturates: once the plants lie flat, more
+// wind shows no more. Mirrored by WindField.SheenLightness.
+float wind_sheen_lightness(float bend) {
+	return 1.0 - exp(-bend / max(wind_sheen_shape.x, 1e-3));
+}
+
+// Gust sheen from gust^2 (wind_amount's gust squared) where the waves are
+// kept by detail: the lightness around the field's mean, in [-1, 1]. Gusts
+// lighten and lulls darken, but the wind leaves the average brightness
+// alone. Light air bends nothing and a gale flattens everything, so the
+// contrast peaks in between (around strength = saturation / 0.3).
+float wind_sheen_term(float gust2, float detail) {
+	return wind_sheen_lightness(wind_strength * gust2) - mix(wind_sheen_shape.y, wind_sheen_shape.z, detail);
 }
 
 // Gust envelope with mipmapped (texture, not textureLod) samples, for the

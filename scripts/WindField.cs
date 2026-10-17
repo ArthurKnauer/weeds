@@ -98,6 +98,47 @@ public sealed class WindField
 
     public float Amount(Vector2 xz, in WindState s) => Amount(xz, s, 1f, out _);
 
+    /// <summary>Bins of <see cref="GustHistogram"/>: gust² from 0 to this (the field stays below 1.6).</summary>
+    public const float HistogramMax = 2f;
+    public const int HistogramBins = 128;
+
+    /// <summary>
+    /// How much of the field has each gust² (<see cref="HistogramBins"/> bins up to
+    /// <see cref="HistogramMax"/>, summing to 1), with waves of waveStrength kept by
+    /// detail. Only the noise and the wave strength shape it, not the scales or
+    /// offsets, so it is sampled once per change on a 128² grid over 2 km, many
+    /// noise tiles. <see cref="MeanSheen"/> averages the sheen over it.
+    /// </summary>
+    public float[] GustHistogram(float waveStrength, float detail)
+    {
+        var s = new WindState(1f, Vector2.Right, 0.011f, Vector4.Zero,
+            new Vector4(0f, 0.4f, 0f, 0f), new Vector4(2f, waveStrength, 1f / 120f, 60f));
+        const int n = 128;
+        const float step = 15.63f; // not a divisor of any tile, so the grid doesn't alias with the noise
+        var bins = new float[HistogramBins];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                Amount(new Vector2(x * step, y * step), s, detail, out float gust);
+                int i = Math.Clamp((int)(gust * gust / HistogramMax * HistogramBins), 0, HistogramBins - 1);
+                bins[i] += 1f / (n * n);
+            }
+        return bins;
+    }
+
+    /// <summary><c>wind_sheen_lightness</c>: how much of their lighter sides plants bent by
+    /// bend (strength x gust²) show, 0 upright to 1 flat.</summary>
+    public static float SheenLightness(float bend, float saturation) => 1f - Mathf.Exp(-bend / Mathf.Max(saturation, 1e-3f));
+
+    /// <summary>The field's mean <see cref="SheenLightness"/> at this strength, over a <see cref="GustHistogram"/>.</summary>
+    public static float MeanSheen(float[] histogram, float strength, float saturation)
+    {
+        float mean = 0f;
+        for (int i = 0; i < histogram.Length; i++)
+            mean += histogram[i] * SheenLightness(strength * (i + 0.5f) * HistogramMax / histogram.Length, saturation);
+        return mean;
+    }
+
     /// <summary><c>wind_envelope</c>.</summary>
     public static float Envelope(float a, float b) => Mathf.Clamp(0.5f + (a + b - 1f) * 0.7071f, 0f, 1f);
 

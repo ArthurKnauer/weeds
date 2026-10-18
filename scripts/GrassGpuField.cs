@@ -44,7 +44,7 @@ public sealed class GrassGpuField : IDisposable
     /// <summary>Bytes per chunk record (struct Chunk in the shader).</summary>
     public const int ChunkStride = 48;
     /// <summary>Bytes of the Frame block.</summary>
-    public const int FrameStride = 160;
+    public const int FrameStride = 176;
     private const int PointStride = 16;
     /// <summary>Blades per batch: the compute shader's workgroup size (GROUP).</summary>
     public const int BatchSize = 256;
@@ -59,6 +59,8 @@ public sealed class GrassGpuField : IDisposable
     {
         public Vector4 Plane0, Plane1, Plane2, Plane3, Plane4, Plane5;
         public Vector3 Sun;
+        /// <summary>The camera in scene space.</summary>
+        public Vector3 Eye;
         public bool CastsShadows;
         public float FarBladeDistance, MaxPlantHeight, MaxReach, MaxShadowLength;
     }
@@ -105,13 +107,13 @@ public sealed class GrassGpuField : IDisposable
     private RenderingDevice? _rd;
     private bool _gpuReady, _gpuFailed;
     private readonly Rid[] _shader = new Rid[3], _pipeline = new Rid[3];
-    private Rid _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer;
+    private Rid _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer, _probeBuffer;
     private int _chunkBufferBytes, _countsBufferBytes, _classesBufferBytes, _pointsBufferBytes, _batchBufferBytes;
     private Rid[] _samplers = Array.Empty<Rid>();
     private readonly Rid[] _set0 = new Rid[3], _set1 = new Rid[3];
     private Rid[] _set0Textures = Array.Empty<Rid>();
-    private readonly Rid[] _set1Buffers = new Rid[Classes * 2 + 5];
-    private readonly Rid[] _boundBuffers = new Rid[Classes * 2 + 5];
+    private readonly Rid[] _set1Buffers = new Rid[Classes * 2 + 6];
+    private readonly Rid[] _boundBuffers = new Rid[Classes * 2 + 6];
     private Rid[] _rsTextures = Array.Empty<Rid>();
 
     /// <summary>Instances each class's buffer holds (grown by <see cref="EnsureCapacity"/>).</summary>
@@ -138,6 +140,23 @@ public sealed class GrassGpuField : IDisposable
         }
     }
 
+    /// <summary>
+    /// Measurement only (`--occlusion-probe`): pass 1 also counts the drawn blades
+    /// the terrain hides from the camera (shadow casters left out), by marching each
+    /// line of sight. Slow; it culls nothing unless <see cref="OcclusionProbeCulls"/>.
+    /// </summary>
+    public bool OcclusionProbe { get; } = CommandLine.Has("--occlusion-probe") || OcclusionProbeCulls;
+
+    /// <summary>`--occlusion-probe=cull`: the probe also drops the blades it finds hidden.</summary>
+    public static bool OcclusionProbeCulls => CommandLine.Value("--occlusion-probe") == "cull";
+
+    /// <summary>With <see cref="OcclusionProbe"/>: drawn blades behind the terrain, read
+    /// back with <see cref="DrawnBlades"/>; -1 before the first read or without the probe.</summary>
+    public int BehindTerrain => Volatile.Read(ref _behindTerrain);
+
+    private int _behindTerrain = -1;
+    private readonly Callable _behindTerrainRead;
+
     private const int DrawnReadInterval = 30;
     private readonly int[] _drawn = { -1, -1, -1, -1 };
     private readonly Callable[] _drawnRead = new Callable[Classes];
@@ -153,7 +172,7 @@ public sealed class GrassGpuField : IDisposable
         GdShaderGlsl.Result translated = Translate();
         _values = new ShaderUniformValues(translated.Uniforms);
         for (int pass = 0; pass < 3; pass++)
-            _passSources[pass] = PassSource(translated, pass + 1);
+            _passSources[pass] = PassSource(translated, pass + 1, OcclusionProbe);
 
         _black = Solid(new Color(0, 0, 0, 0));
         _white = Solid(Colors.White);
@@ -176,6 +195,19 @@ public sealed class GrassGpuField : IDisposable
                     Volatile.Write(ref _drawn[cls], BinaryPrimitives.ReadInt32LittleEndian(data));
             });
         }
+        // Queued after the class reads, so the drawn counts it prints are the same frame's.
+        _behindTerrainRead = Callable.From((byte[] data) =>
+        {
+            if (data.Length < 4)
+                return;
+            int hidden = BinaryPrimitives.ReadInt32LittleEndian(data);
+            Volatile.Write(ref _behindTerrain, hidden);
+            int drawn = DrawnBlades;
+            if (drawn > 0)
+                GD.Print(OcclusionProbeCulls
+                    ? $"occlusion probe: {drawn} blades drawn, {hidden} more behind the terrain culled"
+                    : $"occlusion probe: {drawn} blades drawn, {hidden} behind the terrain ({100.0 * hidden / drawn:0.0} %)");
+        });
     }
 
     // Godot's TAU and friends, and texture() sampled at level 0 as a vertex shader does.
@@ -188,8 +220,8 @@ public sealed class GrassGpuField : IDisposable
     private static GdShaderGlsl.Result Translate() =>
         GdShaderGlsl.Translate(Godot.FileAccess.GetFileAsString(ShaderPath), Godot.FileAccess.GetFileAsString);
 
-    private static string PassSource(GdShaderGlsl.Result translated, int pass) =>
-        $"#version 450\n#define PASS {pass}\n#define GROUP {BatchSize}\n{Prologue}\n" +
+    private static string PassSource(GdShaderGlsl.Result translated, int pass, bool occlusionProbe = false) =>
+        $"#version 450\n#define PASS {pass}\n#define GROUP {BatchSize}\n{(occlusionProbe ? "#define OCCLUSION_PROBE\n" : "")}{(occlusionProbe && OcclusionProbeCulls ? "#define OCCLUSION_PROBE_CULL\n" : "")}{Prologue}\n" +
         translated.Code.Replace("#pragma godot_uniforms", GdShaderGlsl.Declarations(translated.Uniforms));
 
     /// <summary>The GLSL of one pass (1 count, 2 offsets, 3 write), as the field compiles it.</summary>
@@ -375,6 +407,7 @@ public sealed class GrassGpuField : IDisposable
         BinaryPrimitives.WriteSingleLittleEndian(frame[140..], input.MaxPlantHeight);
         BinaryPrimitives.WriteSingleLittleEndian(frame[144..], input.MaxReach);
         BinaryPrimitives.WriteSingleLittleEndian(frame[148..], input.MaxShadowLength);
+        WriteFloats(frame[160..], input.Eye.X, input.Eye.Y, input.Eye.Z, 0f);
 
         f.Points = _pendingPoints;
         _pendingPoints = null;
@@ -441,6 +474,8 @@ public sealed class GrassGpuField : IDisposable
         if (!UpdateSets(f))
             return;
 
+        if (OcclusionProbe)
+            rd.BufferClear(_probeBuffer, 0, 4);
         rd.CaptureTimestamp(TimestampName);
         long list = rd.ComputeListBegin();
         for (int pass = 0; pass < 3; pass++)
@@ -457,8 +492,12 @@ public sealed class GrassGpuField : IDisposable
         rd.CaptureTimestamp(TimestampEnd);
 
         if (++_dispatches % DrawnReadInterval == 1)
+        {
             for (int c = 0; c < Classes; c++)
                 rd.BufferGetDataAsync(_boundBuffers[Classes + c], _drawnRead[c], 4, 4);
+            if (OcclusionProbe)
+                rd.BufferGetDataAsync(_probeBuffer, _behindTerrainRead, 0, 4);
+        }
     }
 
     // Nothing to draw this frame: zero the instance counts.
@@ -499,6 +538,7 @@ public sealed class GrassGpuField : IDisposable
         }
         _paramsBuffer = _rd.UniformBufferCreate((uint)_values.Block.Length);
         _frameBuffer = _rd.UniformBufferCreate(FrameStride);
+        _probeBuffer = _rd.StorageBufferCreate(16);
         _samplers = new Rid[_values.Samplers.Count];
         for (int i = 0; i < _samplers.Length; i++)
         {
@@ -572,6 +612,7 @@ public sealed class GrassGpuField : IDisposable
         _boundBuffers[Classes * 2 + 2] = _countsBuffer;
         _boundBuffers[Classes * 2 + 3] = _classesBuffer;
         _boundBuffers[Classes * 2 + 4] = _batchBuffer;
+        _boundBuffers[Classes * 2 + 5] = _probeBuffer;
         bool set1Changed = false;
         for (int i = 0; i < _boundBuffers.Length; i++)
         {
@@ -591,6 +632,7 @@ public sealed class GrassGpuField : IDisposable
                 Uniform(RenderingDevice.UniformType.StorageBuffer, 3, _classesBuffer),
                 Uniform(RenderingDevice.UniformType.UniformBuffer, 12, _frameBuffer),
                 Uniform(RenderingDevice.UniformType.StorageBuffer, 13, _batchBuffer),
+                Uniform(RenderingDevice.UniformType.StorageBuffer, 14, _probeBuffer),
             };
             for (int c = 0; c < Classes; c++)
             {
@@ -643,7 +685,7 @@ public sealed class GrassGpuField : IDisposable
         foreach (Rid rid in _shader)
             if (rid.IsValid)
                 _rd.FreeRid(rid);
-        foreach (Rid rid in new[] { _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer })
+        foreach (Rid rid in new[] { _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer, _probeBuffer })
             if (rid.IsValid)
                 _rd.FreeRid(rid);
         foreach (Rid rid in _samplers)

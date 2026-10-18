@@ -444,6 +444,7 @@ public partial class GrassField : Node3D
         {
             Plane0 = planes[0], Plane1 = planes[1], Plane2 = planes[2], Plane3 = planes[3], Plane4 = planes[4], Plane5 = planes[5],
             Sun = sun.VariantType == Variant.Type.Vector3 ? sun.AsVector3() : Vector3.Up,
+            Eye = camera.GlobalPosition,
             CastsShadows = _castsShadows,
             FarBladeDistance = FarBladeDistance,
             MaxPlantHeight = _plantHeight,

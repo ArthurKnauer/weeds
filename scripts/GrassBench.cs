@@ -141,6 +141,8 @@ public sealed class GrassBench
         {
             text += string.Format(inv, "\nblades drawn: {0} (classes {1}, capacity {2})", field.DrawnBlades,
                 string.Join(" / ", Enumerable.Range(0, GrassGpuField.Classes).Select(field.DrawnInClass)), string.Join(" / ", field.Capacity));
+            if (field.OcclusionProbe)
+                text += string.Format(inv, "\nblades behind the terrain (occlusion probe, slows the compute): {0}", field.BehindTerrain);
         }
 
         string adapter = RenderingServer.GetVideoAdapterName();

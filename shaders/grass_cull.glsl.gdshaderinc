@@ -33,6 +33,7 @@ layout(set = 1, binding = 12, std140) uniform Frame {
 	float max_shadow_length;
 	float frame_pad0;
 	float frame_pad1;
+	vec4 eye;            // xyz: the camera in scene space
 };
 
 // The includes' TIME: the renderer's, so the compute and the spatial shaders agree.
@@ -68,6 +69,9 @@ layout(set = 1, binding = 10, std430) restrict buffer Cmd2 { uint cmd[]; } cmd2;
 layout(set = 1, binding = 11, std430) restrict buffer Cmd3 { uint cmd[]; } cmd3;
 // Per batch: its chunk's index and its first blade there.
 layout(set = 1, binding = 13, std430) restrict readonly buffer Batches { uvec2 batches[]; };
+// Measurement only (OCCLUSION_PROBE, `--occlusion-probe`): blades in view that the
+// terrain hides, zeroed before each frame's passes; `=cull` also drops them.
+layout(set = 1, binding = 14, std430) restrict buffer Probe { uint behind_terrain_count; };
 
 
 // Whether a sphere touches the frustum.
@@ -104,6 +108,29 @@ void blade_at(Chunk c, uint i, out vec3 origin, out ivec2 seed, out float rank, 
 #if PASS == 1
 shared uint group_counts[4];
 
+#ifdef OCCLUSION_PROBE
+shared uint group_behind_terrain;
+
+// Whether the terrain hides from the eye the top of the tallest plant that could
+// stand at origin: a march along the line of sight, 1 m steps, over the terrain mesh's
+// heights. Brute force, to measure what an exact terrain occlusion test would cull.
+bool behind_terrain(vec3 origin, float ground) {
+	vec3 top = vec3(origin.x, ground + max_plant_height + 0.1, origin.z);
+	vec3 to_eye = eye.xyz - top;
+	int steps = int(clamp(ceil(length(to_eye.xz)), 1.0, 512.0));
+	for (int s = 1; s < steps; s++) {
+		vec3 p = top + to_eye * (float(s) / float(steps));
+		vec2 rel = (p.xz - world_data_origin) / world_data_step;
+		vec2 cell = floor(rel);
+		float h = world_data_covers(cell) ? world_data_terrain_height(ivec2(cell), rel - cell) : world_height(p.xz + world_origin);
+		if (h > p.y) {
+			return true;
+		}
+	}
+	return false;
+}
+#endif
+
 // 0 dropped, else 1 + the blade's class.
 uint classify(Chunk c, uint i) {
 	vec3 origin;
@@ -130,6 +157,15 @@ uint classify(Chunk c, uint i) {
 	if (!seen) {
 		return 0u;
 	}
+#ifdef OCCLUSION_PROBE
+	// Shadow casters stay: a hidden caster's shadow can still fall into view.
+	if (!casts && behind_terrain(origin, ground)) {
+		atomicAdd(group_behind_terrain, 1u);
+#ifdef OCCLUSION_PROBE_CULL
+		return 0u;
+#endif
+	}
+#endif
 	bool near = dist < far_blade_distance;
 	return near ? (casts ? 1u : 2u) : (casts ? 4u : 3u);
 }
@@ -140,6 +176,11 @@ void main() {
 	if (lane < 4u) {
 		group_counts[lane] = 0u;
 	}
+#ifdef OCCLUSION_PROBE
+	if (lane == 0u) {
+		group_behind_terrain = 0u;
+	}
+#endif
 	barrier();
 	Chunk c = chunks[batches[batch].x];
 	uint i = batches[batch].y + lane;
@@ -153,6 +194,9 @@ void main() {
 	barrier();
 	if (lane == 0u) {
 		counts[batch] = uvec4(group_counts[0], group_counts[1], group_counts[2], group_counts[3]);
+#ifdef OCCLUSION_PROBE
+		atomicAdd(behind_terrain_count, group_behind_terrain);
+#endif
 	}
 }
 #endif

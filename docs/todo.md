@@ -604,11 +604,15 @@ source).
     `shadow_fade_end` of the player (`grass_casts_shadow`), where hardly
     anything hides them, and a hidden caster's shadow can still fall into
     view.
-  - **Measure first:** count the blades the test would drop (a fifth class
-    in pass 1's counts, read back like the drawn count) at a few poses: in
-    a valley looking at a slope, on a crest looking down, on flat ground.
-    The cost saved is about that share of the drawn blades' cost. If the
-    share is small (flat poses dominate), skip the item.
+  - **Measured 2026-10-19** (`docs/perf/2026-10-19-occlusion-probe`,
+    `--occlusion-probe[=cull]`, an exact brute-force march): of ~145 k drawn
+    blades the terrain hides 0 % at the spawn, 4 % at a median random pose,
+    21 % at the 75th percentile and 45 % looking up at a crest. Culling them
+    saves 0.078 ms and 0.155 ms at those last two (about 2.5 µs per 1000
+    blades), with identical screenshots. So little on average, but it
+    trims the worst views (0.80–0.88 ms of grass, against 0.68 at the spawn)
+    back to ~0.73. Worth building only if the horizon pass costs well
+    under ~0.03 ms.
   - **Flower cards too:** they still draw per chunk. A chunk-level version
     on the CPU (the same horizon over chunk corners) could hide whole card
     chunks; `WorldNoise.cs` mirrors the height.

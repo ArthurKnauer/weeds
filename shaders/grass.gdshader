@@ -57,12 +57,15 @@ uniform float blade_anisotropy : hint_range(-1.0, 1.0) = 0.6;
 // had folded over it, as real blades twist to do: the bent part takes the
 // upper-face normal of a blade bent the same way, by wind_fold_amount x the
 // share of the bend across the face x how far that point leans over
-// (the sine of its lean, so the root stays). Bend along the face (the lean) already
+// (the sine of its lean, so the root stays) to the power wind_fold_power:
+// 2 leaves slightly bent blades nearly as they are and folds the ones a
+// gust lays over, instead of lightening the whole field a little. Bend along the face (the lean) already
 // tilts the real normal. Only the shading changes, after the face is
 // picked, so nothing flips (unlike wind_turn, which turned the geometry and
 // fought view_thicken). Key 4.
 uniform bool wind_fold = true;
-uniform float wind_fold_amount : hint_range(0.0, 2.0, 0.05) = 1.0;
+uniform float wind_fold_amount : hint_range(0.0, 4.0, 0.05) = 2.0;
+uniform float wind_fold_power : hint_range(1.0, 4.0, 0.1) = 2.0;
 
 group_uniforms;
 
@@ -133,7 +136,7 @@ void vertex() {
 		// The sine of the lean: the length of up minus its part along the blade.
 		float lean_sin = length(along.xz);
 		float across = abs(dot(normalize(b.bend + vec2(1e-5, 0.0)), own_side.xz));
-		v_fold = min(wind_fold_amount * across * lean_sin, 1.0);
+		v_fold = min(wind_fold_amount * across * pow(lean_sin, wind_fold_power), 1.0);
 	}
 	v_far = grass_far(dist);
 	v_dist = dist;

@@ -45,3 +45,21 @@ Spawn, default pose.
   mean 1.7 %, at most 218/255: the turned blades are back at their own
   facing.
 How it looks in gusts is motion; judge it in the game with key 4.
+
+## Squared (wind_fold_power)
+
+In the game every slightly bent blade got a little lighter, so the whole
+field brightened. The share now goes with the lean's sine to the power
+`wind_fold_power` (default 2), and `wind_fold_amount` went from 1 to 2 so a
+blade laid over at sin 0.5 folds as before: sin 0.2 now folds 0.08 instead
+of 0.2, sin 0.7 0.98 instead of 0.7.
+
+Spawn, against `scene-none.png` (luma change, share of pixels):
+
+| | > 0.5/255 | > 3/255 | > 10/255 | > 25/255 | mean (lighter) |
+|---|---|---|---|---|---|
+| linear, amount 1 (`scene-linear.png`) | 38.9 % | 20.6 % | 9.0 % | 2.7 % | 1.27/255 |
+| squared, amount 2 (`scene-squared.png`) | 35.3 % | 17.9 % | 8.5 % | 3.2 % | 1.29/255 |
+
+Fewer small changes, more large ones; the mean is unchanged at these
+values. Bench: grass 0.679 / 0.683 ms, within budget, no shader errors.

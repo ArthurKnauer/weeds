@@ -162,6 +162,7 @@ shader_parameter/blade_width = 0.035
 shader_parameter/blade_taper = 0.4
 shader_parameter/width_follows_height = 0.5
 shader_parameter/blade_lean = 0.35
+shader_parameter/lean_spread = 0.5
 shader_parameter/normal_rounding = 0.6
 shader_parameter/view_thicken = 0.5
 shader_parameter/width_strips = false

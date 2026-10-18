@@ -321,34 +321,6 @@ Line numbers below are from those commits and from our tree on 2026-10-17.
     Blades → "Shape" (`TuningLayout.cs` L113): `G("blade_twist", "twist")`.
     Cost: a sin/cos per vertex; bench.
 
-- [ ] **Postures: some blades upright, some flopped over.** Our lean is
-  `blade_lean * (0.4 + r1)`, an even spread, so every blade leans about the
-  same.
-  - **Source:** [GP] [`core/grass_leaf_mesh.gd` L118–L130, L145](https://github.com/lgz4324/grass_painter/blob/4e3e1be38558b9d06b074ebaecdef8f4a66fe402/addons/grass_painter/core/grass_leaf_mesh.gd#L118-L145):
-    20 % half flattened (bend 0.45–0.85 of the height), 18 % upright
-    (0.02–0.12), the rest 0.12–0.42; 30 % also get an S-wave,
-    `s_wave * t² * sin(1.5 π t)` added to the quadratic bend. Lean
-    direction is the facing ± 80° (`randf_range(-1.4, 1.4)`).
-  - **Ours:** `shaders/grass_blade.gdshaderinc` L154:
-    `vec2 lean = facing_xz * blade_lean * (0.4 + r1) + out_dir * clump_splay;`.
-    `r1` also sets the width (L144) and colour (L166).
-  - **How:** a skewed random with the same mean, instead of three classes
-    (no hard steps for the tuning slider):
-    ```glsl
-    float q = fract(r1 * 73.0 + r0 * 19.0); // not r1: that sets width and colour
-    float own = (0.4 + r1) * mix(1.0, 0.2 + 2.4 * q * q, lean_spread);
-    vec2 lean = facing_xz * blade_lean * own + out_dir * clump_splay;
-    ```
-    The mean of `0.2 + 2.4 q²` is 1: about 40 % of blades get under 0.6×
-    (upright), 18 % over 1.8× (flopped). `grass_bend` clamps the total at
-    1.25 (`grass_common.gdshaderinc` L241–L242), so flopped blades stay
-    within what `grass_bent_point` can draw. The S-wave would need a second
-    bend per blade, which the pack has no room for (see "Tip lags behind").
-  - **Uniform:** `uniform float lean_spread : hint_range(0.0, 1.0, 0.05) = 0.0;`
-    next to `blade_lean` (L23). Row in Blades → "Shape" (`TuningLayout.cs`
-    L113): `G("lean_spread", "lean spread")`. Computed once per blade on
-    the GPU-driven path: nearly free.
-
 - [ ] **Dry tips.** A random share of blades brown from partway up. Our
   blades run from the root colour to the tip colour only, so a green patch
   has no blade in between.

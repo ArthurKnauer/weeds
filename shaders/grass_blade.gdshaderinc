@@ -21,6 +21,12 @@ uniform float blade_width = 0.035;
 // culling is left out: fading blades keep their width.
 uniform float width_follows_height : hint_range(0.0, 1.0, 0.05) = 0.5;
 uniform float blade_lean = 0.35;
+// Postures: some blades stand upright, some flop over (grass_painter). The
+// lean is scaled by 0.2 + 2.4 q^2 for a uniform random q: mean 1, so the
+// field leans as much on average, but about 40 % of the blades get under
+// 0.6x and 18 % over 1.8x. lean_spread blends from the even lean (0) to
+// that; grass_bend clamps the flopped ones.
+uniform float lean_spread : hint_range(0.0, 1.0, 0.05) = 0.5;
 // Blades that only the near density boost adds fade out by dropping pixels
 // (a screen-space dither, or MSAA coverage with NEAR_FADE_COVERAGE) at full
 // height instead of shrinking, so nothing visibly grows as you walk. Other
@@ -222,7 +228,10 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 	vec2 facing_xz = normalize(mix(own, out_facing, clump_facing) + vec2(1e-5, 0.0));
 
 	float gust;
-	vec2 lean = facing_xz * blade_lean * (0.4 + r1) + out_dir * clump_splay;
+	// Posture random: a new hash, as r1 sets width and colour.
+	float posture = fract(r1 * 73.0 + r0 * 19.0);
+	float own_lean = (0.4 + r1) * mix(1.0, 0.2 + 2.4 * posture * posture, lean_spread);
+	vec2 lean = facing_xz * blade_lean * own_lean + out_dir * clump_splay;
 	float softness = tufts ? grass_tuft_softness(tuft.z) : 1.0;
 	b.bend = grass_bend(origin.xz, origin.y, grown, lean, r0, r1, softness, gust);
 

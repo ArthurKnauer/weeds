@@ -112,7 +112,7 @@ public static class TuningLayout
             {
                 C("blade_height", "height (m)", 0.1f, 2f, 0.005f), G("blade_height_variation", "height variation"),
                 G("blade_width", "width (m)"), G("width_follows_height", "width follows height"),
-                G("blade_taper", "taper"), G("blade_lean", "lean"),
+                G("blade_taper", "taper"), G("blade_lean", "lean"), G("lean_spread", "lean spread (upright / flopped)"),
             }),
             new("Height patches (global: grass, flowers, ground)", new TuningEntry[]
             {

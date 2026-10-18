@@ -74,6 +74,52 @@ Measured, not applied (revisit if the trade-off changes):
 - [X] **Tufts on/off checkbox** in F7, to compare the tufts easily. It should
   also skip the tuft lookup when off.
 
+- [X] **Length-preserving blade curve** (G4, Jahrmann, AMD). Done
+  2026-10-18 (`docs/visual/2026-10-18-keep-length`): `grass_bent_point`
+  multiplies the height per vertex by `grass_bent_length_inv`, a quadratic
+  in `dot(bend, bend)` within 0.5 % of the exact 1 / length, always on (the
+  toggle used to compare was removed); +0.006 ms (the exact Gauss–Legendre
+  cost +0.010 ms). Push and trample
+  depth not retuned yet. Plan as written: a quadratic
+  Bézier with Gravesen's length correction. The current bend only roughly
+  preserves length (the "sag" term).
+  - **Measured 2026-10-17** (arc length of `grass_bent_point` for
+    `height` 1, integrated numerically): `bend` 0.25 → 1.006, 0.5 → 1.027,
+    0.75 → 1.071, 1.0 → 1.144, 1.25 (the clamp, reached under the push and
+    trampling) → 1.254. So bent blades are too long, by up to a quarter,
+    and they don't shrink: the error is all one way.
+  - **Source:** [PP] (see "From GPU-driven grass outside Godot")
+    [`GrassPhysics.compute` L23–L41, L158–L175](https://github.com/shaderw1tch/unity-interactive-grass/blob/4efb5ffcbce62aeefc0f551f8f2ff0ec9c3f0ae8/Assets/Scripts/Shaders/GrassPhysics.compute#L23-L41):
+    the arc length by 3-point Gauss–Legendre quadrature
+    ([Pomax](https://pomax.github.io/bezierinfo/#arclength): nodes 0 and
+    ±0.7746, weights 8/9 and 5/9), then both legs scaled by
+    `original / current`. On our curve this matches the numbers above
+    within 0.02 %. (Its code measures the old control points in 2D, so it
+    corrects a frame late; measure the current bend.)
+  - **How:** we needn't change the curve, only scale it. Since `bend` is in
+    units of height and `sag` depends only on `bend`, `grass_bent_point`
+    with `height / L(bend)` has exactly the length `height`. Add to
+    `grass_common.gdshaderinc`:
+    ```glsl
+    // Arc length of grass_bent_point per unit height (3-point Gauss-Legendre).
+    float grass_bent_length(vec2 bend) {
+    	return (8.0 / 9.0 * length(grass_bent_tangent(bend, 0.5))
+    			+ 5.0 / 9.0 * (length(grass_bent_tangent(bend, 0.1127017))
+    					+ length(grass_bent_tangent(bend, 0.8872983)))) * 0.5;
+    }
+    ```
+    and divide `height` by it inside `grass_bent_point` (both callers,
+    `grass.gdshader` L128 and `grass_cards.gdshader` L144, and the shadow
+    passes follow), or once per blade in `grass_blade()`. Per vertex it costs
+    3 square roots per vertex; per blade it is free in the compute pass but
+    would also shrink `v_depth` (canopy depth uses `b.height`). Start per
+    vertex; bench. `grass_bent_tangent` is per unit height already, so the
+    normals don't change.
+  - **Image:** an intended change: bent blades get shorter, most in gusts
+    and around the player. Pushed-flat blades lose up to 20 % of their
+    reach, so `push_strength` or the trample depth may need retuning by
+    eye. A uniform (`length_keep`, 0–1, mixing the divisor with 1) keeps
+    the old look at 0 for the before/after screenshots.
 ### From GodotGrass (2026-10-17)
 
 - [X] **Forward-scattering glow toward the sun.** Done 2026-10-17

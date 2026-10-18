@@ -242,8 +242,19 @@ vec3 grass_far_root(vec3 root, vec3 tip, float dist) {
 	return mix(root, tip, far_root_lift * smoothstep(root_lift_start, root_lift_end, dist));
 }
 
-// Position along a bent stem at height fraction t, roughly preserving length.
+// 1 / arc length of grass_bent_point per unit height. The length depends only
+// on |bend|, so a quadratic in dot(bend, bend) fits it within 0.5 % up to the
+// 1.25 clamp (exact: 3-point Gauss-Legendre over grass_bent_tangent; 1.254
+// long at the clamp), with no square roots.
+float grass_bent_length_inv(vec2 bend) {
+	float s = dot(bend, bend);
+	return 1.0 - s * (0.1103759 + 0.0139924 * s);
+}
+
+// Position along a bent stem at height fraction t, keeping the stem's length
+// (without that factor the curve grows up to 25 % longer as it bends).
 vec3 grass_bent_point(vec3 root, float height, vec2 bend, float t) {
+	height *= grass_bent_length_inv(bend);
 	float sag = 0.28 * dot(bend, bend);
 	return root + vec3(0.0, height * t * (1.0 - sag * t * t), 0.0)
 			+ vec3(bend.x, 0.0, bend.y) * height * 0.75 * t * t;

@@ -59,9 +59,6 @@ uniform float sway_height_stiffness : hint_range(0.0, 3.0, 0.05) = 1.0;
 uniform float bend_knee : hint_range(0.25, 1.25, 0.05) = 0.25;
 uniform sampler2D sway_motion : hint_default_black, filter_linear, repeat_enable;
 
-// How far gusts tilt the field normal (travelling waves of shine).
-uniform float field_tilt = 0.8;
-
 group_uniforms root_fade;
 // Between these distances the dark root colour lifts toward the tip colour,
 // by far_root_lift at root_lift_end and beyond: thinned far grass shows its
@@ -128,15 +125,6 @@ vec2 grass_scatter(ivec2 seed, float rank) {
 	float radius = sqrt(world_hash(seed + ivec2(-3301, 1597)));
 	float spacing = inversesqrt(instance_density * max(rank, 1e-4));
 	return vec2(cos(angle), sin(angle)) * radius * min(0.5 * spacing, scatter_jitter_max);
-}
-
-// Smooth normal of the grass surface as a whole: the ground normal tilted by
-// the travelling gusts only (no per-blade flutter), so it varies slowly and
-// cannot alias. Bent blades expose their upper sides, tilted upwind.
-vec3 grass_field_normal(vec3 ground_n, float gust, float tilt) {
-	vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
-	float bend = clamp(wind_strength * gust * gust, 0.0, 1.5) * tilt;
-	return normalize(ground_n - vec3(wdir.x, 0.0, wdir.y) * bend);
 }
 
 // Per-plant randoms in [0, 1): x (r0) height or size and flutter phase, y (r1)

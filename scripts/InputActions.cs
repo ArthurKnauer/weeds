@@ -32,7 +32,7 @@ public partial class InputActions : Node
     public static readonly StringName ToggleFadeCoverage = "toggle_fade_coverage";
     public static readonly StringName ToggleBlurTaming = "toggle_blur_taming";
     public static readonly StringName ToggleTufts = "toggle_tufts";
-    public static readonly StringName ToggleWindFold = "toggle_wind_fold";
+    public static readonly StringName ToggleWindTurn = "toggle_wind_turn";
     public static readonly StringName ToggleTimeFreeze = "toggle_time_freeze";
     public static readonly StringName ToggleFly = "toggle_fly";
     public static readonly StringName ToggleTuning = "toggle_tuning";
@@ -58,7 +58,7 @@ public partial class InputActions : Node
         Add(ToggleGrass, Key.Key1);
         Add(ToggleWindView, Key.Key2);
         Add(ToggleCanopySim, Key.Key3);
-        Add(ToggleWindFold, Key.Key4);
+        Add(ToggleWindTurn, Key.Key4);
         Add(ToggleFadeBall, Key.Key5);
         Add(ToggleDistanceMarkers, Key.Key6);
         Add(ToggleFadeCoverage, Key.Key7);

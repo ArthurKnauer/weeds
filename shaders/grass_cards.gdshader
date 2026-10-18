@@ -156,7 +156,7 @@ void vertex() {
 	v_card_normal = normalize(mix(vec3(n_xz.x, 0.0, n_xz.y), vec3(0.0, 1.0, 0.0), normal_up));
 	// The card's u direction (GrassCardMesh: normal = along x up).
 	v_card_along = vec3(n_xz.y, 0.0, -n_xz.x);
-	v_field_normal = grass_field_normal(world_slope_normal(ground.slope), gust, field_tilt);
+	v_field_normal = world_slope_normal(ground.slope);
 	NORMAL = v_card_normal;
 
 	vec3 meadow = meadow_variation(origin.xz);

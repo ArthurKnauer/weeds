@@ -122,7 +122,7 @@ GrassLight grass_light_at_fraction(float t) {
 }
 
 // plant_n: the plant's own world normal, already facing the viewer; field_n:
-// the smooth field normal (grass_field_normal); view: world direction from
+// the smooth field normal (the ground's); view: world direction from
 // the surface to the eye. roughness: the plant's own; transmit: colour of
 // light through it relative to the albedo (1: like the lit side); dist: distance from the viewer (for the specular fade).
 GrassShading grass_shading(GrassLight light, vec3 plant_n, vec3 field_n, float far, vec3 view, float roughness, vec3 transmit, float dist) {

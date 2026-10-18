@@ -49,7 +49,7 @@ public partial class SettingsMenu : Control
     private OptionButton _lighting = null!, _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
-        _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _windFold = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
+        _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
 
     public event Action<bool>? OpenChanged;
 
@@ -209,7 +209,6 @@ public partial class SettingsMenu : Control
         _trampleView.ButtonPressed = Commands.TrampleView;
         _shadingView.Selected = Commands.ShadingView.Current;
         _canopySim.ButtonPressed = Commands.CanopySim.Enabled;
-        _windFold.ButtonPressed = Commands.Grass.WindFold;
         _windTurn.ButtonPressed = Commands.Grass.WindTurn;
         _fadeBall.ButtonPressed = Commands.FadeBall.Shown;
         _fadeCoverage.ButtonPressed = Commands.NearFadeCoverage;
@@ -296,8 +295,7 @@ public partial class SettingsMenu : Control
         _windView = AddCheck(debug, "Wind field on the ground  (2: bend, pattern)", on => { if (Commands.WindView != on) Commands.SetWindView(on); });
         _trampleView = AddCheck(debug, "Trampled grass on the ground  (0)", on => { if (Commands.TrampleView != on) Trigger(InputActions.ToggleTrampleView); });
         _canopySim = AddCheck(debug, "Wind simulation near you  (3)", on => { if (Commands.CanopySim.Enabled != on) Trigger(InputActions.ToggleCanopySim); });
-        _windFold = AddCheck(debug, "Blades fold over in the wind  (4)", on => { if (Commands.Grass.WindFold != on) Trigger(InputActions.ToggleWindFold); });
-        _windTurn = AddCheck(debug, "Blades turn into the wind", on => Commands.Grass.WindTurn = on);
+        _windTurn = AddCheck(debug, "Blades turn into the wind  (4)", on => { if (Commands.Grass.WindTurn != on) Trigger(InputActions.ToggleWindTurn); });
         _fadeBall = AddCheck(debug, "Ball in the near fade band  (5: colours)", on => { if (Commands.FadeBall.Shown != on) Commands.FadeBall.Shown = on; });
         _fadeCoverage = AddCheck(debug, "Near fade as MSAA coverage, with MSAA  (7)", on => { if (Commands.NearFadeCoverage != on) Trigger(InputActions.ToggleFadeCoverage); });
         _blurTaming = AddCheck(debug, "Motion blur tames only glow highlights  (8)", on => { if (MotionBlur.TameAboveGlowOnly != on) Trigger(InputActions.ToggleBlurTaming); });

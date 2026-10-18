@@ -34,8 +34,9 @@ uniform bool near_fade_dither = true;
 // the target is the wind's axis, so each blade turns the same way every gust.
 // view_thicken still turns edge-on blades' width toward the camera, from
 // the turned facing, and the two fight: a blade the turn sweeps through
-// edge-on flips its face (docs/visual/2026-10-18-wind-fold). Off by default;
-// wind_fold in grass.gdshader shades the fold instead.
+// edge-on flips its face (docs/visual/2026-10-18-wind-fold). Off by default
+// (key 4); a shading-only fold was tried instead and dropped
+// (docs/discarded.md).
 uniform bool wind_turn = false;
 uniform float wind_twist : hint_range(0.0, 1.0, 0.05) = 0.5;
 
@@ -168,7 +169,7 @@ struct GrassBlade {
 	vec2 facing;        // unit xz the blade faces (its width runs across it)
 	vec2 bend;          // tip displacement in units of the height
 	float canopy;       // height of the surrounding grass (m), for the canopy depth
-	vec3 field_normal;  // smooth normal of the grass surface (grass_field_normal)
+	vec3 field_normal;  // smooth normal of the grass surface: the ground's
 	float sheen;        // gust sheen around its mean (wind_sheen_term)
 	vec3 tip_color;
 	vec3 root_color;
@@ -224,7 +225,7 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 	b.width = width;
 	b.facing = facing_xz;
 	b.canopy = canopy;
-	b.field_normal = grass_field_normal(world_slope_normal(world.slope), gust, field_tilt);
+	b.field_normal = world_slope_normal(world.slope);
 	b.sheen = wind_sheen_term(gust * gust, wind_wave_detail(dist));
 	if (wind_turn) {
 		// Toward the wind's axis, on the side nearer the blade's own facing

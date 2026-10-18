@@ -90,6 +90,7 @@ Use judgement; skipping is often right. Say what was run and what was skipped.
   | `tuning`    | tuning panel cursor, number fields, popups, wheel, Esc order | tuning panel, mouse capture |
   | `shading`   | P / Shift+P step through the shading views, Ctrl+P restores | shading views, debug_view include, input |
   | `audio`     | wind audio survives a 300 ms main-thread hitch       | wind audio, audio threading |
+  | `time`      | T freezes the world (identical frames), the player still walks | stop time, player, anything driven by the frame step |
 
   Skip it entirely when the change is minimal, confined to shaders or
   rendering (the perf bench and screenshot diff cover those), a pure addition

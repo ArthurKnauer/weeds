@@ -89,7 +89,7 @@ public partial class MotionBlur : Node3D
             ? camera * new Transform3D(Basis.FromEuler(new Vector3(-Mathf.DegToRad(probe.Y), -Mathf.DegToRad(probe.X), 0f)), new Vector3(0f, 0f, probe.Z))
             : _previousCamera;
         // Exposure as a share of this frame's motion; a long frame (hitch) blurs less, not more.
-        float frame = Mathf.Max((float)delta, 1e-3f);
+        float frame = Mathf.Max((float)GameTime.Unscaled(delta), 1e-3f);
         bool moving = !previous.IsEqualApprox(camera) && ShutterSeconds > 0f;
         // Off while still: then Godot does not even call it (each call wraps its
         // render data in new objects for the GC).

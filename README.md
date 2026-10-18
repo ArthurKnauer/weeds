@@ -10,7 +10,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
     Godot_v4.7.2-stable_mono_linux.x86_64 --path .
 
 ## Controls
-WASD move · Shift sprint · Space jump · Ctrl or C crouch (hold) · F fly mode (Space up, Ctrl or C down, Shift fast) · Mouse look · wind strength in the menu or F7 → Wind ·
+WASD move · Shift sprint · Space jump · Ctrl or C crouch (hold) · F fly mode (Space up, Ctrl or C down, Shift fast) · T stop time (the world freezes, you still move) · Mouse look · wind strength in the menu or F7 → Wind ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
 1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground: the bend the grass feels, 2 again the gust pattern without the strength, 2 again off) · 3 wind simulation near you on/off · 4 blades fold over in the wind on/off (shading) · P shading debug views (albedo, normals, roughness, specular, AO, diffuse / specular light, light through plants, emission, tufts, tuft stiffness, sway frequency, bend; Shift+P back, Ctrl+P to the scene) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 

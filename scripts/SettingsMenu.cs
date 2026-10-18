@@ -49,7 +49,7 @@ public partial class SettingsMenu : Control
     private OptionButton _lighting = null!, _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
-        _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _windFold = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!;
+        _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _windFold = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
 
     public event Action<bool>? OpenChanged;
 
@@ -221,6 +221,7 @@ public partial class SettingsMenu : Control
         _roughnessLimiter.ButtonPressed = RoughnessLimiter.Enabled;
         _shadingRate.Selected = (int)ShadingRate.Current;
         _tufts.ButtonPressed = Commands.Grass.Tufts;
+        _timeFrozen.ButtonPressed = GameTime.Frozen;
         _syncing = false;
     }
 
@@ -301,6 +302,7 @@ public partial class SettingsMenu : Control
         _fadeCoverage = AddCheck(debug, "Near fade as MSAA coverage, with MSAA  (7)", on => { if (Commands.NearFadeCoverage != on) Trigger(InputActions.ToggleFadeCoverage); });
         _blurTaming = AddCheck(debug, "Motion blur tames only glow highlights  (8)", on => { if (MotionBlur.TameAboveGlowOnly != on) Trigger(InputActions.ToggleBlurTaming); });
         _tufts = AddCheck(debug, "Blades in tufts  (9)", on => { if (Commands.Grass.Tufts != on) Trigger(InputActions.ToggleTufts); });
+        _timeFrozen = AddCheck(debug, "Stop time  (T)", on => { if (GameTime.Frozen != on) Trigger(InputActions.ToggleTimeFreeze); });
         _shadingRate = AddOption(debug, "Variable-rate shading", Meadow.ShadingRate.Names, i => ShadingRate.Apply((Meadow.ShadingRate.Mode)i));
         _shadingView = AddOption(debug, "Shading view  (P, Shift+P back)", ShadingView.Views.Select(v => v.Name), i => Commands.ShadingView.Show(i));
         AddHeader(debug, "Tools");

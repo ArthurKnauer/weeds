@@ -162,7 +162,8 @@ public partial class PlayerController : Node3D
     {
         using var _ = FrameProfiler.Measure("Player controller");
 
-        float dt = Mathf.Min((float)delta, 0.1f);
+        // Unscaled: the player moves while time stands still (GameTime).
+        float dt = Mathf.Min((float)GameTime.Unscaled(delta), 0.1f);
 
         Vector2 input = InputEnabled
             ? Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack)

@@ -61,7 +61,7 @@ public partial class Toasts : VBoxContainer
         {
             if (child is not Control toast)
                 continue;
-            double age = toast.GetMeta(AgeMeta).AsDouble() + delta;
+            double age = toast.GetMeta(AgeMeta).AsDouble() + GameTime.Unscaled(delta);
             if (age >= Duration)
             {
                 RemoveChild(toast);

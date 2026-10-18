@@ -16,6 +16,7 @@ namespace Meadow;
 /// with the trampled canopy on the ground; <see cref="CanopySim"/>), the
 /// shading debug views (P steps through them, Shift+P back, Ctrl+P to the scene;
 /// <see cref="ShadingView"/>),
+/// stopping time (T: <see cref="GameTime"/>),
 /// fullscreen (F11) and screenshots (F12). Each but fullscreen posts a
 /// <see cref="Toasts"/> note. The pause menu's buttons fire the
 /// same input actions (<see cref="SettingsMenu.Trigger"/>). The wind strength
@@ -115,7 +116,7 @@ public partial class AppCommands : Node
 
     public override void _Process(double delta)
     {
-        _time += delta;
+        _time += GameTime.Unscaled(delta);
         if (HasMsaa != _nearFadeMsaa)
             ApplyNearFade();
 
@@ -163,6 +164,11 @@ public partial class AppCommands : Node
         {
             Grass.WindFold = !Grass.WindFold;
             Toasts.Post($"Blades fold over in the wind: {Toasts.OnOff(Grass.WindFold)}");
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleTimeFreeze))
+        {
+            GameTime.Frozen = !GameTime.Frozen;
+            Toasts.Post(GameTime.Frozen ? "Time stopped" : "Time runs");
         }
         else if (@event.IsActionPressed(InputActions.ToggleFadeBall))
         {

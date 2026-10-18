@@ -30,7 +30,7 @@ public partial class Hud : CanvasLayer
     {
         using var _ = FrameProfiler.Measure("HUD");
 
-        _time += delta;
+        _time += GameTime.Unscaled(delta);
 
         float alpha = 1f - Mathf.Clamp(((float)_time - HintDuration) / 2f, 0f, 1f);
         Hint.Modulate = new Color(1f, 1f, 1f, alpha);

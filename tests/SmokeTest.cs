@@ -156,6 +156,7 @@ public partial class SmokeTest : Node
         ("menu", Menu),                    // pause menu widgets
         ("tuning", TuningCursor),          // tuning panel cursor, number fields and Esc order
         ("audio", AudioSurvivesHitch),     // wind audio keeps playing through a main-thread hitch
+        ("time", StopTime),                // T freezes the world, the player still moves
     };
 
     private async Task Run()
@@ -200,6 +201,56 @@ public partial class SmokeTest : Node
         Check(top > 3.5f, $"motes must fill the air well above eye height (top {top:0.0} m above the player)");
         Step($"motes reach {top:0.0} m above the player");
         await MoteSizeShows(moteMaterial);
+    }
+
+    /// <summary>Mean absolute difference (0-255) between two frames' luminance.</summary>
+    private static float FrameDifference(Image a, Image b)
+    {
+        a.Convert(Image.Format.L8);
+        b.Convert(Image.Format.L8);
+        byte[] pa = a.GetData(), pb = b.GetData();
+        long sum = 0;
+        for (int i = 0; i < pa.Length; i++)
+            sum += Math.Abs(pa[i] - pb[i]);
+        return sum / (float)pa.Length;
+    }
+
+    // As an input event, like a key press and release.
+    private async Task Tap(StringName action)
+    {
+        Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = true });
+        await Frames(2);
+        Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = false });
+        await Frames(1);
+    }
+
+    private Image Frame() => GetViewport().GetTexture().GetImage();
+
+    // Timers stop with time (their default), so this step counts frames.
+    private async Task StopTime()
+    {
+        Image moving = Frame();
+        await Frames(30);
+        float running = FrameDifference(moving, Frame());
+        Check(running > 0.05f, $"the meadow must move while time runs (frame difference {running:0.000})");
+
+        await Tap(InputActions.ToggleTimeFreeze);
+        Check(GameTime.Frozen, "T must stop time");
+        Image still = Frame();
+        await Frames(30);
+        float frozen = FrameDifference(still, Frame());
+        Check(frozen < 0.01f, $"nothing may move while time stands still (frame difference {frozen:0.000})");
+
+        var start = World;
+        Input.ActionPress(InputActions.MoveForward);
+        await Frames(60);
+        Input.ActionRelease(InputActions.MoveForward);
+        double walked = Distance(start, World);
+        Check(walked > 1.0, $"the player must still walk while time stands still (walked {walked:0.0} m in 60 frames)");
+
+        await Tap(InputActions.ToggleTimeFreeze);
+        Check(!GameTime.Frozen, "T again must restart time");
+        Step($"stop time: frame difference {running:0.00} running, {frozen:0.000} stopped; walked {walked:0.0} m while stopped");
     }
 
     /// <summary>Mean horizontal pixel difference in the lower half of the screen: fine detail.</summary>

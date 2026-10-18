@@ -14,6 +14,9 @@ render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 #endif
 
+// The blade shading views show the blade's colour as it is: the compute pass
+// writes the view's colour there (blade_view).
+#define DEBUG_VIEW_BLADE_COLOR v_tip_color
 #include "res://shaders/world.gdshaderinc"
 #include "res://shaders/world_data.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"

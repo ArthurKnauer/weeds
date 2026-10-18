@@ -55,13 +55,18 @@ uniform float clump_stiffness : hint_range(0.0, 0.9, 0.05) = 0.0;
 
 group_uniforms;
 
+// The blade shading views (ShadingView) set this: 1 (DEBUG_VIEW_TUFTS),
+// 2 (DEBUG_VIEW_TUFT_STIFFNESS) and 3 (DEBUG_VIEW_SWAY_FREQUENCY) give blades
+// their view colour (grass_blade_view_color) as their colours; 0 is the scene.
+uniform int blade_view = 0;
+
 // The tuft a blade at world_xz belongs to: xy the world position of its
 // centre (the nearest of one jittered point per clump_size cell), z a random
-// value per tuft. Searches only the 2 x 2 cells whose middles are nearest the
+// value per tuft; cell its grid cell. Searches only the 2 x 2 cells whose middles are nearest the
 // blade, not all 3 x 3 around it: a centre jittered far into a farther cell is
 // missed, which moves 0.9 % of blades, all on tuft borders, to the
 // neighbouring tuft (invisible), for less than half the cost.
-vec3 grass_tuft(vec2 world_xz) {
+vec3 grass_tuft(vec2 world_xz, out ivec2 cell) {
 	vec2 p = world_xz / clump_size;
 	ivec2 first = ivec2(floor(p - 0.5));
 	float best = 1e9;
@@ -80,7 +85,38 @@ vec3 grass_tuft(vec2 world_xz) {
 			}
 		}
 	}
+	cell = best_cell;
 	return vec3(centre * clump_size, world_hash(best_cell + ivec2(77, 1999)));
+}
+
+// How far the wind bends a tuft's blades (grass_bend's softness), from the
+// tuft's random: 1 +- clump_stiffness. Not tuft_random itself: taller tufts
+// would always be softer.
+float grass_tuft_softness(float tuft_random) {
+	return mix(1.0 - clump_stiffness, 1.0 + clump_stiffness, fract(tuft_random * 61.0));
+}
+
+// A blade view's colour (display values, 0..1). view 1: a hue per tuft cell,
+// 40 degrees apart, from (x mod 3, y mod 3) of its grid cell, so tufts from
+// neighbouring cells never share one; grey without tufts. view 2: the blade's
+// stiffness on a fixed scale over clump_stiffness's whole range (softness
+// 1.9 .. 0.1): black the softest possible, 0.5 grey as wind_bend alone (all
+// blades at spread 0 or without tufts), white the stiffest. view 3: the
+// blade's sway frequency over sway_frequency (frequency, log2 of it):
+// black a quarter of it or less, 0.5 grey equal, white 4 x or more.
+vec3 grass_blade_view_color(int view, ivec2 cell, float softness, bool tufted, float frequency) {
+	if (view == 3) {
+		return vec3(clamp(0.5 + log2(frequency) * 0.25, 0.0, 1.0));
+	}
+	if (view == 2) {
+		return vec3(clamp(0.5 - (softness - 1.0) / 1.8, 0.0, 1.0));
+	}
+	if (!tufted) {
+		return vec3(0.5);
+	}
+	ivec2 m = cell - 3 * ivec2(floor(vec2(cell) / 3.0)); // % is undefined for negative ints
+	float hue = float(m.x + 3 * m.y) / 9.0;
+	return clamp(abs(fract(hue + vec3(0.0, 2.0, 1.0) / 3.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
 }
 
 // Distance thinning of a blade with this rank at dist from the player: 1 for
@@ -143,9 +179,10 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 	float tufted = tufts ? 1.0 : 0.0;
 	vec3 tuft = vec3(0.0, 0.0, 0.5);
 	vec2 out_dir = vec2(0.0);
+	ivec2 tuft_cell = ivec2(0);
 	if (tufts) {
 		vec2 world_xz = origin.xz + world_origin;
-		tuft = grass_tuft(world_xz);
+		tuft = grass_tuft(world_xz, tuft_cell);
 		vec2 from_centre = world_xz - tuft.xy;
 		out_dir = from_centre / max(length(from_centre), 1e-4);
 	}
@@ -164,8 +201,7 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 
 	float gust;
 	vec2 lean = facing_xz * blade_lean * (0.4 + r1) + out_dir * clump_splay;
-	// From the tuft's random, but not tuft.z itself: taller tufts would always be softer.
-	float softness = tufts ? mix(1.0 - clump_stiffness, 1.0 + clump_stiffness, fract(tuft.z * 61.0)) : 1.0;
+	float softness = tufts ? grass_tuft_softness(tuft.z) : 1.0;
 	b.bend = grass_bend(origin.xz, origin.y, grown, lean, r0, r1, softness, gust);
 
 	b.root = origin;
@@ -186,6 +222,11 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 	vec3 meadow = meadow_variation(origin.xz);
 	b.tip_color = meadow_tip_color(dryness, mix(r1, tuft.z, clump_color * tufted) * 0.6 + clump * 0.4, meadow);
 	b.root_color = grass_far_root(meadow_root_color(meadow), b.tip_color, dist);
+	if (blade_view != 0) {
+		b.tip_color = grass_blade_view_color(blade_view, tuft_cell, softness, tufts,
+				grass_sway_frequency_factor(grown, r0, r1, softness));
+		b.root_color = b.tip_color;
+	}
 	b.dither_keep = dither_keep;
 	return b;
 }

@@ -24,7 +24,12 @@ public partial class ShadingView : Node
     /// Normals: world space, xyz as rgb (0.5 is 0). Plant normals: the plant's
     /// own, before the blend toward the field normal. Diffuse light: on a white
     /// albedo, ambient included. Light through plants: the sun through the blades
-    /// and the far canopy, on a white albedo. Emission: the sky fuzz.
+    /// and the far canopy, on a white albedo. Emission: the sky fuzz. Tufts: a
+    /// hue per tuft (neighbours differ), grey without tufts; the rest dark grey.
+    /// Tuft stiffness: each blade's, black (softest clump_stiffness allows) to
+    /// white (stiffest), 0.5 grey as wind_bend alone; the rest dark blue. Sway
+    /// frequency: each blade's over sway_frequency, log scale, black 1/4 or
+    /// less, 0.5 grey equal, white 4 x or more; the rest dark blue.
     /// </summary>
     public static readonly (string Name, string? Define)[] Views =
     {
@@ -39,7 +44,18 @@ public partial class ShadingView : Node
         ("specular light", "DEBUG_VIEW_SPECULAR_LIGHT"),
         ("light through plants", "DEBUG_VIEW_TRANSMISSION"),
         ("emission (fuzz)", "DEBUG_VIEW_EMISSION"),
+        ("tufts", "DEBUG_VIEW_TUFTS"),
+        ("tuft stiffness", "DEBUG_VIEW_TUFT_STIFFNESS"),
+        ("sway frequency", "DEBUG_VIEW_SWAY_FREQUENCY"),
     };
+
+    // The blade views by their blade_view value (1, 2, 3): the grass compute
+    // pass then writes each blade's view colour as its colour (grass_blade.gdshaderinc).
+    private static readonly string[] BladeViewDefines = { "DEBUG_VIEW_TUFTS", "DEBUG_VIEW_TUFT_STIFFNESS", "DEBUG_VIEW_SWAY_FREQUENCY" };
+    private static readonly StringName BladeViewParam = "blade_view";
+
+    /// <summary>Plant shader parameters this node sets; tuning them on the material has no effect.</summary>
+    public static readonly string[] DrivenShaderParameters = { BladeViewParam };
 
     private const string DefinePrefix = "DEBUG_VIEW_";
 
@@ -94,6 +110,9 @@ public partial class ShadingView : Node
             if (to != null)
                 shader = ShaderVariants.With(shader, to);
             material.Shader = shader;
+            int bladeView = System.Array.IndexOf(BladeViewDefines, to) + 1;
+            if (bladeView != 0 || System.Array.IndexOf(BladeViewDefines, from) >= 0)
+                material.SetShaderParameter(BladeViewParam, bladeView);
         }
 
         if (from == null)

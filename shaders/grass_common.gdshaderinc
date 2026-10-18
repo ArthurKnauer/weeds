@@ -189,11 +189,17 @@ float grass_push_reach(float height) {
 // (f ~ 1 / height) and stiffer ones (f ~ sqrt(stiffness), wind_bend ~
 // 1 / stiffness), +-15 % per plant. r0, r1: per-plant randoms; softness
 // scales wind_bend for this plant (see grass_bend).
-vec2 grass_sway(float height, float r0, float r1, float softness) {
+// A plant's sway frequency as a multiple of sway_frequency (see grass_sway).
+float grass_sway_frequency_factor(float height, float r0, float r1, float softness) {
 	float h1 = fract(r0 * 97.0 + r1 * 61.0);
+	float relative = clamp(height / max(blade_height, 1e-3), 0.5, 2.0);
+	return inversesqrt(max(wind_bend * softness, 0.1)) * (0.85 + 0.3 * h1) / relative;
+}
+
+vec2 grass_sway(float height, float r0, float r1, float softness) {
 	float h2 = fract(r0 * 53.0 + r1 * 29.0);
 	float relative = clamp(height / max(blade_height, 1e-3), 0.5, 2.0);
-	float f = sway_frequency / relative * inversesqrt(max(wind_bend * softness, 0.1)) * (0.85 + 0.3 * h1);
+	float f = sway_frequency * grass_sway_frequency_factor(height, r0, r1, softness);
 	vec2 path = vec2(1.0, mix(SWAY_DRIFT_MIN, SWAY_DRIFT_MAX, h2));
 	return textureLod(sway_motion, vec2(r0, r1) + path * (TIME * f / SWAY_RESONANCE_CYCLES), 0.0).xy
 			* pow(relative, sway_height_stiffness);

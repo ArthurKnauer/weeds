@@ -346,7 +346,7 @@ public static class TuningLayout
     /// <summary>Uniforms that are not tuned as uniforms in the panel: driven by code.</summary>
     public static IReadOnlyCollection<string> Untunable(TuningTarget target) => target switch
     {
-        TuningTarget.Grass or TuningTarget.Flowers => [.. GrassField.DrivenShaderParameters, .. BladeSway.DrivenShaderParameters],
+        TuningTarget.Grass or TuningTarget.Flowers => [.. GrassField.DrivenShaderParameters, .. BladeSway.DrivenShaderParameters, .. ShadingView.DrivenShaderParameters],
         TuningTarget.Terrain => TerrainDriven,
         _ => System.Array.Empty<string>(),
     };

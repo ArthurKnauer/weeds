@@ -16,7 +16,7 @@
 #ifndef DEBUG_VIEW_GDSHADERINC
 #define DEBUG_VIEW_GDSHADERINC
 
-#if defined(DEBUG_VIEW_ALBEDO) || defined(DEBUG_VIEW_NORMAL) || defined(DEBUG_VIEW_PLANT_NORMAL) || defined(DEBUG_VIEW_ROUGHNESS) || defined(DEBUG_VIEW_SPECULAR) || defined(DEBUG_VIEW_AO) || defined(DEBUG_VIEW_EMISSION)
+#if defined(DEBUG_VIEW_ALBEDO) || defined(DEBUG_VIEW_NORMAL) || defined(DEBUG_VIEW_PLANT_NORMAL) || defined(DEBUG_VIEW_ROUGHNESS) || defined(DEBUG_VIEW_SPECULAR) || defined(DEBUG_VIEW_AO) || defined(DEBUG_VIEW_EMISSION) || defined(DEBUG_VIEW_TUFTS) || defined(DEBUG_VIEW_TUFT_STIFFNESS) || defined(DEBUG_VIEW_SWAY_FREQUENCY)
 #define DEBUG_VIEW_DATA
 #endif
 
@@ -54,6 +54,18 @@ vec3 debug_view_direction(vec3 n) {
 #define DEBUG_VIEW_VALUE(plant_n) debug_view_raw(vec3(AO))
 #elif defined(DEBUG_VIEW_EMISSION)
 #define DEBUG_VIEW_VALUE(plant_n) EMISSION
+#elif defined(DEBUG_VIEW_TUFTS) || defined(DEBUG_VIEW_TUFT_STIFFNESS) || defined(DEBUG_VIEW_SWAY_FREQUENCY)
+// The grass defines DEBUG_VIEW_BLADE_COLOR (its blade view colours,
+// grass_blade_view_color). The rest is dark grey, or dark blue in the grey
+// scale views, where grey is a value.
+#ifndef DEBUG_VIEW_BLADE_COLOR
+#ifdef DEBUG_VIEW_TUFTS
+#define DEBUG_VIEW_BLADE_COLOR vec3(0.2)
+#else
+#define DEBUG_VIEW_BLADE_COLOR vec3(0.05, 0.1, 0.3)
+#endif
+#endif
+#define DEBUG_VIEW_VALUE(plant_n) debug_view_raw(DEBUG_VIEW_BLADE_COLOR)
 #endif
 
 // The end of fragment(). Specular 0 also takes the sky's reflection (Godot's

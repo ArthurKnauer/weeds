@@ -30,7 +30,8 @@ uniform bool near_fade_dither = true;
 // and fold over their face instead of bending edge-on (GodotGrass): patches
 // turn alike and change brightness through the real normals. wind_twist is
 // the share of the turn in a full gust (gust^2 x strength 0.6), following the slow
-// travelling gusts, not the flutter, so blades don't spin back and forth.
+// travelling gusts, not the flutter, so blades don't spin back and forth;
+// the target is the wind's axis, so each blade turns the same way every gust.
 // view_thicken still turns edge-on blades' width toward the camera, from
 // the turned facing. Off: blades keep their own facing (key 4).
 uniform bool wind_turn = true;
@@ -224,10 +225,12 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 	b.field_normal = grass_field_normal(world_slope_normal(world.slope), gust, field_tilt);
 	b.sheen = wind_sheen_term(gust * gust, wind_wave_detail(dist));
 	if (wind_turn) {
-		// The wind, the push and the trampling, not the blade's own lean; the
-		// target on the nearer side, as blades are double-sided.
-		vec2 target = normalize(b.bend - lean + vec2(1e-5, 0.0));
-		target *= dot(target, facing_xz) < 0.0 ? -1.0 : 1.0;
+		// Toward the wind's axis, on the side nearer the blade's own facing
+		// (blades are double-sided). Not toward the bend: its flutter across
+		// the wind decided the side for blades standing across the wind and
+		// flipped them between two turned facings several times a second.
+		vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
+		vec2 target = dot(wdir, facing_xz) < 0.0 ? -wdir : wdir;
 		b.facing = normalize(mix(facing_xz, target, wind_twist * smoothstep(0.0, 0.6, gust * gust * wind_strength)) + vec2(1e-5, 0.0));
 	}
 	// Per plant, so the palette (hue shifts are costly) is worked out per blade.

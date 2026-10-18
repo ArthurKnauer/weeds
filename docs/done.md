@@ -176,8 +176,12 @@ Measured, not applied (revisit if the trade-off changes):
     +0.002 ms. Subtle; in gusts more blades catch highlights under the sun
     together. `view_thicken` stays as it is: it turns the width of the
     turned blade toward the camera, and the shading keeps the turned
-    facing. The `wind_sheen` comparison below is still open. Plan as
-    written:
+    facing. The `wind_sheen` comparison below is still open.
+  - **Fixed 2026-10-18** (`docs/visual/2026-10-18-wind-turn-axis`): blades
+    across the wind flickered. The target came from the bend, whose
+    flutter across the wind picked the side for them and flipped them
+    between two turned facings several times a second. Now the target is
+    the wind's axis. Plan as written:
   - **Where:** `grass_blade()` in `grass_blade.gdshaderinc`, right after
     `b.bend = grass_bend(...)`. `b.facing` is already packed
     (`grass_blade_pack` row0.x / row1.x), so the vertex shader gets it with

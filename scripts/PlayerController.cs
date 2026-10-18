@@ -26,6 +26,7 @@ public partial class PlayerController : Node3D
     [Export] public float SprintSpeed { get; set; } = 9f;
     [Export] public float GroundAcceleration { get; set; } = 10f;
     [Export] public float AirAcceleration { get; set; } = 2f;
+    [Export] public float CrouchSpeed { get; set; } = 2f;
     [Export] public float JumpVelocity { get; set; } = 5f;
     [Export] public float Gravity { get; set; } = 15f;
 
@@ -36,6 +37,10 @@ public partial class PlayerController : Node3D
 
     [ExportGroup("Camera")]
     [Export] public float EyeHeight { get; set; } = 1.65f;
+    /// <summary>Eye height while crouching, as a share of <see cref="EyeHeight"/>.</summary>
+    [Export] public float CrouchEyeFraction { get; set; } = 0.25f;
+    /// <summary>How fast the eyes follow crouching and standing up (1/s).</summary>
+    [Export] public float CrouchRate { get; set; } = 10f;
     [Export] public float MouseSensitivity { get; set; } = 0.0022f;
     [Export] public float BaseFov { get; set; } = 72f;
     [Export] public float SprintFovBoost { get; set; } = 6f;
@@ -45,10 +50,17 @@ public partial class PlayerController : Node3D
     private float _pitch;
     private bool _grounded;
     private float _gaitPhase; // footfalls; wraps at 2 (a left and a right step)
+    private float _eyeHeight;
     private IGround _ground = null!;
     private static readonly StringName PlayerPosition = "player_position";
 
     public bool Flying { get; private set; }
+
+    /// <summary>Crouch held on foot (Ctrl or C): slower, no sprint, eyes at <see cref="CrouchEyeFraction"/> of the height.</summary>
+    public bool Crouching { get; private set; }
+
+    /// <summary>The head's height above the feet now: easing between standing and crouching.</summary>
+    public float CurrentEyeHeight => _eyeHeight;
 
     /// <summary>The feet are on the ground (not jumping, falling or flying).</summary>
     public bool Grounded => _grounded;
@@ -96,8 +108,9 @@ public partial class PlayerController : Node3D
             return;
         }
         _ground = ground;
+        _eyeHeight = EyeHeight;
         if (Head != null)
-            Head.Position = new Vector3(0f, EyeHeight, 0f);
+            Head.Position = new Vector3(0f, _eyeHeight, 0f);
         if (Camera != null)
             Camera.Fov = BaseFov;
 
@@ -154,7 +167,8 @@ public partial class PlayerController : Node3D
         Vector2 input = InputEnabled
             ? Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack)
             : Vector2.Zero;
-        bool sprinting = InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
+        Crouching = !Flying && InputEnabled && Input.IsActionPressed(InputActions.Crouch);
+        bool sprinting = !Crouching && InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
         Vector3 position = Flying ? Fly(dt, input) : Walk(dt, input, sprinting);
         bool wasGrounded = _grounded;
         float fallSpeed = -_velocity.Y;
@@ -183,7 +197,7 @@ public partial class PlayerController : Node3D
 
     private Vector3 Walk(float dt, Vector2 input, bool sprinting)
     {
-        float speed = sprinting ? SprintSpeed : WalkSpeed;
+        float speed = Crouching ? CrouchSpeed : sprinting ? SprintSpeed : WalkSpeed;
         Vector3 forward = -GlobalBasis.Z;
         Vector3 right = GlobalBasis.X;
         Vector3 wish = (right * input.X - forward * input.Y) with { Y = 0f };
@@ -211,7 +225,7 @@ public partial class PlayerController : Node3D
         float speed = InputEnabled && Input.IsActionPressed(InputActions.Sprint) ? FlySprintSpeed : FlySpeed;
         Basis look = Head?.GlobalBasis ?? GlobalBasis;
         float vertical = InputEnabled
-            ? (Input.IsActionPressed(InputActions.Jump) ? 1f : 0f) - (Input.IsActionPressed(InputActions.Descend) ? 1f : 0f)
+            ? (Input.IsActionPressed(InputActions.Jump) ? 1f : 0f) - (Input.IsActionPressed(InputActions.Crouch) ? 1f : 0f)
             : 0f;
         Vector3 wish = look.X * input.X + look.Z * input.Y + Vector3.Up * vertical;
         wish = wish.LimitLength(1f) * speed;
@@ -241,8 +255,11 @@ public partial class PlayerController : Node3D
 
     private void UpdateCamera(float dt, float horizontalSpeed, bool sprinting)
     {
+        float targetEye = EyeHeight * (Crouching ? CrouchEyeFraction : 1f);
+        _eyeHeight = Mathf.Lerp(_eyeHeight, targetEye, 1f - Mathf.Exp(-CrouchRate * dt));
         if (Head == null || Camera == null)
             return;
+        Head.Position = new Vector3(0f, _eyeHeight, 0f);
 
         // Lowest as a foot lands (whole phases); swaying once per left/right pair.
         float bobWeight = _grounded ? Mathf.Clamp(horizontalSpeed / WalkSpeed, 0f, 1.6f) : 0f;

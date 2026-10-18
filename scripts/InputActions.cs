@@ -35,7 +35,8 @@ public partial class InputActions : Node
     public static readonly StringName ToggleWindFold = "toggle_wind_fold";
     public static readonly StringName ToggleFly = "toggle_fly";
     public static readonly StringName ToggleTuning = "toggle_tuning";
-    public static readonly StringName Descend = "descend";
+    /// <summary>Held: crouches on foot, moves down while flying.</summary>
+    public static readonly StringName Crouch = "crouch";
     public static readonly StringName CycleShadingView = "cycle_shading_view";
     public static readonly StringName CycleShadingViewBack = "cycle_shading_view_back";
     public static readonly StringName ResetShadingView = "reset_shading_view";
@@ -65,7 +66,7 @@ public partial class InputActions : Node
         Add(ToggleTrampleView, Key.Key0);
         Add(ToggleFly, Key.F);
         Add(ToggleTuning, Key.F7);
-        Add(Descend, Key.Ctrl, Key.C);
+        Add(Crouch, Key.Ctrl, Key.C);
         Add(Screenshot, Key.F12);
         Add(CycleShadingView, Key.P);
         AddWithModifier(CycleShadingViewBack, Key.P, shift: true);

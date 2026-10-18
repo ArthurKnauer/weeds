@@ -148,7 +148,7 @@ public partial class SmokeTest : Node
     {
         ("motes", Motes),                  // drift with the wind, height, size uniform
         ("blur", MotionBlurWhileTurning),  // motion blur on turning, sharp when still
-        ("movement", Movement),            // walk, sprint, jump, fly, footsteps
+        ("movement", Movement),            // walk, sprint, jump, crouch, fly, footsteps
         ("origin", WalkAcrossOriginShift), // floating-origin shift while walking
         ("teleports", Teleports),          // far teleports, bounded chunk streaming, terrain follows
         ("lighting", LightingPresets),     // lighting presets turn the sun
@@ -326,6 +326,20 @@ public partial class SmokeTest : Node
         Check(Grounded(), "must land after jumping");
         Check(_footsteps.StepsPlayed > steps, "landing must make a footstep");
         Step($"jump: {lift:0.00} m, landed");
+
+        start = World;
+        Input.ActionPress(InputActions.Crouch);
+        await Seconds(0.6);
+        float crouchedEye = _player.CurrentEyeHeight;
+        await Hold(2.0, InputActions.MoveForward, InputActions.Sprint);
+        double crouched = Distance(start, World);
+        Input.ActionRelease(InputActions.Crouch);
+        await Seconds(0.6);
+        float crouchTarget = _player.EyeHeight * _player.CrouchEyeFraction;
+        Check(Mathf.Abs(crouchedEye - crouchTarget) < 0.05f, $"crouched eyes at {crouchedEye:0.00} m, want {crouchTarget:0.00} m");
+        Check(crouched < walked * 0.7, $"crouched {crouched:0.0} m (sprint held) vs walked {walked:0.0} m");
+        Check(Mathf.Abs(_player.CurrentEyeHeight - _player.EyeHeight) < 0.05f, $"stood up only to {_player.CurrentEyeHeight:0.00} m");
+        Step($"crouch: eyes at {crouchedEye:0.00} m, {crouched:0.0} m in 2 s, stood up");
 
         SettingsMenu.Trigger(InputActions.ToggleFly);
         await Frames(2);

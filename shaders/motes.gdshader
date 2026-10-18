@@ -64,10 +64,6 @@ float mote_rand(inout uint state) {
 	return float((word >> 22u) ^ word) * (1.0 / 4294967296.0);
 }
 
-vec2 mote_wind_dir() {
-	return normalize(wind_direction + vec2(1e-5, 0.0));
-}
-
 // Gust factor at a world position: 1 in typical wind, more in gusts, less in lulls.
 float mote_gust(vec2 world_xz) {
 	float gust;
@@ -80,7 +76,7 @@ void start() {
 	if (RESTART_POSITION) {
 		vec2 offset = (vec2(mote_rand(state), mote_rand(state)) * 2.0 - 1.0) * emission_half_size;
 		// Born upwind by half a lifetime's drift, so the motes passing by stay centred on the viewer.
-		offset -= mote_wind_dir() * drift_speed * wind_strength * LIFETIME * 0.5;
+		offset -= wind_dir() * drift_speed * wind_strength * LIFETIME * 0.5;
 		vec3 pos = EMISSION_TRANSFORM[3].xyz + vec3(offset.x, 0.0, offset.y);
 
 		// Height above the local ground: even below eye height, falling off above it.
@@ -112,7 +108,7 @@ void process() {
 	vec2 world_xz = pos.xz + world_origin;
 
 	float gust = mote_gust(world_xz);
-	vec2 dir = mote_wind_dir();
+	vec2 dir = wind_dir();
 	vec3 target = vec3(dir.x, 0.0, dir.y) * drift_speed * wind_strength * gust;
 	target.y = gust_lift * wind_strength * (gust - 1.0);
 	float phase = CUSTOM.z;

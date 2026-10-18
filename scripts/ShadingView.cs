@@ -52,7 +52,8 @@ public partial class ShadingView : Node
         ("bend", "DEBUG_VIEW_BEND"),
     };
 
-    // The blade views by their blade_view value (1 to 4): the grass compute
+    // The blade views by their blade_view value (1 to 4, mirrored by the
+    // BLADE_VIEW_* constants in grass_blade.gdshaderinc): the grass compute
     // pass then writes each blade's view colour as its colour (grass_blade.gdshaderinc).
     private static readonly string[] BladeViewDefines = { "DEBUG_VIEW_TUFTS", "DEBUG_VIEW_TUFT_STIFFNESS", "DEBUG_VIEW_SWAY_FREQUENCY", "DEBUG_VIEW_BEND" };
     private static readonly StringName BladeViewParam = "blade_view";

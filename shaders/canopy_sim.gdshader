@@ -55,7 +55,7 @@ void fragment() {
 	float detail = wind_wave_detail(length(world - player_world));
 	float steady = WIND_WAVE_MEAN * wind_wave_group(group) * detail;
 	float wave = steady + (wind_wave(f, group) * detail - steady) * min(2.0 * damping_ratio, 1.0);
-	vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
+	vec2 wdir = wind_dir();
 	vec2 target = wdir * wind_strength * wind_field(envelope, wave);
 
 	vec4 state = vec4(target, 0.0, 0.0);

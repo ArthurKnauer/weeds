@@ -189,16 +189,14 @@ void fragment() {
 	ALPHA_TEXTURE_COORDINATE = texel;
 
 	float t = grass_height_fraction(v_height);
-	vec3 palette = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));
+	vec3 palette = grass_plant_gradient(v_root_color, v_tip_color, t);
 	// The smallest mip is the atlas average (colour under transparency is
 	// bled from the blades), a stable reference for the texture's brightness.
 	const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 	float mean_luma = max(dot(textureLod(strips, vec2(0.5), 16.0).rgb, LUMA), 1e-3);
 	vec3 own = meadow_tone(meadow_hue_shift(tex.rgb, v_meadow.x), v_meadow);
 	vec3 col = mix(own, palette * dot(tex.rgb, LUMA) / mean_luma, palette_amount);
-	// Gusts lighten plants, lulls darken them (wind_sheen_term): visible
-	// waves, the same average brightness in any wind.
-	col *= 1.0 + v_sheen * wind_sheen * t;
+	col *= grass_sheen_factor(v_sheen, t);
 
 	// Back faces mirror only the horizontal part; the upward bend stays up.
 	vec3 cn = FRONT_FACING ? v_card_normal : v_card_normal * vec3(-1.0, 1.0, -1.0);

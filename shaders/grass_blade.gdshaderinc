@@ -1,10 +1,10 @@
 // The work done once per grass blade: where it stands, how tall and wide it
 // grows, which way it faces and bends, its colours and its LOD thinning.
-// grass.gdshader runs it per vertex (the CPU-driven chunks); the GPU-driven
-// field (GrassGpuField.cs) runs it once per blade in a compute shader
-// (grass_cull.glsl.gdshaderinc, which includes this file through
-// GdShaderGlsl.cs) and hands the result to the vertex shader in the
-// instance data (grass_blade_pack / grass_blade_unpack). Keep it free of
+// The GPU-driven field (GrassGpuField.cs) runs it once per blade in a
+// compute shader (grass_cull.glsl.gdshaderinc, which includes this file
+// through GdShaderGlsl.cs) and hands the result to grass.gdshader in the
+// instance data (grass_blade_pack / grass_blade_unpack). grass.gdshader
+// includes it too, for the uniforms and the unpacking. Keep it free of
 // stage built-ins other than TIME, so both can compile it.
 // Requires world.gdshaderinc, world_data.gdshaderinc, meadow.gdshaderinc and
 // grass_common.gdshaderinc first.
@@ -29,9 +29,10 @@ uniform bool near_fade_dither = true;
 // In gusts blades turn their flat face into the wind, as real blades twist
 // and fold over their face instead of bending edge-on (GodotGrass): patches
 // turn alike and change brightness through the real normals. wind_twist is
-// the share of the turn in a full gust (gust^2 x strength 0.6), following the slow
-// travelling gusts, not the flutter, so blades don't spin back and forth;
-// the target is the wind's axis, so each blade turns the same way every gust.
+// the share of the turn in a full gust (gust^2 x strength 0.6), following
+// the slow travelling gusts, not the flutter, so blades don't spin back and
+// forth; the target is the wind's axis, so each blade turns the same way
+// every gust.
 // view_thicken still turns edge-on blades' width toward the camera, from
 // the turned facing, and the two fight: a blade the turn sweeps through
 // edge-on flips its face (docs/visual/2026-10-18-wind-fold). Off by default
@@ -59,18 +60,23 @@ uniform float clump_stiffness : hint_range(0.0, 0.9, 0.05) = 0.6;
 
 group_uniforms;
 
-// The blade shading views (ShadingView) set this: 1 (DEBUG_VIEW_TUFTS),
-// 2 (DEBUG_VIEW_TUFT_STIFFNESS), 3 (DEBUG_VIEW_SWAY_FREQUENCY) and 4
-// (DEBUG_VIEW_BEND) give blades
-// their view colour (grass_blade_view_color) as their colours; 0 is the scene.
+// The blade shading views (ShadingView) set this to one of the BLADE_VIEW_*
+// values, which give blades their view colour (grass_blade_view_color) as
+// their colours; 0 is the scene.
 uniform int blade_view = 0;
+// blade_view's values: the order of ShadingView.BladeViewDefines, from 1.
+const int BLADE_VIEW_TUFTS = 1;           // DEBUG_VIEW_TUFTS
+const int BLADE_VIEW_TUFT_STIFFNESS = 2;  // DEBUG_VIEW_TUFT_STIFFNESS
+const int BLADE_VIEW_SWAY_FREQUENCY = 3;  // DEBUG_VIEW_SWAY_FREQUENCY
+const int BLADE_VIEW_BEND = 4;            // DEBUG_VIEW_BEND
 
 // The tuft a blade at world_xz belongs to: xy the world position of its
 // centre (the nearest of one jittered point per clump_size cell), z a random
-// value per tuft; cell its grid cell. Searches only the 2 x 2 cells whose middles are nearest the
-// blade, not all 3 x 3 around it: a centre jittered far into a farther cell is
-// missed, which moves 0.9 % of blades, all on tuft borders, to the
-// neighbouring tuft (invisible), for less than half the cost.
+// value per tuft; cell its grid cell. Searches only the 2 x 2 cells whose
+// middles are nearest the blade, not all 3 x 3 around it: a centre jittered
+// far into a farther cell is missed, which moves 0.9 % of blades, all on
+// tuft borders, to the neighbouring tuft (invisible), for less than half
+// the cost.
 vec3 grass_tuft(vec2 world_xz, out ivec2 cell) {
 	vec2 p = world_xz / clump_size;
 	ivec2 first = ivec2(floor(p - 0.5));
@@ -101,18 +107,18 @@ float grass_tuft_softness(float tuft_random) {
 	return mix(1.0 - clump_stiffness, 1.0 + clump_stiffness, fract(tuft_random * 61.0));
 }
 
-// A blade view's colour (display values, 0..1). view 1: a hue per tuft cell,
+// A blade view's colour (display values, 0..1). Tufts: a hue per tuft cell,
 // 40 degrees apart, from (x mod 3, y mod 3) of its grid cell, so tufts from
-// neighbouring cells never share one; grey without tufts. view 2: the blade's
-// stiffness on a fixed scale over clump_stiffness's whole range (softness
-// 1.9 .. 0.1): black the softest possible, 0.5 grey as wind_bend alone (all
-// blades at spread 0 or without tufts), white the stiffest. view 3: the
-// blade's sway frequency over sway_frequency (frequency, log2 of it):
-// black a quarter of it or less, 0.5 grey equal, white 4 x or more. view 4:
-// the bend as drawn over GRASS_BEND_MAX, the room a stronger wind still has:
-// black upright to white at 0.9 of it, pink at 0.95, red at the limit.
+// neighbouring cells never share one; grey without tufts. Tuft stiffness:
+// the blade's stiffness on a fixed scale over clump_stiffness's whole range
+// (softness 1.9 .. 0.1): black the softest possible, 0.5 grey as wind_bend
+// alone (all blades at spread 0 or without tufts), white the stiffest. Sway
+// frequency: the blade's over sway_frequency (frequency, log2 of it): black
+// a quarter of it or less, 0.5 grey equal, white 4 x or more. Bend: the bend
+// as drawn over GRASS_BEND_MAX, the room a stronger wind still has: black
+// upright to white at 0.9 of it, pink at 0.95, red at the limit.
 vec3 grass_blade_view_color(int view, ivec2 cell, float softness, bool tufted, float frequency, vec2 bend) {
-	if (view == 4) {
+	if (view == BLADE_VIEW_BEND) {
 		float u = length(bend) / GRASS_BEND_MAX;
 		if (u < 0.9) {
 			return vec3(u / 0.9);
@@ -121,10 +127,10 @@ vec3 grass_blade_view_color(int view, ivec2 cell, float softness, bool tufted, f
 		float w = clamp((u - 0.9) / 0.1, 0.0, 1.0);
 		return w < 0.5 ? mix(vec3(1.0), PINK, w * 2.0) : mix(PINK, vec3(1.0, 0.0, 0.0), w * 2.0 - 1.0);
 	}
-	if (view == 3) {
+	if (view == BLADE_VIEW_SWAY_FREQUENCY) {
 		return vec3(clamp(0.5 + log2(frequency) * 0.25, 0.0, 1.0));
 	}
-	if (view == 2) {
+	if (view == BLADE_VIEW_TUFT_STIFFNESS) {
 		return vec3(clamp(0.5 - (softness - 1.0) / 1.8, 0.0, 1.0));
 	}
 	if (!tufted) {
@@ -232,7 +238,7 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 		// (blades are double-sided). Not toward the bend: its flutter across
 		// the wind decided the side for blades standing across the wind and
 		// flipped them between two turned facings several times a second.
-		vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
+		vec2 wdir = wind_dir();
 		vec2 target = dot(wdir, facing_xz) < 0.0 ? -wdir : wdir;
 		b.facing = normalize(mix(facing_xz, target, wind_twist * smoothstep(0.0, 0.6, gust * gust * wind_strength)) + vec2(1e-5, 0.0));
 	}

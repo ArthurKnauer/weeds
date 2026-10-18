@@ -47,6 +47,20 @@ varying vec3 v_aniso_binormal;
 // normal blend: which side of the plant the sun shines on.
 varying vec3 v_plant_normal;
 
+// A plant's colour at height fraction t (grass_height_fraction): the root
+// colour blending into the tip colour, which holds over the top third.
+vec3 grass_plant_gradient(vec3 root, vec3 tip, float t) {
+	return mix(root, tip, smoothstep(-0.15, 0.7, t));
+}
+
+// The gust sheen's lightness factor at height fraction t (sheen from
+// wind_sheen_term): gusts flatten plants and expose their lighter sides,
+// lulls let them stand darker; visible waves, the same average brightness
+// in any wind.
+float grass_sheen_factor(float sheen, float t) {
+	return 1.0 + sheen * wind_sheen * t;
+}
+
 // Writes a plant's shading (a GrassShading s) and colour to the fragment
 // outputs. A macro: functions cannot write the built-ins.
 #define GRASS_SHADING_OUTPUT(s, col) \

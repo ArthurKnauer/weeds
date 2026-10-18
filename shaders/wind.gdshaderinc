@@ -38,6 +38,11 @@ global uniform vec3 wind_sheen_shape;
 
 uniform sampler2D wind_noise : hint_default_white, filter_linear_mipmap, repeat_enable;
 
+// wind_direction as a unit vector (the nudge keeps a calm, zero direction finite).
+vec2 wind_dir() {
+	return normalize(wind_direction + vec2(1e-5, 0.0));
+}
+
 // The second gust sample is larger and turned 90 degrees, so it does not
 // line up with the first. Mirrored by WindField.LayerBScale.
 const float WIND_LAYER_B_SCALE = 1.37;

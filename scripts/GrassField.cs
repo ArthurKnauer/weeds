@@ -264,11 +264,20 @@ public partial class GrassField : Node3D
 
     private const string WindTurnParam = "wind_turn";
 
-    /// <summary>Whether blades turn their face into the wind in gusts (<c>wind_turn</c> in grass_blade.gdshaderinc, key 4); flower cards don't.</summary>
+    /// <summary>Whether blades turn their face into the wind in gusts (<c>wind_turn</c> in grass_blade.gdshaderinc, off by default); flower cards don't.</summary>
     public bool WindTurn
     {
         get => MaterialValues.Value(GrassMaterial, WindTurnParam).AsBool();
         set => GrassMaterial?.SetShaderParameter(WindTurnParam, value);
+    }
+
+    private const string WindFoldParam = "wind_fold";
+
+    /// <summary>Whether blades bent across their face are shaded as folding over it (<c>wind_fold</c> in grass.gdshader, key 4); flower cards aren't.</summary>
+    public bool WindFold
+    {
+        get => MaterialValues.Value(GrassMaterial, WindFoldParam).AsBool();
+        set => GrassMaterial?.SetShaderParameter(WindFoldParam, value);
     }
 
     /// <summary>Re-evaluates the chunks on the next frame, even if the target has not moved.</summary>

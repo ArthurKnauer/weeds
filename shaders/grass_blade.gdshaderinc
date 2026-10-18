@@ -33,8 +33,10 @@ uniform bool near_fade_dither = true;
 // travelling gusts, not the flutter, so blades don't spin back and forth;
 // the target is the wind's axis, so each blade turns the same way every gust.
 // view_thicken still turns edge-on blades' width toward the camera, from
-// the turned facing. Off: blades keep their own facing (key 4).
-uniform bool wind_turn = true;
+// the turned facing, and the two fight: a blade the turn sweeps through
+// edge-on flips its face (docs/visual/2026-10-18-wind-fold). Off by default;
+// wind_fold in grass.gdshader shades the fold instead.
+uniform bool wind_turn = false;
 uniform float wind_twist : hint_range(0.0, 1.0, 0.05) = 0.5;
 
 group_uniforms clumping;

@@ -53,6 +53,16 @@ uniform float quad_width_span : hint_range(0.1, 8.0, 0.1) = 2.0;
 group_uniforms blade_shading;
 // Highlights stretched along the blade (parallel veins), as streaks.
 uniform float blade_anisotropy : hint_range(-1.0, 1.0) = 0.6;
+// Blades bent across their face (edge-on to the bend) are shaded as if they
+// had folded over it, as real blades twist to do: the bent part takes the
+// upper-face normal of a blade bent the same way, by wind_fold_amount x the
+// share of the bend across the face x how far that point leans over
+// (the sine of its lean, so the root stays). Bend along the face (the lean) already
+// tilts the real normal. Only the shading changes, after the face is
+// picked, so nothing flips (unlike wind_turn, which turned the geometry and
+// fought view_thicken). Key 4.
+uniform bool wind_fold = true;
+uniform float wind_fold_amount : hint_range(0.0, 2.0, 0.05) = 1.0;
 
 group_uniforms;
 
@@ -64,6 +74,9 @@ varying vec3 v_blade_normal;
 // The flat blade's normal (front face): the back face mirrors v_blade_normal across the blade.
 varying vec3 v_flat_normal;
 varying vec3 v_field_normal;
+// Share of the folded upper-face normal (wind_fold); the normal itself
+// follows from TANGENT in fragment().
+varying float v_fold;
 varying float v_far;
 varying float v_dist;
 // Metres below the top of the surrounding grass (negative above it).
@@ -115,6 +128,13 @@ void vertex() {
 	v_blade_normal = blade_n;
 	v_flat_normal = flat_n;
 	v_field_normal = b.field_normal;
+	v_fold = 0.0;
+	if (wind_fold) {
+		// The sine of the lean: the length of up minus its part along the blade.
+		float lean_sin = length(along.xz);
+		float across = abs(dot(normalize(b.bend + vec2(1e-5, 0.0)), own_side.xz));
+		v_fold = min(wind_fold_amount * across * lean_sin, 1.0);
+	}
 	v_far = grass_far(dist);
 	v_dist = dist;
 	NORMAL = blade_n;
@@ -151,6 +171,11 @@ void fragment() {
 	col *= 1.0 + v_sheen * wind_sheen * t;
 
 	vec3 bn = blade_face_normal(v_blade_normal, v_flat_normal, FRONT_FACING);
+	if (v_fold > 0.0) {
+		// TANGENT is in view space here.
+		vec3 along = normalize((INV_VIEW_MATRIX * vec4(TANGENT, 0.0)).xyz);
+		bn = normalize(mix(bn, normalize(vec3(0.0, 1.0, 0.0) - along * along.y + vec3(0.0, 1e-4, 0.0)), v_fold));
+	}
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	GrassShading s = grass_shading(grass_light_at_depth(v_depth), bn, v_field_normal, v_far, view, blade_roughness, vec3(1.0), v_dist);
 	// A blade dithering in shines in step: a full-strength glint on a few

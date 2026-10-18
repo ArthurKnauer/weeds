@@ -181,7 +181,12 @@ Measured, not applied (revisit if the trade-off changes):
     across the wind flickered. The target came from the bend, whose
     flutter across the wind picked the side for them and flipped them
     between two turned facings several times a second. Now the target is
-    the wind's axis. Plan as written:
+    the wind's axis.
+  - **Replaced 2026-10-18** (`docs/visual/2026-10-18-wind-fold`): the turn
+    still flickered together with `view_thicken` (a blade swept through
+    edge-on flips its face). `wind_fold` shades bent blades as folded over
+    their face instead, without turning them; `wind_turn` is off by
+    default, key 4 toggles the fold. Plan as written:
   - **Where:** `grass_blade()` in `grass_blade.gdshaderinc`, right after
     `b.bend = grass_bend(...)`. `b.facing` is already packed
     (`grass_blade_pack` row0.x / row1.x), so the vertex shader gets it with

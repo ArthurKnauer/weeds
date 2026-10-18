@@ -210,7 +210,8 @@ Measured, not applied (revisit if the trade-off changes):
   don't sway as units.
   - **Done 2026-10-18** (`docs/perf/2026-10-18-tuft-stiffness`):
     `clump_stiffness` (F7 → Blades → Tufts → "stiffness spread"), default
-    0 until tuned by eye; no measurable cost, identical image at 0. The
+    0.6 since 2026-10-18 (`docs/visual/2026-10-18-soft-bend-defaults`), with
+    the soft bend limit (`bend_knee` 0.25); no measurable cost. The
     factor multiplies `wind_bend`, so it is a softness (softer tufts bend
     further and sway slower); the code names it `softness`. Plan as written:
   - **How:** add a `float stiffness` factor to `grass_bend` and

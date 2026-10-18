@@ -51,12 +51,13 @@ uniform float clump_height : hint_range(0.0, 1.0, 0.05) = 0.5;
 uniform float clump_facing : hint_range(0.0, 1.0, 0.05) = 0.6;
 uniform float clump_splay : hint_range(0.0, 1.0, 0.05) = 0.25;
 uniform float clump_color : hint_range(0.0, 1.0, 0.05) = 0.5;
-uniform float clump_stiffness : hint_range(0.0, 0.9, 0.05) = 0.0;
+uniform float clump_stiffness : hint_range(0.0, 0.9, 0.05) = 0.6;
 
 group_uniforms;
 
 // The blade shading views (ShadingView) set this: 1 (DEBUG_VIEW_TUFTS),
-// 2 (DEBUG_VIEW_TUFT_STIFFNESS) and 3 (DEBUG_VIEW_SWAY_FREQUENCY) give blades
+// 2 (DEBUG_VIEW_TUFT_STIFFNESS), 3 (DEBUG_VIEW_SWAY_FREQUENCY) and 4
+// (DEBUG_VIEW_BEND) give blades
 // their view colour (grass_blade_view_color) as their colours; 0 is the scene.
 uniform int blade_view = 0;
 
@@ -103,8 +104,19 @@ float grass_tuft_softness(float tuft_random) {
 // 1.9 .. 0.1): black the softest possible, 0.5 grey as wind_bend alone (all
 // blades at spread 0 or without tufts), white the stiffest. view 3: the
 // blade's sway frequency over sway_frequency (frequency, log2 of it):
-// black a quarter of it or less, 0.5 grey equal, white 4 x or more.
-vec3 grass_blade_view_color(int view, ivec2 cell, float softness, bool tufted, float frequency) {
+// black a quarter of it or less, 0.5 grey equal, white 4 x or more. view 4:
+// the bend as drawn over GRASS_BEND_MAX, the room a stronger wind still has:
+// black upright to white at 0.9 of it, pink at 0.95, red at the limit.
+vec3 grass_blade_view_color(int view, ivec2 cell, float softness, bool tufted, float frequency, vec2 bend) {
+	if (view == 4) {
+		float u = length(bend) / GRASS_BEND_MAX;
+		if (u < 0.9) {
+			return vec3(u / 0.9);
+		}
+		const vec3 PINK = vec3(1.0, 0.55, 0.7);
+		float w = clamp((u - 0.9) / 0.1, 0.0, 1.0);
+		return w < 0.5 ? mix(vec3(1.0), PINK, w * 2.0) : mix(PINK, vec3(1.0, 0.0, 0.0), w * 2.0 - 1.0);
+	}
 	if (view == 3) {
 		return vec3(clamp(0.5 + log2(frequency) * 0.25, 0.0, 1.0));
 	}
@@ -224,7 +236,7 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 	b.root_color = grass_far_root(meadow_root_color(meadow), b.tip_color, dist);
 	if (blade_view != 0) {
 		b.tip_color = grass_blade_view_color(blade_view, tuft_cell, softness, tufts,
-				grass_sway_frequency_factor(grown, r0, r1, softness));
+				grass_sway_frequency_factor(grown, r0, r1, softness), b.bend);
 		b.root_color = b.tip_color;
 	}
 	b.dither_keep = dither_keep;

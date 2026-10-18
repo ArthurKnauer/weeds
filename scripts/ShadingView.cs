@@ -29,7 +29,9 @@ public partial class ShadingView : Node
     /// Tuft stiffness: each blade's, black (softest clump_stiffness allows) to
     /// white (stiffest), 0.5 grey as wind_bend alone; the rest dark blue. Sway
     /// frequency: each blade's over sway_frequency, log scale, black 1/4 or
-    /// less, 0.5 grey equal, white 4 x or more; the rest dark blue.
+    /// less, 0.5 grey equal, white 4 x or more; the rest dark blue. Bend: as
+    /// drawn, over its limit (1.25), the room a stronger wind still has: black
+    /// upright to white at 0.9 of it, pink at 0.95, red at the limit; the rest dark blue.
     /// </summary>
     public static readonly (string Name, string? Define)[] Views =
     {
@@ -47,11 +49,12 @@ public partial class ShadingView : Node
         ("tufts", "DEBUG_VIEW_TUFTS"),
         ("tuft stiffness", "DEBUG_VIEW_TUFT_STIFFNESS"),
         ("sway frequency", "DEBUG_VIEW_SWAY_FREQUENCY"),
+        ("bend", "DEBUG_VIEW_BEND"),
     };
 
-    // The blade views by their blade_view value (1, 2, 3): the grass compute
+    // The blade views by their blade_view value (1 to 4): the grass compute
     // pass then writes each blade's view colour as its colour (grass_blade.gdshaderinc).
-    private static readonly string[] BladeViewDefines = { "DEBUG_VIEW_TUFTS", "DEBUG_VIEW_TUFT_STIFFNESS", "DEBUG_VIEW_SWAY_FREQUENCY" };
+    private static readonly string[] BladeViewDefines = { "DEBUG_VIEW_TUFTS", "DEBUG_VIEW_TUFT_STIFFNESS", "DEBUG_VIEW_SWAY_FREQUENCY", "DEBUG_VIEW_BEND" };
     private static readonly StringName BladeViewParam = "blade_view";
 
     /// <summary>Plant shader parameters this node sets; tuning them on the material has no effect.</summary>

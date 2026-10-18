@@ -52,6 +52,11 @@ uniform float sway_frequency = 1.0;
 // thickness grows with its length (half as tall, half the tilt); more: also
 // the shelter of the canopy above.
 uniform float sway_height_stiffness : hint_range(0.0, 3.0, 0.05) = 1.0;
+// Bends up to bend_knee stay as asked; beyond it they roll off smoothly
+// toward GRASS_BEND_MAX instead of stopping there, so the strongest gusts and
+// the softest plants still bend a little further than the rest and keep
+// their flutter. At GRASS_BEND_MAX it is a hard limit (grass_bend_limit).
+uniform float bend_knee : hint_range(0.25, 1.25, 0.05) = 0.25;
 uniform sampler2D sway_motion : hint_default_black, filter_linear, repeat_enable;
 
 // How far gusts tilt the field normal (travelling waves of shine).
@@ -205,7 +210,8 @@ vec2 grass_sway(float height, float r0, float r1, float softness) {
 			* pow(relative, sway_height_stiffness);
 }
 
-// Horizontal tip displacement (in units of plant height) at a root position
+// Horizontal tip displacement asked for (in units of plant height; drawn
+// within grass_bend_limit, see grass_bend) at a root position
 // (scene coordinates, like player_position): the plant's own lean, travelling
 // gusts (simulated near the player while the canopy simulation runs), a
 // per-plant flutter (see grass_sway), the player parting the
@@ -214,7 +220,7 @@ vec2 grass_sway(float height, float r0, float r1, float softness) {
 // how far the wind bends it (lean, push and trampling stay), and a softer
 // plant sways slower (1 = as wind_bend); gust returns the gust strength for
 // wind sheen.
-vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, float r1, float softness, out float gust) {
+vec2 grass_bend_asked(vec2 root_xz, float root_y, float height, vec2 lean, float r0, float r1, float softness, out float gust) {
 	vec2 wdir = normalize(wind_direction + vec2(1e-5, 0.0));
 	vec2 world_xz = root_xz + world_origin;
 	vec2 away = root_xz - player_position.xz;
@@ -240,10 +246,28 @@ vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, f
 	float vertical = abs(root_y - player_position.y);
 	float push = (1.0 - smoothstep(push_radius * 0.25, push_radius, away_len))
 			* (1.0 - smoothstep(0.5, 1.5, vertical)) * push_strength * grass_push_reach(height);
-	bend += away / max(away_len, 1e-3) * push * 1.4 + trampled;
+	return bend + away / max(away_len, 1e-3) * push * 1.4 + trampled;
+}
 
+// The largest bend grass_bent_point draws: the tip about 60 degrees over and
+// starting to droop. Beyond it the top hooks down (into the ground at about
+// 1.9), and grass_bent_length_inv is fitted up to it.
+const float GRASS_BEND_MAX = 1.25;
+
+// The bend as drawn: unchanged up to bend_knee, then
+// knee + room * tanh((len - knee) / room), which leaves the slope 1 at the
+// knee and approaches GRASS_BEND_MAX without reaching it.
+vec2 grass_bend_limit(vec2 bend) {
 	float len = length(bend);
-	return len > 1.25 ? bend * (1.25 / len) : bend;
+	float room = GRASS_BEND_MAX - bend_knee;
+	float limited = room <= 1e-4 ? min(len, GRASS_BEND_MAX)
+			: (len <= bend_knee ? len : bend_knee + room * tanh((len - bend_knee) / room));
+	return len > limited ? bend * (limited / len) : bend;
+}
+
+// grass_bend_asked within grass_bend_limit.
+vec2 grass_bend(vec2 root_xz, float root_y, float height, vec2 lean, float r0, float r1, float softness, out float gust) {
+	return grass_bend_limit(grass_bend_asked(root_xz, root_y, height, lean, r0, r1, softness, gust));
 }
 
 // Root colour of a plant at this distance from the viewer (see root_fade).

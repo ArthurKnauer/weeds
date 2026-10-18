@@ -204,6 +204,36 @@ Measured, not applied (revisit if the trade-off changes):
   - **After tuning:** compare against `wind_sheen` 0. The fake sheen
     probably needs lowering once the real normals carry the waves.
 
+- [X] **Stiffness per tuft.** GodotGrass varies the bend and the wind
+  amplitude per clump (`clump_noise`). Our tufts share height, facing,
+  splay and colour, but every blade gets the same `wind_bend`, so tufts
+  don't sway as units.
+  - **Done 2026-10-18** (`docs/perf/2026-10-18-tuft-stiffness`):
+    `clump_stiffness` (F7 → Blades → Tufts → "stiffness spread"), default
+    0 until tuned by eye; no measurable cost, identical image at 0. The
+    factor multiplies `wind_bend`, so it is a softness (softer tufts bend
+    further and sway slower); the code names it `softness`. Plan as written:
+  - **How:** add a `float stiffness` factor to `grass_bend` and
+    `grass_sway` (`grass_common.gdshaderinc`). In `grass_bend` multiply the
+    `* wind_bend` on the sway line (`vec2 bend = lean + (...) * wind_bend;`)
+    by it; lean, push and trampling stay unscaled. In `grass_sway` use
+    `wind_bend * stiffness` in the `inversesqrt(max(wind_bend, 0.1))`, so a
+    stiffer tuft also sways faster (f ~ sqrt(stiffness)). Pass the factor
+    from `grass_bend` to `grass_sway`. `grass_cards.gdshader` passes 1.0.
+  - **In `grass_blade()`:** use a random that isn't the height's
+    `tuft.z`, otherwise taller tufts would always be softer. Use the
+    project's derived-hash idiom: `float soft = fract(tuft.z * 61.0);`, then
+    `float stiffness = tufts ? mix(1.0 - clump_stiffness, 1.0 + clump_stiffness, soft) : 1.0;`.
+    Pass it to `grass_bend`.
+  - **Uniform:** `uniform float clump_stiffness : hint_range(0.0, 0.9, 0.05) = 0.0;`
+    in the `clumping` group of `grass_blade.gdshaderinc`. Add a row to
+    `TuningLayout.cs` → Blades → "Tufts"
+    (`G("clump_stiffness", "stiffness spread")`).
+  - **Cost:** on the GPU-driven path this runs once per blade in the
+    compute pass, so it's nearly free (the flower cards pass 1.0). Bench
+    `clump_stiffness` 0 against tuned. `gust`, the sheen and the field
+    normal don't change.
+
 ## Code review 2026-10-15
 
 

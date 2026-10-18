@@ -132,31 +132,6 @@ motion changes with the slider to compare. Shader-only changes: run the
 bench (perf rule) and `run_tests.tscn` (the compute passes compile from
 these includes); skip the smoke test.
 
-- [ ] **Stiffness per tuft.** GodotGrass varies the bend and the wind
-  amplitude per clump (`clump_noise`). Our tufts share height, facing,
-  splay and colour, but every blade gets the same `wind_bend`, so tufts
-  don't sway as units.
-  - **How:** add a `float stiffness` factor to `grass_bend` and
-    `grass_sway` (`grass_common.gdshaderinc`). In `grass_bend` multiply the
-    `* wind_bend` on the sway line (`vec2 bend = lean + (...) * wind_bend;`)
-    by it; lean, push and trampling stay unscaled. In `grass_sway` use
-    `wind_bend * stiffness` in the `inversesqrt(max(wind_bend, 0.1))`, so a
-    stiffer tuft also sways faster (f ~ sqrt(stiffness)). Pass the factor
-    from `grass_bend` to `grass_sway`. `grass_cards.gdshader` passes 1.0.
-  - **In `grass_blade()`:** use a random that isn't the height's
-    `tuft.z`, otherwise taller tufts would always be softer. Use the
-    project's derived-hash idiom: `float soft = fract(tuft.z * 61.0);`, then
-    `float stiffness = tufts ? mix(1.0 - clump_stiffness, 1.0 + clump_stiffness, soft) : 1.0;`.
-    Pass it to `grass_bend`.
-  - **Uniform:** `uniform float clump_stiffness : hint_range(0.0, 0.9, 0.05) = 0.0;`
-    in the `clumping` group of `grass_blade.gdshaderinc`. Add a row to
-    `TuningLayout.cs` → Blades → "Tufts"
-    (`G("clump_stiffness", "stiffness spread")`).
-  - **Cost:** on the GPU-driven path this runs once per blade in the
-    compute pass, so it's nearly free (the flower cards pass 1.0). Bench
-    `clump_stiffness` 0 against tuned. `gust`, the sheen and the field
-    normal don't change.
-
 - [ ] **Tip lags behind the middle (whip).** Decide on a design first: not
   ready to implement. GodotGrass samples the wind a second time at
   `TIME + height_factor² × 0.25`, so the tip follows the middle with a
@@ -172,7 +147,7 @@ these includes); skip the smoke test.
     lag and overshoot between blades.
 
   Recommendation: (b) unless the motion still looks stiff after "blades
-  turn into the wind" and "stiffness per tuft".
+  turn into the wind" and "stiffness per tuft" (both done, `docs/done.md`).
 
 ### From Hexaquo (2026-10-17)
 

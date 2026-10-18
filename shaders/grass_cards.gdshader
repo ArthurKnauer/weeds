@@ -140,7 +140,7 @@ void vertex() {
 	// One bend per card, sampled at its centre: per-column bends would twist
 	// wide cards into zig-zags where the player pushes through them.
 	float gust;
-	vec2 bend = grass_bend(origin.xz, root_y, UV2.y * scale, facing * card_lean * (0.4 + r1), r0, r1, gust);
+	vec2 bend = grass_bend(origin.xz, root_y, UV2.y * scale, facing * card_lean * (0.4 + r1), r0, r1, 1.0, gust);
 	VERTEX = grass_bent_point(vec3(root_xz.x, root_y, root_xz.y), height, bend, t);
 
 	vec2 n_xz = rot * NORMAL.xz;

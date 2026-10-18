@@ -128,6 +128,7 @@ public static class TuningLayout
                 G("tufts", "on (key 9)"),
                 G("clump_size", "size (m)"), G("clump_height", "height variation"), G("clump_facing", "face outward"),
                 G("clump_splay", "lean outward"), G("clump_color", "own colour"),
+                G("clump_stiffness", "stiffness spread"),
             }),
             new("Anti-aliasing", new TuningEntry[]
             {

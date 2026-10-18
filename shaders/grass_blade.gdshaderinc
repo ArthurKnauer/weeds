@@ -41,7 +41,9 @@ group_uniforms clumping;
 // clump_size metres (a Voronoi cell, grass_tuft) share traits. Heights vary
 // by up to +-40 % x clump_height per tuft; clump_facing turns blades to face
 // out from the tuft's centre; clump_splay leans them outward; clump_color
-// gives each tuft its own tip colour.
+// gives each tuft its own tip colour; clump_stiffness spreads how far the
+// wind bends each tuft (1 +- clump_stiffness), so tufts sway as units (softer
+// ones further and slower).
 // Off: blades ignore tufts and skip the tuft lookup (GrassField.Tufts, key 9).
 uniform bool tufts = true;
 uniform float clump_size : hint_range(0.1, 3.0, 0.05) = 0.6;
@@ -49,6 +51,7 @@ uniform float clump_height : hint_range(0.0, 1.0, 0.05) = 0.5;
 uniform float clump_facing : hint_range(0.0, 1.0, 0.05) = 0.6;
 uniform float clump_splay : hint_range(0.0, 1.0, 0.05) = 0.25;
 uniform float clump_color : hint_range(0.0, 1.0, 0.05) = 0.5;
+uniform float clump_stiffness : hint_range(0.0, 0.9, 0.05) = 0.0;
 
 group_uniforms;
 
@@ -161,7 +164,9 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 
 	float gust;
 	vec2 lean = facing_xz * blade_lean * (0.4 + r1) + out_dir * clump_splay;
-	b.bend = grass_bend(origin.xz, origin.y, grown, lean, r0, r1, gust);
+	// From the tuft's random, but not tuft.z itself: taller tufts would always be softer.
+	float softness = tufts ? mix(1.0 - clump_stiffness, 1.0 + clump_stiffness, fract(tuft.z * 61.0)) : 1.0;
+	b.bend = grass_bend(origin.xz, origin.y, grown, lean, r0, r1, softness, gust);
 
 	b.root = origin;
 	b.height = grown * keep;

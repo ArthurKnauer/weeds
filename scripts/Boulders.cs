@@ -34,7 +34,7 @@ public partial class Boulders : Node3D, IGround, IObstacles
     /// <summary>Half the boulders are smaller (m across); sizes are log-normal (<see cref="BoulderLayout"/>).</summary>
     [Export(PropertyHint.Range, "0.05,10,0.01")] public float MedianSize { get => _medianSize; set => SetLayout(ref _medianSize, value); }
     /// <summary>All but <see cref="PercentAboveMax"/> % of the boulders are smaller (m across); sets the spread (<see cref="BoulderLayout"/>).</summary>
-    [Export(PropertyHint.Range, "0.05,10,0.01")] public float MaxSize { get => _maxSize; set => SetLayout(ref _maxSize, value); }
+    [Export(PropertyHint.Range, "0.05,20,0.01")] public float MaxSize { get => _maxSize; set => SetLayout(ref _maxSize, value); }
     [Export(PropertyHint.Range, "0.01,49,0.01")] public float PercentAboveMax { get => _percentAboveMax; set => SetLayout(ref _percentAboveMax, value); }
     /// <summary>No boulder is smaller (m across): sizes below are drawn again.</summary>
     [Export(PropertyHint.Range, "0.05,10,0.01")] public float MinSize { get => _minSize; set => SetLayout(ref _minSize, value); }

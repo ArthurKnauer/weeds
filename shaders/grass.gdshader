@@ -124,6 +124,19 @@ void vertex() {
 	v_height = t;
 	v_depth = b.canopy - t * b.height;
 	v_sheen = b.sheen;
+
+	// Radius view (Ctrl+H, GrassGpuField marks it with a negative width): the blade is
+	// drawn as an upright line from its root, as tall as its culling sphere's radius
+	// (b.height), a few pixels wide at any distance.
+	if (b.width < 0.0) {
+		float view_depth = max(-(VIEW_MATRIX * vec4(b.root, 1.0)).z, 0.05);
+		float line_width = 0.003 * view_depth + 0.004;
+		VERTEX = b.root + vec3(0.0, t * b.height, 0.0) + INV_VIEW_MATRIX[0].xyz * (UV.x - 0.5) * line_width;
+		NORMAL = INV_VIEW_MATRIX[2].xyz;
+		v_blade_normal = NORMAL;
+		v_flat_normal = NORMAL;
+		v_depth = 0.0;
+	}
 }
 
 // The blade normal n facing the viewer: the back face negates only the flat

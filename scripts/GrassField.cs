@@ -181,6 +181,14 @@ public partial class GrassField : Node3D
     /// <summary>Added to the culling sphere's radius (m), for float rounding.</summary>
     private const float ReachMargin = 0.02f;
 
+    /// <summary>
+    /// Debug view (Ctrl+H): every drawn blade as an upright line from its root, as tall
+    /// as its culling sphere's radius, cyan short to magenta the largest
+    /// (<see cref="GrassGpuField.FrameInput.Radii"/>). With the frozen culling (H) the
+    /// lines take the class colours, red where hidden.
+    /// </summary>
+    public bool CullRadii { get; set; }
+
     /// <summary>The GPU-driven field, while <see cref="UsesGpu"/>.</summary>
     public GrassGpuField? GpuField => _gpu;
 
@@ -497,6 +505,7 @@ public partial class GrassField : Node3D
         // The buffers grow to what the views so far needed (all of the field only
         // when it is all in view, as from high above), never to the worst case at once.
         _gpu.EnsureCapacity(_classBounds);
+        _gpu.AttachHzb(camera);
         Variant sun = ShaderGlobals.Get(SunDirection);
         var input = new GrassGpuField.FrameInput
         {
@@ -505,7 +514,9 @@ public partial class GrassField : Node3D
             Eye = _frozen?.Eye ?? camera.GlobalPosition,
             FrozenCentre = _frozen?.Centre,
             Tint = _frozen != null,
+            Radii = CullRadii,
             CastsShadows = _castsShadows,
+            Origin = WorldOrigin.Offset,
             FarBladeDistance = FarBladeDistance,
             MaxPlantHeight = _plantHeight,
             MaxReach = _maxReach,

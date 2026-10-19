@@ -76,13 +76,16 @@ public sealed class GrassBench
         return new GrassBench(grass, probe);
     }
 
-    private readonly List<double> _computeMs = new();
+    private readonly List<double> _computeMs = new(), _hzbMs = new();
 
     /// <param name="computeMs">GPU time of the GPU-driven grass's compute passes, included in <paramref name="gpuMs"/>.</param>
-    public void Tick(double gpuMs, double computeMs)
+    /// <param name="hzbMs">GPU time of the HZB probe's pyramid build (<see cref="HzbEffect"/>), included in <paramref name="gpuMs"/>.</param>
+    public void Tick(double gpuMs, double computeMs, double hzbMs = 0.0)
     {
         if (_probe.Running && computeMs > 0.0)
             _computeMs.Add(computeMs);
+        if (_probe.Running && hzbMs > 0.0)
+            _hzbMs.Add(hzbMs);
         _probe.Tick(gpuMs);
     }
 
@@ -97,14 +100,14 @@ public sealed class GrassBench
             _probe.Start();
         else if (!_probe.Running && _probe.Results.Count > 0)
         {
-            var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage, _computeMs);
+            var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage, _computeMs, _hzbMs);
             GD.Print(text);
             return withinBudget ? 0 : 1;
         }
         return null;
     }
 
-    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, GrassField grass, bool coverage, List<double> computeMs)
+    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, GrassField grass, bool coverage, List<double> computeMs, List<double> hzbMs)
     {
         var inv = CultureInfo.InvariantCulture;
         IReadOnlyList<double> m = bench.StepMedians;
@@ -143,6 +146,14 @@ public sealed class GrassBench
                 string.Join(" / ", Enumerable.Range(0, GrassGpuField.Classes).Select(field.DrawnInClass)), string.Join(" / ", field.Capacity));
             if (field.OcclusionProbe)
                 text += string.Format(inv, "\nblades behind the terrain (occlusion probe, slows the compute): {0}", field.BehindTerrain);
+            if (field.Occlusion != GrassGpuField.OcclusionMode.Off)
+                text += string.Format(inv, "\nblades behind last frame's depth ({0}): {1}",
+                    field.Occlusion == GrassGpuField.OcclusionMode.Cull ? "occlusion culling" : "hzb probe, counted", field.BehindHzb);
+        }
+        if (hzbMs.Count > 0)
+        {
+            hzbMs.Sort();
+            text += string.Format(inv, "\nhzb pyramid build (part of the grass cost): {0:0.000}", hzbMs[hzbMs.Count / 2]);
         }
 
         string adapter = RenderingServer.GetVideoAdapterName();

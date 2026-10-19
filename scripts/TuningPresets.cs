@@ -79,5 +79,15 @@ public static class TuningPresets
             ("Wind", "Strength", (Variant)0f),
             Global("blade_height", 1.475f),
         }),
+        // Rocks large enough to hide grass from a standing eye, some up to ~15 m
+        // across: for measuring occlusion culling (docs/perf/2026-10-19-hzb-probe).
+        new("Large rocks", new[]
+        {
+            ("Boulders", "PerHectare", (Variant)50f), ("Boulders", "MedianSize", (Variant)1f), ("Boulders", "MaxSize", (Variant)15f),
+        }),
     };
+
+    /// <summary>The preset `--preset=NAME` names (any case, '-' for spaces: `large-rocks`), or -1.</summary>
+    public static int IndexOf(string name) =>
+        System.Array.FindIndex(All, p => string.Equals(p.Name.Replace(' ', '-'), name.Replace(' ', '-'), System.StringComparison.OrdinalIgnoreCase));
 }

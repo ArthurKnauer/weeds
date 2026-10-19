@@ -16,7 +16,10 @@ namespace Meadow;
 /// with the trampled canopy on the ground; <see cref="CanopySim"/>), the
 /// shading debug views (P steps through them, Shift+P back, Ctrl+P to the scene;
 /// <see cref="ShadingView"/>),
-/// stopping time (T: <see cref="GameTime"/>),
+/// stopping time (T: <see cref="GameTime"/>), freezing the grass culling (H) and
+/// occlusion culling (O: against last frame's depth, <see cref="GrassGpuField.Occlusion"/>),
+/// the HZB view (Shift+H: its depth pyramid), the radius
+/// view (Ctrl+H: each blade as a line as tall as its culling radius),
 /// fullscreen (F11) and screenshots (F12). Each but fullscreen posts a
 /// <see cref="Toasts"/> note. The pause menu's buttons fire the
 /// same input actions (<see cref="SettingsMenu.Trigger"/>). The wind strength
@@ -26,7 +29,9 @@ namespace Meadow;
 /// frame after a short warm-up and quits (handy for automated checks);
 /// <c>-- --wind-view</c> starts in the wind view (<c>--wind-view=pattern</c> in its pattern mode), <c>-- --trample-view</c> in the trample view, <c>-- --fade-ball</c> with the ball shown,
 /// <c>-- --fade-dither</c> with the near fade as the pixel dither instead of MSAA coverage,
-/// <c>-- --shading-view=&lt;key&gt;</c> in a shading view.
+/// <c>-- --shading-view=&lt;key&gt;</c> in a shading view,
+/// <c>-- --cull-radii</c> with the radius view (Ctrl+H; <see cref="GrassField.CullRadii"/>),
+/// <c>-- --hzb-view[=LEVEL]</c> with the HZB view (Shift+H, with occlusion culling on; <see cref="Meadow.HzbOverlay"/>).
 /// </summary>
 public partial class AppCommands : Node
 {
@@ -106,6 +111,36 @@ public partial class AppCommands : Node
         if (CommandLine.Has("--trample-view"))
             SetTrampleView(true);
         NearFadeCoverage = !CommandLine.Has("--fade-dither");
+        Grass.CullRadii = CommandLine.Has("--cull-radii");
+    }
+
+    private HzbOverlay? _hzbOverlay;
+    // `--hzb-view[=LEVEL]`: show the HZB view once the probe's effect exists.
+    private string? _startHzbView = CommandLine.Has("--hzb-view") ? "0" : CommandLine.Value("--hzb-view");
+
+    /// <summary>The HZB view for the grass's current HZB probe (made on first use), or null without the probe.</summary>
+    private HzbOverlay? HzbOverlay()
+    {
+        if (Grass.GpuField is not GrassGpuField field || field.Occlusion == GrassGpuField.OcclusionMode.Off)
+            return null;
+        HzbEffect effect = field.Hzb;
+        if (_hzbOverlay?.Effect != effect)
+        {
+            _hzbOverlay?.QueueFree();
+            _hzbOverlay = new HzbOverlay(effect);
+            AddChild(_hzbOverlay);
+        }
+        return _hzbOverlay;
+    }
+
+    /// <summary>What the frozen culling's red tint means with the probes in use.</summary>
+    private string HiddenTint()
+    {
+        GrassGpuField? field = Grass.GpuField;
+        string terrain = field?.OcclusionProbe == true && !GrassGpuField.OcclusionProbeCulls ? "behind the terrain" : "";
+        string hzb = field != null && field.Occlusion != GrassGpuField.OcclusionMode.Off ? "behind the HZB" : "";
+        string both = terrain.Length > 0 && hzb.Length > 0 ? $"{terrain} or {hzb}" : terrain + hzb;
+        return both.Length > 0 ? $", red {both}" : "";
     }
 
     private void ApplyNearFade()
@@ -119,6 +154,12 @@ public partial class AppCommands : Node
         _time += GameTime.Unscaled(delta);
         if (HasMsaa != _nearFadeMsaa)
             ApplyNearFade();
+        if (_startHzbView != null && HzbOverlay() is HzbOverlay overlay)
+        {
+            int level = int.TryParse(_startHzbView, out int l) ? l : 0;
+            overlay.Show(System.Math.Max(0, System.Array.IndexOf(Meadow.HzbOverlay.Levels, level)));
+            _startHzbView = null;
+        }
 
         if (_autoScreenshotPath != null && _time > AutoScreenshotDelay)
         {
@@ -170,12 +211,36 @@ public partial class AppCommands : Node
             GameTime.Frozen = !GameTime.Frozen;
             Toasts.Post(GameTime.Frozen ? "Time stopped" : "Time runs");
         }
+        else if (@event.IsActionPressed(InputActions.ToggleCullRadii))
+        {
+            // Before H: Ctrl+H matches the plain H action too.
+            Grass.CullRadii = !Grass.CullRadii;
+            Toasts.Post(Grass.CullRadii ? "Radius view: each blade as a line as tall as its culling radius (cyan short, magenta largest)" : "Radius view: off");
+        }
+        else if (@event.IsActionPressed(InputActions.CycleHzbView))
+        {
+            // Before H: Shift+H matches the plain H action too.
+            Toasts.Post(HzbOverlay() is HzbOverlay overlay ? overlay.Step() : "HZB view needs occlusion culling on (O)");
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleOcclusion))
+        {
+            if (Grass.GpuField is not GrassGpuField field)
+            {
+                Toasts.Post("Occlusion culling needs the GPU-driven grass");
+                return;
+            }
+            field.Occlusion = field.Occlusion == GrassGpuField.OcclusionMode.Off ? GrassGpuField.OcclusionMode.Cull : GrassGpuField.OcclusionMode.Off;
+            if (field.Occlusion == GrassGpuField.OcclusionMode.Off)
+                _hzbOverlay?.Show(-1);
+            Toasts.Post(field.Occlusion == GrassGpuField.OcclusionMode.Off ? "Occlusion culling (HZB): off"
+                : "Occlusion culling (HZB): on. Grass behind last frame's depth is culled (H: red instead)");
+        }
         else if (@event.IsActionPressed(InputActions.ToggleCullFreeze))
         {
             Grass.CullFrozen = !Grass.CullFrozen;
             Toasts.Post(Grass.CullFrozen
                 ? "Grass culling frozen: fly away to see what this view draws. Yellow near + shadows, cyan near, blue far, magenta far + shadows"
-                    + (Grass.GpuField?.OcclusionProbe == true && !GrassGpuField.OcclusionProbeCulls ? ", red behind the terrain" : "") + "  (H: live)"
+                    + HiddenTint() + "  (H: live)"
                 : Grass.GpuField == null ? "Grass culling freeze needs the GPU-driven grass" : "Grass culling: live");
         }
         else if (@event.IsActionPressed(InputActions.ToggleFadeBall))

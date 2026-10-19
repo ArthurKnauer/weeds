@@ -110,6 +110,21 @@ public partial class TuningPanel : Control
         _startTab = CommandLine.Value("--tune");
         if (CommandLine.Has("--tune") || _startTab != null)
             CallDeferred(MethodName.SetOpen, true);
+        // `-- --preset=large-rocks` starts with that preset, in automated runs too.
+        if (StartPreset() is int preset)
+            CallDeferred(MethodName.ApplyPreset, preset);
+    }
+
+    /// <summary>The preset `--preset=NAME` asks for, or null (warns about an unknown name).</summary>
+    private static int? StartPreset()
+    {
+        if (CommandLine.Value("--preset") is not string name)
+            return null;
+        int index = TuningPresets.IndexOf(name);
+        if (index >= 0)
+            return index;
+        GD.PushWarning($"TuningPanel: no preset '{name}' for --preset; known: {string.Join(", ", TuningPresets.All.Select(p => p.Name))}.");
+        return null;
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -660,10 +675,12 @@ public partial class TuningPanel : Control
     private static bool Compatible(Variant.Type saved, Variant.Type expected) =>
         saved == expected || (saved == Variant.Type.Int && expected == Variant.Type.Float);
 
-    /// <summary>Applies the values saved by a previous run, if any (does nothing in automated runs and tests).</summary>
+    /// <summary>Applies the values saved by a previous run, if any (does nothing in automated runs and tests,
+    /// nor with `--preset`).</summary>
     public void LoadSaved()
     {
-        if (!PlayerSettings.Persist)
+        // A preset asked for on the command line wins over the saved values.
+        if (!PlayerSettings.Persist || StartPreset() != null)
             return;
         var config = new ConfigFile();
         if (config.Load(SavePath) == Error.Ok)

@@ -141,6 +141,89 @@ margin). It is exact for this frame, unlike Hi-Z culling from the last
 frame's depth, which leaves holes after fast turns, teleports and origin
 shifts. Worth it only if pass 0 costs well under ~0.03 ms.
 
+## Occlusion culling (HZB): built, off by default (O)
+
+**How it works** (`HzbEffect.cs`, `behind_hzb` in pass 1):
+
+- A compositor effect after the opaque pass reduces the depth buffer to a
+  farthest-depth pyramid (`shaders/hzb_reduce.glsl`). It keeps that
+  frame's view and projection with it.
+- In the next frame, pass 1 projects each blade's sphere (the tight bound
+  from step 3 above) with that old camera, origin shift applied. It takes
+  the sphere's exact outline on screen and reads the finest pyramid level
+  where that covers at most 4 × 4 texels. The blade is culled if its
+  nearest point is behind the farthest depth there.
+- The depth holds the terrain, the boulders and the grass itself (its depth
+  prepass), so grass hides grass too. Shadow casters are never culled.
+- It only uses a pyramid built since it was switched on. With the culling
+  frozen (H) it tints hidden blades red instead of culling them.
+
+**Controls:**
+
+| control | what it does |
+|---|---|
+| O / `--occlusion` | switches it on |
+| `--hzb-probe` | only counts what it would cull |
+| Shift+H | shows the pyramid (`HzbOverlay`) |
+| Ctrl+H (`--cull-radii`) | draws every blade as a line as tall as its culling radius |
+| `tools/hzb_rock.sh` | starts at a large rock with it on |
+
+**Measured** (2026-10-19, `docs/perf/2026-10-19-hzb-probe`). Grass cost in
+ms, off → on:
+
+| pose | hidden | MSAA 2× (default) | no MSAA |
+|---|---|---|---|
+| spawn | 18 % | 0.656 → 0.746 (+0.090) | 0.381 → 0.378 (±0) |
+| median | 41 % | 0.744 → 0.767 (+0.023) | 0.420 → 0.400 (−0.020) |
+| 75th percentile | 37 % | 0.711 → 0.734 (+0.023) | 0.444 → 0.375 (−0.069) |
+| crest | 59 % | 0.828 → 0.802 (−0.026) | 0.461 → 0.350 (−0.111) |
+| large rock (`--preset=large-rocks`) | 86 % | 0.513 → 0.303 (−0.210) | 0.438 → 0.137 (−0.301) |
+
+"Hidden" is the share of the blades that pass the view test (from the
+blades drawn, off → on).
+
+### Why it is off by default
+
+1. **With MSAA, the project's default antialiasing, it costs more than it
+   saves in most views.** Reading depth after the opaque pass needs Godot to
+   resolve the MSAA depth first (`AccessResolvedDepth`): a full-screen pass
+   of ~0.10 ms. The pyramid adds 0.028 ms. In open meadow views that's more
+   than culling grass behind grass saves (+0.02 to +0.09 ms). It wins only
+   at crests and next to large rocks.
+2. **The fix for that didn't work.** Reading the MSAA depth directly
+   instead of the resolve cost 0.28 ms (reverted).
+3. **It has a risk the frustum test doesn't:** it tests against last
+   frame's depth. After a fast turn, a teleport or an origin shift, grass
+   that last frame hid can be missing for a frame. Not tested in motion
+   yet. A still camera shows no holes (counted vs culled differ by about
+   one pixel).
+4. **The default scene has small rocks** (below a standing eye), so the
+   case where it pays most hardly occurs.
+
+### What would change the decision
+
+- **Antialiasing without MSAA:** then it never loses and saves up to
+  0.30 ms. Switching it on automatically without MSAA would be the natural
+  next step, if holes in motion are acceptable.
+- **A cheaper depth resolve:** if Godot can resolve depth inside the render
+  pass (`VK_KHR_depth_stencil_resolve`, min mode), most of the 0.10 ms
+  goes. Not checked.
+- **Large occluders in most views** (big rocks, ruins, trees).
+- **An occluder depth buffer instead** ("Exact occluder depth for this
+  frame" in `docs/todo.md`): the terrain and rocks rasterised into a small
+  depth image each frame. No MSAA resolve, no last-frame holes, but no
+  grass hiding grass.
+
+### History
+
+The first measurement found almost nothing: 0 % at the spawn, 8 % at the
+crest, with 0.14 ms overhead. Two flaws in the test caused it:
+
+- Every blade was bounded as the tallest plant, with the height counted
+  ~1.5 times (radius 4.0 m). That's fixed in step 3.
+- A 2 × 2 texel test on the bounding cube's rectangle reached past the
+  occluder's edge for near blades.
+
 ## Debug view: frozen culling (H)
 
 H freezes the culling: the frustum planes, the camera position and the
@@ -155,7 +238,7 @@ Blades are tinted by draw class:
 | blue | far (fewer segments) |
 | yellow | near, casts shadows |
 | magenta | far, casts shadows |
-| red | behind the terrain (with `--occlusion-probe`, count mode) |
+| red | hidden (with `--occlusion-probe` or `--hzb-probe`, count mode) |
 
 Yellow and magenta show only with grass shadows turned on (the default scene
 has `ShadowCastingDistance = 0`).

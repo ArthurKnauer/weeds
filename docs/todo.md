@@ -59,48 +59,49 @@ so each item first needs occluders worth culling against.
   are ground, anything over a step (0.45 m) is a wall to slide along
   (`BoulderCollision`). Open: blades still grow inside them (the compute
   could skip blades within a boulder's footprint).
-- [ ] **Occlusion probe sees the boulders.** Add the boulders to the
-  probe's line-of-sight march (each as its inscribed sphere, which keeps it
-  conservative), so the ceiling with boulders is measured before any real
-  test is built. Same poses as `docs/perf/2026-10-19-occlusion-probe`, plus
-  a few next to boulders.
-- [ ] **HZB occlusion, last frame's depth.** A `CompositorEffect` (like
-  `MotionBlurEffect`, `AccessResolvedDepth`) at `PostOpaque` reduces the
-  depth buffer to a farthest-depth mip chain and keeps it with that frame's
-  view-projection. The next frame's pass 1 projects each plant's sphere with
-  that old view-projection (origin shift applied, as the frozen culling
-  does), picks the mip where the rectangle covers ≤ 2×2 texels, and drops
-  the blade if its nearest depth is behind all four.
-  - **Risk:** holes where the new view sees what the old one did not:
-    parallax at boulder edges when moving fast, turns, teleports, origin
-    shifts. Skip the test for a frame after a teleport or shift, or when the
-    camera turned or moved more than a threshold. Measure the holes: the
-    screenshot diff at `--fixed-fps 60` with the camera moving.
-  - **Cost to watch:** the reduction pass (one dispatch per mip) against the
-    saving; the pyramid also costs memory per view.
-- [ ] **Two-pass HZB, the hole-free version (spike first).** Engines draw
-  last frame's visible set, build the pyramid from it, then test the rest
-  and draw what passes. Godot draws the grass inside its own depth prepass
-  and opaque pass, so the split would be: four more indirect MultiMeshes
-  for phase 2, whose counts a compute fills in a `PreOpaque` callback
-  (after the depth prepass) from the pyramid of that prepass. Unknowns to
-  check before building: whether an indirect count written after the
-  prepass is honoured by the opaque pass, and what phase-2 blades lose by
-  missing the prepass (SSAO and the normal-roughness buffer).
+- [ ] **Occlusion culling (HZB): test holes in motion.** Built 2026-10-19
+  and off by default (O, `docs/done.md`; why off: `docs/grass-culling.md`
+  → "Why it is off by default"). It tests against last frame's depth, so
+  fast turns, teleports and origin shifts may leave grass missing for a
+  frame. Walk and turn with O on (`tools/hzb_rock.sh`); the user judges
+  motion. If holes show, skip the test for a frame after a teleport or
+  shift, or above a turn rate.
+- [ ] **Occlusion culling: a cheaper MSAA depth resolve.** The 0.10 ms
+  resolve `AccessResolvedDepth` forces is what makes it lose with MSAA.
+  Check in Godot's source whether the forward renderer can resolve depth
+  inside the render pass (`VK_KHR_depth_stencil_resolve`, min mode). Then
+  check whether a compositor effect can get that, instead of the separate
+  pass. Reading the MSAA depth ourselves cost 0.28 ms (tried, reverted).
+- [ ] **Occlusion culling on automatically without MSAA.** Without MSAA it
+  never loses (±0 at the spawn, −0.02 to −0.30 ms elsewhere). Once holes in
+  motion are checked: on whenever MSAA is off.
+- [ ] **Two-pass HZB, the hole-free version (spike first).** Only if the
+  single-pass version shows holes in motion. It needs the same mid-frame
+  depth, so the same resolve under MSAA. Engines draw last frame's visible
+  set, build the pyramid from it, then test the rest and draw what passes.
+  Godot draws the grass inside its own depth prepass and opaque pass, so
+  the split would be: four more indirect MultiMeshes for phase 2, whose
+  counts a compute fills in a `PreOpaque` callback (after the depth
+  prepass) from the pyramid of that prepass. Unknowns to check before
+  building: whether an indirect count written after the prepass is
+  honoured by the opaque pass, and what phase-2 blades lose by missing the
+  prepass (SSAO and the normal-roughness buffer).
 - [ ] **Exact occluder depth for this frame.** Our occluders are known
   analytically: the terrain is a height field and the boulders are seeded.
   A pass 0 could rasterise them into a small depth image (e.g. 256 × 128,
   boulders as inscribed spheres or ellipsoids, the terrain as the horizon
-  test below) and pass 1 tests against it: no last frame, no holes. Likely
-  the best fit here if the probe shows boulders worth culling.
+  test below) and pass 1 tests against it: no last frame, no holes, no MSAA
+  resolve, but no grass hiding grass. The alternative to the HZB if the
+  resolve can't be made cheaper.
 - [ ] **A tile level.** A 12 m chunk is tested as a whole on the CPU, then
   every blade in it on the GPU. Engines test a few-metre tile in between.
   Our layout is sorted by rank, not by place, so the cheapest test is a
   smaller `ChunkSize` (6 m, 4 m): fewer blades tested in pass 1 at the edge
   of the view, more chunks submitted on the CPU (watch "Grass submit CPU").
 - [ ] **Plant-shaped box instead of the sphere** in the view test: rejects
-  the ~1 m band just outside the screen edges, estimated ~0.01 ms
-  (`docs/grass-culling.md` → "Costs and why the test is per blade").
+  the band just outside the screen edges, estimated ~0.01 ms with the old
+  4 m sphere (`docs/grass-culling.md` → "Costs and why the test is per
+  blade"). Less with the tight root-centred sphere; re-estimate first.
 
 Not available: mesh / amplification shaders (cull and emit blades in one
 stage, no instance buffer), as Godot 4.7 does not expose them.

@@ -6,6 +6,14 @@ and `docs/visual/` notes they name.
 
 ## Performance
 
+- [X] **Occlusion culling against last frame's depth (HZB).** Built
+  2026-10-19 as a runtime toggle, off by default (O, `--occlusion`;
+  `HzbEffect.cs`, `behind_hzb`). It hides 18–86 % of the blades in view.
+  With MSAA it costs +0.02 to +0.09 ms in open views (the 0.10 ms depth
+  resolve) and saves 0.21 ms at a large rock. Without MSAA it saves 0 to
+  0.30 ms. Why it is off: `docs/grass-culling.md`; measurements:
+  `docs/perf/2026-10-19-hzb-probe`. Debug views: Shift+H pyramid, Ctrl+H
+  culling radii, H tints hidden blades red. Follow-ups in `docs/todo.md`.
 - [X] **Tighter plant bounds.** Done 2026-10-19: the culling sphere sits on
   the root, with the blade's own height (plus half its width) as its radius
   (`grass_blade_reach`), instead of the tallest plant at half height with

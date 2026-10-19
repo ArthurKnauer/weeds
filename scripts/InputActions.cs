@@ -35,6 +35,9 @@ public partial class InputActions : Node
     public static readonly StringName ToggleWindTurn = "toggle_wind_turn";
     public static readonly StringName ToggleTimeFreeze = "toggle_time_freeze";
     public static readonly StringName ToggleCullFreeze = "toggle_cull_freeze";
+    public static readonly StringName CycleHzbView = "cycle_hzb_view";
+    public static readonly StringName ToggleOcclusion = "toggle_occlusion";
+    public static readonly StringName ToggleCullRadii = "toggle_cull_radii";
     public static readonly StringName ToggleFly = "toggle_fly";
     public static readonly StringName ToggleTuning = "toggle_tuning";
     /// <summary>Held: crouches on foot, moves down while flying.</summary>
@@ -69,12 +72,15 @@ public partial class InputActions : Node
         Add(ToggleFly, Key.F);
         Add(ToggleTimeFreeze, Key.T);
         Add(ToggleCullFreeze, Key.H);
+        Add(ToggleOcclusion, Key.O);
         Add(ToggleTuning, Key.F7);
         Add(Crouch, Key.Ctrl, Key.C);
         Add(Screenshot, Key.F12);
         Add(CycleShadingView, Key.P);
         AddWithModifier(CycleShadingViewBack, Key.P, shift: true);
         AddWithModifier(ResetShadingView, Key.P, ctrl: true);
+        AddWithModifier(CycleHzbView, Key.H, shift: true);
+        AddWithModifier(ToggleCullRadii, Key.H, ctrl: true);
     }
 
     /// <summary>Shift+key or Ctrl+key. The plain key's action matches it too: check this one first.</summary>

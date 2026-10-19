@@ -141,7 +141,7 @@ public partial class PerfPanel : Control
         AccumulatePasses();
 
         _probe?.Tick(gpuMs);
-        _bench?.Tick(gpuMs, grassComputeMs);
+        _bench?.Tick(gpuMs, grassComputeMs, TimestampSpanMs(HzbEffect.TimestampName));
 
         _windowAge += delta;
         if (_windowAge >= WindowSeconds)

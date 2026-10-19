@@ -43,8 +43,21 @@ public partial class Hud : CanvasLayer
                 $"grass chunks: {Grass.ActiveChunkCount}\n" +
                 $"grass instances: {Grass.ActiveBladeCount / 1000}k\n" +
                 (Grass.GpuField?.DrawnBlades is int drawn and >= 0 ? $"grass drawn: {drawn / 1000}k (GPU culled)\n" : "") +
-                $"wind: {Wind.CurrentStrength:0.00}  (F7 → Wind)";
+                $"wind: {Wind.CurrentStrength:0.00}  (F7 → Wind)" +
+                PoseLine();
         }
+    }
+
+    // The camera's pose as start flags (PlayerController), to reproduce a view.
+    private string PoseLine()
+    {
+        if (GetViewport().GetCamera3D() is not Camera3D camera)
+            return "";
+        var (x, z) = WorldOrigin.ToWorldPrecise(camera.GlobalPosition);
+        Vector3 rotation = camera.GlobalRotation;
+        return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+            "\npose: --pos={0:0.0},{1:0.0} --yaw={2:0} --pitch={3:0}",
+            x, z, Mathf.RadToDeg(rotation.Y), Mathf.RadToDeg(rotation.X));
     }
 
     public override void _UnhandledInput(InputEvent @event)

@@ -44,7 +44,7 @@ public sealed class GrassGpuField : IDisposable
     /// <summary>Bytes per chunk record (struct Chunk in the shader).</summary>
     public const int ChunkStride = 48;
     /// <summary>Bytes of the Frame block.</summary>
-    public const int FrameStride = 192;
+    public const int FrameStride = 352;
     private const int PointStride = 16;
     /// <summary>Blades per batch: the compute shader's workgroup size (GROUP).</summary>
     public const int BatchSize = 256;
@@ -65,7 +65,11 @@ public sealed class GrassGpuField : IDisposable
         public Vector3? FrozenCentre;
         /// <summary>Debug: blades take their class's colour (class_tint in the compute shader).</summary>
         public bool Tint;
+        /// <summary>Debug: blades are drawn as lines as tall as their culling radius (radius view).</summary>
+        public bool Radii;
         public bool CastsShadows;
+        /// <summary>The world origin offset (<see cref="WorldOrigin.Offset"/>) the scene positions are relative to.</summary>
+        public Vector2I Origin;
         public float FarBladeDistance, MaxPlantHeight, MaxReach, MaxShadowLength;
     }
 
@@ -77,6 +81,9 @@ public sealed class GrassGpuField : IDisposable
         public int BatchCount;
         public int ClassEntries;
         public readonly byte[] Frame = new byte[FrameStride];
+        public Vector2I Origin;
+        public OcclusionMode Occlusion;
+        public int OcclusionSinceBuild;
         public byte[] Params = Array.Empty<byte>();
         public Rid[]? Textures;
         public readonly Rid[] MultiMeshes = new Rid[Classes];
@@ -112,6 +119,7 @@ public sealed class GrassGpuField : IDisposable
     private bool _gpuReady, _gpuFailed;
     private readonly Rid[] _shader = new Rid[3], _pipeline = new Rid[3];
     private Rid _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer, _probeBuffer;
+    private Rid _hzbStandIn, _hzbSampler, _set1Hzb;
     private int _chunkBufferBytes, _countsBufferBytes, _classesBufferBytes, _pointsBufferBytes, _batchBufferBytes;
     private Rid[] _samplers = Array.Empty<Rid>();
     private readonly Rid[] _set0 = new Rid[3], _set1 = new Rid[3];
@@ -158,8 +166,52 @@ public sealed class GrassGpuField : IDisposable
     /// back with <see cref="DrawnBlades"/>; -1 before the first read or without the probe.</summary>
     public int BehindTerrain => Volatile.Read(ref _behindTerrain);
 
-    private int _behindTerrain = -1;
+    /// <summary>Occlusion culling against last frame's depth pyramid (<see cref="Occlusion"/>).</summary>
+    public enum OcclusionMode
+    {
+        Off,
+        /// <summary>Counts the blades the pyramid hides, culls none (measurement, `--hzb-probe`).</summary>
+        Count,
+        /// <summary>Culls them (O, `--occlusion`, `--hzb-probe=cull`).</summary>
+        Cull,
+    }
+
+    /// <summary>
+    /// Occlusion culling: pass 1 tests each blade's sphere against last frame's depth
+    /// pyramid (<see cref="HzbEffect"/>), shadow casters left out. Off by default:
+    /// it costs ~0.13 ms with MSAA and pays only near large occluders
+    /// (docs/perf/2026-10-19-hzb-probe). After it is switched on it waits for a
+    /// pyramid built since.
+    /// </summary>
+    public OcclusionMode Occlusion
+    {
+        get => _occlusion;
+        set
+        {
+            if (_occlusion == value)
+                return;
+            if (_occlusion == OcclusionMode.Off)
+                Volatile.Write(ref _occlusionSinceBuild, Hzb.Builds);
+            _occlusion = value;
+            Hzb.Enabled = _visible && value != OcclusionMode.Off;
+        }
+    }
+
+    private OcclusionMode _occlusion = CommandLine.Value("--hzb-probe") == "cull" || CommandLine.Has("--occlusion") ? OcclusionMode.Cull
+        : CommandLine.Has("--hzb-probe") ? OcclusionMode.Count : OcclusionMode.Off;
+    private int _occlusionSinceBuild = -1;
+
+    /// <summary>While <see cref="Occlusion"/> is on: drawn blades behind last frame's depth, read
+    /// back with <see cref="DrawnBlades"/>; -1 before the first read.</summary>
+    public int BehindHzb => Volatile.Read(ref _behindHzb);
+
+    /// <summary>The effect that builds the pyramid (on the camera after <see cref="AttachHzb"/>), enabled while <see cref="Occlusion"/> is on.</summary>
+    public HzbEffect Hzb { get; } = new();
+
+
+    private int _behindTerrain = -1, _behindHzb = -1;
     private readonly Callable _behindTerrainRead;
+    private Camera3D? _hzbCamera;
 
     private const int DrawnReadInterval = 30;
     private readonly int[] _drawn = { -1, -1, -1, -1 };
@@ -177,6 +229,7 @@ public sealed class GrassGpuField : IDisposable
         _values = new ShaderUniformValues(translated.Uniforms);
         for (int pass = 0; pass < 3; pass++)
             _passSources[pass] = PassSource(translated, pass + 1, OcclusionProbe);
+        Hzb.Enabled = _occlusion != OcclusionMode.Off;
 
         _black = Solid(new Color(0, 0, 0, 0));
         _white = Solid(Colors.White);
@@ -202,15 +255,27 @@ public sealed class GrassGpuField : IDisposable
         // Queued after the class reads, so the drawn counts it prints are the same frame's.
         _behindTerrainRead = Callable.From((byte[] data) =>
         {
-            if (data.Length < 4)
+            if (data.Length < 8)
                 return;
-            int hidden = BinaryPrimitives.ReadInt32LittleEndian(data);
-            Volatile.Write(ref _behindTerrain, hidden);
             int drawn = DrawnBlades;
-            if (drawn > 0)
-                GD.Print(OcclusionProbeCulls
-                    ? $"occlusion probe: {drawn} blades drawn, {hidden} more behind the terrain culled"
-                    : $"occlusion probe: {drawn} blades drawn, {hidden} behind the terrain ({100.0 * hidden / drawn:0.0} %)");
+            if (OcclusionProbe)
+            {
+                int hidden = BinaryPrimitives.ReadInt32LittleEndian(data);
+                Volatile.Write(ref _behindTerrain, hidden);
+                if (drawn > 0)
+                    GD.Print(OcclusionProbeCulls
+                        ? $"occlusion probe: {drawn} blades drawn, {hidden} more behind the terrain culled"
+                        : $"occlusion probe: {drawn} blades drawn, {hidden} behind the terrain ({100.0 * hidden / drawn:0.0} %)");
+            }
+            if (_occlusion != OcclusionMode.Off)
+            {
+                int hidden = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(4));
+                Volatile.Write(ref _behindHzb, hidden);
+                if (drawn > 0)
+                    GD.Print(_occlusion == OcclusionMode.Cull
+                        ? $"hzb probe: {drawn} blades drawn, {hidden} more behind last frame's depth culled"
+                        : $"hzb probe: {drawn} blades drawn, {hidden} behind last frame's depth ({100.0 * hidden / drawn:0.0} %)");
+            }
         });
     }
 
@@ -225,7 +290,9 @@ public sealed class GrassGpuField : IDisposable
         GdShaderGlsl.Translate(Godot.FileAccess.GetFileAsString(ShaderPath), Godot.FileAccess.GetFileAsString);
 
     private static string PassSource(GdShaderGlsl.Result translated, int pass, bool occlusionProbe = false) =>
-        $"#version 450\n#define PASS {pass}\n#define GROUP {BatchSize}\n{(occlusionProbe ? "#define OCCLUSION_PROBE\n" : "")}{(occlusionProbe && OcclusionProbeCulls ? "#define OCCLUSION_PROBE_CULL\n" : "")}{Prologue}\n" +
+        $"#version 450\n#define PASS {pass}\n#define GROUP {BatchSize}\n" +
+        (occlusionProbe ? "#define OCCLUSION_PROBE\n" : "") + (occlusionProbe && OcclusionProbeCulls ? "#define OCCLUSION_PROBE_CULL\n" : "") +
+        $"{Prologue}\n" +
         translated.Code.Replace("#pragma godot_uniforms", GdShaderGlsl.Declarations(translated.Uniforms));
 
     /// <summary>The GLSL of one pass (1 count, 2 offsets, 3 write), as the field compiles it.</summary>
@@ -314,7 +381,29 @@ public sealed class GrassGpuField : IDisposable
             _visible = value;
             foreach (Rid instance in _instance)
                 RenderingServer.InstanceSetVisible(instance, value);
+            Hzb.Enabled = value && _occlusion != OcclusionMode.Off;
         }
+    }
+
+    /// <summary>Puts the pyramid's effect on this camera's compositor (once).</summary>
+    public void AttachHzb(Camera3D camera)
+    {
+        if (_hzbCamera == camera)
+            return;
+        DetachHzb();
+        camera.Compositor ??= new Compositor();
+        camera.Compositor.CompositorEffects = new Godot.Collections.Array<CompositorEffect>(camera.Compositor.CompositorEffects) { Hzb };
+        _hzbCamera = camera;
+    }
+
+    private void DetachHzb()
+    {
+        if (_hzbCamera == null || !GodotObject.IsInstanceValid(_hzbCamera) || _hzbCamera.Compositor == null)
+            return;
+        var effects = _hzbCamera.Compositor.CompositorEffects;
+        effects.Remove(Hzb);
+        _hzbCamera.Compositor.CompositorEffects = effects;
+        _hzbCamera = null;
     }
 
     /// <summary>Texture uniforms are read again next frame (a material texture changed).</summary>
@@ -412,9 +501,15 @@ public sealed class GrassGpuField : IDisposable
         BinaryPrimitives.WriteSingleLittleEndian(frame[144..], input.MaxReach);
         BinaryPrimitives.WriteSingleLittleEndian(frame[148..], input.MaxShadowLength);
         BinaryPrimitives.WriteSingleLittleEndian(frame[152..], input.Tint ? 1f : 0f);
+        BinaryPrimitives.WriteSingleLittleEndian(frame[156..], input.Radii ? 1f : 0f);
         WriteFloats(frame[160..], input.Eye.X, input.Eye.Y, input.Eye.Z, 0f);
         Vector3 centre = input.FrozenCentre ?? Vector3.Zero;
         WriteFloats(frame[176..], centre.X, centre.Y, centre.Z, input.FrozenCentre.HasValue ? 1f : 0f);
+        // hzb_view_projection and hzb: filled on the render thread, where the pyramid lives.
+        f.Origin = input.Origin;
+        Hzb.Frozen = input.FrozenCentre.HasValue;
+        f.Occlusion = _occlusion;
+        f.OcclusionSinceBuild = Volatile.Read(ref _occlusionSinceBuild);
 
         f.Points = _pendingPoints;
         _pendingPoints = null;
@@ -473,6 +568,7 @@ public sealed class GrassGpuField : IDisposable
         EnsureBuffer(ref _classesBuffer, ref _classesBufferBytes, Math.Max(f.ClassEntries, 1) * 4);
         rd.BufferUpdate(_chunkBuffer, 0, (uint)(f.ChunkCount * ChunkStride), f.Chunks);
         rd.BufferUpdate(_batchBuffer, 0, (uint)(f.BatchCount * 8), f.Batches);
+        WriteHzb(f);
         rd.BufferUpdate(_frameBuffer, 0, FrameStride, f.Frame);
         rd.BufferUpdate(_paramsBuffer, 0, (uint)f.Params.Length, f.Params);
 
@@ -481,8 +577,8 @@ public sealed class GrassGpuField : IDisposable
         if (!UpdateSets(f))
             return;
 
-        if (OcclusionProbe)
-            rd.BufferClear(_probeBuffer, 0, 4);
+        if (OcclusionProbe || f.Occlusion != OcclusionMode.Off)
+            rd.BufferClear(_probeBuffer, 0, 8);
         rd.CaptureTimestamp(TimestampName);
         long list = rd.ComputeListBegin();
         for (int pass = 0; pass < 3; pass++)
@@ -502,9 +598,39 @@ public sealed class GrassGpuField : IDisposable
         {
             for (int c = 0; c < Classes; c++)
                 rd.BufferGetDataAsync(_boundBuffers[Classes + c], _drawnRead[c], 4, 4);
-            if (OcclusionProbe)
-                rd.BufferGetDataAsync(_probeBuffer, _behindTerrainRead, 0, 4);
+            if (OcclusionProbe || f.Occlusion != OcclusionMode.Off)
+                rd.BufferGetDataAsync(_probeBuffer, _behindTerrainRead, 0, 8);
         }
+    }
+
+    // The depth pyramid the last frame left, its view-projection moved into this frame's scene
+    // space (world = scene + offset, so a point here is at p + now - then in the pyramid's).
+    private void WriteHzb(FrameData f)
+    {
+        Span<byte> frame = f.Frame;
+        HzbEffect hzb = Hzb;
+        hzb.CurrentOffset = f.Origin;
+        // Only a pyramid built since occlusion culling was switched on.
+        bool ready = f.Occlusion != OcclusionMode.Off && hzb.Ready && hzb.Builds > f.OcclusionSinceBuild;
+        Projection m = Projection.Identity, view = Projection.Identity, projection = Projection.Identity;
+        if (ready)
+        {
+            Vector2I d = f.Origin - hzb.Offset;
+            var shift = new Projection(new Transform3D(Basis.Identity, new Vector3(d.X, 0f, d.Y)));
+            m = hzb.ViewProjection * shift;
+            view = hzb.View * shift;
+            projection = hzb.CameraProjection;
+        }
+        WriteFloats(frame[192..], m.X);
+        WriteFloats(frame[208..], m.Y);
+        WriteFloats(frame[224..], m.Z);
+        WriteFloats(frame[240..], m.W);
+        WriteFloats(frame[256..], ready ? 1f : 0f, ready ? hzb.Levels : 0f, ready ? hzb.Size0.X : 1f, ready ? hzb.Size0.Y : 1f);
+        WriteFloats(frame[272..], view.X);
+        WriteFloats(frame[288..], view.Y);
+        WriteFloats(frame[304..], view.Z);
+        WriteFloats(frame[320..], view.W);
+        WriteFloats(frame[336..], projection.X.X, projection.Y.Y, f.Occlusion == OcclusionMode.Cull ? 1f : 0f, 0f);
     }
 
     // Nothing to draw this frame: zero the instance counts.
@@ -546,6 +672,12 @@ public sealed class GrassGpuField : IDisposable
         _paramsBuffer = _rd.UniformBufferCreate((uint)_values.Block.Length);
         _frameBuffer = _rd.UniformBufferCreate(FrameStride);
         _probeBuffer = _rd.StorageBufferCreate(16);
+        _hzbStandIn = _rd.TextureCreate(new RDTextureFormat
+        {
+            Width = 1, Height = 1, Format = RenderingDevice.DataFormat.R32Sfloat,
+            UsageBits = RenderingDevice.TextureUsageBits.SamplingBit,
+        }, new RDTextureView(), new Godot.Collections.Array<byte[]> { new byte[4] });
+        _hzbSampler = _rd.SamplerCreate(new RDSamplerState());
         _samplers = new Rid[_values.Samplers.Count];
         for (int i = 0; i < _samplers.Length; i++)
         {
@@ -620,7 +752,9 @@ public sealed class GrassGpuField : IDisposable
         _boundBuffers[Classes * 2 + 3] = _classesBuffer;
         _boundBuffers[Classes * 2 + 4] = _batchBuffer;
         _boundBuffers[Classes * 2 + 5] = _probeBuffer;
-        bool set1Changed = false;
+        Rid hzbTexture = Hzb.Ready ? Hzb.Pyramid : _hzbStandIn;
+        bool set1Changed = hzbTexture != _set1Hzb;
+        _set1Hzb = hzbTexture;
         for (int i = 0; i < _boundBuffers.Length; i++)
         {
             if (_boundBuffers[i] != _set1Buffers[i])
@@ -641,6 +775,10 @@ public sealed class GrassGpuField : IDisposable
                 Uniform(RenderingDevice.UniformType.StorageBuffer, 13, _batchBuffer),
                 Uniform(RenderingDevice.UniformType.StorageBuffer, 14, _probeBuffer),
             };
+            var hzbUniform = new RDUniform { UniformType = RenderingDevice.UniformType.SamplerWithTexture, Binding = 15 };
+            hzbUniform.AddId(_hzbSampler);
+            hzbUniform.AddId(hzbTexture);
+            uniforms.Add(hzbUniform);
             for (int c = 0; c < Classes; c++)
             {
                 uniforms.Add(Uniform(RenderingDevice.UniformType.StorageBuffer, 4 + c, _boundBuffers[c]));
@@ -674,6 +812,8 @@ public sealed class GrassGpuField : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        DetachHzb();
+        Hzb.Release();
         foreach (Rid instance in _instance)
             RenderingServer.FreeRid(instance);
         foreach (Rid mm in _multiMesh)
@@ -692,7 +832,7 @@ public sealed class GrassGpuField : IDisposable
         foreach (Rid rid in _shader)
             if (rid.IsValid)
                 _rd.FreeRid(rid);
-        foreach (Rid rid in new[] { _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer, _probeBuffer })
+        foreach (Rid rid in new[] { _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer, _probeBuffer, _hzbStandIn, _hzbSampler })
             if (rid.IsValid)
                 _rd.FreeRid(rid);
         foreach (Rid rid in _samplers)

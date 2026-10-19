@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://b1h58h6lavu4y"
+path="res://.godot/imported/hzb_view.glsl-a5e5ee6e42c4c017608733e6079625e9.res"
+
+[deps]
+
+source_file="res://shaders/hzb_view.glsl"
+dest_files=["res://.godot/imported/hzb_view.glsl-a5e5ee6e42c4c017608733e6079625e9.res"]
+
+[params]
+

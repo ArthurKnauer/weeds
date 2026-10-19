@@ -416,6 +416,52 @@ Measured, not applied (revisit if the trade-off changes):
     seam where the blades end. Goes well with "Dry tips" (random blades);
     this one follows the height.
 
+- [X] **Sun shafts (screen-space light rays).** At golden hour, looking
+  toward a low sun, the light would stream through gaps in the clouds and
+  over hill crests and grass tips. We have glow, but no rays.
+  - **Done 2026-10-20** (`docs/visual/2026-10-20-sun-shafts`): `SunShafts.cs`
+    (node under the camera) and `SunShaftsEffect.cs`, first in the camera's
+    compositor effects, so the motion blur smears the rays too. Three passes:
+    emission and gather at half resolution (compute), then an additive
+    full-screen composite. The emission is the sky only (depth 0), above a
+    luminance threshold and weighted by the angle to the sun (half at 8°):
+    without that weight the whole sky emitted and the rays became an even
+    haze over the grass. Strength fades with the sun's elevation (full below
+    20°, none above 45°) and as the sun leaves the screen. Off by default:
+    Esc → Graphics → Sun shafts (saved), F7 → Image → Sun shafts, bench step
+    "sun shafts": 0.141 ms at 1080p (default spawn, sun ahead).
+  - **Source:** [FD] [`scenery/SunShaftsCompositorEffect.gd` L22–L70](https://github.com/GamesNotDeveloped/godot-forest-demo/blob/623212ffeb4efbf4c95323a4a6a57e726be4f6e9/scenery/SunShaftsCompositorEffect.gd#L22-L70):
+    a compute `CompositorEffect` (post-transparent, resolved colour). Each
+    pixel takes 40 samples along the line toward the sun's screen
+    position (`density` 0.92 of the way). Each sample adds
+    `smoothstep(threshold 0.7, 1, luminance) × weight 0.028`, and each step
+    multiplies the weight by `decay` 0.95. The sum is faded radially
+    (`max_radius` 0.9) and added in the shaft colour.
+    [`SunShaftsController.gd` L366–L394](https://github.com/GamesNotDeveloped/godot-forest-demo/blob/623212ffeb4efbf4c95323a4a6a57e726be4f6e9/scenery/SunShaftsController.gd#L366-L394)
+    projects a point 10 km toward the sun to screen space each frame, and
+    turns the effect off when that point is behind the camera.
+  - **Ours:** `MotionBlurEffect.cs` is already a compute `CompositorEffect`
+    with resolved colour and depth, installed on the camera by
+    `MotionBlur.cs`. Use it as the template, and run the shafts before
+    the blur in the effect list.
+  - **How:** take the occluders from depth, not from a luminance
+    threshold: a sample emits only where the depth is the sky's (the far
+    plane), weighted by the sky's luminance there. Bright blade
+    highlights and the sunlit ground then cast no rays, and clouds hide
+    the sun because the sky shader already darkens it behind them.
+    Start at full resolution and bench it. If it costs too much, gather
+    at half resolution and upsample bilinearly. Scale the strength
+    with the sun's elevation (none at noon) and with the lighting
+    preset.
+  - **Not Godot's volumetric fog:** it would cast real shafts from the
+    shadow maps, but our sun shadows end after a few metres (grass shadows,
+    canopy shadow), and it costs far more.
+  - **Toggle and check:** a toggle in Esc → Graphics and a row in F7,
+    defaulting to off at first. Screenshot at golden hour toward the sun
+    (`--pos`, `--yaw`, `--pitch`). Add a bench toggle for the frame with
+    and without it (the perf rule). In motion: rays from a fixed sun
+    stay put while the camera moves, which the user judges.
+
 ## Code review 2026-10-15
 
 

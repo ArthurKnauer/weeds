@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c5gkoggciin8k"
+path="res://.godot/imported/sun_shafts_emission.glsl-72b39b141c5be9e4743bbd733f617df7.res"
+
+[deps]
+
+source_file="res://shaders/sun_shafts_emission.glsl"
+dest_files=["res://.godot/imported/sun_shafts_emission.glsl-72b39b141c5be9e4743bbd733f617df7.res"]
+
+[params]
+

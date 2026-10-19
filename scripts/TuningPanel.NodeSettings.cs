@@ -201,6 +201,38 @@ public partial class TuningPanel
                 () => noise.FractalGain, Loaded(noise.FractalGain), v => noise.FractalGain = (float)v.AsDouble(),
                 TuningLayout.NoiseGain, "Noise_wind.fractal_gain: how strong each finer octave is (higher: choppier gusts)", (0, 1, 0.01));
         }
+        const string shaftsHeading = "; SunShafts node (main.tscn)";
+        // A player setting: the pause menu saves it.
+        yield return new Tunable("SunShafts", "visible", shaftsHeading, "visible = ",
+            () => SunShafts.Visible, Loaded(SunShafts.Visible), v => SunShafts.Visible = v.AsBool(),
+            TuningLayout.ShaftsOn, "SunShafts.visible: rays toward a low sun (the pause menu's Sun shafts, saved with the player settings)", Saved: false);
+        Tunable Shafts(string property, Func<float> get, Action<float> set, string row, string tooltip, (double, double, double) slider)
+        {
+            float loaded = get();
+            return new Tunable("SunShafts", property, shaftsHeading, $"{property} = ", () => get(), () => loaded,
+                v => set((float)v.AsDouble()), row, $"SunShafts.{property}: {tooltip}", slider);
+        }
+        yield return Shafts("Strength", () => SunShafts.Strength, v => SunShafts.Strength = v,
+            TuningLayout.ShaftsStrength, "ray brightness: the mean bright sky along the line toward the sun, times this", (0, 4, 0.01));
+        yield return Shafts("Threshold", () => SunShafts.Threshold, v => SunShafts.Threshold = v,
+            TuningLayout.ShaftsThreshold, "sky luminance (linear HDR) that emits nothing; only the excess casts rays", (0, 10, 0.05));
+        yield return Shafts("MaxEmission", () => SunShafts.MaxEmission, v => SunShafts.MaxEmission = v,
+            TuningLayout.ShaftsMaxEmission, "most luminance one sky pixel adds, so the sun disc doesn't drown its glow and the clouds", (0.1, 50, 0.1));
+        yield return Shafts("GlowDegrees", () => SunShafts.GlowDegrees, v => SunShafts.GlowDegrees = v,
+            TuningLayout.ShaftsGlow, "the sky emits by its angle to the sun, half as much this far from it; wider: more haze, fewer distinct rays", (0.5, 90, 0.5));
+        yield return Shafts("Reach", () => SunShafts.Reach, v => SunShafts.Reach = v,
+            TuningLayout.ShaftsReach, "share of the way to the sun each pixel's samples cover: the rays' length", (0.05, 1, 0.01));
+        yield return Shafts("Decay", () => SunShafts.Decay, v => SunShafts.Decay = v,
+            TuningLayout.ShaftsDecay, "weight kept per sample toward the sun; lower keeps the rays nearer the sun", (0.8, 1, 0.001));
+        yield return new Tunable("SunShafts", "Samples", shaftsHeading, "Samples = ",
+            () => SunShafts.Samples, Loaded(SunShafts.Samples), v => SunShafts.Samples = Mathf.Clamp((int)Math.Round(v.AsDouble()), 4, 128),
+            TuningLayout.ShaftsSamples, "SunShafts.Samples: per half-resolution pixel; fewer: cheaper, grainier rays", (4, 128, 1));
+        yield return Shafts("FullBelowDegrees", () => SunShafts.FullBelowDegrees, v => SunShafts.FullBelowDegrees = v,
+            TuningLayout.ShaftsFullBelow, "full rays from a sun at most this high", (0, 90, 0.5));
+        yield return Shafts("GoneAboveDegrees", () => SunShafts.GoneAboveDegrees, v => SunShafts.GoneAboveDegrees = v,
+            TuningLayout.ShaftsGoneAbove, "no rays from a sun this high or higher (golden hour: about 13°, morning: 37°)", (0, 90, 0.5));
+        yield return Shafts("OffScreenFade", () => SunShafts.OffScreenFade, v => SunShafts.OffScreenFade = v,
+            TuningLayout.ShaftsOffScreen, "the rays fade out as the sun leaves the screen, gone this far outside (screen widths)", (0, 2, 0.05));
         const string rendering = "; project.godot [rendering]";
         yield return new Tunable("roughness_limiter", "enabled", rendering, RoughnessLimiter.Setting + "enabled=",
             () => RoughnessLimiter.Enabled, () => RoughnessLimiter.ProjectEnabled, v => RoughnessLimiter.Enabled = v.AsBool(),

@@ -12,7 +12,8 @@ namespace Meadow;
 /// without the wind simulation (when the scene has them), 5 s with the other
 /// near fade mode (<see cref="GrassField.NearFadeCoverage"/>), 5 s without
 /// tufts (<see cref="GrassField.Tufts"/>), 5 s without occlusion culling
-/// (<see cref="GrassGpuField.Occlusion"/>, when on), 5 s with it all again, then prints the
+/// (<see cref="GrassGpuField.Occlusion"/>, when on), 5 s with the sun shafts
+/// switched the other way (<see cref="SunShafts"/>), 5 s with it all again, then prints the
 /// medians and quits; with exit code 1 when the grass is over its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
@@ -39,18 +40,22 @@ public sealed class GrassBench
     private const string FadeName = "Near fade mode";
     private const string TuftsName = "Tufts";
     private const string OcclusionName = "Occlusion culling";
+    private const string ShaftsName = "Sun shafts";
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
 
-    private GrassBench(GrassField grass, GpuCostProbe probe)
+    private readonly bool _shaftsOn;
+
+    private GrassBench(GrassField grass, GpuCostProbe probe, bool shaftsOn)
     {
         _grass = grass;
         _probe = probe;
+        _shaftsOn = shaftsOn;
     }
 
     /// <summary>The bench `--bench=SECONDS` asks for, or null without (or with a bad) flag.</summary>
-    public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy, CanopySim? sim)
+    public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy, CanopySim? sim, SunShafts? shafts)
     {
         string? arg = CommandLine.Value("--bench");
         if (arg == null)
@@ -73,12 +78,17 @@ public sealed class GrassBench
         if (grass.GpuField is { Occlusion: GrassGpuField.OcclusionMode.Cull } field)
             features.Add(new GpuCostProbe.Feature(OcclusionName,
                 () => field.Occlusion = GrassGpuField.OcclusionMode.Off, () => field.Occlusion = GrassGpuField.OcclusionMode.Cull));
+        // Switched the other way, as the near fade mode: they are off by default. They only
+        // cost something while the sun is ahead (low, and not far off the screen).
+        bool shaftsOn = shafts?.Visible ?? false;
+        if (shafts != null)
+            features.Add(new GpuCostProbe.Feature(ShaftsName, () => shafts.Visible = !shaftsOn, () => shafts.Visible = shaftsOn));
         var probe = new GpuCostProbe(features)
         {
             WarmupFrames = 30,
             SampleFrames = (int)Math.Round(seconds * CommandLine.FixedFps),
         };
-        return new GrassBench(grass, probe);
+        return new GrassBench(grass, probe, shaftsOn);
     }
 
     private readonly List<double> _computeMs = new(), _hzbMs = new();
@@ -105,14 +115,14 @@ public sealed class GrassBench
             _probe.Start();
         else if (!_probe.Running && _probe.Results.Count > 0)
         {
-            var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage, _computeMs, _hzbMs);
+            var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage, _shaftsOn, _computeMs, _hzbMs);
             GD.Print(text);
             return withinBudget ? 0 : 1;
         }
         return null;
     }
 
-    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, GrassField grass, bool coverage, List<double> computeMs, List<double> hzbMs)
+    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, GrassField grass, bool coverage, bool shaftsOn, List<double> computeMs, List<double> hzbMs)
     {
         var inv = CultureInfo.InvariantCulture;
         IReadOnlyList<double> m = bench.StepMedians;
@@ -142,6 +152,9 @@ public sealed class GrassBench
             text += string.Format(inv, "\ntufts: {0:0.000} (frame without them {1:0.000})", tufts.CostMs, bench.BaselineMs - tufts.CostMs);
         if (bench.Results.FirstOrDefault(r => r.Name == OcclusionName) is { } occlusion)
             text += string.Format(inv, "\nocclusion culling: {0:0.000} (frame without it {1:0.000})", occlusion.CostMs, bench.BaselineMs - occlusion.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == ShaftsName) is { } shafts)
+            text += string.Format(inv, "\nsun shafts: {0:0.000} (frame {1} them {2:0.000})",
+                shaftsOn ? shafts.CostMs : -shafts.CostMs, shaftsOn ? "without" : "with", bench.BaselineMs - shafts.CostMs);
         if (computeMs.Count > 0)
         {
             computeMs.Sort();

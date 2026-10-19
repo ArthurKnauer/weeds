@@ -6,7 +6,7 @@ namespace Meadow;
 
 /// <summary>
 /// Pause and settings menu (Esc, or when the window loses focus), in four
-/// tabs: World (lighting preset, wind), Graphics (fullscreen, motion blur,
+/// tabs: World (lighting preset, wind), Graphics (fullscreen, motion blur, sun shafts,
 /// <see cref="Antialiasing"/>), Sound & controls, and Debug (a toggle or button for every debug tool
 /// otherwise reached by key, plus the grass distance markers).
 ///
@@ -31,6 +31,7 @@ public partial class SettingsMenu : Control
     [Export] public PerfPanel Perf { get; set; } = null!;
     [Export] public TuningPanel Tuning { get; set; } = null!;
     [Export] public MotionBlur MotionBlur { get; set; } = null!;
+    [Export] public SunShafts SunShafts { get; set; } = null!;
     [Export] public GrassDistanceMarkers DistanceMarkers { get; set; } = null!;
     [Export] public ShadingRate ShadingRate { get; set; } = null!;
     /// <summary>Open the menu when the window loses focus (off for automated runs).</summary>
@@ -49,7 +50,7 @@ public partial class SettingsMenu : Control
     private OptionButton _lighting = null!, _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
-        _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
+        _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
 
     public event Action<bool>? OpenChanged;
 
@@ -126,6 +127,7 @@ public partial class SettingsMenu : Control
         Lighting: Settings.Lightings[Settings.Lighting].Name,
         Wind: Wind.Strength,
         MotionBlur: MotionBlur.Visible,
+        SunShafts: SunShafts.Visible,
         Fullscreen: AppCommands.IsFullscreen,
         Msaa: Antialiasing.MsaaModes[Antialiasing.MsaaIndex(GetViewport())].Name,
         ScreenAA: Antialiasing.ScreenModes[Antialiasing.ScreenIndex(GetViewport())].Name,
@@ -145,6 +147,8 @@ public partial class SettingsMenu : Control
             Wind.Strength = Mathf.Clamp(wind, 0f, WindController.MaxStrength);
         if (s.MotionBlur is bool blur)
             MotionBlur.Visible = blur;
+        if (s.SunShafts is bool shafts)
+            SunShafts.Visible = shafts;
         if (s.Fullscreen is bool fullscreen && fullscreen != AppCommands.IsFullscreen)
             Trigger(InputActions.ToggleFullscreen);
         if (s.Msaa != null && Antialiasing.FindByName(s.Msaa, Array.ConvertAll(Antialiasing.MsaaModes, m => m.Name)) is >= 0 and int msaa)
@@ -196,6 +200,7 @@ public partial class SettingsMenu : Control
         _lighting.Selected = Settings.Lighting;
         _wind.Value = Wind.Strength;
         _motionBlur.ButtonPressed = MotionBlur.Visible;
+        _sunShafts.ButtonPressed = SunShafts.Visible;
         _volume.Value = Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus));
         _sound.ButtonPressed = !AudioServer.IsBusMute(MasterBus);
         _sensitivity.Value = Player.MouseSensitivity / _baseSensitivity;
@@ -270,6 +275,7 @@ public partial class SettingsMenu : Control
         VBoxContainer graphics = AddTab(tabs, "Graphics");
         _fullscreen = AddCheck(graphics, "Fullscreen  (F11)", on => { if (AppCommands.IsFullscreen != on) Trigger(InputActions.ToggleFullscreen); });
         _motionBlur = AddCheck(graphics, "Motion blur", on => MotionBlur.Visible = on);
+        _sunShafts = AddCheck(graphics, "Sun shafts (rays toward a low sun)", on => SunShafts.Visible = on);
         AddHeader(graphics, "Antialiasing");
         _msaa = AddOption(graphics, "MSAA (edges)", Antialiasing.MsaaModes.Select(m => m.Name), i => Antialiasing.SetMsaa(GetViewport(), i));
         _screenAA = AddOption(graphics, "Screen-space AA", Antialiasing.ScreenModes.Select(m => m.Name), i => Antialiasing.SetScreen(GetViewport(), i));

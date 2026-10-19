@@ -47,6 +47,7 @@ which makes browsing and flipping between them easy.
 5 s without, 5 s with it casting no shadows, 5 s without the canopy shadow,
 5 s without the wind simulation, 5 s with the other near fade mode (pixel
 dither / MSAA coverage), 5 s without tufts, 5 s without occlusion culling,
+5 s with the sun shafts switched the other way (on: they are off by default),
 5 s with it again, GPU medians.
 The grass cost includes the GPU-driven field's compute passes: the
 viewport's GPU time leaves out compute dispatched before it renders, so

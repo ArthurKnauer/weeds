@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://p1k75fg7y1jh"
+path="res://.godot/imported/sun_shafts_composite.glsl-6ff0e22b90b2a3a776145af1afb7b922.res"
+
+[deps]
+
+source_file="res://shaders/sun_shafts_composite.glsl"
+dest_files=["res://.godot/imported/sun_shafts_composite.glsl-6ff0e22b90b2a3a776145af1afb7b922.res"]
+
+[params]
+

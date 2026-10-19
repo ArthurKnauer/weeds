@@ -97,6 +97,17 @@ public static class TuningLayout
     public const string NoiseOctaves = "wind_noise_octaves";
     public const string NoiseLacunarity = "wind_noise_lacunarity";
     public const string NoiseGain = "wind_noise_gain";
+    public const string ShaftsOn = "sun_shafts_on";
+    public const string ShaftsStrength = "sun_shafts_strength";
+    public const string ShaftsThreshold = "sun_shafts_threshold";
+    public const string ShaftsMaxEmission = "sun_shafts_max_emission";
+    public const string ShaftsGlow = "sun_shafts_glow";
+    public const string ShaftsReach = "sun_shafts_reach";
+    public const string ShaftsDecay = "sun_shafts_decay";
+    public const string ShaftsSamples = "sun_shafts_samples";
+    public const string ShaftsFullBelow = "sun_shafts_full_below";
+    public const string ShaftsGoneAbove = "sun_shafts_gone_above";
+    public const string ShaftsOffScreen = "sun_shafts_off_screen";
 
     private static UniformEntry G(string name, string label) => new(TuningTarget.Grass, name, label);
     private static UniformEntry T(string name, string label) => new(TuningTarget.Terrain, name, label);
@@ -352,6 +363,16 @@ public static class TuningLayout
                 new EnvironmentEntry("glow_levels/6", "level 6", 0f, 1f, 0.01f),
                 new EnvironmentEntry("glow_levels/7", "level 7", 0f, 1f, 0.01f),
             }, Folded: true),
+            new("Sun shafts (rays from a low sun past clouds and crests)", new TuningEntry[]
+            {
+                new NodeEntry(ShaftsOn, "on"), new NodeEntry(ShaftsStrength, "strength"),
+                new NodeEntry(ShaftsThreshold, "sky emits above (HDR)"), new NodeEntry(ShaftsMaxEmission, "emission cap"),
+                new NodeEntry(ShaftsGlow, "half emission at (° from the sun)"),
+                new NodeEntry(ShaftsReach, "length (share of the way to the sun)"), new NodeEntry(ShaftsDecay, "decay per sample"),
+                new NodeEntry(ShaftsSamples, "samples"),
+                new NodeEntry(ShaftsFullBelow, "full below sun height (°)"), new NodeEntry(ShaftsGoneAbove, "gone above sun height (°)"),
+                new NodeEntry(ShaftsOffScreen, "fade with the sun off screen (widths)"),
+            }),
         }),
     };
 

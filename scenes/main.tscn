@@ -38,6 +38,7 @@
 [ext_resource type="Texture2D" path="res://assets/wind/blade_sway.exr" id="38_blade_sway_motion"]
 [ext_resource type="Shader" uid="uid://cj4h7rik3fy1h" path="res://shaders/canopy_trample.gdshader" id="39_canopy_trample_shader"]
 [ext_resource type="Script" path="res://scripts/Boulders.cs" id="40_boulders"]
+[ext_resource type="Script" path="res://scripts/SunShafts.cs" id="41_sun_shafts"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -390,6 +391,12 @@ far = 900.0
 script = ExtResource("27_motion_blur")
 Camera = NodePath("..")
 
+[node name="SunShafts" type="Node3D" parent="Player/Head/Camera3D" unique_id=1739562801 node_paths=PackedStringArray("Camera", "Sun")]
+visible = false
+script = ExtResource("41_sun_shafts")
+Camera = NodePath("..")
+Sun = NodePath("../../../../Sun")
+
 [node name="Motes" type="GPUParticles3D" parent="Player" unique_id=107237702]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
 cast_shadow = 0
@@ -461,7 +468,7 @@ theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 15
 
-[node name="PerfPanel" type="Control" parent="Hud" unique_id=1920138687 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "Motes", "Sun", "WorldEnvironment", "Clouds", "CanopyShadow", "CanopySim", "Above")]
+[node name="PerfPanel" type="Control" parent="Hud" unique_id=1920138687 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "Motes", "Sun", "WorldEnvironment", "Clouds", "CanopyShadow", "CanopySim", "SunShafts", "Above")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -479,9 +486,10 @@ WorldEnvironment = NodePath("../../WorldEnvironment")
 Clouds = NodePath("../../Clouds")
 CanopyShadow = NodePath("../../Sun/CanopySun")
 CanopySim = NodePath("../../CanopySim")
+SunShafts = NodePath("../../Player/Head/Camera3D/SunShafts")
 Above = NodePath("../Stats")
 
-[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Flowers", "Boulders", "Settings", "DistanceMarkers", "CanopyShadow", "Wind", "CanopySim")]
+[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Flowers", "Boulders", "Settings", "DistanceMarkers", "CanopyShadow", "Wind", "CanopySim", "SunShafts")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -500,8 +508,9 @@ DistanceMarkers = NodePath("../../DistanceMarkers")
 CanopyShadow = NodePath("../../Sun/CanopySun")
 Wind = NodePath("../../Wind")
 CanopySim = NodePath("../../CanopySim")
+SunShafts = NodePath("../../Player/Head/Camera3D/SunShafts")
 
-[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Commands", "Perf", "Tuning", "MotionBlur", "DistanceMarkers", "ShadingRate")]
+[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Commands", "Perf", "Tuning", "MotionBlur", "SunShafts", "DistanceMarkers", "ShadingRate")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -517,6 +526,7 @@ Commands = NodePath("../../Commands")
 Perf = NodePath("../PerfPanel")
 Tuning = NodePath("../TuningPanel")
 MotionBlur = NodePath("../../Player/Head/Camera3D/MotionBlur")
+SunShafts = NodePath("../../Player/Head/Camera3D/SunShafts")
 DistanceMarkers = NodePath("../../DistanceMarkers")
 ShadingRate = NodePath("../../ShadingRate")
 

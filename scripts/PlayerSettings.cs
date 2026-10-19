@@ -11,7 +11,7 @@ namespace Meadow;
 /// <see cref="SettingsMenu"/> captures, applies, loads and saves them.
 /// </summary>
 public sealed record PlayerSettings(
-    string? Lighting = null, float? Wind = null, bool? MotionBlur = null, bool? Fullscreen = null,
+    string? Lighting = null, float? Wind = null, bool? MotionBlur = null, bool? SunShafts = null, bool? Fullscreen = null,
     string? Msaa = null, string? ScreenAA = null, float? RenderScale = null, bool? Sound = null, float? Volume = null, float? Sensitivity = null, bool? HeadBob = null)
 {
     public const string Path = "user://settings.cfg";
@@ -28,6 +28,7 @@ public sealed record PlayerSettings(
         Write(config, "world", "lighting", Lighting);
         Write(config, "world", "wind", Wind);
         Write(config, "world", "motion_blur", MotionBlur);
+        Write(config, "graphics", "sun_shafts", SunShafts);
         Write(config, "world", "fullscreen", Fullscreen);
         Write(config, "graphics", "msaa", Msaa);
         Write(config, "graphics", "screen_aa", ScreenAA);
@@ -42,6 +43,7 @@ public sealed record PlayerSettings(
         Lighting: ReadString(config, "world", "lighting"),
         Wind: ReadFloat(config, "world", "wind"),
         MotionBlur: ReadBool(config, "world", "motion_blur"),
+        SunShafts: ReadBool(config, "graphics", "sun_shafts"),
         Fullscreen: ReadBool(config, "world", "fullscreen"),
         Msaa: ReadString(config, "graphics", "msaa"),
         ScreenAA: ReadString(config, "graphics", "screen_aa"),

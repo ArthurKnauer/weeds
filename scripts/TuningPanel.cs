@@ -39,6 +39,7 @@ public partial class TuningPanel : Control
     [Export] public CanopyShadow CanopyShadow { get; set; } = null!;
     [Export] public WindController Wind { get; set; } = null!;
     [Export] public CanopySim CanopySim { get; set; } = null!;
+    [Export] public SunShafts SunShafts { get; set; } = null!;
 
     public const string SavePath = "user://tuning.cfg";
     /// <summary>The saved file's section for the global shader parameters.</summary>

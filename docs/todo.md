@@ -59,13 +59,17 @@ so each item first needs occluders worth culling against.
   are ground, anything over a step (0.45 m) is a wall to slide along
   (`BoulderCollision`). Open: blades still grow inside them (the compute
   could skip blades within a boulder's footprint).
-- [ ] **Occlusion culling (HZB): test holes in motion.** Built 2026-10-19
-  and off by default (O, `docs/done.md`; why off: `docs/grass-culling.md`
-  → "Why it is off by default"). It tests against last frame's depth, so
-  fast turns, teleports and origin shifts may leave grass missing for a
-  frame. Walk and turn with O on (`tools/hzb_rock.sh`); the user judges
-  motion. If holes show, skip the test for a frame after a teleport or
-  shift, or above a turn rate.
+**HZB occlusion culling: low priority** (decided 2026-10-19). It loses
+under MSAA, and we prefer MSAA for now. Revisit only when the world has
+many more occluders (dense rocks, trees, buildings), or if MSAA is dropped.
+Built and off by default (O, `docs/done.md`; why: `docs/grass-culling.md`
+→ "Why it is off by default").
+
+- [ ] **Occlusion culling (HZB): test holes in motion.** It tests against
+  last frame's depth, so fast turns, teleports and origin shifts may leave
+  grass missing for a frame. Walk and turn with O on (`tools/hzb_rock.sh`);
+  the user judges motion. If holes show, skip the test for a frame after a
+  teleport or shift, or above a turn rate.
 - [ ] **Occlusion culling: a cheaper MSAA depth resolve.** The 0.10 ms
   resolve `AccessResolvedDepth` forces is what makes it lose with MSAA.
   Check in Godot's source whether the forward renderer can resolve depth
@@ -86,6 +90,9 @@ so each item first needs occluders worth culling against.
   building: whether an indirect count written after the prepass is
   honoured by the opaque pass, and what phase-2 blades lose by missing the
   prepass (SSAO and the normal-roughness buffer).
+
+Other culling:
+
 - [ ] **Exact occluder depth for this frame.** Our occluders are known
   analytically: the terrain is a height field and the boulders are seeded.
   A pass 0 could rasterise them into a small depth image (e.g. 256 × 128,

@@ -54,6 +54,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
   Pass the engine flag `--fixed-fps 60` too; seconds count at that rate.
 - `--wind-view`: starts in the wind view (key 2); `--wind-view=pattern` in its gust-pattern mode.
 - `--canopy-sim=off|on`: the wind simulation near the player (key 3).
+- `--no-boulders`: leaves the boulders out, e.g. to compare the bench or the grass culling with and without them.
 - `--wind-wav=out.wav`: records 15 s of the wind sound (plus its driving levels in out.wav.csv) and quits.
 - `--only=movement,menu`: smoke test only, the steps to run.
 

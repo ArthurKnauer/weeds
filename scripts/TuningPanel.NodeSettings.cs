@@ -66,6 +66,22 @@ public partial class TuningPanel
             () => Grass.NearDensityFadeEnd, Loaded(Grass.NearDensityFadeEnd),
             Rebuilding(Grass, () => Grass.NearDensityFadeEnd, v => Grass.NearDensityFadeEnd = v),
             TuningLayout.GrassNearFadeEnd, "Grass.NearDensityFadeEnd: back to the base density from here", (0, 32, 0.5));
+        const string bouldersHeading = "; Boulders node (main.tscn)";
+        yield return new Tunable("Boulders", "PerHectare", bouldersHeading, "PerHectare = ",
+            () => Boulders.PerHectare, Loaded(Boulders.PerHectare), v => Boulders.PerHectare = (float)v.AsDouble(),
+            TuningLayout.RockDensity, "Boulders.PerHectare: mean boulders per 10 000 m²", (0, 300, 1));
+        yield return new Tunable("Boulders", "MedianSize", bouldersHeading, "MedianSize = ",
+            () => Boulders.MedianSize, Loaded(Boulders.MedianSize), v => Boulders.MedianSize = (float)v.AsDouble(),
+            TuningLayout.RockMedianSize, "Boulders.MedianSize: half the boulders are smaller, metres across", (0.05, 5, 0.05));
+        yield return new Tunable("Boulders", "MaxSize", bouldersHeading, "MaxSize = ",
+            () => Boulders.MaxSize, Loaded(Boulders.MaxSize), v => Boulders.MaxSize = (float)v.AsDouble(),
+            TuningLayout.RockMaxSize, "Boulders.MaxSize: all but the share below are smaller; with the median it sets the spread of ln(size), s = ln(max / median) / z", (0.05, 5, 0.05));
+        yield return new Tunable("Boulders", "PercentAboveMax", bouldersHeading, "PercentAboveMax = ",
+            () => Boulders.PercentAboveMax, Loaded(Boulders.PercentAboveMax), v => Boulders.PercentAboveMax = (float)v.AsDouble(),
+            TuningLayout.RockAboveMax, "Boulders.PercentAboveMax: this share of the boulders is larger than max (1 %: z = 2.33, 5 %: z = 1.64)", (0.1, 20, 0.1));
+        yield return new Tunable("Boulders", "MinSize", bouldersHeading, "MinSize = ",
+            () => Boulders.MinSize, Loaded(Boulders.MinSize), v => Boulders.MinSize = (float)v.AsDouble(),
+            TuningLayout.RockMinSize, "Boulders.MinSize: no boulder is smaller (sizes below are drawn again)", (0.05, 5, 0.05));
         const string motesHeading = "; Motes node (main.tscn)";
         yield return new Tunable("Motes", "amount", motesHeading, "amount = ",
             () => Motes.Amount, Loaded(Motes.Amount), v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()),

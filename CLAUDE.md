@@ -85,6 +85,7 @@ Use judgement; skipping is often right. Say what was run and what was skipped.
   | `movement`  | walk, sprint, jump, crouch, fly, footsteps           | player, input, terrain height, footsteps |
   | `origin`    | floating-origin shift while walking                  | floating origin, player, streaming |
   | `teleports` | far teleports, bounded chunk streaming, terrain follows | streaming, chunks, floating origin, terrain |
+  | `boulders`  | a tall boulder blocks the player, a low one is walked over | boulders, player, ground |
   | `lighting`  | lighting presets turn the sun                        | lighting presets, sun |
   | `menu`      | pause menu widgets, antialiasing options             | settings menu, input, antialiasing |
   | `tuning`    | tuning panel cursor, number fields, popups, wheel, Esc order | tuning panel, mouse capture |

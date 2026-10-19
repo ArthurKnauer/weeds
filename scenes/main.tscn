@@ -37,6 +37,7 @@
 [ext_resource type="Script" path="res://scripts/BladeSway.cs" id="37_blade_sway"]
 [ext_resource type="Texture2D" path="res://assets/wind/blade_sway.exr" id="38_blade_sway_motion"]
 [ext_resource type="Shader" uid="uid://cj4h7rik3fy1h" path="res://shaders/canopy_trample.gdshader" id="39_canopy_trample_shader"]
+[ext_resource type="Script" path="res://scripts/Boulders.cs" id="40_boulders"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -366,9 +367,14 @@ Seed = 4242
 MaxDistance = 70.0
 ShadowCastingDistance = 12.0
 
+[node name="Boulders" type="Node3D" parent="." node_paths=PackedStringArray("Target", "Ground")]
+script = ExtResource("40_boulders")
+Target = NodePath("../Player")
+Ground = NodePath("../Terrain")
+
 [node name="Player" type="Node3D" parent="." unique_id=1450333719 node_paths=PackedStringArray("Ground", "Head", "Camera")]
 script = ExtResource("4_player")
-Ground = NodePath("../Terrain")
+Ground = NodePath("../Boulders")
 Head = NodePath("Head")
 Camera = NodePath("Head/Camera3D")
 
@@ -475,7 +481,7 @@ CanopyShadow = NodePath("../../Sun/CanopySun")
 CanopySim = NodePath("../../CanopySim")
 Above = NodePath("../Stats")
 
-[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Flowers", "Settings", "DistanceMarkers", "CanopyShadow", "Wind", "CanopySim")]
+[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Flowers", "Boulders", "Settings", "DistanceMarkers", "CanopyShadow", "Wind", "CanopySim")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -488,6 +494,7 @@ Grass = NodePath("../../Grass")
 Motes = NodePath("../../Player/Motes")
 Terrain = NodePath("../../Terrain")
 Flowers = NodePath("../../Flowers")
+Boulders = NodePath("../../Boulders")
 Settings = NodePath("../../SceneSettings")
 DistanceMarkers = NodePath("../../DistanceMarkers")
 CanopyShadow = NodePath("../../Sun/CanopySun")

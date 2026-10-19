@@ -29,6 +29,10 @@ public partial class PlayerController : Node3D
     [Export] public float CrouchSpeed { get; set; } = 2f;
     [Export] public float JumpVelocity { get; set; } = 5f;
     [Export] public float Gravity { get; set; } = 15f;
+    /// <summary>Highest ledge (m) the player walks up onto; higher ones block (<see cref="IObstacles"/>).</summary>
+    [Export] public float StepHeight { get; set; } = 0.45f;
+    /// <summary>How close (m) the player's centre comes to an obstacle.</summary>
+    [Export] public float BodyRadius { get; set; } = 0.3f;
 
     [ExportGroup("Fly")]
     [Export] public float FlySpeed { get; set; } = 12f;
@@ -171,12 +175,22 @@ public partial class PlayerController : Node3D
         Crouching = !Flying && InputEnabled && Input.IsActionPressed(InputActions.Crouch);
         bool sprinting = !Crouching && InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
         Vector3 position = Flying ? Fly(dt, input) : Walk(dt, input, sprinting);
+        if (_ground is IObstacles obstacles)
+        {
+            Vector3 moved = obstacles.Slide(GlobalPosition, position, BodyRadius, StepHeight);
+            if (moved.X != position.X)
+                _velocity.X = 0f;
+            if (moved.Z != position.Z)
+                _velocity.Z = 0f;
+            position = moved;
+        }
         bool wasGrounded = _grounded;
         float fallSpeed = -_velocity.Y;
 
-        // Never below the ground; walking also snaps to it (glued downhill).
+        // Never below the ground; walking also snaps to it (glued downhill). Asked from a
+        // step above the feet, so a ledge up to StepHeight counts as ground to step onto.
         float ground = 0f;
-        bool hasGround = _ground.TryGetHeight(position, out ground);
+        bool hasGround = _ground.TryGetHeight(position + Vector3.Up * StepHeight, out ground);
         if (hasGround && (position.Y <= ground || (!Flying && _grounded && _velocity.Y <= 0f && position.Y - ground < 0.35f)))
         {
             position.Y = ground;

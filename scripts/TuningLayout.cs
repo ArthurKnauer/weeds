@@ -53,6 +53,11 @@ public static class TuningLayout
     public const string GrassNearFadeEnd = "grass_near_fade_end";
     public const string FlowerDensity = "flower_density";
     public const string FlowerCardHeight = "flower_card_height";
+    public const string RockDensity = "rock_density";
+    public const string RockMedianSize = "rock_median_size";
+    public const string RockAboveMax = "rock_above_max";
+    public const string RockMinSize = "rock_min_size";
+    public const string RockMaxSize = "rock_max_size";
     public const string MoteCount = "mote_count";
     public const string MoteLifetime = "mote_lifetime";
     public const string CanopyShadowOn = "canopy_shadow";
@@ -263,6 +268,16 @@ public static class TuningLayout
             new("Field", new TuningEntry[] { new NodeEntry(FlowerDensity, "plants per m²"), new NodeEntry(FlowerCardHeight, "card height (m)") }),
             new("Wind (stiffer than the grass)", new TuningEntry[] { F("wind_bend", "bend"), F("flutter", "flutter"), F("sway_height_stiffness", "sway stiffness by height"), F("bend_knee", "soft bend limit from (1.25 = hard)") }),
         }, AutoMaterial: TuningTarget.Flowers),
+        new("Rocks", new TuningSection[]
+        {
+            new("Boulders", new TuningEntry[] { new NodeEntry(RockDensity, "count per hectare") }),
+            new("Size (log-normal: many small, a few large)", new TuningEntry[]
+            {
+                new NodeEntry(RockMedianSize, "median size (m, half are smaller)"),
+                new NodeEntry(RockMaxSize, "max size (m, a few go beyond)"), new NodeEntry(RockAboveMax, "larger than max (%)"),
+                new NodeEntry(RockMinSize, "min size (m, none smaller)"),
+            }),
+        }),
         new("Motes", new TuningSection[]
         {
             new("Particles", new TuningEntry[] { new NodeEntry(MoteCount, "count"), new NodeEntry(MoteLifetime, "lifetime (s)") }),

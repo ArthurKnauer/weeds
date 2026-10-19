@@ -35,6 +35,7 @@ public partial class SmokeTest : Node
 
     private PlayerController _player = null!;
     private Terrain _terrain = null!;
+    private Boulders _boulders = null!;
     private GrassField _grass = null!;
     private GrassField _flowers = null!;
     private TuningPanel _tuning = null!;
@@ -57,6 +58,7 @@ public partial class SmokeTest : Node
         AddChild(main);
         _player = main.GetNode<PlayerController>("Player");
         _terrain = main.GetNode<Terrain>("Terrain");
+        _boulders = main.GetNode<Boulders>("Boulders");
         _grass = main.GetNode<GrassField>("Grass");
         _flowers = main.GetNode<GrassField>("Flowers");
         _origin = main.GetNode<FloatingOrigin>("FloatingOrigin");
@@ -124,9 +126,10 @@ public partial class SmokeTest : Node
 
     private (double X, double Z) World => WorldOrigin.ToWorldPrecise(_player.GlobalPosition);
 
+    // What the player stands on (the terrain or a boulder), asked as the player asks it.
     private float GroundHeight()
     {
-        _terrain.TryGetHeight(_player.GlobalPosition, out float height);
+        ((IGround)_player.Ground).TryGetHeight(_player.GlobalPosition + Vector3.Up * _player.StepHeight, out float height);
         return height;
     }
 
@@ -151,6 +154,7 @@ public partial class SmokeTest : Node
         ("movement", Movement),            // walk, sprint, jump, crouch, fly, footsteps
         ("origin", WalkAcrossOriginShift), // floating-origin shift while walking
         ("teleports", Teleports),          // far teleports, bounded chunk streaming, terrain follows
+        ("boulders", BoulderCollisions),   // tall boulders block, low ones are stepped onto
         ("lighting", LightingPresets),     // lighting presets turn the sun
         ("shading", ShadingViews),         // P steps through the shading views, Shift+P back, Ctrl+P to the scene
         ("menu", Menu),                    // pause menu widgets
@@ -236,9 +240,13 @@ public partial class SmokeTest : Node
 
         await Tap(InputActions.ToggleTimeFreeze);
         Check(GameTime.Frozen, "T must stop time");
+        // The HUD runs on real time (the hint fades, toasts expire): compare the world only.
+        _hud.Visible = false;
+        await Frames(1);
         Image still = Frame();
         await Frames(30);
         float frozen = FrameDifference(still, Frame());
+        _hud.Visible = true;
         Check(frozen < 0.01f, $"nothing may move while time stands still (frame difference {frozen:0.000})");
 
         var start = World;
@@ -467,6 +475,58 @@ public partial class SmokeTest : Node
             Check(new Vector2(_terrain.GlobalPosition.X - scene.X, _terrain.GlobalPosition.Z - scene.Z).Length() < 5f, "terrain must follow the player");
             Step($"teleport to ({x}, {z}): origin {WorldOrigin.Offset}, {_grass.ActiveChunkCount} grass chunks");
         }
+    }
+
+    private async Task BoulderCollisions()
+    {
+        Check(_boulders.Count > 0, "no boulders around the player");
+        Vector3 start = _player.GlobalPosition;
+        float Rise(BoulderCollision.Placed b)
+        {
+            _terrain.TryGetHeight(b.Origin, out float ground);
+            return _boulders.TopAt(b.Origin.X, b.Origin.Z) - ground;
+        }
+        // Nearest first, so the boulders are well inside the streamed range.
+        var near = _boulders.Placed.OrderBy(b => b.Origin.DistanceSquaredTo(start)).ToList();
+        BoulderCollision.Placed tall = near.FirstOrDefault(b => Rise(b) > 1.0f);
+        BoulderCollision.Placed low = near.FirstOrDefault(b => Rise(b) is > 0.15f and < 0.35f && b.Size > 0.8f);
+        Check(tall.Size > 0f && low.Size > 0f, "no tall and low boulder to test against");
+
+        // Walk at the tall one along +x from 4 m away (yaw -90°: forward is +x).
+        async Task<Vector3> WalkAt(BoulderCollision.Placed b, double seconds)
+        {
+            _player.Rotation = new Vector3(0f, -Mathf.Pi / 2f, 0f);
+            Vector3 begin = b.Origin + new Vector3(-(b.Size + 1.5f), 0f, 0f);
+            _terrain.TryGetHeight(begin, out float y);
+            _player.GlobalPosition = begin with { Y = y };
+            await Frames(3);
+            float highest = float.NegativeInfinity;
+            Input.ActionPress(InputActions.MoveForward);
+            for (double t = 0; t < seconds; t += GetProcessDeltaTime())
+            {
+                await Frames(1);
+                if (_player.GlobalPosition.X >= b.Origin.X - 0.1f && _player.GlobalPosition.X <= b.Origin.X + 0.1f)
+                    highest = Mathf.Max(highest, _player.GlobalPosition.Y);
+            }
+            Input.ActionRelease(InputActions.MoveForward);
+            await Seconds(0.3);
+            return new Vector3(_player.GlobalPosition.X, highest, _player.GlobalPosition.Z);
+        }
+
+        Vector3 stopped = await WalkAt(tall, 2.0);
+        Check(float.IsNegativeInfinity(_boulders.TopAt(stopped.X, stopped.Z)), $"walked into a boulder {Rise(tall):0.0} m high, to {stopped}");
+        Check(stopped.X > tall.Origin.X - tall.Size - 1.2f, $"stopped at {stopped.X - tall.Origin.X:0.0} m, far short of the boulder");
+        Check(Grounded(), "not on the ground next to the tall boulder");
+
+        Vector3 crossed = await WalkAt(low, 2.5);
+        float top = _boulders.TopAt(low.Origin.X, low.Origin.Z);
+        Check(crossed.Y > top - 0.1f, $"walked through a boulder {Rise(low):0.00} m high instead of over it (at {crossed.Y:0.00}, its top {top:0.00})");
+        Check(crossed.X > low.Origin.X + low.Size * 0.5f, $"stuck on the low boulder at {crossed.X - low.Origin.X:0.0} m");
+        Step($"boulders: stopped {tall.Origin.X - stopped.X:0.0} m from a {Rise(tall):0.0} m one, walked over a {Rise(low):0.00} m one");
+
+        _player.Rotation = Vector3.Zero;
+        _player.GlobalPosition = start;
+        await Seconds(4.0); // come to rest: the next step compares frames, and the grass near a teleport settles for a few seconds
     }
 
     private async Task LightingPresets()

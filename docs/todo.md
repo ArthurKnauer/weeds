@@ -52,9 +52,13 @@ terrain-only ceiling is measured (below, "Cull blades hidden behind
 hills": 0 at the spawn, ~0.015 ms at the median pose, 0.155 ms at a crest),
 so each item first needs occluders worth culling against.
 
-- [ ] **Boulders as occluders** (in progress): scattered boulders of 0.3–2 m
-  (normal distribution) give the culling something besides the terrain to
-  hide grass behind, and the H view something to show.
+- [x] **Boulders as occluders** (2026-10-19, `Boulders.cs`): 30 per
+  hectare, 0.3–2 m (normal distribution), out to 300 m; 0.007 ms of frame
+  at the spawn, `--no-boulders` leaves them out. They give the culling
+  something besides the terrain to hide grass behind. They collide: tops
+  are ground, anything over a step (0.45 m) is a wall to slide along
+  (`BoulderCollision`). Open: blades still grow inside them (the compute
+  could skip blades within a boulder's footprint).
 - [ ] **Occlusion probe sees the boulders.** Add the boulders to the
   probe's line-of-sight march (each as its inscribed sphere, which keeps it
   conservative), so the ceiling with boulders is measured before any real

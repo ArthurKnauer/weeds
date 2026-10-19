@@ -48,8 +48,8 @@ mesh-shader grass): on the GPU, coarse units first and blades second,
 distance thinning, the frustum, and occlusion against a depth pyramid
 (Hi-Z / HZB). We have the thinning, the frustum and per-blade tests
 (`docs/grass-culling.md`). Missing are occlusion and a tile level. The
-terrain-only ceiling is measured (below, "Cull blades hidden behind
-hills": 0 at the spawn, ~0.015 ms at the median pose, 0.155 ms at a crest),
+terrain-only ceiling is measured (`docs/grass-culling.md`, "Terrain only:
+a horizon test": 0 at the spawn, ~0.015 ms at the median pose, 0.155 ms at a crest),
 so each item first needs occluders worth culling against.
 
 - [x] **Boulders as occluders** (2026-10-19, `Boulders.cs`): 30 per
@@ -88,7 +88,7 @@ Other culling:
   analytically: the terrain is a height field and the boulders are seeded.
   A pass 0 could rasterise them into a small depth image (e.g. 256 × 128,
   boulders as inscribed spheres or ellipsoids, the terrain as the horizon
-  test below) and pass 1 tests against it: no last frame, no holes, no MSAA
+  test in `docs/grass-culling.md`) and pass 1 tests against it: no last frame, no holes, no MSAA
   resolve, but no grass hiding grass. The alternative to the HZB if it
   shows holes in motion.
 - [ ] **A tile level.** A 12 m chunk is tested as a whole on the CPU, then
@@ -106,28 +106,54 @@ stage, no instance buffer), as Godot 4.7 does not expose them.
 
 ## Look
 
-- [ ] **Wind response by blade orientation and uprightness** (G8, Jahrmann).
-  Blades edge-on to the wind, or already pushed flat, move less.
-  - **Source:** [PP] (see "From GPU-driven grass outside Godot")
-    [`GrassPhysics.compute` L78–L84](https://github.com/shaderw1tch/unity-interactive-grass/blob/4efb5ffcbce62aeefc0f551f8f2ff0ec9c3f0ae8/Assets/Scripts/Shaders/GrassPhysics.compute#L78-L84),
-    Jahrmann's terms: the wind force × `(1 - |dot(ŵ, normalize(v2 - v0))|)`
-    × `dot(v2 - v0, up) / h`. The first term uses the direction of the tip
-    (v2 − v0), not the blade's facing: a blade already bent along the wind
-    takes less. The second is uprightness: a flattened blade takes less.
-  - **Ours:** `grass_bend` (`grass_common.gdshaderinc` L209–L243) adds the
-    sway to `lean`, the push and `trampled`, and only clamps the sum at
-    1.25. So a trampled or pushed-flat blade sways as much as an upright
-    one. Our bend is stateless, so take the tip direction from the part
-    that isn't wind: `rest = lean + push + trampled`. With that, the first
-    term adds little to the second (the horizontal part of the tip
-    direction is about `|rest| / 1.25`), so use uprightness only.
-  - **How:** compute the push before the sway line, then
-    `float upright = 1.0 - smoothstep(0.0, 1.25, length(rest));` and
-    multiply the sway (`sway + ... * flick.y * 0.35`) by
-    `mix(1.0, upright, wind_upright)` before `* wind_bend`. Uniform
-    `wind_upright : hint_range(0.0, 1.0, 0.05) = 0.0` in grass_common's
-    wind group; a row in Wind → "Blades". The facing part (blades edge-on
-    to the wind) is done: "Blades turn into the wind" (`docs/done.md`).
+- [ ] **Fit the wind response to a blade model** (`wind_upright`,
+  `bend_knee`). G8 added `wind_upright` (`docs/done.md`, off by default):
+  the sway scales by `mix(1, upright, wind_upright)`,
+  `upright = 1 - smoothstep(0, 1.25, length(lean + push + trampled))`.
+  Seen in game: at 1, fewer blades bend fully down as a gust passes.
+  But 1 is stronger than Jahrmann's term, which scales the wind by
+  the tip height / length (about cos of the tilt), so it is still 0.5 at
+  our largest bend (1.25, tip ~60° over). Sway kept, assuming the tilt
+  grows linearly with the bend (rough):
+
+  | blade | Jahrmann | slider 1 | slider 0.5 |
+  |---|---|---|---|
+  | ordinary lean (0.35) | 96 % | 81 % | 90 % |
+  | pushed (0.84) | 77 % | 25 % | 63 % |
+  | fully bent (1.25) | 50 % | 0 % | 50 % |
+
+  The smoothstep drops too early; 0.5 matches only at the ends. The soft
+  limit (`bend_knee`) already removes part of the sway along the bend
+  (not across it), so the two stack. Any value above 0 also lowers the
+  field's overall sway (the lean counts), which may want a higher
+  `wind_bend`.
+  - **Plan:** `tools/fit_wind_response.py` (numpy, scipy): the blade as an
+    inextensible elastic strip clamped at the root (large-deflection
+    cantilever; Luhar & Nepf 2011, de Langre 2008), loaded by drag on the
+    wind's normal component (∝ (u·n)²), its stiffness relative to its rest
+    shape (curved for the lean, flatter when trampled), its weight, and
+    the canopy wind profile (wind falls off roughly exponentially below
+    the canopy top, so a flattened blade sits in slower air, which
+    Jahrmann ignores and may matter more).
+    1. *Knee:* steady shapes over a range of wind loads give tip
+       displacement against load; it saturates as the blade
+       reconfigures. Fit `bend_knee` (the tanh roll-off) to it.
+    2. *Uprightness:* from each starting bend (lean, push, trample, the
+       gust itself), add a small gust and measure the extra tip motion.
+       That ratio is the realistic upright curve: fit `wind_upright`, or
+       change the curve (e.g. to the cosine above, so 1 means "as the
+       model").
+    Compare through our drawn shape (`grass_bent_point`,
+    `grass_bent_length_inv` mirrored in Python), not an idealised one.
+  - **Limits:** the wind / stiffness ratio (`wind_bend`) stays free, so
+    fit over the range our gusts reach. The push is a leg holding the
+    blade (a contact, not a load): model it crudely as a held point and
+    say so. GRASS_BEND_MAX is partly a drawing limit (beyond it the top
+    hooks into the ground), so the fit only moves the knee below it.
+  - **Output:** a write-up in `docs/` with the fitted values and the fit
+    error (plots if matplotlib gets installed, otherwise tables), then
+    the values or curve in the shader, with the perf rule's bench and
+    screenshot diff.
 - [ ] **Tufts mixed with single blades** (G7, Jahrmann). Some blades belong to
   no tuft; currently every blade belongs to one.
 - [ ] **Flowers in the grass canopy.** Grass blades are shaded by their depth
@@ -560,79 +586,13 @@ commits read:
 [PP] = shaderw1tch/unity-interactive-grass `4efb5ff`, the code behind
 Phuong Pham's write-up
 (`https://github.com/shaderw1tch/unity-interactive-grass/blob/4efb5ffcbce62aeefc0f551f8f2ff0ec9c3f0ae8/Assets/Scripts/Shaders/`).
-One idea is new: occlusion culling, below. The rest adds to items above:
+One idea was new: occlusion culling, now done as HZB culling (`docs/done.md`;
+the terrain-only horizon test it first recommended is superseded, see
+`docs/grass-culling.md` → "Terrain only: a horizon test"). The rest adds to items above:
 G4 "Length-preserving blade curve" (measured: bent blades are up to 25 %
 too long; a fix), G8 "Wind response by blade orientation", "Spring-back
 after the push" (a cheap option) and "Forward-scattering glow" (a second
 source).
-
-- [ ] **Cull blades hidden behind hills** (occlusion culling). Measure the
-  gain first. Both projects cull what the scene hides, and we cull only by
-  the frustum. Our hills rise ±17 m with a wavelength of about 220 m, and
-  the grass reaches 180 m. So from a valley or a slope the grass behind the
-  next crest is drawn and then lost in the depth test. The prepass
-  (`depth_prepass_alpha`) keeps its pixel cost low, but each of those
-  blades still costs its vertices, its rasterization and its prepass depth.
-  - **Sources:** [EH] `Shaders/ProceduralGrassRender/Resources/FrustrumCulling.compute`
-    [L41–L91](https://github.com/EricHu33/UnityGrassIndirectRenderingExample/blob/8a8ebaac83df1e2b28bda302bec10f4d5fbded52/Assets/Shaders/ProceduralGrassRender/Resources/FrustrumCulling.compute#L41-L91),
-    a Hi-Z test (after ellioman's Indirect-Rendering-With-Compute-Shaders).
-    It projects the 8 corners of a fixed 0.75 × 1.6 m box per blade, picks
-    the depth-pyramid mip from the screen rectangle, and samples it 8 × 25
-    times. The pyramid keeps the farthest depth per texel
-    (`ShaderInclude_HiZ.cginc` L52–L72, a `GatherRed` min). It comes from the
-    last frame's depth. [PP] `GrassCulling.compute`
-    [L41–L53, L83–L111](https://github.com/shaderw1tch/unity-interactive-grass/blob/4efb5ffcbce62aeefc0f551f8f2ff0ec9c3f0ae8/Assets/Scripts/Shaders/GrassCulling.compute#L41-L111)
-    is simpler: it tests the root, the curve's midpoint and the tip against
-    the camera depth texture, and drops the blade only if all three are in
-    front of the depth there.
-  - **Ours:** `classify()` in `shaders/grass_cull.glsl.gdshaderinc`
-    L105–L134: LOD thinning, then a sphere against the frustum, widened along
-    the sun for shadow casters. The compute runs on the render thread before
-    the frame draws (`GrassGpuField.Dispatch`, `CallOnRenderThread`), so this
-    frame's depth doesn't exist yet.
-  - **Why not Hi-Z:** a depth pyramid would come from the last frame (a
-    `CompositorEffect` copying and reducing the depth, like
-    `MotionBlurEffect`) and would need reprojecting with the last frame's
-    camera. When turning fast, after a teleport or after a floating-origin
-    shift, grass that the last frame hid would be missing for a frame: holes
-    at the screen edge. It is also a full extra pass each frame. (Engines
-    avoid the holes with two-pass occlusion; with boulders as occluders it
-    is worth a try: "Culling: what to try next" under Performance.)
-  - **Recommended: a horizon test against the terrain.** The terrain is our
-    only large occluder, and it is a height field, so its occlusion can be
-    computed exactly for this frame, before culling. A small pass 0 before
-    pass 1: one thread per azimuth column around the camera (e.g. 2048
-    columns, or only those within the horizontal field of view plus a
-    margin). Each thread marches outward over `world_sample(xz).height`
-    (steps growing with distance, e.g. 0.5 m near and 4 m at 180 m; the
-    baked heights inside `world_data`, analytic outside) and writes, per
-    distance ring, the largest elevation slope so far,
-    `(height - eye_y) / d`, into a small image (columns × rings, R16F or
-    R32F). In `classify()`, a blade is hidden when the slope of its highest
-    point, `(ground + max_plant_height - eye_y) / dist`, is below the
-    horizon slope at its column and at the ring just before
-    `dist - max_reach`. Stay conservative: take the maximum of the
-    neighbouring columns the plant's radius covers, and subtract a small
-    margin. Shadow casters skip the test: they all stand within
-    `shadow_fade_end` of the player (`grass_casts_shadow`), where hardly
-    anything hides them, and a hidden caster's shadow can still fall into
-    view.
-  - **Measured 2026-10-19** (`docs/grass-culling.md`, `docs/perf/2026-10-19-occlusion-probe`,
-    `--occlusion-probe[=cull]`, an exact brute-force march): of ~145 k drawn
-    blades the terrain hides 0 % at the spawn, 4 % at a median random pose,
-    21 % at the 75th percentile and 45 % looking up at a crest. Culling them
-    saves 0.078 ms and 0.155 ms at those last two (about 2.5 µs per 1000
-    blades), with identical screenshots. So little on average, but it
-    trims the worst views (0.80–0.88 ms of grass, against 0.68 at the spawn)
-    back to ~0.73. Worth building only if the horizon pass costs well
-    under ~0.03 ms.
-  - **Flower cards too:** they still draw per chunk. A chunk-level version
-    on the CPU (the same horizon over chunk corners) could hide whole card
-    chunks; `WorldNoise.cs` mirrors the height.
-  - **Cost:** 2048 columns × ~150 steps ≈ 300 k height lookups per frame
-    in one dispatch, plus one image fetch per blade in pass 1. Bench it
-    with the perf rule and compare the screenshots: identical, unless the
-    test hides something visible (then the margin is too small).
 
 Looked at in the two projects and not taken:
 - [EH]'s cell culling on the CPU before the compute (to bound the memory

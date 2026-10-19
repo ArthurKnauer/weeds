@@ -130,16 +130,51 @@ Saved includes the smaller pass 3. About 2.5 µs per 1000 hidden blades
 identical pixel for pixel. So: little on average, but the hilly views are
 the expensive ones, and culling would bring them back to ~0.73 ms.
 
-### If it gets built: a horizon test
+### Terrain only: a horizon test (superseded)
 
-Plan (also in `docs/todo.md`, "Cull blades hidden behind hills"): a small
-pass 0 marches the terrain outward from the camera, one thread per azimuth
-column (e.g. 2048), and stores the highest elevation slope so far per
-distance ring. Pass 1 then hides a blade whose top's slope is below the
-horizon at its column and ring, conservatively (neighbouring columns, a
-margin). It is exact for this frame, unlike Hi-Z culling from the last
-frame's depth, which can leave holes after fast turns, teleports and origin
-shifts. Worth it only if pass 0 costs well under ~0.03 ms.
+Superseded by the HZB culling (below, on by default): last frame's depth
+already holds the terrain, so the HZB culls everything the horizon test
+would, apart from the one-frame holes after fast turns, teleports and
+origin shifts, which haven't shown. Left here as the terrain half of
+"Exact occluder depth for this frame" (`docs/todo.md`, Culling), the
+alternative if the HZB ever shows holes.
+
+The plan: a small pass 0 marches the terrain outward from the camera, one
+thread per azimuth column (e.g. 2048), and stores the highest elevation
+slope so far per distance ring. Pass 1 then hides a blade whose top's slope
+is below the horizon at its column and ring, conservatively (neighbouring
+columns, a margin). It is exact for this frame, unlike Hi-Z culling from the
+last frame's depth, which can leave holes after fast turns, teleports and
+origin shifts. Worth it only if pass 0 costs well under ~0.03 ms.
+
+From the former todo entry:
+
+- **Details:** The terrain is our
+  only large occluder, and it is a height field, so its occlusion can be
+  computed exactly for this frame, before culling. A small pass 0 before
+  pass 1: one thread per azimuth column around the camera (e.g. 2048
+  columns, or only those within the horizontal field of view plus a
+  margin). Each thread marches outward over `world_sample(xz).height`
+  (steps growing with distance, e.g. 0.5 m near and 4 m at 180 m; the
+  baked heights inside `world_data`, analytic outside) and writes, per
+  distance ring, the largest elevation slope so far,
+  `(height - eye_y) / d`, into a small image (columns × rings, R16F or
+  R32F). In `classify()`, a blade is hidden when the slope of its highest
+  point, `(ground + max_plant_height - eye_y) / dist`, is below the
+  horizon slope at its column and at the ring just before
+  `dist - max_reach`. Stay conservative: take the maximum of the
+  neighbouring columns the plant's radius covers, and subtract a small
+  margin. Shadow casters skip the test: they all stand within
+  `shadow_fade_end` of the player (`grass_casts_shadow`), where hardly
+  anything hides them, and a hidden caster's shadow can still fall into
+  view.
+- **Flower cards too:** they still draw per chunk. A chunk-level version
+  on the CPU (the same horizon over chunk corners) could hide whole card
+  chunks; `WorldNoise.cs` mirrors the height.
+- **Cost:** 2048 columns × ~150 steps ≈ 300 k height lookups per frame
+  in one dispatch, plus one image fetch per blade in pass 1. Bench it
+  with the perf rule and compare the screenshots: identical, unless the
+  test hides something visible (then the margin is too small).
 
 ## Occlusion culling (HZB): on by default (O)
 

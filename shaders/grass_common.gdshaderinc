@@ -57,6 +57,10 @@ uniform float sway_height_stiffness : hint_range(0.0, 3.0, 0.05) = 1.0;
 // the softest plants still bend a little further than the rest and keep
 // their flutter. At GRASS_BEND_MAX it is a hard limit (grass_bend_limit).
 uniform float bend_knee : hint_range(0.25, 1.25, 0.05) = 0.25;
+// How much a plant already bent by its lean, the player's push or the trail
+// sways less (Jahrmann's uprightness term): 0 = sways the same however bent;
+// 1 = the sway fades to nothing as that bend nears GRASS_BEND_MAX.
+uniform float wind_upright : hint_range(0.0, 1.0, 0.05) = 0.0;
 uniform sampler2D sway_motion : hint_default_black, filter_linear, repeat_enable;
 
 group_uniforms root_fade;
@@ -235,12 +239,15 @@ vec2 grass_bend_asked(vec2 root_xz, float root_y, float height, vec2 lean, float
 		trampled = canopy_trample_bend(world_xz, fract(r0 * 37.0 + r1 * 17.0)) * sim;
 	}
 
-	vec2 bend = lean + (sway + vec2(-wdir.y, wdir.x) * flick.y * 0.35) * (wind_bend * softness);
-
 	float vertical = abs(root_y - player_position.y);
 	float push = (1.0 - smoothstep(push_radius * 0.25, push_radius, away_len))
 			* (1.0 - smoothstep(0.5, 1.5, vertical)) * push_strength * grass_push_reach(height);
-	return bend + away / max(away_len, 1e-3) * push * 1.4 + trampled;
+	// The bend that isn't wind; the more of it, the less the wind moves the
+	// plant (wind_upright). 1.25 is GRASS_BEND_MAX, declared below.
+	vec2 rest = lean + away / max(away_len, 1e-3) * push * 1.4 + trampled;
+	float upright = 1.0 - smoothstep(0.0, 1.25, length(rest));
+	return rest + (sway + vec2(-wdir.y, wdir.x) * flick.y * 0.35)
+			* (mix(1.0, upright, wind_upright) * wind_bend * softness);
 }
 
 // The largest bend grass_bent_point draws: the tip about 60 degrees over and

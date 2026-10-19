@@ -250,6 +250,33 @@ Measured, not applied (revisit if the trade-off changes):
   - **After tuning:** compare against `wind_sheen` 0. The fake sheen
     probably needs lowering once the real normals carry the waves.
 
+- [X] **Wind response by blade orientation and uprightness** (G8, Jahrmann).
+  Blades edge-on to the wind, or already pushed flat, move less.
+  - **Done 2026-10-19** (`docs/perf/2026-10-19-wind-upright`): as planned,
+    uprightness only, off by default (`wind_upright` 0), F7 → Wind →
+    "Blades" → "less sway when bent flat". Unchanged image and cost at 0;
+    at 1 the spawn view changes 3.1 % of its pixels. Flower cards share the
+    uniform (`grass_common`) but have no row yet.
+  - **Source:** [PP] (see "From GPU-driven grass outside Godot")
+    [`GrassPhysics.compute` L78–L84](https://github.com/shaderw1tch/unity-interactive-grass/blob/4efb5ffcbce62aeefc0f551f8f2ff0ec9c3f0ae8/Assets/Scripts/Shaders/GrassPhysics.compute#L78-L84),
+    Jahrmann's terms: the wind force × `(1 - |dot(ŵ, normalize(v2 - v0))|)`
+    × `dot(v2 - v0, up) / h`. The first term uses the direction of the tip
+    (v2 − v0), not the blade's facing: a blade already bent along the wind
+    takes less. The second is uprightness: a flattened blade takes less.
+  - **Ours:** `grass_bend` (`grass_common.gdshaderinc` L209–L243) adds the
+    sway to `lean`, the push and `trampled`, and only clamps the sum at
+    1.25. So a trampled or pushed-flat blade sways as much as an upright
+    one. Our bend is stateless, so take the tip direction from the part
+    that isn't wind: `rest = lean + push + trampled`. With that, the first
+    term adds little to the second (the horizontal part of the tip
+    direction is about `|rest| / 1.25`), so use uprightness only.
+  - **How:** compute the push before the sway line, then
+    `float upright = 1.0 - smoothstep(0.0, 1.25, length(rest));` and
+    multiply the sway (`sway + ... * flick.y * 0.35`) by
+    `mix(1.0, upright, wind_upright)` before `* wind_bend`. Uniform
+    `wind_upright : hint_range(0.0, 1.0, 0.05) = 0.0` in grass_common's
+    wind group; a row in Wind → "Blades". The facing part (blades edge-on
+    to the wind) is done: "Blades turn into the wind" (`docs/done.md`).
 - [X] **Stiffness per tuft.** GodotGrass varies the bend and the wind
   amplitude per clump (`clump_noise`). Our tufts share height, facing,
   splay and colour, but every blade gets the same `wind_bend`, so tufts

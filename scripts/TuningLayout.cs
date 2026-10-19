@@ -265,7 +265,7 @@ public static class TuningLayout
                 new NodeEntry(NoiseOctaves, "octaves"), new NodeEntry(NoiseLacunarity, "octave scale"),
                 new NodeEntry(NoiseGain, "octave strength"),
             }),
-            new("Blades", new TuningEntry[] { G("wind_bend", "bend"), G("flutter", "flutter"), G("sway_height_stiffness", "sway stiffness by height"), G("bend_knee", "soft bend limit from (1.25 = hard)"), G("wind_sheen", "gust sheen"), new NodeEntry(SheenSaturation, "sheen saturates at bend"),
+            new("Blades", new TuningEntry[] { G("wind_bend", "bend"), G("flutter", "flutter"), G("sway_height_stiffness", "sway stiffness by height"), G("bend_knee", "soft bend limit from (1.25 = hard)"), G("wind_upright", "less sway when bent flat"), G("wind_sheen", "gust sheen"), new NodeEntry(SheenSaturation, "sheen saturates at bend"),
                 G("wind_turn", "turn into the wind (key 4)"), G("wind_twist", "turn in a full gust") }),
             new("Walking through", new TuningEntry[] { G("push_radius", "push radius (m)"), G("push_strength", "push strength"), G("push_min_height", "unpushed below (m)") }),
         }),

@@ -210,12 +210,12 @@ public sealed class GrassGpuField : IDisposable
 
 
     private int _behindTerrain = -1, _behindHzb = -1;
-    private readonly Callable _behindTerrainRead;
+    private readonly GpuReadback _behindTerrainRead;
     private Camera3D? _hzbCamera;
 
     private const int DrawnReadInterval = 30;
     private readonly int[] _drawn = { -1, -1, -1, -1 };
-    private readonly Callable[] _drawnRead = new Callable[Classes];
+    private readonly GpuReadback[] _drawnRead = new GpuReadback[Classes];
     private int _dispatches;
 
     public GrassGpuField(ShaderMaterial material, Mesh nearMesh, Mesh farMesh, Rid scenario)
@@ -246,14 +246,14 @@ public sealed class GrassGpuField : IDisposable
         for (int c = 0; c < Classes; c++)
         {
             int cls = c;
-            _drawnRead[c] = Callable.From((byte[] data) =>
+            _drawnRead[c] = new GpuReadback(data =>
             {
                 if (data.Length >= 4)
                     Volatile.Write(ref _drawn[cls], BinaryPrimitives.ReadInt32LittleEndian(data));
             });
         }
         // Queued after the class reads, so the drawn counts it prints are the same frame's.
-        _behindTerrainRead = Callable.From((byte[] data) =>
+        _behindTerrainRead = new GpuReadback(data =>
         {
             if (data.Length < 8)
                 return;
@@ -596,9 +596,9 @@ public sealed class GrassGpuField : IDisposable
         if (++_dispatches % DrawnReadInterval == 1)
         {
             for (int c = 0; c < Classes; c++)
-                rd.BufferGetDataAsync(_boundBuffers[Classes + c], _drawnRead[c], 4, 4);
+                rd.BufferGetDataAsync(_boundBuffers[Classes + c], _drawnRead[c].Callable, 4, 4);
             if (OcclusionProbe || f.Occlusion != OcclusionMode.Off)
-                rd.BufferGetDataAsync(_probeBuffer, _behindTerrainRead, 0, 8);
+                rd.BufferGetDataAsync(_probeBuffer, _behindTerrainRead.Callable, 0, 8);
         }
     }
 
@@ -825,6 +825,10 @@ public sealed class GrassGpuField : IDisposable
 
     private void FreeGpu()
     {
+        // Downloads still in flight (asked for on the last frames) then go nowhere.
+        foreach (GpuReadback read in _drawnRead)
+            read.Free();
+        _behindTerrainRead.Free();
         if (_rd == null)
             return;
         // Freeing a shader frees its pipelines; freeing a buffer, its uniform sets.

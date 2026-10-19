@@ -138,16 +138,17 @@ column (e.g. 2048), and stores the highest elevation slope so far per
 distance ring. Pass 1 then hides a blade whose top's slope is below the
 horizon at its column and ring, conservatively (neighbouring columns, a
 margin). It is exact for this frame, unlike Hi-Z culling from the last
-frame's depth, which leaves holes after fast turns, teleports and origin
+frame's depth, which can leave holes after fast turns, teleports and origin
 shifts. Worth it only if pass 0 costs well under ~0.03 ms.
 
-## Occlusion culling (HZB): built, off by default (O)
+## Occlusion culling (HZB): on by default (O)
 
 **How it works** (`HzbEffect.cs`, `behind_hzb` in pass 1):
 
-- A compositor effect after the opaque pass reduces the depth buffer to a
-  farthest-depth pyramid (`shaders/hzb_reduce.glsl`). It keeps that
-  frame's view and projection with it.
+- A compositor effect after the transparent pass reduces the depth buffer to a
+  farthest-depth pyramid (`shaders/hzb_reduce.glsl`, 5 levels per dispatch
+  through shared memory: 0.015 ms at 1080p). It keeps that frame's view and
+  projection with it.
 - In the next frame, pass 1 projects each blade's sphere (the tight bound
   from step 3 above) with that old camera, origin shift applied. It takes
   the sphere's exact outline on screen and reads the finest pyramid level
@@ -155,18 +156,19 @@ shifts. Worth it only if pass 0 costs well under ~0.03 ms.
   nearest point is behind the farthest depth there.
 - The depth holds the terrain, the boulders and the grass itself (its depth
   prepass), so grass hides grass too. Shadow casters are never culled.
-- It only uses a pyramid built since it was switched on. With the culling
+- It only uses a pyramid built since it was switched on (none on the first
+  frame). With the culling
   frozen (H) it tints hidden blades red instead of culling them.
 
 **Controls:**
 
 | control | what it does |
 |---|---|
-| O / `--occlusion` | switches it on |
+| O / `--no-occlusion` | switches it off / starts with it off |
 | `--hzb-probe` | only counts what it would cull |
 | Shift+H | shows the pyramid (`HzbOverlay`) |
 | Ctrl+H (`--cull-radii`) | draws every blade as a line as tall as its culling radius |
-| `tools/hzb_rock.sh` | starts at a large rock with it on |
+| `tools/hzb_rock.sh` | starts at a large rock |
 
 **Measured** (2026-10-19, `docs/perf/2026-10-19-hzb-probe`). Grass cost in
 ms, off → on:
@@ -182,37 +184,44 @@ ms, off → on:
 "Hidden" is the share of the blades that pass the view test (from the
 blades drawn, off → on).
 
-### Why it is off by default
+The MSAA column above still has the extra depth resolves of the first
+version (effect after the opaque pass). After the transparent pass
+(`docs/perf/2026-10-19-hzb-post-transparent`), frame ms with MSAA 2×,
+off → on: spawn 2.096 → 2.066 (−0.030), median 2.070 → 1.976 (−0.094),
+75th percentile 2.075 → 1.997 (−0.078), crest 2.102 → 1.945 (−0.157),
+large rock 1.718 → 1.400 (−0.318).
 
-1. **With MSAA, the project's default antialiasing, it costs more than it
-   saves in most views.** Reading depth after the opaque pass needs Godot to
-   resolve the MSAA depth first (`AccessResolvedDepth`): a full-screen pass
-   of ~0.10 ms. The pyramid adds 0.028 ms. In open meadow views that's more
-   than culling grass behind grass saves (+0.02 to +0.09 ms). It wins only
-   at crests and next to large rocks.
-2. **The fix for that didn't work.** Reading the MSAA depth directly
-   instead of the resolve cost 0.28 ms (reverted).
-3. **It has a risk the frustum test doesn't:** it tests against last
-   frame's depth. After a fast turn, a teleport or an origin shift, grass
-   that last frame hid can be missing for a frame. Not tested in motion
-   yet. A still camera shows no holes (counted vs culled differ by about
-   one pixel).
-4. **The default scene has small rocks** (below a standing eye), so the
-   case where it pays most hardly occurs.
+### Why it is on by default (2026-10-19)
 
-### What would change the decision
+1. **It saves time with MSAA too, at every pose measured.** The first
+   version ran after the opaque pass. With MSAA, Godot's Forward+ then
+   resolves the depth twice more (after the depth prepass and after the
+   opaque pass, compute passes, ~0.10 ms together), and in open views that
+   cost more than the culling saved, so it started off by default. Godot
+   already resolves the depth at the end of every MSAA frame, before the
+   post-transparent effects, so the effect now runs there and adds no
+   resolve. (Reading the MSAA depth ourselves instead cost 0.28 ms;
+   Forward+ has no in-pass depth resolve, only the mobile renderer does.)
+2. **No holes in motion.** It tests against last frame's depth, so after a
+   fast turn, a teleport or an origin shift, grass that last frame hid
+   could be missing for a frame. Walking and turning fast at a large rock
+   (`tools/hzb_rock.sh`) and teleporting (G: 100 m right, turned around)
+   showed none.
+3. **A still image differs in a few pixels** (`docs/perf/2026-10-19-hzb-default-on`):
+   76 of 2 M at the spawn, at most 21/255, scattered over far grass near
+   the horizon; not visible side by side. Godot's MSAA depth resolve
+   averages the samples, so where a far blade covers part of a pixel the
+   pyramid holds a depth nearer than the farthest sample, and a blade just
+   behind it is culled though it showed in some samples.
 
-- **Antialiasing without MSAA:** then it never loses and saves up to
-  0.30 ms. Switching it on automatically without MSAA would be the natural
-  next step, if holes in motion are acceptable.
-- **A cheaper depth resolve:** if Godot can resolve depth inside the render
-  pass (`VK_KHR_depth_stencil_resolve`, min mode), most of the 0.10 ms
-  goes. Not checked.
-- **Large occluders in most views** (big rocks, ruins, trees).
+### What would change it
+
+- **Holes after all** (a camera move not tried, e.g. a teleport in a
+  game): skip the test for a frame after a teleport or origin shift, or
+  above a turn rate. Then the two-pass version (`docs/todo.md`).
 - **An occluder depth buffer instead** ("Exact occluder depth for this
   frame" in `docs/todo.md`): the terrain and rocks rasterised into a small
-  depth image each frame. No MSAA resolve, no last-frame holes, but no
-  grass hiding grass.
+  depth image each frame. No last-frame holes, but no grass hiding grass.
 
 ### History
 

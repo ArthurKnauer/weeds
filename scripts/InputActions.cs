@@ -39,6 +39,8 @@ public partial class InputActions : Node
     public static readonly StringName ToggleOcclusion = "toggle_occlusion";
     public static readonly StringName ToggleCullRadii = "toggle_cull_radii";
     public static readonly StringName ToggleFly = "toggle_fly";
+    /// <summary>100 m to the right and turned around: a jump the occlusion culling must survive.</summary>
+    public static readonly StringName TeleportSide = "teleport_side";
     public static readonly StringName ToggleTuning = "toggle_tuning";
     /// <summary>Held: crouches on foot, moves down while flying.</summary>
     public static readonly StringName Crouch = "crouch";
@@ -70,6 +72,7 @@ public partial class InputActions : Node
         Add(ToggleTufts, Key.Key9);
         Add(ToggleTrampleView, Key.Key0);
         Add(ToggleFly, Key.F);
+        Add(TeleportSide, Key.G);
         Add(ToggleTimeFreeze, Key.T);
         Add(ToggleCullFreeze, Key.H);
         Add(ToggleOcclusion, Key.O);

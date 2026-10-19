@@ -15,8 +15,8 @@ namespace Meadow;
 /// <item>`--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode (<see cref="ShadingRate"/>).</item>
 /// <item>`--menu`: start with the pause menu open (<see cref="SettingsMenu"/>).</item>
 /// <item>`--tune`: start with the tuning panel open; `--tune=wind` on that tab (<see cref="TuningPanel"/>).</item>
-/// <item>`--occlusion`: start with occlusion culling on, O (<see cref="GrassGpuField.Occlusion"/>);
-/// `--hzb-probe` only counts what it would cull, `--hzb-probe=cull` is the same as `--occlusion`;
+/// <item>`--no-occlusion`: start with occlusion culling off, O (<see cref="GrassGpuField.Occlusion"/>);
+/// `--hzb-probe` only counts what it would cull;
 /// `--hzb-view[=LEVEL]` shows its depth pyramid, Shift+H (<see cref="HzbOverlay"/>).</item>
 /// <item>`--cull-radii`: start with each blade drawn as a line as tall as its culling radius, Ctrl+H (<see cref="GrassField.CullRadii"/>).</item>
 /// <item>`--preset=NAME`: start with a tuning preset, e.g. `large-rocks` (<see cref="TuningPresets"/>).</item>

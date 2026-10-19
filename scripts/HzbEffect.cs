@@ -5,7 +5,7 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// Occlusion culling (O, <see cref="GrassGpuField.Occlusion"/>): a compositor effect after the opaque pass
+/// Occlusion culling (O, <see cref="GrassGpuField.Occlusion"/>): a compositor effect after the transparent pass
 /// that reduces the depth buffer to a farthest-depth mip chain (a Hi-Z / HZB
 /// pyramid, <c>shaders/hzb_reduce.glsl</c>) and keeps it with the view-projection
 /// it was rendered with. The next frame's grass culling
@@ -28,6 +28,8 @@ public partial class HzbEffect : CompositorEffect
     public const string TimestampName = "HZB build";
     private const string TimestampEnd = "<HZB build";
     private const int Group = 8;
+    /// <summary>Tile and levels per dispatch of <c>hzb_reduce.glsl</c> (its TILE and LEVELS).</summary>
+    private const int ReduceTile = 16, LevelsPerDispatch = 5;
 
     /// <summary>Main thread: the pyramid stops updating (frozen culling keeps the view it was built for).</summary>
     public volatile bool Frozen;
@@ -81,14 +83,18 @@ public partial class HzbEffect : CompositorEffect
     private RenderSceneBuffers? _buffers;
     private Vector2I _renderSize;
     private Rid[] _slices = Array.Empty<Rid>();
-    private Rid[] _sets = Array.Empty<Rid>();
+    private Rid[] _sets = Array.Empty<Rid>(); // one per reduce dispatch
+    private readonly byte[] _reducePush = new byte[16];
     private Vector2I[] _levelSizes = Array.Empty<Vector2I>();
 
     public HzbEffect()
     {
-        EffectCallbackType = EffectCallbackTypeEnum.PostOpaque;
-        // The resolve costs ~0.10 ms with MSAA, but reading the MSAA depth here
-        // instead (every sample) cost 0.28 ms (docs/perf/2026-10-19-hzb-probe).
+        // After the transparent pass: with MSAA, Godot's forward renderer
+        // resolves the depth there for every frame anyway. Earlier callbacks
+        // that read resolved depth add their own resolves (PostOpaque: two,
+        // ~0.10 ms; docs/perf/2026-10-19-hzb-post-transparent). Reading the
+        // MSAA depth here instead (every sample) cost 0.28 ms.
+        EffectCallbackType = EffectCallbackTypeEnum.PostTransparent;
         AccessResolvedDepth = true;
         RenderingServer.CallOnRenderThread(Callable.From(Initialize));
     }
@@ -175,7 +181,7 @@ public partial class HzbEffect : CompositorEffect
         RenderSceneData? sceneWrapper = renderData.GetRenderSceneData();
         try
         {
-            if (_rd != null && _pipeline.IsValid && effectCallbackType == (int)EffectCallbackTypeEnum.PostOpaque
+            if (_rd != null && _pipeline.IsValid && effectCallbackType == (int)EffectCallbackTypeEnum.PostTransparent
                 && _buffers is RenderSceneBuffersRD buffers && sceneWrapper is RenderSceneDataRD scene && buffers.GetViewCount() == 1)
             {
                 if (!Frozen)
@@ -202,13 +208,19 @@ public partial class HzbEffect : CompositorEffect
             Bind(size, depth);
 
         _rd!.CaptureTimestamp(TimestampName);
-        for (int level = 0; level < Levels; level++)
+        // Each dispatch writes up to LevelsPerDispatch levels (the first from the depth or
+        // the level above it, the rest through shared memory): 2 dispatches at 1080p, not 10.
+        for (int d = 0; d < _sets.Length; d++)
         {
-            Vector2I s = _levelSizes[level];
+            int first = d * LevelsPerDispatch;
+            Vector2I s = _levelSizes[first];
+            BitConverter.TryWriteBytes(_reducePush.AsSpan(0), Math.Min(LevelsPerDispatch, Levels - first));
+            BitConverter.TryWriteBytes(_reducePush.AsSpan(4), d == 0 ? 1 : 0);
             long list = _rd.ComputeListBegin();
             _rd.ComputeListBindComputePipeline(list, _pipeline);
-            _rd.ComputeListBindUniformSet(list, _sets[level], 0);
-            _rd.ComputeListDispatch(list, (uint)((s.X + Group - 1) / Group), (uint)((s.Y + Group - 1) / Group), 1);
+            _rd.ComputeListBindUniformSet(list, _sets[d], 0);
+            _rd.ComputeListSetPushConstant(list, _reducePush, (uint)_reducePush.Length);
+            _rd.ComputeListDispatch(list, (uint)((s.X + ReduceTile - 1) / ReduceTile), (uint)((s.Y + ReduceTile - 1) / ReduceTile), 1);
             _rd.ComputeListEnd();
         }
         _rd.CaptureTimestamp(TimestampEnd);
@@ -259,7 +271,7 @@ public partial class HzbEffect : CompositorEffect
         return _sets.Length > 0;
     }
 
-    /// <summary>(Re)creates the pyramid and its per-level sets for this render size and depth texture.</summary>
+    /// <summary>(Re)creates the pyramid and its per-dispatch sets for this render size and depth texture.</summary>
     private void Bind(Vector2I size, Rid depth)
     {
         FreePyramid();
@@ -283,17 +295,21 @@ public partial class HzbEffect : CompositorEffect
         };
         Pyramid = _rd!.TextureCreate(format, new RDTextureView());
         _slices = new Rid[Levels];
-        _sets = new Rid[Levels];
         for (int level = 0; level < Levels; level++)
-        {
             _slices[level] = _rd.TextureCreateSharedFromSlice(new RDTextureView(), Pyramid, 0, (uint)level, 1, RenderingDevice.TextureSliceType.Slice2D);
-            Rid from = level == 0 ? depth : _slices[level - 1];
+        _sets = new Rid[(Levels + LevelsPerDispatch - 1) / LevelsPerDispatch];
+        for (int d = 0; d < _sets.Length; d++)
+        {
+            int first = d * LevelsPerDispatch;
             var source = new RDUniform { UniformType = RenderingDevice.UniformType.SamplerWithTexture, Binding = 0 };
             source.AddId(_sampler);
-            source.AddId(from);
+            source.AddId(first == 0 ? depth : _slices[first - 1]);
+            // The shader's image array always has LevelsPerDispatch entries: past the last
+            // level the last one repeats (the shader writes only `levels` of them).
             var destination = new RDUniform { UniformType = RenderingDevice.UniformType.Image, Binding = 1 };
-            destination.AddId(_slices[level]);
-            _sets[level] = _rd.UniformSetCreate(new Godot.Collections.Array<RDUniform> { source, destination }, _shader, 0);
+            for (int k = 0; k < LevelsPerDispatch; k++)
+                destination.AddId(_slices[Math.Min(first + k, Levels - 1)]);
+            _sets[d] = _rd.UniformSetCreate(new Godot.Collections.Array<RDUniform> { source, destination }, _shader, 0);
         }
     }
 }

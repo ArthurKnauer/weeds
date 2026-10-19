@@ -14,6 +14,28 @@ and `docs/visual/` notes they name.
   0.30 ms. Why it is off: `docs/grass-culling.md`; measurements:
   `docs/perf/2026-10-19-hzb-probe`. Debug views: Shift+H pyramid, Ctrl+H
   culling radii, H tints hidden blades red. Follow-ups in `docs/todo.md`.
+- [X] **Occlusion culling: no extra MSAA depth resolve.** Done 2026-10-19.
+  Godot's Forward+ has no in-pass depth resolve, but it resolves the depth
+  at the end of every MSAA frame anyway. The effect after the opaque pass
+  had made it resolve twice more (~0.10 ms). Now it runs after the
+  transparent pass and adds none: with MSAA 2× occlusion goes from +0.10 to
+  −0.03 ms of frame at the spawn, −0.09 at the median pose, −0.16 at the
+  crest, −0.32 at a large rock. Image identical
+  (`docs/perf/2026-10-19-hzb-post-transparent`).
+- [X] **Occlusion culling on by default.** Done 2026-10-19, after no holes
+  showed in motion (walking and turning fast at a large rock). Measured in
+  the same session, MSAA 2× at the spawn: −0.015 ms of frame (2.124 →
+  2.110), grass 0.674 → 0.659 ms. 76 scattered far-grass pixels differ,
+  at most 21/255 (Godot's averaged MSAA depth resolve). `--no-occlusion`
+  starts with it off; the bench measures it as a step
+  (`docs/perf/2026-10-19-hzb-default-on`).
+- [X] **HZB pyramid in two dispatches.** Done 2026-10-19: 5 levels per
+  dispatch through shared memory instead of one dispatch per level (the
+  barriers cost ~2 µs each). Pyramid build 0.029 → 0.015 ms; 8 far-grass
+  pixels differ (the levels now halve exactly, which culls a little more)
+  (`docs/perf/2026-10-19-hzb-pyramid-dispatches`).
+- [X] **Teleport key** (G): 100 m to the right and turned around, to check
+  the occlusion culling after a jump (`PlayerController.TeleportSide`).
 - [X] **Tighter plant bounds.** Done 2026-10-19: the culling sphere sits on
   the root, with the blade's own height (plus half its width) as its radius
   (`grass_blade_reach`), instead of the tallest plant at half height with

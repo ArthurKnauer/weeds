@@ -11,7 +11,8 @@ namespace Meadow;
 /// with it but casting no shadows, 5 s without the canopy shadow and 5 s
 /// without the wind simulation (when the scene has them), 5 s with the other
 /// near fade mode (<see cref="GrassField.NearFadeCoverage"/>), 5 s without
-/// tufts (<see cref="GrassField.Tufts"/>), 5 s with it all again, then prints the
+/// tufts (<see cref="GrassField.Tufts"/>), 5 s without occlusion culling
+/// (<see cref="GrassGpuField.Occlusion"/>, when on), 5 s with it all again, then prints the
 /// medians and quits; with exit code 1 when the grass is over its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
@@ -37,6 +38,7 @@ public sealed class GrassBench
     private const string SimName = "Wind simulation";
     private const string FadeName = "Near fade mode";
     private const string TuftsName = "Tufts";
+    private const string OcclusionName = "Occlusion culling";
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -68,6 +70,9 @@ public sealed class GrassBench
         bool coverage = grass.NearFadeCoverage;
         features.Add(new GpuCostProbe.Feature(FadeName, () => grass.NearFadeCoverage = !coverage, () => grass.NearFadeCoverage = coverage));
         features.Add(GpuCostFeatures.Switch(TuftsName, () => grass.Tufts, on => grass.Tufts = on));
+        if (grass.GpuField is { Occlusion: GrassGpuField.OcclusionMode.Cull } field)
+            features.Add(new GpuCostProbe.Feature(OcclusionName,
+                () => field.Occlusion = GrassGpuField.OcclusionMode.Off, () => field.Occlusion = GrassGpuField.OcclusionMode.Cull));
         var probe = new GpuCostProbe(features)
         {
             WarmupFrames = 30,
@@ -135,6 +140,8 @@ public sealed class GrassBench
         }
         if (bench.Results.FirstOrDefault(r => r.Name == TuftsName) is { } tufts)
             text += string.Format(inv, "\ntufts: {0:0.000} (frame without them {1:0.000})", tufts.CostMs, bench.BaselineMs - tufts.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == OcclusionName) is { } occlusion)
+            text += string.Format(inv, "\nocclusion culling: {0:0.000} (frame without it {1:0.000})", occlusion.CostMs, bench.BaselineMs - occlusion.CostMs);
         if (computeMs.Count > 0)
         {
             computeMs.Sort();

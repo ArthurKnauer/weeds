@@ -202,9 +202,11 @@ bool behind_hzb(vec3 centre, float radius) {
 		if (level >= levels) {
 			return false;
 		}
+		// Texel q of a level covers level-0 texels q << level to ((q + 1) << level) - 1
+		// (hzb_reduce.glsl).
 		ivec2 size = textureSize(hzb_pyramid, level);
-		a = clamp(ivec2(uv_lo * vec2(size)), ivec2(0), size - 1);
-		b = clamp(ivec2(uv_hi * vec2(size)), ivec2(0), size - 1);
+		a = clamp(ivec2(uv_lo * hzb.zw) >> level, ivec2(0), size - 1);
+		b = clamp(ivec2(uv_hi * hzb.zw) >> level, ivec2(0), size - 1);
 		if (all(lessThan(b - a, ivec2(HZB_TAPS)))) {
 			break;
 		}

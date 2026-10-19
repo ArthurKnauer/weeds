@@ -172,15 +172,15 @@ public sealed class GrassGpuField : IDisposable
         Off,
         /// <summary>Counts the blades the pyramid hides, culls none (measurement, `--hzb-probe`).</summary>
         Count,
-        /// <summary>Culls them (O, `--occlusion`, `--hzb-probe=cull`).</summary>
+        /// <summary>Culls them (the default; O, `--no-occlusion` starts with it off).</summary>
         Cull,
     }
 
     /// <summary>
     /// Occlusion culling: pass 1 tests each blade's sphere against last frame's depth
-    /// pyramid (<see cref="HzbEffect"/>), shadow casters left out. Off by default:
-    /// it costs ~0.13 ms with MSAA and pays only near large occluders
-    /// (docs/perf/2026-10-19-hzb-probe). After it is switched on it waits for a
+    /// pyramid (<see cref="HzbEffect"/>), shadow casters left out. On by default:
+    /// it saves 0.03 ms of frame at the spawn and up to 0.32 ms next to a large rock
+    /// (docs/perf/2026-10-19-hzb-default-on). After it is switched on it waits for a
     /// pyramid built since.
     /// </summary>
     public OcclusionMode Occlusion
@@ -197,8 +197,8 @@ public sealed class GrassGpuField : IDisposable
         }
     }
 
-    private OcclusionMode _occlusion = CommandLine.Value("--hzb-probe") == "cull" || CommandLine.Has("--occlusion") ? OcclusionMode.Cull
-        : CommandLine.Has("--hzb-probe") ? OcclusionMode.Count : OcclusionMode.Off;
+    private OcclusionMode _occlusion = CommandLine.Has("--no-occlusion") ? OcclusionMode.Off
+        : CommandLine.Has("--hzb-probe") ? OcclusionMode.Count : OcclusionMode.Cull;
     private int _occlusionSinceBuild = -1;
 
     /// <summary>While <see cref="Occlusion"/> is on: drawn blades behind last frame's depth, read
@@ -271,10 +271,9 @@ public sealed class GrassGpuField : IDisposable
             {
                 int hidden = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(4));
                 Volatile.Write(ref _behindHzb, hidden);
-                if (drawn > 0)
-                    GD.Print(_occlusion == OcclusionMode.Cull
-                        ? $"hzb probe: {drawn} blades drawn, {hidden} more behind last frame's depth culled"
-                        : $"hzb probe: {drawn} blades drawn, {hidden} behind last frame's depth ({100.0 * hidden / drawn:0.0} %)");
+                // Printed only for the measurement (`--hzb-probe`); the bench and BehindHzb have the count.
+                if (drawn > 0 && _occlusion == OcclusionMode.Count)
+                    GD.Print($"hzb probe: {drawn} blades drawn, {hidden} behind last frame's depth ({100.0 * hidden / drawn:0.0} %)");
             }
         });
     }

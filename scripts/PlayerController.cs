@@ -152,6 +152,10 @@ public partial class PlayerController : Node3D
             SetFlying(!Flying);
             Toasts.Post($"Flying: {Toasts.OnOff(Flying)}");
         }
+        else if (@event.IsActionPressed(InputActions.TeleportSide))
+        {
+            TeleportSide();
+        }
         else if (@event is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured
                  && !MouseCapture.CursorWanted)
         {
@@ -159,6 +163,28 @@ public partial class PlayerController : Node3D
             MouseCapture.Apply();
         }
     }
+
+    /// <summary>
+    /// G: jumps <see cref="TeleportDistance"/> to the right and turns around, so the
+    /// view looks back at where it was. On foot it lands on the ground; flying it
+    /// keeps its height above the ground. Stops all motion.
+    /// </summary>
+    private void TeleportSide()
+    {
+        Vector3 right = GlobalBasis.X with { Y = 0f };
+        Vector3 from = GlobalPosition;
+        Vector3 to = from + right.Normalized() * TeleportDistance;
+        float above = _ground.TryGetHeight(from, out float groundFrom) ? from.Y - groundFrom : 0f;
+        if (_ground.TryGetHeight(to, out float groundTo))
+            to.Y = groundTo + (Flying ? above : 0f);
+        GlobalPosition = to;
+        RotateY(Mathf.Pi);
+        _velocity = Vector3.Zero;
+        ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
+        Toasts.Post($"Teleported {TeleportDistance:0} m right, turned around");
+    }
+
+    private const float TeleportDistance = 100f;
 
     // Movement runs per rendered frame: there is no physics body, and this
     // keeps the camera perfectly smooth on high refresh rate displays.

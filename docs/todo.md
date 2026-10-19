@@ -59,47 +59,38 @@ so each item first needs occluders worth culling against.
   are ground, anything over a step (0.45 m) is a wall to slide along
   (`BoulderCollision`). Open: blades still grow inside them (the compute
   could skip blades within a boulder's footprint).
-**HZB occlusion culling: low priority** (decided 2026-10-19). It loses
-under MSAA, and we prefer MSAA for now. Revisit only when the world has
-many more occluders (dense rocks, trees, buildings), or if MSAA is dropped.
-Built and off by default (O, `docs/done.md`; why: `docs/grass-culling.md`
-→ "Why it is off by default").
 
-- [ ] **Occlusion culling (HZB): test holes in motion.** It tests against
-  last frame's depth, so fast turns, teleports and origin shifts may leave
-  grass missing for a frame. Walk and turn with O on (`tools/hzb_rock.sh`);
-  the user judges motion. If holes show, skip the test for a frame after a
-  teleport or shift, or above a turn rate.
-- [ ] **Occlusion culling: a cheaper MSAA depth resolve.** The 0.10 ms
-  resolve `AccessResolvedDepth` forces is what makes it lose with MSAA.
-  Check in Godot's source whether the forward renderer can resolve depth
-  inside the render pass (`VK_KHR_depth_stencil_resolve`, min mode). Then
-  check whether a compositor effect can get that, instead of the separate
-  pass. Reading the MSAA depth ourselves cost 0.28 ms (tried, reverted).
-- [ ] **Occlusion culling on automatically without MSAA.** Without MSAA it
-  never loses (±0 at the spawn, −0.02 to −0.30 ms elsewhere). Once holes in
-  motion are checked: on whenever MSAA is off.
+**HZB occlusion culling** is on by default (2026-10-19, `docs/done.md`,
+`docs/grass-culling.md`); no holes showed in motion.
+
 - [ ] **Two-pass HZB, the hole-free version (spike first).** Only if the
-  single-pass version shows holes in motion. It needs the same mid-frame
-  depth, so the same resolve under MSAA. Engines draw last frame's visible
-  set, build the pyramid from it, then test the rest and draw what passes.
-  Godot draws the grass inside its own depth prepass and opaque pass, so
-  the split would be: four more indirect MultiMeshes for phase 2, whose
-  counts a compute fills in a `PreOpaque` callback (after the depth
+  single-pass version shows holes in motion after all (none so far). It
+  needs mid-frame depth, so under MSAA the extra resolves after the prepass
+  that the end-of-frame pyramid avoids
+  (`docs/perf/2026-10-19-hzb-post-transparent`). Engines draw last frame's
+  visible set, build the pyramid from it, then test the rest and draw what
+  passes. Godot draws the grass inside its own depth prepass and opaque
+  pass, so the split would be: four more indirect MultiMeshes for phase 2,
+  whose counts a compute fills in a `PreOpaque` callback (after the depth
   prepass) from the pyramid of that prepass. Unknowns to check before
-  building: whether an indirect count written after the prepass is
-  honoured by the opaque pass, and what phase-2 blades lose by missing the
-  prepass (SSAO and the normal-roughness buffer).
+  building: whether an indirect count written after the prepass is honoured
+  by the opaque pass, and what phase-2 blades lose by missing the prepass
+  (SSAO and the normal-roughness buffer).
 
 Other culling:
 
+- [ ] **Occlusion culling for the flower cards.** Later, once there are many
+  more flowers and more kinds of them. The cards still draw per chunk from
+  the CPU, which can't see the depth pyramid, so the HZB culls none of
+  them. Doing "GPU-drive the flower cards too" (above) would bring them
+  under the same test in pass 1.
 - [ ] **Exact occluder depth for this frame.** Our occluders are known
   analytically: the terrain is a height field and the boulders are seeded.
   A pass 0 could rasterise them into a small depth image (e.g. 256 × 128,
   boulders as inscribed spheres or ellipsoids, the terrain as the horizon
   test below) and pass 1 tests against it: no last frame, no holes, no MSAA
-  resolve, but no grass hiding grass. The alternative to the HZB if the
-  resolve can't be made cheaper.
+  resolve, but no grass hiding grass. The alternative to the HZB if it
+  shows holes in motion.
 - [ ] **A tile level.** A 12 m chunk is tested as a whole on the CPU, then
   every blade in it on the GPU. Engines test a few-metre tile in between.
   Our layout is sorted by rank, not by place, so the cheapest test is a

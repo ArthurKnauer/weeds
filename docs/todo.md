@@ -41,6 +41,72 @@ Measured, not applied (revisit if the trade-off changes):
   again. Moving only the four vertex-stage values back didn't help
   (`docs/perf/2026-10-15-canopy-globals`).
 
+### Culling: what to try next (2026-10-19)
+
+How shipped grass culls (Ghost of Tsushima, Horizon, UE foliage, AMD's
+mesh-shader grass): on the GPU, coarse units first and blades second,
+distance thinning, the frustum, and occlusion against a depth pyramid
+(Hi-Z / HZB). We have the thinning, the frustum and per-blade tests
+(`docs/grass-culling.md`). Missing are occlusion and a tile level. The
+terrain-only ceiling is measured (below, "Cull blades hidden behind
+hills": 0 at the spawn, ~0.015 ms at the median pose, 0.155 ms at a crest),
+so each item first needs occluders worth culling against.
+
+- [ ] **Boulders as occluders** (in progress): scattered boulders of 0.3–2 m
+  (normal distribution) give the culling something besides the terrain to
+  hide grass behind, and the H view something to show.
+- [ ] **Occlusion probe sees the boulders.** Add the boulders to the
+  probe's line-of-sight march (each as its inscribed sphere, which keeps it
+  conservative), so the ceiling with boulders is measured before any real
+  test is built. Same poses as `docs/perf/2026-10-19-occlusion-probe`, plus
+  a few next to boulders.
+- [ ] **HZB occlusion, last frame's depth.** A `CompositorEffect` (like
+  `MotionBlurEffect`, `AccessResolvedDepth`) at `PostOpaque` reduces the
+  depth buffer to a farthest-depth mip chain and keeps it with that frame's
+  view-projection. The next frame's pass 1 projects each plant's sphere with
+  that old view-projection (origin shift applied, as the frozen culling
+  does), picks the mip where the rectangle covers ≤ 2×2 texels, and drops
+  the blade if its nearest depth is behind all four.
+  - **Risk:** holes where the new view sees what the old one did not:
+    parallax at boulder edges when moving fast, turns, teleports, origin
+    shifts. Skip the test for a frame after a teleport or shift, or when the
+    camera turned or moved more than a threshold. Measure the holes: the
+    screenshot diff at `--fixed-fps 60` with the camera moving.
+  - **Cost to watch:** the reduction pass (one dispatch per mip) against the
+    saving; the pyramid also costs memory per view.
+- [ ] **Two-pass HZB, the hole-free version (spike first).** Engines draw
+  last frame's visible set, build the pyramid from it, then test the rest
+  and draw what passes. Godot draws the grass inside its own depth prepass
+  and opaque pass, so the split would be: four more indirect MultiMeshes
+  for phase 2, whose counts a compute fills in a `PreOpaque` callback
+  (after the depth prepass) from the pyramid of that prepass. Unknowns to
+  check before building: whether an indirect count written after the
+  prepass is honoured by the opaque pass, and what phase-2 blades lose by
+  missing the prepass (SSAO and the normal-roughness buffer).
+- [ ] **Exact occluder depth for this frame.** Our occluders are known
+  analytically: the terrain is a height field and the boulders are seeded.
+  A pass 0 could rasterise them into a small depth image (e.g. 256 × 128,
+  boulders as inscribed spheres or ellipsoids, the terrain as the horizon
+  test below) and pass 1 tests against it: no last frame, no holes. Likely
+  the best fit here if the probe shows boulders worth culling.
+- [ ] **Tighter plant bounds.** Every blade is bounded as the tallest plant
+  (`max_plant_height`) because its height is worked out only in pass 3.
+  Occlusion gains most from tight tops: a short blade behind a boulder is
+  hidden long before the tallest one would be. Try a cheap height bound in
+  pass 1 (the height noise without the rest of `grass_blade`), or a max
+  height per chunk from the world data.
+- [ ] **A tile level.** A 12 m chunk is tested as a whole on the CPU, then
+  every blade in it on the GPU. Engines test a few-metre tile in between.
+  Our layout is sorted by rank, not by place, so the cheapest test is a
+  smaller `ChunkSize` (6 m, 4 m): fewer blades tested in pass 1 at the edge
+  of the view, more chunks submitted on the CPU (watch "Grass submit CPU").
+- [ ] **Plant-shaped box instead of the sphere** in the view test: rejects
+  the ~1 m band just outside the screen edges, estimated ~0.01 ms
+  (`docs/grass-culling.md` → "Costs and why the test is per blade").
+
+Not available: mesh / amplification shaders (cull and emit blades in one
+stage, no instance buffer), as Godot 4.7 does not expose them.
+
 ## Look
 
 - [ ] **Wind response by blade orientation and uprightness** (G8, Jahrmann).
@@ -584,7 +650,9 @@ source).
     `MotionBlurEffect`) and would need reprojecting with the last frame's
     camera. When turning fast, after a teleport or after a floating-origin
     shift, grass that the last frame hid would be missing for a frame: holes
-    at the screen edge. It is also a full extra pass each frame.
+    at the screen edge. It is also a full extra pass each frame. (Engines
+    avoid the holes with two-pass occlusion; with boulders as occluders it
+    is worth a try: "Culling: what to try next" under Performance.)
   - **Recommended: a horizon test against the terrain.** The terrain is our
     only large occluder, and it is a height field, so its occlusion can be
     computed exactly for this frame, before culling. A small pass 0 before

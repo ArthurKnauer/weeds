@@ -124,6 +124,42 @@ public partial class GrassField : Node3D
     private Vector3 _lastUpdatePosition;
     private bool _hasUpdated;
 
+    // The view, camera and distance centre the culling keeps while frozen (scene space).
+    private sealed class FrozenCull
+    {
+        public readonly Vector4[] Planes = new Vector4[6];
+        public Vector3 Eye, Centre;
+    }
+    private FrozenCull? _frozen;
+    private static readonly StringName PlayerPosition = "player_position";
+
+    /// <summary>
+    /// Debug view (H): the GPU-driven field keeps culling, thinning and streaming
+    /// from the camera and player as they were when it was set, so flying away
+    /// shows what that view drew; the blades are tinted by draw class
+    /// (<see cref="GrassGpuField.FrameInput.Tint"/>). Needs the GPU-driven field.
+    /// </summary>
+    public bool CullFrozen
+    {
+        get => _frozen != null;
+        set
+        {
+            if (value == CullFrozen)
+                return;
+            Camera3D? camera = GetViewport()?.GetCamera3D();
+            if (!value || camera == null || _gpu == null)
+            {
+                _frozen = null;
+                return;
+            }
+            var frozen = new FrozenCull { Eye = camera.GlobalPosition };
+            GrassGpuCulling.FrustumPlanes(camera.GetCameraProjection(), camera.GlobalTransform, frozen.Planes);
+            Variant centre = ShaderGlobals.Get(PlayerPosition);
+            frozen.Centre = centre.VariantType == Variant.Type.Vector3 ? centre.AsVector3() : Target!.GlobalPosition;
+            _frozen = frozen;
+        }
+    }
+
     public int ActiveChunkCount => _active.Count;
     public long ActiveBladeCount { get; private set; }
 
@@ -380,7 +416,7 @@ public partial class GrassField : Node3D
         {
             Vector3 position = Target!.GlobalPosition; // processing only runs once Initialize found it
             Vector2 moved = new(position.X - _lastUpdatePosition.X, position.Z - _lastUpdatePosition.Z);
-            if (!_hasUpdated || moved.LengthSquared() >= UpdateDistance * UpdateDistance)
+            if (_frozen == null && (!_hasUpdated || moved.LengthSquared() >= UpdateDistance * UpdateDistance))
             {
                 _lastUpdatePosition = position;
                 _hasUpdated = true;
@@ -405,6 +441,17 @@ public partial class GrassField : Node3D
             chunk.Bounds.Position -= shift;
         }
         _lastUpdatePosition -= shift;
+        if (_frozen != null)
+        {
+            // n . (p + shift) + w = n . p + (w + n . shift): the same planes in the new scene space.
+            for (int i = 0; i < 6; i++)
+            {
+                Vector4 plane = _frozen.Planes[i];
+                _frozen.Planes[i] = plane with { W = plane.W + new Vector3(plane.X, plane.Y, plane.Z).Dot(shift) };
+            }
+            _frozen.Eye -= shift;
+            _frozen.Centre -= shift;
+        }
         if (_gpu != null)
             UpdateGpuClasses();
     }
@@ -421,7 +468,10 @@ public partial class GrassField : Node3D
         if (!visible || camera == null)
             return;
         Span<Vector4> planes = stackalloc Vector4[6];
-        GrassGpuCulling.FrustumPlanes(camera.GetCameraProjection(), camera.GlobalTransform, planes);
+        if (_frozen != null)
+            _frozen.Planes.CopyTo(planes);
+        else
+            GrassGpuCulling.FrustumPlanes(camera.GetCameraProjection(), camera.GlobalTransform, planes);
         if (_frameChunks.Length < _ordered.Count)
             _frameChunks = new GrassGpuField.ChunkData[_ordered.Count + _ordered.Count / 2];
         int count = 0;
@@ -444,7 +494,9 @@ public partial class GrassField : Node3D
         {
             Plane0 = planes[0], Plane1 = planes[1], Plane2 = planes[2], Plane3 = planes[3], Plane4 = planes[4], Plane5 = planes[5],
             Sun = sun.VariantType == Variant.Type.Vector3 ? sun.AsVector3() : Vector3.Up,
-            Eye = camera.GlobalPosition,
+            Eye = _frozen?.Eye ?? camera.GlobalPosition,
+            FrozenCentre = _frozen?.Centre,
+            Tint = _frozen != null,
             CastsShadows = _castsShadows,
             FarBladeDistance = FarBladeDistance,
             MaxPlantHeight = _plantHeight,

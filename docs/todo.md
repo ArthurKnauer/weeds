@@ -604,7 +604,7 @@ source).
     `shadow_fade_end` of the player (`grass_casts_shadow`), where hardly
     anything hides them, and a hidden caster's shadow can still fall into
     view.
-  - **Measured 2026-10-19** (`docs/perf/2026-10-19-occlusion-probe`,
+  - **Measured 2026-10-19** (`docs/grass-culling.md`, `docs/perf/2026-10-19-occlusion-probe`,
     `--occlusion-probe[=cull]`, an exact brute-force march): of ~145 k drawn
     blades the terrain hides 0 % at the spawn, 4 % at a median random pose,
     21 % at the 75th percentile and 45 % looking up at a crest. Culling them

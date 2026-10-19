@@ -34,6 +34,7 @@ public partial class InputActions : Node
     public static readonly StringName ToggleTufts = "toggle_tufts";
     public static readonly StringName ToggleWindTurn = "toggle_wind_turn";
     public static readonly StringName ToggleTimeFreeze = "toggle_time_freeze";
+    public static readonly StringName ToggleCullFreeze = "toggle_cull_freeze";
     public static readonly StringName ToggleFly = "toggle_fly";
     public static readonly StringName ToggleTuning = "toggle_tuning";
     /// <summary>Held: crouches on foot, moves down while flying.</summary>
@@ -67,6 +68,7 @@ public partial class InputActions : Node
         Add(ToggleTrampleView, Key.Key0);
         Add(ToggleFly, Key.F);
         Add(ToggleTimeFreeze, Key.T);
+        Add(ToggleCullFreeze, Key.H);
         Add(ToggleTuning, Key.F7);
         Add(Crouch, Key.Ctrl, Key.C);
         Add(Screenshot, Key.F12);

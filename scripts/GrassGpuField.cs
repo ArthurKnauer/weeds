@@ -44,7 +44,7 @@ public sealed class GrassGpuField : IDisposable
     /// <summary>Bytes per chunk record (struct Chunk in the shader).</summary>
     public const int ChunkStride = 48;
     /// <summary>Bytes of the Frame block.</summary>
-    public const int FrameStride = 176;
+    public const int FrameStride = 192;
     private const int PointStride = 16;
     /// <summary>Blades per batch: the compute shader's workgroup size (GROUP).</summary>
     public const int BatchSize = 256;
@@ -61,6 +61,10 @@ public sealed class GrassGpuField : IDisposable
         public Vector3 Sun;
         /// <summary>The camera in scene space.</summary>
         public Vector3 Eye;
+        /// <summary>Where blade distances are measured from instead of player_position (frozen culling).</summary>
+        public Vector3? FrozenCentre;
+        /// <summary>Debug: blades take their class's colour (class_tint in the compute shader).</summary>
+        public bool Tint;
         public bool CastsShadows;
         public float FarBladeDistance, MaxPlantHeight, MaxReach, MaxShadowLength;
     }
@@ -407,7 +411,10 @@ public sealed class GrassGpuField : IDisposable
         BinaryPrimitives.WriteSingleLittleEndian(frame[140..], input.MaxPlantHeight);
         BinaryPrimitives.WriteSingleLittleEndian(frame[144..], input.MaxReach);
         BinaryPrimitives.WriteSingleLittleEndian(frame[148..], input.MaxShadowLength);
+        BinaryPrimitives.WriteSingleLittleEndian(frame[152..], input.Tint ? 1f : 0f);
         WriteFloats(frame[160..], input.Eye.X, input.Eye.Y, input.Eye.Z, 0f);
+        Vector3 centre = input.FrozenCentre ?? Vector3.Zero;
+        WriteFloats(frame[176..], centre.X, centre.Y, centre.Z, input.FrozenCentre.HasValue ? 1f : 0f);
 
         f.Points = _pendingPoints;
         _pendingPoints = null;

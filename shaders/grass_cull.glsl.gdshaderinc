@@ -31,9 +31,10 @@ layout(set = 1, binding = 12, std140) uniform Frame {
 	float max_plant_height;
 	float max_reach;     // farthest a blade's geometry reaches from its root (bend, width)
 	float max_shadow_length;
-	float frame_pad0;
+	float debug_tint;    // 1: blades take their class's colour (class_tint), frozen culling
 	float frame_pad1;
 	vec4 eye;            // xyz: the camera in scene space
+	vec4 frozen_centre;  // w 1: distances are measured from xyz instead of player_position
 };
 
 // The includes' TIME: the renderer's, so the compute and the spatial shaders agree.
@@ -55,7 +56,8 @@ layout(set = 1, binding = 0, std430) restrict readonly buffer Chunks { Chunk chu
 layout(set = 1, binding = 1, std430) restrict readonly buffer Points { vec4 points[]; };
 // Per batch: blades per class (pass 1), then the batch's first index per class (pass 2).
 layout(set = 1, binding = 2, std430) restrict buffer Counts { uvec4 counts[]; };
-// Per submitted blade: 0 dropped, else 1 + its class (pass 1 writes, pass 3 reads).
+// Per submitted blade: 0 dropped, else 1 + its class, + HIDDEN_FLAG when the
+// occlusion probe found it behind the terrain (pass 1 writes, pass 3 reads).
 layout(set = 1, binding = 3, std430) restrict buffer Classes { uint classes[]; };
 // The four classes' MultiMesh buffers (5 vec4 per blade, grass_blade_pack) ...
 layout(set = 1, binding = 4, std430) restrict writeonly buffer Out0 { vec4 data[]; } out0;
@@ -101,8 +103,12 @@ void blade_at(Chunk c, uint i, out vec3 origin, out ivec2 seed, out float rank, 
 	seed = grass_seed(c.cell.xy, int(p.w));
 	rank = p.z;
 	origin.xz += grass_scatter(seed, rank);
-	dist = length(origin.xz - player_position.xz);
+	vec3 centre = frozen_centre.w > 0.5 ? frozen_centre.xyz : player_position;
+	dist = length(origin.xz - centre.xz);
 }
+
+// Marks a blade the occlusion probe found behind the terrain, drawn only for the tint.
+#define HIDDEN_FLAG 16u
 #endif
 
 #if PASS == 1
@@ -159,7 +165,8 @@ uint classify(Chunk c, uint i) {
 	}
 #ifdef OCCLUSION_PROBE
 	// Shadow casters stay: a hidden caster's shadow can still fall into view.
-	if (!casts && behind_terrain(origin, ground)) {
+	bool hidden = !casts && behind_terrain(origin, ground);
+	if (hidden) {
 		atomicAdd(group_behind_terrain, 1u);
 #ifdef OCCLUSION_PROBE_CULL
 		return 0u;
@@ -167,7 +174,13 @@ uint classify(Chunk c, uint i) {
 	}
 #endif
 	bool near = dist < far_blade_distance;
-	return near ? (casts ? 1u : 2u) : (casts ? 4u : 3u);
+	uint cls = near ? (casts ? 1u : 2u) : (casts ? 4u : 3u);
+#ifdef OCCLUSION_PROBE
+	if (hidden && debug_tint > 0.5) {
+		cls |= HIDDEN_FLAG;
+	}
+#endif
+	return cls;
 }
 
 void main() {
@@ -188,7 +201,7 @@ void main() {
 		uint cls = classify(c, i);
 		classes[uint(c.cell.w) + i] = cls;
 		if (cls > 0u) {
-			atomicAdd(group_counts[cls - 1u], 1u);
+			atomicAdd(group_counts[(cls & ~HIDDEN_FLAG) - 1u], 1u);
 		}
 	}
 	barrier();
@@ -246,6 +259,16 @@ shared uvec2 scan[GROUP];
 shared uint survivor_lane[GROUP];
 shared uint survivor_class[GROUP];
 shared uint survivor_index[GROUP];
+shared bool survivor_hidden[GROUP];
+
+// Debug colours by class (frozen culling): near casting shadows yellow, near
+// cyan, far blue, far casting shadows magenta; behind the terrain red.
+vec3 class_tint(uint cls, bool hidden) {
+	if (hidden) {
+		return vec3(0.9, 0.05, 0.03);
+	}
+	return cls == 0u ? vec3(0.9, 0.75, 0.1) : cls == 1u ? vec3(0.1, 0.75, 0.7) : cls == 2u ? vec3(0.1, 0.25, 0.9) : vec3(0.8, 0.2, 0.8);
+}
 
 void write_blade(uint cls, uint index, vec4 row0, vec4 row1, vec4 row2, vec4 color, vec4 custom) {
 	uint at = index * 5u;
@@ -276,6 +299,8 @@ void main() {
 	uint first = batches[batch].y;
 	uint i = first + lane;
 	uint stored = i < uint(c.cell.z) ? classes[uint(c.cell.w) + i] : 0u;
+	bool hidden = (stored & HIDDEN_FLAG) != 0u;
+	stored &= ~HIDDEN_FLAG;
 	uint cls = stored - 1u;
 	uvec2 flag = uvec2(0u);
 	if (stored > 0u) {
@@ -297,6 +322,7 @@ void main() {
 		survivor_lane[packed] = lane;
 		survivor_class[packed] = cls;
 		survivor_index[packed] = counts[batch][cls] + lane_part(before, cls);
+		survivor_hidden[packed] = hidden;
 	}
 	barrier();
 	// Lane k works out the k-th survivor, so the heavy work fills whole waves.
@@ -310,6 +336,10 @@ void main() {
 			blade_at(c, first + survivor_lane[lane], origin, seed, rank, dist);
 			float keep = grass_blade_lod(rank, dist, dither_keep);
 			GrassBlade b = grass_blade(origin, seed, keep, dist, dither_keep);
+			if (debug_tint > 0.5) {
+				b.tip_color = class_tint(out_class, survivor_hidden[lane]);
+				b.root_color = b.tip_color * 0.35;
+			}
 			vec4 row0, row1, row2, color, custom;
 			grass_blade_pack(b, row0, row1, row2, color, custom);
 			write_blade(out_class, index, row0, row1, row2, color, custom);

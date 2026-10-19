@@ -170,6 +170,14 @@ public partial class AppCommands : Node
             GameTime.Frozen = !GameTime.Frozen;
             Toasts.Post(GameTime.Frozen ? "Time stopped" : "Time runs");
         }
+        else if (@event.IsActionPressed(InputActions.ToggleCullFreeze))
+        {
+            Grass.CullFrozen = !Grass.CullFrozen;
+            Toasts.Post(Grass.CullFrozen
+                ? "Grass culling frozen: fly away to see what this view draws. Yellow near + shadows, cyan near, blue far, magenta far + shadows"
+                    + (Grass.GpuField?.OcclusionProbe == true && !GrassGpuField.OcclusionProbeCulls ? ", red behind the terrain" : "") + "  (H: live)"
+                : Grass.GpuField == null ? "Grass culling freeze needs the GPU-driven grass" : "Grass culling: live");
+        }
         else if (@event.IsActionPressed(InputActions.ToggleFadeBall))
         {
             Toasts.Post($"Ball in the near fade band: {FadeBall.Cycle()}");

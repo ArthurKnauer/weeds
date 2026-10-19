@@ -6,6 +6,14 @@ and `docs/visual/` notes they name.
 
 ## Performance
 
+- [X] **Tighter plant bounds.** Done 2026-10-19: the culling sphere sits on
+  the root, with the blade's own height (plus half its width) as its radius
+  (`grass_blade_reach`), instead of the tallest plant at half height with
+  the height counted ~1.5 times (radius 4.0 m → typically ~1 m). Drawn
+  blades at the spawn 144.6 k → 126.1 k, grass 0.672 → 0.666 ms, image
+  identical. It makes occlusion culling work: the HZB probe now hides 8 %
+  at the spawn (was 0), 24 % at the median pose (was 0) and 73 % next to a
+  large rock (was 34 %) (`docs/perf/2026-10-19-tight-cull-bounds`).
 - [X] **Hardware variable-rate shading** (G6). Tried 2026-10-15; it's a debug
   toggle, off by default (Esc → Debug, `--vrs=`). 2×2 saves 0.34 ms of the
   frame, all of it in the sky, clouds and ground; the grass gains nothing.

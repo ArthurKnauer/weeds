@@ -40,10 +40,15 @@ Three compute passes run on the render thread before the frame draws:
    density at their distance are dropped; the ones at the edge shrink or
    dither out, so the thinning has no visible step.
 3. **View test:** a sphere around the whole plant against the six frustum
-   planes. Its centre stands at half `max_plant_height` above the fetched
-   terrain height. Its radius is half the plant height plus `max_reach` (the
-   farthest bend and width), for the tallest plant any blade can grow,
-   because the blade's own height is only worked out in pass 3.
+   planes. Its centre is the root (on the fetched terrain height), its
+   radius the blade's own height plus half its width
+   (`grass_blade_reach`): the bend keeps the stem's length, so no point
+   of the blade gets further from the root. The height is worked out from
+   the canopy height noise (one texture fetch), the blade's random and the
+   tallest tuft; the tuft's Voronoi search is left to pass 3. Until
+   2026-10-19 every blade was bounded as the tallest plant, with the
+   sphere at half its height and the height counted about 1.5 times
+   (`docs/perf/2026-10-19-tight-cull-bounds`).
 4. **Shadow casters:** a caster that fails the view test gets a second sphere
    stretched toward the shadow side (`-sun`, up to `max_shadow_length`
    20 m), so a blade just outside the view still casts its shadow into it.
@@ -83,8 +88,7 @@ A plant-shaped box instead of the sphere costs the same to test and would
 reject the blades in a band about 1 m wide outside the screen edges. Those
 are drawn but clipped right after their vertices are shaded, so they cost
 vertex work and no pixels. Estimated: a few percent of the drawn blades,
-about 0.01 ms; not measured. The looser part of both bounds is that every
-blade is bounded as the tallest plant.
+about 0.01 ms; not measured.
 
 ## Terrain occlusion: measured, not built
 

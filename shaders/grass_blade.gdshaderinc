@@ -188,6 +188,31 @@ struct GrassBlade {
 	float dither_keep;  // share of its pixels drawn (grass_blade_lod)
 };
 
+// A blade's grown height (m): its canopy's, varied by its own random r0 and its
+// tuft's (tuft_z, 0.5 neutral). Taller and shorter tufts stand out of the canopy.
+float grass_grown(float canopy, float r0, float tuft_z) {
+	return canopy * (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
+			* (1.0 + (tuft_z - 0.5) * 0.8 * clump_height);
+}
+
+// A blade's full width at the root (m), from its grown height and random r1.
+// Widened against the base density only: the extra near blades stay thin.
+float grass_width(float grown, float r1, float dist) {
+	return blade_width * mix(0.7, 1.3, r1) * min(inversesqrt(density_base(dist)), max_widen)
+			* pow(grown / max(blade_height, 1e-3), width_follows_height);
+}
+
+// Farthest any point of the blade grass_blade would build gets from its root (m),
+// without working it out: the culling sphere's radius (grass_cull). The bend keeps
+// the stem's length, so the stem stays within its height; the width adds half of
+// itself. The tuft is taken as the tallest (its Voronoi search costs too much here).
+float grass_blade_reach(vec2 scene_xz, WorldSample world, ivec2 seed, float keep, float dist) {
+	vec3 r = grass_randoms(seed);
+	float canopy = blade_height * grass_height_noise(scene_xz, meadow_dryness_of(world.dryness_noise));
+	float grown = grass_grown(canopy, r.x, tufts ? 1.0 : 0.5);
+	return grown * keep + 0.5 * grass_width(grown, r.y, dist) + 0.02;
+}
+
 // The blade standing at origin (scene xz after grass_scatter; y is replaced by
 // the terrain height), seed its randoms, keep its thinning (grass_blade_lod,
 // times 0 or 1 in shadow passes that drop it), dist its distance from the player.
@@ -214,12 +239,9 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 		vec2 from_centre = world_xz - tuft.xy;
 		out_dir = from_centre / max(length(from_centre), 1e-4);
 	}
-	// Taller and shorter tufts stand out of the canopy (the canopy height stays the patch's).
-	float grown = canopy * (1.0 + (r0 - 0.5) * 2.0 * blade_height_variation)
-			* (1.0 + (tuft.z - 0.5) * 0.8 * clump_height);
-	// Widen against the base density only: the extra near blades stay thin.
-	float width = blade_width * mix(0.7, 1.3, r1) * min(inversesqrt(density_base(dist)), max_widen)
-			* pow(grown / max(blade_height, 1e-3), width_follows_height);
+	// The canopy height stays the patch's (grass_grown).
+	float grown = grass_grown(canopy, r0, tuft.z);
+	float width = grass_width(grown, r1, dist);
 
 	// Facing out from the tuft's centre (either side: blades are double-sided).
 	float angle = r2 * TAU;

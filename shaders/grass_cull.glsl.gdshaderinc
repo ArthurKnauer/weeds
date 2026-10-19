@@ -29,7 +29,7 @@ layout(set = 1, binding = 12, std140) uniform Frame {
 	uint batch_count;
 	float far_blade_distance;
 	float max_plant_height;
-	float max_reach;     // farthest a blade's geometry reaches from its root (bend, width)
+	float max_reach;     // farthest any point of the tallest plant gets from its root (unused by the test: it takes each blade's own, grass_blade_reach)
 	float max_shadow_length;
 	float debug_tint;    // 1: blades take their class's colour (class_tint), frozen culling
 	float frame_pad1;
@@ -144,15 +144,17 @@ uint classify(Chunk c, uint i) {
 	float rank, dist;
 	blade_at(c, i, origin, seed, rank, dist);
 	float dither_keep;
-	if (grass_blade_lod(rank, dist, dither_keep) <= 0.0) {
+	float keep = grass_blade_lod(rank, dist, dither_keep);
+	if (keep <= 0.0) {
 		return 0u;
 	}
 	bool casts = sun.w > 0.5 && c.origin.w > 0.5 && grass_casts_shadow(seed, dist) > 0.0;
-	// Bounds of the whole plant, any bend: the terrain height is fetched, the plant's
-	// own height is not worked out here, so the tallest any plant grows stands in.
-	float ground = world_sample(origin.xz).height;
-	vec3 centre = vec3(origin.x, ground + max_plant_height * 0.5, origin.z);
-	float radius = max_plant_height * 0.5 + max_reach;
+	// Bounds of the whole plant, any bend: a sphere on the root as large as the plant
+	// (the bend keeps the stem's length), from its own height (grass_blade_reach).
+	WorldSample world = world_sample(origin.xz);
+	float ground = world.height;
+	vec3 centre = vec3(origin.x, ground, origin.z);
+	float radius = grass_blade_reach(origin.xz, world, seed, keep, dist);
 	bool seen = in_frustum(centre, radius);
 	if (!seen && casts) {
 		// Its shadow falls away from the sun, as far as the sun's height allows:

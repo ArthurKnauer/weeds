@@ -178,6 +178,9 @@ public partial class GrassField : Node3D
         !_active.TryGetValue(cell, out Chunk? chunk) ? null
         : chunk.Instance != null ? chunk.Instance.GetInstanceShaderParameter(ChunkCell).AsVector2I() : chunk.Cell;
 
+    /// <summary>Added to the culling sphere's radius (m), for float rounding.</summary>
+    private const float ReachMargin = 0.02f;
+
     /// <summary>The GPU-driven field, while <see cref="UsesGpu"/>.</summary>
     public GrassGpuField? GpuField => _gpu;
 
@@ -330,9 +333,14 @@ public partial class GrassField : Node3D
         }
         SetProcess(true);
         _initialized = true;
-        // Farthest a blade's geometry reaches sideways from its root: its bend (under its
-        // height) and half its width, widened at most max_widen times, with room to spare.
-        _maxReach = _plantHeight + MaterialFloat("blade_width", 0.035f) * 1.3f * MaterialFloat("max_widen", 5.8f) * 2f + 0.25f;
+        // Farthest any point of a blade gets from its root: the bend keeps the stem's
+        // length (grass_bent_point), so the stem stays within its height, and the width
+        // adds half of itself sideways: blade_width x 1.3 (its random) x max_widen x the
+        // tallest plant's share of blade_height ^ width_follows_height (grass_blade).
+        float widest = MaterialFloat("blade_width", 0.035f) * 1.3f * MaterialFloat("max_widen", 5.8f)
+            * Mathf.Pow(Mathf.Max(_plantHeight / Mathf.Max(MaterialFloat("blade_height", 0.825f), 1e-3f), 1f),
+                Mathf.Clamp(MaterialFloat("width_follows_height", 0.5f), 0f, 1f));
+        _maxReach = _plantHeight + widest * 0.5f + ReachMargin;
 
         GrassMaterial!.SetShaderParameter("lod_full_distance", FullDensityDistance);
         GrassMaterial.SetShaderParameter("lod_min_fraction", MinDensityFraction);

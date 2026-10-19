@@ -93,12 +93,6 @@ so each item first needs occluders worth culling against.
   boulders as inscribed spheres or ellipsoids, the terrain as the horizon
   test below) and pass 1 tests against it: no last frame, no holes. Likely
   the best fit here if the probe shows boulders worth culling.
-- [ ] **Tighter plant bounds.** Every blade is bounded as the tallest plant
-  (`max_plant_height`) because its height is worked out only in pass 3.
-  Occlusion gains most from tight tops: a short blade behind a boulder is
-  hidden long before the tallest one would be. Try a cheap height bound in
-  pass 1 (the height noise without the rest of `grass_blade`), or a max
-  height per chunk from the world data.
 - [ ] **A tile level.** A 12 m chunk is tested as a whole on the CPU, then
   every blade in it on the GPU. Engines test a few-metre tile in between.
   Our layout is sorted by rank, not by place, so the cheapest test is a

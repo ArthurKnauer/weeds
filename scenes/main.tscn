@@ -239,7 +239,7 @@ shader_parameter/edge_cull_fade = 0.3
 shader = ExtResource("25_motes")
 shader_parameter/wind_noise = SubResource("Tex_wind")
 shader_parameter/emission_half_size = 22.0
-shader_parameter/spawn_eye_height = 1.65
+shader_parameter/spawn_eye_height = 1.75
 shader_parameter/spawn_below_share = 0.4
 shader_parameter/spawn_max_height = 6.75
 shader_parameter/spawn_falloff = 2.5
@@ -380,7 +380,7 @@ Head = NodePath("Head")
 Camera = NodePath("Head/Camera3D")
 
 [node name="Head" type="Node3D" parent="Player" unique_id=1146578003]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.65, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.73, 0)
 
 [node name="Camera3D" type="Camera3D" parent="Player/Head" unique_id=763192931]
 current = true

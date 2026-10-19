@@ -39,10 +39,18 @@ public partial class PlayerController : Node3D
     [Export] public float FlySprintSpeed { get; set; } = 60f;
     [Export] public float FlyAcceleration { get; set; } = 4f;
 
+    /// <summary>
+    /// Eye height of a 1.85 m tall person standing: the eyes sit about 12 cm below
+    /// the top of the head. The default of <see cref="EyeHeight"/>, and the height
+    /// other systems are tuned for (the wind audio's loudness, where motes are densest).
+    /// </summary>
+    public const float StandingEyeHeight = 1.73f;
+
     [ExportGroup("Camera")]
-    [Export] public float EyeHeight { get; set; } = 1.65f;
-    /// <summary>Eye height while crouching, as a share of <see cref="EyeHeight"/>.</summary>
-    [Export] public float CrouchEyeFraction { get; set; } = 0.25f;
+    [Export] public float EyeHeight { get; set; } = StandingEyeHeight;
+    /// <summary>Eye height while crouching, as a share of <see cref="EyeHeight"/>: squatting on
+    /// the heels puts the eyes of a 1.85 m person at about 1.0 m.</summary>
+    [Export] public float CrouchEyeFraction { get; set; } = 0.58f;
     /// <summary>How fast the eyes follow crouching and standing up (1/s).</summary>
     [Export] public float CrouchRate { get; set; } = 10f;
     [Export] public float MouseSensitivity { get; set; } = 0.0022f;

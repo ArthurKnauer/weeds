@@ -14,7 +14,7 @@ group_uniforms spawn;
 // Half size (m) of the square around the viewer that motes are born in.
 uniform float emission_half_size : hint_range(5.0, 80.0, 0.5) = 22.0;
 // Height above the ground where motes are densest (about eye height).
-uniform float spawn_eye_height : hint_range(0.0, 5.0, 0.05) = 1.65;
+uniform float spawn_eye_height : hint_range(0.0, 5.0, 0.05) = 1.75;
 // Share of motes born below spawn_eye_height (evenly, down to the grass).
 uniform float spawn_below_share : hint_range(0.0, 1.0, 0.01) = 0.4;
 // Above eye height, density falls off towards this height (and gusts can't lift them higher).

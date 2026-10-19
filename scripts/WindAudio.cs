@@ -53,7 +53,7 @@ public partial class WindAudio : Node
     private static readonly float[] RingRadii = { 1f, 2f, 4f, 7f, 12f, 20f, 32f, 50f };
     private static readonly float[] RingAreas = SampleAreas(RingRadii, RingDirections);
     private const int RingDirections = 16;
-    private const float ReferenceEarHeight = 1.65f;
+    private const float ReferenceEarHeight = PlayerController.StandingEyeHeight;
 
     // Layer levels (and whoosh pitch, 0..1) at the reference wind; the defaults
     // reproduce the earlier fixed curves at a wind amount of 0.25.

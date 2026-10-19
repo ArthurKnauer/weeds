@@ -151,6 +151,12 @@ public static class TuningLayout
                 new GlobalColorEntry("meadow_palette_lush_alt", "lush tip, alternate"),
                 new GlobalColorEntry("meadow_palette_dry", "dry"),
             }),
+            new("Dry blades", new TuningEntry[]
+            {
+                G("dry_tips", "dry tips"), G("dry_tip_share", "blades with dry tips"),
+                G("dry_tip_start", "tip starts at (of height)"), G("dry_tip_blend", "tip blend"),
+                G("tall_dry", "tallest blades dry"), G("tall_dry_from", "tallest from (x canopy)"),
+            }),
             new("Root fade with distance", new TuningEntry[]
             {
                 G("far_root_lift", "amount"), G("root_lift_start", "start (m)"), G("root_lift_end", "full (m)"),

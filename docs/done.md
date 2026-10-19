@@ -293,6 +293,80 @@ Measured, not applied (revisit if the trade-off changes):
     L113): `G("lean_spread", "lean spread")`. Computed once per blade on
     the GPU-driven path: nearly free.
 
+- [X] **Dry tips.** A random share of blades brown from partway up. Our
+  blades run from the root colour to the tip colour only, so a green patch
+  has no blade in between.
+  - **Done 2026-10-19** (`docs/visual/2026-10-19-dry-tips`): as planned,
+    with the start and the blend tunable too (`dry_tip_start`,
+    `dry_tip_blend`), off by default, F7 → Colour → "Dry blades". The
+    per-blade random shares `custom.a` with `dither_keep` (the pack is
+    full). Not drawn in the blade shading views.
+  - **Source:** [GP] [`shaders/grass_procedural.gdshader` L99–L103 (per-blade randoms), L184–L224 (fragment)](https://github.com/lgz4324/grass_painter/blob/4e3e1be38558b9d06b074ebaecdef8f4a66fe402/addons/grass_painter/shaders/grass_procedural.gdshader#L184-L224):
+    tip start `mix(0.58, 0.82, rand)`;
+    `dry_amt = dry * smoothstep(start, start + 0.2, t)`; on a third of those
+    blades also a band `1 - smoothstep(w, w + 0.06, abs(t - c))` with
+    centre 0.35–0.68 and width 0.05–0.12, only within `detail_dist`; then
+    `col = mix(col, dry_tint * (0.85 + 0.3 * rand), dry_amt * 0.92)`.
+    Which blades are dry and how much (`dry` 0.45–1) is rolled on the CPU
+    per instance ([`core/grass_region.gd` L291–L310](https://github.com/lgz4324/grass_painter/blob/4e3e1be38558b9d06b074ebaecdef8f4a66fe402/addons/grass_painter/core/grass_region.gd#L291-L310)).
+  - **Ours:** `shaders/grass.gdshader` L160:
+    `vec3 col = mix(v_root_color, v_tip_color, smoothstep(-0.15, 0.7, t));`.
+    The dry gold is `MEADOW_DRY` (`meadow.gdshaderinc` L43).
+  - **How:** in the vertex shader, next to `v_far` (L137), roll the blade
+    from `b.facing` as in the twist (a different multiplier):
+    `float h = fract(b.facing.x * 41.0 + b.facing.y * 89.0);` and
+    `v_dry_tip = vec2(step(1.0 - dry_tip_share, h), mix(0.58, 0.82, fract(h * 13.0)));`
+    (`varying flat vec2 v_dry_tip;`). In `fragment()`, after L160:
+    ```glsl
+    float dry = v_dry_tip.x * smoothstep(v_dry_tip.y, v_dry_tip.y + 0.2, t) * (1.0 - v_far);
+    col = mix(col, MEADOW_DRY * (0.85 + 0.3 * fract(v_dry_tip.y * 7.0)), dry * dry_tips);
+    ```
+    Skip the mid band at first (needs another random; adds little at our
+    blade sizes).
+  - **Far ground:** browned tips shift the field's mean colour. The
+    `(1.0 - v_far)` above fades them out before the blades end, so no seam
+    with `far_col` (`terrain.gdshader` L154). If that fade itself shows,
+    add the mean (`dry_tips * dry_tip_share * ~0.15`) to `far_col` instead.
+  - **Uniforms:** `dry_tips : hint_range(0.0, 1.0, 0.05) = 0.0` (strength)
+    and `dry_tip_share : hint_range(0.0, 1.0, 0.05) = 0.3` in grass.gdshader.
+    Rows in the Colour tab (`TuningLayout.cs` L136). Later perhaps more
+    where `meadow_dryness` is high: the dryness doesn't reach the fragment
+    shader now (it is folded into `tip_color`).
+
+### From the smaller projects (2026-10-17)
+
+- [X] **The tallest blades paler (gone to seed).** In a real meadow the
+  stems that stand above the rest are flowering stalks, paler and
+  straw-coloured. Ours get the tip colour of their patch whatever their
+  - **Done 2026-10-19** (`docs/visual/2026-10-19-dry-tips`): as planned,
+    with the threshold tunable (`tall_dry_from`), off by default, F7 →
+    Colour → "Dry blades". It never lowers a dryness above 1.
+  height.
+  - **Source:** [KY] [`scenes/grass/grass_material.gdshader` L43–L47](https://github.com/kyecedar/godot4.1-grass/blob/e72e70ea04aa47ea8340c20fec51f7b45c417439/scenes/grass/grass_material.gdshader#L43-L47):
+    blades taller than `old_grass_height` fade from root to a straw
+    `tip_color`, the rest to a green `mid_color` (a hard threshold).
+  - **Ours:** `grass_blade.gdshaderinc` L141–L142 computes `grown` from
+    `canopy` (the patch's height), the blade's own random and its tuft's.
+    L166: `b.tip_color = meadow_tip_color(dryness, ...)`.
+  - **How:** a smooth step on how far the blade stands above its canopy,
+    passed in as extra dryness so the meadow palette and tone stay in
+    charge:
+    ```glsl
+    float above = smoothstep(1.15, 1.5, grown / max(canopy, 1e-3));
+    b.tip_color = meadow_tip_color(min(dryness + tall_dry * above, 1.0), ...);
+    ```
+    With `blade_height_variation` 0.35 and `clump_height` 0.5 the ratio
+    reaches about 1.6, so a few percent of the blades qualify. Tall tufts
+    turn pale together, as a clump of flowering stems does. It runs once
+    per blade (compute pass), so it is nearly free.
+  - **Uniform:** `uniform float tall_dry : hint_range(0.0, 1.0, 0.05) = 0.0;`
+    in `grass_blade.gdshaderinc`. Add a row in Colour → "Variation"
+    (`TuningLayout.cs` L149) or Blades → "Tufts":
+    `G("tall_dry", "tallest blades dry")`.
+  - **Far ground:** the shift in mean colour is small, but check for a
+    seam where the blades end. Goes well with "Dry tips" (random blades);
+    this one follows the height.
+
 ## Code review 2026-10-15
 
 

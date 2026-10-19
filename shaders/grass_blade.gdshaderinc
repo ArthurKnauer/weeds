@@ -64,6 +64,15 @@ uniform float clump_splay : hint_range(0.0, 1.0, 0.05) = 0.25;
 uniform float clump_color : hint_range(0.0, 1.0, 0.05) = 0.5;
 uniform float clump_stiffness : hint_range(0.0, 0.9, 0.05) = 0.6;
 
+group_uniforms blade_colour;
+// The tallest blades are flowering stems gone to seed: paler, straw-coloured.
+// A blade standing tall_dry_from times its canopy's height or more takes up
+// to tall_dry of extra dryness in its tip colour (full by 0.35 above that),
+// so the meadow palette and tone stay in charge. Tall tufts pale together.
+// The dry tips per blade are in grass.gdshader.
+uniform float tall_dry : hint_range(0.0, 1.0, 0.05) = 0.0;
+uniform float tall_dry_from : hint_range(1.0, 1.6, 0.01) = 1.15;
+
 group_uniforms;
 
 // The blade shading views (ShadingView) set this to one of the BLADE_VIEW_*
@@ -186,6 +195,7 @@ struct GrassBlade {
 	vec3 tip_color;
 	vec3 root_color;
 	float dither_keep;  // share of its pixels drawn (grass_blade_lod)
+	float roll;         // a random in [0, 1) for the pixel shader (dry tips), in 1/256 steps
 };
 
 // A blade's grown height (m): its canopy's, varied by its own random r0 and its
@@ -275,7 +285,8 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 	}
 	// Per plant, so the palette (hue shifts are costly) is worked out per blade.
 	vec3 meadow = meadow_variation(origin.xz);
-	b.tip_color = meadow_tip_color(dryness, mix(r1, tuft.z, clump_color * tufted) * 0.6 + clump * 0.4, meadow);
+	float above = smoothstep(tall_dry_from, tall_dry_from + 0.35, grown / max(canopy, 1e-3));
+	b.tip_color = meadow_tip_color(max(dryness, min(dryness + tall_dry * above, 1.0)), mix(r1, tuft.z, clump_color * tufted) * 0.6 + clump * 0.4, meadow);
 	b.root_color = grass_far_root(meadow_root_color(meadow), b.tip_color, dist);
 	if (blade_view != 0) {
 		b.tip_color = grass_blade_view_color(blade_view, tuft_cell, softness, tufts,
@@ -283,6 +294,8 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 		b.root_color = b.tip_color;
 	}
 	b.dither_keep = dither_keep;
+	// A new hash of the blade's randoms (posture uses r1 * 73 + r0 * 19).
+	b.roll = fract(r0 * 41.0 + r1 * 89.0 + r2 * 23.0);
 	return b;
 }
 
@@ -292,12 +305,15 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 // renderer multiplies the transform by the node's (identity) matrix and
 // COLOR by the vertex colour (white), which a bit-packed value would not
 // survive. The transform's origin column is the root, as for any instance.
+// The pack is full, so custom.a carries two values in one float:
+// dither_keep (0 to 1) plus twice the roll in 1/256 steps (0, 2, ... 510).
+// Float32 keeps dither_keep to ~3e-5 there.
 void grass_blade_pack(GrassBlade b, out vec4 row0, out vec4 row1, out vec4 row2, out vec4 color, out vec4 custom) {
 	row0 = vec4(b.facing.x, b.bend.y, b.canopy, b.root.x);
 	row1 = vec4(b.facing.y, b.height, b.field_normal.x, b.root.y);
 	row2 = vec4(b.bend.x, b.width, b.field_normal.z, b.root.z);
 	color = vec4(b.tip_color, b.sheen);
-	custom = vec4(b.root_color, b.dither_keep);
+	custom = vec4(b.root_color, b.dither_keep + 2.0 * floor(b.roll * 256.0));
 }
 
 // grass_blade_pack undone, from MODEL_MATRIX (the transposed rows), COLOR and INSTANCE_CUSTOM.
@@ -314,7 +330,9 @@ GrassBlade grass_blade_unpack(mat4 model, vec4 color, vec4 custom) {
 	b.tip_color = color.rgb;
 	b.sheen = color.a;
 	b.root_color = custom.rgb;
-	b.dither_keep = custom.a;
+	float step256 = floor(custom.a * 0.5);
+	b.dither_keep = custom.a - 2.0 * step256;
+	b.roll = (step256 + 0.5) / 256.0;
 	return b;
 }
 

@@ -50,6 +50,16 @@ uniform bool width_strips = false;
 uniform float quad_width_px : hint_range(0.0, 8.0, 0.1) = 1.0;
 uniform float quad_width_span : hint_range(0.1, 8.0, 0.1) = 2.0;
 
+group_uniforms blade_colour;
+// A random dry_tip_share of the blades brown from partway up (dry_tip_start
+// +- 0.12 of the height, over dry_tip_blend), dry_tips the strength. They fade
+// out with the distance filter (v_far), before the blades end, so the far
+// ground needs no matching tint. tall_dry is in grass_blade.gdshaderinc.
+uniform float dry_tips : hint_range(0.0, 1.0, 0.05) = 0.0;
+uniform float dry_tip_share : hint_range(0.0, 1.0, 0.05) = 0.3;
+uniform float dry_tip_start : hint_range(0.2, 0.9, 0.01) = 0.7;
+uniform float dry_tip_blend : hint_range(0.02, 0.5, 0.01) = 0.2;
+
 group_uniforms blade_shading;
 // Highlights stretched along the blade (parallel veins), as streaks.
 uniform float blade_anisotropy : hint_range(-1.0, 1.0) = 0.6;
@@ -70,6 +80,8 @@ varying float v_dist;
 varying float v_depth;
 // Share of the blade's pixels drawn (near_fade_dither); 1 for most blades.
 varying flat float v_dither_keep;
+// The blade's random (GrassBlade.roll), for the dry tips.
+varying flat float v_roll;
 
 void vertex() {
 	// GrassGpuField culled the blades and worked each survivor out once
@@ -77,6 +89,7 @@ void vertex() {
 	GrassBlade b = grass_blade_unpack(MODEL_MATRIX, COLOR, INSTANCE_CUSTOM);
 	float dist = length(b.root.xz - player_position.xz);
 	v_dither_keep = b.dither_keep;
+	v_roll = b.roll;
 	vec3 facing = vec3(b.facing.x, 0.0, b.facing.y);
 	vec3 side = vec3(facing.z, 0.0, -facing.x);
 	// The blade's own width axis, before view_thicken turns it.
@@ -158,7 +171,15 @@ void fragment() {
 	}
 #endif
 	float t = grass_height_fraction(v_height);
-	vec3 col = grass_plant_gradient(v_root_color, v_tip_color, t) * grass_sheen_factor(v_sheen, t);
+	vec3 col = grass_plant_gradient(v_root_color, v_tip_color, t);
+	// Not in the blade shading views: they show the compute pass's colours.
+	if (dry_tips > 0.0 && blade_view == 0) {
+		// Whether the blade is dry, where its tip starts and its brightness: three draws from one roll.
+		float start = dry_tip_start + 0.24 * (fract(v_roll * 13.0) - 0.5);
+		float dry = step(1.0 - dry_tip_share, v_roll) * smoothstep(start, start + dry_tip_blend, t) * (1.0 - v_far);
+		col = mix(col, MEADOW_DRY * (0.85 + 0.3 * fract(v_roll * 7.0)), dry * dry_tips);
+	}
+	col *= grass_sheen_factor(v_sheen, t);
 
 	vec3 bn = blade_face_normal(v_blade_normal, v_flat_normal, FRONT_FACING);
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);

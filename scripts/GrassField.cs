@@ -47,10 +47,12 @@ public partial class GrassField : Node3D
     /// <summary>Instances (blades, or whole cards) per square metre; 0 disables the grass.</summary>
     [Export(PropertyHint.Range, "0,200,or_greater")] public float BladesPerSquareMeter { get; set; } = 44f;
     /// <summary>Blade segments per distance tier, nearest first (<see cref="SegmentTiers"/>):
-    /// far blades are a few pixels tall, so their bend needs fewer vertices.</summary>
-    [Export] public int[] TierSegments { get; set; } = { 5, 2 };
+    /// far blades are a few pixels tall, so their bend needs fewer vertices. The few
+    /// blades within 3.75 m get 16, for the same cost as 5 to 25 m and 2 beyond
+    /// (docs/perf/2026-10-20-segment-tiers).</summary>
+    [Export] public int[] TierSegments { get; set; } = { 16, 5, 3, 2, 1 };
     /// <summary>Where each tier but the last ends (m), rising; one fewer than <see cref="TierSegments"/>.</summary>
-    [Export] public float[] TierEnds { get; set; } = { 25f };
+    [Export] public float[] TierEnds { get; set; } = { 3.75f, 11f, 25f, 100f };
     /// <summary>Blade height (m) the <see cref="TierEnds"/> hold for; taller blades keep their
     /// segments farther out. 0: by distance only.</summary>
     [Export(PropertyHint.Range, "0,2,0.05,or_greater")] public float TierHeightReference { get; set; }

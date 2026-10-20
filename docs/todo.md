@@ -20,19 +20,6 @@ Measured, not applied (revisit if the trade-off changes):
 - [ ] **No streak highlights** (`ANISOTROPY`): −0.085 ms. Removes the glossy
   streaks toward the sun, so it's an artistic choice.
 - [ ] **Cull edge-on blades** (G1): −0.047 ms. Thins the far field by 29 %.
-- [ ] **Pick the segment tiers** (`TierSegments`, `TierEnds`,
-  `TierHeightReference`; `docs/perf/2026-10-20-segment-tiers`). Up to 8
-  tiers now; the default is still `5@25,2`. Candidate:
-  `16@3.75,5@11,3@25,2@100,1`, 16 segments near for slightly less than
-  today's cost (0.650 vs 0.661 ms), much closer to a 16-segment reference
-  within 8 m. To check in motion first: popping where blades drop from 16
-  to 5 segments at 3.75 m (`--segment-tiers=`). Then switch the default
-  with the perf rule's before/after and lower the budget.
-- [ ] **1-segment far blades**: re-measured GPU-driven, `5@25,1` −0.055 ms,
-  frame error 10.16 → 10.44 against 16 segments. As a last tier from 100 m
-  (`…,2@100,1`) −0.02 ms at almost no error; part of the candidate above.
-  GodotGrass's far mesh is the same idea (`grass_low.obj`, one segment), and
-  Hexaquo's far blades are a single triangle.
 - [ ] **No HSV colour round trips**: −0.025 ms if removed entirely.
 - [ ] **Terrain reads dryness and clump from the baked world data**: −0.002 ms.
 - [ ] **Terrain reads its slope from the baked field** (R6): +0.016 ms, slower

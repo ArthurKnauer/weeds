@@ -6,6 +6,16 @@ and `docs/visual/` notes they name.
 
 ## Performance
 
+- [X] **Segment tiers, 16 segments near** (and 1-segment far blades).
+  Done 2026-10-20: 1 to 8 tiers of blade segments by distance
+  (`SegmentTiers`, optionally scaled by blade height), each a mesh and two
+  draw classes. Default `16@3.75,5@11,3@25,2@100,1` instead of `5@25,2`:
+  16 segments for the ~1 % of blades within 3.75 m, 1 segment from 100 m;
+  0.662 → 0.648 ms. Within 4 m it matches a 16-segment-everywhere
+  reference (error 0.54 vs 10.76), and no popping showed in motion. The sweep
+  (tier counts, starting counts 4–32, by height) is in
+  `docs/perf/2026-10-20-segment-tiers`, the switch in
+  `docs/perf/2026-10-20-segment-tiers-default`.
 - [X] **Occlusion culling against last frame's depth (HZB).** Built
   2026-10-19 as a runtime toggle, off by default (O, `--occlusion`;
   `HzbEffect.cs`, `behind_hzb`). It hides 18–86 % of the blades in view.

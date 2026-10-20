@@ -53,7 +53,7 @@ public partial class Boulders : Node3D, IGround, IObstacles
     /// <summary>The highest boulder surface at scene XZ (<see cref="BoulderCollision.Top"/>); −∞ where there is none.</summary>
     public float TopAt(float x, float z) => _collision?.Top(x, z) ?? float.NegativeInfinity;
 
-    private float _perHectare = 30f, _medianSize = 0.8f, _maxSize = 2f, _percentAboveMax = 1f, _minSize = 0.3f;
+    private float _perHectare = 0f, _medianSize = 0.8f, _maxSize = 2f, _percentAboveMax = 1f, _minSize = 0.3f;
     private BoulderLayout _layout = new();
     private BoulderMesh.Shape[] _shapes = [];
     private readonly List<Rid> _instances = new();

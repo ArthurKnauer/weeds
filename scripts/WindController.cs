@@ -15,7 +15,7 @@ public partial class WindController : Node
 {
     [Export(PropertyHint.Range, "0,3,0.05")] public float Strength { get; set; } = 1f;
     [Export(PropertyHint.Range, "0,1,0.05")] public float Breathing { get; set; } = 0.3f;
-    [Export(PropertyHint.Range, "-180,180")] public float DirectionDegrees { get; set; } = 35f;
+    [Export(PropertyHint.Range, "-180,180")] public float DirectionDegrees { get; set; } = -75f;
     [Export] public float DirectionWanderDegrees { get; set; } = 20f;
     /// <summary>Gust noise texture; the same resource the grass and terrain materials sample.
     /// When it regenerates (its noise tuned), the CPU copy follows.</summary>

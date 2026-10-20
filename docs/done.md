@@ -485,6 +485,23 @@ Measured, not applied (revisit if the trade-off changes):
     and without it (the perf rule). In motion: rays from a fixed sun
     stay put while the camera moves, which the user judges.
 
+## Sky
+
+Finished items from `docs/sky-todo.md`.
+
+- [X] **Cloud mode switch** (2026-10-20, `scripts/Clouds.cs`): Photo,
+  Volumetric or None, F7 → Sky → Clouds, `--clouds=`. The modes not shown
+  cost nothing; the default view is identical pixel for pixel
+  (`docs/visual/2026-10-20-cloud-mode`).
+- [X] **SunshineClouds2 vendored and wired as the Volumetric mode**
+  (2026-10-20): upstream 2.7 unchanged in `addons/SunshineClouds2`, wired
+  from `Clouds` (camera compositor, floating origin, split sun, its own
+  haze off). Untuned: 2.49 ms over a clear sky, the photo clouds 0.18 ms.
+  Findings: `docs/volumetric-clouds.md`.
+- [X] **F7 rows for the volumetric clouds** (2026-10-20): shape, sizes,
+  light, cost, drift and its own haze on the Sky tab; tunable before the
+  clouds exist. Tests guard the rows against upstream renames.
+
 ## Code review 2026-10-15
 
 

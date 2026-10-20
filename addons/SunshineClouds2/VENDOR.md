@@ -7,11 +7,14 @@
   copied below)
 - Left out: `.vs/` (a Visual Studio cache committed upstream by accident)
 
-The commit that added this folder holds the upstream files unchanged; every
-change of ours is a later commit. Our patch against upstream:
+The commit that added this folder (`0eea721`) holds the upstream files
+unchanged; `8194a2e` only adds Godot 4.7's import defaults to the `.import`
+files; every change of ours is a later commit. Our patch against upstream:
 
     git log --oneline -- addons/SunshineClouds2
-    git diff <vendor commit> -- addons/SunshineClouds2
+    git diff 8194a2e -- addons/SunshineClouds2
+
+How the project uses it: `docs/volumetric-clouds.md`.
 
 To update: diff the new upstream version against `a73a80b`, copy it over in
 one "update vendor" commit, then re-apply our changes and update the commit

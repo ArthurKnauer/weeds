@@ -95,7 +95,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
 | `scripts/CanopyShadow.cs` | Soft sun shadows of the grass canopy: splits the sun in two, one light shadowed by a lifted shadow-only copy of the terrain; owns the sun's energy and colour (lighting presets set them through it) and the canopy's fade-out distance |
 | `shaders/sky.gdshader` | Gradient sky, sun disk/glow, optional procedural layer, re-lit photo clouds |
-| `scripts/Clouds.cs` | Picks the cloud system (photo, volumetric SunshineClouds2, none), F7 → Sky, `--clouds` |
+| `scripts/Clouds.cs` | Picks the cloud system (photo, volumetric SunshineClouds2, none), F7 → Sky, `--clouds`. Findings: `docs/volumetric-clouds.md`; sky plans: `docs/sky-todo.md`, `docs/sky-research.md` |
 | `scripts/CloudLayout.cs` | Physical cloud placement: distance, base altitude, Earth curvature, wrapping drift |
 | `scripts/CloudField.cs` | Scatters photo clouds and streams their cards to the sky shader each frame |
 | `tools/build_clouds.py` | Turns the cloud photo pack into `assets/clouds/` (texture array + metadata) |

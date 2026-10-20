@@ -80,7 +80,7 @@ Roughly in order; each step is usable on its own.
   fixed colours, so they turn pink at sunset and grey after it.
 - [ ] **Volumetric clouds: evaluate before building.** Vendored and wired
   as `--clouds=volumetric` (F7 → Sky → Clouds), 2026-10-20
-  (`docs/visual/2026-10-20-cloud-mode`): 2.49 ms over a clear sky with the
+  (`docs/volumetric-clouds.md`, `docs/done.md` → "Sky"): 2.49 ms over a clear sky with the
   plugin's defaults (photo clouds: 0.18 ms), untuned. Its settings are in
   F7 → Sky (shape, sizes, light, cost, drift, its own haze). Next: a
   fair-weather look, then the cost at quarter resolution and fewer steps. Bench

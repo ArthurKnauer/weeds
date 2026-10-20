@@ -132,7 +132,10 @@ public partial class TestRunner
             ("UpdateDistance < 0", f => f.UpdateDistance = -1f),
             ("LodStep = 0", f => f.LodStep = 0f),
             ("LodStep = 1", f => f.LodStep = 1f),
-            ("FarBladeSegments = 0", f => f.FarBladeSegments = 0),
+            ("TierSegments has a 0", f => f.TierSegments = new[] { 5, 0 }),
+            ("TierEnds missing", f => f.TierEnds = System.Array.Empty<float>()),
+            ("TierEnds falling", f => { f.TierSegments = new[] { 8, 4, 2 }; f.TierEnds = new[] { 20f, 10f }; }),
+            ("too many tiers", f => { f.TierSegments = new int[9]; System.Array.Fill(f.TierSegments, 1); f.TierEnds = new float[8]; for (int i = 0; i < 8; i++) f.TierEnds[i] = i + 1; }),
         };
         foreach (var (name, apply) in cases)
         {
@@ -313,6 +316,44 @@ public partial class TestRunner
             Check(Mathf.IsEqualApprox(uv2s[i].X, verts[i].Y) && Mathf.IsEqualApprox(uv2s[i].Y, 1f), $"vertex {i}: bad UV2 {uv2s[i]}");
             if (verts[i].Y == 0f)
                 Check(Mathf.IsEqualApprox(uvs[i].Y, r.W), $"vertex {i}: roots must sample the strip's bottom edge");
+        }
+    }
+
+    [Test("Segment tiers: parse, tier of a blade, tiers a chunk may hold")]
+    private static void SegmentTiersWork()
+    {
+        SegmentTiers t = SegmentTiers.Parse("10@8, 5@25,2");
+        Check(t.Segments.SequenceEqual(new[] { 10, 5, 2 }) && t.Ends.SequenceEqual(new[] { 8f, 25f }), $"parsed {t}");
+        Check(t.Validate().Count == 0, string.Join("; ", t.Validate()));
+        Check(t.TierOf(0f, 0.7f) == 0 && t.TierOf(7.9f, 0.1f) == 0 && t.TierOf(8f, 0.7f) == 1 && t.TierOf(30f, 2f) == 2, "by distance only, any height");
+        Check(t.TiersBetween(0f, 5f, 2f) == (0, 0) && t.TiersBetween(5f, 10f, 2f) == (0, 1) && t.TiersBetween(30f, 90f, 2f) == (2, 2), "chunk tiers by distance");
+        Check(SegmentTiers.Parse("3").Count == 1 && SegmentTiers.Parse("3").TierOf(100f, 1f) == 0, "a single tier");
+
+        var h = SegmentTiers.Parse("10@8,5@25,2", 0.5f);
+        Check(h.TierOf(12f, 1f) == 0 && h.TierOf(12f, 0.5f) == 1 && h.TierOf(5f, 0.25f) == 1, "a blade twice as tall keeps its tier twice as far");
+        Check(h.TierOf(30f, 100f) == 0 && h.TierOf(7f, 0.001f) == 2, $"height scale clamped to {SegmentTiers.HeightRange}x");
+        // A chunk's range must hold every blade in it, of any height up to the tallest.
+        foreach (float near in new[] { 0f, 3f, 9f, 20f, 60f })
+        {
+            var (first, last) = h.TiersBetween(near, near + 17f, 1.2f);
+            for (float d = near; d <= near + 17f; d += 0.5f)
+                for (float height = 0.01f; height <= 1.2f; height += 0.05f)
+                {
+                    int tier = h.TierOf(d, height);
+                    if (tier < first || tier > last)
+                    {
+                        Check(false, $"blade at {d} m, {height} m tall: tier {tier} outside the chunk's {first}..{last}");
+                        return;
+                    }
+                }
+        }
+
+        foreach (string bad in new[] { "", "5@", "5@x,2", "5,2", "a" })
+        {
+            bool threw = false;
+            try { SegmentTiers.Parse(bad); }
+            catch (FormatException) { threw = true; }
+            Check(threw, $"'{bad}' must not parse");
         }
     }
 

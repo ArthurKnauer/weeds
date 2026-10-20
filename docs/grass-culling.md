@@ -52,15 +52,16 @@ Three compute passes run on the render thread before the frame draws:
 4. **Shadow casters:** a caster that fails the view test gets a second sphere
    stretched toward the shadow side (`-sun`, up to `max_shadow_length`
    20 m), so a blade just outside the view still casts its shadow into it.
-5. **Class:** near (all segments) or far (fewer segments) by the blade's own
-   distance against `FarBladeDistance` (25 m), each with or without shadows:
-   4 classes, 4 draws (`GrassGpuField.Classes`).
+5. **Class:** the blade's segment tier by its own distance (`SegmentTiers`:
+   `TierSegments` 5, 2 with `TierEnds` 25 m; up to 8 tiers, optionally
+   scaled by the blade's height), each with or without shadows: two classes
+   and two draws per tier (`GrassGpuField.Classes`).
 
 Each blade's result goes to the `classes` buffer, and each batch counts its
 classes.
 
 **Pass 2, offsets.** One workgroup scans the batch counts into each batch's
-first index per class, and writes the totals into the four indirect draw
+first index per class, and writes the totals into the classes' indirect draw
 commands (capped at buffer capacity).
 
 **Pass 3, write.** Each batch packs its survivors into its first lanes, so
@@ -278,13 +279,11 @@ Blades are tinted by draw class:
 
 | colour | class |
 |---|---|
-| cyan | near |
-| blue | far (fewer segments) |
-| yellow | near, casts shadows |
-| magenta | far, casts shadows |
+| cyan, blue, green, orange, purple, pink, grey, olive | segment tier 0 (nearest), 1, 2, … |
+| the same, leaning to yellow | casts shadows |
 | red | hidden (with `--occlusion-probe` or `--hzb-probe`, count mode) |
 
-Yellow and magenta show only with grass shadows turned on (the default scene
+The yellow variants show only with grass shadows turned on (the default scene
 has `ShadowCastingDistance = 0`).
 
 How it works:

@@ -3,20 +3,24 @@
 // which inlines the includes below and declares their Godot uniforms (set 0),
 // and compiles it once per pass (PASS 1, 2, 3).
 //
+// GrassGpuField also defines CLASSES (two per segment tier), TIERS and
+// TIER_HEIGHT_RANGE, and replaces the grass_classes pragma below with each class's
+// buffers and the functions write_blade and set_instance_count.
+//
 // It culls and builds the GPU-driven grass field each frame, once per blade
 // instead of once per vertex (grass.gdshader draws the result).
 // The blades each chunk's LOD submits are cut into batches of GROUP, one
 // workgroup each (a workgroup per chunk made the near, full chunks long
 // serial chains: docs/perf/2026-10-16-gpu-driven-blades):
 // 1. count: each blade is classified (thinned out, out of view, or one of
-//    the four draw classes) and each batch counts its classes.
+//    the draw classes) and each batch counts its classes.
 // 2. offsets: one workgroup turns the counts into each batch's first index
 //    per class and writes the totals into the indirect draw commands.
 // 3. write: each batch packs its survivors to its first lanes, which work
 //    them out (grass_blade) and write them at their indices, in blade order:
 //    the result is the same every frame and keeps the chunks' near-to-far order.
-// Classes: 0 near blades that cast shadows, 1 near blades, 2 far blades
-// (fewer segments), 3 far blades that cast shadows; GrassGpuField.Classes.
+// Classes: 2 × tier for blades of that segment tier that cast shadows, + 1
+// for those that don't (GrassGpuField.ClassTier, ClassCasts); tier 0 is the nearest.
 
 // This frame (GrassGpuField.FrameStride).
 layout(set = 1, binding = 12, std140) uniform Frame {
@@ -24,10 +28,9 @@ layout(set = 1, binding = 12, std140) uniform Frame {
 	vec4 frustum[6];
 	// xyz: unit direction toward the sun; w: 1 while the grass casts shadows.
 	vec4 sun;
-	uvec4 capacity;      // instances each class's buffer holds
+	vec4 tiers;          // x: blade height the tier ends hold for (SegmentTiers.HeightReference), 0: by distance only
 	float frame_time;    // the renderer's TIME this frame
 	uint batch_count;
-	float far_blade_distance;
 	float max_plant_height;
 	float max_reach;     // farthest any point of the tallest plant gets from its root (GrassField.CullSphere); the test takes each blade's own (grass_blade_reach)
 	float max_shadow_length;
@@ -41,7 +44,13 @@ layout(set = 1, binding = 12, std140) uniform Frame {
 	vec4 hzb;            // x: 1 once a pyramid exists, y: its levels, zw: size of level 0
 	mat4 hzb_view;       // its view matrix alone, moved the same way
 	vec4 hzb_projection; // x, y: its projection's [0][0] and [1][1] (symmetric, y flip included); z: 1 culls, 0 only counts
+	uvec4 capacity[4];   // instances each class's buffer holds (GrassGpuField.MaxClasses)
+	vec4 tier_end[2];    // where each segment tier ends (m), in tier order; huge past the last
 };
+
+uint class_capacity(uint cls) {
+	return capacity[cls >> 2u][cls & 3u];
+}
 
 // The includes' TIME: the renderer's, so the compute and the spatial shaders agree.
 #define TIME frame_time
@@ -60,21 +69,14 @@ struct Chunk {
 layout(set = 1, binding = 0, std430) restrict readonly buffer Chunks { Chunk chunks[]; };
 // The shared low-discrepancy layout (GrassInstances): local x, local z, rank, seed index.
 layout(set = 1, binding = 1, std430) restrict readonly buffer Points { vec4 points[]; };
-// Per batch: blades per class (pass 1), then the batch's first index per class (pass 2).
-layout(set = 1, binding = 2, std430) restrict buffer Counts { uvec4 counts[]; };
+// Per batch, CLASSES each: blades per class (pass 1), then the batch's first index per class (pass 2).
+layout(set = 1, binding = 2, std430) restrict buffer Counts { uint counts[]; };
 // Per submitted blade: 0 dropped, else 1 + its class, + HIDDEN_FLAG when a
 // probe found it hidden (behind the terrain or the depth pyramid) (pass 1 writes, pass 3 reads).
 layout(set = 1, binding = 3, std430) restrict buffer Classes { uint classes[]; };
-// The four classes' MultiMesh buffers (5 vec4 per blade, grass_blade_pack) ...
-layout(set = 1, binding = 4, std430) restrict writeonly buffer Out0 { vec4 data[]; } out0;
-layout(set = 1, binding = 5, std430) restrict writeonly buffer Out1 { vec4 data[]; } out1;
-layout(set = 1, binding = 6, std430) restrict writeonly buffer Out2 { vec4 data[]; } out2;
-layout(set = 1, binding = 7, std430) restrict writeonly buffer Out3 { vec4 data[]; } out3;
-// ... and indirect draw commands (index count, instance count, first index, vertex offset, first instance).
-layout(set = 1, binding = 8, std430) restrict buffer Cmd0 { uint cmd[]; } cmd0;
-layout(set = 1, binding = 9, std430) restrict buffer Cmd1 { uint cmd[]; } cmd1;
-layout(set = 1, binding = 10, std430) restrict buffer Cmd2 { uint cmd[]; } cmd2;
-layout(set = 1, binding = 11, std430) restrict buffer Cmd3 { uint cmd[]; } cmd3;
+// Each class's MultiMesh buffer (5 vec4 per blade, grass_blade_pack) and indirect
+// draw command (index count, instance count, first index, vertex offset, first instance).
+#pragma grass_classes
 // Per batch: its chunk's index and its first blade there.
 layout(set = 1, binding = 13, std430) restrict readonly buffer Batches { uvec2 batches[]; };
 // Zeroed before each frame's passes: blades in view that the terrain hides
@@ -116,12 +118,12 @@ void blade_at(Chunk c, uint i, out vec3 origin, out ivec2 seed, out float rank, 
 	dist = length(origin.xz - centre.xz);
 }
 
-// Marks a blade a probe found hidden, drawn only for the tint.
-#define HIDDEN_FLAG 16u
+// Marks a blade a probe found hidden, drawn only for the tint; above 1 + any class.
+#define HIDDEN_FLAG 256u
 #endif
 
 #if PASS == 1
-shared uint group_counts[4];
+shared uint group_counts[CLASSES];
 
 #ifdef OCCLUSION_PROBE
 shared uint group_behind_terrain;
@@ -220,6 +222,19 @@ bool behind_hzb(vec3 centre, float radius) {
 	return nearest < farthest;
 }
 
+// The segment tier of a blade at this distance and drawn height (SegmentTiers.TierOf).
+uint tier_of(float dist, float height) {
+	float metric = dist;
+	if (tiers.x > 0.0) {
+		metric /= clamp(height / tiers.x, 1.0 / TIER_HEIGHT_RANGE, TIER_HEIGHT_RANGE);
+	}
+	uint tier = 0u;
+	while (tier + 1u < TIERS && metric >= tier_end[tier >> 2u][tier & 3u]) {
+		tier++;
+	}
+	return tier;
+}
+
 // 0 dropped, else 1 + the blade's class.
 uint classify(Chunk c, uint i) {
 	vec3 origin;
@@ -238,7 +253,8 @@ uint classify(Chunk c, uint i) {
 	WorldSample world = world_sample(origin.xz);
 	float ground = world.height;
 	vec3 centre = vec3(origin.x, ground, origin.z);
-	float radius = grass_blade_reach(origin.xz, world, seed, keep, dist);
+	float grown = grass_blade_grown(origin.xz, world, seed);
+	float radius = grass_blade_reach_of(grown, seed, keep, dist);
 	bool seen = in_frustum(centre, radius);
 	if (!seen && casts) {
 		// Its shadow falls away from the sun, as far as the sun's height allows:
@@ -270,8 +286,7 @@ uint classify(Chunk c, uint i) {
 			return 0u;
 		}
 	}
-	bool near = dist < far_blade_distance;
-	uint cls = near ? (casts ? 1u : 2u) : (casts ? 4u : 3u);
+	uint cls = 1u + tier_of(dist, grown * keep) * 2u + (casts ? 0u : 1u);
 	if (hidden && debug_tint > 0.5) {
 		cls |= HIDDEN_FLAG;
 	}
@@ -281,7 +296,7 @@ uint classify(Chunk c, uint i) {
 void main() {
 	uint batch = gl_WorkGroupID.x;
 	uint lane = gl_LocalInvocationID.x;
-	if (lane < 4u) {
+	if (lane < CLASSES) {
 		group_counts[lane] = 0u;
 	}
 #ifdef OCCLUSION_PROBE
@@ -303,8 +318,10 @@ void main() {
 		}
 	}
 	barrier();
+	if (lane < CLASSES) {
+		counts[batch * CLASSES + lane] = group_counts[lane];
+	}
 	if (lane == 0u) {
-		counts[batch] = uvec4(group_counts[0], group_counts[1], group_counts[2], group_counts[3]);
 #ifdef OCCLUSION_PROBE
 		atomicAdd(behind_terrain_count, group_behind_terrain);
 #endif
@@ -314,81 +331,92 @@ void main() {
 #endif
 
 #if PASS == 2
-shared uvec4 sums[GROUP];
+// Per lane, CLASSES sums.
+shared uint sums[GROUP * CLASSES];
 
 void main() {
 	uint lane = gl_LocalInvocationID.x;
 	uint per = (batch_count + GROUP - 1u) / GROUP;
 	uint begin = min(lane * per, batch_count);
 	uint end = min(begin + per, batch_count);
-	uvec4 own = uvec4(0u);
-	for (uint i = begin; i < end; i++) {
-		own += counts[i];
+	uint own[CLASSES];
+	for (uint k = 0u; k < CLASSES; k++) {
+		own[k] = 0u;
 	}
-	sums[lane] = own;
+	for (uint i = begin; i < end; i++) {
+		for (uint k = 0u; k < CLASSES; k++) {
+			own[k] += counts[i * CLASSES + k];
+		}
+	}
+	for (uint k = 0u; k < CLASSES; k++) {
+		sums[lane * CLASSES + k] = own[k];
+	}
 	barrier();
 	// Inclusive scan over the lanes (Hillis-Steele).
 	for (uint offset = 1u; offset < GROUP; offset *= 2u) {
-		uvec4 add = lane >= offset ? sums[lane - offset] : uvec4(0u);
+		uint add[CLASSES];
+		for (uint k = 0u; k < CLASSES; k++) {
+			add[k] = lane >= offset ? sums[(lane - offset) * CLASSES + k] : 0u;
+		}
 		barrier();
-		sums[lane] += add;
+		for (uint k = 0u; k < CLASSES; k++) {
+			sums[lane * CLASSES + k] += add[k];
+		}
 		barrier();
 	}
-	uvec4 run = lane > 0u ? sums[lane - 1u] : uvec4(0u);
+	uint run[CLASSES];
+	for (uint k = 0u; k < CLASSES; k++) {
+		run[k] = lane > 0u ? sums[(lane - 1u) * CLASSES + k] : 0u;
+	}
 	for (uint i = begin; i < end; i++) {
-		uvec4 n = counts[i];
-		counts[i] = run;
-		run += n;
+		for (uint k = 0u; k < CLASSES; k++) {
+			uint n = counts[i * CLASSES + k];
+			counts[i * CLASSES + k] = run[k];
+			run[k] += n;
+		}
 	}
-	if (lane == GROUP - 1u) {
-		uvec4 total = min(sums[GROUP - 1u], capacity);
-		cmd0.cmd[1] = total.x;
-		cmd1.cmd[1] = total.y;
-		cmd2.cmd[1] = total.z;
-		cmd3.cmd[1] = total.w;
+	if (lane < CLASSES) {
+		set_instance_count(lane, min(sums[(GROUP - 1u) * CLASSES + lane], class_capacity(lane)));
 	}
 }
 #endif
 
 #if PASS == 3
-// Per lane, its blade's class as a one in that class's 16 bits (x: classes 0
-// and 1, y: 2 and 3), then the inclusive scan of those over the group.
-shared uvec2 scan[GROUP];
+// Per lane, its blade's class as a one in that class's 16 bits (word k: classes
+// 2k and 2k + 1), then the inclusive scan of those over the group.
+#define WORDS ((CLASSES + 1u) / 2u)
+shared uint scan[GROUP * WORDS];
 // The batch's survivors in blade order: lane, class and index to write at.
 shared uint survivor_lane[GROUP];
 shared uint survivor_class[GROUP];
 shared uint survivor_index[GROUP];
 shared bool survivor_hidden[GROUP];
 
-// Debug colours by class (frozen culling): near casting shadows yellow, near
-// cyan, far blue, far casting shadows magenta; hidden (a probe) red.
+// Debug colours by segment tier (frozen culling), nearest first: cyan, blue, green,
+// orange, purple, pink, grey, olive; shadow casters lean to yellow; hidden (a probe) red.
 vec3 class_tint(uint cls, bool hidden) {
 	if (hidden) {
 		return vec3(0.9, 0.05, 0.03);
 	}
-	return cls == 0u ? vec3(0.9, 0.75, 0.1) : cls == 1u ? vec3(0.1, 0.75, 0.7) : cls == 2u ? vec3(0.1, 0.25, 0.9) : vec3(0.8, 0.2, 0.8);
+	const vec3 tier_colors[8] = vec3[8](vec3(0.1, 0.75, 0.7), vec3(0.1, 0.25, 0.9), vec3(0.3, 0.8, 0.2), vec3(0.95, 0.55, 0.1),
+		vec3(0.6, 0.2, 0.9), vec3(0.95, 0.4, 0.7), vec3(0.7, 0.7, 0.7), vec3(0.6, 0.6, 0.1));
+	vec3 col = tier_colors[min(cls / 2u, 7u)];
+	return (cls & 1u) == 0u ? mix(col, vec3(1.0, 0.85, 0.1), 0.6) : col;
 }
 
-void write_blade(uint cls, uint index, vec4 row0, vec4 row1, vec4 row2, vec4 color, vec4 custom) {
-	uint at = index * 5u;
-	if (cls == 0u) {
-		out0.data[at] = row0; out0.data[at + 1u] = row1; out0.data[at + 2u] = row2; out0.data[at + 3u] = color; out0.data[at + 4u] = custom;
-	} else if (cls == 1u) {
-		out1.data[at] = row0; out1.data[at + 1u] = row1; out1.data[at + 2u] = row2; out1.data[at + 3u] = color; out1.data[at + 4u] = custom;
-	} else if (cls == 2u) {
-		out2.data[at] = row0; out2.data[at + 1u] = row1; out2.data[at + 2u] = row2; out2.data[at + 3u] = color; out2.data[at + 4u] = custom;
-	} else {
-		out3.data[at] = row0; out3.data[at + 1u] = row1; out3.data[at + 2u] = row2; out3.data[at + 3u] = color; out3.data[at + 4u] = custom;
-	}
-}
-
-uint lane_part(uvec2 v, uint cls) {
-	uint word = cls < 2u ? v.x : v.y;
+// Lane flags or their scan (WORDS words from scan[at]): the part of class cls.
+uint lane_part(uint at, uint cls) {
+	uint word = scan[at + cls / 2u];
 	return (cls & 1u) == 0u ? word & 0xFFFFu : word >> 16u;
 }
 
-uint all_parts(uvec2 v) {
-	return (v.x & 0xFFFFu) + (v.x >> 16u) + (v.y & 0xFFFFu) + (v.y >> 16u);
+// The sum over all classes.
+uint all_parts(uint at) {
+	uint sum = 0u;
+	for (uint w = 0u; w < WORDS; w++) {
+		sum += (scan[at + w] & 0xFFFFu) + (scan[at + w] >> 16u);
+	}
+	return sum;
 }
 
 void main() {
@@ -401,34 +429,41 @@ void main() {
 	bool hidden = (stored & HIDDEN_FLAG) != 0u;
 	stored &= ~HIDDEN_FLAG;
 	uint cls = stored - 1u;
-	uvec2 flag = uvec2(0u);
-	if (stored > 0u) {
-		uint one = (cls & 1u) == 0u ? 1u : 0x10000u;
-		flag = cls < 2u ? uvec2(one, 0u) : uvec2(0u, one);
+	uint at = lane * WORDS;
+	for (uint w = 0u; w < WORDS; w++) {
+		scan[at + w] = stored > 0u && cls / 2u == w ? ((cls & 1u) == 0u ? 1u : 0x10000u) : 0u;
 	}
-	scan[lane] = flag;
 	barrier();
 	for (uint offset = 1u; offset < GROUP; offset *= 2u) {
-		uvec2 add = lane >= offset ? scan[lane - offset] : uvec2(0u);
+		uint add[WORDS];
+		for (uint w = 0u; w < WORDS; w++) {
+			add[w] = lane >= offset ? scan[(lane - offset) * WORDS + w] : 0u;
+		}
 		barrier();
-		scan[lane] += add;
+		for (uint w = 0u; w < WORDS; w++) {
+			scan[at + w] += add[w];
+		}
 		barrier();
 	}
+	// Survivors before this one: of any class (the sum of the class counts), and of its own.
+	uint packed = 0u, own_before = 0u;
 	if (stored > 0u) {
-		uvec2 before = scan[lane] - flag;
-		// Survivors of any class before this one: the sum of the four class counts.
-		uint packed = all_parts(before);
+		packed = all_parts(at) - 1u;
+		own_before = lane_part(at, cls) - 1u;
+	}
+	uint total = all_parts((GROUP - 1u) * WORDS);
+	if (stored > 0u) {
 		survivor_lane[packed] = lane;
 		survivor_class[packed] = cls;
-		survivor_index[packed] = counts[batch][cls] + lane_part(before, cls);
+		survivor_index[packed] = counts[batch * CLASSES + cls] + own_before;
 		survivor_hidden[packed] = hidden;
 	}
 	barrier();
 	// Lane k works out the k-th survivor, so the heavy work fills whole waves.
-	if (lane < all_parts(scan[GROUP - 1u])) {
+	if (lane < total) {
 		uint out_class = survivor_class[lane];
 		uint index = survivor_index[lane];
-		if (index < capacity[out_class]) {
+		if (index < class_capacity(out_class)) {
 			vec3 origin;
 			ivec2 seed;
 			float rank, dist, dither_keep;

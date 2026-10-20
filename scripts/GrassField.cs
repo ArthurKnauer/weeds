@@ -20,7 +20,7 @@ namespace Meadow;
 ///
 /// Blades are GPU-driven: their chunks are only records handed to
 /// <see cref="GrassGpuField"/> each frame, whose compute shader culls their
-/// blades and draws the survivors in four draws; the same streaming and LOD
+/// blades and draws the survivors in two draws per segment tier; the same streaming and LOD
 /// counts decide which blades it looks at. Cards are drawn per chunk, a
 /// MultiMesh node each.
 /// </summary>
@@ -46,11 +46,36 @@ public partial class GrassField : Node3D
     [Export(PropertyHint.Range, "1,64,or_greater")] public float ChunkSize { get; set; } = 12f;
     /// <summary>Instances (blades, or whole cards) per square metre; 0 disables the grass.</summary>
     [Export(PropertyHint.Range, "0,200,or_greater")] public float BladesPerSquareMeter { get; set; } = 44f;
-    [Export(PropertyHint.Range, "2,8")] public int BladeSegments { get; set; } = 5;
-    /// <summary>Segments of every blade farther away than <see cref="FarBladeDistance"/>: far
-    /// blades are a few pixels tall, so their bend needs fewer vertices.</summary>
-    [Export(PropertyHint.Range, "1,8")] public int FarBladeSegments { get; set; } = 2;
-    [Export(PropertyHint.Range, "0,200,or_greater")] public float FarBladeDistance { get; set; } = 25f;
+    /// <summary>Blade segments per distance tier, nearest first (<see cref="SegmentTiers"/>):
+    /// far blades are a few pixels tall, so their bend needs fewer vertices.</summary>
+    [Export] public int[] TierSegments { get; set; } = { 5, 2 };
+    /// <summary>Where each tier but the last ends (m), rising; one fewer than <see cref="TierSegments"/>.</summary>
+    [Export] public float[] TierEnds { get; set; } = { 25f };
+    /// <summary>Blade height (m) the <see cref="TierEnds"/> hold for; taller blades keep their
+    /// segments farther out. 0: by distance only.</summary>
+    [Export(PropertyHint.Range, "0,2,0.05,or_greater")] public float TierHeightReference { get; set; }
+
+    /// <summary>The segment tiers, `--segment-tiers=10@8,5@25,2` and `--tier-height=0.7` overriding the exports.</summary>
+    public SegmentTiers Tiers
+    {
+        get
+        {
+            float height = float.TryParse(CommandLine.Value("--tier-height"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float h) ? h : TierHeightReference;
+            if (CommandLine.Value("--segment-tiers") is string text)
+            {
+                try
+                {
+                    return SegmentTiers.Parse(text, height);
+                }
+                catch (FormatException e)
+                {
+                    GD.PushWarning(e.Message);
+                }
+            }
+            return new SegmentTiers(TierSegments, TierEnds, height);
+        }
+    }
     /// <summary>Strip atlas metadata for cards (from tools/build_plant_cards.py).</summary>
     [Export(PropertyHint.File, "*.json")] public string CardStripsPath { get; set; } = "";
     [Export(PropertyHint.Range, "0.1,2,or_greater")] public float CardHeight { get; set; } = 1.2f;
@@ -107,8 +132,9 @@ public partial class GrassField : Node3D
     // Active chunks nearest first (GPU-driven: the order the compute shader writes them).
     private readonly List<Chunk> _ordered = new();
     private GrassGpuField.ChunkData[] _frameChunks = Array.Empty<GrassGpuField.ChunkData>();
-    private readonly int[] _classBounds = new int[GrassGpuField.Classes];
-    private readonly Aabb[] _classAabbs = new Aabb[GrassGpuField.Classes];
+    private SegmentTiers _tiers = new(new[] { 1 }, Array.Empty<float>());
+    private int[] _classBounds = Array.Empty<int>();
+    private Aabb[] _classAabbs = Array.Empty<Aabb>();
     private float _maxReach;
     private static readonly StringName SunDirection = "sun_direction";
     private float _plantHeight;
@@ -217,8 +243,8 @@ public partial class GrassField : Node3D
         public Aabb Bounds;
         /// <summary>Nearest and farthest distance of the chunk's square from the target at the last update.</summary>
         public float Distance, FarDistance;
-        /// <summary>GPU-driven: whether it may hold blades nearer and farther than FarBladeDistance until the next update.</summary>
-        public bool NearBlades, FarBlades;
+        /// <summary>GPU-driven: the segment tiers its blades may fall in until the next update (inclusive).</summary>
+        public int FirstTier, LastTier;
     }
 
     public override void _EnterTree()
@@ -388,8 +414,8 @@ public partial class GrassField : Node3D
             errors.Add($"UpdateDistance must not be negative (is {UpdateDistance}).");
         if (!(LodStep > 0f && LodStep < 1f))
             errors.Add($"LodStep must be in (0, 1) (is {LodStep}).");
-        if (FarBladeSegments < 1)
-            errors.Add($"FarBladeSegments must be at least 1 (is {FarBladeSegments}).");
+        if (Shape == GrassShape.Blades)
+            errors.AddRange(Tiers.Validate());
         if (Shape != GrassShape.Blades)
         {
             if (!(CardHeight > 0f))
@@ -498,7 +524,7 @@ public partial class GrassField : Node3D
                 continue;
             int n = _lodCounts[chunk.Lod];
             _frameChunks[count++] = new GrassGpuField.ChunkData(chunk.Basis, chunk.Position, chunk.Cell, n, chunk.CastsShadow);
-            for (int c = 0; c < GrassGpuField.Classes; c++)
+            for (int c = 0; c < _classBounds.Length; c++)
                 if (MayHold(chunk, c))
                     _classBounds[c] += n;
         }
@@ -517,7 +543,7 @@ public partial class GrassField : Node3D
             Radii = CullRadii,
             CastsShadows = _castsShadows,
             Origin = WorldOrigin.Offset,
-            FarBladeDistance = FarBladeDistance,
+            Tiers = _tiers,
             MaxPlantHeight = _plantHeight,
             MaxReach = _maxReach,
             MaxShadowLength = MaxShadowLength,
@@ -530,7 +556,8 @@ public partial class GrassField : Node3D
 
     /// <summary>Whether a chunk may hold blades of a GPU draw class until the next update.</summary>
     private static bool MayHold(Chunk chunk, int c) =>
-        (GrassGpuField.ClassNear[c] ? chunk.NearBlades : chunk.FarBlades) && (!GrassGpuField.ClassCasts[c] || chunk.CastsShadow);
+        GrassGpuField.ClassTier(c) >= chunk.FirstTier && GrassGpuField.ClassTier(c) <= chunk.LastTier
+        && (!GrassGpuField.ClassCasts(c) || chunk.CastsShadow);
 
     /// <summary>After the chunks changed: which classes each may hold, and each class's culling bounds.</summary>
     private void UpdateGpuClasses()
@@ -538,16 +565,16 @@ public partial class GrassField : Node3D
         // Blades sit up to the scatter jitter outside their chunk, and the target may
         // get up to the update distance closer before the next update.
         float margin = UpdateDistance + _scatterJitter;
-        var bounds = new Aabb?[GrassGpuField.Classes];
+        int classes = _classAabbs.Length;
+        var bounds = new Aabb?[classes];
         foreach (Chunk chunk in _ordered)
         {
-            chunk.NearBlades = chunk.Distance - margin < FarBladeDistance;
-            chunk.FarBlades = chunk.FarDistance + margin >= FarBladeDistance;
-            for (int c = 0; c < GrassGpuField.Classes; c++)
+            (chunk.FirstTier, chunk.LastTier) = _tiers.TiersBetween(Mathf.Max(chunk.Distance - margin, 0f), chunk.FarDistance + margin, _plantHeight);
+            for (int c = 0; c < classes; c++)
                 if (MayHold(chunk, c))
                     bounds[c] = bounds[c] is Aabb b ? b.Merge(chunk.Bounds) : chunk.Bounds;
         }
-        for (int c = 0; c < GrassGpuField.Classes; c++)
+        for (int c = 0; c < classes; c++)
             _classAabbs[c] = bounds[c] ?? new Aabb(Vector3.Zero, Vector3.One);
         _gpu!.SetBounds(_classAabbs);
     }
@@ -567,11 +594,17 @@ public partial class GrassField : Node3D
         if (UsesGpu)
         {
             // Every blade's distance picks its segments; the LOD levels only set counts.
-            ArrayMesh near = GrassBladeMesh.Create(BladeSegments);
-            ArrayMesh far = GrassBladeMesh.Create(Mathf.Min(FarBladeSegments, BladeSegments));
-            near.SurfaceSetMaterial(0, GrassMaterial);
-            far.SurfaceSetMaterial(0, GrassMaterial);
-            _gpu = new GrassGpuField(GrassMaterial!, near, far, GetWorld3D().Scenario);
+            _tiers = Tiers;
+            var meshes = new Mesh[_tiers.Count];
+            for (int t = 0; t < meshes.Length; t++)
+            {
+                ArrayMesh mesh = GrassBladeMesh.Create(_tiers.Segments[t]);
+                mesh.SurfaceSetMaterial(0, GrassMaterial);
+                meshes[t] = mesh;
+            }
+            _gpu = new GrassGpuField(GrassMaterial!, meshes, GetWorld3D().Scenario);
+            _classBounds = new int[_gpu.Classes];
+            _classAabbs = new Aabb[_gpu.Classes];
             _gpu.SetLayout(full);
             foreach (var level in levels)
                 _lodFractions.Add(level.Fraction);

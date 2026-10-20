@@ -212,15 +212,24 @@ float grass_width(float grown, float r1, float dist) {
 			* pow(grown / max(blade_height, 1e-3), width_follows_height);
 }
 
+// A blade's grown height (m) without working it out, its tuft taken as the tallest
+// (grass_blade_reach; the segment tier, grass_cull).
+float grass_blade_grown(vec2 scene_xz, WorldSample world, ivec2 seed) {
+	float canopy = blade_height * grass_height_noise(scene_xz, meadow_dryness_of(world.dryness_noise));
+	return grass_grown(canopy, grass_randoms(seed).x, tufts ? 1.0 : 0.5);
+}
+
+// grass_blade_reach from the blade's grass_blade_grown.
+float grass_blade_reach_of(float grown, ivec2 seed, float keep, float dist) {
+	return grown * keep + 0.5 * grass_width(grown, grass_randoms(seed).y, dist) + 0.02;
+}
+
 // Farthest any point of the blade grass_blade would build gets from its root (m),
 // without working it out: the culling sphere's radius (grass_cull). The bend keeps
 // the stem's length, so the stem stays within its height; the width adds half of
 // itself. The tuft is taken as the tallest (its Voronoi search costs too much here).
 float grass_blade_reach(vec2 scene_xz, WorldSample world, ivec2 seed, float keep, float dist) {
-	vec3 r = grass_randoms(seed);
-	float canopy = blade_height * grass_height_noise(scene_xz, meadow_dryness_of(world.dryness_noise));
-	float grown = grass_grown(canopy, r.x, tufts ? 1.0 : 0.5);
-	return grown * keep + 0.5 * grass_width(grown, r.y, dist) + 0.02;
+	return grass_blade_reach_of(grass_blade_grown(scene_xz, world, seed), seed, keep, dist);
 }
 
 // The blade standing at origin (scene xz after grass_scatter; y is replaced by

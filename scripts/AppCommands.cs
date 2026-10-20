@@ -239,7 +239,7 @@ public partial class AppCommands : Node
         {
             Grass.CullFrozen = !Grass.CullFrozen;
             Toasts.Post(Grass.CullFrozen
-                ? "Grass culling frozen: fly away to see what this view draws. Yellow near + shadows, cyan near, blue far, magenta far + shadows"
+                ? "Grass culling frozen: fly away to see what this view draws. Segment tiers nearest first: cyan, blue, green, orange, purple; yellower: casts shadows"
                     + HiddenTint() + "  (H: live)"
                 : Grass.GpuField == null ? "Grass culling freeze needs the GPU-driven grass" : "Grass culling: live");
         }

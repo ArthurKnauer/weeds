@@ -111,12 +111,14 @@ public partial class TestRunner
     {
         RenderingDevice rd = RenderingServer.GetRenderingDevice();
         Check(rd != null, "no RenderingDevice");
-        for (int pass = 1; pass <= 3; pass++)
-        {
-            var source = new RDShaderSource { SourceCompute = GrassGpuField.BuildPassSource(pass), Language = RenderingDevice.ShaderLanguage.Glsl };
-            RDShaderSpirV spirv = rd!.ShaderCompileSpirVFromSource(source);
-            Check(string.IsNullOrEmpty(spirv.CompileErrorCompute), $"pass {pass}: {spirv.CompileErrorCompute}");
-        }
+        // One segment tier, two, and the most there may be.
+        foreach (int classes in new[] { 2, 4, GrassGpuField.MaxClasses })
+            for (int pass = 1; pass <= 3; pass++)
+            {
+                var source = new RDShaderSource { SourceCompute = GrassGpuField.BuildPassSource(pass, classes), Language = RenderingDevice.ShaderLanguage.Glsl };
+                RDShaderSpirV spirv = rd!.ShaderCompileSpirVFromSource(source);
+                Check(string.IsNullOrEmpty(spirv.CompileErrorCompute), $"pass {pass}, {classes} classes: {spirv.CompileErrorCompute}");
+            }
     }
 
     [Test("GPU-driven grass draws in the main scene, within its buffers")]
@@ -135,12 +137,34 @@ public partial class TestRunner
             int drawn = field.DrawnBlades;
             Check(drawn > 0, $"no blades drawn ({drawn})");
             Check(drawn <= grass.ActiveBladeCount, $"{drawn} blades drawn, more than the {grass.ActiveBladeCount} submitted");
-            for (int c = 0; c < GrassGpuField.Classes; c++)
+            for (int c = 0; c < field.Classes; c++)
                 Check(field.DrawnInClass(c) <= field.Capacity[c], $"class {c}: {field.DrawnInClass(c)} blades, its buffer holds {field.Capacity[c]}");
-            string classes = string.Join(" / ", Enumerable.Range(0, GrassGpuField.Classes).Select(field.DrawnInClass));
-            Check(field.DrawnInClass(0) + field.DrawnInClass(1) > 0 && field.DrawnInClass(2) > 0, $"near and far blades are drawn: classes {classes}");
+            string classes = string.Join(" / ", Enumerable.Range(0, field.Classes).Select(field.DrawnInClass));
+            int InTier(int t) => field.DrawnInClass(2 * t) + field.DrawnInClass(2 * t + 1);
+            Check(field.Classes >= 4 && InTier(0) > 0 && InTier(field.Classes / 2 - 1) > 0, $"near and far blades are drawn: classes {classes}");
             // The main scene's blades cast no shadows (the canopy shadow stands in for them).
-            Check(grass.ShadowCastingDistance > 0f || field.DrawnInClass(0) + field.DrawnInClass(3) == 0, $"no shadow casters without grass shadows: classes {classes}");
+            int casters = Enumerable.Range(0, field.Classes).Where(GrassGpuField.ClassCasts).Sum(field.DrawnInClass);
+            Check(grass.ShadowCastingDistance > 0f || casters == 0, $"no shadow casters without grass shadows: classes {classes}");
+
+            // The most tiers draw every blade one tier draws (the same segments, so the
+            // same image; without occlusion, which reads last frame's depth).
+            async Task<int> DrawnWith(int[] segments, float[] ends)
+            {
+                grass.TierSegments = segments;
+                grass.TierEnds = ends;
+                grass.Rebuild();
+                GrassGpuField f = grass.GpuField!;
+                f.Occlusion = GrassGpuField.OcclusionMode.Off;
+                for (int i = 0; i < 70 && f.DrawnBlades < 0; i++)
+                    await NextFrame();
+                // A read made after occlusion was switched off.
+                for (int i = 0; i < 35; i++)
+                    await NextFrame();
+                return f.DrawnBlades;
+            }
+            int one = await DrawnWith(new[] { 2 }, System.Array.Empty<float>());
+            int most = await DrawnWith(Enumerable.Repeat(2, SegmentTiers.MaxTiers).ToArray(), new[] { 1f, 2f, 4f, 8f, 16f, 32f, 64f });
+            Check(one > 0 && most == one, $"{SegmentTiers.MaxTiers} tiers draw {most} blades, one tier {one}");
         }
         finally
         {

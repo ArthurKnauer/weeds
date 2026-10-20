@@ -15,6 +15,8 @@ namespace Meadow;
 /// (<see cref="GrassGpuField.Occlusion"/>, when on), 5 s with the sun shafts
 /// switched the other way (<see cref="SunShafts"/>), 5 s with it all again, then prints the
 /// medians and quits; with exit code 1 when the grass is over its
+/// <see cref="GrassBudgetMs"/>. `--bench-quick` measures only with and
+/// without the grass (for sweeps such as <c>--segment-tiers</c>), still against its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
 /// no matter how fast the GPU is; seconds count at that rate.
@@ -65,8 +67,10 @@ public sealed class GrassBench
             GD.PushWarning($"GrassBench: bad --bench={arg}, expected seconds like --bench=5.");
             return null;
         }
-        var shadows = new GpuCostProbe.Feature("Grass shadows", () => grass.CastsShadows = false, () => grass.CastsShadows = true);
-        var features = new List<GpuCostProbe.Feature> { GpuCostFeatures.Hide("Grass", grass), shadows };
+        var features = new List<GpuCostProbe.Feature> { GpuCostFeatures.Hide("Grass", grass) };
+        if (CommandLine.Has("--bench-quick"))
+            return new GrassBench(grass, Probe(features, seconds), false);
+        features.Add(new GpuCostProbe.Feature("Grass shadows", () => grass.CastsShadows = false, () => grass.CastsShadows = true));
         if (canopy != null)
             features.Add(GpuCostFeatures.Switch(CanopyName, () => canopy.Enabled, on => canopy.Enabled = on));
         if (sim != null)
@@ -83,13 +87,14 @@ public sealed class GrassBench
         bool shaftsOn = shafts?.Visible ?? false;
         if (shafts != null)
             features.Add(new GpuCostProbe.Feature(ShaftsName, () => shafts.Visible = !shaftsOn, () => shafts.Visible = shaftsOn));
-        var probe = new GpuCostProbe(features)
-        {
-            WarmupFrames = 30,
-            SampleFrames = (int)Math.Round(seconds * CommandLine.FixedFps),
-        };
-        return new GrassBench(grass, probe, shaftsOn);
+        return new GrassBench(grass, Probe(features, seconds), shaftsOn);
     }
+
+    private static GpuCostProbe Probe(List<GpuCostProbe.Feature> features, double seconds) => new(features)
+    {
+        WarmupFrames = 30,
+        SampleFrames = (int)Math.Round(seconds * CommandLine.FixedFps),
+    };
 
     private readonly List<double> _computeMs = new(), _hzbMs = new();
 
@@ -127,15 +132,17 @@ public sealed class GrassBench
         var inv = CultureInfo.InvariantCulture;
         IReadOnlyList<double> m = bench.StepMedians;
         double cost = bench.Results.First(r => r.Name == "Grass").CostMs;
-        double shadows = bench.Results.First(r => r.Name == "Grass shadows").CostMs;
         string text = string.Format(inv,
             "--- bench ({0} frames per step, GPU median ms) ---\n" +
             "with grass:    {1:0.000} (before {2:0.000}, after {3:0.000})\n" +
             "without grass: {4:0.000}\n" +
-            "grass:         {5:0.000}\n" +
-            "grass shadows: {6:0.000} (grass without shadows {7:0.000})\n" +
-            "blades submitted: {8}",
-            bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], cost, shadows, m[2] - m[1], grass.ActiveBladeCount);
+            "grass:         {5:0.000}",
+            bench.SampleFrames, bench.BaselineMs, m[0], m[^1], m[1], cost);
+        if (bench.Results.FirstOrDefault(r => r.Name == "Grass shadows") is { } shadows)
+            text += string.Format(inv, "\ngrass shadows: {0:0.000} (grass without shadows {1:0.000})", shadows.CostMs, m[2] - m[1]);
+        text += string.Format(inv, "\nblades submitted: {0}", grass.ActiveBladeCount);
+        if (grass.UsesGpu)
+            text += string.Format(inv, "\nsegment tiers: {0} (tallest blade {1:0.00} m)", grass.Tiers, grass.MaxPlantHeight());
         // A feature's cost is the baseline minus the frame without it (GpuCostProbe).
         if (bench.Results.FirstOrDefault(r => r.Name == CanopyName) is { } canopy)
             text += string.Format(inv, "\ncanopy shadow: {0:0.000} (frame without it {1:0.000})", canopy.CostMs, bench.BaselineMs - canopy.CostMs);
@@ -163,7 +170,12 @@ public sealed class GrassBench
         if (grass.GpuField is { } field)
         {
             text += string.Format(inv, "\nblades drawn: {0} (classes {1}, capacity {2})", field.DrawnBlades,
-                string.Join(" / ", Enumerable.Range(0, GrassGpuField.Classes).Select(field.DrawnInClass)), string.Join(" / ", field.Capacity));
+                string.Join(" / ", Enumerable.Range(0, field.Classes).Select(field.DrawnInClass)), string.Join(" / ", field.Capacity));
+            // GrassBladeMesh: 2 × segments + 1 vertices.
+            SegmentTiers tiers = grass.Tiers;
+            long vertices = Enumerable.Range(0, field.Classes).Sum(c => (long)field.DrawnInClass(c) * (2 * tiers.Segments[GrassGpuField.ClassTier(c)] + 1));
+            text += string.Format(inv, "\nblade vertices drawn: {0} ({1})", vertices,
+                string.Join(" / ", Enumerable.Range(0, tiers.Count).Select(t => field.DrawnInClass(2 * t) + field.DrawnInClass(2 * t + 1))) + " blades per tier");
             if (field.OcclusionProbe)
                 text += string.Format(inv, "\nblades behind the terrain (occlusion probe, slows the compute): {0}", field.BehindTerrain);
             if (field.Occlusion != GrassGpuField.OcclusionMode.Off)

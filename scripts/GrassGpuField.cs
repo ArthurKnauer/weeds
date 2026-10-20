@@ -1,6 +1,9 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
 using System.Threading;
 using Godot;
 
@@ -10,11 +13,11 @@ namespace Meadow;
 /// The GPU-driven grass field: a compute shader
 /// (<c>shaders/grass_cull.glsl.gdshaderinc</c>) culls the blades of every
 /// chunk once per blade and per frame, works out the survivors once instead
-/// of once per vertex, and writes them into four indirect MultiMeshes, which
+/// of once per vertex, and writes them into indirect MultiMeshes, which
 /// the blade shader (grass.gdshader) only has to
-/// unpack and bend. Each class is one draw: near blades with all segments,
-/// far blades with fewer (by each blade's distance, not its chunk's), each
-/// with and without shadows, so shadow passes draw only the shadow casters.
+/// unpack and bend. Each class is one draw: a segment tier's blades
+/// (<see cref="SegmentTiers"/>, by each blade's distance, not its chunk's),
+/// with or without shadows, so shadow passes draw only the shadow casters.
 ///
 /// <see cref="GrassField"/> streams the chunks and hands them over each frame
 /// through <see cref="Submit"/>; this class owns the GPU side. Its resources
@@ -34,17 +37,19 @@ public sealed class GrassGpuField : IDisposable
     // A group marker ('<'): the perf panel's pass list skips the gap after it.
     private const string TimestampEnd = "<Grass cull";
 
-    /// <summary>Draw classes, as the compute shader numbers them.</summary>
-    public const int Classes = 4;
-    /// <summary>Whether a class draws near blades (all segments) or far ones.</summary>
-    public static readonly bool[] ClassNear = { true, true, false, false };
+    /// <summary>Draw classes, as the compute shader numbers them: two per segment tier.</summary>
+    public int Classes { get; }
+    /// <summary>Most draw classes the compute shader's bindings and Frame block hold.</summary>
+    public const int MaxClasses = SegmentTiers.MaxTiers * 2;
+    /// <summary>The segment tier a class draws.</summary>
+    public static int ClassTier(int c) => c / 2;
     /// <summary>Whether a class casts shadows.</summary>
-    public static readonly bool[] ClassCasts = { true, false, false, true };
+    public static bool ClassCasts(int c) => c % 2 == 0;
 
     /// <summary>Bytes per chunk record (struct Chunk in the shader).</summary>
     public const int ChunkStride = 48;
     /// <summary>Bytes of the Frame block.</summary>
-    public const int FrameStride = 352;
+    public const int FrameStride = 448;
     private const int PointStride = 16;
     /// <summary>Blades per batch: the compute shader's workgroup size (GROUP).</summary>
     public const int BatchSize = 256;
@@ -70,7 +75,8 @@ public sealed class GrassGpuField : IDisposable
         public bool CastsShadows;
         /// <summary>The world origin offset (<see cref="WorldOrigin.Offset"/>) the scene positions are relative to.</summary>
         public Vector2I Origin;
-        public float FarBladeDistance, MaxPlantHeight, MaxReach, MaxShadowLength;
+        public float MaxPlantHeight, MaxReach, MaxShadowLength;
+        public SegmentTiers Tiers;
     }
 
     private sealed class FrameData
@@ -86,16 +92,16 @@ public sealed class GrassGpuField : IDisposable
         public int OcclusionSinceBuild;
         public byte[] Params = Array.Empty<byte>();
         public Rid[]? Textures;
-        public readonly Rid[] MultiMeshes = new Rid[Classes];
+        public Rid[] MultiMeshes = Array.Empty<Rid>();
         public byte[]? Points;
     }
 
     private readonly ShaderMaterial _material;
-    private readonly Mesh _nearMesh, _farMesh;
-    private readonly Rid[] _multiMesh = new Rid[Classes];
-    private readonly Rid[] _instance = new Rid[Classes];
-    private readonly int[] _capacity = new int[Classes];
-    private readonly Aabb[] _aabb = new Aabb[Classes];
+    private readonly Mesh[] _tierMeshes;
+    private readonly Rid[] _multiMesh;
+    private readonly Rid[] _instance;
+    private readonly int[] _capacity;
+    private readonly Aabb[] _aabb;
     private readonly ShaderUniformValues _values;
     private readonly string[] _passSources = new string[3];
     private readonly ImageTexture _black, _white;
@@ -124,8 +130,8 @@ public sealed class GrassGpuField : IDisposable
     private Rid[] _samplers = Array.Empty<Rid>();
     private readonly Rid[] _set0 = new Rid[3], _set1 = new Rid[3];
     private Rid[] _set0Textures = Array.Empty<Rid>();
-    private readonly Rid[] _set1Buffers = new Rid[Classes * 2 + 6];
-    private readonly Rid[] _boundBuffers = new Rid[Classes * 2 + 6];
+    private readonly Rid[] _set1Buffers;
+    private readonly Rid[] _boundBuffers;
     private Rid[] _rsTextures = Array.Empty<Rid>();
 
     /// <summary>Instances each class's buffer holds (grown by <see cref="EnsureCapacity"/>).</summary>
@@ -214,21 +220,34 @@ public sealed class GrassGpuField : IDisposable
     private Camera3D? _hzbCamera;
 
     private const int DrawnReadInterval = 30;
-    private readonly int[] _drawn = { -1, -1, -1, -1 };
-    private readonly GpuReadback[] _drawnRead = new GpuReadback[Classes];
+    private readonly int[] _drawn;
+    private readonly GpuReadback[] _drawnRead;
     private int _dispatches;
 
-    public GrassGpuField(ShaderMaterial material, Mesh nearMesh, Mesh farMesh, Rid scenario)
+    /// <param name="tierMeshes">The blade mesh of each segment tier, nearest first.</param>
+    public GrassGpuField(ShaderMaterial material, Mesh[] tierMeshes, Rid scenario)
     {
+        if (tierMeshes.Length < 1 || tierMeshes.Length > SegmentTiers.MaxTiers)
+            throw new ArgumentException($"1 to {SegmentTiers.MaxTiers} segment tiers, got {tierMeshes.Length}", nameof(tierMeshes));
         _material = material;
-        _nearMesh = nearMesh;
-        _farMesh = farMesh;
+        _tierMeshes = tierMeshes;
+        Classes = tierMeshes.Length * 2;
+        _multiMesh = new Rid[Classes];
+        _instance = new Rid[Classes];
+        _capacity = new int[Classes];
+        _aabb = new Aabb[Classes];
+        _set1Buffers = new Rid[Classes * 2 + 6];
+        _boundBuffers = new Rid[Classes * 2 + 6];
+        _drawn = Enumerable.Repeat(-1, Classes).ToArray();
+        _drawnRead = new GpuReadback[Classes];
+        foreach (FrameData f in _ring)
+            f.MultiMeshes = new Rid[Classes];
         _timeRollover = ProjectSettings.GetSetting("rendering/limits/time/time_rollover_secs", 3600.0).AsDouble();
 
         GdShaderGlsl.Result translated = Translate();
         _values = new ShaderUniformValues(translated.Uniforms);
         for (int pass = 0; pass < 3; pass++)
-            _passSources[pass] = PassSource(translated, pass + 1, OcclusionProbe);
+            _passSources[pass] = PassSource(translated, pass + 1, Classes, OcclusionProbe);
         Hzb.Enabled = _occlusion != OcclusionMode.Off;
 
         _black = Solid(new Color(0, 0, 0, 0));
@@ -239,7 +258,7 @@ public sealed class GrassGpuField : IDisposable
             RenderingServer.InstanceSetScenario(_instance[c], scenario);
             RenderingServer.InstanceSetTransform(_instance[c], Transform3D.Identity);
             RenderingServer.InstanceGeometrySetCastShadowsSetting(_instance[c],
-                ClassCasts[c] ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off);
+                ClassCasts(c) ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off);
             Allocate(c, 1024);
         }
         _dispatch = Callable.From(Dispatch);
@@ -288,14 +307,40 @@ public sealed class GrassGpuField : IDisposable
     private static GdShaderGlsl.Result Translate() =>
         GdShaderGlsl.Translate(Godot.FileAccess.GetFileAsString(ShaderPath), Godot.FileAccess.GetFileAsString);
 
-    private static string PassSource(GdShaderGlsl.Result translated, int pass, bool occlusionProbe = false) =>
-        $"#version 450\n#define PASS {pass}\n#define GROUP {BatchSize}\n" +
+    private static string PassSource(GdShaderGlsl.Result translated, int pass, int classes, bool occlusionProbe = false) =>
+        $"#version 450\n#define PASS {pass}\n#define GROUP {BatchSize}\n#define CLASSES {classes}u\n#define TIERS {classes / 2}u\n" +
+        string.Create(CultureInfo.InvariantCulture, $"#define TIER_HEIGHT_RANGE {SegmentTiers.HeightRange:0.0###}\n") +
         (occlusionProbe ? "#define OCCLUSION_PROBE\n" : "") + (occlusionProbe && OcclusionProbeCulls ? "#define OCCLUSION_PROBE_CULL\n" : "") +
         $"{Prologue}\n" +
-        translated.Code.Replace("#pragma godot_uniforms", GdShaderGlsl.Declarations(translated.Uniforms));
+        translated.Code.Replace("#pragma grass_classes", ClassDeclarations(classes))
+            .Replace("#pragma godot_uniforms", GdShaderGlsl.Declarations(translated.Uniforms));
 
-    /// <summary>The GLSL of one pass (1 count, 2 offsets, 3 write), as the field compiles it.</summary>
-    public static string BuildPassSource(int pass) => PassSource(Translate(), pass);
+    // Binding of class c's MultiMesh buffer, and of its indirect draw command.
+    private static int OutBinding(int c) => 16 + c;
+    private static int CommandBinding(int c) => 16 + MaxClasses + c;
+
+    // Each class's MultiMesh buffer and indirect draw command as its own binding (a
+    // storage buffer binding takes one buffer), and the two functions that pick one by class.
+    private static string ClassDeclarations(int classes)
+    {
+        var s = new StringBuilder();
+        for (int c = 0; c < classes; c++)
+        {
+            s.Append($"layout(set = 1, binding = {OutBinding(c)}, std430) restrict writeonly buffer Out{c} {{ vec4 data[]; }} out{c};\n");
+            s.Append($"layout(set = 1, binding = {CommandBinding(c)}, std430) restrict buffer Cmd{c} {{ uint cmd[]; }} cmd{c};\n");
+        }
+        s.Append("void write_blade(uint cls, uint index, vec4 row0, vec4 row1, vec4 row2, vec4 color, vec4 custom) {\n\tuint at = index * 5u;\n\tswitch (cls) {\n");
+        for (int c = 0; c < classes; c++)
+            s.Append($"\tcase {c}u: out{c}.data[at] = row0; out{c}.data[at + 1u] = row1; out{c}.data[at + 2u] = row2; out{c}.data[at + 3u] = color; out{c}.data[at + 4u] = custom; break;\n");
+        s.Append("\t}\n}\nvoid set_instance_count(uint cls, uint n) {\n\tswitch (cls) {\n");
+        for (int c = 0; c < classes; c++)
+            s.Append($"\tcase {c}u: cmd{c}.cmd[1] = n; break;\n");
+        s.Append("\t}\n}\n");
+        return s.ToString();
+    }
+
+    /// <summary>The GLSL of one pass (1 count, 2 offsets, 3 write), as the field compiles it with this many classes.</summary>
+    public static string BuildPassSource(int pass, int classes = 4) => PassSource(Translate(), pass, classes);
 
     private static ImageTexture Solid(Color color)
     {
@@ -337,7 +382,7 @@ public sealed class GrassGpuField : IDisposable
         Rid mm = RenderingServer.MultimeshCreate();
         RenderingServer.MultimeshAllocateData(mm, capacity, RenderingServer.MultimeshTransformFormat.Transform3D,
             colorFormat: true, customDataFormat: true, useIndirect: true);
-        RenderingServer.MultimeshSetMesh(mm, (ClassNear[c] ? _nearMesh : _farMesh).GetRid());
+        RenderingServer.MultimeshSetMesh(mm, _tierMeshes[ClassTier(c)].GetRid());
         RenderingServer.InstanceSetBase(_instance[c], mm);
         if (old.IsValid)
             FreeMultiMesh(old);
@@ -488,19 +533,23 @@ public sealed class GrassGpuField : IDisposable
         WriteFloats(frame[64..], input.Plane4);
         WriteFloats(frame[80..], input.Plane5);
         WriteFloats(frame[96..], input.Sun.X, input.Sun.Y, input.Sun.Z, input.CastsShadows ? 1f : 0f);
-        for (int c = 0; c < Classes; c++)
-        {
-            BinaryPrimitives.WriteInt32LittleEndian(frame[(112 + c * 4)..], _capacity[c]);
-            f.MultiMeshes[c] = _multiMesh[c];
-        }
+        WriteFloats(frame[112..], input.Tiers.HeightReference, 0f, 0f, 0f);
         BinaryPrimitives.WriteSingleLittleEndian(frame[128..], (float)_time);
         BinaryPrimitives.WriteInt32LittleEndian(frame[132..], batches);
-        BinaryPrimitives.WriteSingleLittleEndian(frame[136..], input.FarBladeDistance);
-        BinaryPrimitives.WriteSingleLittleEndian(frame[140..], input.MaxPlantHeight);
-        BinaryPrimitives.WriteSingleLittleEndian(frame[144..], input.MaxReach);
-        BinaryPrimitives.WriteSingleLittleEndian(frame[148..], input.MaxShadowLength);
-        BinaryPrimitives.WriteSingleLittleEndian(frame[152..], input.Tint ? 1f : 0f);
-        BinaryPrimitives.WriteSingleLittleEndian(frame[156..], input.Radii ? 1f : 0f);
+        BinaryPrimitives.WriteSingleLittleEndian(frame[136..], input.MaxPlantHeight);
+        BinaryPrimitives.WriteSingleLittleEndian(frame[140..], input.MaxReach);
+        BinaryPrimitives.WriteSingleLittleEndian(frame[144..], input.MaxShadowLength);
+        BinaryPrimitives.WriteSingleLittleEndian(frame[148..], input.Tint ? 1f : 0f);
+        BinaryPrimitives.WriteSingleLittleEndian(frame[152..], input.Radii ? 1f : 0f);
+        frame[352..416].Clear();
+        for (int c = 0; c < Classes; c++)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(frame[(352 + c * 4)..], _capacity[c]);
+            f.MultiMeshes[c] = _multiMesh[c];
+        }
+        // Each tier's end; past the last end, the last tier.
+        for (int t = 0; t < SegmentTiers.MaxTiers; t++)
+            BinaryPrimitives.WriteSingleLittleEndian(frame[(416 + t * 4)..], t < input.Tiers.Ends.Length ? input.Tiers.Ends[t] : float.MaxValue);
         WriteFloats(frame[160..], input.Eye.X, input.Eye.Y, input.Eye.Z, 0f);
         Vector3 centre = input.FrozenCentre ?? Vector3.Zero;
         WriteFloats(frame[176..], centre.X, centre.Y, centre.Z, input.FrozenCentre.HasValue ? 1f : 0f);
@@ -563,7 +612,7 @@ public sealed class GrassGpuField : IDisposable
         }
         EnsureBuffer(ref _chunkBuffer, ref _chunkBufferBytes, f.ChunkCount * ChunkStride);
         EnsureBuffer(ref _batchBuffer, ref _batchBufferBytes, f.BatchCount * 8);
-        EnsureBuffer(ref _countsBuffer, ref _countsBufferBytes, f.BatchCount * 16);
+        EnsureBuffer(ref _countsBuffer, ref _countsBufferBytes, f.BatchCount * Classes * 4);
         EnsureBuffer(ref _classesBuffer, ref _classesBufferBytes, Math.Max(f.ClassEntries, 1) * 4);
         rd.BufferUpdate(_chunkBuffer, 0, (uint)(f.ChunkCount * ChunkStride), f.Chunks);
         rd.BufferUpdate(_batchBuffer, 0, (uint)(f.BatchCount * 8), f.Batches);
@@ -780,8 +829,8 @@ public sealed class GrassGpuField : IDisposable
             uniforms.Add(hzbUniform);
             for (int c = 0; c < Classes; c++)
             {
-                uniforms.Add(Uniform(RenderingDevice.UniformType.StorageBuffer, 4 + c, _boundBuffers[c]));
-                uniforms.Add(Uniform(RenderingDevice.UniformType.StorageBuffer, 8 + c, _boundBuffers[Classes + c]));
+                uniforms.Add(Uniform(RenderingDevice.UniformType.StorageBuffer, OutBinding(c), _boundBuffers[c]));
+                uniforms.Add(Uniform(RenderingDevice.UniformType.StorageBuffer, CommandBinding(c), _boundBuffers[Classes + c]));
             }
             for (int pass = 0; pass < 3; pass++)
             {

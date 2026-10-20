@@ -4,7 +4,8 @@ Documented ideas not yet done, from `docs/grass-rendering-research.md`
 (G1–G12), the 2026-10-14 review and our own measurements. Costs are grass
 GPU time on the RX 6800 (`--bench=5`). Each performance change follows the
 perf rule in `CLAUDE.md`. Finished items move to `docs/done.md`, under the
-same heading.
+same heading. Sky, sun, clouds and time of day have their own list:
+`docs/sky-todo.md`.
 
 ## Performance
 

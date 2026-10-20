@@ -276,6 +276,11 @@ public partial class PerfPanel : Control
                 () => Clouds.CloudsVisible = false,
                 () => Clouds.CloudsVisible = true));
 
+            bool tower = false;
+            features.Add(new GpuCostProbe.Feature("Relit tower (six-way)",
+                () => { tower = Clouds.TowerVisible; Clouds.TowerVisible = false; },
+                () => Clouds.TowerVisible = tower));
+
             bool glow = false, adjustment = false;
             features.Add(new GpuCostProbe.Feature("Post FX (glow, adjust)",
                 () => { glow = env.GlowEnabled; adjustment = env.AdjustmentEnabled; env.GlowEnabled = false; env.AdjustmentEnabled = false; },

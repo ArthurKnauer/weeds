@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -8,11 +9,18 @@ namespace Meadow;
 /// through the sky and streams their cards to <c>shaders/sky.gdshader</c>.
 /// Clouds drift with the upper wind and wrap around the viewer, so the
 /// field never runs out; near clouds visibly move, distant ones barely.
+///
+/// Among them stands one relightable tower (<see cref="SixWayCard"/>): a
+/// cumulonimbus baked from six sun directions, lit in the shader by the real
+/// sun. It stays at a fixed bearing and distance from the viewer, so it is
+/// easy to find and to turn against the sun (F7 → Sky → Relit tower).
 /// </summary>
 public partial class CloudField : Node
 {
     /// <summary>Must match <c>MAX_CLOUDS</c> in <c>shaders/sky.gdshader</c> (checked by a test).</summary>
-    public const int MaxClouds = 192;
+    public const int MaxClouds = 200;
+    /// <summary>Slots of <see cref="MaxClouds"/> kept for the relit tower.</summary>
+    public const int TowerSlots = 1;
 
     [Export] public WorldEnvironment WorldEnvironment { get; set; } = null!;
     [Export] public Node3D Viewer { get; set; } = null!;
@@ -43,6 +51,40 @@ public partial class CloudField : Node
 
     private bool _shown = true;
 
+    /// <summary>The six-way card's metadata (<c>tools/pack_six_way.py</c>); its textures sit beside it.</summary>
+    [Export(PropertyHint.File, "*.json")] public string TowerPath { get; set; } = "res://assets/clouds/cloud7.json";
+    /// <summary>Shows the relit tower (with the photo clouds only).</summary>
+    [Export] public bool TowerVisible { get; set; } = true;
+    /// <summary>Compass bearing of the tower from the viewer in degrees: 0 north (-Z), 90 east (+X).
+    /// The default puts it left of the golden-hour sun in the start view, lit from behind and the side.</summary>
+    [Export] public float TowerBearing { get; set; } = 255f;
+    /// <summary>Horizontal distance of the tower from the viewer in metres.</summary>
+    [Export] public float TowerDistance { get; set; } = 35_000f;
+    /// <summary>Altitude of the tower's base (the card's bottom edge), as the fair-weather cumulus bases.</summary>
+    [Export] public float TowerBaseAltitude { get; set; } = 1_500f;
+
+    /// <summary>Multiplies the sunlight on the tower (1: as baked).</summary>
+    [Export]
+    public float TowerSunlight
+    {
+        get => _towerSunlight;
+        set { _towerSunlight = value; _sky?.SetShaderParameter(SixWaySunlight, value); }
+    }
+
+    /// <summary>Skylight on the tower, as a share of the sky's colour.</summary>
+    [Export]
+    public float TowerSkylight
+    {
+        get => _towerSkylight;
+        set { _towerSkylight = value; _sky?.SetShaderParameter(SixWaySkylight, value); }
+    }
+
+    private float _towerSunlight = 1f, _towerSkylight = 0.8f;
+    private SixWayCard? _tower;
+
+    /// <summary><c>cloud_dir.w</c> of the tower's card: the shader draws it from the six-way textures.</summary>
+    private const float TowerSlice = -1f;
+
     /// <summary>Distances, altitudes and widths in metres. Fair-weather cumulus share
     /// one base altitude; the photos are cloud clusters, hence the widths.
     /// Within a band clouds are spread evenly over the ground, so most land far
@@ -70,7 +112,8 @@ public partial class CloudField : Node
 
     // Set every frame: StringNames made from strings each call would be finalizable garbage.
     private static readonly StringName CloudCount = "cloud_count", HorizonDip = "horizon_dip",
-        CloudDir = "cloud_dir", CloudSize = "cloud_size", CloudRect = "cloud_rect", NoiseLayer = "noise_layer";
+        CloudDir = "cloud_dir", CloudSize = "cloud_size", CloudRect = "cloud_rect", NoiseLayer = "noise_layer",
+        SixWaySunlight = "six_way_sunlight", SixWaySkylight = "six_way_skylight";
 
     public int VisibleCount { get; private set; }
 
@@ -87,12 +130,46 @@ public partial class CloudField : Node
 
         _sprites.AddRange(LoadSprites(MetadataPath));
         _clouds = CloudLayout.Scatter(_sprites, DefaultBands, Seed);
-        if (_clouds.Count > MaxClouds)
+        int photoSlots = MaxClouds - TowerSlots;
+        if (_clouds.Count > photoSlots)
         {
-            GD.PushWarning($"CloudField: {_clouds.Count} clouds exceed the shader limit of {MaxClouds}; extras are dropped.");
-            _clouds.RemoveRange(MaxClouds, _clouds.Count - MaxClouds);
+            GD.PushWarning($"CloudField: {_clouds.Count} clouds exceed the shader limit of {photoSlots} (and {TowerSlots} tower); extras are dropped.");
+            _clouds.RemoveRange(photoSlots, _clouds.Count - photoSlots);
         }
+        LoadTower();
+        if (float.TryParse(CommandLine.Value("--tower-bearing"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float bearing))
+            TowerBearing = bearing;
         Shown = _shown;
+    }
+
+    private void LoadTower()
+    {
+        try
+        {
+            _tower = SixWayCard.Load(TowerPath);
+        }
+        catch (Exception e)
+        {
+            GD.PushError($"CloudField: no relit tower: {e.Message}");
+            return;
+        }
+        _sky!.SetShaderParameter("six_way_pos", GD.Load<Texture2D>(SixWayCard.PositivePath(TowerPath)));
+        _sky.SetShaderParameter("six_way_neg", GD.Load<Texture2D>(SixWayCard.NegativePath(TowerPath)));
+        _sky.SetShaderParameter("six_way_scale", _tower.Scale);
+        _sky.SetShaderParameter("six_way_width", (float)_tower.SizePx.X);
+        TowerSunlight = _towerSunlight;
+        TowerSkylight = _towerSkylight;
+    }
+
+    /// <summary>The tower as a cloud of its own: a sprite covering the whole texture
+    /// with its base at the bottom edge, <see cref="TowerDistance"/> away at <see cref="TowerBearing"/>.</summary>
+    private (CloudInstance Cloud, CloudSprite Sprite, Vector2 Relative) TowerPlacement(SixWayCard tower)
+    {
+        var sprite = new CloudSprite((int)TowerSlice, CloudKind.Horizon, new Vector4(0f, 0f, 1f, 1f), 1f, tower.Extent.X / tower.Extent.Y);
+        var cloud = new CloudInstance(0, Vector2.Zero, TowerBaseAltitude, tower.Extent.X, false, 0f, float.MaxValue, float.MaxValue);
+        float bearing = Mathf.DegToRad(TowerBearing);
+        return (cloud, sprite, new Vector2(Mathf.Sin(bearing), -Mathf.Cos(bearing)) * TowerDistance);
     }
 
     public override void _Process(double delta)
@@ -117,11 +194,24 @@ public partial class CloudField : Node
         _order.Clear();
         for (int i = 0; i < _clouds.Count; i++)
             _order.Add((CloudLayout.Relative(_clouds[i], _drift, viewer).Length(), i));
+        const int towerIndex = -1;
+        if (_tower != null && TowerVisible)
+            _order.Add((TowerDistance, towerIndex));
         _order.Sort((a, b) => b.Distance.CompareTo(a.Distance));
 
         int count = 0;
         foreach (var (distance, index) in _order)
         {
+            if (index == towerIndex)
+            {
+                var (tower, towerSprite, relative) = TowerPlacement(_tower!);
+                CloudCard towerCard = CloudLayout.Project(tower, towerSprite, relative, eye.Y);
+                _dir[count] = new Vector4(towerCard.Direction.X, towerCard.Direction.Y, towerCard.Direction.Z, TowerSlice);
+                _size[count] = new Vector4(towerCard.HalfSize.X, towerCard.HalfSize.Y, 1f, Haze(towerCard.Distance));
+                _rect[count] = towerSprite.Rect;
+                count++;
+                continue;
+            }
             CloudInstance cloud = _clouds[index];
             float fade = CloudLayout.BandFade(cloud, distance, FadeDistance);
             if (fade <= 0f)
@@ -129,7 +219,7 @@ public partial class CloudField : Node
 
             CloudSprite sprite = _sprites[cloud.Sprite];
             CloudCard card = CloudLayout.Project(cloud, sprite, CloudLayout.Relative(cloud, _drift, viewer), eye.Y);
-            float haze = 1f - Mathf.Exp(-card.Distance / HazeDistance);
+            float haze = Haze(card.Distance);
             _dir[count] = new Vector4(card.Direction.X, card.Direction.Y, card.Direction.Z, sprite.Layer);
             _size[count] = new Vector4(cloud.Flip ? -card.HalfSize.X : card.HalfSize.X, card.HalfSize.Y, fade, haze);
             _rect[count] = sprite.Rect;
@@ -146,6 +236,8 @@ public partial class CloudField : Node
         using (Variant rect = _rect)
             _sky.SetShaderParameter(CloudRect, rect);
     }
+
+    private float Haze(float distance) => 1f - Mathf.Exp(-distance / HazeDistance);
 
     public static List<CloudSprite> LoadSprites(string path)
     {

@@ -73,6 +73,11 @@ public static class TuningLayout
     public const string SunMonth = "sun_month";
     public const string SunLatitude = "sun_latitude";
     public const string CloudMode = "cloud_mode";
+    public const string TowerOn = "tower_on";
+    public const string TowerBearing = "tower_bearing";
+    public const string TowerDistance = "tower_distance";
+    public const string TowerSunlight = "tower_sunlight";
+    public const string TowerSkylight = "tower_skylight";
     public const string ValleyMist = "valley_mist";
     public const string ValleyMistDensity = "valley_mist_density";
     public const string LimiterEnabled = "roughness_limiter_enabled";
@@ -334,6 +339,12 @@ public static class TuningLayout
                 new GlobalColorEntry("sky_sunset_color", "sunset", FromLightingPreset: true),
             }),
             new("Clouds", new TuningEntry[] { new NodeEntry(CloudMode, "clouds") }),
+            new("Relit tower (six-way card, with the photo clouds)", new TuningEntry[]
+            {
+                new NodeEntry(TowerOn, "on"),
+                new NodeEntry(TowerBearing, "bearing (°, 0 north, 90 east)"), new NodeEntry(TowerDistance, "distance (m)"),
+                new NodeEntry(TowerSunlight, "sunlight"), new NodeEntry(TowerSkylight, "skylight"),
+            }),
             new("Volumetric clouds: shape (SunshineClouds2)", new TuningEntry[]
             {
                 V("clouds_coverage", "coverage"), V("clouds_density", "density"),

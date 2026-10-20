@@ -56,15 +56,50 @@ image. A front-lit cloud reaches about 70 % of a white surface's radiance.
 |------|--------|-------------|--------|----|------|
 | `f165_cloud7` | f165 | 32300,0,5600,42400,8900,16500 | 10.9 × 9.6 km | 512 × 451 | 4 min |
 
-Outputs live in `~/projects/assets/cloud_cards/` (not in the repo yet).
+Outputs live in `~/projects/assets/cloud_cards/`; `f165_cloud7`'s two PNGs
+and JSON are copied to `assets/clouds/` (lossless, mipmaps, no alpha-border
+fix: that would bleed light into the transparent texels).
+
+## In the game (2026-10-21)
+
+The relit tower: `f165_cloud7` as one card of `CloudField`, drawn by the
+photo-cloud loop in `shaders/sky.gdshader` (`cloud_dir.w < 0` marks it), so
+it sorts back to front with the photo cards and gets their haze and fade.
+
+- **Placement:** fixed relative to the viewer, `TowerDistance` 35 km at
+  `TowerBearing` 255° (left of the golden-hour sun in the start view), base
+  on the cloud base (`TowerBaseAltitude` 1.5 km), card bottom = base.
+- **Light** (`shaders/six_way.gdshaderinc`, mirrored by `SixWayCard.cs`):
+  the sun in card space (x card right, y world up, z towards the viewer),
+  squared-component weights, the positive or negative map by sign (`pos`'s
+  blue is *back*, -z). Times `scale`, times π (Cycles renders a white
+  Lambertian surface under a sun of strength 1 at 1/π; Godot's lights carry
+  the π), times the sun colour and `TowerSunlight`; plus the sky colour
+  (horizon/zenith mix, as the photo cards) × `TowerSkylight` (0.8) × alpha.
+  Premultiplied: `col = L + col * (1 - alpha)`.
+- **Layout check:** `SixWayCard.Load` rejects a JSON whose `positive` /
+  `negative` lists differ from the shader's; tests check the frame (sun
+  east → right map, behind the viewer → front map, …), the textures and a
+  GPU parity of the blend.
+- **Where:** F7 → Sky → "Relit tower": on/off, bearing, distance, sunlight,
+  skylight; `--tower-bearing=DEG` on the command line. Shown with the photo
+  clouds only. Cost ≈ 0.04 ms (`docs/perf/2026-10-21-six-way-cloud-card`).
 
 ## Open
 
 - The box cuts a wisp at the card's left edge, and fragments of neighbouring
   clouds sit in its lower right. Masking by the cloud's connected component
   instead of the box would fix both.
-- A shader for `CloudField`: blend the six by the sun direction in card space
-  (squared-component weights), multiply by `scale` and the sun colour, add sky
-  ambient, composite premultiplied.
+- ~~A shader for `CloudField`~~: done, see "In the game". To judge: whether
+  the sky ambient (alpha × sky colour, no occlusion) is too flat in the
+  shaded parts, and the colour next to the warmer photo cards (the bake is
+  white; the photo cards carry `photo_lit_tint`).
+- The bake is blurry up close (160 m voxels): at 35 km a texel is ~0.5
+  pixels, nearer it softens. A half- or full-resolution VDB bake would
+  sharpen it.
+- One tower, one texture pair: more cards want a `sampler2DArray` (like
+  `cloud_sprites`) and a sprite list from the JSONs.
+- The card always faces the viewer, so walking around it shows the same
+  side; fine at 35 km, not for near clouds.
 - More clouds and frames, and smaller fair-weather clouds: this field holds
   only cumulonimbus.

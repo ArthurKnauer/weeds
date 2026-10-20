@@ -4,9 +4,10 @@
 shader_type sky;
 
 #include "res://shaders/sky_common.gdshaderinc"
+#include "res://shaders/six_way.gdshaderinc"
 
 // Keep in sync with CloudField.MaxClouds (checked by a test).
-#define MAX_CLOUDS 192
+#define MAX_CLOUDS 200
 
 group_uniforms atmosphere;
 uniform vec3 ground_color : source_color = vec3(0.32, 0.34, 0.26);
@@ -38,9 +39,19 @@ uniform float photo_backlight = 0.35;   // how much clouds near the sun darken
 uniform float photo_silver = 1.8;       // thin edges glowing near the sun
 uniform float horizon_dip = 0.0; // radians the true horizon lies below eye level
 uniform int cloud_count = 0;
-uniform vec4 cloud_dir[MAX_CLOUDS];  // xyz: unit direction to card centre, w: slice
+uniform vec4 cloud_dir[MAX_CLOUDS];  // xyz: unit direction to card centre, w: slice (< 0: the six-way card)
 uniform vec4 cloud_size[MAX_CLOUDS]; // xy: half extents as tangents (x < 0 mirrors), z: fade, w: haze
 uniform vec4 cloud_rect[MAX_CLOUDS]; // content rect in slice UV: x0, y0, x1, y1
+
+// The relit tower: a six-way card (six_way.gdshaderinc), set up by CloudField.cs.
+// Lightmaps are premultiplied radiance per unit sun irradiance / six_way_scale.
+group_uniforms six_way_cloud;
+uniform sampler2D six_way_pos : source_color, hint_default_transparent, filter_linear_mipmap, repeat_disable;
+uniform sampler2D six_way_neg : source_color, hint_default_transparent, filter_linear_mipmap, repeat_disable;
+uniform float six_way_scale = 1.0;
+uniform float six_way_width = 512.0; // texels per row
+uniform float six_way_sunlight = 1.0;
+uniform float six_way_skylight = 0.8; // share of the sky colour lighting it
 
 // Composites the photo clouds back to front over col; returns their coverage.
 float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3 horizon, inout vec3 col) {
@@ -67,6 +78,23 @@ float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3
 		vec4 rect = cloud_rect[i];
 		vec2 t = local * 0.5 + 0.5;
 		vec2 uv = vec2(mix(rect.x, rect.z, t.x), mix(rect.w, rect.y, t.y));
+		if (cloud_dir[i].w < 0.0) {
+			float lod = log2(max(pixel_angle * six_way_width / (2.0 * cloud_size[i].x), 1e-4));
+			vec4 pos = textureLod(six_way_pos, uv, lod);
+			float alpha = pos.a * cloud_size[i].z;
+			if (alpha <= 0.002) {
+				continue;
+			}
+			vec4 neg = textureLod(six_way_neg, uv, lod);
+			float light = six_way_radiance(pos, neg, six_way_sun(f, sun_dir), six_way_scale);
+			// Premultiplied, like the bake: colour + background * (1 - alpha).
+			vec3 cloud = (sun_col * six_way_sunlight * light
+					+ mix(horizon, sky_zenith(), 0.45) * six_way_skylight * pos.a) * cloud_size[i].z;
+			cloud = mix(cloud, horizon * alpha, cloud_size[i].w * mix(1.0, 0.75, t.y));
+			col = cloud + col * (1.0 - alpha);
+			cover = 1.0 - (1.0 - cover) * (1.0 - alpha);
+			continue;
+		}
 		// Explicit LOD: derivatives are unreliable inside this divergent loop.
 		float texels_per_radian = (rect.z - rect.x) * cloud_layer_width / (2.0 * abs(cloud_size[i].x));
 		float lod = log2(max(pixel_angle * texels_per_radian, 1e-4));

@@ -14,7 +14,10 @@ shining from that side, per unit sun irradiance, divided by the JSON's
 `scale` and stored sRGB-encoded (sample it with `source_color`). Alpha is
 1 - transmittance, linear. A shader blends the six by the sun direction in
 card space, multiplies by `scale` and the sun colour, and composites
-premultiplied: colour + background * (1 - alpha).
+premultiplied: colour + background * (1 - alpha). The game reads this layout
+in shaders/six_way.gdshaderinc (mirrored and checked against the JSON's
+"positive" / "negative" lists by scripts/SixWayCard.cs): change all three
+together.
 """
 
 import json

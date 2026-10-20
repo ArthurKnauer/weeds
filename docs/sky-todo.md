@@ -102,6 +102,9 @@ Roughly in order; each step is usable on its own.
   cards should follow the sun: path-trace simulated clouds offline from six
   light directions. First card baked from the Cumulonimbus_Field_1
   VDBs; pipeline, pitfalls and next steps in `docs/six-way-cloud-cards.md`.
+  In the game since 2026-10-21 as the relit tower (F7 → Sky → Relit tower,
+  `--tower-bearing=`; 0.04 ms). Next: judge its look against the photo
+  cards, then more cards (a texture array) and sharper bakes.
 - [ ] **Look test: diffusion img2img on volumetric screenshots** (offline,
   Python, e.g. SD-Turbo) before any engine work on an asynchronous
   generated sky.

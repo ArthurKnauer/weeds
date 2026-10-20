@@ -136,7 +136,8 @@ public partial class TestRunner
         int total = 0;
         foreach (CloudBand band in CloudField.DefaultBands)
             total += band.Count;
-        Check(total <= CloudField.MaxClouds, $"bands place {total} clouds, shader holds {CloudField.MaxClouds}");
+        int photoSlots = CloudField.MaxClouds - CloudField.TowerSlots;
+        Check(total <= photoSlots, $"bands place {total} clouds, shader holds {photoSlots} besides the tower");
     }
 
     [Test("Volumetric cloud rows name settings of the vendored addon")]
@@ -177,5 +178,88 @@ public partial class TestRunner
         {
             clouds.Free();
         }
+    }
+
+    [Test("Six-way sun lands in the card's frame")]
+    private static void SixWaySunInCardFrame()
+    {
+        // Distinct maps: pos = right, top, back; neg = left, bottom, front.
+        var pos = new Vector4(0.1f, 0.2f, 0.3f, 1f);
+        var neg = new Vector4(0.4f, 0.5f, 0.6f, 1f);
+        var north = new Vector3(0f, 0.05f, -1f).Normalized(); // a card due north, a little above the horizon
+        var cases = new (Vector3 Card, Vector3 Sun, float Want, string What)[]
+        {
+            (north, Vector3.Right, pos.X, "card north, sun east: lit from its right"),
+            (north, Vector3.Left, neg.X, "card north, sun west: lit from its left"),
+            (north, Vector3.Up, pos.Y, "sun overhead: lit from the top"),
+            (north, Vector3.Down, neg.Y, "sun below: lit from the bottom"),
+            (north, new Vector3(0f, 0f, 1f), neg.Z, "sun behind the viewer: front-lit"),
+            (north, new Vector3(0f, 0f, -1f), pos.Z, "sun behind the card: back-lit"),
+            (Vector3.Right, new Vector3(0f, 0f, 1f), pos.X, "card east, sun south: lit from its right"),
+        };
+        foreach (var (card, sun, want, what) in cases)
+        {
+            float got = SixWayCard.Light(pos, neg, SixWayCard.SunInCard(card, sun));
+            Check(Mathf.Abs(got - want) < 1e-5f, $"{what}: {got}, expected {want}");
+        }
+        // The weights sum to one: equal maps relight to themselves from any side.
+        var rng = new Random(5);
+        for (int i = 0; i < 50; i++)
+        {
+            var sun = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f).Normalized();
+            float got = SixWayCard.Light(new Vector4(0.7f, 0.7f, 0.7f, 1f), new Vector4(0.7f, 0.7f, 0.7f, 1f), SixWayCard.SunInCard(north, sun));
+            Check(Mathf.Abs(got - 0.7f) < 1e-5f, $"sun {sun}: equal maps gave {got}");
+        }
+    }
+
+    [Test("Six-way card matches the shader's layout")]
+    private static void SixWayCardLayout()
+    {
+        var field = new CloudField();
+        string path = field.TowerPath;
+        field.Free();
+        SixWayCard card = SixWayCard.Load(path);
+        Check(card.Scale > 0f && card.Extent.X > 0f && card.Extent.Y > 0f, $"{path}: scale {card.Scale}, extent {card.Extent}");
+        foreach (string texture in new[] { SixWayCard.PositivePath(path), SixWayCard.NegativePath(path) })
+        {
+            var image = GD.Load<Texture2D>(texture);
+            Check(image != null && image.GetSize() == (Vector2)card.SizePx, $"{texture}: missing or not {card.SizePx} px");
+        }
+        string swapped = FileAccess.GetFileAsString(path).Replace("\"back\"", "\"tmp\"").Replace("\"front\"", "\"back\"").Replace("\"tmp\"", "\"front\"");
+        bool rejected = false;
+        try { SixWayCard.Parse(swapped, "swapped"); }
+        catch (FormatException) { rejected = true; }
+        Check(rejected, "a card with back and front swapped must be rejected");
+    }
+
+    [Test("GPU six-way relight matches SixWayCard")]
+    private async Task SixWayParity()
+    {
+        var pos = new Vector4(0.11f, 0.23f, 0.37f, 1f);
+        var neg = new Vector4(0.41f, 0.53f, 0.67f, 1f);
+        var cards = new[] { new Vector3(0f, 0.05f, -1f).Normalized(), new Vector3(0.6f, 0.3f, 0.2f).Normalized(), new Vector3(-0.2f, 0.01f, 0.9f).Normalized() };
+        await GpuFloatGrid("res://tests/six_way_parity.gdshader",
+            cards.Select(card => (Action<ShaderMaterial>)(m =>
+            {
+                m.SetShaderParameter("to_card", card);
+                m.SetShaderParameter("lights_pos", pos);
+                m.SetShaderParameter("lights_neg", neg);
+            })),
+            (index, values) =>
+            {
+                float worst = 0f;
+                for (int y = 0; y < Grid; y++)
+                {
+                    for (int x = 0; x < Grid; x++)
+                    {
+                        float azimuth = (x + 0.5f) / Grid * Mathf.Tau, elevation = ((y + 0.5f) / Grid - 0.5f) * Mathf.Pi;
+                        var sun = new Vector3(Mathf.Cos(elevation) * Mathf.Sin(azimuth), Mathf.Sin(elevation), -Mathf.Cos(elevation) * Mathf.Cos(azimuth));
+                        float want = SixWayCard.Light(pos, neg, SixWayCard.SunInCard(cards[index], sun));
+                        float gpu = values[y * Grid + x];
+                        worst = Mathf.Max(worst, float.IsFinite(gpu) ? Mathf.Abs(gpu - want) : float.PositiveInfinity);
+                    }
+                }
+                Check(worst < 1e-4f, $"card {cards[index]}: GPU off by {worst:G3}");
+            });
     }
 }

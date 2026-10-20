@@ -133,6 +133,25 @@ public partial class TuningPanel
             () => (int)Clouds.Mode, Loaded((int)Clouds.Mode), v => Clouds.Mode = (CloudMode)v.AsInt32(),
             TuningLayout.CloudMode, "Clouds.Mode: which clouds the sky shows; the others cost nothing (--clouds=)",
             Choices: Clouds.ModeNames);
+        CloudField photo = Clouds.Photo;
+        const string towerHeading = "; Clouds/Photo node (main.tscn)";
+        yield return new Tunable("CloudField", "TowerVisible", towerHeading, "TowerVisible = ",
+            () => photo.TowerVisible, Loaded(photo.TowerVisible), v => photo.TowerVisible = v.AsBool(),
+            TuningLayout.TowerOn, "CloudField.TowerVisible: a cumulonimbus baked from six sun directions, relit by the sun");
+        Tunable TowerFloat(string property, Func<float> get, Action<float> set, string row, string tooltip, (double, double, double) slider)
+        {
+            float loaded = get();
+            return new Tunable("CloudField", property, towerHeading, $"{property} = ", () => get(), () => loaded,
+                v => set((float)v.AsDouble()), row, $"CloudField.{property}: {tooltip}", slider);
+        }
+        yield return TowerFloat("TowerBearing", () => photo.TowerBearing, v => photo.TowerBearing = v,
+            TuningLayout.TowerBearing, "compass bearing from the viewer; the sun's bearing puts it against the sun (silver lining)", (0, 360, 1));
+        yield return TowerFloat("TowerDistance", () => photo.TowerDistance, v => photo.TowerDistance = v,
+            TuningLayout.TowerDistance, "horizontal distance from the viewer; the tower is 10.9 km wide, 9.6 km tall", (10_000, 120_000, 500));
+        yield return TowerFloat("TowerSunlight", () => photo.TowerSunlight, v => photo.TowerSunlight = v,
+            TuningLayout.TowerSunlight, "multiplies the baked sunlight (1: as baked)", (0, 3, 0.01));
+        yield return TowerFloat("TowerSkylight", () => photo.TowerSkylight, v => photo.TowerSkylight = v,
+            TuningLayout.TowerSkylight, "skylight on the tower as a share of the sky colour", (0, 2, 0.01));
         foreach (Tunable tunable in VolumetricTunables())
             yield return tunable;
         yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",

@@ -479,6 +479,23 @@ public partial class SmokeTest : Node
 
     private async Task BoulderCollisions()
     {
+        // The default world has no boulders: place the former default density for this step.
+        float perHectare = _boulders.PerHectare;
+        _boulders.PerHectare = 30f;
+        try
+        {
+            await Frames(2); // the rebuild runs in the next _Process
+            await WalkIntoBoulders();
+        }
+        finally
+        {
+            _boulders.PerHectare = perHectare;
+            await Frames(2);
+        }
+    }
+
+    private async Task WalkIntoBoulders()
+    {
         Check(_boulders.Count > 0, "no boulders around the player");
         Vector3 start = _player.GlobalPosition;
         float Rise(BoulderCollision.Placed b)

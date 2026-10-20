@@ -16,14 +16,16 @@ public partial class TuningPanel
     /// the saved file, <see cref="Heading"/> and <see cref="CopyKey"/> where Copy puts it.
     /// A node setting also describes its own row: <see cref="Row"/> is its
     /// <see cref="NodeEntry"/> key in the layout (null: no row), a slider over
-    /// <see cref="Slider"/> or, without one, a check box. Saving, Copy and Reset all
+    /// <see cref="Slider"/>, a dropdown over <see cref="Choices"/> (an enum: index = value)
+    /// or, without either, a check box. Saving, Copy and Reset all
     /// go through the same description, so a setting cannot miss one of them.
     /// <see cref="Saved"/> false: another owner saves it (a player setting); the
     /// panel still shows, copies and resets it.
     /// </summary>
     private sealed record Tunable(string Section, string Key, string Heading, string CopyKey,
         Func<Variant> Get, Func<Variant> Default, Action<Variant> Set,
-        string? Row = null, string Tooltip = "", (double Min, double Max, double Step)? Slider = null, bool Saved = true)
+        string? Row = null, string Tooltip = "", (double Min, double Max, double Step)? Slider = null, bool Saved = true,
+        string[]? Choices = null)
     {
         public bool Changed => !MaterialValues.EqualApprox(Get(), Default());
     }
@@ -127,6 +129,10 @@ public partial class TuningPanel
         yield return new Tunable("SceneSettings", "SunLatitude", sunHeading, "SunLatitude = ",
             () => Settings.SunLatitude, Loaded(Settings.SunLatitude), v => Settings.SunLatitude = (float)v.AsDouble(),
             TuningLayout.SunLatitude, "SceneSettings.SunLatitude: degrees, 52 is 52 N, -52 is 52 S", (-90, 90, 0.5));
+        yield return new Tunable("Clouds", "Mode", "; Clouds node (main.tscn)", "Mode = ",
+            () => (int)Clouds.Mode, Loaded((int)Clouds.Mode), v => Clouds.Mode = (CloudMode)v.AsInt32(),
+            TuningLayout.CloudMode, "Clouds.Mode: which clouds the sky shows; the others cost nothing (--clouds=)",
+            Choices: Clouds.ModeNames);
         yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",
             () => Settings.ValleyMist, Loaded(Settings.ValleyMist), v => Settings.ValleyMist = v.AsBool(),
             TuningLayout.ValleyMist, "SceneSettings.ValleyMist");

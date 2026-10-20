@@ -72,6 +72,7 @@ public static class TuningLayout
     public const string SunHours = "sun_hours";
     public const string SunMonth = "sun_month";
     public const string SunLatitude = "sun_latitude";
+    public const string CloudMode = "cloud_mode";
     public const string ValleyMist = "valley_mist";
     public const string ValleyMistDensity = "valley_mist_density";
     public const string LimiterEnabled = "roughness_limiter_enabled";
@@ -328,6 +329,7 @@ public static class TuningLayout
                 new GlobalColorEntry("sky_horizon_color", "horizon", FromLightingPreset: true),
                 new GlobalColorEntry("sky_sunset_color", "sunset", FromLightingPreset: true),
             }),
+            new("Clouds", new TuningEntry[] { new NodeEntry(CloudMode, "clouds") }),
         }),
         new("Fog", new TuningSection[]
         {

@@ -40,6 +40,7 @@ public partial class TuningPanel : Control
     [Export] public WindController Wind { get; set; } = null!;
     [Export] public CanopySim CanopySim { get; set; } = null!;
     [Export] public SunShafts SunShafts { get; set; } = null!;
+    [Export] public Clouds Clouds { get; set; } = null!;
 
     public const string SavePath = "user://tuning.cfg";
     /// <summary>The saved file's section for the global shader parameters.</summary>
@@ -366,7 +367,9 @@ public partial class TuningPanel : Control
     private void AddNodeRow(string label, Tunable tunable)
     {
         Variant initial = RowDefault(tunable.Section, tunable.Key, tunable.Default());
-        if (tunable.Slider is (double min, double max, double step))
+        if (tunable.Choices is string[] choices)
+            _rows.AddChoice(label, tunable.Tooltip, choices, tunable.Get().AsInt32(), initial.AsInt32(), i => tunable.Set(i));
+        else if (tunable.Slider is (double min, double max, double step))
             _rows.AddSlider(label, tunable.Tooltip, min, max, step, () => tunable.Get().AsDouble(), initial.AsDouble(), v => tunable.Set(v));
         else
             _rows.AddCheck(label, tunable.Tooltip, tunable.Get().AsBool(), initial.AsBool(), on => tunable.Set(on));

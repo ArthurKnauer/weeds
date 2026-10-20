@@ -17,6 +17,7 @@ uniform float sun_angular_radius = 1.3; // degrees
 uniform float sun_disk_intensity = 18.0;
 
 group_uniforms clouds;
+uniform bool noise_layer = true; // off while another cloud system is picked (Clouds.cs)
 uniform sampler2D cloud_noise : hint_default_black, filter_linear_mipmap, repeat_enable;
 uniform float cloud_coverage : hint_range(0.0, 1.0) = 0.48;
 uniform float cloud_softness : hint_range(0.01, 1.0) = 0.28;
@@ -113,7 +114,7 @@ void sky() {
 
 	// Clouds on a virtual plane above the camera.
 	float cover = 0.0;
-	if (up > 0.0 && cloud_coverage > 0.0) {
+	if (noise_layer && up > 0.0 && cloud_coverage > 0.0) {
 		vec2 uv = dir.xz / (up + 0.1) * cloud_scale + TIME * cloud_velocity;
 		float n = texture(cloud_noise, uv).r * 0.7 + texture(cloud_noise, uv * 2.9 + vec2(0.31, 0.17)).r * 0.3;
 		float threshold = 1.0 - cloud_coverage;

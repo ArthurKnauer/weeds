@@ -28,6 +28,21 @@ public partial class CloudField : Node
     /// <summary>Hides the photo clouds (e.g. for GPU cost measurements).</summary>
     [Export] public bool CloudsVisible { get; set; } = true;
 
+    /// <summary>Shows the sky shader's clouds: the photo cards (unless <see cref="CloudsVisible"/>
+    /// is off) and the noise layer. Off while another cloud system is picked (<see cref="Clouds"/>).</summary>
+    [Export]
+    public bool Shown
+    {
+        get => _shown;
+        set
+        {
+            _shown = value;
+            _sky?.SetShaderParameter(NoiseLayer, value);
+        }
+    }
+
+    private bool _shown = true;
+
     /// <summary>Distances, altitudes and widths in metres. Fair-weather cumulus share
     /// one base altitude; the photos are cloud clusters, hence the widths.
     /// Within a band clouds are spread evenly over the ground, so most land far
@@ -55,7 +70,7 @@ public partial class CloudField : Node
 
     // Set every frame: StringNames made from strings each call would be finalizable garbage.
     private static readonly StringName CloudCount = "cloud_count", HorizonDip = "horizon_dip",
-        CloudDir = "cloud_dir", CloudSize = "cloud_size", CloudRect = "cloud_rect";
+        CloudDir = "cloud_dir", CloudSize = "cloud_size", CloudRect = "cloud_rect", NoiseLayer = "noise_layer";
 
     public int VisibleCount { get; private set; }
 
@@ -77,6 +92,7 @@ public partial class CloudField : Node
             GD.PushWarning($"CloudField: {_clouds.Count} clouds exceed the shader limit of {MaxClouds}; extras are dropped.");
             _clouds.RemoveRange(MaxClouds, _clouds.Count - MaxClouds);
         }
+        Shown = _shown;
     }
 
     public override void _Process(double delta)
@@ -89,6 +105,13 @@ public partial class CloudField : Node
         // World position: clouds stay put when the floating origin shifts.
         Vector3 eye = Viewer.GlobalPosition;
         Vector2 viewer = WorldOrigin.ToWorld(eye);
+        _sky.SetShaderParameter(HorizonDip, CloudLayout.HorizonDip(eye.Y));
+        if (!_shown || !CloudsVisible)
+        {
+            VisibleCount = 0;
+            _sky.SetShaderParameter(CloudCount, 0);
+            return;
+        }
 
         // Back to front, so the shader can composite with a plain "over".
         _order.Clear();
@@ -113,9 +136,8 @@ public partial class CloudField : Node
             count++;
         }
 
-        VisibleCount = CloudsVisible ? count : 0;
+        VisibleCount = count;
         _sky.SetShaderParameter(CloudCount, VisibleCount);
-        _sky.SetShaderParameter(HorizonDip, CloudLayout.HorizonDip(eye.Y));
         // An array Variant owns a native copy; disposing it at once keeps it off the finalizer queue.
         using (Variant dir = _dir)
             _sky.SetShaderParameter(CloudDir, dir);

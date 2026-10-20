@@ -367,7 +367,9 @@ public partial class TuningPanel : Control
     private void AddNodeRow(string label, Tunable tunable)
     {
         Variant initial = RowDefault(tunable.Section, tunable.Key, tunable.Default());
-        if (tunable.Choices is string[] choices)
+        if (tunable.Get().VariantType == Variant.Type.Color)
+            _rows.AddColor(label, tunable.Tooltip, tunable.Get().AsColor(), () => initial.AsColor(), c => tunable.Set(c), alpha: true);
+        else if (tunable.Choices is string[] choices)
             _rows.AddChoice(label, tunable.Tooltip, choices, tunable.Get().AsInt32(), initial.AsInt32(), i => tunable.Set(i));
         else if (tunable.Slider is (double min, double max, double step))
             _rows.AddSlider(label, tunable.Tooltip, min, max, step, () => tunable.Get().AsDouble(), initial.AsDouble(), v => tunable.Set(v));

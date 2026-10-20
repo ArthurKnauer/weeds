@@ -115,6 +115,10 @@ public static class TuningLayout
     public const string ShaftsGoneAbove = "sun_shafts_gone_above";
     public const string ShaftsOffScreen = "sun_shafts_off_screen";
 
+    /// <summary>Row key of a volumetric cloud setting (<see cref="Clouds.GetVolumetric"/>).</summary>
+    public static string Volumetric(string property) => "volumetric_" + property;
+    private static NodeEntry V(string property, string label) => new(Volumetric(property), label);
+
     private static UniformEntry G(string name, string label) => new(TuningTarget.Grass, name, label);
     private static UniformEntry T(string name, string label) => new(TuningTarget.Terrain, name, label);
     private static UniformEntry F(string name, string label) => new(TuningTarget.Flowers, name, label);
@@ -330,6 +334,45 @@ public static class TuningLayout
                 new GlobalColorEntry("sky_sunset_color", "sunset", FromLightingPreset: true),
             }),
             new("Clouds", new TuningEntry[] { new NodeEntry(CloudMode, "clouds") }),
+            new("Volumetric clouds: shape (SunshineClouds2)", new TuningEntry[]
+            {
+                V("clouds_coverage", "coverage"), V("clouds_density", "density"),
+                V("cloud_floor", "base (m)"), V("cloud_ceiling", "tops (m)"),
+                V("clouds_sharpness", "edge sharpness"), V("clouds_detail_power", "edge detail"),
+                V("curl_noise_strength", "billowing (curl)"),
+                V("wind_swept_range", "wind-swept height share"), V("wind_swept_strength", "wind-swept lean (m)"),
+            }),
+            new("Volumetric clouds: sizes", new TuningEntry[]
+            {
+                V("extra_large_noise_scale", "weather pattern (m)"), V("large_noise_scale", "clouds (m)"),
+                V("medium_noise_scale", "lobes (m)"), V("small_noise_scale", "edge detail (m)"),
+            }, Folded: true),
+            new("Volumetric clouds: light", new TuningEntry[]
+            {
+                V("lighting_density", "light absorption"), V("lighting_sharpness", "lit / shadow contrast"),
+                V("clouds_anisotropy", "forward scattering"), V("clouds_powder", "powder (dark sunward edges)"),
+                V("cloud_ambient_color", "ambient"), V("cloud_ambient_tint", "ambient tint"),
+                V("ambient_occlusion_color", "occlusion colour"),
+            }),
+            new("Volumetric clouds: cost", new TuningEntry[]
+            {
+                V("resolution_scale", "resolution"), V("max_step_count", "steps per ray"),
+                V("max_lighting_steps", "light samples per ray"), V(Meadow.Clouds.LightSteps, "steps toward the sun"),
+                V("min_step_distance", "near step (m)"), V("max_step_distance", "far step (m)"),
+                V("lighting_travel_distance", "light reach (m)"), V("lod_bias", "detail LOD bias"),
+                V("accumulation_decay", "temporal smoothing"), V("blur_power", "upscale blur"),
+                V("blur_quality", "upscale blur samples"), V("dither_speed", "dither speed"),
+            }),
+            new("Volumetric clouds: drift", new TuningEntry[]
+            {
+                V("extra_large_structures_wind_speed", "weather pattern (m/s)"), V("large_structures_wind_speed", "clouds (m/s)"),
+                V("medium_structures_wind_speed", "lobes (m/s)"), V("small_structures_wind_speed", "edge detail (m/s)"),
+            }, Folded: true),
+            new("Volumetric clouds: their own haze (off: our sky is the atmosphere)", new TuningEntry[]
+            {
+                V("atmospheric_density", "haze density"), V("fog_effect_ground", "on the ground"),
+                V("use_environment_fog", "fog colour share"), V("atmosphere_color", "haze colour"),
+            }, Folded: true),
         }),
         new("Fog", new TuningSection[]
         {

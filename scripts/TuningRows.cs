@@ -174,10 +174,11 @@ public sealed class TuningRows
             : null;
     }
 
-    public void AddColor(string label, string tooltip, Color value, Func<Color> initial, Action<Color> changed)
+    /// <param name="alpha">The picker edits alpha too (a colour whose alpha is a strength).</param>
+    public void AddColor(string label, string tooltip, Color value, Func<Color> initial, Action<Color> changed, bool alpha = false)
     {
         HBoxContainer row = AddRow(label, tooltip);
-        var picker = new ColorPickerButton { Color = value, EditAlpha = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0f, 22f) };
+        var picker = new ColorPickerButton { Color = value, EditAlpha = alpha, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0f, 22f) };
         row.AddChild(picker);
         Button reset = null!;
         reset = AddResetButton(row, () =>

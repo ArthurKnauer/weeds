@@ -50,7 +50,7 @@ public static class MaterialValues
     /// </summary>
     public static bool EqualApprox(Variant a, Variant b) => (a.VariantType, b.VariantType) switch
     {
-        (Variant.Type.Float, Variant.Type.Float) => Mathf.IsEqualApprox((float)a.AsDouble(), (float)b.AsDouble()),
+        (Variant.Type.Float or Variant.Type.Int, Variant.Type.Float or Variant.Type.Int) => Mathf.IsEqualApprox((float)a.AsDouble(), (float)b.AsDouble()),
         (Variant.Type.Color or Variant.Type.Vector3, Variant.Type.Color or Variant.Type.Vector3) => ToColor(a).IsEqualApprox(ToColor(b)),
         _ => a.Equals(b),
     };

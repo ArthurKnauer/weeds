@@ -138,4 +138,44 @@ public partial class TestRunner
             total += band.Count;
         Check(total <= CloudField.MaxClouds, $"bands place {total} clouds, shader holds {CloudField.MaxClouds}");
     }
+
+    [Test("Volumetric cloud rows name settings of the vendored addon")]
+    private static void VolumetricRowsNameAddonSettings()
+    {
+        // Guards updates of addons/SunshineClouds2: a renamed setting would silently do nothing.
+        var names = new HashSet<string>();
+        foreach (string path in new[] { Clouds.EffectScript, Clouds.DriverScript })
+            foreach (Godot.Collections.Dictionary property in GD.Load<Script>(path).GetScriptPropertyList())
+                names.Add(property["name"].AsString());
+        string prefix = TuningLayout.Volumetric("");
+        var rows = TuningLayout.Entries.OfType<NodeEntry>().Where(e => e.Key.StartsWith(prefix)).ToList();
+        Check(rows.Count > 0, "no volumetric cloud rows");
+        foreach (NodeEntry row in rows)
+        {
+            string property = row.Key[prefix.Length..];
+            Check(property == Clouds.LightSteps || names.Contains(property), $"'{property}' is not a setting of SunshineClouds2's effect or driver");
+        }
+    }
+
+    [Test("Volumetric cloud settings default to the addon's, bar ours")]
+    private static void VolumetricSettingsDefaults()
+    {
+        var clouds = new Clouds();
+        try
+        {
+            Variant addon = GD.Load<Script>(Clouds.EffectScript).GetPropertyDefaultValue("clouds_coverage");
+            Check(addon.VariantType == Variant.Type.Float, "the addon script must give its default coverage");
+            Check(MaterialValues.EqualApprox(clouds.GetVolumetric("clouds_coverage"), addon), "coverage must default to the addon's");
+            Check(MaterialValues.EqualApprox(clouds.GetVolumetric("atmospheric_density"), 0f), "its own atmosphere must default to off");
+            Check(MaterialValues.EqualApprox(clouds.GetVolumetric("fog_effect_ground"), 0f), "its ground haze must default to off");
+            Check(clouds.GetVolumetric(Clouds.LightSteps).AsDouble() >= 1.0, "light steps need a default");
+            clouds.SetVolumetric("clouds_coverage", 0.5);
+            Check(MaterialValues.EqualApprox(clouds.GetVolumetric("clouds_coverage"), 0.5f), "a set value must be kept before the clouds exist");
+            Check(MaterialValues.EqualApprox(clouds.VolumetricDefault("clouds_coverage"), addon), "setting must not move the default");
+        }
+        finally
+        {
+            clouds.Free();
+        }
+    }
 }

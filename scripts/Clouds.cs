@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Meadow;
@@ -38,12 +39,37 @@ public partial class Clouds : Node
     /// <summary>Owns the sun's total energy when it is split. Optional.</summary>
     [Export] public CanopyShadow? CanopyShadow { get; set; }
 
-    private const string DriverScript = "res://addons/SunshineClouds2/SunshineCloudsDriver.gd";
-    private const string EffectScript = "res://addons/SunshineClouds2/SunshineClouds.gd";
+    internal const string DriverScript = "res://addons/SunshineClouds2/SunshineCloudsDriver.gd";
+    internal const string EffectScript = "res://addons/SunshineClouds2/SunshineClouds.gd";
 
     private CloudMode _mode = CloudMode.Photo;
     private Node? _driver;
     private CompositorEffect? _effect;
+
+    /// <summary>The volumetric clouds' settings changed from their defaults, by property:
+    /// kept here so they can be tuned (and loaded) before the clouds exist.</summary>
+    private readonly Dictionary<string, Variant> _volumetric = new();
+
+    /// <summary>Where ours differ from the addon's defaults. Its ground haze would miss the
+    /// grass and flowers, which draw after it (alpha pass); its own small atmosphere would
+    /// veil our sky (sky.gdshader is the atmosphere).</summary>
+    private static readonly Dictionary<string, Variant> OurDefaults = new()
+    {
+        ["fog_effect_ground"] = 0f,
+        ["atmospheric_density"] = 0f,
+    };
+
+    /// <summary>Light-march steps toward the sun: the one entry of the driver's
+    /// <c>tracked_directional_light_shadow_steps</c> (one per tracked light).</summary>
+    public const string LightSteps = "light_steps";
+    private const int DefaultLightSteps = 12;
+
+    /// <summary>Settings of the driver node; every other one is the effect's.</summary>
+    private static readonly HashSet<string> DriverProperties = new()
+    {
+        LightSteps, "extra_large_structures_wind_speed", "large_structures_wind_speed",
+        "medium_structures_wind_speed", "small_structures_wind_speed",
+    };
 
     private static readonly StringName OriginOffset = "origin_offset", PowerMultiplier = "directional_light_power_multiplier";
 
@@ -101,20 +127,61 @@ public partial class Clouds : Node
             _driver.ProcessMode = volumetric ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
     }
 
+    /// <summary>A volumetric cloud setting: a property of the addon's effect
+    /// (<c>SunshineClouds.gd</c>) or driver, or <see cref="LightSteps"/>.</summary>
+    public Variant GetVolumetric(string property) =>
+        _volumetric.TryGetValue(property, out Variant value) ? value : VolumetricDefault(property);
+
+    public void SetVolumetric(string property, Variant value)
+    {
+        _volumetric[property] = value;
+        ApplyVolumetric(property, value);
+    }
+
+    /// <summary>Our default of a volumetric setting: <see cref="OurDefaults"/>, else the
+    /// addon's (its script's default; an exported game has none, so then a live value).</summary>
+    public Variant VolumetricDefault(string property)
+    {
+        if (OurDefaults.TryGetValue(property, out Variant ours))
+            return ours;
+        if (property == LightSteps)
+            return DefaultLightSteps;
+        bool driver = DriverProperties.Contains(property);
+        Variant value = GD.Load<Script>(driver ? DriverScript : EffectScript).GetPropertyDefaultValue(property);
+        if (value.VariantType != Variant.Type.Nil)
+            return value;
+        if (_driver == null)
+            CreateVolumetric();
+        return driver ? _driver!.Get(property) : _effect!.Get(property);
+    }
+
+    private void ApplyVolumetric(string property, Variant value)
+    {
+        if (_driver == null || _effect == null)
+            return;
+        if (property == LightSteps)
+            _driver.Set("tracked_directional_light_shadow_steps", new Godot.Collections.Array<int> { Mathf.RoundToInt(value.AsDouble()) });
+        else if (DriverProperties.Contains(property))
+            _driver.Set(property, value);
+        else
+            _effect.Set(property, value);
+    }
+
     private void CreateVolumetric()
     {
         _effect = (CompositorEffect)GD.Load<GDScript>(EffectScript).New().AsGodotObject();
-        // Its ground haze would miss the grass and flowers, which draw after it (alpha pass).
-        _effect.Set("fog_effect_ground", 0f);
-        // Its own small atmosphere would veil our sky (sky.gdshader is the atmosphere).
-        _effect.Set("atmospheric_density", 0f);
-
+        _effect.Enabled = false;
         _driver = (Node)GD.Load<GDScript>(DriverScript).New().AsGodotObject();
         _driver.Name = "Volumetric";
+        _driver.ProcessMode = ProcessModeEnum.Disabled;
         // Set before the driver enters the tree, so it doesn't add the effect to the WorldEnvironment.
         _driver.Set("clouds_resource", _effect);
         _driver.Set("tracked_directional_lights", new Godot.Collections.Array<DirectionalLight3D> { Sun });
-        _driver.Set("tracked_directional_light_shadow_steps", new Godot.Collections.Array<int> { 12 });
+        foreach (var (property, value) in OurDefaults)
+            ApplyVolumetric(property, value);
+        ApplyVolumetric(LightSteps, DefaultLightSteps);
+        foreach (var (property, value) in _volumetric)
+            ApplyVolumetric(property, value);
         AddChild(_driver);
         // Starts the wind drift and hands the lights to the effect (needs the tree).
         _driver.Set("update_continuously", true);

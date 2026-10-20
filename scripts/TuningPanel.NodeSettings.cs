@@ -16,8 +16,8 @@ public partial class TuningPanel
     /// the saved file, <see cref="Heading"/> and <see cref="CopyKey"/> where Copy puts it.
     /// A node setting also describes its own row: <see cref="Row"/> is its
     /// <see cref="NodeEntry"/> key in the layout (null: no row), a slider over
-    /// <see cref="Slider"/>, a dropdown over <see cref="Choices"/> (an enum: index = value)
-    /// or, without either, a check box. Saving, Copy and Reset all
+    /// <see cref="Slider"/>, a dropdown over <see cref="Choices"/> (an enum: index = value),
+    /// a colour picker for a colour or, without any of these, a check box. Saving, Copy and Reset all
     /// go through the same description, so a setting cannot miss one of them.
     /// <see cref="Saved"/> false: another owner saves it (a player setting); the
     /// panel still shows, copies and resets it.
@@ -133,6 +133,8 @@ public partial class TuningPanel
             () => (int)Clouds.Mode, Loaded((int)Clouds.Mode), v => Clouds.Mode = (CloudMode)v.AsInt32(),
             TuningLayout.CloudMode, "Clouds.Mode: which clouds the sky shows; the others cost nothing (--clouds=)",
             Choices: Clouds.ModeNames);
+        foreach (Tunable tunable in VolumetricTunables())
+            yield return tunable;
         yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",
             () => Settings.ValleyMist, Loaded(Settings.ValleyMist), v => Settings.ValleyMist = v.AsBool(),
             TuningLayout.ValleyMist, "SceneSettings.ValleyMist");
@@ -268,6 +270,65 @@ public partial class TuningPanel
 
     /// <summary>A default fixed at the value passed: the setting as loaded.</summary>
     private static Func<Variant> Loaded(Variant value) => () => value;
+
+    /// <summary>SunshineClouds2's settings (<see cref="Clouds.GetVolumetric"/>), by property of its
+    /// effect (<c>addons/SunshineClouds2/SunshineClouds.gd</c>, slider ranges from its hints) or driver.
+    /// Tunable while another cloud mode is shown; they apply once the volumetric clouds are made.</summary>
+    private IEnumerable<Tunable> VolumetricTunables()
+    {
+        Tunable V(string property, string tooltip, (double, double, double)? slider = null, string[]? choices = null) =>
+            new("VolumetricClouds", property, "; Clouds node: SunshineClouds2 settings (Clouds.SetVolumetric)", $"{property} = ",
+                () => Clouds.GetVolumetric(property), () => Clouds.VolumetricDefault(property), v => Clouds.SetVolumetric(property, v),
+                TuningLayout.Volumetric(property), $"{property}: {tooltip}", slider, Choices: choices);
+
+        // Shape.
+        yield return V("clouds_coverage", "share of the sky the cloud field covers", (0, 1, 0.001));
+        yield return V("clouds_density", "extinction inside the clouds: thin and soft to dense and solid", (0, 2, 0.005));
+        yield return V("cloud_floor", "height of the cloud bases above the ground (m)", (0, 10000, 50));
+        yield return V("cloud_ceiling", "height of the highest tops (m)", (500, 30000, 100));
+        yield return V("clouds_sharpness", "how crisply the edges cut off", (0, 2, 0.01));
+        yield return V("clouds_detail_power", "how much the small noise erodes the edges", (0, 3, 0.01));
+        yield return V("curl_noise_strength", "curl-noise distortion: billowing, swirled edges", (0, 50000, 100));
+        yield return V("wind_swept_range", "height share over which the tops lean with the wind", (0, 1, 0.01));
+        yield return V("wind_swept_strength", "how far the tops lean with the wind (m)", (0, 5000, 10));
+        // Structure: noise sizes.
+        yield return V("extra_large_noise_scale", "size of the weather pattern: where cloud fields are (m)", (100, 1000000, 1000));
+        yield return V("large_noise_scale", "size of single clouds (m)", (100, 500000, 500));
+        yield return V("medium_noise_scale", "size of their lobes (m)", (100, 100000, 100));
+        yield return V("small_noise_scale", "size of the edge detail (m)", (100, 10000, 50));
+        // Light.
+        yield return V("lighting_density", "how much light the cloud absorbs on its way from the sun: darker shadow sides", (0, 10, 0.01));
+        yield return V("lighting_sharpness", "contrast between the lit and the shadowed sides", (0, 2, 0.01));
+        yield return V("clouds_anisotropy", "forward scattering: brighter toward the sun, silver linings", (0, 1, 0.01));
+        yield return V("clouds_powder", "powder effect: darker edges on the side facing the sun", (0, 1, 0.01));
+        yield return V("cloud_ambient_color", "sky light on the clouds, times the tint (alpha: strength)");
+        yield return V("cloud_ambient_tint", "multiplies the ambient colour");
+        yield return V("ambient_occlusion_color", "colour of the occluded insides (alpha: strength)");
+        // Cost.
+        yield return V("resolution_scale", "march resolution, upscaled to the screen: the biggest cost factor",
+            choices: new[] { "Native", "Half", "Quarter", "Eighth" });
+        yield return V("max_step_count", "most steps along a view ray", (8, 1000, 1));
+        yield return V("max_lighting_steps", "most light samples along a view ray", (1, 128, 1));
+        yield return V(Clouds.LightSteps, "steps toward the sun per light sample (the driver's shadow steps)", (1, 64, 1));
+        yield return V("min_step_distance", "step length near the camera (m)", (10, 5000, 10));
+        yield return V("max_step_distance", "step length far away (m)", (10, 5000, 10));
+        yield return V("lighting_travel_distance", "how far toward the sun light samples reach (m)", (100, 50000, 100));
+        yield return V("lod_bias", "how soon the detail noise is dropped with distance", (0, 2, 0.01));
+        yield return V("accumulation_decay", "share of last frames kept: smoother, but more smearing", (0, 1, 0.01));
+        yield return V("blur_power", "upscale blur", (0, 20, 0.1));
+        yield return V("blur_quality", "upscale blur samples", (0, 6, 1));
+        yield return V("dither_speed", "how fast the step dither changes over frames", (0, 1000, 0.5));
+        // Wind (the driver drifts each noise size on its own).
+        yield return V("extra_large_structures_wind_speed", "drift of the weather pattern (m/s)", (0, 500, 1));
+        yield return V("large_structures_wind_speed", "drift of single clouds (m/s)", (0, 500, 1));
+        yield return V("medium_structures_wind_speed", "drift of their lobes (m/s)", (0, 500, 1));
+        yield return V("small_structures_wind_speed", "drift and rise of the edge detail (m/s)", (0, 500, 1));
+        // The addon's own haze: off, our sky is the atmosphere.
+        yield return V("atmospheric_density", "its own Rayleigh/Mie haze over clouds and sky", (0, 2, 0.01));
+        yield return V("fog_effect_ground", "its haze on the ground too (misses the grass: it draws later)", (0, 1, 0.01));
+        yield return V("use_environment_fog", "its haze takes the fog colour instead of the atmosphere colour", (0, 1, 0.01));
+        yield return V("atmosphere_color", "colour of its haze");
+    }
 
     /// <summary>Sets a grass field property its chunks are built from; a change rebuilds the field.</summary>
     private static Action<Variant> Rebuilding(GrassField field, Func<float> get, Action<float> set) => v =>

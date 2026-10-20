@@ -81,9 +81,9 @@ Roughly in order; each step is usable on its own.
 - [ ] **Volumetric clouds: evaluate before building.** Vendored and wired
   as `--clouds=volumetric` (F7 → Sky → Clouds), 2026-10-20
   (`docs/visual/2026-10-20-cloud-mode`): 2.49 ms over a clear sky with the
-  plugin's defaults (photo clouds: 0.18 ms), untuned. Next: tuning rows in
-  F7 (coverage, resolution, steps, ambient), a fair-weather look, then the
-  cost at quarter resolution and fewer steps. Bench
+  plugin's defaults (photo clouds: 0.18 ms), untuned. Its settings are in
+  F7 → Sky (shape, sizes, light, cost, drift, its own haze). Next: a
+  fair-weather look, then the cost at quarter resolution and fewer steps. Bench
   SunshineClouds2 (compositor, compute ray-march, MIT) on the RX 6800 next
   to the grass budget, with screenshots against the photo clouds. If the
   cost is acceptable, decide between adopting it and our own Schneider

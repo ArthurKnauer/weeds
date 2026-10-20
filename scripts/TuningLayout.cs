@@ -249,6 +249,12 @@ public static class TuningLayout
                 T("far_brightness", "brightness"), T("far_saturation", "saturation"),
                 T("ground_fuzz", "fuzz (x grass fuzz)"), T("far_translucency", "translucency"), T("wind_sheen", "gust sheen"),
             }),
+            new("Far: canopy relief", new TuningEntry[]
+            {
+                T("far_clump_size", "clump size (m)"), T("far_clump_depth", "clump depth (m)"),
+                T("far_cavity", "dark hollows"), T("far_relief_normal", "slope on the normal"),
+                T("far_relief_shadow", "sun shadow"), T("far_shadow_reach", "shadow reach (m)"),
+            }),
         }),
         new("Wind", new TuningSection[]
         {

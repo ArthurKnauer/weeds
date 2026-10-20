@@ -73,6 +73,28 @@ uniform float detail_normal_strength : hint_range(0.0, 2.0, 0.05) = 1.0;
 // Light the grass keeps from the ground between it, up close.
 uniform float ground_occlusion : hint_range(0.0, 1.0, 0.01) = 0.65;
 
+group_uniforms far_relief;
+// The far ground stands for a canopy with relief: the tall and short patches
+// the blades grow by (height_noise_size, height_spread) and clumps of deep
+// grass (far_clump_size metres per noise texel, far_clump_depth metres
+// standard deviation). Its hollows are darker, its slopes tilt the normal and
+// taller patches shade the ground behind them from the sun. All samples are
+// mipmapped, so relief smaller than a pixel averages out instead of
+// shimmering; the darkening is centred on 0, so the mean colour stays.
+// meadow_noise again, filtered anisotropically: at a grazing angle the
+// isotropic mip blurs the relief sideways into streaks. Terrain.cs sets it.
+uniform sampler2D far_relief_noise : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float far_clump_size : hint_range(0.1, 4.0, 0.05) = 0.5;
+uniform float far_clump_depth : hint_range(0.0, 1.0, 0.01) = 0.25;
+// Darkening of hollows (and lightening of tops) per standard deviation.
+uniform float far_cavity : hint_range(0.0, 1.0, 0.01) = 0.3;
+// Factor on the relief's slope in the normal.
+uniform float far_relief_normal : hint_range(0.0, 4.0, 0.05) = 1.0;
+// Share of the sun a taller patch takes from the ground behind it.
+uniform float far_relief_shadow : hint_range(0.0, 1.0, 0.01) = 0.7;
+// How far toward the sun (m) the shadow test looks for taller patches.
+uniform float far_shadow_reach : hint_range(0.1, 8.0, 0.1) = 1.5;
+
 group_uniforms canopy_shadow;
 // The canopy caster (CanopyShadow.cs): a shadow-only copy of this grid near
 // the player, lifted to canopy_lift x the canopy height (blade_height x
@@ -93,6 +115,8 @@ varying vec2 v_scene_xz;
 varying float v_sun_through;
 varying float v_rim;
 varying float v_f0;
+// Sun share left by the far relief's shadow (1: none).
+varying float v_relief_sun;
 
 void vertex() {
 	vec2 world_xz = VERTEX.xz + world_origin;
@@ -122,6 +146,21 @@ vec3 detail_normal(vec2 uv, vec2 u_dir, vec2 v_dir) {
 	vec2 n = texture(ground_detail_normal, uv).xy * 2.0 - 1.0;
 	vec2 xz = u_dir * n.x + v_dir * n.y;
 	return vec3(xz.x, sqrt(max(1.0 - dot(n, n), 0.0)), xz.y);
+}
+
+// The far relief (see far_relief) at uv offsets from its two samples' uvs:
+// vec2(canopy height above its mean in metres, the same in standard deviations).
+// sharp: through the anisotropic sampler (else the cheaper isotropic one).
+vec2 far_relief_at(vec2 patch_uv, vec2 clump_uv, vec2 offset_m, float dryness, float patch_period, float clump_period, bool sharp) {
+	vec2 at_patch = patch_uv + offset_m / patch_period;
+	vec2 at_clump = clump_uv + offset_m / clump_period;
+	float patch_n = meadow_gaussian(sharp ? texture(far_relief_noise, at_patch).a : texture(meadow_noise, at_patch).a);
+	float clump_n = meadow_gaussian(sharp ? texture(far_relief_noise, at_clump).b : texture(meadow_noise, at_clump).b);
+	float patch_m = blade_height * (1.0 + dry_growth * dryness)
+			* (clamp(1.0 + height_spread * patch_n, HEIGHT_NOISE_MIN, HEIGHT_NOISE_MAX) - 1.0);
+	float sigma = length(vec2(blade_height * height_spread, far_clump_depth));
+	float h = patch_m + far_clump_depth * clamp(clump_n, -3.0, 3.0);
+	return vec2(h, h / max(sigma, 1e-3));
 }
 
 void fragment() {
@@ -167,11 +206,40 @@ void fragment() {
 	float far_luma = dot(far_col, vec3(0.2126, 0.7152, 0.0722));
 	far_col = max(mix(vec3(far_luma), far_col, far_saturation), vec3(0.0)) * far_brightness;
 
+	// Far relief: its height here, its slope (differences over a texel or a
+	// pixel, whichever is larger, so the slope fades with the mipmapped
+	// height) and whether a taller patch toward the sun shades this spot.
+	float patch_period = height_noise_size * float(textureSize(meadow_noise, 0).x);
+	float clump_period = far_clump_size * float(textureSize(meadow_noise, 0).x);
+	vec2 patch_uv = world_tile_uv(v_scene_xz, patch_period);
+	vec2 clump_uv = world_tile_uv(v_scene_xz, clump_period) + vec2(0.37, 0.71);
+	float pixel_m = max(length(dFdx(v_scene_xz)), length(dFdy(v_scene_xz)));
+	float step_m = max(min(height_noise_size, far_clump_size), pixel_m);
+	vec2 relief_here = far_relief_at(patch_uv, clump_uv, vec2(0.0), dryness, patch_period, clump_period, true);
+	vec2 relief_slope = vec2(
+			far_relief_at(patch_uv, clump_uv, vec2(step_m, 0.0), dryness, patch_period, clump_period, true).x,
+			far_relief_at(patch_uv, clump_uv, vec2(0.0, step_m), dryness, patch_period, clump_period, true).x)
+			- relief_here.x;
+	relief_slope /= step_m;
+	far_col *= max(1.0 + far_cavity * clamp(relief_here.y, -2.0, 2.0) * 0.5, 0.0);
+	v_relief_sun = 1.0;
+	// Uniform conditions only: the mipmapped samples need their derivatives.
+	vec2 sun_xz = sun_direction.xz;
+	float sun_run = length(sun_xz);
+	if (far_relief_shadow > 0.0 && sun_run > 1e-3 && sun_direction.y > 0.0) {
+		float rise = sun_direction.y / sun_run; // sun ray's climb per metre
+		vec2 toward = sun_xz / sun_run;
+		float above = far_relief_at(patch_uv, clump_uv, toward * far_shadow_reach, dryness, patch_period, clump_period, false).x
+				- relief_here.x - far_shadow_reach * rise;
+		v_relief_sun = 1.0 - far_relief_shadow * smoothstep(0.0, 0.1, above) * far;
+	}
+
 	// Detail relief on the smooth terrain normal (gentle slopes: tilting by
 	// the horizontal offset is close enough to a full tangent frame).
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float relief = detail_normal_strength * (1.0 - far);
 	n = normalize(n * mix(1.0, bump.y, relief) + vec3(bump.x, 0.0, bump.z) * relief);
+	n = normalize(n - vec3(relief_slope.x, 0.0, relief_slope.y) * far_relief_normal * far);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
 	// Far away the plants' shading normals are mostly the field normal, so the
@@ -240,7 +308,7 @@ void light() {
 		DIFFUSE_LIGHT = vec3(0.0);
 		SPECULAR_LIGHT = vec3(0.0);
 	} else {
-		float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(v_sun_through) : 1.0);
+		float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(v_sun_through) * v_relief_sun : 1.0);
 		vec3 diffuse = DIFFUSE_LIGHT;
 		vec3 specular = SPECULAR_LIGHT;
 		// The far ground stands for the canopy: its light through glows

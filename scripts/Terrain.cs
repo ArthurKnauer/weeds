@@ -38,6 +38,8 @@ public partial class Terrain : MeshInstance3D, IGround
             return;
         Mesh = CreateMesh(Size, Subdivisions);
         ((PlaneMesh)Mesh).Material = TerrainMaterial;
+        // The far relief samples the meadow noise through its own, anisotropic sampler.
+        TerrainMaterial.SetShaderParameter("far_relief_noise", TerrainMaterial.GetShaderParameter("meadow_noise"));
         _step = GridStep;
 
         // Vertices are displaced on the GPU; give culling generous vertical bounds.

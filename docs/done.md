@@ -92,6 +92,12 @@ Measured, not applied (revisit if the trade-off changes):
 
 ## Look
 
+- [X] **Far ground: canopy relief.** Done 2026-10-20: past the blades the
+  ground was a smooth carpet. A relief height field (the blades' tall and
+  short patches plus 0.5 m deep-grass clumps, mipmapped through an
+  anisotropic sampler) darkens hollows, tilts the normal and lets taller
+  patches shade the ground behind them from the sun. +0.02 ms at a spot
+  facing far hills (`docs/visual/2026-10-20-far-relief`).
 - [X] **Re-test the pixel-width strips** (G5, Jahrmann) from an unobstructed
   view (`--pos`, `--yaw`, `--pitch`). The first test was rejected because
   flicker rose (`docs/visual/2026-10-14-pixel-width-strips`, with the patch),

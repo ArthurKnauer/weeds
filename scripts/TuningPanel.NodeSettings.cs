@@ -35,18 +35,23 @@ public partial class TuningPanel
     /// </summary>
     private IEnumerable<Tunable> NodeTunables()
     {
-        var fields = new (GrassField Field, double MaxDensity, string DensityRow, string? CardHeightRow, string? ShadowRow)[]
+        var fields = new (GrassField Field, double MaxDensity, string DensityRow, string DistanceRow, string? CardHeightRow, string? ShadowRow)[]
         {
-            (Grass, 200, TuningLayout.GrassDensity, null, TuningLayout.GrassShadowDistance),
-            (Flowers, 5, TuningLayout.FlowerDensity, TuningLayout.FlowerCardHeight, null),
+            (Grass, 200, TuningLayout.GrassDensity, TuningLayout.GrassDistance, null, TuningLayout.GrassShadowDistance),
+            (Flowers, 5, TuningLayout.FlowerDensity, TuningLayout.FlowerDistance, TuningLayout.FlowerCardHeight, null),
         };
-        foreach (var (field, maxDensity, densityRow, cardHeightRow, shadowRow) in fields)
+        foreach (var (field, maxDensity, densityRow, distanceRow, cardHeightRow, shadowRow) in fields)
         {
             string heading = $"; {field.Name} node (main.tscn)";
             yield return new Tunable(field.Name, "BladesPerSquareMeter", heading, "BladesPerSquareMeter = ",
                 () => field.BladesPerSquareMeter, Loaded(field.BladesPerSquareMeter),
                 Rebuilding(field, () => field.BladesPerSquareMeter, v => field.BladesPerSquareMeter = v),
                 densityRow, $"{field.Name}.BladesPerSquareMeter", (0, maxDensity, maxDensity / 1000));
+            // Up to about WorldData's reach (268 m): past it the roots leave the terrain by a few centimetres.
+            yield return new Tunable(field.Name, "MaxDistance", heading, "MaxDistance = ",
+                () => field.MaxDistance, Loaded(field.MaxDistance),
+                Rebuilding(field, () => field.MaxDistance, v => field.MaxDistance = v),
+                distanceRow, $"{field.Name}.MaxDistance: plants fade out towards it and are not drawn beyond", (10, 260, 5));
             yield return new Tunable(field.Name, "CardHeight", heading, "CardHeight = ",
                 () => field.CardHeight, Loaded(field.CardHeight),
                 Rebuilding(field, () => field.CardHeight, v => field.CardHeight = v),

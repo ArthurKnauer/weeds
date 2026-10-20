@@ -48,10 +48,12 @@ public static class TuningLayout
 {
     // Node entry keys (described in TuningPanel.NodeTunables).
     public const string GrassDensity = "grass_density";
+    public const string GrassDistance = "grass_distance";
     public const string GrassShadowDistance = "grass_shadow_distance";
     public const string GrassNearFadeStart = "grass_near_fade_start";
     public const string GrassNearFadeEnd = "grass_near_fade_end";
     public const string FlowerDensity = "flower_density";
+    public const string FlowerDistance = "flower_distance";
     public const string FlowerCardHeight = "flower_card_height";
     public const string RockDensity = "rock_density";
     public const string RockMedianSize = "rock_median_size";
@@ -121,7 +123,7 @@ public static class TuningLayout
         {
             new("Field", new TuningEntry[]
             {
-                new NodeEntry(GrassDensity, "blades per m²"),
+                new NodeEntry(GrassDensity, "blades per m²"), new NodeEntry(GrassDistance, "drawn to (m)"),
                 new NodeEntry(GrassNearFadeStart, "near boost fades at (m)"), new NodeEntry(GrassNearFadeEnd, "near boost gone at (m)"),
             }),
             new("Shape", new TuningEntry[]
@@ -282,7 +284,7 @@ public static class TuningLayout
         }),
         new("Flowers", new TuningSection[]
         {
-            new("Field", new TuningEntry[] { new NodeEntry(FlowerDensity, "plants per m²"), new NodeEntry(FlowerCardHeight, "card height (m)") }),
+            new("Field", new TuningEntry[] { new NodeEntry(FlowerDensity, "plants per m²"), new NodeEntry(FlowerDistance, "drawn to (m)"), new NodeEntry(FlowerCardHeight, "card height (m)") }),
             new("Wind (stiffer than the grass)", new TuningEntry[] { F("wind_bend", "bend"), F("flutter", "flutter"), F("sway_height_stiffness", "sway stiffness by height"), F("bend_knee", "soft bend limit from (1.25 = hard)") }),
         }, AutoMaterial: TuningTarget.Flowers),
         new("Rocks", new TuningSection[]

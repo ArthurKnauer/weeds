@@ -268,6 +268,10 @@ public partial class GrassField : Node3D
     public override void _Ready()
     {
         ProcessPriority = ProcessOrder.Plants;
+        // `--grass-distance=220`: the blades' MaxDistance, for measuring draw distances.
+        if (UsesGpu && float.TryParse(CommandLine.Value("--grass-distance"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float distance) && distance > 0f)
+            MaxDistance = distance;
         Initialize();
     }
 

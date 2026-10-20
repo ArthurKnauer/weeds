@@ -56,7 +56,8 @@ Add `--msaa=4x`, `--screen-aa=smaa` or `--render-scale=1.5` to measure other
 antialiasing (the budget only applies to the project's own).
 `--bench-quick` measures only with and without the grass, for sweeps;
 `--segment-tiers=10@6,4@25,2` (segments@end m, …, segments) and
-`--tier-height=<m>` override the blades' segment tiers. When
+`--tier-height=<m>` override the blades' segment tiers, `--grass-distance=<m>`
+their draw distance (`MaxDistance`, 180 m). When
 optimising another feature, extend the bench to toggle that feature rather
 than measuring by hand.
 

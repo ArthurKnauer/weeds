@@ -47,7 +47,7 @@ public partial class SettingsMenu : Control
 
     // Built in _Ready (Build).
     private TabContainer _tabs = null!;
-    private OptionButton _lighting = null!, _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
+    private OptionButton _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
         _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
@@ -124,7 +124,6 @@ public partial class SettingsMenu : Control
 
     /// <summary>The persistent settings as they are now.</summary>
     private PlayerSettings Capture() => new(
-        Lighting: Settings.Lightings[Settings.Lighting].Name,
         Wind: Wind.Strength,
         MotionBlur: MotionBlur.Visible,
         SunShafts: SunShafts.Visible,
@@ -140,9 +139,6 @@ public partial class SettingsMenu : Control
     /// <summary>Applies every saved value the same way its menu control does; unset or unknown ones are skipped.</summary>
     private void Apply(PlayerSettings s)
     {
-        int lighting = Settings.Lightings.ToList().FindIndex(l => l.Name == s.Lighting);
-        if (lighting >= 0 && lighting != Settings.Lighting)
-            Settings.ApplyLighting(lighting);
         if (s.Wind is float wind)
             Wind.Strength = Mathf.Clamp(wind, 0f, WindController.MaxStrength);
         if (s.MotionBlur is bool blur)
@@ -196,8 +192,6 @@ public partial class SettingsMenu : Control
     private void Sync()
     {
         _syncing = true;
-        Fill(_lighting, Settings.Lightings.Select(l => l.Name));
-        _lighting.Selected = Settings.Lighting;
         _wind.Value = Wind.Strength;
         _motionBlur.ButtonPressed = MotionBlur.Visible;
         _sunShafts.ButtonPressed = SunShafts.Visible;
@@ -269,7 +263,6 @@ public partial class SettingsMenu : Control
         _tabs = tabs;
 
         VBoxContainer world = AddTab(tabs, "World");
-        _lighting = AddOption(world, "Lighting", Enumerable.Empty<string>(), i => Settings.ApplyLighting(i));
         _wind = AddSlider(world, "Wind", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v);
 
         VBoxContainer graphics = AddTab(tabs, "Graphics");

@@ -155,7 +155,7 @@ public partial class SmokeTest : Node
         ("origin", WalkAcrossOriginShift), // floating-origin shift while walking
         ("teleports", Teleports),          // far teleports, bounded chunk streaming, terrain follows
         ("boulders", BoulderCollisions),   // tall boulders block, low ones are stepped onto
-        ("lighting", LightingPresets),     // lighting presets turn the sun
+        ("lighting", LightingPresets),     // the sun position turns the sun, presets keep it
         ("shading", ShadingViews),         // P steps through the shading views, Shift+P back, Ctrl+P to the scene
         ("menu", Menu),                    // pause menu widgets
         ("tuning", TuningCursor),          // tuning panel cursor, number fields and Esc order
@@ -531,14 +531,18 @@ public partial class SmokeTest : Node
 
     private async Task LightingPresets()
     {
-        Vector3 golden = _sun.GlobalBasis.Z;
+        float hours = _settings.SunHours;
+        _settings.SunHours = 10f;
+        await Frames(2);
+        Vector3 expected = SolarPosition.Direction(10f, _settings.SunMonth, _settings.SunLatitude);
+        Check(_sun.GlobalBasis.Z.DistanceTo(expected) < 1e-3f, "the sun position must turn the sun");
         _settings.ApplyLighting(1);
         await Frames(2);
-        Check(_sun.GlobalBasis.Z.DistanceTo(_settings.Lightings[1].SunDirection) < 1e-3f, "lighting preset must turn the sun");
+        Check(_sun.GlobalBasis.Z.DistanceTo(expected) < 1e-3f, "a lighting preset must keep the sun where the position puts it");
         _settings.ApplyLighting(0);
+        _settings.SunHours = hours;
         await Frames(2);
-        Check(_sun.GlobalBasis.Z.DistanceTo(golden) < 1e-3f, "golden hour must restore the authored sun");
-        Step("lighting presets: morning and back");
+        Step("sun position turns the sun, presets keep it");
     }
 
     private static void PressKey(Key key, bool ctrl = false, bool shift = false)
@@ -747,13 +751,6 @@ public partial class SmokeTest : Node
         await Frames(2);
         Check(_grass.Visible && _flowers.Visible, "menu 'Grass and flowers' did not show them again");
 
-        var lighting = Widget<OptionButton>("Lighting");
-        lighting.Select(1);
-        lighting.EmitSignal(OptionButton.SignalName.ItemSelected, 1);
-        Check(_settings.Lighting == 1, "menu lighting must switch the preset");
-        lighting.Select(0);
-        lighting.EmitSignal(OptionButton.SignalName.ItemSelected, 0);
-
         Viewport view = GetViewport();
         var antialiasing = new (string Label, int Index, Func<bool> State)[]
         {
@@ -778,7 +775,7 @@ public partial class SmokeTest : Node
         await Frames(1);
         Check(!_menu.Visible && _player.InputEnabled, "Resume must close the menu and give back the controls");
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        Step("menu: opens, blocks movement, sets the wind, toggles tools, switches lighting and antialiasing, resumes");
+        Step("menu: opens, blocks movement, sets the wind, toggles tools, switches antialiasing, resumes");
     }
 
     private async Task AudioSurvivesHitch()

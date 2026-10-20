@@ -20,6 +20,9 @@ public partial class PlayerController : Node3D
     [Export] public Node3D? Head { get; set; }
     /// <summary>Gets the head bob and the sprint FOV boost. Optional, like <see cref="Head"/>.</summary>
     [Export] public Camera3D? Camera { get; set; }
+    /// <summary>The player starts turned toward where this node's +Z points (the sun: its
+    /// direction toward the sun), unless `--yaw` says otherwise. Optional.</summary>
+    [Export] public Node3D? FaceAtStart { get; set; }
 
     [ExportGroup("Movement")]
     [Export] public float WalkSpeed { get; set; } = 4.2f;
@@ -131,6 +134,8 @@ public partial class PlayerController : Node3D
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         if (float.TryParse(CommandLine.Value("--yaw"), invariant, out float yaw))
             RotateY(Mathf.DegToRad(yaw));
+        else if (FaceAtStart != null)
+            CallDeferred(MethodName.FaceTarget); // after every _Ready: SceneSettings places the sun in its own
         if (float.TryParse(CommandLine.Value("--pitch"), invariant, out float pitch))
             _pitch = Mathf.DegToRad(pitch);
         if (CommandLine.Value("--pos")?.Split(',') is [string xs, string zs]
@@ -142,6 +147,14 @@ public partial class PlayerController : Node3D
             GlobalPosition = GlobalPosition with { Y = spawnHeight };
         if (Head != null)
             Head.Rotation = new Vector3(_pitch, 0f, 0f);
+    }
+
+    /// <summary>Turns the body toward where <see cref="FaceAtStart"/>'s +Z points, level.</summary>
+    private void FaceTarget()
+    {
+        Vector3 toward = FaceAtStart!.GlobalBasis.Z;
+        if (new Vector2(toward.X, toward.Z).LengthSquared() > 1e-8f)
+            Rotation = Rotation with { Y = Mathf.Atan2(-toward.X, -toward.Z) };
     }
 
     public override void _UnhandledInput(InputEvent @event)

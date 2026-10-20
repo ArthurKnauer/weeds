@@ -69,6 +69,9 @@ public static class TuningLayout
     public const string CanopySingleCascade = "canopy_single_cascade";
     public const string CanopyBias = "canopy_shadow_bias";
     public const string CanopyNormalBias = "canopy_shadow_normal_bias";
+    public const string SunHours = "sun_hours";
+    public const string SunMonth = "sun_month";
+    public const string SunLatitude = "sun_latitude";
     public const string ValleyMist = "valley_mist";
     public const string ValleyMistDensity = "valley_mist_density";
     public const string LimiterEnabled = "roughness_limiter_enabled";
@@ -314,6 +317,11 @@ public static class TuningLayout
         }, AutoMaterial: TuningTarget.Motes),
         new("Sky", new TuningSection[]
         {
+            new("Sun position", new TuningEntry[]
+            {
+                new NodeEntry(SunHours, "time of day (h, solar)"),
+                new NodeEntry(SunMonth, "month (0: Jan 1, 12: Dec 24)"), new NodeEntry(SunLatitude, "latitude (°, N +, S −)"),
+            }),
             new("Sky colours (global, from the lighting preset)", new TuningEntry[]
             {
                 new GlobalColorEntry("sky_zenith_color", "zenith", FromLightingPreset: true),

@@ -47,7 +47,7 @@ which makes browsing and flipping between them easy.
 5 s without, 5 s with it casting no shadows, 5 s without the canopy shadow,
 5 s without the wind simulation, 5 s with the other near fade mode (pixel
 dither / MSAA coverage), 5 s without tufts, 5 s without occlusion culling,
-5 s with the sun shafts switched the other way (on: they are off by default),
+5 s with the sun shafts switched the other way (off: they are on by default),
 5 s with it again, GPU medians.
 The grass cost includes the GPU-driven field's compute passes: the
 viewport's GPU time leaves out compute dispatched before it renders, so
@@ -92,7 +92,7 @@ Use judgement; skipping is often right. Say what was run and what was skipped.
   | `origin`    | floating-origin shift while walking                  | floating origin, player, streaming |
   | `teleports` | far teleports, bounded chunk streaming, terrain follows | streaming, chunks, floating origin, terrain |
   | `boulders`  | a tall boulder blocks the player, a low one is walked over | boulders, player, ground |
-  | `lighting`  | lighting presets turn the sun                        | lighting presets, sun |
+  | `lighting`  | the sun position turns the sun, presets keep it      | sun position, lighting presets |
   | `menu`      | pause menu widgets, antialiasing options             | settings menu, input, antialiasing |
   | `tuning`    | tuning panel cursor, number fields, popups, wheel, Esc order | tuning panel, mouse capture |
   | `shading`   | P / Shift+P step through the shading views, Ctrl+P restores | shading views, debug_view include, input |

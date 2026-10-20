@@ -373,11 +373,12 @@ script = ExtResource("40_boulders")
 Target = NodePath("../Player")
 Ground = NodePath("../Terrain")
 
-[node name="Player" type="Node3D" parent="." unique_id=1450333719 node_paths=PackedStringArray("Ground", "Head", "Camera")]
+[node name="Player" type="Node3D" parent="." unique_id=1450333719 node_paths=PackedStringArray("Ground", "Head", "Camera", "FaceAtStart")]
 script = ExtResource("4_player")
 Ground = NodePath("../Boulders")
 Head = NodePath("Head")
 Camera = NodePath("Head/Camera3D")
+FaceAtStart = NodePath("../Sun")
 
 [node name="Head" type="Node3D" parent="Player" unique_id=1146578003]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.73, 0)
@@ -392,7 +393,6 @@ script = ExtResource("27_motion_blur")
 Camera = NodePath("..")
 
 [node name="SunShafts" type="Node3D" parent="Player/Head/Camera3D" unique_id=1739562801 node_paths=PackedStringArray("Camera", "Sun")]
-visible = false
 script = ExtResource("41_sun_shafts")
 Camera = NodePath("..")
 Sun = NodePath("../../../../Sun")

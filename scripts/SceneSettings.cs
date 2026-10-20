@@ -36,6 +36,20 @@ public partial class SceneSettings : Node
         }
     }
 
+    // Where the sun stands (SolarPosition): local solar time, month and
+    // latitude; below the horizon it fades out. The lighting preset gives its
+    // colour, energy, sky and fog. `-- --sun=18.5,6,52` sets all three.
+    /// <summary>Local solar time, 0 to 24.</summary>
+    [Export(PropertyHint.Range, "0,24,0.05")] public float SunHours { get => _sunHours; set { _sunHours = value; ApplySun(); } }
+    /// <summary>0 (January 1st) to 12 (December 24th).</summary>
+    [Export(PropertyHint.Range, "0,12,0.05")] public float SunMonth { get => _sunMonth; set { _sunMonth = value; ApplySun(); } }
+    /// <summary>Degrees, north positive.</summary>
+    [Export(PropertyHint.Range, "-90,90,0.5")] public float SunLatitude { get => _sunLatitude; set { _sunLatitude = value; ApplySun(); } }
+
+    private float _sunHours = 18.5f;
+    private float _sunMonth = 6f;
+    private float _sunLatitude = 52f;
+
     /// <summary>How fast the valley mist thickens per metre while it is on: the lighting
     /// preset's value until set, and again after the next preset change.</summary>
     public float ValleyMistDensity
@@ -90,6 +104,15 @@ public partial class SceneSettings : Node
         ApplyValleyMist();
         _lightings.Add(LightingPreset.Morning);
 
+        if (CommandLine.Value("--sun")?.Split(',') is [string h, string m, string lat]
+            && float.TryParse(h, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float hours)
+            && float.TryParse(m, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float month)
+            && float.TryParse(lat, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float latitude))
+        {
+            (_sunHours, _sunMonth, _sunLatitude) = (hours, month, latitude);
+        }
+        ApplySun();
+
         // `-- --lighting=Morning` picks a preset at startup.
         if (CommandLine.Value("--lighting") is string lighting)
             ApplyByName(lighting, _lightings.ConvertAll(l => l.Name).ToArray(), ApplyLighting);
@@ -111,17 +134,11 @@ public partial class SceneSettings : Node
         Lighting = Mathf.Clamp(index, 0, _lightings.Count - 1);
         LightingPreset preset = _lightings[Lighting];
 
-        Sun.GlobalTransform = new Transform3D(Basis.LookingAt(-preset.SunDirection, Vector3.Up), Sun.GlobalPosition);
         if (CanopyShadow != null)
-        {
             CanopyShadow.SunColor = preset.SunColor;
-            CanopyShadow.TotalEnergy = preset.SunEnergy;
-        }
         else
-        {
             Sun.LightColor = preset.SunColor;
-            Sun.LightEnergy = preset.SunEnergy;
-        }
+        ApplySun();
         ShaderGlobals.Set(SkyGlobals[0], preset.SkyZenith);
         ShaderGlobals.Set(SkyGlobals[1], preset.SkyHorizon);
         ShaderGlobals.Set(SkyGlobals[2], preset.SkySunset);
@@ -132,6 +149,26 @@ public partial class SceneSettings : Node
         }
         _valleyMistDensity = preset.FogHeightDensity;
         ApplyValleyMist();
+    }
+
+    /// <summary>The sun's direction (<see cref="SolarPosition"/>) and energy (the preset's,
+    /// faded out as it sets).</summary>
+    private void ApplySun()
+    {
+        // Not while the scene loads: golden hour is captured from the sun first.
+        if (_lightings.Count == 0)
+            return;
+        LightingPreset preset = _lightings[Lighting];
+        Vector3 direction = SolarPosition.Direction(_sunHours, _sunMonth, _sunLatitude);
+        float energy = preset.SunEnergy * Mathf.SmoothStep(-0.01f, 0.05f, direction.Y);
+        // Straight up or down LookingAt has no defined roll: tilt it a hair.
+        if (Mathf.Abs(direction.Y) > 0.9999f)
+            direction = new Vector3(1e-3f, Mathf.Sign(direction.Y), 0f).Normalized();
+        Sun.GlobalTransform = new Transform3D(Basis.LookingAt(-direction, Vector3.Up), Sun.GlobalPosition);
+        if (CanopyShadow != null)
+            CanopyShadow.TotalEnergy = energy;
+        else
+            Sun.LightEnergy = energy;
     }
 
     private void ApplyValleyMist()
@@ -146,7 +183,6 @@ public partial class SceneSettings : Node
         Godot.Environment? env = WorldEnvironment.Environment;
         return new LightingPreset(
             name,
-            Sun.GlobalBasis.Z.Normalized(),
             Sun.LightColor,
             CanopyShadow?.TotalEnergy ?? Sun.LightEnergy,
             ShaderGlobals.Get(SkyGlobals[0]).AsVector3(),

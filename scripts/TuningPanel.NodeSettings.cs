@@ -117,6 +117,16 @@ public partial class TuningPanel
         yield return new Tunable("CanopyShadow", "shadow_normal_bias", canopyHeading, "shadow_normal_bias = ",
             () => CanopyShadow.ShadowNormalBias, Loaded(CanopyShadow.ShadowNormalBias), v => CanopyShadow.ShadowNormalBias = (float)v.AsDouble(),
             TuningLayout.CanopyNormalBias, "CanopySun.shadow_normal_bias", (0, 2, 0.05));
+        const string sunHeading = "; SceneSettings node (main.tscn)";
+        yield return new Tunable("SceneSettings", "SunHours", sunHeading, "SunHours = ",
+            () => Settings.SunHours, Loaded(Settings.SunHours), v => Settings.SunHours = (float)v.AsDouble(),
+            TuningLayout.SunHours, "SceneSettings.SunHours: local solar time (12: the sun due south, or north in the south)", (0, 24, 0.05));
+        yield return new Tunable("SceneSettings", "SunMonth", sunHeading, "SunMonth = ",
+            () => Settings.SunMonth, Loaded(Settings.SunMonth), v => Settings.SunMonth = (float)v.AsDouble(),
+            TuningLayout.SunMonth, "SceneSettings.SunMonth: 0 is January 1st, 12 December 24th, linear in between", (0, 12, 0.05));
+        yield return new Tunable("SceneSettings", "SunLatitude", sunHeading, "SunLatitude = ",
+            () => Settings.SunLatitude, Loaded(Settings.SunLatitude), v => Settings.SunLatitude = (float)v.AsDouble(),
+            TuningLayout.SunLatitude, "SceneSettings.SunLatitude: degrees, 52 is 52 N, -52 is 52 S", (-90, 90, 0.5));
         yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",
             () => Settings.ValleyMist, Loaded(Settings.ValleyMist), v => Settings.ValleyMist = v.AsBool(),
             TuningLayout.ValleyMist, "SceneSettings.ValleyMist");

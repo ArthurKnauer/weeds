@@ -93,6 +93,17 @@ Roughly in order; each step is usable on its own.
   Connecting it to the atmosphere: `docs/sky-research.md` → "Atmosphere and
   clouds: how independent?" (feed its ambient, switch off its ground haze,
   drive `origin_offset`).
+- [ ] **Photo cards far, volumetric near.** Volumetric clouds overhead and
+  to the middle distance, the photo cards' far bands beyond; match colour,
+  haze and coverage at the hand-over. Options for photo fidelity with
+  dynamic clouds: `docs/sky-research.md` → "Photo fidelity with procedural
+  clouds".
+- [ ] **Relightable baked cloud cards (6-way lighting)**, if photo-quality
+  cards should follow the sun: path-trace simulated clouds offline from six
+  light directions.
+- [ ] **Look test: diffusion img2img on volumetric screenshots** (offline,
+  Python, e.g. SD-Turbo) before any engine work on an asynchronous
+  generated sky.
 - [ ] **Cloud phase function**: if we march clouds or fog ourselves, use
   Jendersie & d'Eon 2023 (HG + Draine) instead of plain HG.
 

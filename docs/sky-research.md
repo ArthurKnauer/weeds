@@ -188,6 +188,99 @@ Doing the atmosphere first keeps the cloud question open. Clouds we write
 ourselves could read the atmosphere's LUTs directly; adopted clouds get
 the light through parameters set every frame.
 
+## Photo fidelity with procedural clouds (2026-10-20)
+
+The photo cards look real because they are real: measured light, real
+shapes at every scale. Volumetric clouds are dynamic (parallax, drift,
+lighting by the sun's position, shadows) but fall short in three places:
+multiple-scattering light (inner glow, dark edges, bright bases), detail at
+the right scales, and temporal noise. Note the comparison so far is against
+SunshineClouds2's untuned defaults (heavy overcast, fixed grey ambient).
+
+Ways to get both, cheapest first:
+
+1. **Split by distance.** Volumetric overhead and to the middle distance,
+   where parallax, drift and shadows show; photo cards in the far bands
+   (`CloudField.DefaultBands`, 10–200 km), where photos are at their best
+   and nothing moves visibly anyway. Flight simulators and open-world games
+   combine a volumetric layer with distant impostors the same way. The work
+   is the seam: matching colour, haze and coverage where one hands over to
+   the other.
+2. **Better volumetric light and data.** Most of the "CG look" is light,
+   not shape: a multiple-scattering approximation (Wrenninge octaves,
+   Hillaire 2016), sky ambient from the atmosphere instead of a fixed grey,
+   the Jendersie & d'Eon phase function. Shapes from simulation data instead
+   of noise (Nubis³ voxel clouds from fluid sims; the CVPR 2025 paper below
+   publishes 1000 simulated cumulus density fields).
+3. **Relightable baked cards (6-way lighting).** Path-trace simulated clouds
+   offline (Blender Cycles, Mitsuba) from six light directions and store the
+   result in card textures; at run time the card blends the six by the sun
+   direction. Standard for smoke (Unity's VFX Graph "six-way lighting",
+   also used for clouds). Photographic fidelity where the bake is good, a
+   sun that can move, but no parallax or morphing inside a card. Our photo
+   cards can't be relit: their light is baked into the photo. Links:
+   [Unity blog](https://unity.com/blog/engine-platform/realistic-smoke-with-6-way-lighting-in-vfx-graph)
+   (the workflow from Houdini or EmberGen to the engine),
+   [Unity manual](https://docs.unity3d.com/Packages/com.unity.visualeffectgraph@17.6/manual/six-way-lighting.html)
+   (texture layout and shading),
+   [O3DE six-point lighting tutorial](https://www.docs.o3de.org/docs/learning-guide/tutorials/rendering/six-point-lighting-tutorial/)
+   (another engine's shader, readable),
+   [Real-time Neural Six-way Lightmaps](https://arxiv.org/abs/2604.03748)
+   (Li et al. 2026: lightmaps predicted per frame from a ray-marched
+   guide, so they follow the camera; no code found).
+4. **Neural radiance for the volumetric light.** Radiance-predicting
+   networks replace the multiple-scattering march: Deep Scattering
+   (Kallweit et al. 2017, offline), MRPNN (Hu et al. SIGGRAPH 2023, real
+   time), MRBNN (SIGGRAPH 2026, 4–5× faster, open renderer
+   [PeterZs/MRBNN](https://github.com/PeterZs/MRBNN)). Path-traced quality
+   of the light, but CUDA on NVIDIA and a non-commercial license: nothing
+   for an RX 6800 in Godot now; one to watch.
+5. **Generative models.**
+   - *Sky images*: SkyGAN (Mirbauer et al., CGF 2024) generates HDR cloudy
+     sky domes from a clear-sky model plus a GAN trained on HDR fisheye
+     photos; Deep Dynamic Cloud Lighting (Satilmis et al., C&G 2025)
+     predicts how such a sky changes over time. Offline image generators,
+     for sky domes and image-based lighting.
+   - *Diffusion as a per-frame filter* (StreamDiffusion img2img, generative
+     rendering from G-buffers): StreamDiffusion reaches ~90 fps at
+     512 × 512 on a whole RTX 4090; independent frames flicker, and the
+     temporally stable variants are far slower (StreamV2V 20 fps on an A100,
+     FrameDiffuser 0.3 fps, AlayaRenderer-Flash 31 fps on an H200). Not on
+     an RX 6800 next to the game.
+   - *Diffusion asynchronously, for the sky only*: the sky changes slowly,
+     so a model would not need to run every frame. Render the volumetric
+     clouds into a low-resolution sky panorama, img2img it toward photo
+     clouds (conditioned on the volumetric's coverage and depth so the
+     shapes stay put), and crossfade to the result every few seconds. The
+     hard parts: consecutive generations must agree (clouds must drift,
+     not morph or jump), the output is LDR while the sky needs HDR around
+     the sun, the result must stay lit by our sun and haze, and it shares
+     the GPU with the game. Training data: HDR sky photos are available
+     (the Laval HDR sky database, SkyGAN's data), but there are no pairs of
+     volumetric renders and matching photos, so it would be an unpaired
+     translation or a ControlNet-style conditioning. A research project,
+     not a feature. Cheap to test the look first: SD-Turbo img2img in
+     Python on volumetric screenshots, offline.
+   - *Generated 3D density* (Light Transport-aware Diffusion Posterior
+     Sampling, CVPR 2025, trained on simulated cumulus): density fields
+     for a volumetric renderer, generated offline. Feeds option 2.
+
+Recommendation: 1 now (it keeps the best of what we have), 2 as the
+volumetric's own improvement, 3 if relightable photo-quality cards are
+wanted. Neural and generative routes: an offline look test first, no
+engine work until it convinces.
+
+Sources: [Deep Scattering](https://jannovak.info/publications/DeepScattering/index.html),
+[MRPNN](https://sites.cs.ucsb.edu/~lingqi/publications/paper_mrpnn.pdf),
+[SkyGAN](https://onlinelibrary.wiley.com/doi/10.1111/cgf.14990),
+[Deep Dynamic Cloud Lighting](https://arxiv.org/abs/2304.09317),
+[StreamDiffusion](https://openaccess.thecvf.com/content/ICCV2025/papers/Kodaira_StreamDiffusion_A_Pipeline-level_Solution_for_Real-Time_Interactive_Generation_ICCV_2025_paper.pdf),
+[StreamV2V](https://arxiv.org/pdf/2405.15757),
+[FrameDiffuser](https://arxiv.org/pdf/2512.16670),
+[RGBX-Next](https://arxiv.org/pdf/2608.13929),
+[Light Transport-aware Diffusion Posterior Sampling](https://arxiv.org/abs/2501.05226),
+[Unity six-way lighting](https://unity.com/blog/engine-platform/realistic-smoke-with-6-way-lighting-in-vfx-graph).
+
 ## Godot projects
 
 All MIT unless noted. None is a drop-in for us: our sky is coupled to the

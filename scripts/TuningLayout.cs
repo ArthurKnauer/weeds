@@ -205,6 +205,11 @@ public static class TuningLayout
             {
                 G("blade_specular", "strength"), G("specular_fade_start", "fade start (m)"), G("specular_fade_end", "gone (m)"),
             }),
+            new("Glints (global: far blades from the specular fade, far ground)", new TuningEntry[]
+            {
+                C("glint_strength", "strength", 0f, 1f, 0.01f), C("glint_density", "glints per m² (fewer: brighter)", 0.1f, 20f, 0.1f),
+                C("glint_roughness", "spread around the mirror direction", 0.02f, 1f, 0.01f), C("glint_twinkle", "twinkle (redraws/s)", 0f, 8f, 0.05f),
+            }),
             new("Fuzz (global: grass, flowers, far ground)", new TuningEntry[]
             {
                 new GlobalColorEntry("fuzz_color", "colour", Linear: true), C("fuzz_strength", "strength", 0f, 1f, 0.01f),

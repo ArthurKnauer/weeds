@@ -16,7 +16,7 @@
 #ifndef DEBUG_VIEW_GDSHADERINC
 #define DEBUG_VIEW_GDSHADERINC
 
-#if defined(DEBUG_VIEW_ALBEDO) || defined(DEBUG_VIEW_NORMAL) || defined(DEBUG_VIEW_PLANT_NORMAL) || defined(DEBUG_VIEW_ROUGHNESS) || defined(DEBUG_VIEW_SPECULAR) || defined(DEBUG_VIEW_AO) || defined(DEBUG_VIEW_EMISSION) || defined(DEBUG_VIEW_TUFTS) || defined(DEBUG_VIEW_TUFT_STIFFNESS) || defined(DEBUG_VIEW_SWAY_FREQUENCY) || defined(DEBUG_VIEW_BEND)
+#if defined(DEBUG_VIEW_ALBEDO) || defined(DEBUG_VIEW_NORMAL) || defined(DEBUG_VIEW_PLANT_NORMAL) || defined(DEBUG_VIEW_ROUGHNESS) || defined(DEBUG_VIEW_SPECULAR) || defined(DEBUG_VIEW_AO) || defined(DEBUG_VIEW_EMISSION) || defined(DEBUG_VIEW_GLINTS) || defined(DEBUG_VIEW_TUFTS) || defined(DEBUG_VIEW_TUFT_STIFFNESS) || defined(DEBUG_VIEW_SWAY_FREQUENCY) || defined(DEBUG_VIEW_BEND)
 #define DEBUG_VIEW_DATA
 #endif
 
@@ -54,6 +54,12 @@ vec3 debug_view_direction(vec3 n) {
 #define DEBUG_VIEW_VALUE(plant_n) debug_view_raw(vec3(AO))
 #elif defined(DEBUG_VIEW_EMISSION)
 #define DEBUG_VIEW_VALUE(plant_n) EMISSION
+#elif defined(DEBUG_VIEW_GLINTS)
+// Shaders with glints define DEBUG_VIEW_GLINT (their factor, mean 1); the rest black.
+#ifndef DEBUG_VIEW_GLINT
+#define DEBUG_VIEW_GLINT 0.0
+#endif
+#define DEBUG_VIEW_VALUE(plant_n) debug_view_raw(vec3(0.25 * (DEBUG_VIEW_GLINT)))
 #elif defined(DEBUG_VIEW_TUFTS) || defined(DEBUG_VIEW_TUFT_STIFFNESS) || defined(DEBUG_VIEW_SWAY_FREQUENCY) || defined(DEBUG_VIEW_BEND)
 // The grass defines DEBUG_VIEW_BLADE_COLOR (its blade view colours,
 // grass_blade_view_color). The rest is dark grey, or dark blue in the grey

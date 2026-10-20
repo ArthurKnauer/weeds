@@ -12,6 +12,8 @@
 shader_type spatial;
 render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 
+// The glints view: the far ground's glint factor, without the strength.
+#define DEBUG_VIEW_GLINT (v_glint / max(glint_strength, 1e-6))
 #include "res://shaders/world.gdshaderinc"
 #include "res://shaders/world_data.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"
@@ -22,6 +24,7 @@ global uniform vec3 player_position;
 #include "res://shaders/grass_canopy.gdshaderinc"
 #include "res://shaders/canopy_light.gdshaderinc"
 #include "res://shaders/debug_view.gdshaderinc"
+#include "res://shaders/glints.gdshaderinc"
 
 // How much lighter the far canopy looks lying flat (x 0.75; see grass_shading).
 uniform float wind_sheen = 0.7;
@@ -117,6 +120,8 @@ varying float v_rim;
 varying float v_f0;
 // Sun share left by the far relief's shadow (1: none).
 varying float v_relief_sun;
+// The sun's glints on the far ground (glints.gdshaderinc).
+varying float v_glint;
 
 void vertex() {
 	vec2 world_xz = VERTEX.xz + world_origin;
@@ -237,6 +242,13 @@ void fragment() {
 	// Detail relief on the smooth terrain normal (gentle slopes: tilting by
 	// the horizontal offset is close enough to a full tangent frame).
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+	// Glints where the ground stands for the canopy, on its smooth normal.
+	v_glint = 0.0;
+	if (glint_strength > 0.0 && far > 0.0) {
+		v_glint = glint_factor(v_scene_xz, dist, view, n, sun_direction, glint_pixel_angle(PROJECTION_MATRIX, VIEWPORT_SIZE), TIME)
+				* glint_strength * far;
+	}
 	float relief = detail_normal_strength * (1.0 - far);
 	n = normalize(n * mix(1.0, bump.y, relief) + vec3(bump.x, 0.0, bump.z) * relief);
 	n = normalize(n - vec3(relief_slope.x, 0.0, relief_slope.y) * far_relief_normal * far);
@@ -244,7 +256,6 @@ void fragment() {
 
 	// Far away the plants' shading normals are mostly the field normal, so the
 	// ground's own normal gives their fuzz; occlusion averages over the canopy.
-	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	float canopy_sky = grass_mean_sky_visibility();
 	EMISSION = grass_fuzz(n, view, canopy_sky) * far * ground_fuzz;
 	RIM = fuzz_sun * canopy_sky * far * ground_fuzz;
@@ -315,6 +326,9 @@ void light() {
 		// toward the sun as on the blades, or they would end in a seam.
 		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO,
 				BACKLIGHT * canopy_forward_scatter(VIEW, LIGHT), v_rim, 0.5, v_f0, SPECULAR_AMOUNT, vec3(0.0), vec3(0.0), 0.0, diffuse, specular);
+		if (LIGHT_IS_DIRECTIONAL && v_glint > 0.0) {
+			specular += glint_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, v_glint);
+		}
 #ifdef DEBUG_VIEW_TRANSMISSION
 		// The far canopy's light through it: the same light without BACKLIGHT, taken away.
 		vec3 opaque = DIFFUSE_LIGHT;

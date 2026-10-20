@@ -253,3 +253,19 @@ far_roughness={
 "type": "float",
 "value": 0.55
 }
+glint_strength={
+"type": "float",
+"value": 0.1
+}
+glint_density={
+"type": "float",
+"value": 1.0
+}
+glint_roughness={
+"type": "float",
+"value": 0.5
+}
+glint_twinkle={
+"type": "float",
+"value": 0.5
+}

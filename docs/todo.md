@@ -297,34 +297,6 @@ or open.
     lighten and lulls darken, the wind no longer changes the average
     brightness, and the contrast peaks at a middle strength. Whether gusts
     should be the light or the dark part is still open.
-- [ ] **Far grass: smooth or sparkling?** Figure out which is right; the
-  two approaches are opposite.
-  [Hexaquo part 4](https://hexaquo.at/pages/grass-rendering-series-part-4-level-of-detail-tricks-for-infinite-plains-of-grass-in-godot/)
-  ("Lighting and Fine-Tuning", from "There's one more detail") argues that
-  grass is *supposed* to be noisy at a distance: highlights flickering in
-  and out on single blades are what make a field read as a volume of
-  stalks rather than a plane, most of all against the light. Its far plane
-  is smooth by default (mipmapped normal map), so it adds the noise back
-  with a mip bias of −3 on the baked normals and the gap noise, and warns
-  that this flickers when the camera moves. It also offers the opposite
-  ("Using our Impostors in a LOD System"): flatten the blades' normals and
-  AO as they fade, so the near grass gets less noisy instead.
-  We do the opposite of the sparkle: between `filter_start` and
-  `filter_end` the blade normals blend into the field normal
-  (`far_normal_blend`), roughness rises to `far_roughness`, and the
-  specular fades out from `specular_fade_start` to `specular_fade_end`
-  (`grass_shading.gdshaderinc`: "far away it only adds glitter on
-  sub-pixel plants"; `docs/grass-rendering-research.md`, "Specular
-  filtering (G5)"). The far ground is smooth too.
-  - **To weigh:** how a real meadow against a low sun looks at 30–150 m
-    (glitter, or a smooth sheen?); whether sparkle that is right in a still
-    photo becomes shimmer in motion, which we have rejected before (pixel-
-    width strips, `docs/visual/2026-10-14-pixel-width-strips`); and with
-    TAA/SMAA or MSAA on, whether the sparkle survives or turns to crawl.
-  - **To try:** raise `specular_fade_end` and lower `far_normal_blend` in
-    F7 against the light at golden hour, and compare standing still and
-    walking. If sparkle wins, the far ground needs a matching
-    high-frequency term where the blades end, or there is a seam.
 
 ### From the plugins (2026-10-17)
 

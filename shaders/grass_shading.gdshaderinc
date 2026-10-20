@@ -7,6 +7,7 @@
 #include "res://shaders/grass_canopy.gdshaderinc"
 #include "res://shaders/canopy_light.gdshaderinc"
 #include "res://shaders/debug_view.gdshaderinc"
+#include "res://shaders/glints.gdshaderinc"
 
 group_uniforms shading;
 // Sun shining through a blade, relative to what its lit side reflects: the
@@ -24,7 +25,8 @@ uniform float ground_normal_blend : hint_range(0.0, 1.0) = 0.45;
 uniform float blade_roughness : hint_range(0.0, 1.0) = 0.46;
 uniform float blade_specular : hint_range(0.0, 1.0) = 0.0;
 // Specular fades out between these distances: up close it gives the blades
-// their sheen, far away it only adds glitter on sub-pixel plants.
+// their sheen, far away it would only shimmer on sub-pixel plants, so the
+// glints (glints.gdshaderinc) take over over the same distances.
 uniform float specular_fade_start = 10.0;
 uniform float specular_fade_end = 60.0;
 
@@ -89,9 +91,10 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 v, vec3 light_color, float at
 
 // The body of a plant's light(): Godot's lighting with the sun dimmed by the
 // canopy above (canopy_light.gdshaderinc) and grass_transmission in place of
-// BACKLIGHT; sun_through as grass_sun_through.
+// BACKLIGHT; sun_through as grass_sun_through; glint: the sun's glints
+// (glints.gdshaderinc: factor x strength x where they apply), 0 for none.
 // A macro: functions cannot write the built-ins.
-#define GRASS_LIGHT(sun_through) \
+#define GRASS_LIGHT(sun_through, glint) \
 	{ \
 		vec3 diffuse = DIFFUSE_LIGHT; \
 		vec3 specular = SPECULAR_LIGHT; \
@@ -101,6 +104,9 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 v, vec3 light_color, float at
 				v_aniso_tangent, v_aniso_binormal, v_light.z, diffuse, specular); \
 		vec3 through = grass_transmission(v_plant_normal, LIGHT, VIEW, LIGHT_COLOR, attenuation, BACKLIGHT); \
 		diffuse += through; \
+		if (LIGHT_IS_DIRECTIONAL && (glint) > 0.0) { \
+			specular += glint_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, (glint)); \
+		} \
 		DEBUG_VIEW_LIGHT(DIFFUSE_LIGHT, SPECULAR_LIGHT, through, diffuse, specular); \
 		DIFFUSE_LIGHT = diffuse; \
 		SPECULAR_LIGHT = specular; \

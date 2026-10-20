@@ -21,6 +21,9 @@ namespace Meadow;
 public partial class ShadingView : Node
 {
     /// <summary>
+    /// Glints: the glint factor (glints.gdshaderinc) of each far-ground cell
+    /// and far blade, whatever the sun's angle: black none, 0.25 grey the mean,
+    /// white 4 x or more; in the scene the sun's reflection lobe weights it.
     /// Normals: world space, xyz as rgb (0.5 is 0). Plant normals: the plant's
     /// own, before the blend toward the field normal. Diffuse light: on a white
     /// albedo, ambient included. Light through plants: the sun through the blades
@@ -46,6 +49,7 @@ public partial class ShadingView : Node
         ("specular light", "DEBUG_VIEW_SPECULAR_LIGHT"),
         ("light through plants", "DEBUG_VIEW_TRANSMISSION"),
         ("emission (fuzz)", "DEBUG_VIEW_EMISSION"),
+        ("glints", "DEBUG_VIEW_GLINTS"),
         ("tufts", "DEBUG_VIEW_TUFTS"),
         ("tuft stiffness", "DEBUG_VIEW_TUFT_STIFFNESS"),
         ("sway frequency", "DEBUG_VIEW_SWAY_FREQUENCY"),

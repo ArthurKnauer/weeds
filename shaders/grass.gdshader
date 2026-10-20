@@ -17,6 +17,8 @@ render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick
 // The blade shading views show the blade's colour as it is: the compute pass
 // writes the view's colour there (blade_view).
 #define DEBUG_VIEW_BLADE_COLOR v_tip_color
+// The glints view: the blade's glint factor, without the strength.
+#define DEBUG_VIEW_GLINT (v_glint / max(glint_strength, 1e-6))
 #include "res://shaders/world.gdshaderinc"
 #include "res://shaders/world_data.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"
@@ -76,6 +78,8 @@ varying vec3 v_flat_normal;
 varying vec3 v_field_normal;
 varying float v_far;
 varying float v_dist;
+// The sun's glints past the specular fade (glints.gdshaderinc), for light().
+varying float v_glint;
 // Metres below the top of the surrounding grass (negative above it).
 varying float v_depth;
 // Share of the blade's pixels drawn (near_fade_dither); 1 for most blades.
@@ -90,6 +94,12 @@ void vertex() {
 	float dist = length(b.root.xz - player_position.xz);
 	v_dither_keep = b.dither_keep;
 	v_roll = b.roll;
+	// Glints take over from the specular as it fades (glints.gdshaderinc).
+	v_glint = 0.0;
+	float glint_share = smoothstep(specular_fade_start, specular_fade_end, dist) * b.dither_keep;
+	if (glint_strength > 0.0 && glint_share > 0.0) {
+		v_glint = glint_blade(b.roll, instance_density * density_fraction(dist), TIME) * glint_strength * glint_share;
+	}
 	vec3 facing = vec3(b.facing.x, 0.0, b.facing.y);
 	vec3 side = vec3(facing.z, 0.0, -facing.x);
 	// The blade's own width axis, before view_thicken turns it.
@@ -197,5 +207,5 @@ void fragment() {
 }
 
 void light() {
-	GRASS_LIGHT(grass_sun_through(v_depth));
+	GRASS_LIGHT(grass_sun_through(v_depth), v_glint);
 }

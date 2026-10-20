@@ -92,6 +92,13 @@ Measured, not applied (revisit if the trade-off changes):
 
 ## Look
 
+- [X] **Far grass: smooth or sparkling?** Sparkle, done 2026-10-20 as
+  glints (`glints.gdshaderinc`, F7 → Light → Glints, shading view
+  "glints"): far-ground cells about a pixel across, fixed in the world, draw
+  a Poisson count of glinting facets; far blades glint per blade with the
+  matching probability, taking over as their specular fades. Each scales a
+  sharp sun reflection by count over mean, so the mean stays. +0.013 ms at
+  the spawn, +0.022 ms facing the sun (`docs/visual/2026-10-20-glints`).
 - [X] **Far ground: canopy relief.** Done 2026-10-20: past the blades the
   ground was a smooth carpet. A relief height field (the blades' tall and
   short patches plus 0.5 m deep-grass clumps, mipmapped through an

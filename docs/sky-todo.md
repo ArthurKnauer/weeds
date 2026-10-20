@@ -100,7 +100,8 @@ Roughly in order; each step is usable on its own.
   clouds".
 - [ ] **Relightable baked cloud cards (6-way lighting)**, if photo-quality
   cards should follow the sun: path-trace simulated clouds offline from six
-  light directions.
+  light directions. First card baked from the Cumulonimbus_Field_1
+  VDBs; pipeline, pitfalls and next steps in `docs/six-way-cloud-cards.md`.
 - [ ] **Look test: diffusion img2img on volumetric screenshots** (offline,
   Python, e.g. SD-Turbo) before any engine work on an asynchronous
   generated sky.

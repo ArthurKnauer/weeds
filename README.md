@@ -42,7 +42,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 
 - `--pos=-48,-14 --yaw=150 --pitch=-10`: start pose in world metres and degrees.
 - `--lighting=Morning`: start with a preset (`golden-hour` finds "Golden hour").
-- `--clouds=photo|none`: which clouds the sky shows (F7 → Sky → Clouds).
+- `--clouds=photo|volumetric|none`: which clouds the sky shows (F7 → Sky → Clouds).
 - `--msaa=off|2x|4x|8x`, `--screen-aa=off|fxaa|smaa`, `--render-scale=1.5`: start with this antialiasing.
 - `--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode.
 - `--motion-blur=off`: start without the motion blur. `--blur-probe=YAW,PITCH[,FORWARD]`: the blur sees a camera turned by these degrees (and moved forward this many metres) every frame, for screenshots and the bench.
@@ -95,7 +95,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
 | `scripts/CanopyShadow.cs` | Soft sun shadows of the grass canopy: splits the sun in two, one light shadowed by a lifted shadow-only copy of the terrain; owns the sun's energy and colour (lighting presets set them through it) and the canopy's fade-out distance |
 | `shaders/sky.gdshader` | Gradient sky, sun disk/glow, optional procedural layer, re-lit photo clouds |
-| `scripts/Clouds.cs` | Picks the cloud system (photo clouds or none), F7 → Sky, `--clouds` |
+| `scripts/Clouds.cs` | Picks the cloud system (photo, volumetric SunshineClouds2, none), F7 → Sky, `--clouds` |
 | `scripts/CloudLayout.cs` | Physical cloud placement: distance, base altitude, Earth curvature, wrapping drift |
 | `scripts/CloudField.cs` | Scatters photo clouds and streams their cards to the sky shader each frame |
 | `tools/build_clouds.py` | Turns the cloud photo pack into `assets/clouds/` (texture array + metadata) |

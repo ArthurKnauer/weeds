@@ -76,6 +76,7 @@ public static class TuningLayout
     public const string TowerOn = "tower_on";
     public const string TowerBearing = "tower_bearing";
     public const string TowerDistance = "tower_distance";
+    public const string TowerScale = "tower_scale";
     public const string TowerSunlight = "tower_sunlight";
     public const string TowerSkylight = "tower_skylight";
     public const string TowerDirectionalSky = "tower_directional_sky";
@@ -344,6 +345,7 @@ public static class TuningLayout
             {
                 new NodeEntry(TowerOn, "on"),
                 new NodeEntry(TowerBearing, "bearing (°, 0 north, 90 east)"), new NodeEntry(TowerDistance, "distance (m)"),
+                new NodeEntry(TowerScale, "size (× the baked cloud)"),
                 new NodeEntry(TowerSunlight, "sunlight"), new NodeEntry(TowerSkylight, "skylight"),
                 new NodeEntry(TowerDirectionalSky, "skylight from the six maps"),
             }),

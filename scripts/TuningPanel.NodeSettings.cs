@@ -147,7 +147,9 @@ public partial class TuningPanel
         yield return TowerFloat("TowerBearing", () => photo.TowerBearing, v => photo.TowerBearing = v,
             TuningLayout.TowerBearing, "compass bearing from the viewer; the sun's bearing puts it against the sun (silver lining)", (0, 360, 1));
         yield return TowerFloat("TowerDistance", () => photo.TowerDistance, v => photo.TowerDistance = v,
-            TuningLayout.TowerDistance, "horizontal distance from the viewer; the tower is 10.9 km wide, 9.6 km tall", (10_000, 120_000, 500));
+            TuningLayout.TowerDistance, "horizontal distance from the viewer", (10_000, 120_000, 500));
+        yield return TowerFloat("TowerScale", () => photo.TowerScale, v => photo.TowerScale = v,
+            TuningLayout.TowerScale, "the card's size; 1: as baked, 10.9 km wide, 9.6 km tall", (0.25, 5, 0.05));
         yield return TowerFloat("TowerSunlight", () => photo.TowerSunlight, v => photo.TowerSunlight = v,
             TuningLayout.TowerSunlight, "multiplies the baked sunlight (1: as baked)", (0, 3, 0.01));
         yield return TowerFloat("TowerSkylight", () => photo.TowerSkylight, v => photo.TowerSkylight = v,

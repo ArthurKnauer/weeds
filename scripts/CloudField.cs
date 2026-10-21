@@ -60,6 +60,8 @@ public partial class CloudField : Node
     [Export] public float TowerBearing { get; set; } = 255f;
     /// <summary>Horizontal distance of the tower from the viewer in metres.</summary>
     [Export] public float TowerDistance { get; set; } = 35_000f;
+    /// <summary>Size of the tower's card relative to the baked cloud (1: 10.9 km wide, 9.6 km tall).</summary>
+    [Export] public float TowerScale { get; set; } = 3f;
     /// <summary>Altitude of the tower's base (the card's bottom edge), as the fair-weather cumulus bases.</summary>
     [Export] public float TowerBaseAltitude { get; set; } = 1_500f;
 
@@ -180,11 +182,12 @@ public partial class CloudField : Node
     }
 
     /// <summary>The tower as a cloud of its own: a sprite covering the whole texture
-    /// with its base at the bottom edge, <see cref="TowerDistance"/> away at <see cref="TowerBearing"/>.</summary>
+    /// with its base at the bottom edge, <see cref="TowerScale"/> times the baked size,
+    /// <see cref="TowerDistance"/> away at <see cref="TowerBearing"/>.</summary>
     private (CloudInstance Cloud, CloudSprite Sprite, Vector2 Relative) TowerPlacement(SixWayCard tower)
     {
         var sprite = new CloudSprite((int)TowerSlice, CloudKind.Horizon, new Vector4(0f, 0f, 1f, 1f), 1f, tower.Extent.X / tower.Extent.Y);
-        var cloud = new CloudInstance(0, Vector2.Zero, TowerBaseAltitude, tower.Extent.X, false, 0f, float.MaxValue, float.MaxValue);
+        var cloud = new CloudInstance(0, Vector2.Zero, TowerBaseAltitude, tower.Extent.X * TowerScale, false, 0f, float.MaxValue, float.MaxValue);
         float bearing = Mathf.DegToRad(TowerBearing);
         return (cloud, sprite, new Vector2(Mathf.Sin(bearing), -Mathf.Cos(bearing)) * TowerDistance);
     }

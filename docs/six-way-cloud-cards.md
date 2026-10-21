@@ -72,6 +72,8 @@ The relit tower: `f165_cloud7` as one card of `CloudField`, drawn by the
 photo-cloud loop in `shaders/sky.gdshader` (`cloud_dir.w < 0` marks it), so
 it sorts back to front with the photo cards and gets their haze and fade.
 
+- **Size:** `TowerScale` × the baked extent, 3 since 2026-10-21 (32.7 ×
+  28.8 km: larger than real, for the look; `docs/visual/2026-10-21-tower-scale`).
 - **Placement:** fixed relative to the viewer, `TowerDistance` 35 km at
   `TowerBearing` 255° (left of the golden-hour sun in the start view), base
   on the cloud base (`TowerBaseAltitude` 1.5 km), card bottom = base.
@@ -88,7 +90,7 @@ it sorts back to front with the photo cards and gets their haze and fade.
   `negative` lists differ from the shader's; tests check the frame (sun
   east → right map, behind the viewer → front map, …), the textures and a
   GPU parity of the blend.
-- **Where:** F7 → Sky → "Relit tower": on/off, bearing, distance, sunlight,
+- **Where:** F7 → Sky → "Relit tower": on/off, bearing, distance, size, sunlight,
   skylight; `--tower-bearing=DEG` on the command line. Shown with the photo
   clouds only. Cost ≈ 0.04 ms (`docs/perf/2026-10-21-six-way-cloud-card`).
 

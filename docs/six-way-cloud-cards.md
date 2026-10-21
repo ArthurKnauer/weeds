@@ -56,10 +56,12 @@ image. A front-lit cloud reaches about 70 % of a white surface's radiance.
 | card | source | box (VDB m) | extent | px | time |
 |------|--------|-------------|--------|----|------|
 | `f165_cloud7` | f165 | 32300,0,5600,42400,8900,16500 | 10.9 × 9.6 km | 512 × 451 | 4 min |
+| `f165_cloud7_E` | f165, up-rezzed (setting E, `docs/cloud-detail.md`) | same | same | 512 × 451 | ~3 min, 64 samples |
 
-Outputs live in `~/projects/assets/cloud_cards/`; `f165_cloud7`'s two PNGs
-and JSON are copied to `assets/clouds/` (lossless, mipmaps, no alpha-border
-fix: that would bleed light into the transparent texels).
+Outputs live in `~/projects/assets/cloud_cards/`. The game's tower
+(`assets/clouds/cloud7`) is `f165_cloud7_E` since 2026-10-21; the soft
+`f165_cloud7` bake is no longer in the project. Packed lossless, mipmaps, no
+alpha-border fix (that would bleed light into the transparent texels).
 
 ## In the game (2026-10-21)
 
@@ -122,9 +124,8 @@ bake light `sky` (no sun; a sky of radiance `--sky-up` 1 above the horizon,
   the sky ambient (alpha × sky colour, no occlusion) is too flat in the
   shaded parts, and the colour next to the warmer photo cards (the bake is
   white; the photo cards carry `photo_lit_tint`).
-- The bake is blurry up close (160 m voxels): at 35 km a texel is ~0.5
-  pixels, nearer it softens. A half- or full-resolution VDB bake would
-  sharpen it; procedural detail on a 20 m up-rez does (`docs/cloud-detail.md`).
+- ~~The bake is blurry (160 m voxels)~~: the tower is the up-rezzed bake
+  since 2026-10-21 (`docs/perf/2026-10-21-uprezzed-tower`), with skylight 0.5.
 - One tower, one texture pair: more cards want a `sampler2DArray` (like
   `cloud_sprites`) and a sprite list from the JSONs.
 - The card always faces the viewer, so walking around it shows the same

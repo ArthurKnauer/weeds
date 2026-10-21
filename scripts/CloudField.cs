@@ -88,7 +88,7 @@ public partial class CloudField : Node
         set { _towerDirectionalSky = value; _sky?.SetShaderParameter(SixWayDirectionalSky, value); }
     }
 
-    private float _towerSunlight = 1f, _towerSkylight = 1f;
+    private float _towerSunlight = 1f, _towerSkylight = 0.5f; // 1 washes out the lobes at golden hour
     private bool _towerDirectionalSky = true;
     private SixWayCard? _tower;
 

@@ -51,7 +51,7 @@ uniform sampler2D six_way_neg : source_color, hint_default_transparent, filter_l
 uniform float six_way_scale = 1.0;
 uniform float six_way_width = 512.0; // texels per row
 uniform float six_way_sunlight = 1.0;
-uniform float six_way_skylight = 1.0; // multiplies the skylight (1: as a Cycles sky-only render)
+uniform float six_way_skylight = 0.5; // multiplies the skylight (1: as a Cycles sky-only render; CloudField sets it)
 uniform bool six_way_directional_sky = true; // the sky as six lights; off: a flat skylight x alpha
 uniform float six_way_ground = 0.2; // radiance from below as a share of the sky's: the meadow's albedo
 // The flat skylight's best fit to a Cycles sky-only render of a baked tower

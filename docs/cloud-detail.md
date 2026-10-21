@@ -145,8 +145,9 @@ Renders (`renders-orig-E-I.jpg`, rows front, right, back light):
 
 1. **Isolate the tower** by its connected component (also open in
    `docs/six-way-cloud-cards.md`), before the next experiment.
-2. **Full six-light bake of E** into the game's card slot, and judge it
-   there at its real size.
+2. ~~Full six-light bake of E into the game~~: the tower since 2026-10-21
+   (`docs/perf/2026-10-21-uprezzed-tower`); source data and commands in
+   `~/projects/assets/cloud_cards/f165_cloud7_E/`.
 3. Wispy noise where the cloud is thin (Nubis blends wispy and billowy by
    density), if the isolated tower still has thin parts.
 4. The horizontal streaks.

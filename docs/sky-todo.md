@@ -106,7 +106,8 @@ Roughly in order; each step is usable on its own.
   `--tower-bearing=`; 0.04 ms). Next: judge its look against the photo
   cards, then more cards (a texture array) and sharper bakes. Sharper:
   procedural cauliflower detail on the coarse VDB (alligator-noise
-  displacement on a 20 m grid), tools and findings in `docs/cloud-detail.md`.
+  displacement on a 20 m grid), the game's tower since 2026-10-21; tools,
+  findings and next steps in `docs/cloud-detail.md`.
 - [ ] **Look test: diffusion img2img on volumetric screenshots** (offline,
   Python, e.g. SD-Turbo) before any engine work on an asynchronous
   generated sky.

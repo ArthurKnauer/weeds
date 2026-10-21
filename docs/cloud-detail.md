@@ -6,6 +6,30 @@ its bake is a soft blur. Displacing its surface with alligator noise on a
 20 m grid gives crisp, lobed cumulus. Worked out on 2026-10-21; images in
 `docs/visual/2026-10-21-cloud-detail/`.
 
+## Where we stand (2026-10-21)
+
+1. **Research**: how cloud VDBs are made, and that films and games split a
+   cloud into a coarse shape and detail on it ("Why this approach"). We
+   build the detail stage first: it serves any coarse shape, ours later too.
+2. **A fast loop** instead of working in the dark: a 1 s slice preview, a
+   labelled side-by-side of settings, a 3D up-rez in 23 s (per-octave
+   culling, 6.4× less work), a one-light Cycles check in 20–50 s ("Tools",
+   "The loop").
+3. **Experiments A–K** on slices, then in 3D: **E** wins (2 km puffs,
+   5 octaves, 1200 m relief, inward cut halved, no warp) ("What the
+   experiments showed").
+4. **Sky ambient**: a Cycles sky-only reference showed the dark backlit look
+   was the preview's (no sky), not the game's; the game's skylight now comes
+   from the six maps (`docs/six-way-cloud-cards.md` → "Sky ambient",
+   commit 60cb564).
+5. **E is the game's tower**, with skylight 0.5
+   (`docs/perf/2026-10-21-uprezzed-tower`, commit e4f6b22).
+
+Lessons: tune on slices, but check in 3D (a slice hides connections and
+shows nothing of the light); judge relief in side and back light, front
+light flattens it; a preview without sky light misleads about darkness;
+keep heavy jobs to a quarter of the cores at `nice 19`.
+
 ## Why this approach
 
 Cloud VDBs are made in one of two ways: procedural modelling (Houdini:
@@ -143,13 +167,37 @@ Renders (`renders-orig-E-I.jpg`, rows front, right, back light):
 
 ## Next
 
-1. **Isolate the tower** by its connected component (also open in
-   `docs/six-way-cloud-cards.md`), before the next experiment.
-2. ~~Full six-light bake of E into the game~~: the tower since 2026-10-21
-   (`docs/perf/2026-10-21-uprezzed-tower`); source data and commands in
-   `~/projects/assets/cloud_cards/f165_cloud7_E/`.
-3. Wispy noise where the cloud is thin (Nubis blends wispy and billowy by
-   density), if the isolated tower still has thin parts.
-4. The horizontal streaks.
-5. Coarse shapes of our own (a simple cumulus from recursive spheres), with
-   this detail stage on top; compare against the f165 result.
+**Finish this tower**
+
+1. **Isolate it** by its connected component instead of the box: drops the
+   neighbouring fragments (hard blobs at the lower right) and the cut wisp
+   at the left edge (also open in `docs/six-way-cloud-cards.md`).
+2. **Horizontal streaks** across the side-lit tower, in the old bake too:
+   find whether they come from the source VDB or the bake's resampling.
+3. **Edge density**: `--fill 0.3` with extinction 0.02/m gives a mean free
+   path of ~170 m at the puffs; real cumulus edges are 10–30 m. Denser edges
+   should sharpen the rims and darken the creases ("powder").
+4. **Thin parts**: wispy instead of billowy noise where the source is thin
+   (Nubis blends them by density), if the isolated tower still has any.
+5. **Bake quality**: 128+ samples (the game's card has 64), and a larger
+   card if the tower is ever seen closer than 35 km.
+
+**Judge it in the game**
+
+6. Skylight 0.5 against other presets (morning) and the six-map vs flat
+   toggle; the ground's colour (`six_way_ground` 0.2) from the terrain.
+7. The tower's white against the warmer photo cards (`photo_lit_tint`),
+   and the haze at 35 km.
+
+**More clouds**
+
+8. **More towers** from the same field (other frames and boxes): a
+   `sampler2DArray` and a card list instead of the single tower slot.
+9. **Coarse shapes of our own**, for cloud types the field lacks (small
+   fair-weather cumulus): a bake-off of coarse stages with this detail on
+   top: hand-placed spheres, recursive sphere growth (puffs sprouting
+   smaller puffs upwards), a crude buoyant sim; flat cloud bases.
+10. **One command** from coarse VDB to packed card (up-rez → bake → pack),
+    once settings stop changing.
+11. If finer detail is needed (10 m voxels: 8× the work), the noise on the
+    GPU or with numba instead of numpy.

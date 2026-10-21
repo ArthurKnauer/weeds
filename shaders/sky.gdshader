@@ -84,14 +84,16 @@ float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3
 		vec2 t = local * 0.5 + 0.5;
 		vec2 uv = vec2(mix(rect.x, rect.z, t.x), mix(rect.w, rect.y, t.y));
 		if (cloud_dir[i].w < 0.0) {
-			float lod = log2(max(pixel_angle * six_way_width / (2.0 * cloud_size[i].x), 1e-4));
+			float lod = log2(max(pixel_angle * six_way_width / (2.0 * abs(cloud_size[i].x)), 1e-4));
 			vec4 pos = textureLod(six_way_pos, uv, lod);
 			float alpha = pos.a * cloud_size[i].z;
 			if (alpha <= 0.002) {
 				continue;
 			}
 			vec4 neg = textureLod(six_way_neg, uv, lod);
-			float light = six_way_radiance(pos, neg, six_way_sun(f, sun_dir), six_way_scale);
+			// A mirrored card (negative width) swaps its left and right maps: flip the sun's x.
+			vec3 sun_card = six_way_sun(f, sun_dir) * vec3(sign(cloud_size[i].x), 1.0, 1.0);
+			float light = six_way_radiance(pos, neg, sun_card, six_way_scale);
 			vec3 sky = mix(horizon, sky_zenith(), 0.45);
 			vec3 ambient = six_way_directional_sky
 					? six_way_sky(pos, neg, sky, sky * six_way_ground, six_way_scale)

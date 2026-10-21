@@ -13,14 +13,16 @@ namespace Meadow;
 /// Among them stands one relightable tower (<see cref="SixWayCard"/>): a
 /// cumulonimbus baked from six sun directions, lit in the shader by the real
 /// sun. It stays at a fixed bearing and distance from the viewer, so it is
-/// easy to find and to turn against the sun (F7 → Sky → Relit tower).
+/// easy to find and to turn against the sun (F7 → Sky → Relit tower). A
+/// second, mirrored copy can stand in front of it, to see how the silver
+/// linings look where two clouds overlap.
 /// </summary>
 public partial class CloudField : Node
 {
     /// <summary>Must match <c>MAX_CLOUDS</c> in <c>shaders/sky.gdshader</c> (checked by a test).</summary>
     public const int MaxClouds = 200;
     /// <summary>Slots of <see cref="MaxClouds"/> kept for the relit tower.</summary>
-    public const int TowerSlots = 1;
+    public const int TowerSlots = 2;
 
     [Export] public WorldEnvironment WorldEnvironment { get; set; } = null!;
     [Export] public Node3D Viewer { get; set; } = null!;
@@ -35,6 +37,8 @@ public partial class CloudField : Node
 
     /// <summary>Hides the photo clouds (e.g. for GPU cost measurements).</summary>
     [Export] public bool CloudsVisible { get; set; } = true;
+    /// <summary>Shows the photo cards; off: only the relit towers (and the noise layer).</summary>
+    [Export] public bool PhotoCardsVisible { get; set; } = false;
 
     /// <summary>Shows the sky shader's clouds: the photo cards (unless <see cref="CloudsVisible"/>
     /// is off) and the noise layer. Off while another cloud system is picked (<see cref="Clouds"/>).</summary>
@@ -62,7 +66,16 @@ public partial class CloudField : Node
     [Export] public float TowerDistance { get; set; } = 35_000f;
     /// <summary>Size of the tower's card relative to the baked cloud (1: 10.9 km wide, 9.6 km tall).</summary>
     [Export] public float TowerScale { get; set; } = 3f;
-    /// <summary>Altitude of the tower's base (the card's bottom edge), as the fair-weather cumulus bases.</summary>
+    /// <summary>Shows a second, mirrored tower in front of the first.</summary>
+    [Export] public bool Tower2Visible { get; set; } = true;
+    /// <summary>Bearing of the second tower relative to <see cref="TowerBearing"/> in degrees
+    /// (negative: to the left as seen from the viewer).</summary>
+    [Export] public float Tower2BearingOffset { get; set; } = -10f;
+    /// <summary>Horizontal distance of the second tower from the viewer in metres.</summary>
+    [Export] public float Tower2Distance { get; set; } = 25_000f;
+    /// <summary>Size of the second tower's card relative to the baked cloud.</summary>
+    [Export] public float Tower2Scale { get; set; } = 1.5f;
+    /// <summary>Altitude of the towers' bases (the cards' bottom edges), as the fair-weather cumulus bases.</summary>
     [Export] public float TowerBaseAltitude { get; set; } = 1_500f;
 
     /// <summary>Multiplies the sunlight on the tower (1: as baked).</summary>
@@ -181,15 +194,16 @@ public partial class CloudField : Node
         TowerDirectionalSky = _towerDirectionalSky;
     }
 
-    /// <summary>The tower as a cloud of its own: a sprite covering the whole texture
-    /// with its base at the bottom edge, <see cref="TowerScale"/> times the baked size,
-    /// <see cref="TowerDistance"/> away at <see cref="TowerBearing"/>.</summary>
-    private (CloudInstance Cloud, CloudSprite Sprite, Vector2 Relative) TowerPlacement(SixWayCard tower)
+    /// <summary>A tower as a cloud of its own: a sprite covering the whole texture with its
+    /// base at the bottom edge, <paramref name="scale"/> times the baked size,
+    /// <paramref name="distance"/> metres away at compass bearing <paramref name="bearingDeg"/>.</summary>
+    private (CloudInstance Cloud, CloudSprite Sprite, Vector2 Relative) TowerPlacement(SixWayCard tower,
+        float scale, float distance, float bearingDeg)
     {
         var sprite = new CloudSprite((int)TowerSlice, CloudKind.Horizon, new Vector4(0f, 0f, 1f, 1f), 1f, tower.Extent.X / tower.Extent.Y);
-        var cloud = new CloudInstance(0, Vector2.Zero, TowerBaseAltitude, tower.Extent.X * TowerScale, false, 0f, float.MaxValue, float.MaxValue);
-        float bearing = Mathf.DegToRad(TowerBearing);
-        return (cloud, sprite, new Vector2(Mathf.Sin(bearing), -Mathf.Cos(bearing)) * TowerDistance);
+        var cloud = new CloudInstance(0, Vector2.Zero, TowerBaseAltitude, tower.Extent.X * scale, false, 0f, float.MaxValue, float.MaxValue);
+        float bearing = Mathf.DegToRad(bearingDeg);
+        return (cloud, sprite, new Vector2(Mathf.Sin(bearing), -Mathf.Cos(bearing)) * distance);
     }
 
     public override void _Process(double delta)
@@ -212,22 +226,32 @@ public partial class CloudField : Node
 
         // Back to front, so the shader can composite with a plain "over".
         _order.Clear();
-        for (int i = 0; i < _clouds.Count; i++)
-            _order.Add((CloudLayout.Relative(_clouds[i], _drift, viewer).Length(), i));
-        const int towerIndex = -1;
+        if (PhotoCardsVisible)
+            for (int i = 0; i < _clouds.Count; i++)
+                _order.Add((CloudLayout.Relative(_clouds[i], _drift, viewer).Length(), i));
+        const int towerIndex = -1, tower2Index = -2;
         if (_tower != null && TowerVisible)
+        {
             _order.Add((TowerDistance, towerIndex));
+            if (Tower2Visible)
+                _order.Add((Tower2Distance, tower2Index));
+        }
         _order.Sort((a, b) => b.Distance.CompareTo(a.Distance));
 
         int count = 0;
         foreach (var (distance, index) in _order)
         {
-            if (index == towerIndex)
+            if (index < 0)
             {
-                var (tower, towerSprite, relative) = TowerPlacement(_tower!);
+                bool second = index == tower2Index;
+                var (tower, towerSprite, relative) = second
+                    ? TowerPlacement(_tower!, Tower2Scale, Tower2Distance, TowerBearing + Tower2BearingOffset)
+                    : TowerPlacement(_tower!, TowerScale, TowerDistance, TowerBearing);
                 CloudCard towerCard = CloudLayout.Project(tower, towerSprite, relative, eye.Y);
                 _dir[count] = new Vector4(towerCard.Direction.X, towerCard.Direction.Y, towerCard.Direction.Z, TowerSlice);
-                _size[count] = new Vector4(towerCard.HalfSize.X, towerCard.HalfSize.Y, 1f, Haze(towerCard.Distance));
+                // The second tower is mirrored (negative width), so it doesn't read as a copy.
+                float halfWidth = second ? -towerCard.HalfSize.X : towerCard.HalfSize.X;
+                _size[count] = new Vector4(halfWidth, towerCard.HalfSize.Y, 1f, Haze(towerCard.Distance));
                 _rect[count] = towerSprite.Rect;
                 count++;
                 continue;

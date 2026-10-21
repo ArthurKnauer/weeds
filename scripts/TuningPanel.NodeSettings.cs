@@ -158,6 +158,18 @@ public partial class TuningPanel
             () => photo.TowerDirectionalSky, Loaded(photo.TowerDirectionalSky), v => photo.TowerDirectionalSky = v.AsBool(),
             TuningLayout.TowerDirectionalSky, "CloudField.TowerDirectionalSky: skylight from the six lightmaps (lobes, bright top, "
             + "darker base); off: a flat skylight times the opacity");
+        yield return new Tunable("CloudField", "PhotoCardsVisible", towerHeading, "PhotoCardsVisible = ",
+            () => photo.PhotoCardsVisible, Loaded(photo.PhotoCardsVisible), v => photo.PhotoCardsVisible = v.AsBool(),
+            TuningLayout.PhotoCards, "CloudField.PhotoCardsVisible: the photo clouds; off: only the relit towers");
+        yield return new Tunable("CloudField", "Tower2Visible", towerHeading, "Tower2Visible = ",
+            () => photo.Tower2Visible, Loaded(photo.Tower2Visible), v => photo.Tower2Visible = v.AsBool(),
+            TuningLayout.Tower2On, "CloudField.Tower2Visible: a mirrored copy of the tower in front of it");
+        yield return TowerFloat("Tower2BearingOffset", () => photo.Tower2BearingOffset, v => photo.Tower2BearingOffset = v,
+            TuningLayout.Tower2BearingOffset, "bearing relative to the first tower; negative: to the left", (-60, 60, 0.5));
+        yield return TowerFloat("Tower2Distance", () => photo.Tower2Distance, v => photo.Tower2Distance = v,
+            TuningLayout.Tower2Distance, "horizontal distance from the viewer", (10_000, 120_000, 500));
+        yield return TowerFloat("Tower2Scale", () => photo.Tower2Scale, v => photo.Tower2Scale = v,
+            TuningLayout.Tower2Scale, "the card's size; 1: as baked, 10.9 km wide, 9.6 km tall", (0.25, 5, 0.05));
         foreach (Tunable tunable in VolumetricTunables())
             yield return tunable;
         yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",

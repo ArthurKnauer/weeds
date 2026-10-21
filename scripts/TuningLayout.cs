@@ -80,6 +80,11 @@ public static class TuningLayout
     public const string TowerSunlight = "tower_sunlight";
     public const string TowerSkylight = "tower_skylight";
     public const string TowerDirectionalSky = "tower_directional_sky";
+    public const string PhotoCards = "photo_cards";
+    public const string Tower2On = "tower2_on";
+    public const string Tower2BearingOffset = "tower2_bearing_offset";
+    public const string Tower2Distance = "tower2_distance";
+    public const string Tower2Scale = "tower2_scale";
     public const string ValleyMist = "valley_mist";
     public const string ValleyMistDensity = "valley_mist_density";
     public const string LimiterEnabled = "roughness_limiter_enabled";
@@ -340,7 +345,7 @@ public static class TuningLayout
                 new GlobalColorEntry("sky_horizon_color", "horizon", FromLightingPreset: true),
                 new GlobalColorEntry("sky_sunset_color", "sunset", FromLightingPreset: true),
             }),
-            new("Clouds", new TuningEntry[] { new NodeEntry(CloudMode, "clouds") }),
+            new("Clouds", new TuningEntry[] { new NodeEntry(CloudMode, "clouds"), new NodeEntry(PhotoCards, "photo cards") }),
             new("Relit tower (six-way card, with the photo clouds)", new TuningEntry[]
             {
                 new NodeEntry(TowerOn, "on"),
@@ -348,6 +353,12 @@ public static class TuningLayout
                 new NodeEntry(TowerScale, "size (× the baked cloud)"),
                 new NodeEntry(TowerSunlight, "sunlight"), new NodeEntry(TowerSkylight, "skylight"),
                 new NodeEntry(TowerDirectionalSky, "skylight from the six maps"),
+            }),
+            new("Second tower (mirrored, in front: overlapping silver linings)", new TuningEntry[]
+            {
+                new NodeEntry(Tower2On, "on"),
+                new NodeEntry(Tower2BearingOffset, "bearing from the first (°, − left)"),
+                new NodeEntry(Tower2Distance, "distance (m)"), new NodeEntry(Tower2Scale, "size (× the baked cloud)"),
             }),
             new("Volumetric clouds: shape (SunshineClouds2)", new TuningEntry[]
             {

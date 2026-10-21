@@ -87,9 +87,16 @@ class CullingTests(unittest.TestCase):
         _, plain = self.check()
         self.assertGreater(evaluated[-1], plain[-1])
 
+    def test_same_with_a_fringe(self):
+        # The fringe reaches further out than the edge: those points must be kept longer too.
+        _, evaluated = self.check(skin=3.0, skin_depth=80.0, fringe=0.2, fringe_width=150.0)
+        _, plain = self.check(skin=3.0, skin_depth=80.0)
+        self.assertGreater(evaluated[-1], plain[-1])
+
 
 class SkinTests(unittest.TestCase):
-    """The density profile: a dense skin under the displaced surface, the interior left at the fill."""
+    """The density profile: a thin fringe outside the displaced surface, a dense skin under it, the
+    interior left at the fill."""
 
     def test_profile(self):
         a = args(fill=0.3, skin=2.0, skin_depth=50.0, edge=40.0)
@@ -101,6 +108,18 @@ class SkinTests(unittest.TestCase):
         self.assertAlmostEqual(d[3], 2.0 / np.e, places=5)  # one skin depth further: 1/e
         self.assertAlmostEqual(d[4], 0.3, places=5)  # the interior: the fill
         self.assertAlmostEqual(cloud_detail.density(a, np.array([400.0]), np.array([0.9]))[0], 0.9, places=5)
+
+    def test_fringe(self):
+        a = args(fill=0.3, skin=4.0, skin_depth=50.0, edge=40.0, fringe=0.2, fringe_width=100.0)
+        depth = np.array([-150.0, -100.0, -50.0, -20.0, 0.0, 20.0, 400.0])
+        d = cloud_detail.density(a, depth, np.full(7, 0.1))
+        self.assertEqual(d[0], 0.0)  # beyond the fringe
+        self.assertAlmostEqual(d[1], 0.0, places=5)  # the fringe's outer end
+        self.assertAlmostEqual(d[2], 0.1, places=5)  # halfway out: half the fringe
+        self.assertAlmostEqual(d[3], 0.2 * 0.8, places=5)  # the edge ramp starts at 0: the fringe
+        self.assertAlmostEqual(d[4], 0.5 * 4.0, places=5)  # the surface: as without a fringe
+        self.assertAlmostEqual(d[5], 4.0, places=5)
+        self.assertAlmostEqual(d[6], 0.3, places=5)  # the interior is untouched
 
     def test_no_skin_is_the_old_density(self):
         a = args(fill=0.3, skin=0.0, edge=40.0)

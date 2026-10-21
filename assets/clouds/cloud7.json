@@ -1,5 +1,5 @@
 {
-  "scale": 0.5220521092414856,
+  "scale": 0.4898627996444702,
   "positive": [
     "right",
     "top",
@@ -27,6 +27,7 @@
     "density": "0.02",
     "anisotropy": "0.6",
     "sky_up": "1.0",
-    "sky_down": "0.2"
+    "sky_down": "0.2",
+    "back_map": "f165_cloud7_E/back.npy (radiance) under S2's alpha"
   }
 }

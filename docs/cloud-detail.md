@@ -29,6 +29,10 @@ its bake is a soft blur. Displacing its surface with alligator noise on a
    unchanged) sharpens the rims and shades the creases; **E + skin (S2) is
    the game's tower** ("Edge density",
    `docs/perf/2026-10-21-edge-skin-tower`).
+7. **Back-lit rim**: a fringe in the volume widens the silver lining but
+   softens the lobes; instead **the back map comes from E**, the other maps
+   and the alpha from S2 ("The back-lit rim",
+   `docs/perf/2026-10-21-backlit-rim-tower`).
 
 Lessons: tune on slices, but check in 3D (a slice hides connections and
 shows nothing of the light); judge relief in side and back light, front
@@ -74,6 +78,7 @@ Sources: [SideFX cloud modelling](https://www.sidefx.com/docs/houdini/model/clou
 | `tools/cloud_slice_compare.sh` | Several settings side by side, each tile with a big ID and its options |
 | `tools/cloud_uprez.py` | The 3D grid, written as a VDB for `tools/bake_cloud_cards.py` |
 | `tools/cloud_card_png.py` | Bake `.npy` lights over a blue sky, labelled, side by side |
+| `tools/bake_cloud_cards.py` | The Cycles bake (`docs/six-way-cloud-cards.md`); `--back-weight` adds a second phase lobe |
 | `tools/test_cloud_detail.py` | Noise range, octave sum, culling = uniform evaluation |
 
 ## The loop
@@ -124,6 +129,9 @@ relief with side (`right`) and back light; front light flattens it.
    follows the puffs into the creases. Below the depth where the skin drops
    under the fill, the interior is the fill's. The culling settles the depth
    clipped to that range, so it stays exact with a skin (test).
+   Outside the surface an optional **fringe** (`--fringe` density, fading
+   linearly to nothing `--fringe-width` metres out) widens the back-lit
+   rim ("The back-lit rim"); the clip range reaches out that far (test).
 
 ## Edge density
 
@@ -156,6 +164,56 @@ left alone, hence the skin profile above. Variants on E
   voxels thick and leans on the bake's cubic interpolation.
 - Up-rez cost 23 → 27 s: the fine octaves run on the wider band the skin
   needs.
+
+## The back-lit rim
+
+S2's silver lining is a pixel or two wide at 35 km: the rim is where a
+sight line crosses about one mean free path, and the skin gets there within
+the 40 m edge ramp. A thin fringe outside the skin gives the light a band to
+scatter in. Variants on S2, all at 64 samples
+(`renders-rim-E-S2-R1-R2-R3-R2P.jpg`, rows front, side, back light;
+`renders-rim-zoom.jpg`, the upper lobes at 2×):
+
+| ID | settings | up-rez | active voxels |
+|---|---|---|---|
+| R1 | S2 + `--fringe 0.15 --fringe-width 100` | 33 s | 14 % |
+| R2 | S2 + `--fringe 0.15 --fringe-width 200` | 43 s | 18 % |
+| R3 | S2 + `--fringe 0.3 --fringe-width 150` | 39 s | 16 % |
+| R2P | R2, baked with a two-lobe phase (`--anisotropy 0.8 --back-weight 0.25 --back-anisotropy -0.2`) | | |
+
+- **Back light**: every fringe widens the rim, roughly with its optical
+  depth: R1 2–3 px, R3 ~4–5 px, R2 ~6–8 px, R2P wider and brighter still
+  (back-lit peak 0.45 → 1.31). The rims clip to white in the preview, so
+  they read as an even outline around the dark body: a uniform halo, not
+  the varied, ragged lining of a real cloud.
+- **Front and side light**: the fringe is a haze over S2's crisp lobes. R1
+  keeps nearly all of S2's outlines and creases; R3 softens them slightly;
+  R2 and R2P are clearly soft, back towards E.
+- **Two-lobe phase**: as expected an add-on, not a fix: it brightens what
+  the fringe already scatters (a broader, blown-out rim) and changes
+  nothing in front light; side light gets a little darker (g 0.8 forward).
+- The small neighbouring fragments grow fringes too (lower right): one more
+  reason to isolate the tower (Next → 1).
+- Width trades against crispness on a uniform fringe: every fringe loses
+  some of S2's detail, for a rim that shows in one light only.
+
+**Combining the bakes instead** (`renders-back-combine.jpg`, back light only, previews from the
+existing `.npy`s, seconds each): the game reads the back map only when the
+sun is behind the cloud, so the rim can live in that map alone. E and S2
+share the displaced surface (S2 only adds the skin), so their maps line up,
+and E's alpha lies inside S2's: E's wide rim is its thin outer layer, which
+S2 makes opaque.
+
+- **E's back map under S2's alpha** (A): looks the same as E's back render:
+  a rim varying in width, glowing thin lobes, a lobed body. **The game's
+  card since 2026-10-21** (bake folder `f165_cloud7_S2Eback`).
+- E's light only outside S2's silhouette adds nothing (see above); R2's
+  fringe outside it is a wide, blown-out outline; a 4 px blur of S2's own
+  rim light (convolution) an even, painted-on glow; a 50/50 blend a weaker
+  rim on a greyer body; E's light within 12 px of S2's edge keeps S2's
+  dark body but again an even outline.
+- The fringe stays in the tools (off by default) for a ragged, wispy
+  fringe later.
 
 ## What the experiments showed
 
@@ -232,7 +290,7 @@ Renders (`renders-orig-E-I.jpg`, rows front, right, back light):
    toggle; the ground's colour (`six_way_ground` 0.2) from the terrain.
 7. The tower's white against the warmer photo cards (`photo_lit_tint`),
    and the haze at 35 km.
-8. **The back-lit rim** is pixel thin with the skin
+8. ~~**The back-lit rim**~~ (done, see "The back-lit rim") was pixel thin with the skin
    (`docs/perf/2026-10-21-edge-skin-tower`): the bright rim is where a
    sight line crosses about one mean free path, and S2 goes from nothing
    to 12.5 m within the 40 m edge ramp, under a pixel at 35 km (~21 m/px).
@@ -251,8 +309,8 @@ Renders (`renders-orig-E-I.jpg`, rows front, right, back light):
    - Fallbacks: the back map baked from an E-like volume (the maps' shapes
      then differ), or a rim term in the game shader from the alpha edge.
      A larger card doesn't help: the rim is thin in metres.
-   - First test: S2 + fringe 0.15/100 m, 0.15/200 m, 0.3/150 m, one also
-     with the two-lobe phase; front, side and back light beside E and S2.
+   - Done ("The back-lit rim"): the fringe softened the front-lit lobes;
+     the back map from E (the first fallback) is the game's card.
 
 **More clouds**
 

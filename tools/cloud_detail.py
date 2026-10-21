@@ -14,6 +14,9 @@ The density (`density`) is the source's, at least `--fill`, under a dense
 `--skin` that fades into the cloud over `--skin-depth`: real cumulus edges
 have mean free paths of 10-30 m, the fill alone (0.3 × 0.02/m) ~170 m. The
 skin sharpens the rims and darkens the creases; the interior keeps the fill.
+Outside the surface a thin `--fringe` fades out over `--fringe-width`: in back
+light the silver lining is where a sight line crosses about one mean free
+path, so the skin alone makes it under a pixel wide at card distance.
 
 `Source.cloud` evaluates the octaves coarse to fine and drops each point as
 soon as the octaves left can no longer move the surface across it: only a
@@ -50,11 +53,20 @@ def add_args(p):
                    help="density just under the displaced surface (0: none, only the fill)")
     p.add_argument("--skin-depth", type=float, default=50,
                    help="the skin's density falls by 1/e every this many metres into the cloud")
+    p.add_argument("--fringe", type=float, default=0.0,
+                   help="density just outside the displaced surface (0: none), for a wider back-lit rim")
+    p.add_argument("--fringe-width", type=float, default=150,
+                   help="the fringe fades linearly to nothing this many metres outside the surface")
 
 
 def shape(a, depth):
     """The displaced cloud (0..1) from the depth under its surface (m): a ramp `--edge` wide."""
     return np.clip(depth / a.edge + 0.5, 0, 1)
+
+
+def fringe_reach(a):
+    """Height (m) above the displaced surface beyond which the cloud is empty."""
+    return max(0.5 * a.edge, a.fringe_width if a.fringe > 0 else 0.0)
 
 
 def skin_reach(a):
@@ -69,10 +81,14 @@ def density(a, depth, source):
     """Grid density from the depth under the displaced surface (m) and the source density.
 
     The source's, at least the fill, under a skin that is full through the
-    edge ramp and fades by 1/e every `--skin-depth` metres below it.
+    edge ramp and fades by 1/e every `--skin-depth` metres below it; outside,
+    at least the fringe, fading from the surface to nothing `--fringe-width` out.
     """
     skin = a.skin * np.exp(-np.maximum(depth - 0.5 * a.edge, 0) / a.skin_depth)
-    return shape(a, depth) * np.maximum(np.maximum(source, a.fill), skin)
+    body = shape(a, depth) * np.maximum(np.maximum(source, a.fill), skin)
+    if a.fringe <= 0:
+        return body
+    return np.maximum(body, a.fringe * np.clip(1 + depth / a.fringe_width, 0, 1))
 
 
 def parse_box(text):
@@ -140,7 +156,7 @@ class Source:
         for `shape` and `density`; increasing in the noise."""
         shift = relief * (noise - self.noise_mean)
         displaced = dist + np.where(shift < 0, a.inward * shift, shift)
-        return np.clip(displaced, -0.5 * a.edge, skin_reach(a))
+        return np.clip(displaced, -fringe_reach(a), skin_reach(a))
 
     def detail(self, a, pts):
         """Distance to the source surface (m), noise, and the depth under the displaced surface (m) at

@@ -48,6 +48,9 @@ def parse_args():
     p.add_argument("--bounces", type=int, default=64, help="volume bounces (multiple scattering)")
     p.add_argument("--density", type=float, default=0.02, help="extinction per metre per unit grid density")
     p.add_argument("--anisotropy", type=float, default=0.6, help="Henyey-Greenstein g")
+    p.add_argument("--back-weight", type=float, default=0,
+                   help="two-lobe phase: this fraction of the scattering uses --back-anisotropy (0: one lobe)")
+    p.add_argument("--back-anisotropy", type=float, default=-0.2, help="Henyey-Greenstein g of the second lobe")
     p.add_argument("--interpolation", default="CUBIC", choices=("LINEAR", "CUBIC"),
                    help="Cycles' grid interpolation")
     p.add_argument("--no-denoise", action="store_true")
@@ -145,7 +148,11 @@ def add_cloud(a, box):
     vol.inputs["Color"].default_value = (1, 1, 1, 1)
     vol.inputs["Anisotropy"].default_value = a.anisotropy
     vol.inputs["Absorption Color"].default_value = (0, 0, 0, 1)
-    if a.detail > 0:
+    if a.back_weight > 0:
+        if a.detail > 0:
+            sys.exit("--back-weight and --detail don't combine")
+        vol = two_lobe_scatter(a, nt)
+    elif a.detail > 0:
         # The material reads the grid itself; Principled Volume would multiply again.
         vol.inputs["Density Attribute"].default_value = ""
         nt.links.new(billowed_density(a, nt), vol.inputs["Density"])
@@ -166,6 +173,25 @@ def add_cloud(a, box):
     bpy.context.scene.collection.objects.link(ob)
     ob.modifiers.new("crop", "NODES").node_group = ng
     return ob
+
+
+def two_lobe_scatter(a, nt):
+    """White scattering with a two-lobe phase: two Volume Scatter shaders added, the density split
+    between a forward lobe (`--anisotropy`) and a second one (`--back-anisotropy`)."""
+    attr = nt.nodes.new("ShaderNodeAttribute")
+    attr.attribute_name = "density"
+    add = nt.nodes.new("ShaderNodeAddShader")
+    for i, (weight, g) in enumerate(((1 - a.back_weight, a.anisotropy), (a.back_weight, a.back_anisotropy))):
+        k = nt.nodes.new("ShaderNodeMath")
+        k.operation = "MULTIPLY"
+        k.inputs[1].default_value = a.density * weight
+        nt.links.new(attr.outputs["Fac"], k.inputs[0])
+        sc = nt.nodes.new("ShaderNodeVolumeScatter")
+        sc.inputs["Color"].default_value = (1, 1, 1, 1)
+        sc.inputs["Anisotropy"].default_value = g
+        nt.links.new(k.outputs[0], sc.inputs["Density"])
+        nt.links.new(sc.outputs[0], add.inputs[i])
+    return add
 
 
 def billowed_density(a, nt):
@@ -330,6 +356,7 @@ def main():
     with open(os.path.join(a.out, "bake.txt"), "w") as f:
         f.write(f"vdb {a.vdb}\nbox {a.box}\nextent_m {extent[0]:.0f} {extent[1]:.0f}\n"
                 f"samples {a.samples}\nbounces {a.bounces}\ndensity {a.density}\nanisotropy {a.anisotropy}\n"
+                f"back_weight {a.back_weight}\nback_anisotropy {a.back_anisotropy}\n"
                 f"sky_up {a.sky_up}\nsky_down {a.sky_down}\n")
 
 

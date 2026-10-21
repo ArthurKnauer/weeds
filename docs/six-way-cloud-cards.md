@@ -58,10 +58,11 @@ image. A front-lit cloud reaches about 70 % of a white surface's radiance.
 | `f165_cloud7` | f165 | 32300,0,5600,42400,8900,16500 | 10.9 × 9.6 km | 512 × 451 | 4 min |
 | `f165_cloud7_E` | f165, up-rezzed (setting E, `docs/cloud-detail.md`) | same | same | 512 × 451 | ~3 min, 64 samples |
 | `f165_cloud7_S2` | f165, up-rezzed, E + edge skin (`docs/cloud-detail.md` → "Edge density") | same | same | 512 × 451 | ~3 min, 64 samples |
+| `f165_cloud7_S2Eback` | S2's maps and alpha, E's back map (`docs/cloud-detail.md` → "The back-lit rim") | same | same | 512 × 451 | no bake: combined |
 
 Outputs live in `~/projects/assets/cloud_cards/`. The game's tower
-(`assets/clouds/cloud7`) is `f165_cloud7_S2` since 2026-10-21 (before
-that `f165_cloud7_E`); the soft `f165_cloud7` bake is no longer in the
+(`assets/clouds/cloud7`) is `f165_cloud7_S2Eback` since 2026-10-21 (before
+that `f165_cloud7_S2`, `f165_cloud7_E`); the soft `f165_cloud7` bake is no longer in the
 project. Packed lossless, mipmaps, no
 alpha-border fix (that would bleed light into the transparent texels).
 

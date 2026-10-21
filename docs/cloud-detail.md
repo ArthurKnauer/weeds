@@ -33,7 +33,11 @@ its bake is a soft blur. Displacing its surface with alligator noise on a
 Lessons: tune on slices, but check in 3D (a slice hides connections and
 shows nothing of the light); judge relief in side and back light, front
 light flattens it; a preview without sky light misleads about darkness;
-keep heavy jobs to a quarter of the cores at `nice 19`.
+keep heavy jobs to a quarter of the cores at `nice 19`. Crisp rims come
+from a thin dense skin, not from more density overall: a denser interior
+only blackens the shadow side (light no longer spreads through the cloud).
+Replacing the card's textures at the same size costs nothing: check it
+with screenshots, no bench.
 
 ## Why this approach
 
@@ -228,16 +232,19 @@ Renders (`renders-orig-E-I.jpg`, rows front, right, back light):
    toggle; the ground's colour (`six_way_ground` 0.2) from the terrain.
 7. The tower's white against the warmer photo cards (`photo_lit_tint`),
    and the haze at 35 km.
+8. The back-lit rim: the skin thinned E's wide glow to a silver lining of
+   a pixel or two at 35 km (`docs/perf/2026-10-21-edge-skin-tower`). If it
+   reads too dark against the sun, try a thinner skin (S1) or a larger card.
 
 **More clouds**
 
-8. **More towers** from the same field (other frames and boxes): a
+9. **More towers** from the same field (other frames and boxes): a
    `sampler2DArray` and a card list instead of the single tower slot.
-9. **Coarse shapes of our own**, for cloud types the field lacks (small
-   fair-weather cumulus): a bake-off of coarse stages with this detail on
-   top: hand-placed spheres, recursive sphere growth (puffs sprouting
-   smaller puffs upwards), a crude buoyant sim; flat cloud bases.
-10. **One command** from coarse VDB to packed card (up-rez → bake → pack),
+10. **Coarse shapes of our own**, for cloud types the field lacks (small
+    fair-weather cumulus): a bake-off of coarse stages with this detail on
+    top: hand-placed spheres, recursive sphere growth (puffs sprouting
+    smaller puffs upwards), a crude buoyant sim; flat cloud bases.
+11. **One command** from coarse VDB to packed card (up-rez → bake → pack),
     once settings stop changing.
-11. If finer detail is needed (10 m voxels: 8× the work), the noise on the
+12. If finer detail is needed (10 m voxels: 8× the work), the noise on the
     GPU or with numba instead of numpy.

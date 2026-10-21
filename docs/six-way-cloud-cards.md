@@ -21,7 +21,8 @@ bake: 2026-10-20.
      --vdb <file.vdb> --box x0,y0,z0,x1,y1,z1 --out <dir> --res 512 --samples 128
    ```
    `--save-blend <file> --blend-only` saves a scene to look at instead (EEVEE,
-   blue sky).
+   blue sky). `--lights ...,sky` adds a sky-only reference render (see "Sky
+   ambient").
 3. **Pack** (`tools/pack_six_way.py`, tested): two RGBA PNGs in Unity's
    six-way layout, `pos` = right, top, back, alpha and `neg` = left, bottom,
    front, alpha. The lightmaps are sRGB-encoded, divided by the JSON's
@@ -85,7 +86,31 @@ it sorts back to front with the photo cards and gets their haze and fade.
   skylight; `--tower-bearing=DEG` on the command line. Shown with the photo
   clouds only. Cost ≈ 0.04 ms (`docs/perf/2026-10-21-six-way-cloud-card`).
 
+## Sky ambient (2026-10-21)
+
+The bake holds sunlight only (black world); the game adds the sky. Checked on
+the up-rezzed tower E (`docs/cloud-detail.md`) against a Cycles reference:
+bake light `sky` (no sun; a sky of radiance `--sky-up` 1 above the horizon,
+`--sky-down` 0.2 below), compared by `tools/six_way_ambient_compare.py`
+(`docs/visual/2026-10-21-cloud-detail/ambient-cycles-flat-sixmap.jpg`).
+
+- **The backlit darkness is the preview's, not the game's**: with sky light
+  at 20 % of the sun's irradiance the black core of a back-lit tower lifts to
+  mid-grey with every ambient model.
+- **Flat ambient** (the game: sky colour × skylight × alpha) has no form at
+  all; best fit 0.58 × the sky radiance (the game uses 0.8), 20 % RMS error.
+- **Six-map ambient** (the sky as six lights: zenith × top map, ground ×
+  bottom map, horizon × the four side maps, × 2.03) has the lobes, a bright
+  top and a darker base, but more crease contrast than Cycles: 18 % error.
+  A fitted blend (0.23 flat + 1.25 six-map) only reaches 16 %.
+- Neither is Nubis's ambient (`pow(1 − profile, 0.5) × exp(−ambient
+  density)`), which needs the 3D field. Their Beer's law, "powder" and
+  multiple-scattering terms approximate what the Cycles bake already holds.
+
 ## Open
+
+- Sky ambient: six-map (cheap, the shader reads all six maps already) or
+  flat; judge in the game, mostly where the visible side is in shadow.
 
 - The box cuts a wisp at the card's left edge, and fragments of neighbouring
   clouds sit in its lower right. Masking by the cloud's connected component
@@ -96,7 +121,7 @@ it sorts back to front with the photo cards and gets their haze and fade.
   white; the photo cards carry `photo_lit_tint`).
 - The bake is blurry up close (160 m voxels): at 35 km a texel is ~0.5
   pixels, nearer it softens. A half- or full-resolution VDB bake would
-  sharpen it.
+  sharpen it; procedural detail on a 20 m up-rez does (`docs/cloud-detail.md`).
 - One tower, one texture pair: more cards want a `sampler2DArray` (like
   `cloud_sprites`) and a sprite list from the JSONs.
 - The card always faces the viewer, so walking around it shows the same

@@ -48,9 +48,20 @@ def parse_args():
     p.add_argument("--bounces", type=int, default=64, help="volume bounces (multiple scattering)")
     p.add_argument("--density", type=float, default=0.02, help="extinction per metre per unit grid density")
     p.add_argument("--anisotropy", type=float, default=0.6, help="Henyey-Greenstein g")
+    p.add_argument("--interpolation", default="CUBIC", choices=("LINEAR", "CUBIC"),
+                   help="Cycles' grid interpolation")
+    p.add_argument("--no-denoise", action="store_true")
+    p.add_argument("--detail", type=float, default=0, help="cauliflower bump strength (0: none, ~0.5-1.5)")
+    p.add_argument("--detail-scale", type=float, default=600, help="largest bump size (m)")
+    p.add_argument("--surface-width", type=float, default=0.15, help="softness of the cloud surface")
+    p.add_argument("--density-ref", type=float, default=0.1,
+                   help="grid density that counts as solid cloud for the detail")
     p.add_argument("--oversample", type=float, default=2, help="cropped grid samples per source voxel")
     p.add_argument("--margin", type=float, default=0.04, help="frame margin, fraction of the box")
-    p.add_argument("--lights", default=",".join(LIGHTS), help="subset of " + ",".join(LIGHTS))
+    p.add_argument("--lights", default=",".join(LIGHTS),
+                   help="subset of " + ",".join(LIGHTS) + "; also 'sky': no sun, lit by the sky only (a reference)")
+    p.add_argument("--sky-up", type=float, default=1.0, help="'sky' light: radiance of the sky above the horizon")
+    p.add_argument("--sky-down", type=float, default=0.2, help="'sky' light: radiance from below (the ground)")
     p.add_argument("--cpu", action="store_true")
     p.add_argument("--save-blend", help="save the set-up scene (sun from the front) to this .blend")
     p.add_argument("--blend-only", action="store_true",
@@ -77,7 +88,7 @@ def setup_scene(a):
             d.use = d.type == "HIP" and "Radeon RX" in d.name
         cy.device = "GPU"
     cy.samples = a.samples
-    cy.use_denoising = True
+    cy.use_denoising = not a.no_denoise
     cy.max_bounces = a.bounces
     cy.volume_bounces = a.bounces
     cy.transparent_max_bounces = 8
@@ -134,9 +145,14 @@ def add_cloud(a, box):
     vol.inputs["Color"].default_value = (1, 1, 1, 1)
     vol.inputs["Anisotropy"].default_value = a.anisotropy
     vol.inputs["Absorption Color"].default_value = (0, 0, 0, 1)
-    vol.inputs["Density"].default_value = a.density  # times the "density" grid
+    if a.detail > 0:
+        # The material reads the grid itself; Principled Volume would multiply again.
+        vol.inputs["Density Attribute"].default_value = ""
+        nt.links.new(billowed_density(a, nt), vol.inputs["Density"])
+    else:
+        vol.inputs["Density"].default_value = a.density  # times the "density" grid
     nt.links.new(vol.outputs[0], out.inputs["Volume"])
-    mat.cycles.volume_interpolation = "CUBIC"
+    mat.cycles.volume_interpolation = a.interpolation
 
     set_mat = ng.nodes.new("GeometryNodeSetMaterial")
     set_mat.inputs["Material"].default_value = mat
@@ -150,6 +166,54 @@ def add_cloud(a, box):
     bpy.context.scene.collection.objects.link(ob)
     ob.modifiers.new("crop", "NODES").node_group = ng
     return ob
+
+
+def billowed_density(a, nt):
+    """Cauliflower detail below the voxel size, evaluated per sample by Cycles.
+
+    The grid density, normalised by `--density-ref` (s = 1: solid cloud), is
+    displaced by rounded Worley bumps at three sizes (lumps on lumps), both
+    outwards and inwards, near the cloud only; a smoothstep around s = 0.5
+    turns that into a crisp surface. Inside, the density stays the grid's.
+    Returns the output socket of the extinction (per metre).
+    """
+    def math(op, x, y=None):
+        node = nt.nodes.new("ShaderNodeMath")
+        node.operation = op
+        for i, v in enumerate((x, y)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                node.inputs[i].default_value = v
+            else:
+                nt.links.new(v, node.inputs[i])
+        return node.outputs[0]
+
+    attr = nt.nodes.new("ShaderNodeAttribute")
+    attr.attribute_name = "density"
+    s = math("DIVIDE", attr.outputs["Fac"], a.density_ref)
+    coord = nt.nodes.new("ShaderNodeTexCoord").outputs["Object"]  # metres
+    # Round bumps: 1 - F1^2 is a hemisphere per Worley cell (F1 in cell units).
+    bumps = None
+    for size, weight in ((1.0, 0.5), (0.42, 0.3), (0.17, 0.2)):
+        vor = nt.nodes.new("ShaderNodeTexVoronoi")
+        vor.feature = "F1"
+        vor.inputs["Scale"].default_value = 1 / (a.detail_scale * size)
+        vor.inputs["Randomness"].default_value = 1.0
+        nt.links.new(coord, vor.inputs["Vector"])
+        dist = vor.outputs["Distance"]
+        term = math("MULTIPLY", math("SUBTRACT", 1.0, math("MULTIPLY", dist, dist)), weight)
+        bumps = term if bumps is None else math("ADD", bumps, term)
+    # Only near the cloud: no puffs in empty air.
+    near = math("MINIMUM", math("MULTIPLY", s, 1 / 0.05), 1.0)
+    shifted = math("ADD", s, math("MULTIPLY", math("MULTIPLY", math("SUBTRACT", bumps, 0.6), a.detail), near))
+    surface = nt.nodes.new("ShaderNodeMapRange")
+    surface.interpolation_type = "SMOOTHSTEP"
+    surface.inputs["From Min"].default_value = 0.5 - a.surface_width
+    surface.inputs["From Max"].default_value = 0.5 + a.surface_width
+    nt.links.new(shifted, surface.inputs["Value"])
+    solid = math("MULTIPLY", surface.outputs["Result"], math("MAXIMUM", s, 1.0))
+    return math("MULTIPLY", solid, a.density * a.density_ref)
 
 
 def add_camera(a, scene, box):
@@ -188,6 +252,28 @@ def add_sun(scene):
     sun = bpy.data.objects.new("sun", data)
     scene.collection.objects.link(sun)
     return sun
+
+
+def set_sky(scene, a, on):
+    """The world: black, or for the 'sky' light a sky of radiance `--sky-up` above the horizon, `--sky-down` below."""
+    nt = scene.world.node_tree
+    bg = nt.nodes["Background"]
+    if "sky_mix" not in nt.nodes:
+        coord = nt.nodes.new("ShaderNodeTexCoord")  # in a world: the direction of the ray
+        xyz = nt.nodes.new("ShaderNodeSeparateXYZ")
+        mix = nt.nodes.new("ShaderNodeMapRange")
+        mix.name = "sky_mix"
+        mix.interpolation_type = "STEPPED"
+        mix.inputs["Steps"].default_value = 1
+        mix.inputs["From Min"].default_value = -1e-4
+        mix.inputs["From Max"].default_value = 1e-4
+        nt.links.new(coord.outputs["Generated"], xyz.inputs[0])
+        nt.links.new(xyz.outputs["Z"], mix.inputs["Value"])  # Blender's Z is up
+        nt.links.new(mix.outputs["Result"], bg.inputs["Strength"])
+    mix = nt.nodes["sky_mix"]
+    mix.inputs["To Min"].default_value = a.sky_down if on else 0.0
+    mix.inputs["To Max"].default_value = a.sky_up if on else 0.0
+    bg.inputs["Color"].default_value = (1, 1, 1, 1)
 
 
 def render(scene, path):
@@ -232,15 +318,19 @@ def main():
         if a.blend_only:
             return
     for name in a.lights.split(","):
-        # A sun shining from `name` travels the other way; Blender suns point along their -Z.
-        from_dir = card_to_blender(Vector(LIGHTS[name]))
-        sun.rotation_euler = from_dir.to_track_quat("Z", "Y").to_euler()
+        set_sky(scene, a, name == "sky")
+        sun.hide_render = name == "sky"
+        if name != "sky":
+            # A sun shining from `name` travels the other way; Blender suns point along their -Z.
+            from_dir = card_to_blender(Vector(LIGHTS[name]))
+            sun.rotation_euler = from_dir.to_track_quat("Z", "Y").to_euler()
         px = render(scene, os.path.join(a.out, name + ".exr"))
         np.save(os.path.join(a.out, name + ".npy"), px)
         print(f"BAKED {name}: max {px[..., :3].max():.3f} mean alpha {px[..., 3].mean():.3f}")
     with open(os.path.join(a.out, "bake.txt"), "w") as f:
         f.write(f"vdb {a.vdb}\nbox {a.box}\nextent_m {extent[0]:.0f} {extent[1]:.0f}\n"
-                f"samples {a.samples}\nbounces {a.bounces}\ndensity {a.density}\nanisotropy {a.anisotropy}\n")
+                f"samples {a.samples}\nbounces {a.bounces}\ndensity {a.density}\nanisotropy {a.anisotropy}\n"
+                f"sky_up {a.sky_up}\nsky_down {a.sky_down}\n")
 
 
 main()

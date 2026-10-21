@@ -100,6 +100,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/CloudLayout.cs` | Physical cloud placement: distance, base altitude, Earth curvature, wrapping drift |
 | `scripts/CloudField.cs` | Scatters photo clouds and streams their cards to the sky shader each frame |
 | `tools/build_clouds.py` | Turns the cloud photo pack into `assets/clouds/` (texture array + metadata) |
+| `tools/cloud_slice.py`, `tools/cloud_uprez.py` | Procedural cauliflower detail for coarse VDB clouds: a 1 s slice preview and the 3D up-rez for the six-way bake (`docs/cloud-detail.md`) |
 | `scripts/GrassField.cs` | Chunk streaming + shared LOD MultiMeshes, for blades or cards |
 | `scripts/GrassLod.cs`, `scripts/GrassInstances.cs` | The density curve and LOD plan; the shared low-discrepancy instance buffer |
 | `scripts/GrassDistances.cs` | Every distance that changes how a grass field renders (LOD switches, thinning, widening, shading filter, shadows, fade), derived live from the field and its material |

@@ -232,9 +232,27 @@ Renders (`renders-orig-E-I.jpg`, rows front, right, back light):
    toggle; the ground's colour (`six_way_ground` 0.2) from the terrain.
 7. The tower's white against the warmer photo cards (`photo_lit_tint`),
    and the haze at 35 km.
-8. The back-lit rim: the skin thinned E's wide glow to a silver lining of
-   a pixel or two at 35 km (`docs/perf/2026-10-21-edge-skin-tower`). If it
-   reads too dark against the sun, try a thinner skin (S1) or a larger card.
+8. **The back-lit rim** is pixel thin with the skin
+   (`docs/perf/2026-10-21-edge-skin-tower`): the bright rim is where a
+   sight line crosses about one mean free path, and S2 goes from nothing
+   to 12.5 m within the 40 m edge ramp, under a pixel at 35 km (~21 m/px).
+   E's rim was wide because its outer 100–200 m was thin (hence also its
+   frayed front-lit edges). Real clouds have both: a dense body and a
+   ragged thin fringe that makes the silver lining. Plan:
+   - **Fringe** (first): extend the profile outwards, a low density
+     (0.1–0.3) fading over 100–200 m beyond the displaced surface, then the
+     skin, then the interior. Front light should keep S2's shading, back
+     light gets a band of several pixels. The culling's clip range must
+     reach outwards too. Later made wispy (item 4) instead of a uniform halo.
+   - **Two-lobe phase** in the bake (e.g. g 0.8 forward, −0.2 back, mixed
+     Principled Volumes): brightens back-lit thin parts without darkening
+     the front-lit view; an add-on to the fringe, it can't widen a rim
+     with nothing thin to scatter in.
+   - Fallbacks: the back map baked from an E-like volume (the maps' shapes
+     then differ), or a rim term in the game shader from the alpha edge.
+     A larger card doesn't help: the rim is thin in metres.
+   - First test: S2 + fringe 0.15/100 m, 0.15/200 m, 0.3/150 m, one also
+     with the two-lobe phase; front, side and back light beside E and S2.
 
 **More clouds**
 

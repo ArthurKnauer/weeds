@@ -23,10 +23,11 @@ bake: 2026-10-20.
    `--save-blend <file> --blend-only` saves a scene to look at instead (EEVEE,
    blue sky). `--lights ...,sky` adds a sky-only reference render (see "Sky
    ambient").
-3. **Pack** (`tools/pack_six_way.py`, tested): two RGBA PNGs in Unity's
+3. **Pack** (`tools/pack_six_way.py`, tested): two RGBA DDS files in Unity's
    six-way layout, `pos` = right, top, back, alpha and `neg` = left, bottom,
    front, alpha. The lightmaps are sRGB-encoded, divided by the JSON's
-   `scale`. The JSON also holds the card's size in metres.
+   `scale`, with their own mipmaps averaged in linear light (see "Dark
+   edges"). The JSON also holds the card's size in metres.
 
 ## Material
 
@@ -134,8 +135,38 @@ every occluder counts (a start/count per tower into one index list; 4 per
 tower dropped up to 215). Cost +0.2 ms GPU with 50 towers
 (`docs/visual/2026-10-21-sun-facing-shadows`).
 
+## Dark edges where towers overlap (2026-10-21)
+
+Where one tower stands in front of another, the front one shows a dark,
+bluish outline (`docs/visual/2026-10-21-dark-cloud-edges`). The compositing
+is consistent: the cards are premultiplied over black, the shader adds
+`colour + background × (1 − alpha)`, the towers are sorted back to front,
+and at mip 0 the GPU decodes the sRGB texels before filtering, so colour and
+alpha are filtered alike. Shadows off and mip 0 leave the outline as it is.
+
+- **The outline is in the bake.** With the sun term alone it is there, with
+  the skylight term alone it is gone. In the front-lit map, S2's texels just
+  inside the silhouette carry 0.067 of radiance per unit alpha against
+  0.156 for the body (E: 0.052 against 0.113, over a 5 px ramp instead of
+  2): a near-opaque cloud seen edge-on with the sun behind the viewer is dark
+  at the limb, and S2's skin makes that limb a crisp line. Cycles draws the
+  same lines between the lobes of the one cloud ("an outline on each lobe",
+  `docs/cloud-detail.md`); over another, bright tower it reads as an outline,
+  tinted blue because the skylight takes over where the sunlight drops. The
+  side maps have no such limb (0.083 against 0.065).
+- **Mipmaps** (fixed): Godot's importer averages a PNG's sRGB bytes. On
+  premultiplied colour that loses light where alpha falls: at mip 2 the
+  front-lit edges kept 0.050 per unit alpha instead of 0.092 (mip 0: 0.091),
+  a darker rim on the distant towers (mip 1–3). The pack now writes DDS
+  files with their own mip chain, averaged in linear light (level 0 the same
+  bytes as before); Godot loads them as they are, without an import step.
+  Same size and format: screenshots only, the edges of distant towers and
+  small fragments a little lighter.
+
 ## Open
 
+- Dark outline of overlapping towers in front light (see "Dark edges"):
+  physical for S2's skin, a look to decide on.
 - Sky ambient: six-map is in the game since 2026-10-21 (F7 → Sky → Relit
   tower → "skylight from the six maps"; off = flat, both calibrated to the
   Cycles reference; `docs/perf/2026-10-21-six-way-sky-ambient`). To judge:

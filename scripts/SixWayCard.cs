@@ -7,8 +7,9 @@ namespace Meadow;
 /// <summary>
 /// A relightable cloud card baked from six sun directions
 /// (<c>docs/six-way-cloud-cards.md</c>): the metadata <c>tools/pack_six_way.py</c>
-/// writes beside its two textures, <c>&lt;prefix&gt;_pos.png</c> and
-/// <c>&lt;prefix&gt;_neg.png</c>. The channel layout lives in the pack tool and
+/// writes beside its two textures, <c>&lt;prefix&gt;_pos.dds</c> and
+/// <c>&lt;prefix&gt;_neg.dds</c> (with their own mipmaps, averaged in linear
+/// light; Godot loads them without an import step). The channel layout lives in the pack tool and
 /// <c>shaders/six_way.gdshaderinc</c>; <see cref="Positive"/> and
 /// <see cref="Negative"/> state it once more and <see cref="Load"/> checks
 /// each card's JSON against them, so a repacked layout cannot slip through.
@@ -23,8 +24,8 @@ public sealed record SixWayCard(float Scale, Vector2 Extent, Vector2I SizePx)
     /// <summary>The lights in the R, G and B channels of the <c>_neg</c> texture.</summary>
     public static readonly string[] Negative = { "left", "bottom", "front" };
 
-    public static string PositivePath(string jsonPath) => Prefix(jsonPath) + "_pos.png";
-    public static string NegativePath(string jsonPath) => Prefix(jsonPath) + "_neg.png";
+    public static string PositivePath(string jsonPath) => Prefix(jsonPath) + "_pos.dds";
+    public static string NegativePath(string jsonPath) => Prefix(jsonPath) + "_neg.dds";
 
     private static string Prefix(string jsonPath) =>
         jsonPath.EndsWith(".json", StringComparison.Ordinal) ? jsonPath[..^5] : jsonPath;

@@ -59,5 +59,35 @@ class EncodingTests(unittest.TestCase):
         self.assertEqual(psw.encode_srgb(np.float32(-0.01)), 0)
 
 
+class MipTests(unittest.TestCase):
+    def test_colour_averaged_in_linear_light(self):
+        # One premultiplied texel next to three empty ones: the mip holds a quarter of
+        # its linear colour and alpha, so colour per alpha stays the texel's.
+        tex = np.zeros((2, 2, 4), np.uint8)
+        tex[0, 0] = (*psw.encode_srgb(np.full(3, 0.4)), 255)
+        mip = psw.mip_chain(tex)[1][0, 0]
+        self.assertAlmostEqual(mip[3] / 255, 0.25, delta=0.003)
+        self.assertAlmostEqual(float(psw.srgb_to_linear(mip[0] / 255.0)), 0.1, delta=0.002)
+
+    def test_levels_halve_down_to_one_texel(self):
+        levels = psw.mip_chain(np.zeros((451, 512, 4), np.uint8))
+        self.assertEqual([lv.shape[:2] for lv in levels[:3]], [(451, 512), (225, 256), (112, 128)])
+        self.assertEqual(levels[-1].shape[:2], (1, 1))
+
+    def test_dds_round_trip(self):
+        import os
+        import tempfile
+
+        rng = np.random.default_rng(0)
+        levels = psw.mip_chain(rng.integers(0, 256, (6, 10, 4), dtype=np.uint8))
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "t.dds")
+            psw.write_dds(path, levels)
+            back = psw.read_dds(path)
+        self.assertEqual(len(back), len(levels))
+        for a, b in zip(back, levels):
+            np.testing.assert_array_equal(a, b)
+
+
 if __name__ == "__main__":
     unittest.main()

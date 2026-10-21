@@ -2,7 +2,7 @@
 
     python3 tools/pack_six_way.py <bake dir> <out prefix>
 
-Writes <prefix>_pos.png, <prefix>_neg.png and <prefix>.json. Layout (the
+Writes <prefix>_pos.dds, <prefix>_neg.dds and <prefix>.json. Layout (the
 Unity VFX Graph six-way convention, card space: x right, y up, z towards the
 viewer, so "back" is -z):
 
@@ -12,7 +12,10 @@ viewer, so "back" is -z):
 Each lightmap channel is the cloud's premultiplied radiance with the sun
 shining from that side, per unit sun irradiance, divided by the JSON's
 `scale` and stored sRGB-encoded (sample it with `source_color`). Alpha is
-1 - transmittance, linear. A shader blends the six by the sun direction in
+1 - transmittance, linear. The DDS files carry their own mipmaps, averaged in
+linear light: Godot's importer averages a PNG's sRGB bytes, which leaves the
+premultiplied colour too dark for its alpha at the edges (up to 45 % at mip 2,
+a dark rim on distant cards; docs/six-way-cloud-cards.md, "Mipmaps"). A shader blends the six by the sun direction in
 card space, multiplies by `scale` and the sun colour, and composites
 premultiplied: colour + background * (1 - alpha). The game reads this layout
 in shaders/six_way.gdshaderinc (mirrored and checked against the JSON's
@@ -22,6 +25,7 @@ together.
 
 import json
 import os
+import struct
 import sys
 
 import numpy as np
@@ -69,6 +73,61 @@ def pack(renders):
     return textures[0], textures[1], meta
 
 
+def mip_chain(tex):
+    """tex: (H, W, 4) uint8, sRGB premultiplied colour, linear alpha. Returns the
+    levels down to 1x1 (each half the size, rounded down, like Godot's), every
+    level a box average of the one above in linear light, so colour and alpha
+    stay in step."""
+    from PIL import Image
+
+    level = tex.astype(np.float32) / 255.0
+    level[..., :3] = srgb_to_linear(level[..., :3])
+    levels = [tex]
+    h, w = tex.shape[:2]
+    while w > 1 or h > 1:
+        w, h = max(1, w // 2), max(1, h // 2)
+        level = np.stack([np.asarray(Image.fromarray(level[..., c]).resize((w, h), Image.BOX))
+                          for c in range(4)], axis=-1)
+        out = np.empty(level.shape, np.uint8)
+        out[..., :3] = encode_srgb(level[..., :3])
+        out[..., 3] = np.round(np.clip(level[..., 3], 0, 1) * 255).astype(np.uint8)
+        levels.append(out)
+    return levels
+
+
+DXGI_FORMAT_R8G8B8A8_UNORM_SRGB = 29
+
+
+def write_dds(path, levels):
+    """An uncompressed RGBA8 sRGB DDS (DX10 header) with the given mip levels;
+    Godot loads it as an ImageTexture and keeps the levels."""
+    h, w = levels[0].shape[:2]
+    flags = 0x1 | 0x2 | 0x4 | 0x8 | 0x1000 | 0x20000  # caps, height, width, pitch, pixel format, mip count
+    header = struct.pack("<4s7I44x", b"DDS ", 124, flags, h, w, w * 4, 0, len(levels))
+    pixel_format = struct.pack("<2I4s5I", 32, 0x4, b"DX10", 0, 0, 0, 0, 0)  # fourCC
+    caps = struct.pack("<4I4x", 0x1000 | 0x400000 | 0x8, 0, 0, 0)  # texture, mipmap, complex
+    dx10 = struct.pack("<5I", DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, 3, 0, 1, 0)  # 2D, one layer
+    with open(path, "wb") as f:
+        f.write(header + pixel_format + caps + dx10)
+        for level in levels:
+            f.write(np.ascontiguousarray(level, np.uint8).tobytes())
+
+
+def read_dds(path):
+    """The mip levels of a DDS written by write_dds (for tests and previews)."""
+    data = open(path, "rb").read()
+    h, w, _, _, count = struct.unpack_from("<5I", data, 12)
+    if data[84:88] != b"DX10" or struct.unpack_from("<I", data, 128)[0] != DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+        raise ValueError(f"{path}: not an RGBA8 sRGB DDS")
+    levels, offset = [], 148
+    for _ in range(count):
+        n = h * w * 4
+        levels.append(np.frombuffer(data, np.uint8, n, offset).reshape(h, w, 4))
+        offset += n
+        w, h = max(1, w // 2), max(1, h // 2)
+    return levels
+
+
 def read_bake_info(bake_dir):
     info = {}
     path = os.path.join(bake_dir, "bake.txt")
@@ -80,8 +139,6 @@ def read_bake_info(bake_dir):
 
 
 def main(bake_dir, prefix):
-    from PIL import Image
-
     renders = {n: np.load(os.path.join(bake_dir, n + ".npy")) for n in LIGHTS}
     pos, neg, meta = pack(renders)
     info = read_bake_info(bake_dir)
@@ -89,8 +146,8 @@ def main(bake_dir, prefix):
         meta["extent_m"] = [float(v) for v in info["extent_m"].split()]
     meta["bake"] = info
     os.makedirs(os.path.dirname(os.path.abspath(prefix)), exist_ok=True)
-    Image.fromarray(pos, "RGBA").save(prefix + "_pos.png")
-    Image.fromarray(neg, "RGBA").save(prefix + "_neg.png")
+    write_dds(prefix + "_pos.dds", mip_chain(pos))
+    write_dds(prefix + "_neg.dds", mip_chain(neg))
     with open(prefix + ".json", "w") as f:
         json.dump(meta, f, indent=2)
     print(f"packed {prefix}: scale {meta['scale']:.4f}, {meta['size_px'][0]}x{meta['size_px'][1]} px")

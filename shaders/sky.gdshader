@@ -42,7 +42,10 @@ uniform int cloud_count = 0;
 uniform vec4 cloud_dir[MAX_CLOUDS];  // xyz: unit direction to card centre, w: slice (< 0: the six-way card)
 uniform vec4 cloud_size[MAX_CLOUDS]; // xy: half extents as tangents (x < 0 mirrors), z: fade, w: haze
 uniform vec4 cloud_rect[MAX_CLOUDS]; // content rect in slice UV: x0, y0, x1, y1 (six-way: x = range to the centre, m)
-uniform vec4 cloud_occluders[MAX_CLOUDS]; // six-way: up to 4 indices of cards that may shade this one, -1: none
+uniform vec4 cloud_occluders[MAX_CLOUDS]; // six-way: x = start, y = count of the cards that may shade it in occluder_indices
+// Indices (into the arrays above) of the cards that may shade each six-way card, four to a vec4
+// (CardShadow.MaxOccluderIndices).
+uniform vec4 occluder_indices[256];
 
 // The relit tower: a six-way card (six_way.gdshaderinc), set up by CloudField.cs.
 // Lightmaps are premultiplied radiance per unit sun irradiance / six_way_scale.
@@ -63,23 +66,28 @@ const float SIX_WAY_FLAT_SKY = 0.58;
 
 // The share of sunlight reaching the point p (metres from the eye) on six-way
 // card i past the cards that may shade it: each occluder's alpha where the
-// sun ray crosses its plane, blurred by six_way_shadow_softness.
+// sun ray passes it (turned towards the sun), blurred by six_way_shadow_softness.
 float six_way_sun_through(vec3 p, vec3 sun_dir, int i) {
 	float through = 1.0;
-	for (int k = 0; k < 4; k++) {
-		int j = int(cloud_occluders[i][k]);
-		if (j < 0) {
-			break;
-		}
+	int start = int(cloud_occluders[i].x);
+	int end = start + int(cloud_occluders[i].y);
+	for (int k = start; k < end; k++) {
+		int j = int(occluder_indices[k / 4][k % 4]);
 		float range = cloud_rect[j].x;
-		vec2 hit = six_way_shadow_hit(p, sun_dir, cloud_dir[j].xyz, range, cloud_size[j].xy);
+		vec3 hit = six_way_shadow_hit(p, sun_dir, cloud_dir[j].xyz, range, cloud_size[j].xy);
 		if (abs(hit.x) >= 1.0 || abs(hit.y) >= 1.0) {
 			continue;
 		}
-		vec2 th = hit * 0.5 + 0.5;
+		vec2 th = hit.xy * 0.5 + 0.5;
 		float texel = 2.0 * abs(cloud_size[j].x) * range / six_way_width; // metres per texel
 		float alpha = textureLod(six_way_pos, vec2(th.x, 1.0 - th.y), log2(max(six_way_shadow_softness / texel, 1.0))).a;
-		through *= 1.0 - alpha * cloud_size[j].z;
+		// The bake cuts the cloud at the card's edges (a flat base, a clipped wisp): fade them out,
+		// or a billboard turned towards the sun casts their straight lines.
+		vec2 edge = smoothstep(vec2(1.0), vec2(0.8), abs(hit.xy));
+		// The billboard stands for a cloud about as deep as it is wide: its shadow builds up over
+		// that depth instead of starting where the plane through its centre cuts other towers.
+		float deep = smoothstep(0.0, abs(cloud_size[j].x) * range, hit.z);
+		through *= 1.0 - alpha * edge.x * edge.y * deep * cloud_size[j].z;
 	}
 	return through;
 }

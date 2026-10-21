@@ -12,8 +12,13 @@ public readonly record struct ShadowCard(Vector3 Direction, Vector2 HalfSize, fl
 
 /// <summary>
 /// Cloud-on-cloud shadows between relit cloud cards: a point on one card is
-/// shaded by another card when the ray from it towards the sun crosses that
-/// card's plane inside its silhouette. The sky shader follows the ray per
+/// shaded by another card when the ray from it towards the sun passes through
+/// that card's silhouette. For its shadow, the occluder stands as a billboard
+/// turned towards the sun (the shortest rotation from facing the viewer):
+/// the sun sees it face-on, so its silhouette is never smeared, as on a card
+/// seen edge-on in side light. The silhouette is still the one the viewer
+/// sees, so the shadow's shape is right in back and front light and
+/// plausible in between. The sky shader follows the ray per
 /// pixel (<c>six_way_shadow_hit</c> in <c>shaders/six_way.gdshaderinc</c>,
 /// mirrored by <see cref="Hit"/>; parity test) and samples the occluder's
 /// alpha there; <see cref="Occluders"/> lists, once per frame, which cards
@@ -21,10 +26,11 @@ public readonly record struct ShadowCard(Vector3 Direction, Vector2 HalfSize, fl
 /// </summary>
 public static class CardShadow
 {
-    /// <summary>Occluders per card the sky shader follows (one vec4 of indices).</summary>
-    public const int MaxOccluders = 4;
+    /// <summary>Occluder indices of all cards together: <c>occluder_indices</c> in
+    /// <c>shaders/sky.gdshader</c> holds them four to a vec4.</summary>
+    public const int MaxOccluderIndices = 1024;
 
-    /// <summary><see cref="Hit"/>'s answer when the sun ray never reaches the card's plane.</summary>
+    /// <summary><see cref="Hit"/>'s answer when the occluder is not towards the sun from the point.</summary>
     public static readonly Vector2 NoHit = new(2f, 2f);
 
     private static (Vector3 Right, Vector3 Up) Frame(Vector3 direction)
@@ -41,31 +47,36 @@ public static class CardShadow
     }
 
     /// <summary>Where the ray from <paramref name="point"/> towards the sun (<paramref name="sun"/>, unit)
-    /// meets <paramref name="card"/>'s plane, in its card-local coordinates (inside: both within ±1);
-    /// <see cref="NoHit"/> if the ray runs parallel to the plane or away from it.</summary>
+    /// passes <paramref name="card"/> turned towards the sun, in its card-local coordinates (inside: both
+    /// within ±1); <see cref="NoHit"/> if the card's centre is not towards the sun from the point.</summary>
     public static Vector2 Hit(Vector3 point, Vector3 sun, ShadowCard card)
     {
-        float along = sun.Dot(card.Direction);
-        if (Mathf.Abs(along) < 1e-6f)
-            return NoHit;
-        float t = (card.Range - point.Dot(card.Direction)) / along;
+        Vector3 centre = card.Direction * card.Range;
+        float t = (centre - point).Dot(sun);
         if (t <= 0f)
             return NoHit;
-        return Local(point + sun * t, card);
+        return Local(point + sun * t - centre, sun, card, Frame(card.Direction));
     }
 
     public static bool Inside(Vector2 local) => Mathf.Abs(local.X) < 1f && Mathf.Abs(local.Y) < 1f;
 
-    private static Vector2 Local(Vector3 onPlane, ShadowCard card)
+    /// <summary>Card-local coordinates of <paramref name="offset"/> (metres from the card's centre, in the
+    /// plane facing the sun): turned back onto the card's own plane by the shortest rotation from ±sun
+    /// to the card's direction, then measured along its right and up.</summary>
+    private static Vector2 Local(Vector3 offset, Vector3 sun, ShadowCard card, (Vector3 Right, Vector3 Up) frame)
     {
-        var (right, up) = Frame(card.Direction);
-        Vector3 q = onPlane / card.Range;
-        return new Vector2(q.Dot(right) / card.HalfSize.X, q.Dot(up) / card.HalfSize.Y);
+        Vector3 facing = sun.Dot(card.Direction) >= 0f ? sun : -sun;
+        float c = facing.Dot(card.Direction);
+        Vector3 v = facing.Cross(card.Direction);
+        Vector3 onCard = offset * c + v.Cross(offset) + v * (v.Dot(offset) / (1f + c));
+        return new Vector2(onCard.Dot(frame.Right) / (card.HalfSize.X * card.Range),
+            onCard.Dot(frame.Up) / (card.HalfSize.Y * card.Range));
     }
 
     /// <summary>Whether any point of <paramref name="receiver"/> can be shaded by <paramref name="occluder"/>:
-    /// the receiver's rectangle moved along the sun onto the occluder's plane (a parallelogram,
-    /// spanned by the moved corners) overlaps the occluder. Conservative: never misses a <see cref="Hit"/>.</summary>
+    /// the receiver's rectangle moved along the sun onto the occluder's sun-facing plane (a
+    /// parallelogram, spanned by the moved corners) overlaps the occluder. Conservative: never
+    /// misses a <see cref="Hit"/>.</summary>
     public static bool MayShadow(ShadowCard receiver, ShadowCard occluder, Vector3 sun)
     {
         Span<Vector3> corners = stackalloc Vector3[4];
@@ -81,30 +92,28 @@ public static class CardShadow
 
     private static bool MayShadow(ReadOnlySpan<Vector3> corners, ShadowCard occluder, (Vector3 Right, Vector3 Up) frame, Vector3 sun)
     {
-        float along = sun.Dot(occluder.Direction);
-        if (Mathf.Abs(along) < 1e-6f)
-            return false;
+        Vector3 centre = occluder.Direction * occluder.Range;
         Vector2 lo = new(float.MaxValue, float.MaxValue), hi = new(float.MinValue, float.MinValue);
         bool towards = false;
         foreach (Vector3 p in corners)
         {
-            float t = (occluder.Range - p.Dot(occluder.Direction)) / along;
+            float t = (centre - p).Dot(sun);
             towards |= t > 0f;
-            Vector3 q = (p + sun * t) / occluder.Range;
-            var local = new Vector2(q.Dot(frame.Right) / occluder.HalfSize.X, q.Dot(frame.Up) / occluder.HalfSize.Y);
+            Vector2 local = Local(p + sun * t - centre, sun, occluder, frame);
             lo = new Vector2(Mathf.Min(lo.X, local.X), Mathf.Min(lo.Y, local.Y));
             hi = new Vector2(Mathf.Max(hi.X, local.X), Mathf.Max(hi.Y, local.Y));
         }
         return towards && lo.X < 1f && hi.X > -1f && lo.Y < 1f && hi.Y > -1f;
     }
 
-    /// <summary>For each card, the indices of up to <see cref="MaxOccluders"/> other cards that may
-    /// shade it, padded with -1 (the sky shader's <c>cloud_occluders</c>). Returns how many
-    /// occluders did not fit: those cast no shadow. Each card's corners and frame are
-    /// worked out once, so the n² pair tests are a few dot products each.</summary>
-    public static int Occluders(IReadOnlyList<ShadowCard> cards, Vector3 sun, Span<Vector4> lists)
+    /// <summary>For each card, the indices of the other cards that may shade it: card i's run in
+    /// <paramref name="indices"/> starts at <c>spans[i].X</c> and holds <c>spans[i].Y</c> of them (the sky
+    /// shader's <c>cloud_occluders</c> and <c>occluder_indices</c>). Returns how many occluders did not
+    /// fit: those cast no shadow. Each card's corners and frame are worked out once, so the n² pair
+    /// tests are a few dot products each.</summary>
+    public static int Occluders(IReadOnlyList<ShadowCard> cards, Vector3 sun, Span<Vector2> spans, Span<float> indices)
     {
-        int dropped = 0;
+        int dropped = 0, used = 0;
         int count = cards.Count;
         Span<Vector3> corners = count <= 64 ? stackalloc Vector3[4 * count] : new Vector3[4 * count];
         Span<(Vector3 Right, Vector3 Up)> frames = count <= 64 ? stackalloc (Vector3, Vector3)[count] : new (Vector3, Vector3)[count];
@@ -113,21 +122,19 @@ public static class CardShadow
             Corners(cards[i], corners.Slice(4 * i, 4));
             frames[i] = Frame(cards[i].Direction);
         }
-        Span<float> found = stackalloc float[MaxOccluders];
         for (int i = 0; i < count; i++)
         {
-            int n = 0;
-            found.Fill(-1f);
+            int start = used;
             for (int j = 0; j < count; j++)
             {
                 if (j == i || !MayShadow(corners.Slice(4 * i, 4), cards[j], frames[j], sun))
                     continue;
-                if (n < MaxOccluders)
-                    found[n++] = j;
+                if (used < indices.Length)
+                    indices[used++] = j;
                 else
                     dropped++;
             }
-            lists[i] = new Vector4(found[0], found[1], found[2], found[3]);
+            spans[i] = new Vector2(start, used - start);
         }
         return dropped;
     }

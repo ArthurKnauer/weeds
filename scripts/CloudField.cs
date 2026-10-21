@@ -129,7 +129,9 @@ public partial class CloudField : Node
     private readonly List<ShadowCard> _shadowCards = new();
     private (Vector3 Sun, float Bearing, float Distance, float Scale, float Base, int Count, int Seed)? _listedFor;
     private readonly int[] _towerSlot = new int[TowerSlots];
-    private readonly Vector4[] _towerOccluders = new Vector4[TowerSlots];
+    private readonly Vector2[] _towerSpans = new Vector2[TowerSlots];
+    private readonly float[] _occluderIndices = new float[CardShadow.MaxOccluderIndices];
+    private readonly Vector4[] _occluderIndicesPacked = new Vector4[CardShadow.MaxOccluderIndices / 4];
     private bool _towerDirectionalSky = true;
     private SixWayCard? _tower;
 
@@ -166,7 +168,7 @@ public partial class CloudField : Node
     private static readonly StringName CloudCount = "cloud_count", HorizonDip = "horizon_dip",
         CloudDir = "cloud_dir", CloudSize = "cloud_size", CloudRect = "cloud_rect", NoiseLayer = "noise_layer",
         SixWaySunlight = "six_way_sunlight", SixWaySkylight = "six_way_skylight",
-        SixWayDirectionalSky = "six_way_directional_sky", CloudOccluders = "cloud_occluders",
+        SixWayDirectionalSky = "six_way_directional_sky", CloudOccluders = "cloud_occluders", OccluderIndices = "occluder_indices",
         SixWayShadows = "six_way_shadows", SixWayShadowSoftness = "six_way_shadow_softness";
 
     public int VisibleCount { get; private set; }
@@ -338,7 +340,8 @@ public partial class CloudField : Node
             _sky.SetShaderParameter(CloudOccluders, occluders);
     }
 
-    /// <summary>Which towers may shade which (<see cref="CardShadow.Occluders"/>), as slots of this frame's cards.</summary>
+    /// <summary>Which towers may shade which (<see cref="CardShadow.Occluders"/>): per card, the
+    /// start and count of its run in <c>occluder_indices</c> (slots of this frame's cards).</summary>
     private void TowerOccluders()
     {
         if (!_towerShadows || Sun == null || _shadowCards.Count < 2)
@@ -349,16 +352,22 @@ public partial class CloudField : Node
         var key = (sun, TowerBearing, TowerDistance, TowerScale, TowerBaseAltitude, _placedCount, _placedSeed);
         if (_listedFor != key)
         {
-            CardShadow.Occluders(_shadowCards, sun, _towerOccluders);
+            int dropped = CardShadow.Occluders(_shadowCards, sun, _towerSpans, _occluderIndices);
+            if (dropped > 0)
+                GD.PushWarning($"CloudField: {dropped} tower shadows dropped, more than {CardShadow.MaxOccluderIndices} occluders");
             _listedFor = key;
         }
+        // Tower numbers to this frame's slots (drifting photo cards move the towers' slots).
+        int used = 0;
         for (int i = 0; i < _shadowCards.Count; i++)
         {
-            Vector4 list = _towerOccluders[i];
-            for (int k = 0; k < 4; k++)
-                list[k] = list[k] < 0f ? -1f : _towerSlot[(int)list[k]];
-            _occluders[_towerSlot[i]] = list;
+            _occluders[_towerSlot[i]] = new Vector4(_towerSpans[i].X, _towerSpans[i].Y, 0f, 0f);
+            used = Math.Max(used, (int)(_towerSpans[i].X + _towerSpans[i].Y));
         }
+        for (int k = 0; k < used; k++)
+            _occluderIndicesPacked[k / 4][k % 4] = _towerSlot[(int)_occluderIndices[k]];
+        using (Variant packed = _occluderIndicesPacked)
+            _sky!.SetShaderParameter(OccluderIndices, packed);
     }
 
     private float Haze(float distance) => 1f - Mathf.Exp(-distance / HazeDistance);

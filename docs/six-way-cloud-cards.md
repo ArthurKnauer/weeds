@@ -127,6 +127,13 @@ Front light: the shadows on the towers behind are too dark and blue (only
 skylight left); to tune. Cost +0.04 ms GPU with the sky full of towers
 (`docs/visual/2026-10-21-tower-shadows`).
 
+The occluder's own plane smeared its silhouette in side light (seen nearly
+edge-on): since then each occluder casts its shadow as a billboard turned
+towards the sun, building up over the cloud's depth (as deep as wide), and
+every occluder counts (a start/count per tower into one index list; 4 per
+tower dropped up to 215). Cost +0.2 ms GPU with 50 towers
+(`docs/visual/2026-10-21-sun-facing-shadows`).
+
 ## Open
 
 - Sky ambient: six-map is in the game since 2026-10-21 (F7 → Sky → Relit

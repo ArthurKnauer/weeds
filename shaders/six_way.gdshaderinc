@@ -53,24 +53,27 @@ vec3 six_way_sky(vec4 pos, vec4 neg, vec3 sky, vec3 ground, float scale) {
 }
 
 // Cloud-on-cloud shadows (scripts/CardShadow.cs, mirrored by CardShadow.Hit):
-// where the ray from point p (metres from the eye) towards the sun meets the
-// plane of the card at to_card (unit direction to its centre, `range` metres
-// away, half size `half_size` as tangents, x < 0 mirrored), in that card's
-// local coordinates (inside: both within +-1); vec2(2.0) if the ray runs
-// parallel to the plane or away from it.
-vec2 six_way_shadow_hit(vec3 p, vec3 sun_dir, vec3 to_card, float range, vec2 half_size) {
-	float along = dot(sun_dir, to_card);
-	if (abs(along) < 1e-6) {
-		return vec2(2.0);
-	}
-	float t = (range - dot(p, to_card)) / along;
+// where the ray from point p (metres from the eye) towards the sun passes the
+// card at to_card (unit direction to its centre, `range` metres away, half
+// size `half_size` as tangents, x < 0 mirrored) turned towards the sun (the
+// shortest rotation from facing the viewer: the sun sees it face-on), in that
+// card's local coordinates (inside: both within +-1), and in z how far
+// towards the sun the card's centre is (m); vec3(2.0, 2.0, 0.0) if it is not.
+vec3 six_way_shadow_hit(vec3 p, vec3 sun_dir, vec3 to_card, float range, vec2 half_size) {
+	vec3 centre = to_card * range;
+	float t = dot(centre - p, sun_dir);
 	if (t <= 0.0) {
-		return vec2(2.0);
+		return vec3(2.0, 2.0, 0.0);
 	}
-	vec3 q = (p + sun_dir * t) / range;
+	vec3 offset = p + sun_dir * t - centre;
+	// Back onto the card's own plane: the shortest rotation from +-sun to to_card.
+	vec3 facing = dot(sun_dir, to_card) >= 0.0 ? sun_dir : -sun_dir;
+	float c = dot(facing, to_card);
+	vec3 v = cross(facing, to_card);
+	vec3 on_card = offset * c + cross(v, offset) + v * (dot(v, offset) / (1.0 + c));
 	vec3 right = normalize(cross(to_card, vec3(0.0, 1.0, 0.0)));
 	vec3 up = cross(right, to_card);
-	return vec2(dot(q, right), dot(q, up)) / half_size;
+	return vec3(vec2(dot(on_card, right), dot(on_card, up)) / (half_size * range), t);
 }
 
 #endif

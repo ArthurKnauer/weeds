@@ -316,11 +316,12 @@ public partial class TestRunner
     {
         ShadowCard front = NorthCard(25_000f), back = NorthCard(35_000f);
         Vector3 centre = CardShadow.PointOn(front, Vector2.Zero);
-        // Sun behind the cards, 20 deg up: the ray from the front card's centre climbs
-        // 10 km * tan 20 = 3.64 km by the back card's plane, so it meets the back card
-        // above its centre, and the back card's shadow lands lower on the front one.
+        // Sun behind the cards, 20 deg up. The back card casts its shadow as a billboard
+        // turned towards the sun: the ray from the front card's centre passes it
+        // 10 km * sin 20 = 3.42 km above its centre (the card is 7 km tall, half of it
+        // 0.2 * 35 km), so the back card's shadow lands lower on the front one.
         Vector2 hit = CardShadow.Hit(centre, SunNorth(20f), back);
-        float want = 10_000f * Mathf.Tan(Mathf.DegToRad(20f)) / 35_000f / 0.2f;
+        float want = 10_000f * Mathf.Sin(Mathf.DegToRad(20f)) / (0.2f * 35_000f);
         Check(Mathf.Abs(hit.X) < 1e-4f && Mathf.Abs(hit.Y - want) < 1e-3f, $"sun above: hit {hit}, expected (0, {want})");
         Vector2 below = CardShadow.Hit(centre, SunNorth(-20f), back);
         Check(Mathf.Abs(below.Y + want) < 1e-3f, $"sun below: hit {below}, expected (0, {-want})");
@@ -331,7 +332,7 @@ public partial class TestRunner
         Vector2 onFront = CardShadow.Hit(CardShadow.PointOn(back, Vector2.Zero), behindViewer, front);
         Check(CardShadow.Inside(onFront) && onFront.Y > 0f, $"front-lit: the front card must shade the back one, hit {onFront}");
         // A mirrored occluder (negative width) is seen flipped: so is its shadow.
-        Vector3 east = SunNorth(20f) + new Vector3(0.1f, 0f, 0f);
+        Vector3 east = (SunNorth(20f) + new Vector3(0.1f, 0f, 0f)).Normalized();
         float x = CardShadow.Hit(centre, east, back).X;
         ShadowCard mirrored = back with { HalfSize = new Vector2(-0.2f, 0.2f) };
         Check(x > 0f && Mathf.Abs(CardShadow.Hit(centre, east, mirrored).X + x) < 1e-5f, "a mirrored occluder flips the hit");
@@ -346,7 +347,7 @@ public partial class TestRunner
         for (int n = 0; n < 300; n++)
         {
             var cards = new List<ShadowCard>();
-            for (int i = 0; i <= CardShadow.MaxOccluders; i++) // never more candidates than fit
+            for (int i = 0; i < 12; i++)
             {
                 float bearing = (R() - 0.5f) * 0.8f;
                 var dir = new Vector3(Mathf.Sin(bearing), 0.05f + 0.2f * R(), -Mathf.Cos(bearing)).Normalized();
@@ -354,8 +355,11 @@ public partial class TestRunner
                     15_000f + 70_000f * R()));
             }
             var sun = new Vector3(R() - 0.5f, R() - 0.3f, R() - 0.5f).Normalized();
-            var lists = new Vector4[cards.Count];
-            Check(CardShadow.Occluders(cards, sun, lists) == 0, "no occluder may be dropped");
+            var spans = new Vector2[cards.Count];
+            var indices = new float[CardShadow.MaxOccluderIndices];
+            Check(CardShadow.Occluders(cards, sun, spans, indices) == 0, "no occluder may be dropped");
+            bool Listed(int receiver, int occluder) =>
+                indices.AsSpan((int)spans[receiver].X, (int)spans[receiver].Y).Contains(occluder);
             for (int i = 0; i < cards.Count; i++)
             {
                 for (int k = 0; k < 20; k++)
@@ -366,20 +370,22 @@ public partial class TestRunner
                         if (j == i || !CardShadow.Inside(CardShadow.Hit(p, sun, cards[j])))
                             continue;
                         hits++;
-                        Check(Listed(lists[i], j), $"case {n}: card {j} shades card {i} but is not in its list");
+                        Check(Listed(i, j), $"case {n}: card {j} shades card {i} but is not in its list");
                     }
                 }
-                Check(!Listed(lists[i], i), "a card must not list itself");
+                Check(!Listed(i, i), "a card must not list itself");
             }
         }
         Check(hits > 100, $"too few shadow hits to test ({hits})");
         // An occluder far off to the side shades nothing.
         ShadowCard receiver = NorthCard(25_000f), aside = NorthCard(35_000f) with { Direction = new Vector3(1f, 0f, -1f).Normalized() };
         Check(!CardShadow.MayShadow(receiver, aside, SunNorth(20f)), "an occluder 45 deg aside must not be listed");
+        // More occluders than the index array holds: the overflow is counted, the spans stay valid.
+        var many = Enumerable.Range(0, 40).Select(i => NorthCard(20_000f + 1_000f * i)).ToList();
+        var manySpans = new Vector2[many.Count];
+        int dropped = CardShadow.Occluders(many, SunNorth(5f), manySpans, new float[100]);
+        Check(dropped > 0 && manySpans.All(s => s.X + s.Y <= 100), $"overflow: dropped {dropped}, spans within the array");
     }
-
-    private static bool Listed(Vector4 list, int index) =>
-        list.X == index || list.Y == index || list.Z == index || list.W == index;
 
     [Test("Tower field scatter is seeded and in range")]
     private static void TowerFieldScatter()

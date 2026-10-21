@@ -21,7 +21,7 @@ void fragment() {
 	vec3 right = normalize(cross(receiver_dir, vec3(0.0, 1.0, 0.0)));
 	vec3 up = cross(right, receiver_dir);
 	vec3 p = receiver_size.z * (receiver_dir + right * local.x * receiver_size.x + up * local.y * receiver_size.y);
-	vec2 hit = six_way_shadow_hit(p, sun, occluder_dir, occluder_size.z, occluder_size.xy);
+	vec2 hit = six_way_shadow_hit(p, sun, occluder_dir, occluder_size.z, occluder_size.xy).xy;
 	uint bits = floatBitsToUint(component == 0 ? hit.x : hit.y);
 	COLOR = vec4(
 			float(bits & 255u),

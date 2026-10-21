@@ -37,4 +37,19 @@ float six_way_radiance(vec4 pos, vec4 neg, vec3 sun, float scale) {
 	return six_way_light(pos, neg, sun) * scale * SIX_WAY_TO_LIGHT_ENERGY;
 }
 
+// Skylight from the same lightmaps: the sky as six lights, one per map, each
+// standing for a sixth of the sphere (irradiance = radiance x 2pi/3; a Cycles
+// sky-only render of a baked tower fits 2.03). The sky above lights the top
+// map, the ground below the bottom map, their mean the four side maps (each
+// sees half sky, half ground). Unlike a flat skylight x alpha it keeps the
+// lobes, a brighter top and a darker base (docs/six-way-cloud-cards.md).
+const float SIX_WAY_SKY_SOLID_ANGLE = 2.0943951;
+
+// The card's premultiplied radiance under a sky of radiance `sky` above the
+// horizon and `ground` below; radiance in, radiance out (no light-energy pi).
+vec3 six_way_sky(vec4 pos, vec4 neg, vec3 sky, vec3 ground, float scale) {
+	vec3 lit = pos.g * sky + neg.g * ground + (pos.r + neg.r + pos.b + neg.b) * 0.5 * (sky + ground);
+	return lit * scale * SIX_WAY_SKY_SOLID_ANGLE;
+}
+
 #endif

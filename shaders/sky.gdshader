@@ -51,7 +51,12 @@ uniform sampler2D six_way_neg : source_color, hint_default_transparent, filter_l
 uniform float six_way_scale = 1.0;
 uniform float six_way_width = 512.0; // texels per row
 uniform float six_way_sunlight = 1.0;
-uniform float six_way_skylight = 0.8; // share of the sky colour lighting it
+uniform float six_way_skylight = 1.0; // multiplies the skylight (1: as a Cycles sky-only render)
+uniform bool six_way_directional_sky = true; // the sky as six lights; off: a flat skylight x alpha
+uniform float six_way_ground = 0.2; // radiance from below as a share of the sky's: the meadow's albedo
+// The flat skylight's best fit to a Cycles sky-only render of a baked tower
+// (docs/six-way-cloud-cards.md, "Sky ambient").
+const float SIX_WAY_FLAT_SKY = 0.58;
 
 // Composites the photo clouds back to front over col; returns their coverage.
 float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3 horizon, inout vec3 col) {
@@ -87,9 +92,12 @@ float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3
 			}
 			vec4 neg = textureLod(six_way_neg, uv, lod);
 			float light = six_way_radiance(pos, neg, six_way_sun(f, sun_dir), six_way_scale);
+			vec3 sky = mix(horizon, sky_zenith(), 0.45);
+			vec3 ambient = six_way_directional_sky
+					? six_way_sky(pos, neg, sky, sky * six_way_ground, six_way_scale)
+					: sky * SIX_WAY_FLAT_SKY * pos.a;
 			// Premultiplied, like the bake: colour + background * (1 - alpha).
-			vec3 cloud = (sun_col * six_way_sunlight * light
-					+ mix(horizon, sky_zenith(), 0.45) * six_way_skylight * pos.a) * cloud_size[i].z;
+			vec3 cloud = (sun_col * six_way_sunlight * light + ambient * six_way_skylight) * cloud_size[i].z;
 			cloud = mix(cloud, horizon * alpha, cloud_size[i].w * mix(1.0, 0.75, t.y));
 			col = cloud + col * (1.0 - alpha);
 			cover = 1.0 - (1.0 - cover) * (1.0 - alpha);

@@ -44,6 +44,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--lighting=Morning`: start with a preset (`golden-hour` finds "Golden hour").
 - `--clouds=photo|volumetric|none`: which clouds the sky shows (F7 → Sky → Clouds).
 - `--tower-bearing=DEG`: compass bearing of the relit cloud tower, a six-way card (0 north, 90 east; F7 → Sky → Relit tower).
+- `--tower-skylight=X`, `--tower-card=res://….json`: the tower's skylight multiplier, another six-way card for it.
 - `--msaa=off|2x|4x|8x`, `--screen-aa=off|fxaa|smaa`, `--render-scale=1.5`: start with this antialiasing.
 - `--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode.
 - `--motion-blur=off`: start without the motion blur. `--blur-probe=YAW,PITCH[,FORWARD]`: the blur sees a camera turned by these degrees (and moved forward this many metres) every frame, for screenshots and the bench.

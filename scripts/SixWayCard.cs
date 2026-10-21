@@ -62,4 +62,13 @@ public sealed record SixWayCard(float Scale, Vector2 Extent, Vector2I SizePx)
         sun.X * sun.X * (sun.X >= 0f ? pos.X : neg.X)
         + sun.Y * sun.Y * (sun.Y >= 0f ? pos.Y : neg.Y)
         + sun.Z * sun.Z * (sun.Z <= 0f ? pos.Z : neg.Z); // pos's third map is back (-z)
+
+    /// <summary>Mirror of <c>SIX_WAY_SKY_SOLID_ANGLE</c>: each of the six lights stands for a sixth of the sphere.</summary>
+    public const float SkySolidAngle = Mathf.Tau / 3f;
+
+    /// <summary>Mirror of <c>six_way_sky</c> for one colour channel: the card's radiance (in units of
+    /// the pack's scale) under a sky of radiance <paramref name="sky"/> above the horizon and
+    /// <paramref name="ground"/> below, the sky as six lights, one per lightmap.</summary>
+    public static float Sky(Vector4 pos, Vector4 neg, float sky, float ground) =>
+        (pos.Y * sky + neg.Y * ground + (pos.X + neg.X + pos.Z + neg.Z) * 0.5f * (sky + ground)) * SkySolidAngle;
 }

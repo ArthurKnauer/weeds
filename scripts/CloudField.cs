@@ -71,7 +71,7 @@ public partial class CloudField : Node
         set { _towerSunlight = value; _sky?.SetShaderParameter(SixWaySunlight, value); }
     }
 
-    /// <summary>Skylight on the tower, as a share of the sky's colour.</summary>
+    /// <summary>Multiplies the skylight on the tower (1: as a Cycles sky-only render of a baked tower).</summary>
     [Export]
     public float TowerSkylight
     {
@@ -79,7 +79,17 @@ public partial class CloudField : Node
         set { _towerSkylight = value; _sky?.SetShaderParameter(SixWaySkylight, value); }
     }
 
-    private float _towerSunlight = 1f, _towerSkylight = 0.8f;
+    /// <summary>Skylight from the six lightmaps (the sky as six lights: lobes, a bright top, a
+    /// darker base); off: a flat skylight times the card's opacity.</summary>
+    [Export]
+    public bool TowerDirectionalSky
+    {
+        get => _towerDirectionalSky;
+        set { _towerDirectionalSky = value; _sky?.SetShaderParameter(SixWayDirectionalSky, value); }
+    }
+
+    private float _towerSunlight = 1f, _towerSkylight = 1f;
+    private bool _towerDirectionalSky = true;
     private SixWayCard? _tower;
 
     /// <summary><c>cloud_dir.w</c> of the tower's card: the shader draws it from the six-way textures.</summary>
@@ -113,7 +123,8 @@ public partial class CloudField : Node
     // Set every frame: StringNames made from strings each call would be finalizable garbage.
     private static readonly StringName CloudCount = "cloud_count", HorizonDip = "horizon_dip",
         CloudDir = "cloud_dir", CloudSize = "cloud_size", CloudRect = "cloud_rect", NoiseLayer = "noise_layer",
-        SixWaySunlight = "six_way_sunlight", SixWaySkylight = "six_way_skylight";
+        SixWaySunlight = "six_way_sunlight", SixWaySkylight = "six_way_skylight",
+        SixWayDirectionalSky = "six_way_directional_sky";
 
     public int VisibleCount { get; private set; }
 
@@ -136,10 +147,15 @@ public partial class CloudField : Node
             GD.PushWarning($"CloudField: {_clouds.Count} clouds exceed the shader limit of {photoSlots} (and {TowerSlots} tower); extras are dropped.");
             _clouds.RemoveRange(photoSlots, _clouds.Count - photoSlots);
         }
+        if (CommandLine.Value("--tower-card") is { } card)
+            TowerPath = card;
         LoadTower();
         if (float.TryParse(CommandLine.Value("--tower-bearing"), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out float bearing))
             TowerBearing = bearing;
+        if (float.TryParse(CommandLine.Value("--tower-skylight"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float skylight))
+            TowerSkylight = skylight;
         Shown = _shown;
     }
 
@@ -160,6 +176,7 @@ public partial class CloudField : Node
         _sky.SetShaderParameter("six_way_width", (float)_tower.SizePx.X);
         TowerSunlight = _towerSunlight;
         TowerSkylight = _towerSkylight;
+        TowerDirectionalSky = _towerDirectionalSky;
     }
 
     /// <summary>The tower as a cloud of its own: a sprite covering the whole texture

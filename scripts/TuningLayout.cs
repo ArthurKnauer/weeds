@@ -78,6 +78,7 @@ public static class TuningLayout
     public const string TowerDistance = "tower_distance";
     public const string TowerSunlight = "tower_sunlight";
     public const string TowerSkylight = "tower_skylight";
+    public const string TowerDirectionalSky = "tower_directional_sky";
     public const string ValleyMist = "valley_mist";
     public const string ValleyMistDensity = "valley_mist_density";
     public const string LimiterEnabled = "roughness_limiter_enabled";
@@ -344,6 +345,7 @@ public static class TuningLayout
                 new NodeEntry(TowerOn, "on"),
                 new NodeEntry(TowerBearing, "bearing (°, 0 north, 90 east)"), new NodeEntry(TowerDistance, "distance (m)"),
                 new NodeEntry(TowerSunlight, "sunlight"), new NodeEntry(TowerSkylight, "skylight"),
+                new NodeEntry(TowerDirectionalSky, "skylight from the six maps"),
             }),
             new("Volumetric clouds: shape (SunshineClouds2)", new TuningEntry[]
             {

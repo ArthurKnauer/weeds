@@ -151,7 +151,11 @@ public partial class TuningPanel
         yield return TowerFloat("TowerSunlight", () => photo.TowerSunlight, v => photo.TowerSunlight = v,
             TuningLayout.TowerSunlight, "multiplies the baked sunlight (1: as baked)", (0, 3, 0.01));
         yield return TowerFloat("TowerSkylight", () => photo.TowerSkylight, v => photo.TowerSkylight = v,
-            TuningLayout.TowerSkylight, "skylight on the tower as a share of the sky colour", (0, 2, 0.01));
+            TuningLayout.TowerSkylight, "multiplies the skylight on the tower (1: as a Cycles sky-only render)", (0, 2, 0.01));
+        yield return new Tunable("CloudField", "TowerDirectionalSky", towerHeading, "TowerDirectionalSky = ",
+            () => photo.TowerDirectionalSky, Loaded(photo.TowerDirectionalSky), v => photo.TowerDirectionalSky = v.AsBool(),
+            TuningLayout.TowerDirectionalSky, "CloudField.TowerDirectionalSky: skylight from the six lightmaps (lobes, bright top, "
+            + "darker base); off: a flat skylight times the opacity");
         foreach (Tunable tunable in VolumetricTunables())
             yield return tunable;
         yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",

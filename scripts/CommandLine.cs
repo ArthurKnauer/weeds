@@ -13,6 +13,8 @@ namespace Meadow;
 /// <item>`--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>
 /// <item>`--clouds=photo|volumetric|none`: which clouds the sky shows (<see cref="Clouds"/>).</item>
 /// <item>`--tower-bearing=DEG`: compass bearing of the relit cloud tower, 0 north, 90 east (<see cref="CloudField.TowerBearing"/>).</item>
+/// <item>`--tower-skylight=X`: multiplies the tower's skylight (<see cref="CloudField.TowerSkylight"/>).</item>
+/// <item>`--tower-card=res://….json`: another six-way card for the tower (<see cref="CloudField.TowerPath"/>).</item>
 /// <item>`--msaa=4x`, `--screen-aa=smaa`, `--render-scale=1.5`: start with this antialiasing (<see cref="Antialiasing"/>).</item>
 /// <item>`--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode (<see cref="ShadingRate"/>).</item>
 /// <item>`--menu`: start with the pause menu open (<see cref="SettingsMenu"/>).</item>

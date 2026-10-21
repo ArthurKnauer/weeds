@@ -76,7 +76,8 @@ it sorts back to front with the photo cards and gets their haze and fade.
   blue is *back*, -z). Times `scale`, times π (Cycles renders a white
   Lambertian surface under a sun of strength 1 at 1/π; Godot's lights carry
   the π), times the sun colour and `TowerSunlight`; plus the sky colour
-  (horizon/zenith mix, as the photo cards) × `TowerSkylight` (0.8) × alpha.
+  (horizon/zenith mix, as the photo cards) × `TowerSkylight` (0.8) × alpha;
+  since replaced by skylight from the six maps (see "Sky ambient").
   Premultiplied: `col = L + col * (1 - alpha)`.
 - **Layout check:** `SixWayCard.Load` rejects a JSON whose `positive` /
   `negative` lists differ from the shader's; tests check the frame (sun
@@ -109,8 +110,10 @@ bake light `sky` (no sun; a sky of radiance `--sky-up` 1 above the horizon,
 
 ## Open
 
-- Sky ambient: six-map (cheap, the shader reads all six maps already) or
-  flat; judge in the game, mostly where the visible side is in shadow.
+- Sky ambient: six-map is in the game since 2026-10-21 (F7 → Sky → Relit
+  tower → "skylight from the six maps"; off = flat, both calibrated to the
+  Cycles reference; `docs/perf/2026-10-21-six-way-sky-ambient`). To judge:
+  six-map against flat, mostly where the visible side is in shadow.
 
 - The box cuts a wisp at the card's left edge, and fragments of neighbouring
   clouds sit in its lower right. Masking by the cloud's connected component

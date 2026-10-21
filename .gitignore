@@ -3,6 +3,7 @@
 bin/
 obj/
 *.user
+.idea/
 __pycache__/
 # Full-frame screenshots stay local (CLAUDE.md, perf rule); commit JPEGs or crops.
 docs/**/*.png

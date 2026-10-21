@@ -115,6 +115,18 @@ bake light `sky` (no sun; a sky of radiance `--sky-up` 1 above the horizon,
   density)`), which needs the 3D field. Their Beer's law, "powder" and
   multiple-scattering terms approximate what the Cycles bake already holds.
 
+## Many towers, shading each other (2026-10-21)
+
+F7 → Sky → "More towers": the tower card scattered 50 times around the
+first (`TowerField`, half mirrored; a mirrored card flips the sun's x), and
+cloud-on-cloud shadows: per pixel, the sun ray is followed to the planes of
+up to 4 towers that may shade it (`CardShadow`, lists on the CPU, rebuilt
+when the sun or the towers' settings change) and their alpha dims the
+sunlight. Back light: towers in another's shadow lose their silver lining.
+Front light: the shadows on the towers behind are too dark and blue (only
+skylight left); to tune. Cost +0.04 ms GPU with the sky full of towers
+(`docs/visual/2026-10-21-tower-shadows`).
+
 ## Open
 
 - Sky ambient: six-map is in the game since 2026-10-21 (F7 → Sky → Relit

@@ -99,6 +99,7 @@ public partial class Clouds : Node
             else
                 GD.PushWarning($"Clouds: no cloud mode '{name}' (have: {string.Join(", ", ModeNames)}).");
         }
+        Photo.Sun = Sun;
         Apply();
     }
 

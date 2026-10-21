@@ -13,16 +13,17 @@ namespace Meadow;
 /// Among them stands one relightable tower (<see cref="SixWayCard"/>): a
 /// cumulonimbus baked from six sun directions, lit in the shader by the real
 /// sun. It stays at a fixed bearing and distance from the viewer, so it is
-/// easy to find and to turn against the sun (F7 → Sky → Relit tower). A
-/// second, mirrored copy can stand in front of it, to see how the silver
-/// linings look where two clouds overlap.
+/// easy to find and to turn against the sun (F7 → Sky → Relit tower). More
+/// copies of it, mirrored at random, can be scattered around it
+/// (<see cref="TowerField"/>), to see how silver linings overlap; the towers
+/// shade each other (<see cref="CardShadow"/>).
 /// </summary>
 public partial class CloudField : Node
 {
     /// <summary>Must match <c>MAX_CLOUDS</c> in <c>shaders/sky.gdshader</c> (checked by a test).</summary>
-    public const int MaxClouds = 200;
-    /// <summary>Slots of <see cref="MaxClouds"/> kept for the relit tower.</summary>
-    public const int TowerSlots = 2;
+    public const int MaxClouds = 256;
+    /// <summary>Slots of <see cref="MaxClouds"/> kept for the relit towers.</summary>
+    public const int TowerSlots = 50;
 
     [Export] public WorldEnvironment WorldEnvironment { get; set; } = null!;
     [Export] public Node3D Viewer { get; set; } = null!;
@@ -66,15 +67,32 @@ public partial class CloudField : Node
     [Export] public float TowerDistance { get; set; } = 35_000f;
     /// <summary>Size of the tower's card relative to the baked cloud (1: 10.9 km wide, 9.6 km tall).</summary>
     [Export] public float TowerScale { get; set; } = 3f;
-    /// <summary>Shows a second, mirrored tower in front of the first.</summary>
-    [Export] public bool Tower2Visible { get; set; } = true;
-    /// <summary>Bearing of the second tower relative to <see cref="TowerBearing"/> in degrees
-    /// (negative: to the left as seen from the viewer).</summary>
-    [Export] public float Tower2BearingOffset { get; set; } = -10f;
-    /// <summary>Horizontal distance of the second tower from the viewer in metres.</summary>
-    [Export] public float Tower2Distance { get; set; } = 25_000f;
-    /// <summary>Size of the second tower's card relative to the baked cloud.</summary>
-    [Export] public float Tower2Scale { get; set; } = 1.5f;
+    /// <summary>Number of relit towers: the first (above) and more scattered around it
+    /// (<see cref="TowerField"/>), up to <see cref="TowerSlots"/>.</summary>
+    [Export(PropertyHint.Range, "1,50,1")] public int TowerCount { get; set; } = 50;
+    /// <summary>Seed of the scattered towers.</summary>
+    [Export] public int TowerSeed { get; set; } = 1;
+
+    /// <summary>The towers shade each other: a tower's sunlight is dimmed where another
+    /// tower stands between it and the sun (<see cref="CardShadow"/>).</summary>
+    [Export]
+    public bool TowerShadows
+    {
+        get => _towerShadows;
+        set { _towerShadows = value; _sky?.SetShaderParameter(SixWayShadows, value); }
+    }
+
+    /// <summary>Blur of the cloud-on-cloud shadows in metres: stands in for the clouds' depth
+    /// (the cards are flat, real towers kilometres deep).</summary>
+    [Export]
+    public float TowerShadowSoftness
+    {
+        get => _towerShadowSoftness;
+        set { _towerShadowSoftness = value; _sky?.SetShaderParameter(SixWayShadowSoftness, value); }
+    }
+
+    /// <summary>The sun, for the cloud-on-cloud shadows (set by <see cref="Clouds"/>).</summary>
+    public DirectionalLight3D? Sun { get; set; }
     /// <summary>Altitude of the towers' bases (the cards' bottom edges), as the fair-weather cumulus bases.</summary>
     [Export] public float TowerBaseAltitude { get; set; } = 1_500f;
 
@@ -104,6 +122,14 @@ public partial class CloudField : Node
     }
 
     private float _towerSunlight = 1f, _towerSkylight = 0.5f; // 1 washes out the lobes at golden hour
+    private bool _towerShadows = true;
+    private float _towerShadowSoftness = 300f;
+    private int _placedCount = -1, _placedSeed;
+    private readonly List<TowerPlacement> _placements = new();
+    private readonly List<ShadowCard> _shadowCards = new();
+    private (Vector3 Sun, float Bearing, float Distance, float Scale, float Base, int Count, int Seed)? _listedFor;
+    private readonly int[] _towerSlot = new int[TowerSlots];
+    private readonly Vector4[] _towerOccluders = new Vector4[TowerSlots];
     private bool _towerDirectionalSky = true;
     private SixWayCard? _tower;
 
@@ -133,13 +159,15 @@ public partial class CloudField : Node
     private readonly Vector4[] _dir = new Vector4[MaxClouds];
     private readonly Vector4[] _size = new Vector4[MaxClouds];
     private readonly Vector4[] _rect = new Vector4[MaxClouds];
+    private readonly Vector4[] _occluders = new Vector4[MaxClouds];
     private readonly List<(float Distance, int Index)> _order = new();
 
     // Set every frame: StringNames made from strings each call would be finalizable garbage.
     private static readonly StringName CloudCount = "cloud_count", HorizonDip = "horizon_dip",
         CloudDir = "cloud_dir", CloudSize = "cloud_size", CloudRect = "cloud_rect", NoiseLayer = "noise_layer",
         SixWaySunlight = "six_way_sunlight", SixWaySkylight = "six_way_skylight",
-        SixWayDirectionalSky = "six_way_directional_sky";
+        SixWayDirectionalSky = "six_way_directional_sky", CloudOccluders = "cloud_occluders",
+        SixWayShadows = "six_way_shadows", SixWayShadowSoftness = "six_way_shadow_softness";
 
     public int VisibleCount { get; private set; }
 
@@ -171,6 +199,10 @@ public partial class CloudField : Node
         if (float.TryParse(CommandLine.Value("--tower-skylight"), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out float skylight))
             TowerSkylight = skylight;
+        if (int.TryParse(CommandLine.Value("--tower-count"), out int towers))
+            TowerCount = towers;
+        if (CommandLine.Value("--tower-shadows") is { } shadows)
+            TowerShadows = shadows != "off";
         Shown = _shown;
     }
 
@@ -192,12 +224,28 @@ public partial class CloudField : Node
         TowerSunlight = _towerSunlight;
         TowerSkylight = _towerSkylight;
         TowerDirectionalSky = _towerDirectionalSky;
+        TowerShadows = _towerShadows;
+        TowerShadowSoftness = _towerShadowSoftness;
+    }
+
+    /// <summary>The towers' placements: the first, then <see cref="TowerField.Scatter"/>'s.</summary>
+    private List<TowerPlacement> Placements()
+    {
+        int count = Math.Clamp(TowerCount, 1, TowerSlots);
+        if (count != _placedCount || TowerSeed != _placedSeed)
+        {
+            _placements.Clear();
+            _placements.Add(new TowerPlacement(0f, 0f, 0f, false)); // the first: TowerDistance, TowerScale
+            _placements.AddRange(TowerField.Scatter(count - 1, TowerSeed));
+            (_placedCount, _placedSeed) = (count, TowerSeed);
+        }
+        return _placements;
     }
 
     /// <summary>A tower as a cloud of its own: a sprite covering the whole texture with its
     /// base at the bottom edge, <paramref name="scale"/> times the baked size,
     /// <paramref name="distance"/> metres away at compass bearing <paramref name="bearingDeg"/>.</summary>
-    private (CloudInstance Cloud, CloudSprite Sprite, Vector2 Relative) TowerPlacement(SixWayCard tower,
+    private (CloudInstance Cloud, CloudSprite Sprite, Vector2 Relative) PlaceTower(SixWayCard tower,
         float scale, float distance, float bearingDeg)
     {
         var sprite = new CloudSprite((int)TowerSlice, CloudKind.Horizon, new Vector4(0f, 0f, 1f, 1f), 1f, tower.Extent.X / tower.Extent.Y);
@@ -229,30 +277,35 @@ public partial class CloudField : Node
         if (PhotoCardsVisible)
             for (int i = 0; i < _clouds.Count; i++)
                 _order.Add((CloudLayout.Relative(_clouds[i], _drift, viewer).Length(), i));
-        const int towerIndex = -1, tower2Index = -2;
+        // Towers as negative indices: -1 - their index in Placements().
+        List<TowerPlacement> placements = Placements();
         if (_tower != null && TowerVisible)
-        {
-            _order.Add((TowerDistance, towerIndex));
-            if (Tower2Visible)
-                _order.Add((Tower2Distance, tower2Index));
-        }
+            for (int k = 0; k < placements.Count; k++)
+                _order.Add((k == 0 ? TowerDistance : placements[k].Distance, -1 - k));
         _order.Sort((a, b) => b.Distance.CompareTo(a.Distance));
 
         int count = 0;
+        _shadowCards.Clear();
         foreach (var (distance, index) in _order)
         {
             if (index < 0)
             {
-                bool second = index == tower2Index;
-                var (tower, towerSprite, relative) = second
-                    ? TowerPlacement(_tower!, Tower2Scale, Tower2Distance, TowerBearing + Tower2BearingOffset)
-                    : TowerPlacement(_tower!, TowerScale, TowerDistance, TowerBearing);
+                int k = -1 - index;
+                TowerPlacement placement = placements[k];
+                var (tower, towerSprite, relative) = k == 0
+                    ? PlaceTower(_tower!, TowerScale, TowerDistance, TowerBearing)
+                    : PlaceTower(_tower!, placement.Scale, placement.Distance, TowerBearing + placement.BearingOffset);
                 CloudCard towerCard = CloudLayout.Project(tower, towerSprite, relative, eye.Y);
                 _dir[count] = new Vector4(towerCard.Direction.X, towerCard.Direction.Y, towerCard.Direction.Z, TowerSlice);
-                // The second tower is mirrored (negative width), so it doesn't read as a copy.
-                float halfWidth = second ? -towerCard.HalfSize.X : towerCard.HalfSize.X;
+                // Mirrored towers (negative width) don't read as copies of one card.
+                float halfWidth = placement.Mirrored ? -towerCard.HalfSize.X : towerCard.HalfSize.X;
                 _size[count] = new Vector4(halfWidth, towerCard.HalfSize.Y, 1f, Haze(towerCard.Distance));
-                _rect[count] = towerSprite.Rect;
+                // A tower covers its whole texture: its rect holds the range to its centre instead.
+                float range = tower.Width / (2f * towerCard.HalfSize.X);
+                _rect[count] = new Vector4(range, 0f, 0f, 0f);
+                _towerSlot[_shadowCards.Count] = count;
+                _shadowCards.Add(new ShadowCard(towerCard.Direction, new Vector2(halfWidth, towerCard.HalfSize.Y), range));
+                _occluders[count] = new Vector4(-1f, -1f, -1f, -1f);
                 count++;
                 continue;
             }
@@ -267,8 +320,10 @@ public partial class CloudField : Node
             _dir[count] = new Vector4(card.Direction.X, card.Direction.Y, card.Direction.Z, sprite.Layer);
             _size[count] = new Vector4(cloud.Flip ? -card.HalfSize.X : card.HalfSize.X, card.HalfSize.Y, fade, haze);
             _rect[count] = sprite.Rect;
+            _occluders[count] = new Vector4(-1f, -1f, -1f, -1f);
             count++;
         }
+        TowerOccluders();
 
         VisibleCount = count;
         _sky.SetShaderParameter(CloudCount, VisibleCount);
@@ -279,6 +334,31 @@ public partial class CloudField : Node
             _sky.SetShaderParameter(CloudSize, size);
         using (Variant rect = _rect)
             _sky.SetShaderParameter(CloudRect, rect);
+        using (Variant occluders = _occluders)
+            _sky.SetShaderParameter(CloudOccluders, occluders);
+    }
+
+    /// <summary>Which towers may shade which (<see cref="CardShadow.Occluders"/>), as slots of this frame's cards.</summary>
+    private void TowerOccluders()
+    {
+        if (!_towerShadows || Sun == null || _shadowCards.Count < 2)
+            return;
+        // Which tower shades which depends on the sun and the towers' placement only: they
+        // move with the viewer, and the eye's height shifts them all alike.
+        Vector3 sun = Sun.GlobalBasis.Z.Normalized();
+        var key = (sun, TowerBearing, TowerDistance, TowerScale, TowerBaseAltitude, _placedCount, _placedSeed);
+        if (_listedFor != key)
+        {
+            CardShadow.Occluders(_shadowCards, sun, _towerOccluders);
+            _listedFor = key;
+        }
+        for (int i = 0; i < _shadowCards.Count; i++)
+        {
+            Vector4 list = _towerOccluders[i];
+            for (int k = 0; k < 4; k++)
+                list[k] = list[k] < 0f ? -1f : _towerSlot[(int)list[k]];
+            _occluders[_towerSlot[i]] = list;
+        }
     }
 
     private float Haze(float distance) => 1f - Mathf.Exp(-distance / HazeDistance);

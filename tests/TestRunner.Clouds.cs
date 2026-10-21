@@ -300,4 +300,130 @@ public partial class TestRunner
                 Check(worst < 1e-4f, sky ? $"sky: GPU off by {worst:G3}" : $"card {cards[index]}: GPU off by {worst:G3}");
             });
     }
+
+    /// <summary>A card due north of the eye, <paramref name="range"/> metres to its centre, at the horizon.</summary>
+    private static ShadowCard NorthCard(float range, float halfWidth = 0.2f, float halfHeight = 0.2f) =>
+        new(new Vector3(0f, 0f, -1f), new Vector2(halfWidth, halfHeight), range);
+
+    private static Vector3 SunNorth(float elevationDeg)
+    {
+        float e = Mathf.DegToRad(elevationDeg);
+        return new Vector3(0f, Mathf.Sin(e), -Mathf.Cos(e));
+    }
+
+    [Test("Cloud shadow falls away from the sun")]
+    private static void CardShadowFallsAwayFromSun()
+    {
+        ShadowCard front = NorthCard(25_000f), back = NorthCard(35_000f);
+        Vector3 centre = CardShadow.PointOn(front, Vector2.Zero);
+        // Sun behind the cards, 20 deg up: the ray from the front card's centre climbs
+        // 10 km * tan 20 = 3.64 km by the back card's plane, so it meets the back card
+        // above its centre, and the back card's shadow lands lower on the front one.
+        Vector2 hit = CardShadow.Hit(centre, SunNorth(20f), back);
+        float want = 10_000f * Mathf.Tan(Mathf.DegToRad(20f)) / 35_000f / 0.2f;
+        Check(Mathf.Abs(hit.X) < 1e-4f && Mathf.Abs(hit.Y - want) < 1e-3f, $"sun above: hit {hit}, expected (0, {want})");
+        Vector2 below = CardShadow.Hit(centre, SunNorth(-20f), back);
+        Check(Mathf.Abs(below.Y + want) < 1e-3f, $"sun below: hit {below}, expected (0, {-want})");
+        // Sun behind the viewer: the ray from the front card never reaches the back one,
+        // but the ray from the back card meets the front one.
+        Vector3 behindViewer = -SunNorth(-20f);
+        Check(!CardShadow.Inside(CardShadow.Hit(centre, behindViewer, back)), "front-lit: the back card must not shade the front one");
+        Vector2 onFront = CardShadow.Hit(CardShadow.PointOn(back, Vector2.Zero), behindViewer, front);
+        Check(CardShadow.Inside(onFront) && onFront.Y > 0f, $"front-lit: the front card must shade the back one, hit {onFront}");
+        // A mirrored occluder (negative width) is seen flipped: so is its shadow.
+        Vector3 east = SunNorth(20f) + new Vector3(0.1f, 0f, 0f);
+        float x = CardShadow.Hit(centre, east, back).X;
+        ShadowCard mirrored = back with { HalfSize = new Vector2(-0.2f, 0.2f) };
+        Check(x > 0f && Mathf.Abs(CardShadow.Hit(centre, east, mirrored).X + x) < 1e-5f, "a mirrored occluder flips the hit");
+    }
+
+    [Test("Cloud shadow occluder lists miss no hit")]
+    private static void CardShadowOccludersAreConservative()
+    {
+        var rng = new Random(7);
+        float R() => (float)rng.NextDouble();
+        int hits = 0;
+        for (int n = 0; n < 300; n++)
+        {
+            var cards = new List<ShadowCard>();
+            for (int i = 0; i <= CardShadow.MaxOccluders; i++) // never more candidates than fit
+            {
+                float bearing = (R() - 0.5f) * 0.8f;
+                var dir = new Vector3(Mathf.Sin(bearing), 0.05f + 0.2f * R(), -Mathf.Cos(bearing)).Normalized();
+                cards.Add(new ShadowCard(dir, new Vector2((R() < 0.5f ? -1f : 1f) * (0.05f + 0.2f * R()), 0.05f + 0.2f * R()),
+                    15_000f + 70_000f * R()));
+            }
+            var sun = new Vector3(R() - 0.5f, R() - 0.3f, R() - 0.5f).Normalized();
+            var lists = new Vector4[cards.Count];
+            Check(CardShadow.Occluders(cards, sun, lists) == 0, "no occluder may be dropped");
+            for (int i = 0; i < cards.Count; i++)
+            {
+                for (int k = 0; k < 20; k++)
+                {
+                    Vector3 p = CardShadow.PointOn(cards[i], new Vector2(R() * 2f - 1f, R() * 2f - 1f));
+                    for (int j = 0; j < cards.Count; j++)
+                    {
+                        if (j == i || !CardShadow.Inside(CardShadow.Hit(p, sun, cards[j])))
+                            continue;
+                        hits++;
+                        Check(Listed(lists[i], j), $"case {n}: card {j} shades card {i} but is not in its list");
+                    }
+                }
+                Check(!Listed(lists[i], i), "a card must not list itself");
+            }
+        }
+        Check(hits > 100, $"too few shadow hits to test ({hits})");
+        // An occluder far off to the side shades nothing.
+        ShadowCard receiver = NorthCard(25_000f), aside = NorthCard(35_000f) with { Direction = new Vector3(1f, 0f, -1f).Normalized() };
+        Check(!CardShadow.MayShadow(receiver, aside, SunNorth(20f)), "an occluder 45 deg aside must not be listed");
+    }
+
+    private static bool Listed(Vector4 list, int index) =>
+        list.X == index || list.Y == index || list.Z == index || list.W == index;
+
+    [Test("Tower field scatter is seeded and in range")]
+    private static void TowerFieldScatter()
+    {
+        var a = TowerField.Scatter(50, 3);
+        Check(a.Count == 50 && a.SequenceEqual(TowerField.Scatter(50, 3)), "the same seed must give the same towers");
+        Check(!a.SequenceEqual(TowerField.Scatter(50, 4)), "another seed must give other towers");
+        Check(a.All(t => Mathf.Abs(t.BearingOffset) <= TowerField.Spread && t.Distance >= TowerField.MinDistance
+            && t.Distance <= TowerField.MaxDistance && t.Scale >= TowerField.MinScale && t.Scale <= TowerField.MaxScale),
+            "every tower within the ranges");
+        Check(a.Any(t => t.Mirrored) && a.Any(t => !t.Mirrored), "some towers mirrored, some not");
+    }
+
+    [Test("GPU cloud shadow hit matches CardShadow")]
+    private async Task CardShadowParity()
+    {
+        // Receiver and occluder as in a back-lit pair; the grid spans the receiver card.
+        var receiver = new ShadowCard(new Vector3(-0.1f, 0.1f, -1f).Normalized(), new Vector2(0.3f, 0.25f), 25_000f);
+        var occluder = new ShadowCard(new Vector3(0.1f, 0.15f, -1f).Normalized(), new Vector2(-0.35f, 0.3f), 35_000f);
+        Vector3 sun = new Vector3(0.2f, 0.3f, -1f).Normalized();
+        await GpuFloatGrid("res://tests/card_shadow_parity.gdshader",
+            Enumerable.Range(0, 2).Select(component => (Action<ShaderMaterial>)(m =>
+            {
+                m.SetShaderParameter("receiver_dir", receiver.Direction);
+                m.SetShaderParameter("receiver_size", new Vector3(receiver.HalfSize.X, receiver.HalfSize.Y, receiver.Range));
+                m.SetShaderParameter("occluder_dir", occluder.Direction);
+                m.SetShaderParameter("occluder_size", new Vector3(occluder.HalfSize.X, occluder.HalfSize.Y, occluder.Range));
+                m.SetShaderParameter("sun", sun);
+                m.SetShaderParameter("component", component);
+            })),
+            (component, values) =>
+            {
+                float worst = 0f;
+                for (int y = 0; y < Grid; y++)
+                {
+                    for (int x = 0; x < Grid; x++)
+                    {
+                        var local = new Vector2((x + 0.5f) / Grid * 2f - 1f, (y + 0.5f) / Grid * 2f - 1f);
+                        Vector2 hit = CardShadow.Hit(CardShadow.PointOn(receiver, local), sun, occluder);
+                        float want = component == 0 ? hit.X : hit.Y, gpu = values[y * Grid + x];
+                        worst = Mathf.Max(worst, float.IsFinite(gpu) ? Mathf.Abs(gpu - want) : float.PositiveInfinity);
+                    }
+                }
+                Check(worst < 1e-3f, $"component {component}: GPU off by {worst:G3}");
+            });
+    }
 }

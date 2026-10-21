@@ -52,4 +52,25 @@ vec3 six_way_sky(vec4 pos, vec4 neg, vec3 sky, vec3 ground, float scale) {
 	return lit * scale * SIX_WAY_SKY_SOLID_ANGLE;
 }
 
+// Cloud-on-cloud shadows (scripts/CardShadow.cs, mirrored by CardShadow.Hit):
+// where the ray from point p (metres from the eye) towards the sun meets the
+// plane of the card at to_card (unit direction to its centre, `range` metres
+// away, half size `half_size` as tangents, x < 0 mirrored), in that card's
+// local coordinates (inside: both within +-1); vec2(2.0) if the ray runs
+// parallel to the plane or away from it.
+vec2 six_way_shadow_hit(vec3 p, vec3 sun_dir, vec3 to_card, float range, vec2 half_size) {
+	float along = dot(sun_dir, to_card);
+	if (abs(along) < 1e-6) {
+		return vec2(2.0);
+	}
+	float t = (range - dot(p, to_card)) / along;
+	if (t <= 0.0) {
+		return vec2(2.0);
+	}
+	vec3 q = (p + sun_dir * t) / range;
+	vec3 right = normalize(cross(to_card, vec3(0.0, 1.0, 0.0)));
+	vec3 up = cross(right, to_card);
+	return vec2(dot(q, right), dot(q, up)) / half_size;
+}
+
 #endif

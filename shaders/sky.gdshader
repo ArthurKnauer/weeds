@@ -7,7 +7,7 @@ shader_type sky;
 #include "res://shaders/six_way.gdshaderinc"
 
 // Keep in sync with CloudField.MaxClouds (checked by a test).
-#define MAX_CLOUDS 200
+#define MAX_CLOUDS 256
 
 group_uniforms atmosphere;
 uniform vec3 ground_color : source_color = vec3(0.32, 0.34, 0.26);
@@ -41,7 +41,8 @@ uniform float horizon_dip = 0.0; // radians the true horizon lies below eye leve
 uniform int cloud_count = 0;
 uniform vec4 cloud_dir[MAX_CLOUDS];  // xyz: unit direction to card centre, w: slice (< 0: the six-way card)
 uniform vec4 cloud_size[MAX_CLOUDS]; // xy: half extents as tangents (x < 0 mirrors), z: fade, w: haze
-uniform vec4 cloud_rect[MAX_CLOUDS]; // content rect in slice UV: x0, y0, x1, y1
+uniform vec4 cloud_rect[MAX_CLOUDS]; // content rect in slice UV: x0, y0, x1, y1 (six-way: x = range to the centre, m)
+uniform vec4 cloud_occluders[MAX_CLOUDS]; // six-way: up to 4 indices of cards that may shade this one, -1: none
 
 // The relit tower: a six-way card (six_way.gdshaderinc), set up by CloudField.cs.
 // Lightmaps are premultiplied radiance per unit sun irradiance / six_way_scale.
@@ -54,9 +55,34 @@ uniform float six_way_sunlight = 1.0;
 uniform float six_way_skylight = 0.5; // multiplies the skylight (1: as a Cycles sky-only render; CloudField sets it)
 uniform bool six_way_directional_sky = true; // the sky as six lights; off: a flat skylight x alpha
 uniform float six_way_ground = 0.2; // radiance from below as a share of the sky's: the meadow's albedo
+uniform bool six_way_shadows = true; // towers shade each other (scripts/CardShadow.cs)
+uniform float six_way_shadow_softness = 300.0; // shadow blur (m): the cards are flat, the clouds deep
 // The flat skylight's best fit to a Cycles sky-only render of a baked tower
 // (docs/six-way-cloud-cards.md, "Sky ambient").
 const float SIX_WAY_FLAT_SKY = 0.58;
+
+// The share of sunlight reaching the point p (metres from the eye) on six-way
+// card i past the cards that may shade it: each occluder's alpha where the
+// sun ray crosses its plane, blurred by six_way_shadow_softness.
+float six_way_sun_through(vec3 p, vec3 sun_dir, int i) {
+	float through = 1.0;
+	for (int k = 0; k < 4; k++) {
+		int j = int(cloud_occluders[i][k]);
+		if (j < 0) {
+			break;
+		}
+		float range = cloud_rect[j].x;
+		vec2 hit = six_way_shadow_hit(p, sun_dir, cloud_dir[j].xyz, range, cloud_size[j].xy);
+		if (abs(hit.x) >= 1.0 || abs(hit.y) >= 1.0) {
+			continue;
+		}
+		vec2 th = hit * 0.5 + 0.5;
+		float texel = 2.0 * abs(cloud_size[j].x) * range / six_way_width; // metres per texel
+		float alpha = textureLod(six_way_pos, vec2(th.x, 1.0 - th.y), log2(max(six_way_shadow_softness / texel, 1.0))).a;
+		through *= 1.0 - alpha * cloud_size[j].z;
+	}
+	return through;
+}
 
 // Composites the photo clouds back to front over col; returns their coverage.
 float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3 horizon, inout vec3 col) {
@@ -84,6 +110,7 @@ float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3
 		vec2 t = local * 0.5 + 0.5;
 		vec2 uv = vec2(mix(rect.x, rect.z, t.x), mix(rect.w, rect.y, t.y));
 		if (cloud_dir[i].w < 0.0) {
+			uv = vec2(t.x, 1.0 - t.y); // a tower covers its whole texture
 			float lod = log2(max(pixel_angle * six_way_width / (2.0 * abs(cloud_size[i].x)), 1e-4));
 			vec4 pos = textureLod(six_way_pos, uv, lod);
 			float alpha = pos.a * cloud_size[i].z;
@@ -94,6 +121,9 @@ float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3
 			// A mirrored card (negative width) swaps its left and right maps: flip the sun's x.
 			vec3 sun_card = six_way_sun(f, sun_dir) * vec3(sign(cloud_size[i].x), 1.0, 1.0);
 			float light = six_way_radiance(pos, neg, sun_card, six_way_scale);
+			if (six_way_shadows) {
+				light *= six_way_sun_through(p * cloud_rect[i].x, sun_dir, i);
+			}
 			vec3 sky = mix(horizon, sky_zenith(), 0.45);
 			vec3 ambient = six_way_directional_sky
 					? six_way_sky(pos, neg, sky, sky * six_way_ground, six_way_scale)

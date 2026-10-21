@@ -81,10 +81,10 @@ public static class TuningLayout
     public const string TowerSkylight = "tower_skylight";
     public const string TowerDirectionalSky = "tower_directional_sky";
     public const string PhotoCards = "photo_cards";
-    public const string Tower2On = "tower2_on";
-    public const string Tower2BearingOffset = "tower2_bearing_offset";
-    public const string Tower2Distance = "tower2_distance";
-    public const string Tower2Scale = "tower2_scale";
+    public const string TowerCount = "tower_count";
+    public const string TowerSeed = "tower_seed";
+    public const string TowerShadows = "tower_shadows";
+    public const string TowerShadowSoftness = "tower_shadow_softness";
     public const string ValleyMist = "valley_mist";
     public const string ValleyMistDensity = "valley_mist_density";
     public const string LimiterEnabled = "roughness_limiter_enabled";
@@ -354,11 +354,10 @@ public static class TuningLayout
                 new NodeEntry(TowerSunlight, "sunlight"), new NodeEntry(TowerSkylight, "skylight"),
                 new NodeEntry(TowerDirectionalSky, "skylight from the six maps"),
             }),
-            new("Second tower (mirrored, in front: overlapping silver linings)", new TuningEntry[]
+            new("More towers (scattered around the first, shading each other)", new TuningEntry[]
             {
-                new NodeEntry(Tower2On, "on"),
-                new NodeEntry(Tower2BearingOffset, "bearing from the first (°, − left)"),
-                new NodeEntry(Tower2Distance, "distance (m)"), new NodeEntry(Tower2Scale, "size (× the baked cloud)"),
+                new NodeEntry(TowerCount, "towers (1: only the first)"), new NodeEntry(TowerSeed, "seed"),
+                new NodeEntry(TowerShadows, "shadows on each other"), new NodeEntry(TowerShadowSoftness, "shadow softness (m)"),
             }),
             new("Volumetric clouds: shape (SunshineClouds2)", new TuningEntry[]
             {

@@ -156,7 +156,7 @@ public partial class TuningPanel
             TuningLayout.TowerSkylight, "multiplies the skylight on the tower (1: as a Cycles sky-only render)", (0, 2, 0.01));
         yield return new Tunable("CloudField", "TowerDirectionalSky", towerHeading, "TowerDirectionalSky = ",
             () => photo.TowerDirectionalSky, Loaded(photo.TowerDirectionalSky), v => photo.TowerDirectionalSky = v.AsBool(),
-            TuningLayout.TowerDirectionalSky, "CloudField.TowerDirectionalSky: skylight from the six lightmaps (lobes, bright top, "
+            TuningLayout.TowerDirectionalSky, "CloudField.TowerDirectionalSky: skylight from the baked sky-only render (lobes, bright top, "
             + "darker base); off: a flat skylight times the opacity");
         yield return new Tunable("CloudField", "PhotoCardsVisible", towerHeading, "PhotoCardsVisible = ",
             () => photo.PhotoCardsVisible, Loaded(photo.PhotoCardsVisible), v => photo.PhotoCardsVisible = v.AsBool(),

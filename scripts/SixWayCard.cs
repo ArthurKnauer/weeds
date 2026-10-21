@@ -9,7 +9,8 @@ namespace Meadow;
 /// (<c>docs/six-way-cloud-cards.md</c>): the metadata <c>tools/pack_six_way.py</c>
 /// writes beside its two textures, <c>&lt;prefix&gt;_pos.dds</c> and
 /// <c>&lt;prefix&gt;_neg.dds</c> (with their own mipmaps, averaged in linear
-/// light; Godot loads them without an import step). The channel layout lives in the pack tool and
+/// light; Godot loads them without an import step). The <c>_neg</c> texture's
+/// alpha holds the sky-only render (<c>six_way_sky</c>). The channel layout lives in the pack tool and
 /// <c>shaders/six_way.gdshaderinc</c>; <see cref="Positive"/> and
 /// <see cref="Negative"/> state it once more and <see cref="Load"/> checks
 /// each card's JSON against them, so a repacked layout cannot slip through.
@@ -17,7 +18,8 @@ namespace Meadow;
 /// <param name="Scale">Lightmap value 1 in radiance per unit sun irradiance.</param>
 /// <param name="Extent">Width and height of the card in metres; its bottom edge is the cloud base.</param>
 /// <param name="SizePx">Texture size in pixels.</param>
-public sealed record SixWayCard(float Scale, Vector2 Extent, Vector2I SizePx)
+/// <param name="SkyScale">Sky map value 1 in radiance per unit sky radiance.</param>
+public sealed record SixWayCard(float Scale, Vector2 Extent, Vector2I SizePx, float SkyScale)
 {
     /// <summary>The lights in the R, G and B channels of the <c>_pos</c> texture.</summary>
     public static readonly string[] Positive = { "right", "top", "back" };
@@ -43,9 +45,12 @@ public sealed record SixWayCard(float Scale, Vector2 Extent, Vector2I SizePx)
         if (!positive.SequenceEqual(Positive) || !negative.SequenceEqual(Negative))
             throw new FormatException($"{source}: layout pos [{string.Join(", ", positive)}], neg [{string.Join(", ", negative)}]; "
                 + $"the shader reads pos [{string.Join(", ", Positive)}], neg [{string.Join(", ", Negative)}]");
+        if (!root.ContainsKey("sky_scale"))
+            throw new FormatException($"{source}: no sky map (sky_scale); repack it with tools/pack_six_way.py");
         float[] extent = root["extent_m"].AsFloat32Array();
         int[] size = root["size_px"].AsInt32Array();
-        return new SixWayCard((float)root["scale"].AsDouble(), new Vector2(extent[0], extent[1]), new Vector2I(size[0], size[1]));
+        return new SixWayCard((float)root["scale"].AsDouble(), new Vector2(extent[0], extent[1]), new Vector2I(size[0], size[1]),
+            (float)root["sky_scale"].AsDouble());
     }
 
     /// <summary>Mirror of <c>six_way_sun</c>: the direction towards the sun in the space of a
@@ -63,13 +68,4 @@ public sealed record SixWayCard(float Scale, Vector2 Extent, Vector2I SizePx)
         sun.X * sun.X * (sun.X >= 0f ? pos.X : neg.X)
         + sun.Y * sun.Y * (sun.Y >= 0f ? pos.Y : neg.Y)
         + sun.Z * sun.Z * (sun.Z <= 0f ? pos.Z : neg.Z); // pos's third map is back (-z)
-
-    /// <summary>Mirror of <c>SIX_WAY_SKY_SOLID_ANGLE</c>: each of the six lights stands for a sixth of the sphere.</summary>
-    public const float SkySolidAngle = Mathf.Tau / 3f;
-
-    /// <summary>Mirror of <c>six_way_sky</c> for one colour channel: the card's radiance (in units of
-    /// the pack's scale) under a sky of radiance <paramref name="sky"/> above the horizon and
-    /// <paramref name="ground"/> below, the sky as six lights, one per lightmap.</summary>
-    public static float Sky(Vector4 pos, Vector4 neg, float sky, float ground) =>
-        (pos.Y * sky + neg.Y * ground + (pos.X + neg.X + pos.Z + neg.Z) * 0.5f * (sky + ground)) * SkySolidAngle;
 }

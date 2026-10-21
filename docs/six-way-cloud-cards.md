@@ -25,9 +25,11 @@ bake: 2026-10-20.
    ambient").
 3. **Pack** (`tools/pack_six_way.py`, tested): two RGBA DDS files in Unity's
    six-way layout, `pos` = right, top, back, alpha and `neg` = left, bottom,
-   front, alpha. The lightmaps are sRGB-encoded, divided by the JSON's
-   `scale`, with their own mipmaps averaged in linear light (see "Dark
-   edges"). The JSON also holds the card's size in metres.
+   front, sky: the bake's sky-only render (linear, over the JSON's
+   `sky_scale`) in place of a second copy of the alpha. The lightmaps are
+   sRGB-encoded, divided by the JSON's `scale`, with their own mipmaps
+   averaged in linear light (see "Dark edges"). The JSON also holds the
+   card's size in metres.
 
 ## Material
 
@@ -51,6 +53,24 @@ image. A front-lit cloud reaches about 70 % of a white surface's radiance.
   Feeding it the grid as well squares the density.
 - Fedora's Blender logs an OpenColorIO version error and falls back to no
   colour management. That doesn't matter: the renders are raw linear values.
+- **A few lights from the axes cannot stand for the sky.** Light from
+  exactly the side grazes every limb, so six of them draw a light-and-dark
+  outline on every lobe; use the sky-only render instead ("Dark edges").
+  Isolate a lighting term by the scene's light, not only in the shader: the
+  outline showed most with the sun below the horizon (skylight only), which
+  pointed at the skylight; testing the sun term alone first blamed the bake.
+- **Check the reference before tuning around an approximation.** The sky-only
+  render existed from the start (to calibrate the six-map ambient); storing
+  it costs one spare channel (`neg`'s alpha was a duplicate) and nothing on
+  the GPU.
+- **Godot mipmaps PNGs in sRGB bytes.** On premultiplied colour that darkens
+  the edges of every mip level (45 % at mip 2); premultiplied or other
+  linear-light data needs its own mip chain (a DDS, which Godot loads with
+  its mips and without an import step).
+- **A dark rim over a bright background is not always compositing.** Check
+  the data first: radiance per unit alpha at the edge against the body, in
+  the bake and in each lighting term, and compare with the bake's own
+  overlapping lobes.
 
 ## Bakes
 
@@ -60,10 +80,14 @@ image. A front-lit cloud reaches about 70 % of a white surface's radiance.
 | `f165_cloud7_E` | f165, up-rezzed (setting E, `docs/cloud-detail.md`) | same | same | 512 × 451 | ~3 min, 64 samples |
 | `f165_cloud7_S2` | f165, up-rezzed, E + edge skin (`docs/cloud-detail.md` → "Edge density") | same | same | 512 × 451 | ~3 min, 64 samples |
 | `f165_cloud7_S2Eback` | S2's maps and alpha, E's back map (`docs/cloud-detail.md` → "The back-lit rim") | same | same | 512 × 451 | no bake: combined |
+| `f165_cloud7_F` | f165, up-rezzed, E with `--fill 1.0` (`docs/cloud-detail.md` → "Edge density") | same | same | 512 × 451 | 5 min, 64 samples, 8 threads |
+| `f165_cloud7_FEback` | F's maps and alpha, E's back map (as S2Eback) | same | same | 512 × 451 | no bake: combined |
 
 Outputs live in `~/projects/assets/cloud_cards/`. The game's tower
-(`assets/clouds/cloud7`) is `f165_cloud7_S2Eback` since 2026-10-21 (before
-that `f165_cloud7_S2`, `f165_cloud7_E`); the soft `f165_cloud7` bake is no longer in the
+(`assets/clouds/cloud7`) is `f165_cloud7_FEback` since 2026-10-21 (before
+that `f165_cloud7_S2Eback`, kept as `assets/clouds/cloud7S2` for A/B with
+`--tower-card=res://assets/clouds/cloud7S2.json`; before that
+`f165_cloud7_S2`, `f165_cloud7_E`); the soft `f165_cloud7` bake is no longer in the
 project. Packed lossless, mipmaps, no
 alpha-border fix (that would bleed light into the transparent texels).
 
@@ -85,7 +109,8 @@ it sorts back to front with the photo cards and gets their haze and fade.
   Lambertian surface under a sun of strength 1 at 1/π; Godot's lights carry
   the π), times the sun colour and `TowerSunlight`; plus the sky colour
   (horizon/zenith mix, as the photo cards) × `TowerSkylight` (0.8) × alpha;
-  since replaced by skylight from the six maps (see "Sky ambient").
+  since replaced by skylight from the six maps, then by the sky bake (see
+  "Sky ambient").
   Premultiplied: `col = L + col * (1 - alpha)`.
 - **Layout check:** `SixWayCard.Load` rejects a JSON whose `positive` /
   `negative` lists differ from the shader's; tests check the frame (sun
@@ -115,6 +140,11 @@ bake light `sky` (no sun; a sky of radiance `--sky-up` 1 above the horizon,
 - Neither is Nubis's ambient (`pow(1 − profile, 0.5) × exp(−ambient
   density)`), which needs the 3D field. Their Beer's law, "powder" and
   multiple-scattering terms approximate what the Cycles bake already holds.
+- **The sky bake itself** (since 2026-10-21, `six_way_sky`): the reference
+  render, packed into `neg`'s alpha and times the sky colour: exact for a
+  sky of one colour with the ground at 0.2 of it (the bake's `--sky-down`,
+  the game's former `six_way_ground`). It replaced the six-map ambient,
+  whose six lights from the axes outlined every lobe ("Dark edges").
 
 ## Many towers, shading each other (2026-10-21)
 
@@ -144,8 +174,19 @@ is consistent: the cards are premultiplied over black, the shader adds
 and at mip 0 the GPU decodes the sRGB texels before filtering, so colour and
 alpha are filtered alike. Shadows off and mip 0 leave the outline as it is.
 
-- **The outline is in the bake.** With the sun term alone it is there, with
-  the skylight term alone it is gone. In the front-lit map, S2's texels just
+- **The skylight drew most of it** (`docs/visual/2026-10-21-baked-skylight`,
+  found with the sun below the horizon and behind the clouds, where the
+  skylight is nearly all the light): the six-map ambient lights the cloud
+  from six directions along the axes. Light from exactly the side grazes
+  each limb: the side maps put a bright rim on every edge, the front map a
+  dark one, together a light-and-dark line along every lobe. The Cycles
+  sky-only render has none (edges as bright per unit alpha as the body:
+  0.53–0.59 against 0.49; the six maps gave 0.42–0.47 at the edge and 0.85
+  just inside it). Fixed: the card's skylight is that render now (`neg`'s
+  alpha, "Sky ambient"); no cost (bench unchanged), and the lines are gone
+  with the sun below the horizon, behind the towers and in front light.
+- **The front-lit limb** (still there, softened by F): with the sun term
+  alone a line remains in front light. In the front-lit map, S2's texels just
   inside the silhouette carry 0.067 of radiance per unit alpha against
   0.156 for the body (E: 0.052 against 0.113, over a 5 px ramp instead of
   2): a near-opaque cloud seen edge-on with the sun behind the viewer is dark
@@ -163,14 +204,24 @@ alpha are filtered alike. Shadows off and mip 0 leave the outline as it is.
   Same size and format: screenshots only, the edges of distant towers and
   small fragments a little lighter.
 
+**F instead of S2** (`docs/visual/2026-10-21-fill-tower`): F has no skin but
+a denser cloud throughout (50 m mean free path). Its front-lit limb is about
+as dark per unit alpha (0.058 against 0.141 in the body), but over a wider
+2.8 px ramp and without the skin's sharp step. In the game the dark-line
+pixels drop by about half (110°: 1.9 → 1.0 %, 200°: 1.7 → 0.8 %,
+290°: 1.6 → 0.8 %; pixels > 12 % darker than their 15 px median, sky band).
+The shadow side F blackened in the sky-less previews is lit by the game's
+skylight: the darkest tenth of the sky band is unchanged. The lobes are a
+little softer. F (with E's back map) is the game's tower since then.
+
 ## Open
 
-- Dark outline of overlapping towers in front light (see "Dark edges"):
-  physical for S2's skin, a look to decide on.
-- Sky ambient: six-map is in the game since 2026-10-21 (F7 → Sky → Relit
-  tower → "skylight from the six maps"; off = flat, both calibrated to the
-  Cycles reference; `docs/perf/2026-10-21-six-way-sky-ambient`). To judge:
-  six-map against flat, mostly where the visible side is in shadow.
+- With the sky bake, S2 against F again: F was picked against the six-map
+  skylight, whose outlines S2's skin sharpened
+  (`--tower-card=res://assets/clouds/cloud7S2.json`).
+- Sky ambient: the sky bake is in the game since 2026-10-21 (F7 → Sky →
+  Relit tower → "skylight from the sky bake"; off = flat). It takes one sky
+  colour: the horizon/zenith gradient is not in it.
 
 - The box cuts a wisp at the card's left edge, and fragments of neighbouring
   clouds sit in its lower right. Masking by the cloud's connected component

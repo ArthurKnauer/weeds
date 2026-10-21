@@ -56,8 +56,8 @@ uniform float six_way_scale = 1.0;
 uniform float six_way_width = 512.0; // texels per row
 uniform float six_way_sunlight = 1.0;
 uniform float six_way_skylight = 0.5; // multiplies the skylight (1: as a Cycles sky-only render; CloudField sets it)
-uniform bool six_way_directional_sky = true; // the sky as six lights; off: a flat skylight x alpha
-uniform float six_way_ground = 0.2; // radiance from below as a share of the sky's: the meadow's albedo
+uniform bool six_way_directional_sky = true; // the baked sky-only render; off: a flat skylight x alpha
+uniform float six_way_sky_scale = 1.0; // the pack's sky_scale (CloudField sets it)
 uniform bool six_way_shadows = true; // towers shade each other (scripts/CardShadow.cs)
 uniform float six_way_shadow_softness = 300.0; // shadow blur (m): the cards are flat, the clouds deep
 // The flat skylight's best fit to a Cycles sky-only render of a baked tower
@@ -134,7 +134,7 @@ float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3
 			}
 			vec3 sky = mix(horizon, sky_zenith(), 0.45);
 			vec3 ambient = six_way_directional_sky
-					? six_way_sky(pos, neg, sky, sky * six_way_ground, six_way_scale)
+					? six_way_sky(neg, sky, six_way_sky_scale)
 					: sky * SIX_WAY_FLAT_SKY * pos.a;
 			// Premultiplied, like the bake: colour + background * (1 - alpha).
 			vec3 cloud = (sun_col * six_way_sunlight * light + ambient * six_way_skylight) * cloud_size[i].z;

@@ -3,7 +3,7 @@
 // functions on the CPU (parity test: tests/six_way_parity.gdshader).
 //
 //   pos: R = right (+x), G = top (+y),    B = back (-z),  A = alpha
-//   neg: R = left (-x),  G = bottom (-y), B = front (+z), A = alpha
+//   neg: R = left (-x),  G = bottom (-y), B = front (+z), A = sky (six_way_sky)
 //
 // Card space: x right, y world up, z towards the viewer.
 #ifndef SIX_WAY_GDSHADERINC
@@ -37,19 +37,15 @@ float six_way_radiance(vec4 pos, vec4 neg, vec3 sun, float scale) {
 	return six_way_light(pos, neg, sun) * scale * SIX_WAY_TO_LIGHT_ENERGY;
 }
 
-// Skylight from the same lightmaps: the sky as six lights, one per map, each
-// standing for a sixth of the sphere (irradiance = radiance x 2pi/3; a Cycles
-// sky-only render of a baked tower fits 2.03). The sky above lights the top
-// map, the ground below the bottom map, their mean the four side maps (each
-// sees half sky, half ground). Unlike a flat skylight x alpha it keeps the
-// lobes, a brighter top and a darker base (docs/six-way-cloud-cards.md).
-const float SIX_WAY_SKY_SOLID_ANGLE = 2.0943951;
-
-// The card's premultiplied radiance under a sky of radiance `sky` above the
-// horizon and `ground` below; radiance in, radiance out (no light-energy pi).
-vec3 six_way_sky(vec4 pos, vec4 neg, vec3 sky, vec3 ground, float scale) {
-	vec3 lit = pos.g * sky + neg.g * ground + (pos.r + neg.r + pos.b + neg.b) * 0.5 * (sky + ground);
-	return lit * scale * SIX_WAY_SKY_SOLID_ANGLE;
+// Skylight from the sky-only render the pack keeps in neg.a: the card's
+// premultiplied radiance under a sky of radiance 1 above the horizon and the
+// bake's `sky_down` (0.2, the meadow) below, per unit sky radiance, over the
+// pack's `sky_scale`. Radiance in, radiance out (no light-energy pi). The
+// sky as six lights from the axes lit each limb at grazing incidence from
+// exactly the side: an outline on every lobe (docs/six-way-cloud-cards.md,
+// "Dark edges").
+vec3 six_way_sky(vec4 neg, vec3 sky, float sky_scale) {
+	return sky * (neg.a * sky_scale);
 }
 
 // Cloud-on-cloud shadows (scripts/CardShadow.cs, mirrored by CardShadow.Hit):

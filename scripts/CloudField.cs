@@ -112,8 +112,8 @@ public partial class CloudField : Node
         set { _towerSkylight = value; _sky?.SetShaderParameter(SixWaySkylight, value); }
     }
 
-    /// <summary>Skylight from the six lightmaps (the sky as six lights: lobes, a bright top, a
-    /// darker base); off: a flat skylight times the card's opacity.</summary>
+    /// <summary>Skylight from the baked sky-only render (lobes, a bright top, a darker base);
+    /// off: a flat skylight times the card's opacity.</summary>
     [Export]
     public bool TowerDirectionalSky
     {
@@ -222,6 +222,7 @@ public partial class CloudField : Node
         _sky!.SetShaderParameter("six_way_pos", GD.Load<Texture2D>(SixWayCard.PositivePath(TowerPath)));
         _sky.SetShaderParameter("six_way_neg", GD.Load<Texture2D>(SixWayCard.NegativePath(TowerPath)));
         _sky.SetShaderParameter("six_way_scale", _tower.Scale);
+        _sky.SetShaderParameter("six_way_sky_scale", _tower.SkyScale);
         _sky.SetShaderParameter("six_way_width", (float)_tower.SizePx.X);
         TowerSunlight = _towerSunlight;
         TowerSkylight = _towerSkylight;

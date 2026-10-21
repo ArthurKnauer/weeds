@@ -9,10 +9,11 @@ import numpy as np
 import pack_six_way as psw
 
 
-def renders(values, alpha=0.5, shape=(4, 6)):
-    """One flat grey render per light, premultiplied, with the given radiance."""
+def renders(values, alpha=0.5, shape=(4, 6), sky=0.3):
+    """One flat grey render per light and the sky, premultiplied, with the given radiance."""
     out = {}
-    for name in psw.LIGHTS:
+    values = {**values, psw.SKY: sky}
+    for name in psw.LIGHTS + (psw.SKY,):
         px = np.zeros(shape + (4,), np.float32)
         px[..., :3] = values[name]
         px[..., 3] = alpha
@@ -29,10 +30,17 @@ class LayoutTests(unittest.TestCase):
             for channel, name in enumerate(names):
                 np.testing.assert_allclose(decoded[..., channel], values[name], rtol=0.02)
 
-    def test_alpha_in_both_textures_linear(self):
-        pos, neg, _ = psw.pack(renders({n: 0.1 for n in psw.LIGHTS}, alpha=0.25))
+    def test_alpha_in_pos_linear(self):
+        pos, _, _ = psw.pack(renders({n: 0.1 for n in psw.LIGHTS}, alpha=0.25))
         self.assertEqual(pos[0, 0, 3], round(0.25 * 255))
-        self.assertEqual(neg[0, 0, 3], round(0.25 * 255))
+
+    def test_sky_render_in_neg_alpha_linear(self):
+        r = renders({n: 0.1 for n in psw.LIGHTS}, sky=0.6)
+        r[psw.SKY][0, 0, :3] = 0.15
+        _, neg, meta = psw.pack(r)
+        self.assertAlmostEqual(meta["sky_scale"], 0.6, places=5)
+        self.assertEqual(neg[1, 1, 3], 255)
+        self.assertAlmostEqual(neg[0, 0, 3] / 255 * meta["sky_scale"], 0.15, delta=0.003)
 
     def test_scale_is_brightest_light(self):
         values = {n: 0.1 for n in psw.LIGHTS}
@@ -44,6 +52,10 @@ class LayoutTests(unittest.TestCase):
     def test_missing_light_is_an_error(self):
         r = renders({n: 0.1 for n in psw.LIGHTS})
         del r["top"]
+        with self.assertRaises(KeyError):
+            psw.pack(r)
+        r = renders({n: 0.1 for n in psw.LIGHTS})
+        del r[psw.SKY]
         with self.assertRaises(KeyError):
             psw.pack(r)
 

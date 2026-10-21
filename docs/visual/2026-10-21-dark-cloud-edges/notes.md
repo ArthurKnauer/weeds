@@ -64,3 +64,8 @@ Physical for this bake; S2 was picked for its crisp lobes. Ways to soften
 it, to decide on: a softer skin (S1, `--skin 2`, ~3 min bake), E's front
 and side maps (5 px ramp; under S2's alpha they would be darker still), or
 a limb lift in the pack (not physical).
+
+**Correction (later the same day):** most of the outline was the six-map
+skylight, not the sunlit limb: it showed most with the sun below the horizon
+and behind the towers. Fixed by lighting the card with the sky-only render
+(`../2026-10-21-baked-skylight`).

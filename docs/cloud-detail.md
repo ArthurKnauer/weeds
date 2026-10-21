@@ -33,6 +33,13 @@ its bake is a soft blur. Displacing its surface with alligator noise on a
    softens the lobes; instead **the back map comes from E**, the other maps
    and the alpha from S2 ("The back-lit rim",
    `docs/perf/2026-10-21-backlit-rim-tower`).
+8. **F instead of S2**: the skin outlined every tower that stands in front
+   of another; F (`--fill 1.0`) halves the outline and in the game, with
+   the skylight, keeps the shadow side (`f165_cloud7_FEback`, "Edge
+   density").
+9. **The sky bake as skylight**: most of the outline came from the
+   six-map skylight, not the cloud (`docs/six-way-cloud-cards.md` → "Dark
+   edges"); the card's skylight is the Cycles sky-only render now.
 
 Lessons: tune on slices, but check in 3D (a slice hides connections and
 shows nothing of the light); judge relief in side and back light, front
@@ -158,6 +165,12 @@ left alone, hence the skin profile above. Variants on E
   side: light still spreads through the 170 m interior. A deep skin (S3)
   looks like F again.
 - **S2 wins**: the sharpest creases, a shadow side between S1's and F's.
+- **F after all** (2026-10-21, `docs/visual/2026-10-21-fill-tower`): S2's
+  skin makes the front-lit limb a crisp dark line, an outline wherever a
+  tower stands in front of another (`docs/six-way-cloud-cards.md` → "Dark
+  edges"). F halves those lines in the game, and the game's skylight keeps
+  its shadow side as bright as S2's: the black shadow side was the
+  preview's (no sky). F with E's back map is the game's tower.
 - **Back light**: E's wide glowing halo becomes a thin silver lining around
   a dark body (darker than the game shows it: the preview has no sky).
 - S2's 12.5 m mean free path is under the 20 m voxel: the skin is 2–3

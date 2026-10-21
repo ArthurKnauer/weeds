@@ -10,6 +10,7 @@
     "bottom",
     "front"
   ],
+  "sky_scale": 0.9167628884315491,
   "size_px": [
     512,
     451
@@ -19,15 +20,17 @@
     9612.0
   ],
   "bake": {
-    "vdb": "/home/ak/projects/assets/cloud_cards/f165_cloud7_S2/S2.vdb",
+    "vdb": "/home/ak/projects/assets/cloud_cards/f165_cloud7_F/F.vdb",
     "box": "32300,0,5600,42400,8900,16500",
     "extent_m": "10908 9612",
     "samples": "64",
     "bounces": "64",
     "density": "0.02",
     "anisotropy": "0.6",
+    "back_weight": "0",
+    "back_anisotropy": "-0.2",
     "sky_up": "1.0",
     "sky_down": "0.2",
-    "back_map": "f165_cloud7_E/back.npy (radiance) under S2's alpha"
+    "back_map": "f165_cloud7_E/back.npy (radiance) under F's alpha"
   }
 }

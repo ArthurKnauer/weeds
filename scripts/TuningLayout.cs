@@ -352,7 +352,7 @@ public static class TuningLayout
                 new NodeEntry(TowerBearing, "bearing (°, 0 north, 90 east)"), new NodeEntry(TowerDistance, "distance (m)"),
                 new NodeEntry(TowerScale, "size (× the baked cloud)"),
                 new NodeEntry(TowerSunlight, "sunlight"), new NodeEntry(TowerSkylight, "skylight"),
-                new NodeEntry(TowerDirectionalSky, "skylight from the six maps"),
+                new NodeEntry(TowerDirectionalSky, "skylight from the sky bake"),
             }),
             new("More towers (scattered around the first, shading each other)", new TuningEntry[]
             {

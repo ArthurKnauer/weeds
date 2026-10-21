@@ -7,16 +7,21 @@ Unity VFX Graph six-way convention, card space: x right, y up, z towards the
 viewer, so "back" is -z):
 
     pos: R = right (+x), G = top (+y),    B = back (-z),  A = alpha
-    neg: R = left (-x),  G = bottom (-y), B = front (+z), A = alpha
+    neg: R = left (-x),  G = bottom (-y), B = front (+z), A = sky
 
 Each lightmap channel is the cloud's premultiplied radiance with the sun
 shining from that side, per unit sun irradiance, divided by the JSON's
 `scale` and stored sRGB-encoded (sample it with `source_color`). Alpha is
-1 - transmittance, linear. The DDS files carry their own mipmaps, averaged in
-linear light: Godot's importer averages a PNG's sRGB bytes, which leaves the
-premultiplied colour too dark for its alpha at the edges (up to 45 % at mip 2,
-a dark rim on distant cards; docs/six-way-cloud-cards.md, "Mipmaps"). A shader blends the six by the sun direction in
-card space, multiplies by `scale` and the sun colour, and composites
+1 - transmittance, linear. Sky is the sky-only render (the bake's `sky`
+light: radiance 1 above the horizon, `sky_down` below), premultiplied, per
+unit sky radiance, divided by the JSON's `sky_scale`, linear: the card's
+skylight, which six lights from the axes cannot stand for (their grazing
+light outlines every lobe; docs/six-way-cloud-cards.md, "Dark edges"). The
+DDS files carry their own mipmaps, averaged in linear light: Godot's
+importer averages a PNG's sRGB bytes, which leaves the premultiplied colour
+too dark for its alpha at the edges (up to 45 % at mip 2). A shader blends
+the six by the sun direction in card space, multiplies by `scale` and the
+sun colour, adds the sky map times the sky's radiance, and composites
 premultiplied: colour + background * (1 - alpha). The game reads this layout
 in shaders/six_way.gdshaderinc (mirrored and checked against the JSON's
 "positive" / "negative" lists by scripts/SixWayCard.cs): change all three
@@ -33,6 +38,7 @@ import numpy as np
 POSITIVE = ("right", "top", "back")
 NEGATIVE = ("left", "bottom", "front")
 LIGHTS = POSITIVE + NEGATIVE
+SKY = "sky"
 
 
 def linear_to_srgb(x):
@@ -54,21 +60,26 @@ def decode(tex, scale):
 
 
 def pack(renders):
-    """renders: light name -> (H, W, 4) float premultiplied RGBA. Returns (pos, neg, meta)."""
+    """renders: light name (LIGHTS and SKY) -> (H, W, 4) float premultiplied RGBA.
+    Returns (pos, neg, meta)."""
     grey = {n: renders[n][..., :3].mean(axis=-1) for n in LIGHTS}
     # Alpha does not depend on the light; average away the per-render noise.
     alpha = np.mean([renders[n][..., 3] for n in LIGHTS], axis=0)
     scale = float(max(g.max() for g in grey.values()))
     if scale <= 0:
         raise ValueError("all renders are black")
+    sky = renders[SKY][..., :3].mean(axis=-1)
+    sky_scale = float(sky.max())
+    if sky_scale <= 0:
+        raise ValueError("the sky render is black")
     textures = []
-    for names in (POSITIVE, NEGATIVE):
+    for names, fourth in ((POSITIVE, alpha), (NEGATIVE, sky / sky_scale)):
         tex = np.empty(alpha.shape + (4,), np.uint8)
         for channel, name in enumerate(names):
             tex[..., channel] = encode_srgb(grey[name] / scale)
-        tex[..., 3] = np.round(np.clip(alpha, 0, 1) * 255).astype(np.uint8)
+        tex[..., 3] = np.round(np.clip(fourth, 0, 1) * 255).astype(np.uint8)
         textures.append(tex)
-    meta = {"scale": scale, "positive": list(POSITIVE), "negative": list(NEGATIVE),
+    meta = {"scale": scale, "positive": list(POSITIVE), "negative": list(NEGATIVE), "sky_scale": sky_scale,
             "size_px": [int(alpha.shape[1]), int(alpha.shape[0])]}
     return textures[0], textures[1], meta
 
@@ -139,7 +150,7 @@ def read_bake_info(bake_dir):
 
 
 def main(bake_dir, prefix):
-    renders = {n: np.load(os.path.join(bake_dir, n + ".npy")) for n in LIGHTS}
+    renders = {n: np.load(os.path.join(bake_dir, n + ".npy")) for n in LIGHTS + (SKY,)}
     pos, neg, meta = pack(renders)
     info = read_bake_info(bake_dir)
     if "extent_m" in info:

@@ -24,6 +24,11 @@ its bake is a soft blur. Displacing its surface with alligator noise on a
    commit 60cb564).
 5. **E is the game's tower**, with skylight 0.5
    (`docs/perf/2026-10-21-uprezzed-tower`, commit e4f6b22).
+6. **Edge density**: a dense skin under the displaced surface (`--skin 4
+   --skin-depth 50`, a 12.5 m mean free path at the rim, the interior
+   unchanged) sharpens the rims and shades the creases; **E + skin (S2) is
+   the game's tower** ("Edge density",
+   `docs/perf/2026-10-21-edge-skin-tower`).
 
 Lessons: tune on slices, but check in 3D (a slice hides connections and
 shows nothing of the light); judge relief in side and back light, front
@@ -107,9 +112,46 @@ relief with side (`right`) and back light; front light flattens it.
    so a slice and the 3D grid agree. Inward shifts are scaled by
    `--inward`; `--down-relief` scales the relief on faces pointing down.
    The surface softness is `--edge` 40 m.
-4. **Density** (3D only): the displaced shape × the source density, at
-   least `--fill` 0.3, or the new puffs would be as thin as the source's
-   outer layers.
+4. **Density** (3D only, `cloud_detail.density`): the displaced shape ×
+   the source density, at least `--fill` 0.3 (or the new puffs would be as
+   thin as the source's outer layers), under a **skin**: `--skin` density,
+   full through the edge ramp, falling by 1/e every `--skin-depth` metres
+   below it. Depth is measured under the displaced surface, so the skin
+   follows the puffs into the creases. Below the depth where the skin drops
+   under the fill, the interior is the fill's. The culling settles the depth
+   clipped to that range, so it stays exact with a skin (test).
+
+## Edge density
+
+E's puffs have `--fill` 0.3 × extinction 0.02/m: a mean free path of
+~170 m, where real cumulus edges have 10–30 m. A higher fill alone raises
+the density everywhere; the target is a dense outer skin with the interior
+left alone, hence the skin profile above. Variants on E
+(`renders-edge-E-F-S1-S2-S3.jpg`, rows side and back light;
+`renders-edge-zoom.jpg`, the upper lobes in side light at 2×):
+
+| ID | settings | mean free path at the rim | interior |
+|---|---|---|---|
+| E | fill 0.3 | 170 m | 170 m |
+| F | `--fill 1.0` | 50 m | 50 m |
+| S1 | `--skin 2 --skin-depth 50` | 25 m | 170 m from ~95 m in |
+| S2 | `--skin 4 --skin-depth 50` | 12.5 m | 170 m from ~130 m in |
+| S3 | `--skin 2 --skin-depth 150` | 25 m | 170 m from ~300 m in |
+
+- **Side light**: E's edges are frayed and its lobes run together; every
+  denser variant has crisp silhouettes, an outline on each lobe and shaded
+  creases.
+- **Fill against skin**: F gets its crispness by blackening the whole
+  shadow side. S1 has about the same lobe definition with a mid-grey shadow
+  side: light still spreads through the 170 m interior. A deep skin (S3)
+  looks like F again.
+- **S2 wins**: the sharpest creases, a shadow side between S1's and F's.
+- **Back light**: E's wide glowing halo becomes a thin silver lining around
+  a dark body (darker than the game shows it: the preview has no sky).
+- S2's 12.5 m mean free path is under the 20 m voxel: the skin is 2–3
+  voxels thick and leans on the bake's cubic interpolation.
+- Up-rez cost 23 → 27 s: the fine octaves run on the wider band the skin
+  needs.
 
 ## What the experiments showed
 
@@ -174,9 +216,7 @@ Renders (`renders-orig-E-I.jpg`, rows front, right, back light):
    at the left edge (also open in `docs/six-way-cloud-cards.md`).
 2. **Horizontal streaks** across the side-lit tower, in the old bake too:
    find whether they come from the source VDB or the bake's resampling.
-3. **Edge density**: `--fill 0.3` with extinction 0.02/m gives a mean free
-   path of ~170 m at the puffs; real cumulus edges are 10–30 m. Denser edges
-   should sharpen the rims and darken the creases ("powder").
+3. ~~**Edge density**~~: done, the skin ("Edge density").
 4. **Thin parts**: wispy instead of billowy noise where the source is thin
    (Nubis blends them by density), if the isolated tower still has any.
 5. **Bake quality**: 128+ samples (the game's card has 64), and a larger

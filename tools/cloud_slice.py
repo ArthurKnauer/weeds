@@ -67,7 +67,8 @@ def main():
     pts = np.stack([gx, gy, gz], -1)
     density = src.density_at(pts[k])
     t2 = time.perf_counter()
-    dist, noise, result = src.detail(a, pts)
+    dist, noise, depth = src.detail(a, pts)
+    result = cloud_detail.shape(a, depth)
     t3 = time.perf_counter()
     # Pieces not connected to the largest one within the slab.
     labels, count = ndimage.label(result > 0.5)

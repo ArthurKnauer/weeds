@@ -56,10 +56,12 @@ class CullingTests(unittest.TestCase):
         a = args(cell=1000, octaves=4, relief=600, gain=0.55, **overrides)
         src = ball_source(a)
         pts = (np.random.default_rng(3).random((40000, 3)) - 0.5) * 3800
-        _, _, full = src.detail(a, pts)
-        culled, evaluated = src.cloud(a, pts)
-        np.testing.assert_allclose(culled, full, atol=1e-6)  # float32 against float64 rounding
-        return full, evaluated
+        _, _, depth = src.detail(a, pts)
+        full = cloud_detail.density(a, depth, src.density_at(pts))
+        culled_depth, evaluated = src.cloud(a, pts)
+        culled = cloud_detail.density(a, culled_depth, src.density_at(pts))
+        np.testing.assert_allclose(culled, full, atol=1e-5)  # float32 against float64 rounding
+        return cloud_detail.shape(a, depth), evaluated
 
     def test_same_as_all_octaves_everywhere(self):
         full, evaluated = self.check()
@@ -73,11 +75,39 @@ class CullingTests(unittest.TestCase):
         src = ball_source(a)
         pts = np.array([[1900.0, 1900.0, 1900.0], [0.0, 0.0, 0.0]])
         culled, evaluated = src.cloud(a, pts)
-        np.testing.assert_array_equal(culled, [0.0, 1.0])
+        np.testing.assert_array_equal(cloud_detail.shape(a, culled), [0.0, 1.0])
         self.assertEqual(evaluated, [])
 
     def test_same_with_inward_scale_and_down_relief(self):
         self.check(inward=0.5, down_relief=0.3, warp=0.3)
+
+    def test_same_with_a_skin(self):
+        # The skin reaches deeper than the edge: the culling must keep those points longer.
+        _, evaluated = self.check(skin=3.0, skin_depth=80.0)
+        _, plain = self.check()
+        self.assertGreater(evaluated[-1], plain[-1])
+
+
+class SkinTests(unittest.TestCase):
+    """The density profile: a dense skin under the displaced surface, the interior left at the fill."""
+
+    def test_profile(self):
+        a = args(fill=0.3, skin=2.0, skin_depth=50.0, edge=40.0)
+        depth = np.array([-100.0, 0.0, 20.0, 50.0 + 20.0, 400.0])
+        d = cloud_detail.density(a, depth, np.full(5, 0.1))
+        self.assertEqual(d[0], 0.0)  # outside
+        self.assertAlmostEqual(d[1], 0.5 * 2.0, places=5)  # on the surface: half the edge ramp
+        self.assertAlmostEqual(d[2], 2.0, places=5)  # through the edge: the full skin
+        self.assertAlmostEqual(d[3], 2.0 / np.e, places=5)  # one skin depth further: 1/e
+        self.assertAlmostEqual(d[4], 0.3, places=5)  # the interior: the fill
+        self.assertAlmostEqual(cloud_detail.density(a, np.array([400.0]), np.array([0.9]))[0], 0.9, places=5)
+
+    def test_no_skin_is_the_old_density(self):
+        a = args(fill=0.3, skin=0.0, edge=40.0)
+        depth = np.linspace(-50, 500, 50)
+        src = np.linspace(0, 1, 50)
+        np.testing.assert_allclose(cloud_detail.density(a, depth, src),
+                                   cloud_detail.shape(a, depth) * np.maximum(src, 0.3), atol=1e-6)
 
 
 if __name__ == "__main__":

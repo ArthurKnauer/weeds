@@ -10,6 +10,11 @@ profile, but in metres. Surfaces facing down get `--down-relief` of it
 (cumulus billows upwards and sideways, its underside is smoother), and inward
 displacement is scaled by `--inward` (< 1 keeps thin necks from being cut).
 
+The density (`density`) is the source's, at least `--fill`, under a dense
+`--skin` that fades into the cloud over `--skin-depth`: real cumulus edges
+have mean free paths of 10-30 m, the fill alone (0.3 × 0.02/m) ~170 m. The
+skin sharpens the rims and darkens the creases; the interior keeps the fill.
+
 `Source.cloud` evaluates the octaves coarse to fine and drops each point as
 soon as the octaves left can no longer move the surface across it: only a
 band around the surface, narrower with each octave, gets the fine octaves.
@@ -40,6 +45,34 @@ def add_args(p):
     p.add_argument("--inward", type=float, default=1.0,
                    help="scale of the inward displacement: < 1 keeps thin necks from being cut")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--fill", type=float, default=0.3, help="least density inside the displaced cloud")
+    p.add_argument("--skin", type=float, default=0.0,
+                   help="density just under the displaced surface (0: none, only the fill)")
+    p.add_argument("--skin-depth", type=float, default=50,
+                   help="the skin's density falls by 1/e every this many metres into the cloud")
+
+
+def shape(a, depth):
+    """The displaced cloud (0..1) from the depth under its surface (m): a ramp `--edge` wide."""
+    return np.clip(depth / a.edge + 0.5, 0, 1)
+
+
+def skin_reach(a):
+    """Depth (m) below which the skin no longer adds anything: the depths that matter end there."""
+    reach = 0.5 * a.edge
+    if a.skin > a.fill:
+        reach += a.skin_depth * np.log(a.skin / a.fill)
+    return reach
+
+
+def density(a, depth, source):
+    """Grid density from the depth under the displaced surface (m) and the source density.
+
+    The source's, at least the fill, under a skin that is full through the
+    edge ramp and fades by 1/e every `--skin-depth` metres below it.
+    """
+    skin = a.skin * np.exp(-np.maximum(depth - 0.5 * a.edge, 0) / a.skin_depth)
+    return shape(a, depth) * np.maximum(np.maximum(source, a.fill), skin)
 
 
 def parse_box(text):
@@ -102,30 +135,33 @@ class Source:
         facing = facing * facing * (3 - 2 * facing)
         return a.relief * (a.down_relief + (1 - a.down_relief) * facing)
 
-    def _cloud(self, a, dist, relief, noise):
-        """The displaced cloud (0..1) for a noise value; increasing in the noise."""
+    def _depth(self, a, dist, relief, noise):
+        """Depth under the displaced surface (m) for a noise value, clipped to the range that matters
+        for `shape` and `density`; increasing in the noise."""
         shift = relief * (noise - self.noise_mean)
         displaced = dist + np.where(shift < 0, a.inward * shift, shift)
-        return np.clip(displaced / a.edge + 0.5, 0, 1)
+        return np.clip(displaced, -0.5 * a.edge, skin_reach(a))
 
     def detail(self, a, pts):
-        """Distance to the source surface (m), noise, and the displaced cloud (0..1) at `pts` (..., 3).
+        """Distance to the source surface (m), noise, and the depth under the displaced surface (m) at
+        `pts` (..., 3); `shape` and `density` turn the depth into the cloud.
 
         Evaluates every octave everywhere: for slices and as the reference of `cloud`.
         """
         dist = self.sample(self.sd, self.step, pts)
         noise = alligator_fbm(pts, a.cell, a.octaves, a.gain, roundness=a.roundness, warp_amount=a.warp, seed=a.seed)
-        return dist, noise, self._cloud(a, dist, self._relief(a, pts), noise)
+        return dist, noise, self._depth(a, dist, self._relief(a, pts), noise)
 
     def cloud(self, a, pts):
-        """The displaced cloud (0..1) at `pts` (n, 3), as `detail`, but only where the octaves still matter.
+        """The depth under the displaced surface at `pts` (n, 3), as `detail`, but only where the octaves
+        still matter.
 
         Also returns the number of points each octave was evaluated at.
 
         The noise after octave k lies between the sum so far and that plus the
         weights of the octaves left (each octave is in [0, 1)); the cloud
-        increases with the noise, so if both bounds give the same result, the
-        point is done.
+        increases with the noise, so if both bounds give the same (clipped)
+        depth, the point is done.
         """
         dist = self.sample(self.sd, self.step, pts)
         weights = octave_weights(a.octaves, a.gain)
@@ -135,8 +171,8 @@ class Source:
         idx = np.arange(len(pts))
         relief = self._relief(a, pts)
         noise = np.zeros(len(pts), np.float32)
-        lo = self._cloud(a, dist, relief, noise)
-        hi = self._cloud(a, dist, relief, noise + 1.0)
+        lo = self._depth(a, dist, relief, noise)
+        hi = self._depth(a, dist, relief, noise + 1.0)
         for i, w in enumerate(weights):
             done = lo == hi
             out[idx[done]] = lo[done]
@@ -146,8 +182,8 @@ class Source:
                 break
             evaluated.append(len(idx))
             noise += w * alligator_octave(pts[idx], i, a.cell, roundness=a.roundness, warp_amount=a.warp, seed=a.seed)
-            lo = self._cloud(a, dist, relief, noise)
-            hi = self._cloud(a, dist, relief, noise + left[i]) if left[i] > 0 else lo
+            lo = self._depth(a, dist, relief, noise)
+            hi = self._depth(a, dist, relief, noise + left[i]) if left[i] > 0 else lo
         out[idx] = lo
         return out, evaluated
 

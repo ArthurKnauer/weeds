@@ -5,9 +5,9 @@
 
 The output grid covers the box only, in the same VDB space (metres, Y up), so
 tools/bake_cloud_cards.py bakes it with the same `--box`. Its density is the
-displaced cloud (0..1) times the source density, at least `--fill`: the
+displaced cloud (0..1) times the source density, at least `--fill` (the
 source's thin outer layers would otherwise make the new puffs nearly
-transparent. Slabs along x run in parallel processes.
+transparent), under the `--skin` (see tools/cloud_detail.py). Slabs along x run in parallel processes.
 """
 
 import argparse
@@ -31,7 +31,6 @@ def parse_args():
     cloud_detail.add_args(p)
     p.add_argument("--out", required=True, help=".vdb")
     p.add_argument("--voxel", type=float, default=20, help="output voxel size (m)")
-    p.add_argument("--fill", type=float, default=0.3, help="least density inside the displaced cloud")
     p.add_argument("--jobs", type=int, default=max(1, os.cpu_count() // 4),
                    help="worker processes (a quarter of the cores: the desktop stays usable)")
     return p.parse_args()
@@ -44,8 +43,8 @@ def _slab(xs):
     zs = np.arange(box[2], box[5], v) + 0.5 * v
     gx, gy, gz = np.meshgrid(xs, ys, zs, indexing="ij")
     pts = np.stack([gx, gy, gz], -1).reshape(-1, 3)
-    shape, evaluated = _src.cloud(_args, pts)
-    density = shape * np.maximum(_src.density_at(pts), _args.fill)
+    depth, evaluated = _src.cloud(_args, pts)
+    density = cloud_detail.density(_args, depth, _src.density_at(pts))
     return density.reshape(gx.shape).astype(np.float32), np.array(evaluated + [0] * (_args.octaves - len(evaluated)))
 
 

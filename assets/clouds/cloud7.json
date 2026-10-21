@@ -1,5 +1,5 @@
 {
-  "scale": 0.4898627996444702,
+  "scale": 0.5220521092414856,
   "positive": [
     "right",
     "top",
@@ -19,7 +19,7 @@
     9612.0
   ],
   "bake": {
-    "vdb": "/home/ak/projects/assets/cloud_cards/f165_cloud7_E/E.vdb",
+    "vdb": "/home/ak/projects/assets/cloud_cards/f165_cloud7_S2/S2.vdb",
     "box": "32300,0,5600,42400,8900,16500",
     "extent_m": "10908 9612",
     "samples": "64",

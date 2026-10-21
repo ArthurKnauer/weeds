@@ -38,8 +38,11 @@ def _unit(h):
     return h.astype(np.float32) * np.float32(1.0 / 4294967296.0)
 
 
-def alligator(p, seed=0):
-    """One octave of alligator noise at points `p` (..., 3), in cell units. Range [0, 1)."""
+def alligator(p, seed=0, period=None):
+    """One octave of alligator noise at points `p` (..., 3), in cell units. Range [0, 1).
+
+    With `period` (cells) the noise repeats every `period` cells on each axis (a tileable texture).
+    """
     p = np.asarray(p, np.float32)
     cell = np.floor(p)
     frac = p - cell
@@ -48,7 +51,10 @@ def alligator(p, seed=0):
     second = np.zeros(p.shape[:-1], np.float32)
     with np.errstate(over="ignore"):
         for o in _OFFSETS:
-            c = [(ci[..., a] + o[a]).astype(np.uint32) for a in range(3)]
+            c = [ci[..., a] + o[a] for a in range(3)]
+            if period is not None:
+                c = [np.mod(v, period) for v in c]
+            c = [v.astype(np.uint32) for v in c]
             hx, hy, hz = _pcg3d(c[0], c[1], c[2] + np.uint32(seed * 7919))
             fx, fy, fz = _unit(hx), _unit(hy), _unit(hz)
             value = _unit(_pcg3d(hz, hx, hy)[0])

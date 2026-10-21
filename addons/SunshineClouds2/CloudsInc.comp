@@ -321,6 +321,22 @@ struct GenericData{
 	float accumilation_decay;
 	float isAccumulationA;
     float resolutionscale;
+
+	// Meadow patch: alligator detail (SunshineClouds.gd, "Alligator Detail").
+	float alligator_on;
+	float alligator_cell;
+	float alligator_octaves;
+	float alligator_gain;
+
+	float alligator_roundness;
+	float alligator_relief;
+	float alligator_inward;
+	float alligator_gradient_step;
+
+	float alligator_surface;
+	float alligator_edge;
+	float alligator_fill;
+	float alligator_mean;
 };
 
 struct DirectionalLight {

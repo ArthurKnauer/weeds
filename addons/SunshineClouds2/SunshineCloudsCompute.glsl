@@ -46,6 +46,9 @@ layout(binding = 17, std140) uniform SceneDataBlock {
 	CameraData prev_data;
 } scene_data_block;
 
+// Meadow patch: tileable alligator noise, 8 cells per tile, one seed per channel.
+layout(binding = 18) uniform sampler3D alligator_noise;
+
 // Our push constant
 // layout(push_constant, std430) uniform Params {
 // 	vec2 raster_size;
@@ -138,6 +141,61 @@ float sampleEffectorAdditive(vec3 worldPosition) {
 	return effectorAdditive;
 }
 
+// Meadow patch: alligator octaves at `p` (m), normalised to [0, 1) as cloud_noise.alligator_fbm.
+// Octave i reads channel i % 4 at 2^i times the base frequency; later passes over the
+// channels are offset so they don't repeat the first octaves' cells.
+float alligatorFbm(vec3 p) {
+	float freq = 1.0 / (genericData.data.alligator_cell * 8.0);
+	float weight = 1.0;
+	float total = 0.0;
+	float weights = 0.0;
+	int octaves = int(genericData.data.alligator_octaves);
+	for (int i = 0; i < octaves; i++) {
+		vec4 n = texture(alligator_noise, p * freq + vec3(0.37, 0.71, 0.13) * float(i / 4));
+		total += weight * pow(n[i % 4], genericData.data.alligator_roundness);
+		weights += weight;
+		weight *= genericData.data.alligator_gain;
+		freq *= 2.0;
+	}
+	return total / max(weights, 1e-6);
+}
+
+// Meadow patch: the coarse shape as sampleScene builds it from the large and medium noise,
+// without the clamp: 0..1 inside the cloud, falling below 0 outside. Mirrors sampleScene's
+// lines (curl and wind-swept shifts are applied to `worldPosition` by the caller).
+float coarseShape(vec3 worldPosition, vec3 largeNoisePos, vec3 mediumNoisePos, float cloudceiling, float cloudfloor,
+		float extralargeNoiseValue, float largenoisescale, float mediumnoisescale, float coverage, float effectorAdditive) {
+	float clampedWorldHeight = remap(worldPosition.y, cloudfloor, cloudceiling, 0.0, 1.0);
+	vec4 gradientSample = texture(heightmask, vec2(clampedWorldHeight, 0.5)).rgba;
+	float largeShape = texture(large_noise, (worldPosition - largeNoisePos) / largenoisescale).r * extralargeNoiseValue * gradientSample.b;
+	largeShape = smoothstep(coverage, coverage - 0.1, 1.0 - (largeShape * gradientSample.r)) + max(effectorAdditive, 0.0);
+	float shape = 1.0 - texture(noise_medium, (worldPosition - mediumNoisePos) / mediumnoisescale).b + max(effectorAdditive, 0.0);
+	return (shape - (1.0 - largeShape)) / max(largeShape, 1e-4);
+}
+
+// Meadow patch: cauliflower detail (docs/cloud-detail.md). The coarse shape `coarse` at
+// `worldPosition` becomes a signed distance in metres (value over gradient, from finite
+// differences `alligator_gradient_step` apart), with its surface at `alligator_surface`.
+// The alligator octaves at `noisePos` push that surface out by up to `alligator_relief`
+// metres around their mean (inward shifts scaled by `alligator_inward`), and the cloud is
+// cut off over `alligator_edge` metres. Inside, the density is the coarse shape's, at
+// least `alligator_fill`.
+float alligatorDetail(float coarse, vec3 worldPosition, vec3 noisePos, vec3 largeNoisePos, vec3 mediumNoisePos,
+		float cloudceiling, float cloudfloor, float extralargeNoiseValue, float largenoisescale, float mediumnoisescale,
+		float coverage, float effectorAdditive) {
+	float h = genericData.data.alligator_gradient_step;
+	vec3 grad = vec3(
+		coarseShape(worldPosition + vec3(h, 0.0, 0.0), largeNoisePos, mediumNoisePos, cloudceiling, cloudfloor, extralargeNoiseValue, largenoisescale, mediumnoisescale, coverage, effectorAdditive),
+		coarseShape(worldPosition + vec3(0.0, h, 0.0), largeNoisePos, mediumNoisePos, cloudceiling, cloudfloor, extralargeNoiseValue, largenoisescale, mediumnoisescale, coverage, effectorAdditive),
+		coarseShape(worldPosition + vec3(0.0, 0.0, h), largeNoisePos, mediumNoisePos, cloudceiling, cloudfloor, extralargeNoiseValue, largenoisescale, mediumnoisescale, coverage, effectorAdditive))
+		- coarse;
+	float slope = length(grad) / h;
+	float depth = clamp((coarse - genericData.data.alligator_surface) / max(slope, 1e-7), -1e5, 1e5);
+	float shift = genericData.data.alligator_relief * (alligatorFbm(noisePos) - genericData.data.alligator_mean);
+	depth += shift < 0.0 ? shift * genericData.data.alligator_inward : shift;
+	return clamp(depth / genericData.data.alligator_edge + 0.5, 0.0, 1.0) * clamp(coarse, genericData.data.alligator_fill, 1.0);
+}
+
 float sampleScene(
 	vec3 largeNoisePos, 
 	vec3 mediumNoisePos, 
@@ -193,8 +251,17 @@ float sampleScene(
 	
 
 	float shape = mediumshape + max(effectorAdditive, 0.0);
-	shape = clamp(remap(shape, 1.0 - largeShape, 1.0, 0.0, 1.0), 0.0, 1.0);
-	shape = clamp(remap(shape, smallShape, 1.0, 0.0, 1.0), 0.0, 1.0);
+	if (genericData.data.alligator_on > 0.5) {
+		// Unclamped, the coarse shape keeps falling outside the cloud: a distance there too.
+		// Evaluated as its neighbours for the gradient are (height mask after the curl shift).
+		float coarse = coarseShape(worldPosition, largeNoisePos, mediumNoisePos, cloudceiling, cloudfloor,
+			extralargeNoiseValue, largenoisescale, mediumnoisescale, coverage, effectorAdditive);
+		shape = alligatorDetail(coarse, worldPosition, worldPosition - smallNoisePos, largeNoisePos, mediumNoisePos,
+			cloudceiling, cloudfloor, extralargeNoiseValue, largenoisescale, mediumnoisescale, coverage, effectorAdditive);
+	} else {
+		shape = clamp(remap(shape, 1.0 - largeShape, 1.0, 0.0, 1.0), 0.0, 1.0);
+		shape = clamp(remap(shape, smallShape, 1.0, 0.0, 1.0), 0.0, 1.0);
+	}
 	shape += min(effectorAdditive, 0.0);
 
 	return clamp((shape * edgeFade), 0.0, 1.0);

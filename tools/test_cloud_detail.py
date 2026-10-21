@@ -32,6 +32,17 @@ def ball_source(a, radius=1200.0, voxel=100.0):
 
 
 class NoiseTests(unittest.TestCase):
+    def test_alligator_tiles_with_period(self):
+        # The game's 3D texture wraps: the noise must repeat every `period` cells on each axis.
+        p = np.random.default_rng(1).random((5000, 3)) * 8
+        a = cloud_noise.alligator(p, seed=3, period=8)
+        for axis in range(3):
+            q = p.copy()
+            q[:, axis] += 8
+            np.testing.assert_allclose(cloud_noise.alligator(q, seed=3, period=8), a, atol=1e-5)  # float32 rounding of p + period
+        q = p - 16
+        np.testing.assert_allclose(cloud_noise.alligator(q, seed=3, period=8), a, atol=1e-5)  # float32 rounding of p + period
+
     def test_alligator_range(self):
         p = np.random.default_rng(0).random((20000, 3)) * 50
         n = cloud_noise.alligator(p)

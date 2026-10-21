@@ -372,6 +372,15 @@ public static class TuningLayout
                 V("extra_large_noise_scale", "weather pattern (m)"), V("large_noise_scale", "clouds (m)"),
                 V("medium_noise_scale", "lobes (m)"), V("small_noise_scale", "edge detail (m)"),
             }, Folded: true),
+            new("Volumetric clouds: cauliflower detail (alligator noise)", new TuningEntry[]
+            {
+                V("alligator_detail", "on"), V("alligator_cell", "puff size (m)"),
+                V("alligator_octaves", "octaves"), V("alligator_gain", "octave gain"),
+                V("alligator_roundness", "roundness"), V("alligator_relief", "relief (m)"),
+                V("alligator_inward", "inward share"), V("alligator_gradient_step", "gradient step (m)"),
+                V("alligator_surface", "surface level"), V("alligator_edge", "edge softness (m)"),
+                V("alligator_fill", "fill"),
+            }),
             new("Volumetric clouds: light", new TuningEntry[]
             {
                 V("lighting_density", "light absorption"), V("lighting_sharpness", "lit / shadow contrast"),

@@ -22,7 +22,12 @@ above.
 
 ## Our changes
 
-None yet.
+- **Alligator detail** (2026-10-21, off by default): exports in the
+  "Alligator Detail" group of `SunshineClouds.gd`, 12 floats appended to
+  `GenericData` (`CloudsInc.comp`, the UBO grows from 256 to 304 bytes),
+  the noise at binding 18, and `coarseShape` / `alligatorDetail` in
+  `SunshineCloudsCompute.glsl`'s `sampleScene`. Marked "Meadow patch".
+  `docs/visual/2026-10-21-alligator-volumetric/notes.md`.
 
 ## License
 

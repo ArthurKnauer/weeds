@@ -60,6 +60,23 @@ class_name SunshineCloudsGD
 @export var small_scale_noise : Texture3D
 @export var curl_noise : Texture3D
 
+# Meadow patch: cauliflower detail. The coarse shape (large and medium noise) is read as a
+# distance profile and its surface displaced by octaves of alligator noise, as the offline
+# up-rez does (docs/cloud-detail.md); replaces the small noise's erosion when on.
+@export_group("Alligator Detail")
+@export var alligator_detail : bool = false
+@export var alligator_noise : Texture3D
+@export_range(100, 20000) var alligator_cell : float = 2000.0
+@export_range(1, 8) var alligator_octaves : float = 5
+@export_range(0, 1) var alligator_gain : float = 0.55
+@export_range(0.1, 2) var alligator_roundness : float = 0.5
+@export_range(0, 10000) var alligator_relief : float = 1200.0
+@export_range(0, 2) var alligator_inward : float = 0.5
+@export_range(1, 5000) var alligator_gradient_step : float = 200.0
+@export_range(0, 1) var alligator_surface : float = 0.2
+@export_range(1, 2000) var alligator_edge : float = 40.0
+@export_range(0, 1) var alligator_fill : float = 0.3
+
 @export_group("Advanced Settings")
 @export_subgroup("Visuals")
 @export_range(0, 1000) var dither_speed : float = 15.111
@@ -151,6 +168,11 @@ var buffers : RenderSceneBuffersRD
 
 var uniform_sets : Array[RID] = []
 var general_data : PackedByteArray
+const GENERAL_DATA_BYTES := 304 # 76 floats: the addon's 64, then the alligator detail's 12
+
+# Mean of one alligator octave raised to the roundness, for the displacement around zero.
+var alligator_mean : float = 0.0
+var alligator_mean_roundness : float = -1.0
 
 var light_data : PackedByteArray
 
@@ -163,6 +185,22 @@ var filter_index = 0
 var last_render_target : RID
 var last_msaa_mode := RenderingServer.ViewportMSAA.VIEWPORT_MSAA_DISABLED
 var msaa_mode := RenderingServer.ViewportMSAA.VIEWPORT_MSAA_DISABLED
+
+## Mean of alligator_noise's red channel raised to `roundness`, over a fixed set of texels.
+func _alligator_mean(roundness : float) -> float:
+	if not alligator_noise:
+		return 0.0
+	var slices : Array[Image] = alligator_noise.get_data()
+	if slices.is_empty():
+		return 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var total := 0.0
+	var count := 4096
+	for i in count:
+		var img : Image = slices[rng.randi() % slices.size()]
+		total += pow(img.get_pixel(rng.randi() % img.get_width(), rng.randi() % img.get_height()).r, roundness)
+	return total / count
 
 func refresh_compute():
 	maskDrawnRid = RID()
@@ -324,6 +362,9 @@ func initialize_compute():
 		small_scale_noise = ResourceLoader.load("res://addons/SunshineClouds2/NoiseTextures/SmallScaleNoise.tres")
 	if not curl_noise:
 		curl_noise = ResourceLoader.load("res://addons/SunshineClouds2/NoiseTextures/curl_noise_varied.tga")
+	if not alligator_noise:
+		# Baked by tools/cloud_alligator_texture.py: tileable, one seed per channel.
+		alligator_noise = ResourceLoader.load("res://assets/clouds/alligator_noise.png")
 	
 	if not compute_shader:
 		compute_shader = ResourceLoader.load("res://addons/SunshineClouds2/SunshineCloudsCompute.glsl")
@@ -512,7 +553,7 @@ func _render_callback(effect_callback_type, render_data):
 					#reflections
 					accumulation_textures.append(rd.texture_create(base_colorformat, RDTextureView.new(), [blankImageData]))
 					
-					general_data_buffer = rd.uniform_buffer_create(256)
+					general_data_buffer = rd.uniform_buffer_create(GENERAL_DATA_BYTES)
 					
 					var depthformat : RDTextureFormat = rd.texture_get_format(depth_image)
 					depthformat.width = new_size.x
@@ -624,6 +665,13 @@ func _render_callback(effect_callback_type, render_data):
 					curl_noise_uniform.add_id(linear_sampler)
 					curl_noise_uniform.add_id(RenderingServer.texture_get_rd_texture(curl_noise.get_rid()))
 					uniforms_array.append(curl_noise_uniform)
+
+					var alligator_noise_uniform = RDUniform.new()
+					alligator_noise_uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
+					alligator_noise_uniform.binding = 18
+					alligator_noise_uniform.add_id(linear_sampler)
+					alligator_noise_uniform.add_id(RenderingServer.texture_get_rd_texture(alligator_noise.get_rid()))
+					uniforms_array.append(alligator_noise_uniform)
 					
 					var dither_noise_uniform = RDUniform.new()
 					dither_noise_uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
@@ -857,8 +905,8 @@ func retrieve_position_queries(data : PackedByteArray):
 			#self.effect_callback_type = CompositorEffect.EFFECT_CALLBACK_TYPE_PRE_TRANSPARENT
 
 func update_matrices(camera_tr, view_proj, new_size: Vector2i):
-	if general_data.size() != 256: #64 * 4 bytes for each float = 256.
-		general_data.resize(256)
+	if general_data.size() != GENERAL_DATA_BYTES:
+		general_data.resize(GENERAL_DATA_BYTES)
 	
 	var idx = 0
 	filter_index += 1
@@ -1052,6 +1100,24 @@ func update_matrices(camera_tr, view_proj, new_size: Vector2i):
 		general_data.encode_float(idx, 0.0); idx += 4
 	
 	general_data.encode_float(idx, int(pow(2.0, float(resolution_scale)))); idx += 4
+
+	if alligator_mean_roundness != alligator_roundness and alligator_noise:
+		alligator_mean = _alligator_mean(alligator_roundness)
+		alligator_mean_roundness = alligator_roundness
+	general_data.encode_float(idx, 1.0 if alligator_detail else 0.0); idx += 4
+	general_data.encode_float(idx, alligator_cell); idx += 4
+	general_data.encode_float(idx, alligator_octaves); idx += 4
+	general_data.encode_float(idx, alligator_gain); idx += 4
+
+	general_data.encode_float(idx, alligator_roundness); idx += 4
+	general_data.encode_float(idx, alligator_relief); idx += 4
+	general_data.encode_float(idx, alligator_inward); idx += 4
+	general_data.encode_float(idx, alligator_gradient_step); idx += 4
+
+	general_data.encode_float(idx, alligator_surface); idx += 4
+	general_data.encode_float(idx, alligator_edge); idx += 4
+	general_data.encode_float(idx, alligator_fill); idx += 4
+	general_data.encode_float(idx, alligator_mean); idx += 4
 	#
 	#general_data.encode_float(idx, last_size.x); idx += 4
 	#general_data.encode_float(idx, last_size.y); idx += 4

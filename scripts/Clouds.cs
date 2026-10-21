@@ -18,7 +18,8 @@ public enum CloudMode
 /// <summary>
 /// Picks the cloud system, so each can be compared with the others or left
 /// out: one mode is shown, the others draw and cost nothing.
-/// `-- --clouds=photo|volumetric|none` picks one at startup.
+/// `-- --clouds=photo|volumetric|none` picks one at startup;
+/// `-- --volumetric=property=value,…` sets volumetric settings (numbers, or true / false).
 ///
 /// The volumetric clouds are SunshineClouds2's driver node and compositor
 /// effect, made the first time the mode is picked (the addon is GDScript and
@@ -99,6 +100,8 @@ public partial class Clouds : Node
             else
                 GD.PushWarning($"Clouds: no cloud mode '{name}' (have: {string.Join(", ", ModeNames)}).");
         }
+        if (CommandLine.Value("--volumetric") is string settings)
+            SetVolumetricFromCommandLine(settings);
         Photo.Sun = Sun;
         Apply();
     }
@@ -126,6 +129,25 @@ public partial class Clouds : Node
             _effect.Enabled = volumetric;
         if (_driver != null)
             _driver.ProcessMode = volumetric ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+    }
+
+    private void SetVolumetricFromCommandLine(string settings)
+    {
+        foreach (string pair in settings.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] kv = pair.Split('=', 2);
+            if (kv.Length != 2)
+            {
+                GD.PushWarning($"Clouds: --volumetric needs property=value, got '{pair}'.");
+                continue;
+            }
+            if (bool.TryParse(kv[1], out bool flag))
+                SetVolumetric(kv[0], flag);
+            else if (float.TryParse(kv[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float number))
+                SetVolumetric(kv[0], number);
+            else
+                GD.PushWarning($"Clouds: --volumetric value '{kv[1]}' of '{kv[0]}' is neither a number nor true / false.");
+        }
     }
 
     /// <summary>A volumetric cloud setting: a property of the addon's effect

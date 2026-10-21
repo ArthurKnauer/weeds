@@ -335,6 +335,18 @@ public partial class TuningPanel
         yield return V("large_noise_scale", "size of single clouds (m)", (100, 500000, 500));
         yield return V("medium_noise_scale", "size of their lobes (m)", (100, 100000, 100));
         yield return V("small_noise_scale", "size of the edge detail (m)", (100, 10000, 50));
+        // Alligator detail (our patch of the addon): cauliflower lobes instead of the small noise's erosion.
+        yield return V("alligator_detail", "displace the cloud surface with alligator noise (cauliflower lobes) instead of eroding it with the small noise");
+        yield return V("alligator_cell", "largest puff size (m)", (100, 20000, 50));
+        yield return V("alligator_octaves", "octaves, each half the size of the last", (1, 8, 1));
+        yield return V("alligator_gain", "weight of each octave against the one before", (0, 1, 0.01));
+        yield return V("alligator_roundness", "exponent per octave: below 1 rounds cones into domes", (0.1, 2, 0.01));
+        yield return V("alligator_relief", "how far the puffs push the surface (m)", (0, 10000, 10));
+        yield return V("alligator_inward", "scale of the inward push: below 1 keeps thin necks from being cut", (0, 2, 0.01));
+        yield return V("alligator_gradient_step", "finite-difference step of the coarse shape's gradient, which turns it into a distance (m)", (1, 5000, 10));
+        yield return V("alligator_surface", "coarse shape value where the undisplaced surface lies", (0, 1, 0.01));
+        yield return V("alligator_edge", "softness of the displaced surface (m)", (1, 2000, 1));
+        yield return V("alligator_fill", "least density inside the displaced surface", (0, 1, 0.01));
         // Light.
         yield return V("lighting_density", "how much light the cloud absorbs on its way from the sun: darker shadow sides", (0, 10, 0.01));
         yield return V("lighting_sharpness", "contrast between the lit and the shadowed sides", (0, 2, 0.01));

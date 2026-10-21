@@ -15,8 +15,9 @@ options: `docs/sky-research.md` ("Atmosphere and clouds: how independent?",
   `Clouds/Photo` (`CloudField`).
 - **The addon, vendored** in `addons/SunshineClouds2/` (MIT): commit
   `0eea721` holds upstream `a73a80b` (2.7) unchanged, `8194a2e` only Godot
-  4.7's import defaults. No changes of ours yet; `VENDOR.md` there says
-  how to diff and update.
+  4.7's import defaults. Our one patch, the alligator detail (off by
+  default), is listed in its `VENDOR.md`, which also says how to diff and
+  update.
 - **Wiring, from our side only** (the addon is unchanged): `Clouds` makes
   the driver node and the effect the first time Volumetric is picked.
 - **F7 → Sky**: every setting worth tuning, in sections (shape, sizes,
@@ -127,3 +128,8 @@ From `docs/sky-todo.md`:
 4. Then decide: volumetric near and photo cards far, volumetric only, or
    photo only; and whether to change the addon (our copy) for the haze at
    the clouds' distance, a cloud-shadow map, or speed.
+5. **Cauliflower detail** (started 2026-10-21): the offline alligator
+   displacement in the shader, off by default (F7 → Sky). Lobed silhouettes
+   work with a gradient-based distance of the coarse shape; the shading of
+   the lobes, the far clouds' aliasing and stray puffs in clear sky are
+   open (`docs/visual/2026-10-21-alligator-volumetric/notes.md`).

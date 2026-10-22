@@ -15,7 +15,7 @@ same way both times:
 1. **Before** touching code, record the baseline:
    ```
    dotnet build
-   <godot> --path . --fixed-fps 60 --disable-vsync -- --bench=5
+   <godot> --path . --fixed-fps 60 --disable-vsync -- --windowed --bench=5
    ```
    Run it twice: the two runs show the noise (usually ~0.01 ms).
 2. Apply the change.
@@ -23,7 +23,7 @@ same way both times:
    shader that fails to compile draws nothing and looks like a huge speed-up
    (e.g. `return` is not allowed in `vertex()`).
 4. Take a before and an after screenshot with the old and the new code
-   (`<godot> --path . --fixed-fps 60 -- --screenshot=<path>`) and save them
+   (`<godot> --path . --fixed-fps 60 -- --windowed --screenshot=<path>`) and save them
    as `docs/perf/<yyyy-mm-dd>-<short-slug>/before.png` and `after.png`, with
    a short `notes.md` beside them: what changed, the bench numbers (setup,
    before/after table, noise) and the image diff. Diff
@@ -71,12 +71,52 @@ fixed, including the mote particles. Bench and screenshot runs disable player
 input; don't change the spawn pose between before and after. Look at the
 screenshots, not only the diff: a moved camera differs everywhere.
 
+## Launching the game: say why
+
+The game opens a window in front of the user's work, so every launch made
+for them (bench, screenshot, smoke or unit test, recording, a look at a
+change) passes a banner saying why and for how long:
+`-- --banner="Claude: grass bench before the change (about 2 min)" --banner-seconds=120`.
+Estimate the seconds from the run itself: a bench is 10 steps of `--bench`
+seconds plus about 10 s, a screenshot about 10 s; a `--write-movie`
+recording runs far slower than real time, so time a short one first.
+Screenshots hide the banner, so captures match runs without it.
+
+These launches also stay in a 1600x900 window, `-- --windowed` (the game's
+flag, after `--`): otherwise the game goes to exclusive fullscreen, which
+takes over the user's whole screen. The engine's own `--windowed` does not
+work for this (the game never sees it, and as a project setting fullscreen
+won over it on macOS). Screenshots are then 1600x900;
+compare only images taken the same way (older pairs in `docs/perf/` may be
+at another size).
+
+A run of the normal game that measures something (not `--bench` or
+`--screenshot`, which do this themselves) also passes `--no-focus-pause`, or
+the pause menu opens the moment the user clicks elsewhere and the frames
+show the menu.
+
+## Shader varyings: group them
+
+Every varying takes a whole slot, a `float` as much as a `vec4`, and Metal
+allows 31 (Godot's built-ins included): past that the shader fails to compile
+and draws nothing. Group varyings into vectors wherever they share the
+interpolation (`flat` or smooth): floats into the spare `w` of a `vec3`, or
+several floats into one `vec2`/`vec4`. Name the parts with `#define`s under
+the old names (`#define v_far v_blade_normal_far.w`), so the code that reads
+them stays as it is; a vector normal is then `.xyz` and normalizes as before.
+New varyings join a group the same way.
+
+Keep a varying on its own only when grouping it is measurably slower (bench
+it like a performance change), and say why in a comment beside it. Varyings
+in an include shared with other shaders stay as they are unless every shader
+using it is changed.
+
 ## Tests: run what the change can break
 
 Use judgement; skipping is often right. Say what was run and what was skipped.
 
 - **Build** (`dotnet build`) after every C# change.
-- **Unit tests** (`<godot> --path . res://tests/run_tests.tscn`, a few
+- **Unit tests** (`<godot> --path . res://tests/run_tests.tscn -- --windowed`, a few
   seconds, includes CPU/GPU parity shaders): when a change touches logic they
   cover (LOD plan, settings validation, world noise, wind, layouts) or a shader
   function with a parity test.

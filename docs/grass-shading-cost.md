@@ -150,3 +150,39 @@ on the M5, and `--bench` on the RX 6800), screenshots, and the pixel diff.
 Bench note: on the M5 some breakdown steps vary 0.5–1.7 ms between runs.
 Anisotropy, transmission, fuzz and unshaded blades repeat within ~0.1 ms,
 so they can be compared.
+
+## 6. Results so far
+
+**E0** (`docs/perf/2026-10-22-shading-redundancy`). The redundancy is real
+and comes from MSAA: at the same pixel count the grass costs 1.8–2.0 ms
+without MSAA and 5.0–5.1 ms with the project's 4x. The frame without grass
+and the unshaded grass (~0.25 ms) don't change, so the blade lighting runs
+about 3x per grass pixel at 4x (~4.7 vs ~1.6 ms): blades are almost all
+edges, and each blade that covers a sample shades the pixel. The near fade
+mode (alpha pass or dither) doesn't change this. Each term scales about
+alike: fuzz and rim ~1.0 → 0.25–0.4, anisotropy ~1.1 → 0.65–0.8,
+transmission ~0.9 → 0.15–0.4 ms. The directional soft-shadow filter costs
+~0.5 ms a frame (quality 3 vs 1), with or without MSAA. Quad overdraw was
+not measured separately; an Xcode frame capture was left out.
+
+**E1** (`docs/perf/2026-10-22-fuzz-linear-sky`). Applied: the shaders read
+linear copies of the sky colours that `ShaderGlobals` keeps. The image is
+identical (≤ 57 pixels differ by 1/255). The gain is within the bench
+noise (grass 5.09 → 5.06 ms, runs spreading 0.1–0.6 ms).
+
+**What follows.**
+
+- **E4 (screen-space fuzz)** would take the fuzz out of the MSAA multiplier,
+  but the fuzz and rim are only ~1.0 ms at 4x and ~0.3 ms at one invocation
+  per pixel: at most ~0.6 ms saved, before the pass, the normal-buffer
+  reads and the MSAA-resolved normals at the edges. Low priority.
+- **E3 (per vertex)** takes the terms it moves out of the multiplier, all three
+  terms, including the two screen space can't do. It's now the most
+  promising of the look-keeping experiments; E2 first, as planned.
+- **The MSAA multiplier itself** is ~3 ms, more than all the terms
+  together. Shading the grass at pixel rate (MSAA 2x, or screen-space AA
+  in place of MSAA) would cut it, but changes the antialiasing: the user's
+  call, with screenshots.
+- The bench drifts on the M5 (the with-grass frame rises by up to 1.6 ms
+  within a run, also in nominal thermal state), so 0.2 ms changes need a
+  steadier baseline first (to-do list).

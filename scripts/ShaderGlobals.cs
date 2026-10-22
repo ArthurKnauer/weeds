@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace Meadow;
@@ -18,8 +19,18 @@ public static class ShaderGlobals
     private static readonly Dictionary<StringName, Variant> Values = new();
     private static readonly Dictionary<StringName, Variant> Driven = new();
     private static readonly Dictionary<StringName, Variant> ProjectValues = new();
+    /// <summary>sRGB colour globals and the linear copy of each the shaders read (sky_common.gdshaderinc).
+    /// project.godot declares the copies with the converted values too, for the editor (checked by a unit test).</summary>
+    public static readonly IReadOnlyDictionary<string, string> LinearCopies = new Dictionary<string, string>
+    {
+        ["sky_zenith_color"] = "sky_zenith_linear",
+        ["sky_horizon_color"] = "sky_horizon_linear",
+        ["sky_sunset_color"] = "sky_sunset_linear",
+    };
     // Converting a string to a StringName makes finalizable garbage: once per name.
     private static readonly Dictionary<string, StringName> Names = new();
+    private static readonly Dictionary<StringName, StringName> LinearCopyNames =
+        LinearCopies.ToDictionary(p => Name(p.Key), p => Name(p.Value));
 
     private static StringName Name(string name)
     {
@@ -57,7 +68,7 @@ public static class ShaderGlobals
     private static void Reset(StringName name)
     {
         Values.Remove(name);
-        RenderingServer.GlobalShaderParameterSet(name, ProjectValue(name));
+        Apply(name, ProjectValue(name));
     }
 
     /// <summary>Every global set through <see cref="Set(string, Variant)"/> back to its project.godot value.</summary>
@@ -72,13 +83,27 @@ public static class ShaderGlobals
     public static void Set(StringName name, Variant value)
     {
         Values[name] = value;
-        RenderingServer.GlobalShaderParameterSet(name, value);
+        Apply(name, value);
     }
 
     /// <summary>A value the game drives (every frame, or on events): set and remembered, but never reset.</summary>
     public static void Publish(StringName name, Variant value)
     {
         Driven[name] = value;
+        Apply(name, value);
+    }
+
+    private static void Apply(StringName name, Variant value)
+    {
         RenderingServer.GlobalShaderParameterSet(name, value);
+        if (LinearCopyNames.TryGetValue(name, out StringName? copy))
+            Publish(copy, Linear(value.AsVector3()));
+    }
+
+    /// <summary>An sRGB colour global (vec3) in linear, as Godot converts colours.</summary>
+    public static Vector3 Linear(Vector3 srgb)
+    {
+        Color c = new Color(srgb.X, srgb.Y, srgb.Z).SrgbToLinear();
+        return new Vector3(c.R, c.G, c.B);
     }
 }

@@ -131,6 +131,33 @@ public partial class TestRunner
             "leaving the main scene must not leave its globals behind");
     }
 
+    [Test("The sky colours' linear copies follow them, and project.godot declares them converted")]
+    private static void SkyLinearCopies()
+    {
+        foreach (var (srgb, linear) in ShaderGlobals.LinearCopies)
+        {
+            Check(ShaderGlobals.Exists(linear), $"project.godot lacks {linear}");
+            Vector3 project = ShaderGlobals.ProjectValue(srgb).AsVector3();
+            Vector3 declared = ShaderGlobals.ProjectValue(linear).AsVector3();
+            Vector3 error = (declared - ShaderGlobals.Linear(project)).Abs();
+            // project.godot stores them to 6 decimals.
+            Check(Mathf.Max(error.X, Mathf.Max(error.Y, error.Z)) < 1e-5f,
+                $"{linear} in project.godot is {declared}, {srgb} {project} in linear is {ShaderGlobals.Linear(project)}");
+            try
+            {
+                var tuned = new Vector3(0.5f, 0.02f, 1f);
+                ShaderGlobals.Set(srgb, tuned);
+                Check(ShaderGlobals.Get(linear).AsVector3().IsEqualApprox(new Vector3(0.21404114f, 0.0015479876f, 1f)),
+                    $"setting {srgb} to {tuned} left {linear} at {ShaderGlobals.Get(linear)}");
+            }
+            finally
+            {
+                ShaderGlobals.Reset(srgb);
+            }
+            Check(ShaderGlobals.Get(linear).AsVector3().IsEqualApprox(ShaderGlobals.Linear(project)), $"resetting {srgb} left {linear} at {ShaderGlobals.Get(linear)}");
+        }
+    }
+
     [Test("Tuned values round-trip through the saved file")]
     private async Task TunedValuesRoundTrip()
     {

@@ -12,11 +12,27 @@ same heading. Sky, sun, clouds and time of day have their own list:
 - [ ] **Blade lighting: keep the look, cut the cost** (2026-10-22, M5:
   the lighting is ~4.9 of the grass's ~5.2 ms; anisotropy ~1.2, fuzz and
   rim ~1.0, transmission ~0.9). Plan in `docs/grass-shading-cost.md`.
-  E0 measure the invocations per pixel (`--msaa=off` vs 4x, soft shadow
-  quality step); E1 the fuzz's sky colours in linear once (9 `pow`s a
-  pixel today); E2 anisotropy without `ANISOTROPY` (tangent from the
-  normal); E3 per-vertex strand shine; E4 screen-space fuzz only if E0/E1
-  leave it worth it.
+  Done: E0 (`docs/perf/2026-10-22-shading-redundancy`): 4x MSAA runs the
+  lighting ~3x per grass pixel (grass 1.8–2.0 ms without MSAA, 5.0–5.1
+  with), soft shadow filter ~0.5 ms a frame; E1 sky colours in linear once
+  (`docs/perf/2026-10-22-fuzz-linear-sky`, image identical, gain within the
+  noise). Next: E2 anisotropy without `ANISOTROPY` (tangent from the
+  normal); E3 per-vertex strand shine and forward scatter (their cost then
+  no longer scales with the MSAA invocations). E4 screen-space fuzz could
+  save ~0.6 ms at most before its own cost: low priority. The biggest
+  lever is the MSAA multiplier itself (~3 ms): the grass at pixel rate
+  (MSAA 2x, screen-space AA for the grass) changes the antialiasing, the
+  user's call.
+- [ ] **Metal bench: steady baseline** (2026-10-22). On the M5 a run's
+  with-grass frame starts at 10.4–10.7 or ~11.6 ms and ends at ~12.0 ms
+  (likely the GPU clock state, also in nominal thermal state), and every
+  step is measured against the mean of the two. Measure the baseline
+  between the steps (or warm the GPU up before the first), so a 0.2 ms
+  change can be resolved.
+- [ ] **Meadow palette in linear once.** `meadow.gdshaderinc` converts its
+  four sRGB palette globals per use (`meadow_srgb_to_linear`);
+  `grass.gdshader`'s fragment converts `MEADOW_DRY` per pixel. Same fix as
+  the sky colours (`ShaderGlobals.LinearCopies`).
 - [ ] **GPU-drive the flower cards too.** `grass_cards.gdshader` still
   draws per chunk with its setup per vertex. The compute side would need a
   card variant of `grass_blade` and its own pack layout.

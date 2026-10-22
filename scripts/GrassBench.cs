@@ -19,7 +19,7 @@ namespace Meadow;
 /// <see cref="GrassBudgetMs"/>. `--bench-breakdown` adds steps that split
 /// the cost further (<see cref="AddBreakdown"/>): half render scale with and
 /// without the grass, unshaded blades, blades without one shading term each,
-/// no flowers and an unshaded terrain. `--bench-quick` measures only with and
+/// no flowers, an unshaded terrain and a lower soft-shadow filter. `--bench-quick` measures only with and
 /// without the grass (for sweeps such as <c>--segment-tiers</c>), still against its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
@@ -68,6 +68,9 @@ public sealed class GrassBench
     };
     private const string FlowersName = "Flowers";
     private const string TerrainName = "Terrain shading";
+    private const string ShadowFilterName = "Soft shadow filter";
+    /// <summary>The directional soft-shadow filter quality the breakdown's step drops to (the project uses 3, soft medium).</summary>
+    private const RenderingServer.ShadowQuality LowShadowFilter = RenderingServer.ShadowQuality.SoftVeryLow;
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -128,6 +131,8 @@ public sealed class GrassBench
     /// shader variant (<see cref="ShaderVariants"/>); the flowers and the
     /// terrain's pixel shader are timed too. The terrain stays drawn
     /// (unshaded): hiding it would change what the occlusion culling hides.
+    /// Last, the directional soft-shadow filter at a lower quality: every lit
+    /// pixel pays for its taps (docs/perf/2026-10-22-shading-redundancy).
     /// </summary>
     private static void AddBreakdown(List<GpuCostProbe.Feature> features, GrassField grass, Node3D? flowers, ShaderMaterial? terrain)
     {
@@ -147,6 +152,11 @@ public sealed class GrassBench
             features.Add(GpuCostFeatures.Hide(FlowersName, flowers));
         if (terrain != null)
             features.Add(ShaderVariant(TerrainName, terrain, "BENCH_UNSHADED"));
+        var projectFilter = (RenderingServer.ShadowQuality)ProjectSettings
+            .GetSetting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality").AsInt32();
+        features.Add(new GpuCostProbe.Feature(ShadowFilterName,
+            () => RenderingServer.DirectionalSoftShadowFilterSetQuality(LowShadowFilter),
+            () => RenderingServer.DirectionalSoftShadowFilterSetQuality(projectFilter)));
     }
 
     /// <summary>A feature that switches the material to its shader's variant with <paramref name="define"/>, then back.</summary>
@@ -292,6 +302,8 @@ public sealed class GrassBench
             text += string.Format(inv, "\nflowers: {0:0.000} (frame without them {1:0.000})", flowers.CostMs, Frame(flowers));
         if (bench.Results.FirstOrDefault(r => r.Name == TerrainName) is { } terrain)
             text += string.Format(inv, "\nterrain shading (unshaded terrain): {0:0.000} (frame without it {1:0.000})", terrain.CostMs, Frame(terrain));
+        if (bench.Results.FirstOrDefault(r => r.Name == ShadowFilterName) is { } filter)
+            text += string.Format(inv, "\nsoft shadow filter over {0}: {1:0.000} (frame with {0} {2:0.000})", LowShadowFilter, filter.CostMs, Frame(filter));
         return text;
     }
 }

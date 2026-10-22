@@ -8,10 +8,22 @@ shader_type spatial;
 // Godot's alpha pass; depth_prepass_alpha keeps its depth prepass and shadows
 // (docs/perf/2026-10-16-blade-alpha-to-coverage). Keep both lists the same
 // but for those two modes.
+// BENCH_UNSHADED: GrassBench's breakdown draws the blades unshaded (their
+// colour only, no lighting), leaving the geometry, depth prepass and raster.
+// The BENCH_NO_* defines (here and in grass_shading.gdshaderinc) each drop
+// one shading term for the breakdown; none of them is set in the game.
+#ifdef BENCH_UNSHADED
+#ifdef NEAR_FADE_COVERAGE
+render_mode unshaded, cull_disabled, world_vertex_coords, alpha_to_coverage, depth_prepass_alpha;
+#else
+render_mode unshaded, cull_disabled, world_vertex_coords;
+#endif
+#else
 #ifdef NEAR_FADE_COVERAGE
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx, alpha_to_coverage, depth_prepass_alpha;
 #else
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
+#endif
 #endif
 
 // The blade shading views show the blade's colour as it is: the compute pass
@@ -104,10 +116,12 @@ void vertex() {
 	v_roll = b.roll;
 	// Glints take over from the specular as it fades (glints.gdshaderinc).
 	v_glint = 0.0;
+#ifndef BENCH_NO_GLINTS
 	float glint_share = smoothstep(specular_fade_start, specular_fade_end, dist) * b.dither_keep;
 	if (glint_strength > 0.0 && glint_share > 0.0) {
 		v_glint = glint_blade(b.roll, instance_density * density_fraction(dist), TIME) * glint_strength * glint_share;
 	}
+#endif
 	vec3 facing = vec3(b.facing.x, 0.0, b.facing.y);
 	vec3 side = vec3(facing.z, 0.0, -facing.x);
 	// The blade's own width axis, before view_thicken turns it.
@@ -198,6 +212,9 @@ void fragment() {
 		col = mix(col, MEADOW_DRY * (0.85 + 0.3 * fract(v_roll * 7.0)), dry * dry_tips);
 	}
 	col *= grass_sheen_factor(v_sheen, t);
+#ifdef BENCH_UNSHADED
+	ALBEDO = col;
+#else
 
 	vec3 bn = blade_face_normal(v_blade_normal, v_flat_normal, FRONT_FACING);
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
@@ -206,14 +223,21 @@ void fragment() {
 	// pixels made the fade obvious (f0 goes with SPECULAR squared).
 	s.specular *= v_dither_keep;
 	GRASS_SHADING_OUTPUT(s, col);
+#ifndef BENCH_NO_ANISOTROPY
 	ANISOTROPY = blade_anisotropy * (1.0 - v_far);
 	// For light(): Godot's anisotropy frame (the default flow) and amount.
 	v_aniso_tangent = normalize(TANGENT);
 	v_aniso_binormal = normalize(BINORMAL);
 	v_light_anisotropy = ANISOTROPY;
+#endif
 	DEBUG_VIEW_FRAGMENT(s.plant_normal);
+#endif
 }
 
 void light() {
+#ifdef BENCH_NO_GLINTS
+	GRASS_LIGHT(grass_sun_through(v_depth), 0.0);
+#else
 	GRASS_LIGHT(grass_sun_through(v_depth), v_glint);
+#endif
 }

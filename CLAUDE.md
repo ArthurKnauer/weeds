@@ -55,6 +55,12 @@ viewport's GPU time leaves out compute dispatched before it renders, so
 they are timed with GPU timestamps and added (`grass compute` line).
 Add `--msaa=4x`, `--screen-aa=smaa` or `--render-scale=1.5` to measure other
 antialiasing (the budget only applies to the project's own).
+`--bench-breakdown` adds nine steps to find what to optimise: half render
+scale with and without the grass (how much of the grass cost goes with
+the pixels), unshaded blades (the
+lighting's cost; Godot can't draw only the depth prepass), blades without
+anisotropy, transmission, fuzz and rim, or glints (each through a `BENCH_*`
+shader define), no flowers, and an unshaded terrain.
 `--bench-quick` measures only with and without the grass, for sweeps;
 `--segment-tiers=10@6,4@25,2` (segments@end m, …, segments) and
 `--tier-height=<m>` override the blades' segment tiers, `--grass-distance=<m>`

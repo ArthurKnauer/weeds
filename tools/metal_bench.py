@@ -36,6 +36,16 @@ FEATURES = [
     ("tufts", "tufts:"),
     ("occlusion culling", "occlusion culling:"),
     ("sun shafts", "sun shafts:"),
+    # --bench-breakdown (GrassBench.AddBreakdown)
+    ("half render scale", "grass at half render scale:"),
+    ("half render scale without grass", "grass at half render scale:"),
+    ("blade shading (unshaded blades)", "blade shading (unshaded blades):"),
+    ("blade anisotropy", "blade anisotropy:"),
+    ("blade transmission", "blade transmission:"),
+    ("blade fuzz and rim", "blade fuzz and rim:"),
+    ("blade glints", "blade glints:"),
+    ("flowers", "flowers:"),
+    ("terrain shading (unshaded terrain)", "terrain shading (unshaded terrain):"),
 ]
 BUDGET_KEY = "Apple M5 (Apple9)"
 
@@ -122,8 +132,14 @@ def main():
     print(f"with grass:    {base:.3f} (before {medians[0]:.3f}, after {medians[-1]:.3f})")
     print(f"without grass: {medians[1]:.3f}")
     print(f"grass:         {grass:.3f}")
-    for name, frame_ms in zip(names[2:-1], medians[2:-1]):
+    frames = dict(zip(names[2:-1], medians[2:-1]))
+    for name, frame_ms in frames.items():
         print(f"{name}: {base - frame_ms:.3f} (frame without it {frame_ms:.3f})")
+    if "half render scale" in frames:
+        # As GrassBench.BreakdownText: a quarter of the pixels at half scale.
+        half_grass = frames["half render scale"] - frames["half render scale without grass"]
+        print(f"grass at half render scale: {half_grass:.3f}, {100 * half_grass / grass:.0f} % of the full "
+              "(25 % if all of it scales with the pixels)")
 
     budget = budget_ms()
     if budget is None:

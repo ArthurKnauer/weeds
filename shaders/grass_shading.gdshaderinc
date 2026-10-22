@@ -70,6 +70,14 @@ float grass_sheen_factor(float sheen, float t) {
 	return 1.0 + sheen * wind_sheen * t;
 }
 
+// GrassBench's breakdown: BENCH_NO_FUZZ drops the sky fuzz and rim,
+// BENCH_NO_TRANSMISSION the light through the plant (grass.gdshader).
+#ifdef BENCH_NO_FUZZ
+#define GRASS_RIM_OUTPUT(rim)
+#else
+#define GRASS_RIM_OUTPUT(rim) RIM = (rim); RIM_TINT = 0.5;
+#endif
+
 // Writes a plant's shading (a GrassShading s) and colour to the fragment
 // outputs. A macro: functions cannot write the built-ins.
 #define GRASS_SHADING_OUTPUT(s, col) \
@@ -78,8 +86,7 @@ float grass_sheen_factor(float sheen, float t) {
 	ROUGHNESS = (s).roughness; \
 	SPECULAR = (s).specular; \
 	EMISSION = (s).emission; \
-	RIM = (s).rim; \
-	RIM_TINT = 0.5; \
+	GRASS_RIM_OUTPUT((s).rim) \
 	AO = (s).ao; \
 	AO_LIGHT_AFFECT = ao_light_affect; \
 	BACKLIGHT = (s).backlight; \
@@ -98,6 +105,12 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 v, vec3 light_color, float at
 	return light_color * (max(-dot(plant_n, l), 0.0) / PI) * canopy_forward_scatter(v, l) * transmission * attenuation;
 }
 
+#ifdef BENCH_NO_TRANSMISSION
+#define GRASS_TRANSMISSION(attenuation) vec3(0.0)
+#else
+#define GRASS_TRANSMISSION(attenuation) grass_transmission(v_plant_normal, LIGHT, VIEW, LIGHT_COLOR, (attenuation), BACKLIGHT)
+#endif
+
 // The body of a plant's light(): Godot's lighting with the sun dimmed by the
 // canopy above (canopy_light.gdshaderinc) and grass_transmission in place of
 // BACKLIGHT; sun_through as grass_sun_through; glint: the sun's glints
@@ -111,7 +124,7 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 v, vec3 light_color, float at
 		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO, \
 				vec3(0.0), v_light_rim, 0.5, v_light_f0, SPECULAR_AMOUNT, \
 				v_aniso_tangent, v_aniso_binormal, v_light_anisotropy, diffuse, specular); \
-		vec3 through = grass_transmission(v_plant_normal, LIGHT, VIEW, LIGHT_COLOR, attenuation, BACKLIGHT); \
+		vec3 through = GRASS_TRANSMISSION(attenuation); \
 		diffuse += through; \
 		if (LIGHT_IS_DIRECTIONAL && (glint) > 0.0) { \
 			specular += glint_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, (glint)); \
@@ -164,8 +177,13 @@ GrassShading grass_shading(GrassLight light, vec3 plant_n, vec3 field_n, float f
 	s.plant_normal = plant_n;
 	s.roughness = mix(roughness, far_roughness, far);
 	s.specular = blade_specular * sky_visibility * (1.0 - smoothstep(specular_fade_start, specular_fade_end, dist));
+#ifdef BENCH_NO_FUZZ
+	s.emission = vec3(0.0);
+	s.rim = 0.0;
+#else
 	s.emission = grass_fuzz(n, view, sky_visibility);
 	s.rim = fuzz_sun * sky_visibility;
+#endif
 	s.backlight = translucency * transmit;
 	s.ao = mix(root_ao, 1.0, light.openness);
 	return s;

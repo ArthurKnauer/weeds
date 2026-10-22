@@ -56,6 +56,7 @@ sleep 5
 
 steps=10
 [[ " $* " == *" --bench-quick "* ]] && steps=3
+[[ " $* " == *" --bench-breakdown "* ]] && steps=19
 banner_s=$(( steps * (seconds + 1) + 15 ))
 rc=0
 "$godot" --path "$root" --fixed-fps 60 --disable-vsync -- --windowed --bench="$seconds" \

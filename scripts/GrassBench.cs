@@ -16,7 +16,10 @@ namespace Meadow;
 /// switched the other way (<see cref="SunShafts"/>), 5 s with it all again, then prints the
 /// medians and quits (time stands still meanwhile, so every step renders the
 /// same frame); with exit code 1 when the grass is over its
-/// <see cref="GrassBudgetMs"/>. `--bench-quick` measures only with and
+/// <see cref="GrassBudgetMs"/>. `--bench-breakdown` adds steps that split
+/// the cost further (<see cref="AddBreakdown"/>): half render scale with and
+/// without the grass, unshaded blades, blades without one shading term each,
+/// no flowers and an unshaded terrain. `--bench-quick` measures only with and
 /// without the grass (for sweeps such as <c>--segment-tiers</c>), still against its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
@@ -47,6 +50,24 @@ public sealed class GrassBench
     private const string TuftsName = "Tufts";
     private const string OcclusionName = "Occlusion culling";
     private const string ShaftsName = "Sun shafts";
+    private const string HalfScaleName = "Half render scale";
+    private const string HalfScaleNoGrassName = "Half render scale without grass";
+
+    /// <summary>
+    /// The breakdown's shader steps: name, the shader's define (see the
+    /// BENCH_ defines in grass.gdshader, grass_shading.gdshaderinc and
+    /// terrain.gdshader) and the bench line, which tools/metal_bench.py matches.
+    /// </summary>
+    private static readonly (string Name, string Define, string Line)[] BladeTerms =
+    {
+        ("Blade shading", "BENCH_UNSHADED", "blade shading (unshaded blades)"),
+        ("Blade anisotropy", "BENCH_NO_ANISOTROPY", "blade anisotropy"),
+        ("Blade transmission", "BENCH_NO_TRANSMISSION", "blade transmission"),
+        ("Blade fuzz and rim", "BENCH_NO_FUZZ", "blade fuzz and rim"),
+        ("Blade glints", "BENCH_NO_GLINTS", "blade glints"),
+    };
+    private const string FlowersName = "Flowers";
+    private const string TerrainName = "Terrain shading";
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -61,7 +82,8 @@ public sealed class GrassBench
     }
 
     /// <summary>The bench `--bench=SECONDS` asks for, or null without (or with a bad) flag.</summary>
-    public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy, CanopySim? sim, SunShafts? shafts)
+    public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy, CanopySim? sim, SunShafts? shafts,
+        Node3D? flowers = null, ShaderMaterial? terrain = null)
     {
         string? arg = CommandLine.Value("--bench");
         if (arg == null)
@@ -91,8 +113,46 @@ public sealed class GrassBench
         bool shaftsOn = shafts?.Visible ?? false;
         if (shafts != null)
             features.Add(new GpuCostProbe.Feature(ShaftsName, () => shafts.Visible = !shaftsOn, () => shafts.Visible = shaftsOn));
+        if (CommandLine.Has("--bench-breakdown"))
+            AddBreakdown(features, grass, flowers, terrain);
         return new GrassBench(grass, Probe(features, seconds), shaftsOn);
     }
+
+    /// <summary>
+    /// Steps that split the grass cost further, for finding what to optimise
+    /// (docs/perf/2026-10-22-bench-breakdown). Half render scale with and
+    /// without the grass separates the cost that scales with the pixels from
+    /// the cost per blade and vertex. Unshaded blades keep the geometry, depth
+    /// prepass and raster but drop the lighting (Godot cannot draw only the
+    /// prepass). Each shading term is then dropped on its own, through a
+    /// shader variant (<see cref="ShaderVariants"/>); the flowers and the
+    /// terrain's pixel shader are timed too. The terrain stays drawn
+    /// (unshaded): hiding it would change what the occlusion culling hides.
+    /// </summary>
+    private static void AddBreakdown(List<GpuCostProbe.Feature> features, GrassField grass, Node3D? flowers, ShaderMaterial? terrain)
+    {
+        Viewport viewport = grass.GetViewport();
+        float scale = 1f;
+        bool grassVisible = true;
+        features.Add(new GpuCostProbe.Feature(HalfScaleName,
+            () => { scale = viewport.Scaling3DScale; viewport.Scaling3DScale = scale * 0.5f; },
+            () => viewport.Scaling3DScale = scale));
+        features.Add(new GpuCostProbe.Feature(HalfScaleNoGrassName,
+            () => { scale = viewport.Scaling3DScale; grassVisible = grass.Visible; viewport.Scaling3DScale = scale * 0.5f; grass.Visible = false; },
+            () => { viewport.Scaling3DScale = scale; grass.Visible = grassVisible; }));
+        if (grass.GrassMaterial is { } blades)
+            foreach (var (name, define, _) in BladeTerms)
+                features.Add(ShaderVariant(name, blades, define));
+        if (flowers != null)
+            features.Add(GpuCostFeatures.Hide(FlowersName, flowers));
+        if (terrain != null)
+            features.Add(ShaderVariant(TerrainName, terrain, "BENCH_UNSHADED"));
+    }
+
+    /// <summary>A feature that switches the material to its shader's variant with <paramref name="define"/>, then back.</summary>
+    private static GpuCostProbe.Feature ShaderVariant(string name, ShaderMaterial material, string define) =>
+        new(name, () => material.Shader = ShaderVariants.With(material.Shader, define),
+            () => material.Shader = ShaderVariants.Without(material.Shader, define));
 
     private static GpuCostProbe Probe(List<GpuCostProbe.Feature> features, double seconds) => new(features)
     {
@@ -173,6 +233,7 @@ public sealed class GrassBench
         if (bench.Results.FirstOrDefault(r => r.Name == ShaftsName) is { } shafts)
             text += string.Format(inv, "\nsun shafts: {0:0.000} (frame {1} them {2:0.000})",
                 shaftsOn ? shafts.CostMs : -shafts.CostMs, shaftsOn ? "without" : "with", bench.BaselineMs - shafts.CostMs);
+        text += BreakdownText(bench, cost);
         if (computeMs.Count > 0)
         {
             computeMs.Sort();
@@ -208,5 +269,29 @@ public sealed class GrassBench
             return (text + $"\nbudget: none for {adapter}{(customised ? " with this antialiasing" : "")}", true);
         bool within = cost <= budget;
         return (text + string.Format(inv, "\nbudget: grass <= {0:0.00} ms on {1}: {2}", budget, adapter, within ? "OK" : "OVER BUDGET"), within);
+    }
+
+    private static string BreakdownText(GpuCostProbe bench, double grassMs)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        string text = "";
+        double Frame(GpuCostProbe.Result r) => bench.BaselineMs - r.CostMs;
+        if (bench.Results.FirstOrDefault(r => r.Name == HalfScaleName) is { } half
+            && bench.Results.FirstOrDefault(r => r.Name == HalfScaleNoGrassName) is { } halfNoGrass)
+        {
+            // A quarter of the pixels: 25 % if all the grass cost went with the pixels, 100 % if
+            // none. Not split linearly: on the M5 it fell below 25 % (docs/perf/2026-10-22-bench-breakdown).
+            double halfGrass = Frame(half) - Frame(halfNoGrass);
+            text += string.Format(inv, "\ngrass at half render scale: {0:0.000}, {1:0} % of the full (25 % if all of it scales with the pixels; frame {2:0.000}, without grass {3:0.000})",
+                halfGrass, 100.0 * halfGrass / grassMs, Frame(half), Frame(halfNoGrass));
+        }
+        foreach (var (name, _, line) in BladeTerms)
+            if (bench.Results.FirstOrDefault(r => r.Name == name) is { } term)
+                text += string.Format(inv, "\n{0}: {1:0.000} (frame without it {2:0.000})", line, term.CostMs, Frame(term));
+        if (bench.Results.FirstOrDefault(r => r.Name == FlowersName) is { } flowers)
+            text += string.Format(inv, "\nflowers: {0:0.000} (frame without them {1:0.000})", flowers.CostMs, Frame(flowers));
+        if (bench.Results.FirstOrDefault(r => r.Name == TerrainName) is { } terrain)
+            text += string.Format(inv, "\nterrain shading (unshaded terrain): {0:0.000} (frame without it {1:0.000})", terrain.CostMs, Frame(terrain));
+        return text;
     }
 }

@@ -41,6 +41,51 @@ float canopy_schlick(float u) {
 	return m2 * m2 * m;
 }
 
+// Godot's specular_schlick_ggx without the Fresnel's f0: cndotl x D x G (x)
+// and that times Schlick's (1 - l.h)^5 (y), so the specular is
+// canopy_specular(terms, f0). The rest as canopy_light. Split out so the
+// blades can run it per vertex for the sun (grass.gdshader).
+vec2 canopy_specular_terms(vec3 n, vec3 l, vec3 v, float roughness, vec3 up, vec3 flat_n, float anisotropy) {
+	float cndotl = clamp(dot(n, l), 0.0, 1.0);
+	float cndotv = max(dot(n, v), 1e-4);
+	vec3 h = normalize(v + l);
+	float cldoth = clamp(dot(l, h), 0.0, 1.0);
+	float cndoth = clamp(dot(n, h), 0.0, 1.0);
+	float alpha = roughness * roughness;
+	float d;
+	float g;
+	if (anisotropy > 0.0) {
+		// A blade lying flat (flat_n = up) has no long axis left: any will do.
+		vec3 f = normalize(flat_n);
+		vec3 t = up - f * dot(f, up);
+		t *= inversesqrt(max(dot(t, t), 1e-8));
+		vec3 b = cross(t, f);
+		float aspect = sqrt(1.0 - anisotropy * 0.9);
+		float ax = alpha / aspect;
+		float ay = alpha * aspect;
+		float a2 = ax * ay;
+		vec3 dv = vec3(ay * dot(t, h), ax * dot(b, h), a2 * cndoth);
+		float w2 = a2 / dot(dv, dv);
+		d = a2 * w2 * w2 * (1.0 / PI);
+		float lambda_v = cndotl * length(vec3(ax * dot(t, v), ay * dot(b, v), cndotv));
+		float lambda_l = cndotv * length(vec3(ax * dot(t, l), ay * dot(b, l), cndotl));
+		g = 0.5 / (lambda_v + lambda_l);
+	} else {
+		float a = cndoth * alpha;
+		float k = alpha / (1.0 - cndoth * cndoth + a * a);
+		d = k * k * (1.0 / PI);
+		g = 0.5 / mix(2.0 * cndotl * cndotv, cndotl + cndotv, alpha);
+	}
+	float x = cndotl * d * g;
+	return vec2(x, x * canopy_schlick(cldoth));
+}
+
+// The specular reflectance from canopy_specular_terms: f0 + (f90 - f0) x Schlick, times cndotl x D x G.
+float canopy_specular(vec2 terms, float f0) {
+	float f90 = clamp(f0 * 50.0 * 0.99, 0.0, 1.0);
+	return f0 * terms.x + (f90 - f0) * terms.y;
+}
+
 // Godot's light_compute, non-metallic. f0: 0.16 * SPECULAR^2 (0 skips the
 // specular); rim and rim_tint as RIM and RIM_TINT; anisotropy as ANISOTROPY
 // (0: isotropic, up and flat_n unused). The anisotropy runs along a blade,
@@ -70,35 +115,8 @@ void canopy_light(vec3 n, vec3 l, vec3 v, vec3 light_color, float attenuation, b
 	diffuse_light += light_color * (1.0 / PI - diffuse_brdf_nl) * backlight * attenuation;
 
 	if (f0 > 0.0 && roughness > 0.0) {
-		float cndoth = clamp(dot(n, h), 0.0, 1.0);
-		float alpha = roughness * roughness;
-		float d;
-		float g;
-		if (anisotropy > 0.0) {
-			// A blade lying flat (flat_n = up) has no long axis left: any will do.
-			vec3 f = normalize(flat_n);
-			vec3 t = up - f * dot(f, up);
-			t *= inversesqrt(max(dot(t, t), 1e-8));
-			vec3 b = cross(t, f);
-			float aspect = sqrt(1.0 - anisotropy * 0.9);
-			float ax = alpha / aspect;
-			float ay = alpha * aspect;
-			float a2 = ax * ay;
-			vec3 dv = vec3(ay * dot(t, h), ax * dot(b, h), a2 * cndoth);
-			float w2 = a2 / dot(dv, dv);
-			d = a2 * w2 * w2 * (1.0 / PI);
-			float lambda_v = cndotl * length(vec3(ax * dot(t, v), ay * dot(b, v), cndotv));
-			float lambda_l = cndotv * length(vec3(ax * dot(t, l), ay * dot(b, l), cndotl));
-			g = 0.5 / (lambda_v + lambda_l);
-		} else {
-			float a = cndoth * alpha;
-			float k = alpha / (1.0 - cndoth * cndoth + a * a);
-			d = k * k * (1.0 / PI);
-			g = 0.5 / mix(2.0 * cndotl * cndotv, cndotl + cndotv, alpha);
-		}
-		float f90 = clamp(f0 * 50.0 * 0.99, 0.0, 1.0);
-		float f = f0 + (f90 - f0) * canopy_schlick(cldoth);
-		specular_light += cndotl * d * f * g * light_color * attenuation * specular_amount;
+		vec2 terms = canopy_specular_terms(n, l, v, roughness, up, flat_n, anisotropy);
+		specular_light += canopy_specular(terms, f0) * light_color * attenuation * specular_amount;
 	}
 }
 

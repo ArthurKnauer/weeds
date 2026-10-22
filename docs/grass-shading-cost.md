@@ -182,6 +182,18 @@ tangent interpolants and the bent-normal IBL cost nothing visible on the
 M5: the anisotropy's cost (~1 ms at 4x) is the GGX in `light()` itself.
 Not benched on the RX 6800.
 
+**E3** (`docs/perf/2026-10-22-strand-shine-per-vertex`). Implemented, not
+yet benched (to be measured on another machine than the M5): the blades
+work out the sun's specular (cndotl × D × G and its Schlick part, the f0
+stays per pixel) and the forward scatter's `pow` in `vertex()`, in the
+spare slots of the canopy depth's varying. Diffuse, rim, fuzz, glints and
+the shadow stay per pixel. The interpolated terms are clamped at 0: MSAA
+edge pixels extrapolate them, which first left black specks. Look: sun
+behind nearly unchanged (mean 0.13/255); facing the sun the shine is a
+little broader and brighter (mean 0.6–0.9/255), and near the sun the
+dotted per-sample specks along the blade edges join into continuous
+streaks.
+
 **What follows.**
 
 MSAA is the player's choice (pause menu, Graphics), not a lever for the
@@ -189,12 +201,11 @@ grass cost: the lighting has to be affordable at every setting, and the
 ~3x at 4x is what a player who picks 4x pays. What we can change is how
 much each invocation costs, and which terms run per invocation at all.
 
-- **E3 (per vertex)** takes the terms it moves out of the multiplier, all
-  three, including the two that screen space can't do (they need the
-  shadow). Vertex work doesn't grow with MSAA. Now the most promising of
-  the look-keeping experiments: E2 showed that the anisotropy's cost is
-  its per-invocation GGX, not the interpolants around it, which is what
-  E3 moves to the vertices.
+- **E3 (per vertex)** takes the terms it moves out of the multiplier,
+  including the two that screen space can't do (they need the shadow).
+  Vertex work doesn't grow with MSAA. E2 showed that the anisotropy's
+  cost is its per-invocation GGX, not the interpolants around it, which is
+  what E3 moves to the vertices. Implemented; its bench is pending.
 - **E4 (screen-space fuzz)** would take the fuzz out of the multiplier too,
   but the fuzz and rim are only ~1.0 ms at 4x and ~0.3 ms at one invocation
   per pixel: at most ~0.6 ms saved, and only with MSAA on, before the pass,

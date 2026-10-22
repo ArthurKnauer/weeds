@@ -104,8 +104,21 @@ varying flat vec2 v_dither_keep_roll;
 #define v_dither_keep v_dither_keep_roll.x
 // The blade's random (GrassBlade.roll), for the dry tips.
 #define v_roll v_dither_keep_roll.y
+varying vec4 v_depth_sun;
 // Metres below the top of the surrounding grass (negative above it).
-varying float v_depth;
+#define v_depth v_depth_sun.x
+// The sun's specular (canopy_specular_terms) and forward scatter
+// (canopy_forward_scatter), per vertex for light() (GRASS_LIGHT_SUN).
+#define v_sun_shine v_depth_sun.yz
+#define v_sun_scatter v_depth_sun.w
+
+// The blade normal n facing the viewer: the back face negates only the flat
+// part, so the rounding still tilts each edge outwards and the blade looks
+// convex from both sides.
+vec3 blade_face_normal(vec3 n, vec3 flat_normal, bool front) {
+	vec3 f = normalize(flat_normal);
+	return front ? n : n - 2.0 * dot(n, f) * f;
+}
 
 void vertex() {
 	// GrassGpuField culled the blades and worked each survivor out once
@@ -168,6 +181,35 @@ void vertex() {
 	v_depth = b.canopy - t * b.height;
 	v_sheen = b.sheen;
 
+	// The sun's strand shine and forward scatter, per vertex: smooth along
+	// a blade (its long axis and the half vector) and nearly so across it
+	// (the shine's narrow axis is the blade's flat width axis). Vertex work
+	// doesn't grow with the MSAA invocations, as the lighting per sample does
+	// (docs/perf/2026-10-22-strand-shine-per-vertex). As fragment() and
+	// grass_shading, but at the vertex.
+	v_sun_shine = vec2(0.0);
+	v_sun_scatter = 1.0;
+#ifndef BENCH_UNSHADED
+	if (!shadow_pass) {
+		vec3 view = normalize(CAMERA_POSITION_WORLD - VERTEX);
+		// FRONT_FACING: the drawn blade (its turned width axis) faces the eye.
+		bool front = dot(cross(side, along), view) > 0.0;
+		vec3 plant_n = blade_face_normal(blade_n, flat_n, front);
+		float far = v_far;
+		vec3 n = normalize(mix(plant_n, b.field_normal, mix(ground_normal_blend, far_normal_blend, far)));
+		float roughness = mix(blade_roughness, far_roughness, far);
+#ifdef BENCH_NO_ANISOTROPY
+		float anisotropy = 0.0;
+#else
+		float anisotropy = blade_anisotropy * (1.0 - far);
+#endif
+		if (roughness > 0.0) {
+			v_sun_shine = canopy_specular_terms(n, sun_direction, view, roughness, vec3(0.0, 1.0, 0.0), flat_n, anisotropy);
+		}
+		v_sun_scatter = canopy_forward_scatter(view, sun_direction);
+	}
+#endif
+
 	// Radius view (Ctrl+H, GrassGpuField marks it with a negative width): the blade is
 	// drawn as an upright line from its root, as tall as its culling sphere's radius
 	// (b.height), a few pixels wide at any distance.
@@ -180,14 +222,6 @@ void vertex() {
 		v_flat_normal = NORMAL;
 		v_depth = 0.0;
 	}
-}
-
-// The blade normal n facing the viewer: the back face negates only the flat
-// part, so the rounding still tilts each edge outwards and the blade looks
-// convex from both sides.
-vec3 blade_face_normal(vec3 n, vec3 flat_normal, bool front) {
-	vec3 f = normalize(flat_normal);
-	return front ? n : n - 2.0 * dot(n, f) * f;
 }
 
 void fragment() {
@@ -233,8 +267,8 @@ void fragment() {
 
 void light() {
 #ifdef BENCH_NO_GLINTS
-	GRASS_LIGHT(grass_sun_through(v_depth), 0.0, v_flat_normal);
+	GRASS_LIGHT_SUN(grass_sun_through(v_depth), 0.0, v_flat_normal, true, v_sun_shine, v_sun_scatter);
 #else
-	GRASS_LIGHT(grass_sun_through(v_depth), v_glint, v_flat_normal);
+	GRASS_LIGHT_SUN(grass_sun_through(v_depth), v_glint, v_flat_normal, true, v_sun_shine, v_sun_scatter);
 #endif
 }

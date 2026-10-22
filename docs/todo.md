@@ -20,8 +20,10 @@ same heading. Sky, sun, clouds and time of day have their own list:
   (`docs/perf/2026-10-22-anisotropy-from-normal`, frame from the flat
   normal, two interpolants and the bent-normal IBL gone, image the same
   but for the faint sky reflection, gain not measurable; RX 6800 not
-  benched). Next: E3 per-vertex strand shine and forward scatter (their
-  cost then no longer scales with the MSAA invocations). E4 screen-space fuzz could
+  benched); E3 the sun's strand shine and forward scatter per vertex
+  (`docs/perf/2026-10-22-strand-shine-per-vertex`, implemented, the shine
+  near the sun a little broader, not yet benched: measure it on another
+  machine than the M5, `--bench-steps=unshaded,transmission`). E4 screen-space fuzz could
   save ~0.6 ms at most before its own cost: low priority. MSAA is the
   player's choice, not a lever; full screen-space (deferred) lighting
   would only win by lighting edges once with averaged normals, a look

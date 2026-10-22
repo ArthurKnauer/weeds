@@ -112,15 +112,20 @@ uniform float canopy_shadow_end = 100.0;
 // Set on the caster only.
 instance uniform bool canopy_caster = false;
 
-varying vec2 v_world_xz;
-varying vec2 v_scene_xz;
+// Varyings are grouped into vectors (each varying takes a whole slot, and
+// Metal allows 31; see CLAUDE.md) and named through the defines below.
+varying vec4 v_world_scene_xz;
+#define v_world_xz v_world_scene_xz.xy
+#define v_scene_xz v_world_scene_xz.zw
 // For light() (canopy_light.gdshaderinc), set in fragment().
-varying float v_sun_through;
-varying float v_rim;
-varying float v_f0;
+varying vec4 v_light;
+#define v_sun_through v_light.x
+#define v_rim v_light.y
+#define v_f0 v_light.z
 // Sun share left by the far relief's shadow (1: none).
-varying float v_relief_sun;
-// The sun's glints on the far ground (glints.gdshaderinc).
+#define v_relief_sun v_light.w
+// The sun's glints on the far ground (glints.gdshaderinc). On its own: the
+// other fragment() varyings fill v_light, and a vec3 + vec2 would also take two slots.
 varying float v_glint;
 
 void vertex() {

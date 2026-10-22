@@ -76,19 +76,29 @@ uniform float edge_cull_fade : hint_range(0.01, 1.0) = 0.3;
 
 group_uniforms;
 
-varying float v_height;
-varying vec3 v_root_color;
-varying vec3 v_tip_color;
-varying vec3 v_meadow;
-varying float v_sheen;
-varying float v_edge_visibility;
-varying float v_dist;
-varying float v_far;
-varying vec3 v_card_normal;
-varying vec3 v_card_along;
-varying vec3 v_field_normal;
+// Varyings are grouped into vectors (each varying takes a whole slot, and
+// Metal allows 31; see CLAUDE.md) and named through the defines below.
+// vertex() reads its own values from locals: Godot refuses to read a grouped
+// varying back in vertex() ("cannot be used within the 'vertex' processor").
+varying vec4 v_root_color_height;
+varying vec4 v_tip_color_sheen;
+varying vec4 v_meadow_edge_visibility;
+varying vec4 v_card_normal_dist;
+varying vec4 v_card_along_far;
+varying vec4 v_field_normal_depth;
+#define v_root_color v_root_color_height.xyz
+#define v_height v_root_color_height.w
+#define v_tip_color v_tip_color_sheen.xyz
+#define v_sheen v_tip_color_sheen.w
+#define v_meadow v_meadow_edge_visibility.xyz
+#define v_edge_visibility v_meadow_edge_visibility.w
+#define v_card_normal v_card_normal_dist.xyz
+#define v_dist v_card_normal_dist.w
+#define v_card_along v_card_along_far.xyz
+#define v_far v_card_along_far.w
+#define v_field_normal v_field_normal_depth.xyz
 // Metres below the top of the surrounding grass (negative above it).
-varying float v_depth;
+#define v_depth v_field_normal_depth.w
 
 // World cell of this chunk, set per chunk by GrassField.cs.
 instance uniform ivec2 chunk_cell;
@@ -152,7 +162,8 @@ void vertex() {
 	vec3 to_card = is_shadow_pass(PROJECTION_MATRIX) ? CAMERA_DIRECTION_WORLD : origin - CAMERA_POSITION_WORLD;
 	float view_facing = abs(dot(n_xz, normalize(to_card.xz + vec2(1e-6, 0.0))));
 	float threshold = edge_cull_max * smoothstep(edge_cull_near, edge_cull_far, dist);
-	v_edge_visibility = threshold > 0.0 ? smoothstep(threshold * (1.0 - edge_cull_fade), threshold, view_facing) : 1.0;
+	float edge_visibility = threshold > 0.0 ? smoothstep(threshold * (1.0 - edge_cull_fade), threshold, view_facing) : 1.0;
+	v_edge_visibility = edge_visibility;
 	v_card_normal = normalize(mix(vec3(n_xz.x, 0.0, n_xz.y), vec3(0.0, 1.0, 0.0), normal_up));
 	// The card's u direction (GrassCardMesh: normal = along x up).
 	v_card_along = vec3(n_xz.y, 0.0, -n_xz.x);
@@ -162,15 +173,16 @@ void vertex() {
 	vec3 meadow = meadow_variation(origin.xz);
 	v_meadow = meadow;
 	v_far = grass_far(dist);
-	v_tip_color = meadow_tip_color(dryness, r1 * 0.6 + clump * 0.4, meadow);
-	v_root_color = grass_far_root(meadow_root_color(meadow), v_tip_color, dist);
+	vec3 tip_color = meadow_tip_color(dryness, r1 * 0.6 + clump * 0.4, meadow);
+	v_tip_color = tip_color;
+	v_root_color = grass_far_root(meadow_root_color(meadow), tip_color, dist);
 	v_height = t;
 	// The grass around shares the patch noise (the card's own dry growth is close).
 	v_depth = blade_height * height_noise - t * height;
 	v_sheen = wind_sheen_term(gust * gust, wind_wave_detail(dist));
 	v_dist = dist;
 
-	if (v_edge_visibility <= 0.0) {
+	if (edge_visibility <= 0.0) {
 		VERTEX = origin; // degenerate: rasterises nothing
 	}
 }

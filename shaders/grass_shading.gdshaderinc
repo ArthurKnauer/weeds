@@ -39,15 +39,22 @@ uniform float ao_light_affect : hint_range(0.0, 1.0, 0.01) = 0.35;
 group_uniforms;
 
 // What GRASS_LIGHT needs from fragment(): light() cannot read RIM, SPECULAR
-// or the anisotropy. v_light packs the scalars (the flowers use all 32
-// varyings): x RIM, y f0, z ANISOTROPY. GRASS_SHADING_OUTPUT sets the
-// anisotropy to 0; blades set it after.
-varying vec3 v_light;
-varying vec3 v_aniso_tangent;
-varying vec3 v_aniso_binormal;
+// or the anisotropy. Varyings are grouped into vectors (each varying takes a
+// whole slot, and Metal allows 31; see CLAUDE.md) and named through the
+// defines below: the scalars RIM (v_light_rim), f0 (v_light_f0) and
+// ANISOTROPY (v_light_anisotropy) ride in the spare w of the vectors.
+// GRASS_SHADING_OUTPUT sets the anisotropy to 0; blades set it after.
+varying vec4 v_aniso_tangent_rim;
+varying vec4 v_aniso_binormal_f0;
+varying vec4 v_plant_normal_anisotropy;
+#define v_aniso_tangent v_aniso_tangent_rim.xyz
+#define v_light_rim v_aniso_tangent_rim.w
+#define v_aniso_binormal v_aniso_binormal_f0.xyz
+#define v_light_f0 v_aniso_binormal_f0.w
 // The plant's own normal (view space, facing the viewer), before the field
 // normal blend: which side of the plant the sun shines on.
-varying vec3 v_plant_normal;
+#define v_plant_normal v_plant_normal_anisotropy.xyz
+#define v_light_anisotropy v_plant_normal_anisotropy.w
 
 // A plant's colour at height fraction t (grass_height_fraction): the root
 // colour blending into the tip colour, which holds over the top third.
@@ -76,7 +83,9 @@ float grass_sheen_factor(float sheen, float t) {
 	AO = (s).ao; \
 	AO_LIGHT_AFFECT = ao_light_affect; \
 	BACKLIGHT = (s).backlight; \
-	v_light = vec3((s).rim, 0.16 * (s).specular * (s).specular, 0.0); \
+	v_light_rim = (s).rim; \
+	v_light_f0 = 0.16 * (s).specular * (s).specular; \
+	v_light_anisotropy = 0.0; \
 	v_plant_normal = normalize((VIEW_MATRIX * vec4((s).plant_normal, 0.0)).xyz)
 
 // Light through a thin plant (BACKLIGHT carries its strength relative to the
@@ -100,8 +109,8 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 v, vec3 light_color, float at
 		vec3 specular = SPECULAR_LIGHT; \
 		float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(sun_through) : 1.0); \
 		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO, \
-				vec3(0.0), v_light.x, 0.5, v_light.y, SPECULAR_AMOUNT, \
-				v_aniso_tangent, v_aniso_binormal, v_light.z, diffuse, specular); \
+				vec3(0.0), v_light_rim, 0.5, v_light_f0, SPECULAR_AMOUNT, \
+				v_aniso_tangent, v_aniso_binormal, v_light_anisotropy, diffuse, specular); \
 		vec3 through = grass_transmission(v_plant_normal, LIGHT, VIEW, LIGHT_COLOR, attenuation, BACKLIGHT); \
 		diffuse += through; \
 		if (LIGHT_IS_DIRECTIONAL && (glint) > 0.0) { \

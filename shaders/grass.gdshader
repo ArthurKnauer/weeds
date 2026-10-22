@@ -210,7 +210,7 @@ void fragment() {
 	// For light(): Godot's anisotropy frame (the default flow) and amount.
 	v_aniso_tangent = normalize(TANGENT);
 	v_aniso_binormal = normalize(BINORMAL);
-	v_light.z = ANISOTROPY;
+	v_light_anisotropy = ANISOTROPY;
 	DEBUG_VIEW_FRAGMENT(s.plant_normal);
 }
 

@@ -15,6 +15,25 @@ same heading. Sky, sun, clouds and time of day have their own list:
 - [ ] **Grass submit CPU** (0.14 ms a frame, perf panel): reading ~90
   material and global values into the compute's uniform block each frame.
   Could read only what changed, if the tuning panel and presets reported it.
+- [ ] **Terrain: skip the near or far half of its pixel shader** (2026-10-22,
+  not measured). `terrain.gdshader`'s `fragment()` does both halves on
+  every pixel. The near detail (two `ground_detail` taps, two
+  `detail_normal`s, the mask noise) still runs at `far == 1`. The far
+  relief (six anisotropic taps plus two for its shadow, two value noises,
+  the filtered wind envelope) still runs at `far == 0`. Branch on `far`.
+  The mipmapped samples need their derivatives, so take them before the
+  branch and sample with `textureGrad` inside it (the shader's comment on
+  uniform conditions says why). The grass bench doesn't time the terrain:
+  add a terrain toggle to it first. Likely modest, since the depth
+  prepass already hides most of the ground under the grass.
+- [ ] **Blades: per-blade view work into the compute pass** (2026-10-22,
+  not measured). `grass.gdshader`'s `vertex()` repeats per-blade work on
+  every vertex (up to ~33 on a near blade): the view thickening
+  (`view_thicken`), the width strip's pixel size (`width_strips`) and the
+  glint (`glint_blade`). `grass_blade` in the compute pass could do it once
+  per blade. Shadow passes skip the thickening, so the pack would carry the
+  side axis both ways (or the shadow pass keeps its own). Likely small: the
+  vertex stage hasn't been where the grass cost is.
 
 Measured, not applied (revisit if the trade-off changes):
 

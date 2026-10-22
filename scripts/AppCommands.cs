@@ -106,6 +106,11 @@ public partial class AppCommands : Node
         };
         AddChild(ShadingView);
         _autoScreenshotPath = CommandLine.Value("--screenshot");
+        // The project starts windowed and goes fullscreen here, so `-- --windowed` can
+        // keep the window: as a project setting, exclusive fullscreen won over the
+        // engine's `--windowed` on macOS and runs came out at the display's size.
+        if (!CommandLine.Has("--windowed"))
+            DisplayServer.WindowSetMode(DisplayServer.WindowMode.ExclusiveFullscreen);
         if (CommandLine.Has("--wind-view") || CommandLine.Value("--wind-view") == "pattern")
             SetWindView(true, CommandLine.Value("--wind-view") == "pattern");
         if (CommandLine.Has("--trample-view"))
@@ -161,9 +166,13 @@ public partial class AppCommands : Node
             _startHzbView = null;
         }
 
+        // A few frames ahead, so the captured frame is drawn without it.
+        if (_autoScreenshotPath != null && _time > AutoScreenshotDelay - 0.25)
+            Banner.HideForCapture();
         if (_autoScreenshotPath != null && _time > AutoScreenshotDelay)
         {
-            GD.Print($"{Engine.GetFramesPerSecond()} fps, grass: {Grass.ActiveChunkCount} chunks, {Grass.ActiveBladeCount} instances");
+            GD.Print($"{Engine.GetFramesPerSecond()} fps, grass: {Grass.ActiveChunkCount} chunks, {Grass.ActiveBladeCount} instances, "
+                + $"window {DisplayServer.WindowGetMode()} {DisplayServer.WindowGetSize()}, viewport {GetViewport().GetVisibleRect().Size}");
             SaveScreenshot(_autoScreenshotPath);
             _autoScreenshotPath = null;
             GetTree().Quit();

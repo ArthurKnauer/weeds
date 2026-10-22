@@ -63,7 +63,9 @@ public partial class SettingsMenu : Control
         Build();
         Visible = false;
 
-        if (CommandLine.AutomatedRun)
+        // `-- --no-focus-pause`: a measuring run in the normal game must not pause when
+        // the window loses focus (the menu would stay open and change the frames).
+        if (CommandLine.AutomatedRun || CommandLine.Has("--no-focus-pause"))
             PauseOnFocusLoss = false;
         _persist = PlayerSettings.Persist;
         if (_persist)

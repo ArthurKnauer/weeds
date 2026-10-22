@@ -19,7 +19,13 @@ namespace Meadow;
 /// (<see cref="CloudField.TowerCount"/>, <see cref="CloudField.TowerShadows"/>).</item>
 /// <item>`--msaa=4x`, `--screen-aa=smaa`, `--render-scale=1.5`: start with this antialiasing (<see cref="Antialiasing"/>).</item>
 /// <item>`--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode (<see cref="ShadingRate"/>).</item>
+/// <item>`--windowed`: stay in a 1600x900 window instead of going fullscreen; the engine's
+/// own `--windowed` does not reach the game (<see cref="AppCommands"/>).</item>
 /// <item>`--menu`: start with the pause menu open (<see cref="SettingsMenu"/>).</item>
+/// <item>`--no-focus-pause`: the pause menu does not open when the window loses focus
+/// (as in automated runs, <see cref="SettingsMenu"/>).</item>
+/// <item>`--banner=TEXT`: bold TEXT at the top, why the window is open; `--banner-seconds=N`
+/// adds a countdown to when it closes (<see cref="Banner"/>).</item>
 /// <item>`--tune`: start with the tuning panel open; `--tune=wind` on that tab (<see cref="TuningPanel"/>).</item>
 /// <item>`--no-occlusion`: start with occlusion culling off, O (<see cref="GrassGpuField.Occlusion"/>);
 /// `--hzb-probe` only counts what it would cull;

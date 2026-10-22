@@ -91,6 +91,16 @@ public partial class CloudField : Node
         set { _towerShadowSoftness = value; _sky?.SetShaderParameter(SixWayShadowSoftness, value); }
     }
 
+    /// <summary>Size of the cloud-on-cloud shadows: each tower's outline scaled about its centre
+    /// as it casts its shadow (1: the tower's own size). Its depth, over which the shadow
+    /// builds up, scales with it.</summary>
+    [Export]
+    public float TowerShadowScale
+    {
+        get => _towerShadowScale;
+        set { _towerShadowScale = Mathf.Max(value, 0.01f); _sky?.SetShaderParameter(SixWayShadowScale, _towerShadowScale); }
+    }
+
     /// <summary>The sun, for the cloud-on-cloud shadows (set by <see cref="Clouds"/>).</summary>
     public DirectionalLight3D? Sun { get; set; }
     /// <summary>Altitude of the towers' bases (the cards' bottom edges), as the fair-weather cumulus bases.</summary>
@@ -123,11 +133,11 @@ public partial class CloudField : Node
 
     private float _towerSunlight = 1f, _towerSkylight = 0.5f; // 1 washes out the lobes at golden hour
     private bool _towerShadows = true;
-    private float _towerShadowSoftness = 300f;
+    private float _towerShadowSoftness = 300f, _towerShadowScale = 1f;
     private int _placedCount = -1, _placedSeed;
     private readonly List<TowerPlacement> _placements = new();
     private readonly List<ShadowCard> _shadowCards = new();
-    private (Vector3 Sun, float Bearing, float Distance, float Scale, float Base, int Count, int Seed)? _listedFor;
+    private (Vector3 Sun, float Bearing, float Distance, float Scale, float Base, int Count, int Seed, float ShadowScale)? _listedFor;
     private readonly int[] _towerSlot = new int[TowerSlots];
     private readonly Vector2[] _towerSpans = new Vector2[TowerSlots];
     private readonly float[] _occluderIndices = new float[CardShadow.MaxOccluderIndices];
@@ -169,7 +179,7 @@ public partial class CloudField : Node
         CloudDir = "cloud_dir", CloudSize = "cloud_size", CloudRect = "cloud_rect", NoiseLayer = "noise_layer",
         SixWaySunlight = "six_way_sunlight", SixWaySkylight = "six_way_skylight",
         SixWayDirectionalSky = "six_way_directional_sky", CloudOccluders = "cloud_occluders", OccluderIndices = "occluder_indices",
-        SixWayShadows = "six_way_shadows", SixWayShadowSoftness = "six_way_shadow_softness";
+        SixWayShadows = "six_way_shadows", SixWayShadowSoftness = "six_way_shadow_softness", SixWayShadowScale = "six_way_shadow_scale";
 
     public int VisibleCount { get; private set; }
 
@@ -229,6 +239,7 @@ public partial class CloudField : Node
         TowerDirectionalSky = _towerDirectionalSky;
         TowerShadows = _towerShadows;
         TowerShadowSoftness = _towerShadowSoftness;
+        TowerShadowScale = _towerShadowScale;
     }
 
     /// <summary>The towers' placements: the first, then <see cref="TowerField.Scatter"/>'s.</summary>
@@ -350,10 +361,10 @@ public partial class CloudField : Node
         // Which tower shades which depends on the sun and the towers' placement only: they
         // move with the viewer, and the eye's height shifts them all alike.
         Vector3 sun = Sun.GlobalBasis.Z.Normalized();
-        var key = (sun, TowerBearing, TowerDistance, TowerScale, TowerBaseAltitude, _placedCount, _placedSeed);
+        var key = (sun, TowerBearing, TowerDistance, TowerScale, TowerBaseAltitude, _placedCount, _placedSeed, _towerShadowScale);
         if (_listedFor != key)
         {
-            int dropped = CardShadow.Occluders(_shadowCards, sun, _towerSpans, _occluderIndices);
+            int dropped = CardShadow.Occluders(_shadowCards, sun, _towerSpans, _occluderIndices, _towerShadowScale);
             if (dropped > 0)
                 GD.PushWarning($"CloudField: {dropped} tower shadows dropped, more than {CardShadow.MaxOccluderIndices} occluders");
             _listedFor = key;

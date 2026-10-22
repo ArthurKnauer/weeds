@@ -85,6 +85,7 @@ public static class TuningLayout
     public const string TowerSeed = "tower_seed";
     public const string TowerShadows = "tower_shadows";
     public const string TowerShadowSoftness = "tower_shadow_softness";
+    public const string TowerShadowScale = "tower_shadow_scale";
     public const string ValleyMist = "valley_mist";
     public const string ValleyMistDensity = "valley_mist_density";
     public const string LimiterEnabled = "roughness_limiter_enabled";
@@ -358,6 +359,7 @@ public static class TuningLayout
             {
                 new NodeEntry(TowerCount, "towers (1: only the first)"), new NodeEntry(TowerSeed, "seed"),
                 new NodeEntry(TowerShadows, "shadows on each other"), new NodeEntry(TowerShadowSoftness, "shadow softness (m)"),
+                new NodeEntry(TowerShadowScale, "shadow size (× the tower)"),
             }),
             new("Volumetric clouds: shape (SunshineClouds2)", new TuningEntry[]
             {

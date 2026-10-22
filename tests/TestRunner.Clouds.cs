@@ -321,9 +321,11 @@ public partial class TestRunner
                     15_000f + 70_000f * R()));
             }
             var sun = new Vector3(R() - 0.5f, R() - 0.3f, R() - 0.5f).Normalized();
+            // Shadows of the cards' own size, or scaled from a quarter of it to four times.
+            float scale = n % 3 == 0 ? 1f : 0.25f + 3.75f * R();
             var spans = new Vector2[cards.Count];
             var indices = new float[CardShadow.MaxOccluderIndices];
-            Check(CardShadow.Occluders(cards, sun, spans, indices) == 0, "no occluder may be dropped");
+            Check(CardShadow.Occluders(cards, sun, spans, indices, scale) == 0, "no occluder may be dropped");
             bool Listed(int receiver, int occluder) =>
                 indices.AsSpan((int)spans[receiver].X, (int)spans[receiver].Y).Contains(occluder);
             for (int i = 0; i < cards.Count; i++)
@@ -333,10 +335,10 @@ public partial class TestRunner
                     Vector3 p = CardShadow.PointOn(cards[i], new Vector2(R() * 2f - 1f, R() * 2f - 1f));
                     for (int j = 0; j < cards.Count; j++)
                     {
-                        if (j == i || !CardShadow.Inside(CardShadow.Hit(p, sun, cards[j])))
+                        if (j == i || !CardShadow.Inside(CardShadow.Hit(p, sun, CardShadow.Occluder(cards[j], scale))))
                             continue;
                         hits++;
-                        Check(Listed(i, j), $"case {n}: card {j} shades card {i} but is not in its list");
+                        Check(Listed(i, j), $"case {n}: card {j} shades card {i} (shadow scale {scale}) but is not in its list");
                     }
                 }
                 Check(!Listed(i, i), "a card must not list itself");

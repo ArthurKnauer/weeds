@@ -33,6 +33,11 @@ public static class CardShadow
     /// <summary><see cref="Hit"/>'s answer when the occluder is not towards the sun from the point.</summary>
     public static readonly Vector2 NoHit = new(2f, 2f);
 
+    /// <summary><paramref name="card"/> as it casts its shadow: its outline scaled by
+    /// <paramref name="scale"/> about its centre (the sky shader scales <c>cloud_size</c> by
+    /// <c>six_way_shadow_scale</c> the same way).</summary>
+    public static ShadowCard Occluder(ShadowCard card, float scale) => card with { HalfSize = card.HalfSize * scale };
+
     private static (Vector3 Right, Vector3 Up) Frame(Vector3 direction)
     {
         Vector3 right = direction.Cross(Vector3.Up).Normalized();
@@ -108,10 +113,12 @@ public static class CardShadow
 
     /// <summary>For each card, the indices of the other cards that may shade it: card i's run in
     /// <paramref name="indices"/> starts at <c>spans[i].X</c> and holds <c>spans[i].Y</c> of them (the sky
-    /// shader's <c>cloud_occluders</c> and <c>occluder_indices</c>). Returns how many occluders did not
+    /// shader's <c>cloud_occluders</c> and <c>occluder_indices</c>), each casting a shadow
+    /// <paramref name="shadowScale"/> times its size (<see cref="Occluder"/>). Returns how many occluders did not
     /// fit: those cast no shadow. Each card's corners and frame are worked out once, so the n² pair
     /// tests are a few dot products each.</summary>
-    public static int Occluders(IReadOnlyList<ShadowCard> cards, Vector3 sun, Span<Vector2> spans, Span<float> indices)
+    public static int Occluders(IReadOnlyList<ShadowCard> cards, Vector3 sun, Span<Vector2> spans, Span<float> indices,
+        float shadowScale = 1f)
     {
         int dropped = 0, used = 0;
         int count = cards.Count;
@@ -127,7 +134,7 @@ public static class CardShadow
             int start = used;
             for (int j = 0; j < count; j++)
             {
-                if (j == i || !MayShadow(corners.Slice(4 * i, 4), cards[j], frames[j], sun))
+                if (j == i || !MayShadow(corners.Slice(4 * i, 4), Occluder(cards[j], shadowScale), frames[j], sun))
                     continue;
                 if (used < indices.Length)
                     indices[used++] = j;

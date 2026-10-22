@@ -172,6 +172,9 @@ public partial class TuningPanel
             + "and the sun: no silver lining in another cloud's shadow");
         yield return TowerFloat("TowerShadowSoftness", () => photo.TowerShadowSoftness, v => photo.TowerShadowSoftness = v,
             TuningLayout.TowerShadowSoftness, "blur of the shadows, for the clouds' depth (the cards are flat)", (0, 3000, 50));
+        yield return TowerFloat("TowerShadowScale", () => photo.TowerShadowScale, v => photo.TowerShadowScale = v,
+            TuningLayout.TowerShadowScale, "size of the shadows: each tower's outline scaled about its centre as it casts "
+            + "its shadow; 1: the tower's own size", (0.25, 4, 0.05));
         foreach (Tunable tunable in VolumetricTunables())
             yield return tunable;
         yield return new Tunable("SceneSettings", "ValleyMist", "; SceneSettings node (main.tscn)", "ValleyMist = ",

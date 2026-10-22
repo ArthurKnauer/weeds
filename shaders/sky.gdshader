@@ -60,13 +60,15 @@ uniform bool six_way_directional_sky = true; // the baked sky-only render; off: 
 uniform float six_way_sky_scale = 1.0; // the pack's sky_scale (CloudField sets it)
 uniform bool six_way_shadows = true; // towers shade each other (scripts/CardShadow.cs)
 uniform float six_way_shadow_softness = 300.0; // shadow blur (m): the cards are flat, the clouds deep
+uniform float six_way_shadow_scale = 1.0; // shadow size: each card's outline scaled about its centre (CardShadow.Occluder)
 // The flat skylight's best fit to a Cycles sky-only render of a baked tower
 // (docs/six-way-cloud-cards.md, "Sky ambient").
 const float SIX_WAY_FLAT_SKY = 0.58;
 
 // The share of sunlight reaching the point p (metres from the eye) on six-way
 // card i past the cards that may shade it: each occluder's alpha where the
-// sun ray passes it (turned towards the sun), blurred by six_way_shadow_softness.
+// sun ray passes it (turned towards the sun, six_way_shadow_scale times its
+// size), blurred by six_way_shadow_softness.
 float six_way_sun_through(vec3 p, vec3 sun_dir, int i) {
 	float through = 1.0;
 	int start = int(cloud_occluders[i].x);
@@ -74,19 +76,20 @@ float six_way_sun_through(vec3 p, vec3 sun_dir, int i) {
 	for (int k = start; k < end; k++) {
 		int j = int(occluder_indices[k / 4][k % 4]);
 		float range = cloud_rect[j].x;
-		vec3 hit = six_way_shadow_hit(p, sun_dir, cloud_dir[j].xyz, range, cloud_size[j].xy);
+		vec2 half_size = cloud_size[j].xy * six_way_shadow_scale;
+		vec3 hit = six_way_shadow_hit(p, sun_dir, cloud_dir[j].xyz, range, half_size);
 		if (abs(hit.x) >= 1.0 || abs(hit.y) >= 1.0) {
 			continue;
 		}
 		vec2 th = hit.xy * 0.5 + 0.5;
-		float texel = 2.0 * abs(cloud_size[j].x) * range / six_way_width; // metres per texel
+		float texel = 2.0 * abs(half_size.x) * range / six_way_width; // metres per texel
 		float alpha = textureLod(six_way_pos, vec2(th.x, 1.0 - th.y), log2(max(six_way_shadow_softness / texel, 1.0))).a;
 		// The bake cuts the cloud at the card's edges (a flat base, a clipped wisp): fade them out,
 		// or a billboard turned towards the sun casts their straight lines.
 		vec2 edge = smoothstep(vec2(1.0), vec2(0.8), abs(hit.xy));
 		// The billboard stands for a cloud about as deep as it is wide: its shadow builds up over
 		// that depth instead of starting where the plane through its centre cuts other towers.
-		float deep = smoothstep(0.0, abs(cloud_size[j].x) * range, hit.z);
+		float deep = smoothstep(0.0, abs(half_size.x) * range, hit.z);
 		through *= 1.0 - alpha * edge.x * edge.y * deep * cloud_size[j].z;
 	}
 	return through;

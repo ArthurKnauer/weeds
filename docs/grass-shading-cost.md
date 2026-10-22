@@ -172,17 +172,74 @@ noise (grass 5.09 → 5.06 ms, runs spreading 0.1–0.6 ms).
 
 **What follows.**
 
-- **E4 (screen-space fuzz)** would take the fuzz out of the MSAA multiplier,
+MSAA is the player's choice (pause menu, Graphics), not a lever for the
+grass cost: the lighting has to be affordable at every setting, and the
+~3x at 4x is what a player who picks 4x pays. What we can change is how
+much each invocation costs, and which terms run per invocation at all.
+
+- **E3 (per vertex)** takes the terms it moves out of the multiplier, all
+  three, including the two that screen space can't do (they need the
+  shadow). Vertex work doesn't grow with MSAA. Now the most promising of
+  the look-keeping experiments; E2 first, as planned.
+- **E4 (screen-space fuzz)** would take the fuzz out of the multiplier too,
   but the fuzz and rim are only ~1.0 ms at 4x and ~0.3 ms at one invocation
-  per pixel: at most ~0.6 ms saved, before the pass, the normal-buffer
-  reads and the MSAA-resolved normals at the edges. Low priority.
-- **E3 (per vertex)** takes the terms it moves out of the multiplier, all three
-  terms, including the two screen space can't do. It's now the most
-  promising of the look-keeping experiments; E2 first, as planned.
-- **The MSAA multiplier itself** is ~3 ms, more than all the terms
-  together. Shading the grass at pixel rate (MSAA 2x, or screen-space AA
-  in place of MSAA) would cut it, but changes the antialiasing: the user's
-  call, with screenshots.
+  per pixel: at most ~0.6 ms saved, and only with MSAA on, before the pass,
+  the normal-buffer reads and the resolved normals at the edges. Low
+  priority.
 - The bench drifts on the M5 (the with-grass frame rises by up to 1.6 ms
   within a run, also in nominal thermal state), so 0.2 ms changes need a
   steadier baseline first (to-do list).
+
+## 7. What MSAA shades, and whether the lighting can move to screen space
+
+MSAA keeps several *coverage and depth* samples per pixel (4 at 4x), but
+it doesn't light them separately: each triangle that covers at least one
+of a pixel's samples runs the fragment shader **once** for that pixel, and
+its colour goes to the samples it covers. The resolve then averages the
+samples. A pixel inside one triangle is shaded once, as without MSAA; a
+pixel on an edge is shaded once per triangle meeting there. So MSAA does
+need the lighting: every sample needs a colour, and in a forward renderer
+that colour is the lit result. On flat geometry few pixels are edges and
+MSAA is nearly free; grass blades are a pixel or two wide, almost every
+grass pixel is an edge between two to four blades, hence ~3x.
+
+**Lighting in screen space** (a deferred pass: draw the blades' surface
+data, light each pixel afterwards) would decouple the two. The catch is
+what it lights at an edge pixel, where four samples can belong to three
+blades:
+
+- **Per sample** (what deferred renderers do at MSAA edges): correct, but
+  on grass that is ~every pixel, so as many lighting invocations as today,
+  plus storing and reading a G-buffer per sample. No gain.
+- **Once per pixel, on resolved inputs** (averaged normal, colour, …): the
+  cost of MSAA off (~1.6 ms instead of ~4.7 ms at 4x), but the edge's blades
+  share one averaged normal, and the fuzz and the anisotropic shine are
+  edge effects that depend on exactly that normal. The geometry stays
+  antialiased; the lighting at the edges would look like MSAA off.
+  Plausibly acceptable for grass, but it changes the look and needs
+  screenshots to judge.
+
+And in Godot 4.7 it is a large build:
+
+- Forward+ has no deferred path. A `CompositorEffect` can read depth and
+  the prepass's normal_roughness buffer, nothing more: no albedo, no
+  per-blade data (translucency, canopy depth, the dry/lush tint), and no
+  custom render targets from a spatial shader. The grass would have to
+  pack what the lighting needs into what Godot writes (normal and
+  roughness), or draw itself a second time into its own buffers.
+- The directional shadow map isn't readable from a compositor effect. The
+  shine and the transmission need it; we'd render our own sun shadow or
+  lose the shadowing.
+- On the M5's tile GPU, writing and re-reading a G-buffer costs bandwidth
+  that forward never pays; elsewhere a visibility buffer for grass was
+  44 % slower than forward on Apple Silicon (section 3).
+- The gain only exists with MSAA on. With MSAA off the forward pass already
+  shades each pixel about once, and the deferred pass would add its own
+  cost on top.
+
+Conclusion: moving the whole lighting to screen space could save up to
+~3 ms at 4x, but only by lighting the edges once with averaged inputs
+(a look change), only for players with MSAA on, and through a pipeline
+Godot doesn't offer (G-buffer, shadow map). Per-vertex terms (E3) attack
+the same multiplier, keep the per-blade edges, cost nothing extra with
+MSAA off, and stay inside the forward renderer: try them first.

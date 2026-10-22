@@ -77,12 +77,11 @@ difference, ~0.6 ms, before paying for the pass itself, the normal buffer
 reads, and the MSAA-resolved normals at blade edges (where the fuzz lives).
 E1 does not change this (see `docs/perf/2026-10-22-fuzz-linear-sky`).
 
-The bigger lever E0 points at is the MSAA multiplier on the whole lighting
-(~3 ms), not the fuzz alone: e.g. shading the grass at pixel rate
-(MSAA 2x, or screen-space AA instead of MSAA for the grass), or making the
-expensive terms per vertex (E3), so their cost no longer scales with the
-invocations. Those change the look or the antialiasing and are the user's
-call.
+The MSAA multiplier on the whole lighting (~3 ms) is bigger than the fuzz,
+but MSAA is the player's choice (pause menu), not ours to lower. What
+attacks the multiplier within that is making the expensive terms per
+vertex (E3): vertex work doesn't grow with MSAA. Moving all the lighting
+to screen space is discussed in `docs/grass-shading-cost.md` section 7.
 
 ## Not measured
 

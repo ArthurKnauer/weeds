@@ -19,10 +19,11 @@ same heading. Sky, sun, clouds and time of day have their own list:
   noise). Next: E2 anisotropy without `ANISOTROPY` (tangent from the
   normal); E3 per-vertex strand shine and forward scatter (their cost then
   no longer scales with the MSAA invocations). E4 screen-space fuzz could
-  save ~0.6 ms at most before its own cost: low priority. The biggest
-  lever is the MSAA multiplier itself (~3 ms): the grass at pixel rate
-  (MSAA 2x, screen-space AA for the grass) changes the antialiasing, the
-  user's call.
+  save ~0.6 ms at most before its own cost: low priority. MSAA is the
+  player's choice, not a lever; full screen-space (deferred) lighting
+  would only win by lighting edges once with averaged normals, a look
+  change, and Godot has no G-buffer or readable shadow map for it
+  (`docs/grass-shading-cost.md` section 7).
 - [ ] **Metal bench: steady baseline** (2026-10-22). On the M5 a run's
   with-grass frame starts at 10.4–10.7 or ~11.6 ms and ends at ~12.0 ms
   (likely the GPU clock state, also in nominal thermal state), and every

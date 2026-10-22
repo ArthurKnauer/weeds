@@ -68,24 +68,32 @@ uniform float blade_anisotropy : hint_range(-1.0, 1.0) = 0.6;
 
 group_uniforms;
 
-varying float v_height;
-varying vec3 v_root_color;
-varying vec3 v_tip_color;
-varying float v_sheen;
-varying vec3 v_blade_normal;
+// Varyings are grouped into vectors (each varying takes a whole slot, and
+// Metal allows 31; see CLAUDE.md) and named through the defines below.
+varying vec4 v_root_color_height;
+varying vec4 v_tip_color_sheen;
+varying vec4 v_blade_normal_far;
+varying vec4 v_flat_normal_dist;
+varying vec4 v_field_normal_glint;
+varying flat vec2 v_dither_keep_roll;
+#define v_root_color v_root_color_height.xyz
+#define v_height v_root_color_height.w
+#define v_tip_color v_tip_color_sheen.xyz
+#define v_sheen v_tip_color_sheen.w
+#define v_blade_normal v_blade_normal_far.xyz
+#define v_far v_blade_normal_far.w
 // The flat blade's normal (front face): the back face mirrors v_blade_normal across the blade.
-varying vec3 v_flat_normal;
-varying vec3 v_field_normal;
-varying float v_far;
-varying float v_dist;
+#define v_flat_normal v_flat_normal_dist.xyz
+#define v_dist v_flat_normal_dist.w
+#define v_field_normal v_field_normal_glint.xyz
 // The sun's glints past the specular fade (glints.gdshaderinc), for light().
-varying float v_glint;
+#define v_glint v_field_normal_glint.w
+// Share of the blade's pixels drawn (near_fade_dither); 1 for most blades.
+#define v_dither_keep v_dither_keep_roll.x
+// The blade's random (GrassBlade.roll), for the dry tips.
+#define v_roll v_dither_keep_roll.y
 // Metres below the top of the surrounding grass (negative above it).
 varying float v_depth;
-// Share of the blade's pixels drawn (near_fade_dither); 1 for most blades.
-varying flat float v_dither_keep;
-// The blade's random (GrassBlade.roll), for the dry tips.
-varying flat float v_roll;
 
 void vertex() {
 	// GrassGpuField culled the blades and worked each survivor out once

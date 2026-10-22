@@ -553,3 +553,24 @@ Looked at in the two projects and not taken:
   tessellation shader: Godot has no tessellation stage. Its
   orientation culling (`|dot(view, blade_dir)| > 0.98`): "Cull edge-on
   blades" above.
+
+## Engine and tooling
+
+- [ ] **Godot crashes on quit on macOS (2026-10-22).** Godot 4.7.2 .NET on
+  an Apple M5: some runs abort while quitting, after their work is done
+  (exit code 134, `libc++abi: … mutex lock failed: Invalid argument`, a
+  macOS crash dialog). Seen after a smoke test (`--only=menu`, passed) and
+  a short `--write-movie` recording; benches and screenshot runs quit
+  cleanly. The crash report shows `NSApplication terminate:` posting its
+  "will terminate" notification and Godot's observer locking a mutex that
+  shutdown had already destroyed: no project code in the stack. To do:
+  look for it in Godot's issues, see whether a newer build fixes it, and
+  find which runs trigger it (it may be the C# side's shutdown).
+- [ ] **The bench measures nothing on Metal (2026-10-22).** On the Apple M5
+  every `--bench` timing is 0.000 ms and the `grass compute` line is
+  missing: Godot's viewport GPU time and GPU timestamps come back empty
+  under Metal, so the bench can't measure the grass or check a budget
+  there (`GrassBench.GrassBudgetMs` has no entry for it). Options: find
+  whether Godot supports GPU timing on Metal at all (a newer build, a
+  setting), or fall back to frame time with vsync off, which only works
+  when the GPU is the bottleneck.

@@ -14,7 +14,8 @@ namespace Meadow;
 /// tufts (<see cref="GrassField.Tufts"/>), 5 s without occlusion culling
 /// (<see cref="GrassGpuField.Occlusion"/>, when on), 5 s with the sun shafts
 /// switched the other way (<see cref="SunShafts"/>), 5 s with it all again, then prints the
-/// medians and quits; with exit code 1 when the grass is over its
+/// medians and quits (time stands still meanwhile, so every step renders the
+/// same frame); with exit code 1 when the grass is over its
 /// <see cref="GrassBudgetMs"/>. `--bench-quick` measures only with and
 /// without the grass (for sweeps such as <c>--segment-tiers</c>), still against its
 /// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
@@ -35,6 +36,9 @@ public sealed class GrassBench
     public static readonly IReadOnlyDictionary<string, double> GrassBudgetMs = new Dictionary<string, double>
     {
         ["AMD Radeon RX 6800 (RADV NAVI21)"] = 0.70,
+        // Checked by tools/metal_bench.sh (Instruments): Godot's Metal driver
+        // has no GPU timestamps (docs/perf/2026-10-22-metal-gpu-timing).
+        ["Apple M5 (Apple9)"] = 5.7,
     };
 
     private const string CanopyName = "Canopy shadow";
@@ -117,9 +121,16 @@ public sealed class GrassBench
     public int? Update()
     {
         if (!_probe.Running && _probe.Results.Count == 0 && Engine.GetProcessFrames() > 120)
+        {
+            // Every step renders the same frame: with time running, the wind,
+            // clouds and sun change the frame's cost during the bench, which
+            // biases each step against the baseline (docs/perf/2026-10-22-metal-gpu-timing).
+            GameTime.Frozen = true;
             _probe.Start();
+        }
         else if (!_probe.Running && _probe.Results.Count > 0)
         {
+            GameTime.Frozen = false;
             var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage, _shaftsOn, _computeMs, _hzbMs);
             GD.Print(text);
             return withinBudget ? 0 : 1;
@@ -189,6 +200,9 @@ public sealed class GrassBench
         }
 
         string adapter = RenderingServer.GetVideoAdapterName();
+        // Godot's Metal driver has no GPU timestamps: every time reads 0.
+        if (bench.BaselineMs <= 0.0)
+            return (text + $"\nbudget: no GPU times on {adapter}; measure with tools/metal_bench.sh", true);
         bool customised = !Antialiasing.IsProjectDefault(grass.GetViewport());
         if (customised || !GrassBudgetMs.TryGetValue(adapter, out double budget))
             return (text + $"\nbudget: none for {adapter}{(customised ? " with this antialiasing" : "")}", true);

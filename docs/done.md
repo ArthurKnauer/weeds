@@ -650,3 +650,17 @@ Performance items follow the perf rule in `CLAUDE.md`.
   (`--gpu-grass=off`) and the sine flutter (key 4, `--blade-sway`) are
   gone; the flower cards still draw per chunk. Same image, same cost
   (`docs/perf/2026-10-17-retire-old-paths`).
+
+## Engine and tooling
+
+- [X] **The bench measures nothing on Metal.** Done 2026-10-22: Godot's
+  Metal driver has no GPU timestamps (`command_timestamp_write` is empty,
+  the results are zeroed, still so on `master`), so `--bench` reads 0.000
+  ms there and now says so. `tools/metal_bench.sh` records Instruments'
+  Metal System Trace around the bench and reads each step's GPU time from
+  it, only on AC power with the thermal state nominal (on battery it was
+  far noisier). The frame's cost drifted ~1 ms with game time on the M5
+  and biased every feature, so time now stands still during the bench
+  (every step renders the same frame). Grass 5.13–5.26 ms on the Apple M5,
+  budget 5.7 ms; the RX 6800 budget is to be re-measured (`docs/todo.md`).
+  Details: `docs/perf/2026-10-22-metal-gpu-timing`.

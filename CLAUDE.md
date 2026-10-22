@@ -48,7 +48,8 @@ which makes browsing and flipping between them easy.
 5 s without the wind simulation, 5 s with the other near fade mode (pixel
 dither / MSAA coverage), 5 s without tufts, 5 s without occlusion culling,
 5 s with the sun shafts switched the other way (off: they are on by default),
-5 s with it again, GPU medians.
+5 s with it again, GPU medians. Time stands still during the bench (as with
+T), so every step renders the same frame.
 The grass cost includes the GPU-driven field's compute passes: the
 viewport's GPU time leaves out compute dispatched before it renders, so
 they are timed with GPU timestamps and added (`grass compute` line).
@@ -65,6 +66,15 @@ than measuring by hand.
 for this GPU and exits with code 1 when it is over. Run it after any shader
 or grass change, not only perf work. When the grass gets cheaper, lower the
 budget to about 10 % above the new measurement.
+
+On Metal (Apple GPUs) Godot has no GPU timestamps and the bench reads
+0.000 ms: run `tools/metal_bench.sh 5` instead (same flags after the
+seconds, e.g. `--bench-quick`). It records the bench with Instruments
+(needs Xcode), prints the same steps and checks the same budget. It only
+measures on AC power with the thermal state nominal (on battery the noise
+was ~10x larger) and exits 3 otherwise; the Mac must be plugged in. Runs
+repeat within ~0.15 ms on the grass and ~0.2 ms per feature: repeat runs
+for smaller changes.
 
 `--fixed-fps 60` keeps runs deterministic (wind, shader `TIME`); all seeds are
 fixed, including the mote particles. Bench and screenshot runs disable player

@@ -566,11 +566,9 @@ Looked at in the two projects and not taken:
   shutdown had already destroyed: no project code in the stack. To do:
   look for it in Godot's issues, see whether a newer build fixes it, and
   find which runs trigger it (it may be the C# side's shutdown).
-- [ ] **The bench measures nothing on Metal (2026-10-22).** On the Apple M5
-  every `--bench` timing is 0.000 ms and the `grass compute` line is
-  missing: Godot's viewport GPU time and GPU timestamps come back empty
-  under Metal, so the bench can't measure the grass or check a budget
-  there (`GrassBench.GrassBudgetMs` has no entry for it). Options: find
-  whether Godot supports GPU timing on Metal at all (a newer build, a
-  setting), or fall back to frame time with vsync off, which only works
-  when the GPU is the bottleneck.
+- [ ] **Re-measure the RX 6800 budget with time frozen (2026-10-22).**
+  The bench now stops time during its steps (same frame every step;
+  docs/perf/2026-10-22-metal-gpu-timing). Its numbers on the RX 6800 should
+  move by a few hundredths at most: run `--bench=5` twice there, set
+  `GrassBudgetMs` to ~10 % above, and compare later changes against fresh
+  before-runs, not older notes.

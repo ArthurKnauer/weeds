@@ -127,7 +127,8 @@ public partial class PerfPanel : Control
         // The GPU-driven grass culls in compute before the viewport renders: count it too.
         double grassComputeMs = TimestampSpanMs(GrassGpuField.TimestampName);
         double gpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(_viewport) + grassComputeMs;
-        double frameMs = delta * 1000.0;
+        // The real step: while time stands still (T, the bench) delta is 0.
+        double frameMs = GameTime.Unscaled(delta) * 1000.0;
         double processMs = Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000.0;
 
         _frames++;
@@ -145,7 +146,7 @@ public partial class PerfPanel : Control
         _probe?.Tick(gpuMs);
         _bench?.Tick(gpuMs, grassComputeMs, TimestampSpanMs(HzbEffect.TimestampName));
 
-        _windowAge += delta;
+        _windowAge += frameMs / 1000.0;
         if (_windowAge >= WindowSeconds)
         {
             FrameProfiler.EndWindow(_frames);

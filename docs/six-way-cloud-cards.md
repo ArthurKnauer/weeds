@@ -216,6 +216,10 @@ little softer. F (with E's back map) is the game's tower since then.
 
 ## Open
 
+- Hybrid lighting: the cards lit, or at least shaded by each other, from a
+  low-res volume of the cloud instead of the six-way blend and the flat
+  card shadows (`docs/hybrid-cloud-lighting.md`, a plan).
+
 - With the sky bake, S2 against F again: F was picked against the six-map
   skylight, whose outlines S2's skin sharpened
   (`--tower-card=res://assets/clouds/cloud7S2.json`).

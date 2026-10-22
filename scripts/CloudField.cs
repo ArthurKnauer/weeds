@@ -91,6 +91,26 @@ public partial class CloudField : Node
         set { _towerShadowSoftness = value; _sky?.SetShaderParameter(SixWayShadowSoftness, value); }
     }
 
+    /// <summary>Each tower is shaded only by the towers <see cref="CardShadow.Occluders"/> lists
+    /// as able to (an optimisation); off: the sky tests every other tower, so the two can be
+    /// compared (they should match). Off swaps the sky to a variant compiled with
+    /// <c>SIX_WAY_ALL_OCCLUDERS</c> (the first switch compiles it, a short hitch).</summary>
+    [Export]
+    public bool TowerShadowCulling
+    {
+        get => _towerShadowCulling;
+        set
+        {
+            _towerShadowCulling = value;
+            if (_sky?.Shader is not Shader shader)
+                return;
+            _sky.Shader = value ? ShaderVariants.Without(shader, AllOccludersDefine) : ShaderVariants.With(shader, AllOccludersDefine);
+            _listedFor = null;
+        }
+    }
+
+    private const string AllOccludersDefine = "SIX_WAY_ALL_OCCLUDERS";
+
     /// <summary>Size of the cloud-on-cloud shadows: each tower's outline scaled about its centre
     /// as it casts its shadow (1: the tower's own size). Its depth, over which the shadow
     /// builds up, scales with it.</summary>
@@ -132,7 +152,7 @@ public partial class CloudField : Node
     }
 
     private float _towerSunlight = 1f, _towerSkylight = 0.5f; // 1 washes out the lobes at golden hour
-    private bool _towerShadows = true;
+    private bool _towerShadows = true, _towerShadowCulling = true;
     private float _towerShadowSoftness = 300f, _towerShadowScale = 1f;
     private int _placedCount = -1, _placedSeed;
     private readonly List<TowerPlacement> _placements = new();
@@ -215,6 +235,11 @@ public partial class CloudField : Node
             TowerCount = towers;
         if (CommandLine.Value("--tower-shadows") is { } shadows)
             TowerShadows = shadows != "off";
+        if (float.TryParse(CommandLine.Value("--tower-shadow-softness"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float softness))
+            TowerShadowSoftness = softness;
+        if (CommandLine.Value("--tower-shadow-culling") is { } culling)
+            TowerShadowCulling = culling != "off";
         Shown = _shown;
     }
 
@@ -356,7 +381,8 @@ public partial class CloudField : Node
     /// start and count of its run in <c>occluder_indices</c> (slots of this frame's cards).</summary>
     private void TowerOccluders()
     {
-        if (!_towerShadows || Sun == null || _shadowCards.Count < 2)
+        // Without the culling the sky tests every tower and reads no lists.
+        if (!_towerShadows || !_towerShadowCulling || Sun == null || _shadowCards.Count < 2)
             return;
         // Which tower shades which depends on the sun and the towers' placement only: they
         // move with the viewer, and the eye's height shifts them all alike.

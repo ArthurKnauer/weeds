@@ -170,6 +170,10 @@ public partial class TuningPanel
             () => photo.TowerShadows, Loaded(photo.TowerShadows), v => photo.TowerShadows = v.AsBool(),
             TuningLayout.TowerShadows, "CloudField.TowerShadows: a tower's sunlight is dimmed where another stands between it "
             + "and the sun: no silver lining in another cloud's shadow");
+        yield return new Tunable("CloudField", "TowerShadowCulling", towerHeading, "TowerShadowCulling = ",
+            () => photo.TowerShadowCulling, Loaded(photo.TowerShadowCulling), v => photo.TowerShadowCulling = v.AsBool(),
+            TuningLayout.TowerShadowCulling, "CloudField.TowerShadowCulling: each tower tests only the towers listed as able to "
+            + "shade it (CardShadow.Occluders); off: every other tower, for comparison (should look the same)");
         yield return TowerFloat("TowerShadowSoftness", () => photo.TowerShadowSoftness, v => photo.TowerShadowSoftness = v,
             TuningLayout.TowerShadowSoftness, "blur of the shadows, for the clouds' depth (the cards are flat)", (0, 3000, 50));
         yield return TowerFloat("TowerShadowScale", () => photo.TowerShadowScale, v => photo.TowerShadowScale = v,

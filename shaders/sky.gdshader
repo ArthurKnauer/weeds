@@ -65,16 +65,41 @@ uniform float six_way_shadow_scale = 1.0; // shadow size: each card's outline sc
 // (docs/six-way-cloud-cards.md, "Sky ambient").
 const float SIX_WAY_FLAT_SKY = 0.58;
 
+// The shading views of the clouds (ShadingView.SkyViews): a black sky, the
+// clouds that are not relit dim brown.
+#if defined(DEBUG_VIEW_CLOUD_LIGHT) || defined(DEBUG_VIEW_CLOUD_SHADOW_DEPTH)
+#define CLOUD_VIEW
+#endif
+
+// The view "cloud shadow depth" takes the shadow's occluder from the loop
+// below: an extra inout parameter, absent otherwise.
+#ifdef DEBUG_VIEW_CLOUD_SHADOW_DEPTH
+#define SHADOW_DEPTH_PARAM , inout vec4 shadow_depth
+#define SHADOW_DEPTH_ARG , shadow_depth
+#else
+#define SHADOW_DEPTH_PARAM
+#define SHADOW_DEPTH_ARG
+#endif
+
 // The share of sunlight reaching the point p (metres from the eye) on six-way
 // card i past the cards that may shade it: each occluder's alpha where the
 // sun ray passes it (turned towards the sun, six_way_shadow_scale times its
-// size), blurred by six_way_shadow_softness.
-float six_way_sun_through(vec3 p, vec3 sun_dir, int i) {
+// size), blurred by six_way_shadow_softness. With SIX_WAY_ALL_OCCLUDERS
+// (CloudField.TowerShadowCulling off) every other six-way card, not only the
+// ones CardShadow.Occluders listed: the same shadows, if the lists miss none.
+float six_way_sun_through(vec3 p, vec3 sun_dir, int i SHADOW_DEPTH_PARAM) {
 	float through = 1.0;
+#ifdef SIX_WAY_ALL_OCCLUDERS
+	for (int j = 0; j < cloud_count; j++) {
+		if (j == i || cloud_dir[j].w >= 0.0) {
+			continue;
+		}
+#else
 	int start = int(cloud_occluders[i].x);
 	int end = start + int(cloud_occluders[i].y);
 	for (int k = start; k < end; k++) {
 		int j = int(occluder_indices[k / 4][k % 4]);
+#endif
 		float range = cloud_rect[j].x;
 		vec2 half_size = cloud_size[j].xy * six_way_shadow_scale;
 		vec3 hit = six_way_shadow_hit(p, sun_dir, cloud_dir[j].xyz, range, half_size);
@@ -90,12 +115,19 @@ float six_way_sun_through(vec3 p, vec3 sun_dir, int i) {
 		// The billboard stands for a cloud about as deep as it is wide: its shadow builds up over
 		// that depth instead of starting where the plane through its centre cuts other towers.
 		float deep = smoothstep(0.0, abs(half_size.x) * range, hit.z);
+#ifdef DEBUG_VIEW_CLOUD_SHADOW_DEPTH
+		// The most opaque occluder, the nearest of equals: (distance towards the sun, opacity, depth ramp).
+		float opacity = alpha * edge.x * edge.y * cloud_size[j].z;
+		if (opacity > shadow_depth.y + 0.01 || (opacity > shadow_depth.y - 0.01 && hit.z < shadow_depth.x)) {
+			shadow_depth = vec4(hit.z, opacity, deep, 0.0);
+		}
+#endif
 		through *= 1.0 - alpha * edge.x * edge.y * deep * cloud_size[j].z;
 	}
 	return through;
 }
 
-#ifdef DEBUG_VIEW_CLOUD_LIGHT
+#ifdef CLOUD_VIEW
 // The shading view "cloud light" (ShadingView): where the light on the clouds
 // comes from, over a black sky. On the six-way cards the sun's light (past the
 // other cards' shadows) by its axis: red from behind the card, blue from its
@@ -119,6 +151,21 @@ vec3 cloud_view_six_way(vec4 pos, vec4 neg, vec3 sun, float sunlight, vec3 ambie
 	return (sun.z < 0.0 ? CLOUD_VIEW_BACK : CLOUD_VIEW_FRONT) * axes.z
 			+ CLOUD_VIEW_SIDE * (axes.x + axes.y)
 			+ vec3(cloud_view_luminance(ambient));
+}
+
+// The shading view "cloud shadow depth" (ShadingView): on the six-way cards,
+// how far towards the sun the tower that shades the point is (along the sun
+// ray to the plane through its centre), by hue: 0 km red, 5 yellow, 10 green,
+// 15 cyan, 20 km and more blue; brighter where it is more opaque there (dark:
+// the ray passes a gap). Striped where the depth ramp weakens the shadow (the
+// tower is closer than half its width): the darker the stripes, the weaker.
+// Dark grey: no tower towards the sun. shadow_depth: from six_way_sun_through.
+vec3 cloud_view_shadow_depth(vec4 shadow_depth, vec2 uv) {
+	vec3 none = vec3(0.04);
+	float h = clamp(shadow_depth.x / 20000.0, 0.0, 1.0) * 0.66;
+	vec3 hue = clamp(abs(fract(h + vec3(0.0, 2.0, 1.0) / 3.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+	float stripe = step(0.5, fract((uv.x + uv.y) * 60.0)) * (1.0 - shadow_depth.z);
+	return mix(none, hue * (1.0 - 0.85 * stripe), shadow_depth.y);
 }
 #endif
 
@@ -159,8 +206,11 @@ float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3
 			// A mirrored card (negative width) swaps its left and right maps: flip the sun's x.
 			vec3 sun_card = six_way_sun(f, sun_dir) * vec3(sign(cloud_size[i].x), 1.0, 1.0);
 			float light = six_way_radiance(pos, neg, sun_card, six_way_scale);
+#ifdef DEBUG_VIEW_CLOUD_SHADOW_DEPTH
+			vec4 shadow_depth = vec4(0.0);
+#endif
 			if (six_way_shadows) {
-				light *= six_way_sun_through(p * cloud_rect[i].x, sun_dir, i);
+				light *= six_way_sun_through(p * cloud_rect[i].x, sun_dir, i SHADOW_DEPTH_ARG);
 			}
 			vec3 sky = mix(horizon, sky_zenith(), 0.45);
 			vec3 ambient = six_way_directional_sky
@@ -171,6 +221,8 @@ float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3
 			float sunlight = cloud_view_luminance(sun_col) * six_way_sunlight
 					* (six_way_shadows ? six_way_sun_through(p * cloud_rect[i].x, sun_dir, i) : 1.0);
 			vec3 cloud = cloud_view_six_way(pos, neg, sun_card, sunlight, ambient * six_way_skylight) * cloud_size[i].z;
+#elif defined(DEBUG_VIEW_CLOUD_SHADOW_DEPTH)
+			vec3 cloud = cloud_view_shadow_depth(shadow_depth, uv) * alpha;
 #else
 			vec3 cloud = (sun_col * six_way_sunlight * light + ambient * six_way_skylight) * cloud_size[i].z;
 			cloud = mix(cloud, horizon * alpha, cloud_size[i].w * mix(1.0, 0.75, t.y));
@@ -200,7 +252,7 @@ float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3
 		}
 		// Aerial perspective, stronger lower down where the line of sight is longer.
 		cloud = mix(cloud, horizon, cloud_size[i].w * mix(1.0, 0.75, t.y));
-#ifdef DEBUG_VIEW_CLOUD_LIGHT
+#ifdef CLOUD_VIEW
 		cloud = CLOUD_VIEW_UNLIT;
 #endif
 		col = mix(col, cloud, opacity);
@@ -226,7 +278,7 @@ void sky() {
 	vec3 col = sky_gradient(dir, horizon);
 	vec3 warm = vec3(1.0, 0.62, 0.32);
 	col += sun_col * warm * sun_glow * (0.05 * pow(mu, 4.0) + 0.25 * pow(mu, 24.0) + 0.6 * pow(mu, 400.0));
-#ifdef DEBUG_VIEW_CLOUD_LIGHT
+#ifdef CLOUD_VIEW
 	col = vec3(0.0);
 #endif
 
@@ -247,7 +299,7 @@ void sky() {
 		vec3 cloud_col = mix(cloud_shadow_color, vec3(1.0, 0.9, 0.78) * (0.55 + sun_col * 0.35), lit);
 		cloud_col += sun_col * warm * pow(mu, 12.0) * (1.0 - cover) * 1.5; // silver lining
 		cloud_col = mix(cloud_col, horizon, smoothstep(0.35, 0.0, up) * 0.6); // haze
-#ifdef DEBUG_VIEW_CLOUD_LIGHT
+#ifdef CLOUD_VIEW
 		cloud_col = CLOUD_VIEW_UNLIT;
 #endif
 		col = mix(col, cloud_col, cover * 0.92);
@@ -259,7 +311,7 @@ void sky() {
 	col = mix(col, clouded, above_horizon);
 	cover = 1.0 - (1.0 - cover) * (1.0 - photo_cover);
 
-#ifdef DEBUG_VIEW_CLOUD_LIGHT
+#ifdef CLOUD_VIEW
 	COLOR = col * smoothstep(-0.06, 0.0, up);
 #else
 	// Sun disk.

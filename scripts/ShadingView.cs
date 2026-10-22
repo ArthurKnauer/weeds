@@ -39,7 +39,11 @@ public partial class ShadingView : Node
     /// Cloud light: the light on the six-way towers by where it comes from, past
     /// the other towers' shadows: the sun from behind red, from the front blue,
     /// from the side, above or below green; the skylight grey; clouds that are
-    /// not relit dim brown, the rest dark grey (sky.gdshader).
+    /// not relit dim brown, the rest dark grey (sky.gdshader). Cloud shadow depth:
+    /// on the towers, how far towards the sun the tower shading them is, by hue
+    /// (0 km red, 5 yellow, 10 green, 15 cyan, 20+ blue), dark where the sun ray
+    /// passes a gap in it, striped where the depth ramp weakens the shadow; dark
+    /// grey with nothing towards the sun.
     /// </summary>
     public static readonly (string Name, string? Define)[] Views =
     {
@@ -60,12 +64,13 @@ public partial class ShadingView : Node
         ("sway frequency", "DEBUG_VIEW_SWAY_FREQUENCY"),
         ("bend", "DEBUG_VIEW_BEND"),
         ("cloud light", "DEBUG_VIEW_CLOUD_LIGHT"),
+        ("cloud shadow depth", "DEBUG_VIEW_CLOUD_SHADOW_DEPTH"),
     };
 
     /// <summary>Views of the clouds: they swap the sky's shader too, and show the sky
     /// as the background. The other views leave the sky as it is (a sky variant
     /// compiles slowly).</summary>
-    public static readonly string[] SkyViews = { "DEBUG_VIEW_CLOUD_LIGHT" };
+    public static readonly string[] SkyViews = { "DEBUG_VIEW_CLOUD_LIGHT", "DEBUG_VIEW_CLOUD_SHADOW_DEPTH" };
 
     // The blade views by their blade_view value (1 to 4, mirrored by the
     // BLADE_VIEW_* constants in grass_blade.gdshaderinc): the grass compute

@@ -12,6 +12,7 @@ shader_type spatial;
 // colour only, no lighting), leaving the geometry, depth prepass and raster.
 // The BENCH_NO_* defines (here and in grass_shading.gdshaderinc) each drop
 // one shading term for the breakdown; none of them is set in the game.
+// BENCH_NO_RECEIVED_SHADOWS: the blades receive no shadows (they still cast).
 #ifdef BENCH_UNSHADED
 #ifdef NEAR_FADE_COVERAGE
 render_mode unshaded, cull_disabled, world_vertex_coords, alpha_to_coverage, depth_prepass_alpha;
@@ -24,6 +25,9 @@ render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick
 #else
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 #endif
+#endif
+#ifdef BENCH_NO_RECEIVED_SHADOWS
+render_mode shadows_disabled;
 #endif
 
 // The blade shading views show the blade's colour as it is: the compute pass

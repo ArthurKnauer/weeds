@@ -44,6 +44,7 @@ FEATURES = [
     ("blade transmission", "blade transmission:"),
     ("blade fuzz and rim", "blade fuzz and rim:"),
     ("blade glints", "blade glints:"),
+    ("blade received shadows", "blade received shadows:"),
     ("flowers", "flowers:"),
     ("terrain shading (unshaded terrain)", "terrain shading (unshaded terrain):"),
     ("soft shadow filter over SoftVeryLow", "soft shadow filter over"),

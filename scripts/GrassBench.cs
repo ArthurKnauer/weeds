@@ -68,6 +68,7 @@ public sealed class GrassBench
         ("Blade transmission", "transmission", "BENCH_NO_TRANSMISSION", "blade transmission"),
         ("Blade fuzz and rim", "fuzz", "BENCH_NO_FUZZ", "blade fuzz and rim"),
         ("Blade glints", "glints", "BENCH_NO_GLINTS", "blade glints"),
+        ("Blade received shadows", "received", "BENCH_NO_RECEIVED_SHADOWS", "blade received shadows"),
     };
     private const string FlowersName = "Flowers";
     private const string TerrainName = "Terrain shading";

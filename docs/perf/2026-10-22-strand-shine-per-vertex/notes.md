@@ -72,13 +72,47 @@ local only), diffed per pixel (max channel difference). Views as in E2:
 
 ## Bench
 
-Not measured: the user benches it on another machine (the M5's bench
-drifts too much for this). Suggested, per `CLAUDE.md`:
-`--bench-steps=unshaded,transmission` (with and without the grass, the
-unshaded blades and the transmission), before and after, twice each. The
-grass total is what should drop. The `anisotropy` step no longer isolates
-the per-pixel GGX: its define now only turns the per-vertex lobe isotropic.
-After a drop, lower `GrassBench.GrassBudgetMs` for that GPU.
+RX 6800 (RADV), default spawn, 4x MSAA (the project's), 1600x900
+window. `--bench=5 --bench-steps=unshaded,anisotropy,transmission`, the
+bench code of E3 (`HEAD`) every time, with the four grass shaders swapped
+in from each commit: **base** (before E2, 16bf9ac), **E2** (542184f) and
+**E3** (f8bc691). Three rounds, alternated base, E2, E3. No shader
+errors; every run exited 0 (within budget).
+
+| run | with grass | without grass | grass | frame with unshaded blades | frame without anisotropy | frame without transmission |
+|---|---|---|---|---|---|---|
+| base 1 | 1.903 | 1.364 | 0.539 | 1.477 | 1.828 | 1.890 |
+| base 2 | 1.906 | 1.363 | 0.543 | 1.479 | 1.829 | 1.898 |
+| base 3 | 1.904 | 1.364 | 0.540 | 1.478 | 1.828 | 1.895 |
+| E2 1 | 1.889 | 1.363 | 0.526 | 1.477 | 1.827 | 1.874 |
+| E2 2 | 1.887 | 1.363 | 0.524 | 1.479 | 1.828 | 1.875 |
+| E2 3 | 1.890 | 1.363 | 0.527 | 1.482 | 1.833 | 1.880 |
+| E3 1 | 1.860 | 1.364 | 0.496 | 1.476 | 1.856 | 1.850 |
+| E3 2 | 1.863 | 1.364 | 0.499 | 1.478 | 1.864 | 1.853 |
+| E3 3 | 1.866 | 1.368 | 0.498 | 1.479 | 1.862 | 1.852 |
+| **mean base** | 1.904 | 1.364 | **0.541** | 1.478 | 1.828 | 1.894 |
+| **mean E2** | 1.889 | 1.363 | **0.526** | 1.479 | 1.829 | 1.876 |
+| **mean E3** | 1.863 | 1.365 | **0.498** | 1.478 | 1.861 | 1.852 |
+
+Noise: ±0.003 ms between rounds; start and end of each run within
+0.007 ms (no drift, unlike the M5). Grass compute 0.084 ms in every run.
+
+- **Grass: 0.541 → 0.526 (E2, −0.015 ms, −3 %) → 0.498 ms (E3,
+  −0.028 ms, −5 %)**; together −0.043 ms, −8 %. Both well above the noise.
+- The frame with unshaded blades doesn't move (1.478): the gains are in
+  the lighting. (`BENCH_UNSHADED` skips E3's per-vertex terms too, so this
+  step doesn't show their vertex cost; the total includes it.)
+- E3's frame without anisotropy (1.861) is now about equal to the full
+  frame (1.863): the per-vertex lobe costs the same isotropic or not. The
+  per-pixel GGX's ~0.06–0.08 ms is what E3 removed.
+- The transmission's own cost stays ~0.01 ms; its frame drops with the
+  rest.
+
+`GrassBench.GrassBudgetMs` for the RX 6800: 0.61 → 0.55 ms (~10 % above
+0.498).
+
+Screenshots not retaken on the RX 6800: the image diffs above (M5) cover
+the look, and the bench only adds the numbers.
 
 Tests: shader-only change, no parity test covers these functions; unit
 and smoke tests not run.

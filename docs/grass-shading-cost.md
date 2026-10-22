@@ -180,10 +180,12 @@ pairs of `--bench-steps=unshaded,anisotropy`, the frame with unshaded
 blades 6.77 → 6.73 and without anisotropy 10.40 → 10.45 (±0.05). So the
 tangent interpolants and the bent-normal IBL cost nothing visible on the
 M5: the anisotropy's cost (~1 ms at 4x) is the GGX in `light()` itself.
-Not benched on the RX 6800.
+On the RX 6800 the gain shows: grass 0.541 → 0.526 ms (±0.003, three
+alternated rounds).
 
-**E3** (`docs/perf/2026-10-22-strand-shine-per-vertex`). Implemented, not
-yet benched (to be measured on another machine than the M5): the blades
+**E3** (`docs/perf/2026-10-22-strand-shine-per-vertex`). Applied. RX 6800:
+grass 0.526 → 0.498 ms (−5 %; −8 % with E2, from 0.541), noise ±0.003;
+budget 0.61 → 0.55 ms. Not benched on the M5. The blades
 work out the sun's specular (cndotl × D × G and its Schlick part, the f0
 stays per pixel) and the forward scatter's `pow` in `vertex()`, in the
 spare slots of the canopy depth's varying. Diffuse, rim, fuzz, glints and
@@ -205,7 +207,7 @@ much each invocation costs, and which terms run per invocation at all.
   including the two that screen space can't do (they need the shadow).
   Vertex work doesn't grow with MSAA. E2 showed that the anisotropy's
   cost is its per-invocation GGX, not the interpolants around it, which is
-  what E3 moves to the vertices. Implemented; its bench is pending.
+  what E3 moves to the vertices. Done: −0.028 ms on the RX 6800.
 - **E4 (screen-space fuzz)** would take the fuzz out of the multiplier too,
   but the fuzz and rim are only ~1.0 ms at 4x and ~0.3 ms at one invocation
   per pixel: at most ~0.6 ms saved, and only with MSAA on, before the pass,

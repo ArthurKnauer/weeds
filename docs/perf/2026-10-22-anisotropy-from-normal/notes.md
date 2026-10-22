@@ -120,7 +120,13 @@ to half that. The frames without anisotropy agree with the short runs:
 change benches only its own steps (`CLAUDE.md`, "Bench only what you
 change"), for which `--bench-steps` was added.
 
-Not measured: the RX 6800 (`--bench`), not reachable from this machine.
+### RX 6800
+
+Benched later, alternated with the base and E3 in three rounds
+(`docs/perf/2026-10-22-strand-shine-per-vertex`, Bench): grass 0.541 →
+0.526 ms (−0.015 ms, −3 %, noise ±0.003), the frame with unshaded blades
+unchanged (1.478), the frame without anisotropy unchanged (1.828), so the
+gain is in the anisotropic lighting. Measurable there, unlike on the M5.
 
 ## Decision
 

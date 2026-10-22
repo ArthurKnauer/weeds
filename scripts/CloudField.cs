@@ -112,13 +112,22 @@ public partial class CloudField : Node
     private const string AllOccludersDefine = "SIX_WAY_ALL_OCCLUDERS";
 
     /// <summary>Size of the cloud-on-cloud shadows: each tower's outline scaled about its centre
-    /// as it casts its shadow (1: the tower's own size). Its depth, over which the shadow
-    /// builds up, scales with it.</summary>
+    /// as it casts its shadow (1: the tower's own size).</summary>
     [Export]
     public float TowerShadowScale
     {
         get => _towerShadowScale;
         set { _towerShadowScale = Mathf.Max(value, 0.01f); _sky?.SetShaderParameter(SixWayShadowScale, _towerShadowScale); }
+    }
+
+    /// <summary>Metres towards the sun from an occluding tower's (flat) plane over which its
+    /// shadow builds up, so the plane cutting through another tower leaves no straight line.
+    /// Short, as clouds are nearly opaque within a few hundred metres.</summary>
+    [Export]
+    public float TowerShadowFadeIn
+    {
+        get => _towerShadowFadeIn;
+        set { _towerShadowFadeIn = Mathf.Max(value, 0f); _sky?.SetShaderParameter(SixWayShadowFadeIn, _towerShadowFadeIn); }
     }
 
     /// <summary>The sun, for the cloud-on-cloud shadows (set by <see cref="Clouds"/>).</summary>
@@ -153,7 +162,7 @@ public partial class CloudField : Node
 
     private float _towerSunlight = 1f, _towerSkylight = 0.5f; // 1 washes out the lobes at golden hour
     private bool _towerShadows = true, _towerShadowCulling = true;
-    private float _towerShadowSoftness = 300f, _towerShadowScale = 1f;
+    private float _towerShadowSoftness = 300f, _towerShadowScale = 1f, _towerShadowFadeIn = 500f;
     private int _placedCount = -1, _placedSeed;
     private readonly List<TowerPlacement> _placements = new();
     private readonly List<ShadowCard> _shadowCards = new();
@@ -199,7 +208,8 @@ public partial class CloudField : Node
         CloudDir = "cloud_dir", CloudSize = "cloud_size", CloudRect = "cloud_rect", NoiseLayer = "noise_layer",
         SixWaySunlight = "six_way_sunlight", SixWaySkylight = "six_way_skylight",
         SixWayDirectionalSky = "six_way_directional_sky", CloudOccluders = "cloud_occluders", OccluderIndices = "occluder_indices",
-        SixWayShadows = "six_way_shadows", SixWayShadowSoftness = "six_way_shadow_softness", SixWayShadowScale = "six_way_shadow_scale";
+        SixWayShadows = "six_way_shadows", SixWayShadowSoftness = "six_way_shadow_softness", SixWayShadowScale = "six_way_shadow_scale",
+        SixWayShadowFadeIn = "six_way_shadow_fade_in";
 
     public int VisibleCount { get; private set; }
 
@@ -238,6 +248,9 @@ public partial class CloudField : Node
         if (float.TryParse(CommandLine.Value("--tower-shadow-softness"), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out float softness))
             TowerShadowSoftness = softness;
+        if (float.TryParse(CommandLine.Value("--tower-shadow-fade-in"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float fadeIn))
+            TowerShadowFadeIn = fadeIn;
         if (CommandLine.Value("--tower-shadow-culling") is { } culling)
             TowerShadowCulling = culling != "off";
         Shown = _shown;
@@ -265,6 +278,7 @@ public partial class CloudField : Node
         TowerShadows = _towerShadows;
         TowerShadowSoftness = _towerShadowSoftness;
         TowerShadowScale = _towerShadowScale;
+        TowerShadowFadeIn = _towerShadowFadeIn;
     }
 
     /// <summary>The towers' placements: the first, then <see cref="TowerField.Scatter"/>'s.</summary>

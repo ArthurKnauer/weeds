@@ -18,7 +18,8 @@ namespace Meadow;
 /// <item>`--tower-count=N`, `--tower-shadows=on|off`: relit towers, and whether they shade each other
 /// (<see cref="CloudField.TowerCount"/>, <see cref="CloudField.TowerShadows"/>); `--tower-shadow-culling=off`:
 /// each tower tests every other one for shadows, not only the listed ones (<see cref="CloudField.TowerShadowCulling"/>);
-/// `--tower-shadow-softness=M`: the shadows' blur in metres (<see cref="CloudField.TowerShadowSoftness"/>).</item>
+/// `--tower-shadow-softness=M`: the shadows' blur in metres (<see cref="CloudField.TowerShadowSoftness"/>);
+/// `--tower-shadow-fade-in=M`: how far towards the sun a shadow builds up (<see cref="CloudField.TowerShadowFadeIn"/>).</item>
 /// <item>`--msaa=4x`, `--screen-aa=smaa`, `--render-scale=1.5`: start with this antialiasing (<see cref="Antialiasing"/>).</item>
 /// <item>`--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode (<see cref="ShadingRate"/>).</item>
 /// <item>`--windowed`: stay in a 1600x900 window instead of going fullscreen; the engine's

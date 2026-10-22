@@ -61,6 +61,7 @@ uniform float six_way_sky_scale = 1.0; // the pack's sky_scale (CloudField sets 
 uniform bool six_way_shadows = true; // towers shade each other (scripts/CardShadow.cs)
 uniform float six_way_shadow_softness = 300.0; // shadow blur (m): the cards are flat, the clouds deep
 uniform float six_way_shadow_scale = 1.0; // shadow size: each card's outline scaled about its centre (CardShadow.Occluder)
+uniform float six_way_shadow_fade_in = 500.0; // m towards the sun from the occluder's plane over which its shadow builds up
 // The flat skylight's best fit to a Cycles sky-only render of a baked tower
 // (docs/six-way-cloud-cards.md, "Sky ambient").
 const float SIX_WAY_FLAT_SKY = 0.58;
@@ -112,9 +113,11 @@ float six_way_sun_through(vec3 p, vec3 sun_dir, int i SHADOW_DEPTH_PARAM) {
 		// The bake cuts the cloud at the card's edges (a flat base, a clipped wisp): fade them out,
 		// or a billboard turned towards the sun casts their straight lines.
 		vec2 edge = smoothstep(vec2(1.0), vec2(0.8), abs(hit.xy));
-		// The billboard stands for a cloud about as deep as it is wide: its shadow builds up over
-		// that depth instead of starting where the plane through its centre cuts other towers.
-		float deep = smoothstep(0.0, abs(half_size.x) * range, hit.z);
+		// The shadow builds up over six_way_shadow_fade_in towards the sun instead of starting
+		// at once where the occluder's flat plane cuts through another tower (a straight line).
+		// Short: a cloud is nearly opaque within a few hundred metres, so a tower a little
+		// behind another is in its full shadow.
+		float deep = smoothstep(0.0, max(six_way_shadow_fade_in, 1.0), hit.z);
 #ifdef DEBUG_VIEW_CLOUD_SHADOW_DEPTH
 		// The most opaque occluder, the nearest of equals: (distance towards the sun, opacity, depth ramp).
 		float opacity = alpha * edge.x * edge.y * cloud_size[j].z;
@@ -157,8 +160,8 @@ vec3 cloud_view_six_way(vec4 pos, vec4 neg, vec3 sun, float sunlight, vec3 ambie
 // how far towards the sun the tower that shades the point is (along the sun
 // ray to the plane through its centre), by hue: 0 km red, 5 yellow, 10 green,
 // 15 cyan, 20 km and more blue; brighter where it is more opaque there (dark:
-// the ray passes a gap). Striped where the depth ramp weakens the shadow (the
-// tower is closer than half its width): the darker the stripes, the weaker.
+// the ray passes a gap). Striped where the shadow is still fading in (the
+// tower is closer than six_way_shadow_fade_in): the darker the stripes, the weaker.
 // Dark grey: no tower towards the sun. shadow_depth: from six_way_sun_through.
 vec3 cloud_view_shadow_depth(vec4 shadow_depth, vec2 uv) {
 	vec3 none = vec3(0.04);

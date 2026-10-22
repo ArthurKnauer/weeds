@@ -42,7 +42,8 @@ public partial class ShadingView : Node
     /// not relit dim brown, the rest dark grey (sky.gdshader). Cloud shadow depth:
     /// on the towers, how far towards the sun the tower shading them is, by hue
     /// (0 km red, 5 yellow, 10 green, 15 cyan, 20+ blue), dark where the sun ray
-    /// passes a gap in it, striped where the depth ramp weakens the shadow; dark
+    /// passes a gap in it, striped where the shadow is still fading in
+    /// (<see cref="CloudField.TowerShadowFadeIn"/>); dark
     /// grey with nothing towards the sun.
     /// </summary>
     public static readonly (string Name, string? Define)[] Views =

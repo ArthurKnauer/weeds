@@ -172,6 +172,18 @@ sky_sunset_color={
 "type": "vec3",
 "value": Vector3(1, 0.78, 0.52)
 }
+sky_zenith_linear={
+"type": "vec3",
+"value": Vector3(0.021981, 0.11928, 0.570482)
+}
+sky_horizon_linear={
+"type": "vec3",
+"value": Vector3(0.507079, 0.67386, 0.827571)
+}
+sky_sunset_linear={
+"type": "vec3",
+"value": Vector3(1, 0.570482, 0.233022)
+}
 sky_horizon_falloff={
 "type": "float",
 "value": 0.45

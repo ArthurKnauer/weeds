@@ -8,10 +8,22 @@ shader_type spatial;
 // Godot's alpha pass; depth_prepass_alpha keeps its depth prepass and shadows
 // (docs/perf/2026-10-16-blade-alpha-to-coverage). Keep both lists the same
 // but for those two modes.
+// BENCH_UNSHADED: GrassBench's breakdown draws the blades unshaded (their
+// colour only, no lighting), leaving the geometry, depth prepass and raster.
+// The BENCH_NO_* defines (here and in grass_shading.gdshaderinc) each drop
+// one shading term for the breakdown; none of them is set in the game.
+#ifdef BENCH_UNSHADED
+#ifdef NEAR_FADE_COVERAGE
+render_mode unshaded, cull_disabled, world_vertex_coords, alpha_to_coverage, depth_prepass_alpha;
+#else
+render_mode unshaded, cull_disabled, world_vertex_coords;
+#endif
+#else
 #ifdef NEAR_FADE_COVERAGE
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx, alpha_to_coverage, depth_prepass_alpha;
 #else
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
+#endif
 #endif
 
 // The blade shading views show the blade's colour as it is: the compute pass
@@ -92,8 +104,21 @@ varying flat vec2 v_dither_keep_roll;
 #define v_dither_keep v_dither_keep_roll.x
 // The blade's random (GrassBlade.roll), for the dry tips.
 #define v_roll v_dither_keep_roll.y
+varying vec4 v_depth_sun;
 // Metres below the top of the surrounding grass (negative above it).
-varying float v_depth;
+#define v_depth v_depth_sun.x
+// The sun's specular (canopy_specular_terms) and forward scatter
+// (canopy_forward_scatter), per vertex for light() (GRASS_LIGHT_SUN).
+#define v_sun_shine v_depth_sun.yz
+#define v_sun_scatter v_depth_sun.w
+
+// The blade normal n facing the viewer: the back face negates only the flat
+// part, so the rounding still tilts each edge outwards and the blade looks
+// convex from both sides.
+vec3 blade_face_normal(vec3 n, vec3 flat_normal, bool front) {
+	vec3 f = normalize(flat_normal);
+	return front ? n : n - 2.0 * dot(n, f) * f;
+}
 
 void vertex() {
 	// GrassGpuField culled the blades and worked each survivor out once
@@ -104,10 +129,12 @@ void vertex() {
 	v_roll = b.roll;
 	// Glints take over from the specular as it fades (glints.gdshaderinc).
 	v_glint = 0.0;
+#ifndef BENCH_NO_GLINTS
 	float glint_share = smoothstep(specular_fade_start, specular_fade_end, dist) * b.dither_keep;
 	if (glint_strength > 0.0 && glint_share > 0.0) {
 		v_glint = glint_blade(b.roll, instance_density * density_fraction(dist), TIME) * glint_strength * glint_share;
 	}
+#endif
 	vec3 facing = vec3(b.facing.x, 0.0, b.facing.y);
 	vec3 side = vec3(facing.z, 0.0, -facing.x);
 	// The blade's own width axis, before view_thicken turns it.
@@ -140,8 +167,6 @@ void vertex() {
 	// Shaded by its own facing (see view_thicken). The turned axis stays
 	// on the own axis's side, so UV.x edges keep their tilt.
 	vec3 flat_n = normalize(cross(own_side, along));
-	TANGENT = along;
-	BINORMAL = own_side;
 	vec3 blade_n = normalize(flat_n + own_side * (UV.x - 0.5) * 2.0 * normal_rounding);
 	v_blade_normal = blade_n;
 	v_flat_normal = flat_n;
@@ -156,6 +181,35 @@ void vertex() {
 	v_depth = b.canopy - t * b.height;
 	v_sheen = b.sheen;
 
+	// The sun's strand shine and forward scatter, per vertex: smooth along
+	// a blade (its long axis and the half vector) and nearly so across it
+	// (the shine's narrow axis is the blade's flat width axis). Vertex work
+	// doesn't grow with the MSAA invocations, as the lighting per sample does
+	// (docs/perf/2026-10-22-strand-shine-per-vertex). As fragment() and
+	// grass_shading, but at the vertex.
+	v_sun_shine = vec2(0.0);
+	v_sun_scatter = 1.0;
+#ifndef BENCH_UNSHADED
+	if (!shadow_pass) {
+		vec3 view = normalize(CAMERA_POSITION_WORLD - VERTEX);
+		// FRONT_FACING: the drawn blade (its turned width axis) faces the eye.
+		bool front = dot(cross(side, along), view) > 0.0;
+		vec3 plant_n = blade_face_normal(blade_n, flat_n, front);
+		float far = v_far;
+		vec3 n = normalize(mix(plant_n, b.field_normal, mix(ground_normal_blend, far_normal_blend, far)));
+		float roughness = mix(blade_roughness, far_roughness, far);
+#ifdef BENCH_NO_ANISOTROPY
+		float anisotropy = 0.0;
+#else
+		float anisotropy = blade_anisotropy * (1.0 - far);
+#endif
+		if (roughness > 0.0) {
+			v_sun_shine = canopy_specular_terms(n, sun_direction, view, roughness, vec3(0.0, 1.0, 0.0), flat_n, anisotropy);
+		}
+		v_sun_scatter = canopy_forward_scatter(view, sun_direction);
+	}
+#endif
+
 	// Radius view (Ctrl+H, GrassGpuField marks it with a negative width): the blade is
 	// drawn as an upright line from its root, as tall as its culling sphere's radius
 	// (b.height), a few pixels wide at any distance.
@@ -168,14 +222,6 @@ void vertex() {
 		v_flat_normal = NORMAL;
 		v_depth = 0.0;
 	}
-}
-
-// The blade normal n facing the viewer: the back face negates only the flat
-// part, so the rounding still tilts each edge outwards and the blade looks
-// convex from both sides.
-vec3 blade_face_normal(vec3 n, vec3 flat_normal, bool front) {
-	vec3 f = normalize(flat_normal);
-	return front ? n : n - 2.0 * dot(n, f) * f;
 }
 
 void fragment() {
@@ -198,6 +244,9 @@ void fragment() {
 		col = mix(col, MEADOW_DRY * (0.85 + 0.3 * fract(v_roll * 7.0)), dry * dry_tips);
 	}
 	col *= grass_sheen_factor(v_sheen, t);
+#ifdef BENCH_UNSHADED
+	ALBEDO = col;
+#else
 
 	vec3 bn = blade_face_normal(v_blade_normal, v_flat_normal, FRONT_FACING);
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
@@ -206,14 +255,20 @@ void fragment() {
 	// pixels made the fade obvious (f0 goes with SPECULAR squared).
 	s.specular *= v_dither_keep;
 	GRASS_SHADING_OUTPUT(s, col);
-	ANISOTROPY = blade_anisotropy * (1.0 - v_far);
-	// For light(): Godot's anisotropy frame (the default flow) and amount.
-	v_aniso_tangent = normalize(TANGENT);
-	v_aniso_binormal = normalize(BINORMAL);
-	v_light_anisotropy = ANISOTROPY;
+#ifndef BENCH_NO_ANISOTROPY
+	// Only for our light() (canopy_light, along the blade): Godot's ANISOTROPY
+	// would add tangent interpolants and a bent-normal sky reflection, faint
+	// at this f0 (docs/perf/2026-10-22-anisotropy-from-normal).
+	v_light_anisotropy = blade_anisotropy * (1.0 - v_far);
+#endif
 	DEBUG_VIEW_FRAGMENT(s.plant_normal);
+#endif
 }
 
 void light() {
-	GRASS_LIGHT(grass_sun_through(v_depth), v_glint);
+#ifdef BENCH_NO_GLINTS
+	GRASS_LIGHT_SUN(grass_sun_through(v_depth), 0.0, v_flat_normal, true, v_sun_shine, v_sun_scatter);
+#else
+	GRASS_LIGHT_SUN(grass_sun_through(v_depth), v_glint, v_flat_normal, true, v_sun_shine, v_sun_scatter);
+#endif
 }

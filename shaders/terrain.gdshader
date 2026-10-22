@@ -10,7 +10,13 @@
 // the plants' sky fuzz and occlusion (grass_canopy.gdshaderinc, whose
 // global uniforms the ground shares with the plants).
 shader_type spatial;
+// BENCH_UNSHADED: GrassBench's breakdown draws the ground unshaded and
+// flat (no fragment work), to time its pixel shader; not set in the game.
+#ifdef BENCH_UNSHADED
+render_mode unshaded, world_vertex_coords;
+#else
 render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
+#endif
 
 // The glints view: the far ground's glint factor, without the strength.
 #define DEBUG_VIEW_GLINT (v_glint / max(glint_strength, 1e-6))
@@ -174,6 +180,9 @@ vec2 far_relief_at(vec2 patch_uv, vec2 clump_uv, vec2 offset_m, float dryness, f
 }
 
 void fragment() {
+#ifdef BENCH_UNSHADED
+	ALBEDO = vec3(0.1, 0.12, 0.05);
+#else
 	vec2 xz = v_world_xz;
 	vec3 meadow = meadow_variation(v_scene_xz);
 	float dryness = world_dryness(xz);
@@ -317,6 +326,7 @@ void fragment() {
 		v_f0 = 0.0;
 	}
 	DEBUG_VIEW_FRAGMENT(n);
+#endif
 }
 
 void light() {

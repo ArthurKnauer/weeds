@@ -55,12 +55,36 @@ viewport's GPU time leaves out compute dispatched before it renders, so
 they are timed with GPU timestamps and added (`grass compute` line).
 Add `--msaa=4x`, `--screen-aa=smaa` or `--render-scale=1.5` to measure other
 antialiasing (the budget only applies to the project's own).
+`--bench-breakdown` adds ten steps to find what to optimise: half render
+scale with and without the grass (how much of the grass cost goes with
+the pixels), unshaded blades (the
+lighting's cost; Godot can't draw only the depth prepass), blades without
+anisotropy, transmission, fuzz and rim, or glints (each through a `BENCH_*`
+shader define), no flowers, an unshaded terrain, and the directional
+soft-shadow filter at quality 1 instead of the project's 3.
+On the M5 a run's with-grass frame can drift by up to 1.6 ms between its
+start and end (GPU clock state), which moves every step: compare runs whose
+two baselines agree (docs/perf/2026-10-22-fuzz-linear-sky).
 `--bench-quick` measures only with and without the grass, for sweeps;
+`--bench-steps=unshaded,anisotropy` only the named steps (between with and
+without the grass and with it again; names in `GrassBench.StepNames`:
+`shadows`, `canopy`, `wind`, `fade`, `tufts`, `occlusion`, `shafts`,
+`halfscale`, `unshaded`, `anisotropy`, `transmission`, `fuzz`, `glints`,
+`flowers`, `terrain`, `shadowfilter`);
 `--segment-tiers=10@6,4@25,2` (segments@end m, …, segments) and
 `--tier-height=<m>` override the blades' segment tiers, `--grass-distance=<m>`
 their draw distance (`MaxDistance`, 180 m). When
 optimising another feature, extend the bench to toggle that feature rather
 than measuring by hand.
+
+**Bench only what you change.** Run only the steps that measure the
+feature being worked on, plus with and without the grass for the budget
+(e.g. for the blade lighting: with/without grass, unshaded blades and the
+term changed), not the full `--bench` or `--bench-breakdown`: on the M5 a
+breakdown run takes ~6–7 min with Instruments' export, a few steps ~1 min.
+Use `--bench-steps`; if no step measures the feature, add one. Running
+more than that (a full or breakdown bench, other features' steps) needs the
+user's OK first, also when another session's brief asks for it.
 
 **Budget:** the bench compares the grass cost with `GrassBench.GrassBudgetMs`
 for this GPU and exits with code 1 when it is over. Run it after any shader

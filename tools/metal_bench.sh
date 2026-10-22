@@ -15,6 +15,7 @@
 #
 # Usage: tools/metal_bench.sh [seconds per step, default 5] [extra game flags...]
 #   tools/metal_bench.sh 5 --bench-quick
+#   tools/metal_bench.sh 5 --bench-steps=unshaded,anisotropy
 set -eu
 
 seconds=${1:-5}
@@ -47,16 +48,29 @@ if [[ ${METAL_BENCH_ANY_STATE:-0} != 1 ]]; then
     echo "conditions: AC power, Low Power Mode off, thermal state nominal at the start"
 fi
 
+# Steps the bench runs (GrassBench.FromCommandLine), for the banner's time and the
+# trace's length (with a minute to spare; the run stops it earlier).
+steps=10
+[[ " $* " == *" --bench-quick "* ]] && steps=3
+[[ " $* " == *" --bench-breakdown "* ]] && steps=20
+for arg in "$@"; do
+    [[ $arg == --bench-steps=* ]] || continue
+    # with grass, without, again, and each named step (halfscale is two).
+    named=(${(s:,:)arg#--bench-steps=})
+    half=(${(M)named:#halfscale})
+    steps=$(( 3 + ${#named} + ${#half} ))
+done
+banner_s=$(( steps * (seconds + 1) + 15 ))
+
 xcrun xctrace record --template 'Metal System Trace' --all-processes \
-    --output "$work/bench.trace" --time-limit 600s > "$work/xctrace.log" 2>&1 &
+    --output "$work/bench.trace" --time-limit $(( banner_s + 60 ))s > "$work/xctrace.log" 2>&1 &
 xctrace=$!
-trap 'kill -INT $xctrace 2>/dev/null; wait $xctrace 2>/dev/null; rm -rf "$work"' EXIT
+# || true: under set -e a failing kill (xctrace already stopped) or wait
+# would end the trap before the rm, leaving ~1.8 GB of trace behind per run.
+trap 'kill -INT $xctrace 2>/dev/null || true; wait $xctrace 2>/dev/null || true; rm -rf "$work"' EXIT
 # xctrace needs a few seconds before it records.
 sleep 5
 
-steps=10
-[[ " $* " == *" --bench-quick "* ]] && steps=3
-banner_s=$(( steps * (seconds + 1) + 15 ))
 rc=0
 "$godot" --path "$root" --fixed-fps 60 --disable-vsync -- --windowed --bench="$seconds" \
     --banner="Claude: grass bench under Instruments' Metal System Trace (about $banner_s s)" \

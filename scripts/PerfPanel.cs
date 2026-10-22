@@ -83,7 +83,7 @@ public partial class PerfPanel : Control
         // feature breakdown, prints the panel and quits.
         _dumpRequested = CommandLine.Has("--perf-dump");
         bool startVisible = _dumpRequested || CommandLine.Has("--perf");
-        _bench = GrassBench.FromCommandLine(Grass, CanopyShadow, CanopySim, SunShafts);
+        _bench = GrassBench.FromCommandLine(Grass, CanopyShadow, CanopySim, SunShafts, Flowers, (Terrain as Meadow.Terrain)?.TerrainMaterial);
         SetPanelVisible(startVisible || _bench != null);
     }
 

@@ -9,6 +9,37 @@ same heading. Sky, sun, clouds and time of day have their own list:
 
 ## Performance
 
+- [ ] **Blade lighting: keep the look, cut the cost** (2026-10-22, M5:
+  the lighting is ~4.9 of the grass's ~5.2 ms; anisotropy ~1.2, fuzz and
+  rim ~1.0, transmission ~0.9). Plan in `docs/grass-shading-cost.md`.
+  Done: E0 (`docs/perf/2026-10-22-shading-redundancy`): 4x MSAA runs the
+  lighting ~3x per grass pixel (grass 1.8–2.0 ms without MSAA, 5.0–5.1
+  with), soft shadow filter ~0.5 ms a frame; E1 sky colours in linear once
+  (`docs/perf/2026-10-22-fuzz-linear-sky`, image identical, gain within the
+  noise); E2 anisotropy without `ANISOTROPY`
+  (`docs/perf/2026-10-22-anisotropy-from-normal`, frame from the flat
+  normal, two interpolants and the bent-normal IBL gone, image the same
+  but for the faint sky reflection, gain not measurable; RX 6800 not
+  benched); E3 the sun's strand shine and forward scatter per vertex
+  (`docs/perf/2026-10-22-strand-shine-per-vertex`, implemented, the shine
+  near the sun a little broader, not yet benched: measure it on another
+  machine than the M5, `--bench-steps=unshaded,transmission`). E4 screen-space fuzz could
+  save ~0.6 ms at most before its own cost: low priority. MSAA is the
+  player's choice, not a lever; full screen-space (deferred) lighting
+  would only win by lighting edges once with averaged normals, a look
+  change, and Godot has no G-buffer or readable shadow map for it
+  (`docs/grass-shading-cost.md` section 7).
+- [ ] **Metal bench: steady baseline** (2026-10-22). On the M5 a run's
+  with-grass frame starts at 10.4–10.7 or ~11.6 ms and ends at ~12.0 ms
+  (E1), or falls from ~11.5 to ~9.7 ms in short `--bench-steps` runs (E2)
+  (likely the GPU clock state, also in nominal thermal state), and every
+  step is measured against the mean of the two. Measure the baseline
+  between the steps (or warm the GPU up before the first), so a 0.2 ms
+  change can be resolved.
+- [ ] **Meadow palette in linear once.** `meadow.gdshaderinc` converts its
+  four sRGB palette globals per use (`meadow_srgb_to_linear`);
+  `grass.gdshader`'s fragment converts `MEADOW_DRY` per pixel. Same fix as
+  the sky colours (`ShaderGlobals.LinearCopies`).
 - [ ] **GPU-drive the flower cards too.** `grass_cards.gdshader` still
   draws per chunk with its setup per vertex. The compute side would need a
   card variant of `grass_blade` and its own pack layout.

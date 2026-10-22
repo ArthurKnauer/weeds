@@ -9,6 +9,14 @@ same heading. Sky, sun, clouds and time of day have their own list:
 
 ## Performance
 
+- [ ] **Blade lighting: keep the look, cut the cost** (2026-10-22, M5:
+  the lighting is ~4.9 of the grass's ~5.2 ms; anisotropy ~1.2, fuzz and
+  rim ~1.0, transmission ~0.9). Plan in `docs/grass-shading-cost.md`.
+  E0 measure the invocations per pixel (`--msaa=off` vs 4x, soft shadow
+  quality step); E1 the fuzz's sky colours in linear once (9 `pow`s a
+  pixel today); E2 anisotropy without `ANISOTROPY` (tangent from the
+  normal); E3 per-vertex strand shine; E4 screen-space fuzz only if E0/E1
+  leave it worth it.
 - [ ] **GPU-drive the flower cards too.** `grass_cards.gdshader` still
   draws per chunk with its setup per vertex. The compute side would need a
   card variant of `grass_blade` and its own pack layout.

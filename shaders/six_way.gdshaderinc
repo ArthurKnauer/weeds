@@ -18,13 +18,22 @@ vec3 six_way_sun(vec3 to_card, vec3 sun_dir) {
 }
 
 // The card's premultiplied radiance per unit sun irradiance, in units of the
-// pack's `scale`: the six lightmaps weighted by the squared components of
-// the sun direction (they sum to 1), each from the map on the sun's side.
-float six_way_light(vec4 pos, vec4 neg, vec3 sun) {
+// pack's `scale`, by the axis the light comes along: x from the side, y from
+// above or below, z from the front (sun.z > 0) or behind. Each is the
+// lightmap on the sun's side weighted by that squared component of the sun
+// direction (they sum to 1).
+vec3 six_way_light_axes(vec4 pos, vec4 neg, vec3 sun) {
 	vec3 w = sun * sun;
 	// pos holds +x, +y and -z (back): its blue map lights from behind the card.
 	vec3 lit = mix(neg.rgb, pos.rgb, step(vec3(0.0), sun * vec3(1.0, 1.0, -1.0)));
-	return dot(w, lit);
+	return w * lit;
+}
+
+// The card's premultiplied radiance per unit sun irradiance, in units of the
+// pack's `scale`: the light from all three axes.
+float six_way_light(vec4 pos, vec4 neg, vec3 sun) {
+	vec3 axes = six_way_light_axes(pos, neg, sun);
+	return axes.x + axes.y + axes.z;
 }
 
 // The bake's radiance per unit irradiance follows Cycles: a white Lambertian

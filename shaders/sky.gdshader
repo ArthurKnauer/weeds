@@ -92,6 +92,33 @@ float six_way_sun_through(vec3 p, vec3 sun_dir, int i) {
 	return through;
 }
 
+#ifdef DEBUG_VIEW_CLOUD_LIGHT
+// The shading view "cloud light" (ShadingView): where the light on the clouds
+// comes from, over a black sky. On the six-way cards the sun's light (past the
+// other cards' shadows) by its axis: red from behind the card, blue from its
+// front, green from the side, above or below; the skylight grey. The colours
+// of the sun and the sky are left out (their luminance stays), and so is the
+// haze. Clouds that are not relit (photo cards, the noise layer) are dim brown.
+const vec3 CLOUD_VIEW_BACK = vec3(1.0, 0.0, 0.0);
+const vec3 CLOUD_VIEW_FRONT = vec3(0.0, 0.0, 1.0);
+const vec3 CLOUD_VIEW_SIDE = vec3(0.0, 1.0, 0.0);
+const vec3 CLOUD_VIEW_UNLIT = vec3(0.06, 0.035, 0.015);
+
+float cloud_view_luminance(vec3 c) {
+	return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+// A six-way card's premultiplied radiance in the view's colours; sun: the sun's
+// direction in card space, sunlight: its light energy past the shadows, ambient:
+// the card's skylight.
+vec3 cloud_view_six_way(vec4 pos, vec4 neg, vec3 sun, float sunlight, vec3 ambient) {
+	vec3 axes = six_way_light_axes(pos, neg, sun) * (six_way_scale * SIX_WAY_TO_LIGHT_ENERGY * sunlight);
+	return (sun.z < 0.0 ? CLOUD_VIEW_BACK : CLOUD_VIEW_FRONT) * axes.z
+			+ CLOUD_VIEW_SIDE * (axes.x + axes.y)
+			+ vec3(cloud_view_luminance(ambient));
+}
+#endif
+
 // Composites the photo clouds back to front over col; returns their coverage.
 float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3 horizon, inout vec3 col) {
 	float mu = dot(dir, sun_dir);
@@ -137,8 +164,14 @@ float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3
 					? six_way_sky(neg, sky, six_way_sky_scale)
 					: sky * SIX_WAY_FLAT_SKY * pos.a;
 			// Premultiplied, like the bake: colour + background * (1 - alpha).
+#ifdef DEBUG_VIEW_CLOUD_LIGHT
+			float sunlight = cloud_view_luminance(sun_col) * six_way_sunlight
+					* (six_way_shadows ? six_way_sun_through(p * cloud_rect[i].x, sun_dir, i) : 1.0);
+			vec3 cloud = cloud_view_six_way(pos, neg, sun_card, sunlight, ambient * six_way_skylight) * cloud_size[i].z;
+#else
 			vec3 cloud = (sun_col * six_way_sunlight * light + ambient * six_way_skylight) * cloud_size[i].z;
 			cloud = mix(cloud, horizon * alpha, cloud_size[i].w * mix(1.0, 0.75, t.y));
+#endif
 			col = cloud + col * (1.0 - alpha);
 			cover = 1.0 - (1.0 - cover) * (1.0 - alpha);
 			continue;
@@ -164,6 +197,9 @@ float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3
 		}
 		// Aerial perspective, stronger lower down where the line of sight is longer.
 		cloud = mix(cloud, horizon, cloud_size[i].w * mix(1.0, 0.75, t.y));
+#ifdef DEBUG_VIEW_CLOUD_LIGHT
+		cloud = CLOUD_VIEW_UNLIT;
+#endif
 		col = mix(col, cloud, opacity);
 		cover = 1.0 - (1.0 - cover) * (1.0 - opacity);
 	}
@@ -187,6 +223,9 @@ void sky() {
 	vec3 col = sky_gradient(dir, horizon);
 	vec3 warm = vec3(1.0, 0.62, 0.32);
 	col += sun_col * warm * sun_glow * (0.05 * pow(mu, 4.0) + 0.25 * pow(mu, 24.0) + 0.6 * pow(mu, 400.0));
+#ifdef DEBUG_VIEW_CLOUD_LIGHT
+	col = vec3(0.0);
+#endif
 
 	// Clouds on a virtual plane above the camera.
 	float cover = 0.0;
@@ -205,6 +244,9 @@ void sky() {
 		vec3 cloud_col = mix(cloud_shadow_color, vec3(1.0, 0.9, 0.78) * (0.55 + sun_col * 0.35), lit);
 		cloud_col += sun_col * warm * pow(mu, 12.0) * (1.0 - cover) * 1.5; // silver lining
 		cloud_col = mix(cloud_col, horizon, smoothstep(0.35, 0.0, up) * 0.6); // haze
+#ifdef DEBUG_VIEW_CLOUD_LIGHT
+		cloud_col = CLOUD_VIEW_UNLIT;
+#endif
 		col = mix(col, cloud_col, cover * 0.92);
 	}
 	// Below the true horizon the Earth hides every cloud, however tall.
@@ -214,6 +256,9 @@ void sky() {
 	col = mix(col, clouded, above_horizon);
 	cover = 1.0 - (1.0 - cover) * (1.0 - photo_cover);
 
+#ifdef DEBUG_VIEW_CLOUD_LIGHT
+	COLOR = col * smoothstep(-0.06, 0.0, up);
+#else
 	// Sun disk.
 	float disk_cos = cos(radians(sun_angular_radius));
 	float disk = smoothstep(disk_cos - 0.00004, disk_cos + 0.00004, dot(dir, sun_dir));
@@ -223,4 +268,5 @@ void sky() {
 	col = mix(col, ground_color * (0.4 + 0.6 * horizon), smoothstep(0.0, -0.06, up));
 
 	COLOR = col;
+#endif
 }

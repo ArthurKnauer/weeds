@@ -35,7 +35,7 @@ public sealed class GrassBench
     /// </summary>
     public static readonly IReadOnlyDictionary<string, double> GrassBudgetMs = new Dictionary<string, double>
     {
-        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 0.70,
+        ["AMD Radeon RX 6800 (RADV NAVI21)"] = 0.61,
         // Checked by tools/metal_bench.sh (Instruments): Godot's Metal driver
         // has no GPU timestamps (docs/perf/2026-10-22-metal-gpu-timing).
         ["Apple M5 (Apple9)"] = 5.7,

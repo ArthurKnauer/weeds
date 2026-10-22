@@ -664,3 +664,8 @@ Performance items follow the perf rule in `CLAUDE.md`.
   (every step renders the same frame). Grass 5.13–5.26 ms on the Apple M5,
   budget 5.7 ms; the RX 6800 budget is to be re-measured (`docs/todo.md`).
   Details: `docs/perf/2026-10-22-metal-gpu-timing`.
+- [X] **Re-measure the RX 6800 budget with time frozen.** Done
+  2026-10-22: grass 0.553–0.554 ms with time frozen (0.526–0.530 with it
+  running, which drifted ~0.024 ms over the bench), budget 0.70 → 0.61 ms.
+  The grouped varyings change neither the time nor the image on Vulkan.
+  Details: `docs/perf/2026-10-22-rx6800-recheck`.

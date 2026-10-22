@@ -660,6 +660,21 @@ public partial class SmokeTest : Node
     /// <summary>The panel's popups (preset list, colour picker) must not count as the game losing focus.</summary>
     private async Task TuningPopups()
     {
+        // The menu opens when a popup takes the focus while the OS window has none,
+        // so these checks need the game focused. A `-- --windowed` run launched
+        // from a terminal may not get the focus (Wayland won't let it take it).
+        Window window = GetWindow();
+        if (!DisplayServer.WindowIsFocused(window.GetWindowId()))
+        {
+            window.GrabFocus();
+            await Frames(3);
+        }
+        if (!DisplayServer.WindowIsFocused(window.GetWindowId()))
+        {
+            GD.Print("  skip popups vs focus loss: the game window has no OS focus");
+            return;
+        }
+
         _menu.PauseOnFocusLoss = true;
         try
         {

@@ -585,9 +585,3 @@ Looked at in the two projects and not taken:
   shutdown had already destroyed: no project code in the stack. To do:
   look for it in Godot's issues, see whether a newer build fixes it, and
   find which runs trigger it (it may be the C# side's shutdown).
-- [ ] **Re-measure the RX 6800 budget with time frozen (2026-10-22).**
-  The bench now stops time during its steps (same frame every step;
-  docs/perf/2026-10-22-metal-gpu-timing). Its numbers on the RX 6800 should
-  move by a few hundredths at most: run `--bench=5` twice there, set
-  `GrassBudgetMs` to ~10 % above, and compare later changes against fresh
-  before-runs, not older notes.

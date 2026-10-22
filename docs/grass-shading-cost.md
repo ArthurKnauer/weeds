@@ -170,6 +170,18 @@ linear copies of the sky colours that `ShaderGlobals` keeps. The image is
 identical (≤ 57 pixels differ by 1/255). The gain is within the bench
 noise (grass 5.09 → 5.06 ms, runs spreading 0.1–0.6 ms).
 
+**E2** (`docs/perf/2026-10-22-anisotropy-from-normal`). Applied: the
+blades no longer set `ANISOTROPY`, `TANGENT` or `BINORMAL`; `canopy_light`
+builds the frame from up projected onto the flat blade normal, and two
+`vec4` interpolants go. The image is the same but for Godot's anisotropic
+sky reflection (1/255 darker over ~16–19 % of the pixels, a few sparkle
+specks). No measurable gain: grass 4.07 → 4.14 ms in three alternated
+pairs of `--bench-steps=unshaded,anisotropy`, the frame with unshaded
+blades 6.77 → 6.73 and without anisotropy 10.40 → 10.45 (±0.05). So the
+tangent interpolants and the bent-normal IBL cost nothing visible on the
+M5: the anisotropy's cost (~1 ms at 4x) is the GGX in `light()` itself.
+Not benched on the RX 6800.
+
 **What follows.**
 
 MSAA is the player's choice (pause menu, Graphics), not a lever for the
@@ -180,15 +192,19 @@ much each invocation costs, and which terms run per invocation at all.
 - **E3 (per vertex)** takes the terms it moves out of the multiplier, all
   three, including the two that screen space can't do (they need the
   shadow). Vertex work doesn't grow with MSAA. Now the most promising of
-  the look-keeping experiments; E2 first, as planned.
+  the look-keeping experiments: E2 showed that the anisotropy's cost is
+  its per-invocation GGX, not the interpolants around it, which is what
+  E3 moves to the vertices.
 - **E4 (screen-space fuzz)** would take the fuzz out of the multiplier too,
   but the fuzz and rim are only ~1.0 ms at 4x and ~0.3 ms at one invocation
   per pixel: at most ~0.6 ms saved, and only with MSAA on, before the pass,
   the normal-buffer reads and the resolved normals at the edges. Low
   priority.
-- The bench drifts on the M5 (the with-grass frame rises by up to 1.6 ms
-  within a run, also in nominal thermal state), so 0.2 ms changes need a
-  steadier baseline first (to-do list).
+- The bench drifts on the M5 (the with-grass frame moves by up to
+  1.8 ms within a run, up in E1's runs, down in E2's, also in nominal
+  thermal state), so 0.2 ms changes need a steadier baseline first
+  (to-do list). Until then compare the frames from the middle of a run
+  ("frame without X"), steady within ±0.05 ms.
 
 ## 7. What MSAA shades, and whether the lighting can move to screen space
 

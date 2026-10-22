@@ -154,8 +154,6 @@ void vertex() {
 	// Shaded by its own facing (see view_thicken). The turned axis stays
 	// on the own axis's side, so UV.x edges keep their tilt.
 	vec3 flat_n = normalize(cross(own_side, along));
-	TANGENT = along;
-	BINORMAL = own_side;
 	vec3 blade_n = normalize(flat_n + own_side * (UV.x - 0.5) * 2.0 * normal_rounding);
 	v_blade_normal = blade_n;
 	v_flat_normal = flat_n;
@@ -224,11 +222,10 @@ void fragment() {
 	s.specular *= v_dither_keep;
 	GRASS_SHADING_OUTPUT(s, col);
 #ifndef BENCH_NO_ANISOTROPY
-	ANISOTROPY = blade_anisotropy * (1.0 - v_far);
-	// For light(): Godot's anisotropy frame (the default flow) and amount.
-	v_aniso_tangent = normalize(TANGENT);
-	v_aniso_binormal = normalize(BINORMAL);
-	v_light_anisotropy = ANISOTROPY;
+	// Only for our light() (canopy_light, along the blade): Godot's ANISOTROPY
+	// would add tangent interpolants and a bent-normal sky reflection, faint
+	// at this f0 (docs/perf/2026-10-22-anisotropy-from-normal).
+	v_light_anisotropy = blade_anisotropy * (1.0 - v_far);
 #endif
 	DEBUG_VIEW_FRAGMENT(s.plant_normal);
 #endif
@@ -236,8 +233,8 @@ void fragment() {
 
 void light() {
 #ifdef BENCH_NO_GLINTS
-	GRASS_LIGHT(grass_sun_through(v_depth), 0.0);
+	GRASS_LIGHT(grass_sun_through(v_depth), 0.0, v_flat_normal);
 #else
-	GRASS_LIGHT(grass_sun_through(v_depth), v_glint);
+	GRASS_LIGHT(grass_sun_through(v_depth), v_glint, v_flat_normal);
 #endif
 }

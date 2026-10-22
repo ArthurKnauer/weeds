@@ -232,5 +232,5 @@ void fragment() {
 }
 
 void light() {
-	GRASS_LIGHT(grass_sun_through(v_depth), 0.0);
+	GRASS_LIGHT(grass_sun_through(v_depth), 0.0, vec3(0.0, 0.0, 1.0));
 }

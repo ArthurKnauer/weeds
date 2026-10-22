@@ -21,7 +21,10 @@ namespace Meadow;
 /// without the grass, unshaded blades, blades without one shading term each,
 /// no flowers, an unshaded terrain and a lower soft-shadow filter. `--bench-quick` measures only with and
 /// without the grass (for sweeps such as <c>--segment-tiers</c>), still against its
-/// <see cref="GrassBudgetMs"/> on this GPU. Pass the engine flag
+/// <see cref="GrassBudgetMs"/> on this GPU. `--bench-steps=unshaded,anisotropy`
+/// measures only the named steps (<see cref="StepNames"/>, breakdown steps
+/// included) between with and without the grass and with it again, which the
+/// budget needs. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
 /// no matter how fast the GPU is; seconds count at that rate.
 ///
@@ -58,19 +61,28 @@ public sealed class GrassBench
     /// BENCH_ defines in grass.gdshader, grass_shading.gdshaderinc and
     /// terrain.gdshader) and the bench line, which tools/metal_bench.py matches.
     /// </summary>
-    private static readonly (string Name, string Define, string Line)[] BladeTerms =
+    private static readonly (string Name, string Step, string Define, string Line)[] BladeTerms =
     {
-        ("Blade shading", "BENCH_UNSHADED", "blade shading (unshaded blades)"),
-        ("Blade anisotropy", "BENCH_NO_ANISOTROPY", "blade anisotropy"),
-        ("Blade transmission", "BENCH_NO_TRANSMISSION", "blade transmission"),
-        ("Blade fuzz and rim", "BENCH_NO_FUZZ", "blade fuzz and rim"),
-        ("Blade glints", "BENCH_NO_GLINTS", "blade glints"),
+        ("Blade shading", "unshaded", "BENCH_UNSHADED", "blade shading (unshaded blades)"),
+        ("Blade anisotropy", "anisotropy", "BENCH_NO_ANISOTROPY", "blade anisotropy"),
+        ("Blade transmission", "transmission", "BENCH_NO_TRANSMISSION", "blade transmission"),
+        ("Blade fuzz and rim", "fuzz", "BENCH_NO_FUZZ", "blade fuzz and rim"),
+        ("Blade glints", "glints", "BENCH_NO_GLINTS", "blade glints"),
     };
     private const string FlowersName = "Flowers";
     private const string TerrainName = "Terrain shading";
     private const string ShadowFilterName = "Soft shadow filter";
     /// <summary>The directional soft-shadow filter quality the breakdown's step drops to (the project uses 3, soft medium).</summary>
     private const RenderingServer.ShadowQuality LowShadowFilter = RenderingServer.ShadowQuality.SoftVeryLow;
+
+    /// <summary>
+    /// The `--bench-steps` names, in the bench's order. `halfscale` runs both
+    /// half render scale steps (with and without the grass).
+    /// </summary>
+    public static readonly IReadOnlyList<string> StepNames = new[]
+    {
+        "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -97,28 +109,46 @@ public sealed class GrassBench
             return null;
         }
         var features = new List<GpuCostProbe.Feature> { GpuCostFeatures.Hide("Grass", grass) };
-        if (CommandLine.Has("--bench-quick"))
+        string[]? only = StepFilter();
+        if (only == null && CommandLine.Has("--bench-quick"))
             return new GrassBench(grass, Probe(features, seconds), false);
-        features.Add(new GpuCostProbe.Feature("Grass shadows", () => grass.CastsShadows = false, () => grass.CastsShadows = true));
+        // Every step with its --bench-steps name, filtered below.
+        var steps = new List<(string Step, GpuCostProbe.Feature Feature)>
+        {
+            ("shadows", new GpuCostProbe.Feature("Grass shadows", () => grass.CastsShadows = false, () => grass.CastsShadows = true)),
+        };
         if (canopy != null)
-            features.Add(GpuCostFeatures.Switch(CanopyName, () => canopy.Enabled, on => canopy.Enabled = on));
+            steps.Add(("canopy", GpuCostFeatures.Switch(CanopyName, () => canopy.Enabled, on => canopy.Enabled = on)));
         if (sim != null)
-            features.Add(GpuCostFeatures.Switch(SimName, () => sim.Enabled, on => sim.Enabled = on));
+            steps.Add(("wind", GpuCostFeatures.Switch(SimName, () => sim.Enabled, on => sim.Enabled = on)));
         // The other near fade mode: its cost is the frame difference either way round.
         bool coverage = grass.NearFadeCoverage;
-        features.Add(new GpuCostProbe.Feature(FadeName, () => grass.NearFadeCoverage = !coverage, () => grass.NearFadeCoverage = coverage));
-        features.Add(GpuCostFeatures.Switch(TuftsName, () => grass.Tufts, on => grass.Tufts = on));
+        steps.Add(("fade", new GpuCostProbe.Feature(FadeName, () => grass.NearFadeCoverage = !coverage, () => grass.NearFadeCoverage = coverage)));
+        steps.Add(("tufts", GpuCostFeatures.Switch(TuftsName, () => grass.Tufts, on => grass.Tufts = on)));
         if (grass.GpuField is { Occlusion: GrassGpuField.OcclusionMode.Cull } field)
-            features.Add(new GpuCostProbe.Feature(OcclusionName,
-                () => field.Occlusion = GrassGpuField.OcclusionMode.Off, () => field.Occlusion = GrassGpuField.OcclusionMode.Cull));
+            steps.Add(("occlusion", new GpuCostProbe.Feature(OcclusionName,
+                () => field.Occlusion = GrassGpuField.OcclusionMode.Off, () => field.Occlusion = GrassGpuField.OcclusionMode.Cull)));
         // Switched the other way, as the near fade mode: they are off by default. They only
         // cost something while the sun is ahead (low, and not far off the screen).
         bool shaftsOn = shafts?.Visible ?? false;
         if (shafts != null)
-            features.Add(new GpuCostProbe.Feature(ShaftsName, () => shafts.Visible = !shaftsOn, () => shafts.Visible = shaftsOn));
-        if (CommandLine.Has("--bench-breakdown"))
-            AddBreakdown(features, grass, flowers, terrain);
+            steps.Add(("shafts", new GpuCostProbe.Feature(ShaftsName, () => shafts.Visible = !shaftsOn, () => shafts.Visible = shaftsOn)));
+        if (only != null || CommandLine.Has("--bench-breakdown"))
+            AddBreakdown(steps, grass, flowers, terrain);
+        features.AddRange(steps.Where(s => only == null || only.Contains(s.Step)).Select(s => s.Feature));
         return new GrassBench(grass, Probe(features, seconds), shaftsOn);
+    }
+
+    /// <summary>The steps `--bench-steps=a,b` names (unknown ones warned about and left out), or null without the flag.</summary>
+    private static string[]? StepFilter()
+    {
+        string? arg = CommandLine.Value("--bench-steps");
+        if (arg == null)
+            return null;
+        string[] names = arg.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (string name in names.Where(n => !StepNames.Contains(n)))
+            GD.PushWarning($"GrassBench: no bench step '{name}'; the steps are {string.Join(", ", StepNames)}.");
+        return names;
     }
 
     /// <summary>
@@ -134,29 +164,29 @@ public sealed class GrassBench
     /// Last, the directional soft-shadow filter at a lower quality: every lit
     /// pixel pays for its taps (docs/perf/2026-10-22-shading-redundancy).
     /// </summary>
-    private static void AddBreakdown(List<GpuCostProbe.Feature> features, GrassField grass, Node3D? flowers, ShaderMaterial? terrain)
+    private static void AddBreakdown(List<(string Step, GpuCostProbe.Feature Feature)> features, GrassField grass, Node3D? flowers, ShaderMaterial? terrain)
     {
         Viewport viewport = grass.GetViewport();
         float scale = 1f;
         bool grassVisible = true;
-        features.Add(new GpuCostProbe.Feature(HalfScaleName,
+        features.Add(("halfscale", new GpuCostProbe.Feature(HalfScaleName,
             () => { scale = viewport.Scaling3DScale; viewport.Scaling3DScale = scale * 0.5f; },
-            () => viewport.Scaling3DScale = scale));
-        features.Add(new GpuCostProbe.Feature(HalfScaleNoGrassName,
+            () => viewport.Scaling3DScale = scale)));
+        features.Add(("halfscale", new GpuCostProbe.Feature(HalfScaleNoGrassName,
             () => { scale = viewport.Scaling3DScale; grassVisible = grass.Visible; viewport.Scaling3DScale = scale * 0.5f; grass.Visible = false; },
-            () => { viewport.Scaling3DScale = scale; grass.Visible = grassVisible; }));
+            () => { viewport.Scaling3DScale = scale; grass.Visible = grassVisible; })));
         if (grass.GrassMaterial is { } blades)
-            foreach (var (name, define, _) in BladeTerms)
-                features.Add(ShaderVariant(name, blades, define));
+            foreach (var (name, step, define, _) in BladeTerms)
+                features.Add((step, ShaderVariant(name, blades, define)));
         if (flowers != null)
-            features.Add(GpuCostFeatures.Hide(FlowersName, flowers));
+            features.Add(("flowers", GpuCostFeatures.Hide(FlowersName, flowers)));
         if (terrain != null)
-            features.Add(ShaderVariant(TerrainName, terrain, "BENCH_UNSHADED"));
+            features.Add(("terrain", ShaderVariant(TerrainName, terrain, "BENCH_UNSHADED")));
         var projectFilter = (RenderingServer.ShadowQuality)ProjectSettings
             .GetSetting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality").AsInt32();
-        features.Add(new GpuCostProbe.Feature(ShadowFilterName,
+        features.Add(("shadowfilter", new GpuCostProbe.Feature(ShadowFilterName,
             () => RenderingServer.DirectionalSoftShadowFilterSetQuality(LowShadowFilter),
-            () => RenderingServer.DirectionalSoftShadowFilterSetQuality(projectFilter)));
+            () => RenderingServer.DirectionalSoftShadowFilterSetQuality(projectFilter))));
     }
 
     /// <summary>A feature that switches the material to its shader's variant with <paramref name="define"/>, then back.</summary>
@@ -295,7 +325,7 @@ public sealed class GrassBench
             text += string.Format(inv, "\ngrass at half render scale: {0:0.000}, {1:0} % of the full (25 % if all of it scales with the pixels; frame {2:0.000}, without grass {3:0.000})",
                 halfGrass, 100.0 * halfGrass / grassMs, Frame(half), Frame(halfNoGrass));
         }
-        foreach (var (name, _, line) in BladeTerms)
+        foreach (var (name, _, _, line) in BladeTerms)
             if (bench.Results.FirstOrDefault(r => r.Name == name) is { } term)
                 text += string.Format(inv, "\n{0}: {1:0.000} (frame without it {2:0.000})", line, term.CostMs, Frame(term));
         if (bench.Results.FirstOrDefault(r => r.Name == FlowersName) is { } flowers)

@@ -41,16 +41,15 @@ group_uniforms;
 // What GRASS_LIGHT needs from fragment(): light() cannot read RIM, SPECULAR
 // or the anisotropy. Varyings are grouped into vectors (each varying takes a
 // whole slot, and Metal allows 31; see CLAUDE.md) and named through the
-// defines below: the scalars RIM (v_light_rim), f0 (v_light_f0) and
-// ANISOTROPY (v_light_anisotropy) ride in the spare w of the vectors.
-// GRASS_SHADING_OUTPUT sets the anisotropy to 0; blades set it after.
-varying vec4 v_aniso_tangent_rim;
-varying vec4 v_aniso_binormal_f0;
+// defines below: RIM (v_light_rim) and f0 (v_light_f0) share a vec2, the
+// anisotropy amount (v_light_anisotropy) rides in the plant normal's w.
+// GRASS_SHADING_OUTPUT sets the anisotropy to 0; blades set it after. Its
+// direction, along the blade, canopy_light derives from the flat normal
+// (GRASS_LIGHT's flat_normal).
+varying vec2 v_light_rim_f0;
 varying vec4 v_plant_normal_anisotropy;
-#define v_aniso_tangent v_aniso_tangent_rim.xyz
-#define v_light_rim v_aniso_tangent_rim.w
-#define v_aniso_binormal v_aniso_binormal_f0.xyz
-#define v_light_f0 v_aniso_binormal_f0.w
+#define v_light_rim v_light_rim_f0.x
+#define v_light_f0 v_light_rim_f0.y
 // The plant's own normal (view space, facing the viewer), before the field
 // normal blend: which side of the plant the sun shines on.
 #define v_plant_normal v_plant_normal_anisotropy.xyz
@@ -114,16 +113,18 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 v, vec3 light_color, float at
 // The body of a plant's light(): Godot's lighting with the sun dimmed by the
 // canopy above (canopy_light.gdshaderinc) and grass_transmission in place of
 // BACKLIGHT; sun_through as grass_sun_through; glint: the sun's glints
-// (glints.gdshaderinc: factor x strength x where they apply), 0 for none.
-// A macro: functions cannot write the built-ins.
-#define GRASS_LIGHT(sun_through, glint) \
+// (glints.gdshaderinc: factor x strength x where they apply), 0 for none;
+// flat_normal: the flat blade's world normal, for the anisotropy's direction
+// (any vector where the anisotropy is 0). A macro: functions cannot write
+// the built-ins.
+#define GRASS_LIGHT(sun_through, glint, flat_normal) \
 	{ \
 		vec3 diffuse = DIFFUSE_LIGHT; \
 		vec3 specular = SPECULAR_LIGHT; \
 		float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(sun_through) : 1.0); \
 		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO, \
 				vec3(0.0), v_light_rim, 0.5, v_light_f0, SPECULAR_AMOUNT, \
-				v_aniso_tangent, v_aniso_binormal, v_light_anisotropy, diffuse, specular); \
+				VIEW_MATRIX[1].xyz, mat3(VIEW_MATRIX) * (flat_normal), v_light_anisotropy, diffuse, specular); \
 		vec3 through = GRASS_TRANSMISSION(attenuation); \
 		diffuse += through; \
 		if (LIGHT_IS_DIRECTIONAL && (glint) > 0.0) { \

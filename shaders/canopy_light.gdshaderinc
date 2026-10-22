@@ -6,11 +6,12 @@
 // A custom light() replaces Godot's whole direct term, so this is Godot
 // 4.7's own light_compute (scene_forward_lights_inc.glsl) for the modes the
 // plants and the ground use: diffuse_burley, specular_schlick_ggx, BACKLIGHT
-// and RIM, and ANISOTROPY along a tangent t and binormal b (the
-// default flow). Left out: the light's angular size (0 on the sun) and the
-// specular energy compensation (from a DFG texture light() cannot read;
-// within 1 % of 1 for this f0). Godot still multiplies the diffuse by ALBEDO
-// and AO afterwards, as without light().
+// and RIM, and ANISOTROPY along a blade's long axis (the default flow),
+// derived from the flat blade's normal and the up direction. Left out: the
+// light's angular size (0 on the sun) and the specular energy compensation
+// (from a DFG texture light() cannot read; within 1 % of 1 for this f0).
+// Godot still multiplies the diffuse by ALBEDO and AO afterwards, as without
+// light().
 //
 // Requires grass_canopy.gdshaderinc first (sun_direction, occlusion_depth).
 #ifndef CANOPY_LIGHT_GDSHADERINC
@@ -42,10 +43,14 @@ float canopy_schlick(float u) {
 
 // Godot's light_compute, non-metallic. f0: 0.16 * SPECULAR^2 (0 skips the
 // specular); rim and rim_tint as RIM and RIM_TINT; anisotropy as ANISOTROPY
-// (0: isotropic, t and b unused).
+// (0: isotropic, up and flat_n unused). The anisotropy runs along a blade,
+// whose side axis is horizontal: up (the world's, in n's space) projected
+// onto the flat blade (normal flat_n, before rounding and the field normal
+// blend) is its long axis, so no tangent interpolants are needed
+// (docs/perf/2026-10-22-anisotropy-from-normal).
 void canopy_light(vec3 n, vec3 l, vec3 v, vec3 light_color, float attenuation, bool directional,
 		float roughness, vec3 albedo, vec3 backlight, float rim, float rim_tint, float f0, float specular_amount,
-		vec3 t, vec3 b, float anisotropy,
+		vec3 up, vec3 flat_n, float anisotropy,
 		inout vec3 diffuse_light, inout vec3 specular_light) {
 	float ndotl = min(dot(n, l), 1.0);
 	float cndotv = max(dot(n, v), 1e-4);
@@ -70,6 +75,11 @@ void canopy_light(vec3 n, vec3 l, vec3 v, vec3 light_color, float attenuation, b
 		float d;
 		float g;
 		if (anisotropy > 0.0) {
+			// A blade lying flat (flat_n = up) has no long axis left: any will do.
+			vec3 f = normalize(flat_n);
+			vec3 t = up - f * dot(f, up);
+			t *= inversesqrt(max(dot(t, t), 1e-8));
+			vec3 b = cross(t, f);
 			float aspect = sqrt(1.0 - anisotropy * 0.9);
 			float ax = alpha / aspect;
 			float ay = alpha * aspect;

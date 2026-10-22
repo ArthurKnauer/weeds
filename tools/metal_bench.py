@@ -112,9 +112,9 @@ def main():
     sample_frames = round(seconds * FPS)
     step_frames = WARMUP_FRAMES + sample_frames
 
-    quick = "\ngrass shadows:" not in log
+    # The steps that ran (--bench-quick: none, --bench-steps: a few) print their line.
     names = ["with grass", "without grass"]
-    names += [] if quick else [n for n, line in FEATURES if line in log]
+    names += [n for n, line in FEATURES if "\n" + line in log]
     names.append("with grass again")
 
     busy = frame_busy_ns(export, process)

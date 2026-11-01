@@ -71,6 +71,23 @@ public static class MobSpawning
     }
 
     /// <summary>
+    /// <see cref="FirstFill"/> for a count or seed change (or a teleport): a
+    /// <paramref name="store"/> that is null or whose capacity isn't the
+    /// settings' count (negative: 0) is replaced by a new one holding exactly
+    /// that many, so a raised count isn't capped and a lowered one doesn't keep
+    /// the old size (the caller sizes its per-instance buffers to the capacity).
+    /// Returns the store filled, the same one when it was the right size.
+    /// </summary>
+    public static MobStore Refill(MobStore? store, MobSpawnSettings settings, Vector2 centre, int seed)
+    {
+        int count = Math.Max(0, settings.Count);
+        if (store == null || store.Capacity != count)
+            store = new MobStore(count, seed);
+        FirstFill(store, settings, centre, seed);
+        return store;
+    }
+
+    /// <summary>
     /// The per-frame pass: removes every mob more than the despawn radius from
     /// <paramref name="centre"/> (the player, scene XZ) and adds new ones in the
     /// ring <see cref="MobSpawnSettings.SpawnMinRadius"/> … <see cref="MobSpawnSettings.SpawnMaxRadius"/>

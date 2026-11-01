@@ -60,6 +60,25 @@ public static class TuningLayout
     public const string RockAboveMax = "rock_above_max";
     public const string RockMinSize = "rock_min_size";
     public const string RockMaxSize = "rock_max_size";
+    public const string MobCount = "mob_count";
+    public const string MobSeed = "mob_seed";
+    public const string MobSpawnNear = "mob_spawn_near";
+    public const string MobSpawnMin = "mob_spawn_min";
+    public const string MobSpawnMax = "mob_spawn_max";
+    public const string MobDespawn = "mob_despawn";
+    public const string MobNearRadius = "mob_near_radius";
+    public const string MobFarInterval = "mob_far_interval";
+    public const string MobWalkSpeed = "mob_walk_speed";
+    public const string MobTurnRate = "mob_turn_rate";
+    public const string MobWalkWeight = "mob_walk_weight";
+    public const string MobTurnWeight = "mob_turn_weight";
+    public const string MobWaitWeight = "mob_wait_weight";
+    public const string MobWalkMin = "mob_walk_min";
+    public const string MobWalkMax = "mob_walk_max";
+    public const string MobWaitMin = "mob_wait_min";
+    public const string MobWaitMax = "mob_wait_max";
+    public const string MobTurnBetaA = "mob_turn_beta_a";
+    public const string MobTurnBetaB = "mob_turn_beta_b";
     public const string MoteCount = "mote_count";
     public const string MoteLifetime = "mote_lifetime";
     public const string CanopyShadowOn = "canopy_shadow";
@@ -321,10 +340,30 @@ public static class TuningLayout
             new("Field", new TuningEntry[] { new NodeEntry(FlowerDensity, "plants per m²"), new NodeEntry(FlowerDistance, "drawn to (m)"), new NodeEntry(FlowerCardHeight, "card height (m)") }),
             new("Wind (stiffer than the grass)", new TuningEntry[] { F("wind_bend", "bend"), F("flutter", "flutter"), F("sway_height_stiffness", "sway stiffness by height"), F("bend_knee", "soft bend limit from (1.25 = hard)") }),
         }, AutoMaterial: TuningTarget.Flowers),
-        new("Rocks", new TuningSection[]
+        // What stands and walks on the meadow. The mobs come first: they are on by
+        // default, the boulders off (and below, the tab scrolls).
+        new("World", new TuningSection[]
         {
+            new("Mobs (a change here respawns them)", new TuningEntry[] { new NodeEntry(MobCount, "count"), new NodeEntry(MobSeed, "seed") }),
+            new("Mobs: spawning (m from the player)", new TuningEntry[]
+            {
+                new NodeEntry(MobSpawnNear, "start: disc from"), new NodeEntry(MobSpawnMin, "respawn: ring from"),
+                new NodeEntry(MobSpawnMax, "spawn: out to"), new NodeEntry(MobDespawn, "despawn: beyond"),
+            }),
+            new("Mobs: moving", new TuningEntry[]
+            {
+                new NodeEntry(MobWalkSpeed, "walk speed (m/s)"), new NodeEntry(MobTurnRate, "turn rate (°/s)"),
+                new NodeEntry(MobNearRadius, "meet boulders within (m)"), new NodeEntry(MobFarInterval, "farther: height every (frames)"),
+            }),
+            new("Mobs: what next (weighted, drawn when an action ends)", new TuningEntry[]
+            {
+                new NodeEntry(MobWalkWeight, "walk weight"), new NodeEntry(MobTurnWeight, "turn weight"), new NodeEntry(MobWaitWeight, "wait weight"),
+                new NodeEntry(MobWalkMin, "walk at least (m)"), new NodeEntry(MobWalkMax, "walk at most (m)"),
+                new NodeEntry(MobWaitMin, "wait at least (s)"), new NodeEntry(MobWaitMax, "wait at most (s)"),
+                new NodeEntry(MobTurnBetaA, "turn angle: Beta a"), new NodeEntry(MobTurnBetaB, "turn angle: Beta b"),
+            }),
             new("Boulders", new TuningEntry[] { new NodeEntry(RockDensity, "count per hectare") }),
-            new("Size (log-normal: many small, a few large)", new TuningEntry[]
+            new("Boulder size (log-normal: many small, a few large)", new TuningEntry[]
             {
                 new NodeEntry(RockMedianSize, "median size (m, half are smaller)"),
                 new NodeEntry(RockMaxSize, "max size (m, a few go beyond)"), new NodeEntry(RockAboveMax, "larger than max (%)"),

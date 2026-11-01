@@ -187,6 +187,41 @@ public partial class TestRunner
         Check(differ == a.Count, $"only {differ} of {a.Count} mobs stand elsewhere with another seed");
     }
 
+    [Test("Mob spawns: a count or seed change refills a store sized to the count")]
+    private static void MobRefillFollowsCountAndSeed()
+    {
+        var settings = new MobSpawnSettings { Count = 20 };
+        var centre = new Vector2(-40f, 90f);
+        MobStore first = MobSpawning.Refill(null, settings, centre, 5);
+        Check(first.Capacity == 20 && first.Count == 20, $"first refill: {first.Count} mobs in a store of {first.Capacity}, expected 20 in 20");
+        Check(MobSpawning.Refill(first, settings, centre, 5) == first, "an unchanged count must keep the store");
+
+        // Raised past the capacity: a new store, not capped at the old size, and the
+        // same mobs as a fresh fill (the result doesn't depend on the old store).
+        settings.Count = 75;
+        MobStore raised = MobSpawning.Refill(first, settings, centre, 5);
+        Check(raised != first && raised.Capacity == 75 && raised.Count == 75, $"raised count: {raised.Count} mobs in a store of {raised.Capacity}, expected 75 in 75");
+        MobStore fresh = FilledMobs(settings, centre, 5);
+        for (int i = 0; i < raised.Count; i++)
+            Check(MobsMatch(raised, i, fresh, i), $"mob {i} after raising the count differs from a fresh fill");
+
+        // Lowered: the store shrinks too, so the buffers sized to it do.
+        settings.Count = 10;
+        MobStore lowered = MobSpawning.Refill(raised, settings, centre, 5);
+        Check(lowered.Capacity == 10 && lowered.Count == 10, $"lowered count: {lowered.Count} mobs in a store of {lowered.Capacity}, expected 10 in 10");
+
+        // Another seed keeps the store and places the mobs elsewhere; the old seed brings them back.
+        Vector2 before = lowered.Position[0];
+        Check(MobSpawning.Refill(lowered, settings, centre, 6) == lowered && lowered.Seed == 6, "a seed change must keep the store and take the seed");
+        Check(lowered.Position[0].DistanceTo(before) > 0.1f, "another seed left the first mob where it was");
+        MobSpawning.Refill(lowered, settings, centre, 5);
+        Check(lowered.Position[0] == before, "going back to the seed must bring the same mobs back");
+
+        settings.Count = -3;
+        MobStore none = MobSpawning.Refill(lowered, settings, centre, 5);
+        Check(none.Capacity == 0 && none.Count == 0, $"a negative count: {none.Count} mobs in a store of {none.Capacity}, expected none");
+    }
+
     [Test("Mob spawns: the despawn and respawn pass allocates nothing")]
     private static void MobRespawnAllocatesNothing()
     {

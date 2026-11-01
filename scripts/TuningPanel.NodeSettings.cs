@@ -89,6 +89,61 @@ public partial class TuningPanel
         yield return new Tunable("Boulders", "MinSize", bouldersHeading, "MinSize = ",
             () => Boulders.MinSize, Loaded(Boulders.MinSize), v => Boulders.MinSize = (float)v.AsDouble(),
             TuningLayout.RockMinSize, "Boulders.MinSize: no boulder is smaller (sizes below are drawn again)", (0.05, 5, 0.05));
+        // Count and seed refill the disc next frame (Mobs.Count, Mobs.Seed); the others act on the next step.
+        const string mobsHeading = "; Mobs node (main.tscn)";
+        Tunable MobInt(string property, Func<int> get, Action<int> set, string row, string tooltip, (double, double, double) slider)
+        {
+            int loaded = get();
+            return new Tunable("Mobs", property, mobsHeading, $"{property} = ", () => get(), () => loaded,
+                v => set(Mathf.RoundToInt(v.AsDouble())), row, $"Mobs.{property}: {tooltip}", slider);
+        }
+        Tunable MobFloat(string property, Func<float> get, Action<float> set, string row, string tooltip, (double, double, double) slider)
+        {
+            float loaded = get();
+            return new Tunable("Mobs", property, mobsHeading, $"{property} = ", () => get(), () => loaded,
+                v => set((float)v.AsDouble()), row, $"Mobs.{property}: {tooltip}", slider);
+        }
+        yield return MobInt("Count", () => Mobs.Count, v => Mobs.Count = v,
+            TuningLayout.MobCount, "how many mobs wander around the player; a change spawns them all anew (--mob-count)", (0, 5000, 10));
+        yield return MobInt("Seed", () => Mobs.Seed, v => Mobs.Seed = v,
+            TuningLayout.MobSeed, "seeds where they spawn and what they do; a change spawns them all anew", (0, 9999, 1));
+        yield return MobFloat("SpawnNearRadius", () => Mobs.SpawnNearRadius, v => Mobs.SpawnNearRadius = v,
+            TuningLayout.MobSpawnNear, "the first fill (and a refill) spreads the mobs over the disc from here out to the spawn radius", (0, 200, 1));
+        yield return MobFloat("SpawnMinRadius", () => Mobs.SpawnMinRadius, v => Mobs.SpawnMinRadius = v,
+            TuningLayout.MobSpawnMin, "a mob that left respawns in the ring from here out to the spawn radius, out of sight", (0, 500, 1));
+        yield return MobFloat("SpawnMaxRadius", () => Mobs.SpawnMaxRadius, v => Mobs.SpawnMaxRadius = v,
+            TuningLayout.MobSpawnMax, "outer edge of the first fill and of the respawn ring", (0, 500, 1));
+        yield return MobFloat("DespawnRadius", () => Mobs.DespawnRadius, v => Mobs.DespawnRadius = v,
+            TuningLayout.MobDespawn, "a mob farther away despawns (and respawns in the ring); keep it a little above the spawn radius, "
+            + "so a mob just spawned at the rim doesn't go at once", (0, 600, 1));
+        yield return MobFloat("WalkSpeed", () => Mobs.WalkSpeed, v => Mobs.WalkSpeed = v,
+            TuningLayout.MobWalkSpeed, "walking speed", (0, 10, 0.05));
+        yield return MobFloat("TurnRateDegrees", () => Mobs.TurnRateDegrees, v => Mobs.TurnRateDegrees = v,
+            TuningLayout.MobTurnRate, "how fast a mob turns to its new heading", (1, 720, 5));
+        yield return MobFloat("NearRadius", () => Mobs.NearRadius, v => Mobs.NearRadius = v,
+            TuningLayout.MobNearRadius, "closer mobs slide along boulders and look up their height every frame; "
+            + "farther ones walk through boulders and stand on the terrain", (0, 200, 1));
+        yield return MobInt("FarUpdateInterval", () => Mobs.FarUpdateInterval, v => Mobs.FarUpdateInterval = v,
+            TuningLayout.MobFarInterval, "mobs beyond the near radius look up the terrain height every this many frames, in staggered groups", (1, 30, 1));
+        yield return MobFloat("WalkWeight", () => Mobs.WalkWeight, v => Mobs.WalkWeight = v,
+            TuningLayout.MobWalkWeight, "odds of walking next, relative to the other two weights", (0, 2, 0.01));
+        yield return MobFloat("TurnWeight", () => Mobs.TurnWeight, v => Mobs.TurnWeight = v,
+            TuningLayout.MobTurnWeight, "odds of turning next, relative to the other two weights", (0, 2, 0.01));
+        yield return MobFloat("WaitWeight", () => Mobs.WaitWeight, v => Mobs.WaitWeight = v,
+            TuningLayout.MobWaitWeight, "odds of waiting next, relative to the other two weights", (0, 2, 0.01));
+        yield return MobFloat("WalkMin", () => Mobs.WalkMin, v => Mobs.WalkMin = v,
+            TuningLayout.MobWalkMin, "a walk covers a uniform distance between min and max (a boulder can end it early)", (0, 100, 0.5));
+        yield return MobFloat("WalkMax", () => Mobs.WalkMax, v => Mobs.WalkMax = v,
+            TuningLayout.MobWalkMax, "a walk covers a uniform distance between min and max (a boulder can end it early)", (0, 100, 0.5));
+        yield return MobFloat("WaitMin", () => Mobs.WaitMin, v => Mobs.WaitMin = v,
+            TuningLayout.MobWaitMin, "a wait lasts a uniform time between min and max", (0, 60, 0.5));
+        yield return MobFloat("WaitMax", () => Mobs.WaitMax, v => Mobs.WaitMax = v,
+            TuningLayout.MobWaitMax, "a wait lasts a uniform time between min and max", (0, 60, 0.5));
+        yield return MobInt("TurnBetaA", () => Mobs.TurnBetaA, v => Mobs.TurnBetaA = v,
+            TuningLayout.MobTurnBetaA, "a turn is 180° · Beta(a, b), left or right; the most common angle is 180° (a − 1) / (a + b − 2), "
+            + "the mean 180° a / (a + b); (2, 6): 30°, 45°", (1, 20, 1));
+        yield return MobInt("TurnBetaB", () => Mobs.TurnBetaB, v => Mobs.TurnBetaB = v,
+            TuningLayout.MobTurnBetaB, "a turn is 180° · Beta(a, b), left or right; a larger b makes sharp turns rarer", (1, 20, 1));
         const string motesHeading = "; Motes node (main.tscn)";
         yield return new Tunable("Motes", "amount", motesHeading, "amount = ",
             () => Motes.Amount, Loaded(Motes.Amount), v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()),

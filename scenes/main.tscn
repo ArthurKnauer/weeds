@@ -504,7 +504,7 @@ CanopySim = NodePath("../../CanopySim")
 SunShafts = NodePath("../../Player/Head/Camera3D/SunShafts")
 Above = NodePath("../Stats")
 
-[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Flowers", "Boulders", "Settings", "DistanceMarkers", "CanopyShadow", "Wind", "CanopySim", "SunShafts", "Clouds")]
+[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Flowers", "Boulders", "Mobs", "Settings", "DistanceMarkers", "CanopyShadow", "Wind", "CanopySim", "SunShafts", "Clouds")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -518,6 +518,7 @@ Motes = NodePath("../../Player/Motes")
 Terrain = NodePath("../../Terrain")
 Flowers = NodePath("../../Flowers")
 Boulders = NodePath("../../Boulders")
+Mobs = NodePath("../../Mobs")
 Settings = NodePath("../../SceneSettings")
 DistanceMarkers = NodePath("../../DistanceMarkers")
 CanopyShadow = NodePath("../../Sun/CanopySun")

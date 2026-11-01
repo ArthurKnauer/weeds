@@ -33,6 +33,7 @@ public partial class TuningPanel : Control
     [Export] public Terrain Terrain { get; set; } = null!;
     [Export] public GrassField Flowers { get; set; } = null!;
     [Export] public Boulders Boulders { get; set; } = null!;
+    [Export] public Mobs Mobs { get; set; } = null!;
     /// <summary>Its current lighting preset is the default of the sky colours.</summary>
     [Export] public SceneSettings Settings { get; set; } = null!;
     [Export] public GrassDistanceMarkers DistanceMarkers { get; set; } = null!;

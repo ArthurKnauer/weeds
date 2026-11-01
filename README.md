@@ -12,7 +12,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 ## Controls
 WASD move · Shift sprint · Space jump · Ctrl or C crouch (hold) · F fly mode (Space up, Ctrl or C down, Shift fast) · T stop time (the world freezes, you still move) · H freeze the grass culling (fly away to see what the view drew, blades tinted by draw class) · Mouse look · wind strength in the menu or F7 → Wind ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
-1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground: the bend the grass feels, 2 again the gust pattern without the strength, 2 again off) · 3 wind simulation near you on/off · 4 blades turn into the wind on/off · P shading debug views (albedo, normals, roughness, specular, AO, diffuse / specular light, light through plants, emission, tufts, tuft stiffness, sway frequency, bend; Shift+P back, Ctrl+P to the scene) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
+1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground: the bend the grass feels, 2 again the gust pattern without the strength, 2 again off) · 3 wind simulation near you on/off · 4 blades turn into the wind on/off · P shading debug views (albedo, normals, roughness, specular, AO, diffuse / specular light, light through plants, emission, tufts, tuft stiffness, sway frequency, bend; Shift+P back, Ctrl+P to the scene) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, World (mobs and boulders), Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
 Esc opens the pause menu (it also opens when the window loses focus), in four tabs:
 World (lighting golden hour / morning, wind), Graphics (fullscreen, motion blur, and
@@ -61,6 +61,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--wind-view`: starts in the wind view (key 2); `--wind-view=pattern` in its gust-pattern mode.
 - `--canopy-sim=off|on`: the wind simulation near the player (key 3).
 - `--no-boulders`: leaves the boulders out, e.g. to compare the bench or the grass culling with and without them.
+- `--no-mobs`: leaves the wandering mobs out. `--mob-count=N`: this many mobs instead of 50 (e.g. 5000 to profile their step; F7 → World → Mobs).
 - `--wind-wav=out.wav`: records 15 s of the wind sound (plus its driving levels in out.wav.csv) and quits.
 - `--only=movement,menu`: smoke test only, the steps to run.
 
@@ -95,7 +96,7 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/RoughnessLimiter.cs` | Live access to Godot's screen-space roughness limiter (specular anti-aliasing; Esc menu → Graphics, F7 → Light) |
 | `scripts/TuningLayout.cs` | Where every tuning setting lives: tabs by topic, sections, readable labels; grass and ground settings that must match sit side by side |
 | `scripts/TuningPanel.cs` | F7 overlay built from `TuningLayout` (flowers and motes listed whole by shader group; grass or terrain uniforms missing from the layout land on an "Other" tab), each row resettable to its scene / project default; Copy puts the changed values on the clipboard; changed values are kept in `user://tuning.cfg` |
-| `scripts/TuningPanel.NodeSettings.cs` | The node and project settings the panel tunes besides the shader uniforms (grass fields, wind, canopy shadow and simulation, motes, roughness limiter) |
+| `scripts/TuningPanel.NodeSettings.cs` | The node and project settings the panel tunes besides the shader uniforms (grass fields, wind, canopy shadow and simulation, boulders, mobs, motes, roughness limiter) |
 | `scripts/TuningRows.cs` | The panel's row widgets: slider with a typed-number readout, colour, check box, dropdown, each with a reset button; one label column fitted to the longest label |
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
 | `scripts/CanopyShadow.cs` | Soft sun shadows of the grass canopy: splits the sun in two, one light shadowed by a lifted shadow-only copy of the terrain; owns the sun's energy and colour (lighting presets set them through it) and the canopy's fade-out distance |

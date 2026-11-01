@@ -181,12 +181,12 @@ does not redesign later tasks on its own.
   (memory: *User judges motion*): hand over with how to run it.
 
 ### 5. Tuning panel and docs
-- [ ] Add a *Mobs* section to `TuningLayout.Tabs`: count, radii, speed,
+- [x] Add a *Mobs* section to `TuningLayout.Tabs`: count, radii, speed,
   weights, wait and walk ranges, turn rate, seed. Changing the count or
   the seed respawns the mobs. Pick the tab where it belongs, without
   overflow, and check it with a screenshot (memory: *Good UI, no
   shortcuts*).
-- [ ] Add `--no-mobs` and the tuning section wherever the other flags and
+- [x] Add `--no-mobs` and the tuning section wherever the other flags and
   tabs are documented (README, the `AppCommands` header, if that is where
   flags live).
 
@@ -433,3 +433,44 @@ Other:
   there first if it costs more than ~0.05 ms.
 - Not exercised in a run: time stop (T), the floating-origin shift and the
   teleport refill (code only). The smoke test was not run (memory).
+
+**Task 5 (tuning panel and docs), 2026-11-01:**
+- Files: `scripts/Mobs.cs`, `scripts/MobSpawning.cs`, `scripts/TuningLayout.cs`,
+  `scripts/TuningPanel.cs` (export `Mobs`), `scripts/TuningPanel.NodeSettings.cs`,
+  `scenes/main.tscn` (TuningPanel's `Mobs` path), `README.md`,
+  `scripts/CommandLine.cs` header, `scripts/Boulders.cs` (a comment), tests
+  in `tests/TestRunner.MobSpawning.cs` and `tests/TestRunner.Mobs.cs`
+  (132 unit tests pass).
+- **Count and seed respawn:** the `Count` and `Seed` setters set a refill
+  flag when the value changes (equal values, e.g. the panel's resets, do
+  nothing). Next frame `MobSpawning.Refill(store, settings, centre, seed)`
+  replaces the store when its capacity isn't the count (raised *or*
+  lowered, so a drop from 5000 to 50 doesn't keep uploading 5000 slots)
+  and calls `FirstFill`; the node then reallocates the MultiMesh and its
+  buffer (`Mobs.Allocate`) to the new capacity. The teleport refill goes
+  through the same call (same count: same store). Count 0 skips
+  `MultimeshSetBuffer` (empty buffer). Tests: *a count or seed change
+  refills a store sized to the count* (pure) and *the node respawns on a
+  count or seed change* (instantiates `main.tscn`; fails with the flag
+  removed, checked by mutation).
+- **Tab:** the *Rocks* tab became **World** (`--tune=world`): the eleven
+  tabs fill the bar edge to edge, so a twelfth *Mobs* tab would have
+  overflowed. Sections: *Mobs (a change here respawns them)* (count,
+  seed), *Mobs: spawning* (first-fill disc from, respawn ring from, spawn
+  out to, despawn beyond), *Mobs: moving* (walk speed, turn rate, near
+  radius, far height interval), *Mobs: what next* (three weights, walk and
+  wait ranges, Beta a/b), then *Boulders* and *Boulder size*. Mobs first:
+  they're on by default (the boulders are off) and all 19 rows fit
+  without scrolling. `StepHeight` and `TeleportDistance` have no row.
+  Screenshot: `docs/visual/2026-11-01-mobs/tuning-mobs.png` (crop
+  committed as `tuning-mobs-crop.jpg`; notes in `notes.md` there).
+- The rows go through the panel's `Tunable` description (section `Mobs`,
+  keys = the property names), so save to `user://tuning.cfg`, Copy
+  (`; Mobs node (main.tscn)`), per-row reset and presets work like the
+  boulders'. Their defaults are the values as loaded, so `--mob-count`
+  becomes the count's default. No preset sets mob values.
+- For task 6: nothing here changes rendering or the per-frame step
+  (the refill check is one bool). The node is still `../Mobs` from the
+  root; a count change mid-run works (the node test above).
+- Not run: smoke test (memory), benches (not a perf change), import
+  refresh (no new files).

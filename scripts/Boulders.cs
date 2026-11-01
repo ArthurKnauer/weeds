@@ -29,7 +29,7 @@ public partial class Boulders : Node3D, IGround, IObstacles
     /// <summary>The ground the boulders lie on (an <see cref="IGround"/>, the terrain).</summary>
     [Export] public Node Ground { get; set; } = null!;
     [Export(PropertyHint.Range, "20,900,1")] public float Range { get; set; } = 300f;
-    // Changing the layout (tuning panel, Rocks tab) lays the boulders out again next frame.
+    // Changing the layout (tuning panel, World tab) lays the boulders out again next frame.
     [Export(PropertyHint.Range, "0,500,0.1")] public float PerHectare { get => _perHectare; set => SetLayout(ref _perHectare, value); }
     /// <summary>Half the boulders are smaller (m across); sizes are log-normal (<see cref="BoulderLayout"/>).</summary>
     [Export(PropertyHint.Range, "0.05,10,0.01")] public float MedianSize { get => _medianSize; set => SetLayout(ref _medianSize, value); }

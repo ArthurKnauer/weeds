@@ -23,3 +23,13 @@ Facing the walk direction can't be seen in a still: the unit test
 *an instance packs in Godot's MultiMesh layout* checks that the instance's
 +Z (the eyes) points along `MobBrain.Forward(heading)`, the walk direction.
 The motion is for the user to judge in the game.
+
+## Tuning panel (task 5)
+
+`tuning-mobs.png` (local, gitignored; `tuning-mobs-crop.jpg` is the panel,
+committed): `-- --windowed --tune=world --screenshot=…`, the default spawn
+with the F7 panel open on the World tab. The tab replaces *Rocks* (a twelfth
+tab would not fit the tab bar, which the eleven fill edge to edge) and holds
+the mobs first (on by default; all 19 rows fit without scrolling) and the
+boulders below (off by default; the tab scrolls to them). No row, label or
+tab overflows.

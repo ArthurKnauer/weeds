@@ -1,11 +1,12 @@
 using System;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Meadow.Tests;
 
 // Tests of the mobs' wander brain (MobStore, MobBrain): determinism, the decision
 // table, turn angles and rate, blocking, time stop, removal, allocations, and the mob mesh
-// (MobMesh); marked [Test], run by TestRunner.
+// (MobMesh), and the Mobs node respawning on a count or seed change; marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     /// <summary>A store of <paramref name="count"/> mobs on a 10 m grid, all facing +Z, each on its own ground height.</summary>
@@ -369,5 +370,46 @@ public partial class TestRunner
             && Mathf.Abs(aabb.Position.X + MobMesh.Radius) < 1e-4f && Mathf.Abs(aabb.End.X - MobMesh.Radius) < 1e-4f
             && Mathf.Abs(aabb.Position.Z + MobMesh.Radius) < 1e-4f && Mathf.Abs(aabb.End.Z - MobMesh.FrontReach) < 1e-4f,
             $"mesh AABB {aabb}, expected x and back z at the radius, front z at {MobMesh.FrontReach}, y 0..{MobMesh.Height}");
+    }
+
+    [Test("Mobs: the node respawns on a count or seed change, its store sized to the count")]
+    private async Task MobsNodeRespawnsOnCountAndSeed()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        var mobs = main.GetNode<Mobs>("Mobs");
+        int count = mobs.Count, seed = mobs.Seed;
+        try
+        {
+            // process_frame comes before the nodes' _Process: two, so the mobs have stepped.
+            async Task Frame() { await NextFrame(); await NextFrame(); }
+            await Frame();
+            Check(mobs.Store is { } start && start.Count == count, $"{mobs.Store?.Count} mobs at the start, expected {count}");
+
+            mobs.Count = count + 150;
+            await Frame();
+            MobStore? raised = mobs.Store;
+            Check(raised is { } r && r.Count == count + 150 && r.Capacity == count + 150,
+                $"raised to {count + 150}: {raised?.Count} mobs in a store of {raised?.Capacity}");
+
+            mobs.Count = 7;
+            await Frame();
+            Check(mobs.Store is { } l && l.Count == 7 && l.Capacity == 7, $"lowered to 7: {mobs.Store?.Count} mobs in a store of {mobs.Store?.Capacity}");
+
+            Vector2 before = mobs.Store!.Position[0];
+            mobs.Seed = seed + 1;
+            await Frame();
+            Check(mobs.Store!.Seed == seed + 1 && mobs.Store.Position[0].DistanceTo(before) > 0.5f, "another seed must spawn the mobs elsewhere");
+
+            mobs.Count = 0;
+            await Frame();
+            Check(mobs.Store is { Count: 0 }, $"count 0 left {mobs.Store?.Count} mobs");
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
     }
 }

@@ -1,0 +1,262 @@
+using System;
+using Godot;
+
+namespace Meadow.Tests;
+
+// Tests of the mobs' wander brain (MobStore, MobBrain): determinism, the decision
+// table, turn angles and rate, blocking, time stop, removal, allocations; marked [Test], run by TestRunner.
+public partial class TestRunner
+{
+    /// <summary>A store of <paramref name="count"/> mobs on a 10 m grid, all facing +Z.</summary>
+    private static MobStore MobsOnGrid(int count, int seed)
+    {
+        var store = new MobStore(count, seed);
+        for (int i = 0; i < count; i++)
+            store.Add(new Vector2(i % 8 * 10f, i / 8 * 10f), 0f);
+        return store;
+    }
+
+    /// <summary>One frame with nothing in the way: every mob moves by its whole wanted step.</summary>
+    private static void MobStep(MobStore store, MobBrainSettings settings, float dt)
+    {
+        MobBrain.Decide(store, settings, dt);
+        for (int i = 0; i < store.Count; i++)
+            MobBrain.Resolve(store, i, store.Position[i] + store.Desired[i], settings);
+    }
+
+    private static bool MobsMatch(MobStore a, int i, MobStore b, int j) =>
+        a.Position[i] == b.Position[j] && a.Heading[i] == b.Heading[j] && a.Action[i] == b.Action[j]
+        && a.Left[i] == b.Left[j] && a.TargetHeading[i] == b.TargetHeading[j] && a.Rng[i] == b.Rng[j]
+        && a.Desired[i] == b.Desired[j];
+
+    [Test("Mobs: the same seed walks the same path, another seed a different one")]
+    private static void MobPathsAreDeterministic()
+    {
+        var settings = new MobBrainSettings();
+        MobStore a = MobsOnGrid(16, 7), b = MobsOnGrid(16, 7), c = MobsOnGrid(16, 8);
+        for (int step = 0; step < 1000; step++)
+        {
+            MobStep(a, settings, 1f / 60f);
+            MobStep(b, settings, 1f / 60f);
+            MobStep(c, settings, 1f / 60f);
+        }
+        for (int i = 0; i < a.Count; i++)
+            Check(MobsMatch(a, i, b, i), $"mob {i} differs between two runs with the same seed");
+        int moved = 0, differ = 0;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a.Position[i] != new Vector2(i % 8 * 10f, i / 8 * 10f))
+                moved++;
+            if (a.Position[i].DistanceTo(c.Position[i]) > 0.1f)
+                differ++;
+        }
+        Check(moved == a.Count, $"only {moved} of {a.Count} mobs moved in 1000 steps");
+        Check(differ == a.Count, $"only {differ} of {a.Count} mobs walk elsewhere with another seed");
+    }
+
+    [Test("Mobs: the decision table picks actions as often as their weights say")]
+    private static void MobActionFrequencies()
+    {
+        var settings = new MobBrainSettings { WalkWeight = 0.5f, TurnWeight = 0.3f, WaitWeight = 0.2f };
+        uint rng = MobRandom.Seed(1, 2);
+        const int draws = 100000;
+        var counts = new int[3];
+        for (int n = 0; n < draws; n++)
+            counts[(int)MobBrain.NextAction(ref rng, settings)]++;
+        float walk = counts[(int)MobAction.Walk] / (float)draws, turn = counts[(int)MobAction.Turn] / (float)draws, wait = counts[(int)MobAction.Wait] / (float)draws;
+        Check(Mathf.Abs(walk - 0.5f) < 0.01f && Mathf.Abs(turn - 0.3f) < 0.01f && Mathf.Abs(wait - 0.2f) < 0.01f,
+            $"walk {walk:P1}, turn {turn:P1}, wait {wait:P1}; expected 50 %, 30 %, 20 %");
+
+        // Weights need not sum to 1, and a zero weight never comes up.
+        var noWait = new MobBrainSettings { WalkWeight = 3f, TurnWeight = 1f, WaitWeight = 0f };
+        Array.Clear(counts);
+        for (int n = 0; n < draws; n++)
+            counts[(int)MobBrain.NextAction(ref rng, noWait)]++;
+        Check(counts[(int)MobAction.Wait] == 0, $"{counts[(int)MobAction.Wait]} waits at weight 0");
+        Check(Mathf.Abs(counts[(int)MobAction.Walk] / (float)draws - 0.75f) < 0.01f, $"walk {counts[(int)MobAction.Walk] / (float)draws:P1} at weights 3:1, expected 75 %");
+
+        // Every action comes up in a running store too.
+        var store = MobsOnGrid(16, 3);
+        var seen = new bool[3];
+        for (int step = 0; step < 2000; step++)
+        {
+            MobStep(store, settings, 1f / 60f);
+            for (int i = 0; i < store.Count; i++)
+                seen[(int)store.Action[i]] = true;
+        }
+        Check(seen[0] && seen[1] && seen[2], $"actions seen in a running store: walk {seen[0]}, turn {seen[1]}, wait {seen[2]}");
+    }
+
+    [Test("Mobs: turn angles peak near 30°, rarely near 0° or 180°, left and right alike")]
+    private static void MobTurnAngles()
+    {
+        var settings = new MobBrainSettings();
+        uint rng = MobRandom.Seed(5, 9);
+        const int draws = 200000;
+        var bins = new int[36]; // 5° each
+        int left = 0, below5 = 0, above150 = 0;
+        double sum = 0;
+        for (int n = 0; n < draws; n++)
+        {
+            float angle = MobBrain.TurnAngle(ref rng, settings);
+            float degrees = Mathf.Abs(Mathf.RadToDeg(angle));
+            Check(degrees <= 180f, $"turn of {degrees}°");
+            bins[Math.Min((int)(degrees / 5f), bins.Length - 1)]++;
+            if (angle > 0f)
+                left++;
+            if (degrees < 5f)
+                below5++;
+            if (degrees > 150f)
+                above150++;
+            sum += degrees;
+        }
+        int mode = 0;
+        for (int b = 1; b < bins.Length; b++)
+            if (bins[b] > bins[mode])
+                mode = b;
+        Check(mode * 5 >= 20 && mode * 5 + 5 <= 40, $"most turns in {mode * 5}–{mode * 5 + 5}°, expected within 20–40°");
+        // Beta(2, 6): P(x < 5/180) ≈ 1.6 %, P(x > 150/180) ≈ 0.02 %, mean 45°.
+        Check(below5 < draws * 0.025, $"{below5 / (float)draws:P2} of the turns below 5°");
+        Check(above150 < draws * 0.001, $"{above150 / (float)draws:P3} of the turns above 150°");
+        Check(Math.Abs(sum / draws - 45.0) < 0.5, $"mean turn {sum / draws:F2}°, expected 45°");
+        Check(Mathf.Abs(left / (float)draws - 0.5f) < 0.01f, $"{left / (float)draws:P1} of the turns to the left");
+    }
+
+    [Test("Mobs: they turn no faster than the turn rate and walk within the walk range")]
+    private static void MobTurnRateAndWalkLengths()
+    {
+        var settings = new MobBrainSettings { TurnRateDegrees = 90f, WalkMin = 3f, WalkMax = 15f };
+        const float dt = 1f / 60f;
+        float maxTurn = Mathf.DegToRad(settings.TurnRateDegrees) * dt;
+        var store = MobsOnGrid(32, 11);
+        var walked = new float[store.Count];
+        int walks = 0;
+        float shortest = float.MaxValue, longest = 0f, fastest = 0f;
+        for (int step = 0; step < 6000; step++)
+        {
+            for (int i = 0; i < store.Count; i++)
+                if (store.Action[i] != MobAction.Walk)
+                    walked[i] = 0f;
+            var before = new (MobAction Action, float Left, float Heading)[store.Count];
+            for (int i = 0; i < store.Count; i++)
+                before[i] = (store.Action[i], store.Left[i], store.Heading[i]);
+            MobStep(store, settings, dt);
+            for (int i = 0; i < store.Count; i++)
+            {
+                float turned = Mathf.Abs(MobBrain.WrapAngle(store.Heading[i] - before[i].Heading));
+                fastest = Mathf.Max(fastest, turned);
+                Check(turned <= maxTurn + 1e-5f, $"mob {i} turned {Mathf.RadToDeg(turned):F3}° in one frame, at most {Mathf.RadToDeg(maxTurn):F3}°");
+                if (before[i].Action != MobAction.Walk)
+                    continue;
+                walked[i] += store.Desired[i].Length();
+                // Within a walk what is left only shrinks by the step; anything else is the next action.
+                bool same = store.Action[i] == MobAction.Walk && store.Left[i] < before[i].Left - store.Desired[i].Length() + 1e-4f;
+                if (same)
+                    continue;
+                Check(walked[i] >= settings.WalkMin - 1e-3f && walked[i] <= settings.WalkMax + 1e-3f,
+                    $"mob {i} walked {walked[i]:F3} m, outside {settings.WalkMin}–{settings.WalkMax} m");
+                shortest = Mathf.Min(shortest, walked[i]);
+                longest = Mathf.Max(longest, walked[i]);
+                walks++;
+                walked[i] = 0f;
+            }
+        }
+        Check(walks > 100, $"only {walks} walks finished");
+        Check(fastest > maxTurn * 0.99f, $"never turned at the full rate: fastest {Mathf.RadToDeg(fastest):F3}° per frame");
+        Check(shortest < 5f && longest > 13f, $"walks from {shortest:F2} to {longest:F2} m don't span the range");
+    }
+
+    [Test("Mobs: a blocked walk ends and the mob turns next")]
+    private static void MobBlockedWalkTurns()
+    {
+        var settings = new MobBrainSettings();
+        var store = MobsOnGrid(2, 4);
+        for (int i = 0; i < store.Count; i++)
+        {
+            store.Action[i] = MobAction.Walk;
+            store.Left[i] = 10f;
+            store.TargetHeading[i] = store.Heading[i];
+        }
+        MobBrain.Decide(store, settings, 1f / 60f);
+        Vector2 wanted = store.Desired[0];
+        Check(Mathf.IsEqualApprox(wanted.Length(), settings.WalkSpeed / 60f), $"wanted step {wanted.Length()} m, expected {settings.WalkSpeed / 60f}");
+        Check(wanted.Y > 0f && Mathf.Abs(wanted.X) < 1e-6f, $"heading 0 walks along {wanted}, expected +Z");
+
+        // Mob 0 runs into a wall; mob 1 falls short by less than the tolerance and walks on.
+        Vector2 start0 = store.Position[0];
+        MobBrain.Resolve(store, 0, start0, settings);
+        MobBrain.Resolve(store, 1, store.Position[1] + store.Desired[1] * (1f - 0.5f * MobBrain.BlockTolerance / store.Desired[1].Length()), settings);
+        Check(store.Action[0] == MobAction.Turn, $"blocked mob does {store.Action[0]}, expected Turn");
+        Check(store.TargetHeading[0] != store.Heading[0], "blocked mob turns by nothing");
+        Check(store.Position[0] == start0, "blocked mob moved");
+        Check(store.Action[1] == MobAction.Walk && store.Left[1] > 9f, $"mob just short of its step stopped walking: {store.Action[1]}, {store.Left[1]} m left");
+    }
+
+    [Test("Mobs: a step of dt = 0 changes nothing")]
+    private static void MobTimeStop()
+    {
+        var settings = new MobBrainSettings();
+        MobStore store = MobsOnGrid(16, 21), copy = MobsOnGrid(16, 21);
+        for (int step = 0; step < 300; step++)
+        {
+            MobStep(store, settings, 1f / 60f);
+            MobStep(copy, settings, 1f / 60f);
+        }
+        // Some mobs stand at the very end of an action: dt = 0 must not draw the next one.
+        store.Left[0] = 0f;
+        copy.Left[0] = 0f;
+        for (int step = 0; step < 100; step++)
+            MobStep(store, settings, 0f);
+        for (int i = 0; i < store.Count; i++)
+        {
+            Check(store.Desired[i] == Vector2.Zero, $"mob {i} wants to move {store.Desired[i]} with time stopped");
+            store.Desired[i] = copy.Desired[i];
+            Check(MobsMatch(store, i, copy, i), $"mob {i} changed with time stopped");
+        }
+    }
+
+    [Test("Mobs: removing one keeps every other mob's state, the moved one included")]
+    private static void MobRemoveAt()
+    {
+        var settings = new MobBrainSettings();
+        MobStore store = MobsOnGrid(6, 13), reference = MobsOnGrid(6, 13);
+        for (int step = 0; step < 200; step++)
+        {
+            MobStep(store, settings, 1f / 60f);
+            MobStep(reference, settings, 1f / 60f);
+        }
+        store.RemoveAt(1); // the last mob (5) moves into slot 1
+        Check(store.Count == 5, $"count {store.Count} after removing one of 6");
+        int[] from = [0, 5, 2, 3, 4];
+        for (int step = 0; step < 500; step++)
+        {
+            MobStep(store, settings, 1f / 60f);
+            MobStep(reference, settings, 1f / 60f);
+        }
+        for (int i = 0; i < store.Count; i++)
+            Check(MobsMatch(store, i, reference, from[i]), $"mob in slot {i} (was {from[i]}) walks differently after the removal");
+
+        store.RemoveAt(store.Count - 1); // the last one: nothing moves
+        Check(store.Count == 4 && MobsMatch(store, 3, reference, 3), "removing the last mob changed another");
+        int added = store.Add(Vector2.Zero, 0f);
+        Check(added == 4 && store.Count == 5, $"Add after removals went to slot {added}, count {store.Count}");
+        // A respawn in a freed slot draws its own numbers, not those the slot's first mob started with.
+        MobStore fresh = MobsOnGrid(6, 13);
+        for (int i = 0; i < fresh.Count; i++)
+            Check(store.Rng[4] != fresh.Rng[i], $"the new mob starts with mob {i}'s random numbers");
+    }
+
+    [Test("Mobs: stepping the brain allocates nothing")]
+    private static void MobStepAllocatesNothing()
+    {
+        var settings = new MobBrainSettings();
+        var store = MobsOnGrid(64, 17);
+        for (int step = 0; step < 10; step++)
+            MobStep(store, settings, 1f / 60f);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int step = 0; step < 100; step++)
+            MobStep(store, settings, 1f / 60f);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Check(allocated == 0, $"100 steps allocated {allocated} bytes");
+    }
+}

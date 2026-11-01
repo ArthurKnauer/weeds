@@ -1,0 +1,161 @@
+using System;
+using Godot;
+
+namespace Meadow;
+
+/// <summary>What a mob is doing (<see cref="MobBrain"/>).</summary>
+public enum MobAction : byte
+{
+    /// <summary>Walk along the heading; <see cref="MobStore.Left"/> is the distance to go (m).</summary>
+    Walk,
+    /// <summary>Turn toward <see cref="MobStore.TargetHeading"/> at the turn rate; <see cref="MobStore.Left"/> is unused (0).</summary>
+    Turn,
+    /// <summary>Stand still; <see cref="MobStore.Left"/> is the time to go (s).</summary>
+    Wait,
+}
+
+/// <summary>
+/// The wandering mobs as data: one array per field, indexed by mob, sized to
+/// <see cref="Capacity"/> once and reused, so stepping them allocates nothing
+/// (docs/mobs.md, *Data layout*). There is no object per mob: plain functions
+/// (<see cref="MobBrain"/>) loop over the first <see cref="Count"/> entries.
+/// <see cref="RemoveAt"/> moves the last mob into the freed slot, so the
+/// arrays stay dense and a mob's index can change.
+///
+/// Positions are scene XZ (<see cref="Vector2.Y"/> is Z). The heading is an
+/// angle about +Y in (−π, π]: heading 0 faces +Z, the mesh's front, and
+/// heading h faces (sin h, cos h), as <c>new Basis(Vector3.Up, h)</c> turns +Z.
+///
+/// Each mob draws from its own random stream (<see cref="Rng"/>, one
+/// <c>uint</c> of <see cref="MobRandom"/> state), seeded from <see cref="Seed"/>
+/// and the mob's spawn number, so a mob's choices don't depend on the others
+/// and a respawn in a freed slot doesn't repeat the previous mob's.
+/// </summary>
+public sealed class MobStore
+{
+    public int Capacity { get; }
+    /// <summary>The mobs in use: entries 0 … Count − 1 of every array.</summary>
+    public int Count { get; private set; }
+    public int Seed { get; private set; }
+
+    /// <summary>Feet position in scene XZ (m).</summary>
+    public readonly Vector2[] Position;
+    /// <summary>Facing, radians about +Y; 0 faces +Z.</summary>
+    public readonly float[] Heading;
+    public readonly MobAction[] Action;
+    /// <summary>What the current action has left: metres for a walk, seconds for a wait, 0 for a turn.</summary>
+    public readonly float[] Left;
+    /// <summary>The heading a turn ends at; the current heading for the other actions.</summary>
+    public readonly float[] TargetHeading;
+    /// <summary>Each mob's random state (<see cref="MobRandom"/>).</summary>
+    public readonly uint[] Rng;
+    /// <summary>
+    /// The step (XZ, m) each mob wants this frame, written by
+    /// <see cref="MobBrain.Decide"/>; zero for a mob that isn't walking.
+    /// </summary>
+    public readonly Vector2[] Desired;
+
+    // Mobs added since the last Clear: each one's random stream.
+    private int _spawned;
+
+    public MobStore(int capacity, int seed)
+    {
+        if (capacity < 0)
+            throw new ArgumentOutOfRangeException(nameof(capacity), capacity, "a store holds zero mobs or more");
+        Capacity = capacity;
+        Seed = seed;
+        Position = new Vector2[capacity];
+        Heading = new float[capacity];
+        Action = new MobAction[capacity];
+        Left = new float[capacity];
+        TargetHeading = new float[capacity];
+        Rng = new uint[capacity];
+        Desired = new Vector2[capacity];
+    }
+
+    /// <summary>
+    /// Adds a mob at <paramref name="position"/> facing <paramref name="heading"/>
+    /// and returns its index. It starts with a finished wait, so it draws its
+    /// first action on the next <see cref="MobBrain.Decide"/> that advances time.
+    /// </summary>
+    public int Add(Vector2 position, float heading)
+    {
+        if (Count == Capacity)
+            throw new InvalidOperationException($"the mob store is full ({Capacity})");
+        int i = Count++;
+        heading = MobBrain.WrapAngle(heading);
+        Position[i] = position;
+        Heading[i] = heading;
+        Action[i] = MobAction.Wait;
+        Left[i] = 0f;
+        TargetHeading[i] = heading;
+        Rng[i] = MobRandom.Seed(Seed, _spawned++);
+        Desired[i] = Vector2.Zero;
+        return i;
+    }
+
+    /// <summary>Removes mob <paramref name="i"/>: the last mob moves into its slot, with all its state.</summary>
+    public void RemoveAt(int i)
+    {
+        if ((uint)i >= (uint)Count)
+            throw new ArgumentOutOfRangeException(nameof(i), i, $"no mob {i} of {Count}");
+        int last = --Count;
+        if (i == last)
+            return;
+        Position[i] = Position[last];
+        Heading[i] = Heading[last];
+        Action[i] = Action[last];
+        Left[i] = Left[last];
+        TargetHeading[i] = TargetHeading[last];
+        Rng[i] = Rng[last];
+        Desired[i] = Desired[last];
+    }
+
+    /// <summary>Removes every mob and starts the random streams again from <paramref name="seed"/>.</summary>
+    public void Clear(int seed)
+    {
+        Count = 0;
+        Seed = seed;
+        _spawned = 0;
+    }
+}
+
+/// <summary>
+/// A small random generator on one <c>uint</c> of state, kept in an array per
+/// mob (<see cref="MobStore.Rng"/>) instead of a <see cref="System.Random"/>
+/// object: a PCG step (LCG plus the RXS-M-XS output permutation; O'Neill 2014,
+/// as in Jarzynski and Olano's "pcg_hash"). Any state, 0 included, is valid.
+/// </summary>
+public static class MobRandom
+{
+    /// <summary>The next 32 random bits.</summary>
+    public static uint Next(ref uint state)
+    {
+        unchecked
+        {
+            state = state * 747796405u + 2891336453u;
+            uint word = ((state >> (int)((state >> 28) + 4u)) ^ state) * 277803737u;
+            return (word >> 22) ^ word;
+        }
+    }
+
+    /// <summary>Uniform in [0, 1).</summary>
+    public static float Next01(ref uint state) => (Next(ref state) >> 8) * (1f / 16777216f);
+
+    /// <summary>Uniform in [<paramref name="from"/>, <paramref name="to"/>).</summary>
+    public static float Range(ref uint state, float from, float to) => from + (to - from) * Next01(ref state);
+
+    /// <summary>
+    /// A start state for stream <paramref name="stream"/> of <paramref name="seed"/>:
+    /// a bijective hash, so the streams of one seed all start at different
+    /// states, and neighbouring streams far apart on the generator's cycle.
+    /// </summary>
+    public static uint Seed(int seed, int stream)
+    {
+        unchecked
+        {
+            uint state = (uint)seed * 2654435761u ^ (uint)stream * 2246822519u;
+            return Next(ref state);
+        }
+    }
+}

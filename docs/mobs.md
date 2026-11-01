@@ -97,7 +97,7 @@ does not redesign later tasks on its own.
 ## Tasks
 
 ### 1. Wander brain: pure logic, test first
-- [ ] `scripts/MobStore.cs` and `scripts/MobBrain.cs`: plain C#, no nodes
+- [x] `scripts/MobStore.cs` and `scripts/MobBrain.cs`: plain C#, no nodes
   and no Godot types beyond maths (`Vector2` is fine).
   - `MobBrainSettings` holds the weights, walk distance range, wait range,
     turn Beta parameters (2, 6) and turn rate.
@@ -114,7 +114,7 @@ does not redesign later tasks on its own.
     walk ends and the next action is *turn*.
   - No allocation per frame: the arrays are reused.
   - The heading is an angle about +Y; heading 0 faces +Z, matching the mesh.
-- [ ] Tests (`tests/TestRunner.Mobs.cs`, registered like the other
+- [x] Tests (`tests/TestRunner.Mobs.cs`, registered like the other
   `TestRunner.*.cs` partials):
   - The same seed gives the same path over 1000 steps, and two seeds
     differ.
@@ -235,3 +235,56 @@ Other:
 
 ## Notes from earlier tasks
 (Each task adds what the next ones need to know.)
+
+**Task 1 (wander brain), 2026-11-01:**
+- Files: `scripts/MobStore.cs` (`MobAction`, `MobStore`, `MobRandom`),
+  `scripts/MobBrain.cs` (`MobBrainSettings`, `MobBrain`), tests in
+  `tests/TestRunner.Mobs.cs` (8 tests, all pass).
+- `MobStore(capacity, seed)`: public readonly arrays `Position` (Vector2,
+  scene XZ, `.Y` is Z), `Heading`, `Action` (`MobAction` byte enum: `Walk`,
+  `Turn`, `Wait`), `Left` (m for a walk, s for a wait, 0 for a turn),
+  `TargetHeading`, `Rng` (uint), `Desired` (Vector2). `Count`, `Capacity`,
+  `Seed`; `int Add(Vector2 position, float heading)` (throws when full),
+  `RemoveAt(i)` (last mob moves into slot i), `Clear(seed)` (for a respawn
+  on a count or seed change: empties the store and restarts the streams).
+- The RNG of a mob is seeded from `Seed` and its **spawn number** (the
+  number of `Add`s since `Clear`), not its slot, so a respawn in a freed
+  slot doesn't replay the previous mob. The first fill has spawn number =
+  index. `MobRandom` (PCG, one `uint` of state, any value valid):
+  `Next(ref uint)`, `Next01`, `Range(ref uint, from, to)`,
+  `Seed(seed, stream)`. Task 2's `RingPoint(rng, …)` can take a
+  `ref uint` stream from `MobRandom.Seed(seed, someStream)`; pick a stream
+  that isn't a spawn number (e.g. negative) so it doesn't share a mob's.
+- A new mob starts with a finished wait, so it draws its first action on
+  the first `Decide` with dt > 0.
+- **Plan deviation:** `MobBrain.Resolve(store, i, actual, settings)` takes
+  the settings too: a blocked walk draws a turn angle (Beta parameters).
+  Walk speed lives in `MobBrainSettings.WalkSpeed` (1.2 m/s), since the
+  brain needs it for the wanted step; the node's speed export should map
+  onto it. Turn rate is `TurnRateDegrees`. The optional Markov rows (a
+  weight row per previous action) were not done: one row of three weights.
+- **`desired` contract:** `MobBrain.Decide(store, settings, dt)` writes
+  `store.Desired[i]` for every mob (zero unless walking) and has already
+  taken the step off the walk's `Left`. The caller must then call
+  `Resolve` **for every mob, every frame `Decide` ran**, with where the mob
+  ended up (`Position[i] + Desired[i]` when nothing is in the way, e.g. far
+  mobs, which skip boulders); a mob not resolved stays put but has used up
+  its walk distance. `Resolve` blocks the walk when progress along the
+  wanted step falls short by more than `MobBrain.BlockTolerance` (1 mm):
+  at 1.2 m/s and 60 fps (2 cm a frame), a slide along a boulder that bends
+  the step by more than ~18° counts as blocked; the threshold depends on
+  the step length, so revisit it if that matters.
+  For the far mobs' staggered ground work, only the height lookup needs
+  thinning: XZ can move every frame.
+- Heading h faces `MobBrain.Forward(h)` = (sin h, cos h) in XZ, which is
+  `new Basis(Vector3.Up, h)` applied to +Z: use that for the yaw in the
+  MultiMesh transform. Positive turns go toward +X (the mob's left).
+  `MobBrain.WrapAngle` wraps into (−π, π].
+- dt ≤ 0 returns at once with `Desired` zeroed: time stop changes nothing.
+  Each step changes at most one action per mob (the next one starts on the
+  next step), so a long frame loses at most its own length at an action's
+  end.
+- `MobBrainSettings` is a class with settable properties (for the tuning
+  panel); the brain tolerates bad values (negative weights → 0, reversed
+  ranges, Beta parameters < 1 → 1), so no separate validation exists.
+

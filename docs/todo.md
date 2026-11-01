@@ -7,6 +7,12 @@ perf rule in `CLAUDE.md`. Finished items move to `docs/done.md`, under the
 same heading. Sky, sun, clouds and time of day have their own list:
 `docs/sky-todo.md`.
 
+## Gameplay
+
+- [ ] **Mobs: wandering placeholders** (2026-11-01). ~50 capsules with eyes
+  in a 120–200 m spawn ring, weighted decision table (walk / turn / wait).
+  Task list for agents in sequence: `docs/mobs.md`.
+
 ## Performance
 
 - [ ] **Blade lighting: keep the look, cut the cost** (2026-10-22, M5:

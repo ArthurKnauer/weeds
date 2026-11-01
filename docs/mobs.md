@@ -17,7 +17,8 @@ does not redesign later tasks on its own.
 - **Look:** a capsule about 1.6 m tall and 0.35 m in radius, with two eyes
   on the front (+Z in mesh space, the walking direction) at about 80 % of
   its height. A single mesh with vertex colours (body plus eyes), so one
-  surface and one draw.
+  surface and one draw. *Since replaced by a low-poly skeleton, see
+  "Skeleton model" at the end.*
 - **Spawner:** `Count` = 50 mobs. They spawn at a uniform spot in the ring
   `SpawnMinRadius` = 120 m … `SpawnMaxRadius` = 200 m around the player. A
   mob despawns once it is more than `DespawnRadius` = 210 m away. The
@@ -522,3 +523,18 @@ Other:
   *Spawning*, *Walking* (speed, turn rate), *What next* (weights),
   *Action lengths*, *Turn angle* (Beta a/b), *Cost (CPU)* (near radius,
   far height interval). Same settings keys as before, so saved values carry over.
+
+### Skeleton model (2026-11-01)
+- The capsule is replaced by "Low poly skeleton" by Sandwich
+  (https://blendswap.com/blend/15950, CC-BY 4.0; credit in
+  `assets/mobs/LICENSE.md`). The `.blend` has no armature, vertex groups,
+  animations, UVs or images: not rigged, not textured, one grey Diffuse.
+- `assets/mobs/skeleton.obj`: one of its three copies, exported with
+  Blender 5.2 (front −Y → +Z), scaled to `MobMesh.Height` 1.6 m, feet at
+  the origin, torso on the Y axis; 364 triangles (the capsule had 416),
+  one surface. Arms reach ±0.42 m in x, the head 0.32 m to the front;
+  `MobMesh.Radius` stays 0.35 m for collision.
+- `MobMesh` now loads that OBJ (`CreateMesh` returns a copy) and gives it
+  a matte material in the model's grey; the procedural capsule, eyes and
+  `Build()` are gone, and the mesh test checks the loaded mesh instead.
+- Vertex animation textures still need a rig or hand-made poses first.

@@ -316,60 +316,33 @@ public partial class TestRunner
             Check(float.IsNaN(buffer[k]), $"float {k} of the slot before was written");
     }
 
-    /// <summary>Distance of <paramref name="p"/> from the centre segment of the mob's capsule.</summary>
-    private static float FromMobAxis(Vector3 p) =>
-        p.DistanceTo(new Vector3(0f, Mathf.Clamp(p.Y, MobMesh.Radius, MobMesh.Height - MobMesh.Radius), 0f));
-
-    [Test("Mobs: the mesh stays in budget, stands on its feet, faces +Z and winds its faces outward")]
+    [Test("Mobs: the skeleton mesh loads as one surface, stands on its feet, faces +Z and winds its faces outward")]
     private static void MobMeshShape()
     {
-        MobMesh.Geometry g = MobMesh.Build();
-        int triangles = g.Indices.Length / 3;
-        Check(triangles == MobMesh.TriangleCount, $"{triangles} triangles, TriangleCount says {MobMesh.TriangleCount}");
+        ArrayMesh mesh = MobMesh.CreateMesh();
+        Check(mesh.GetSurfaceCount() == 1, $"{mesh.GetSurfaceCount()} surfaces, the MultiMesh draws one");
+        var arrays = mesh.SurfaceGetArrays(0);
+        Vector3[] positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        Vector3[] normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        int[] indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        int triangles = indices.Length > 0 ? indices.Length / 3 : positions.Length / 3;
         Check(triangles is >= 300 and <= 500, $"{triangles} triangles, budget 300-500");
-        Check(g.Normals.Length == g.Positions.Length && g.Colors.Length == g.Positions.Length, "normal or colour count differs from the vertex count");
-        foreach (int index in g.Indices)
-            Check(index >= 0 && index < g.Positions.Length, $"index {index} out of range");
 
-        float minY = float.MaxValue, maxY = float.MinValue;
-        int pupilsLeft = 0, pupilsRight = 0;
-        for (int v = 0; v < g.Positions.Length; v++)
-        {
-            Vector3 p = g.Positions[v];
-            minY = Mathf.Min(minY, p.Y);
-            maxY = Mathf.Max(maxY, p.Y);
-            Check(Mathf.Abs(g.Normals[v].Length() - 1f) < 1e-4f, $"vertex {v}: normal length {g.Normals[v].Length()}");
-            bool eye = g.Colors[v] == MobMesh.ScleraColor || g.Colors[v] == MobMesh.PupilColor;
-            if (eye)
-            {
-                Check(p.Z > 0f && Mathf.Abs(p.Y - MobMesh.EyeHeight) <= MobMesh.EyeRadius + 1e-4f, $"eye vertex {v} at {p} is not on the front at eye height");
-                if (g.Colors[v] == MobMesh.PupilColor)
-                {
-                    // Pupils look ahead and stand out of the body, one on each side.
-                    Check(g.Normals[v].Z > 0.8f && FromMobAxis(p) > MobMesh.Radius, $"pupil vertex {v} at {p} is hidden or looks away from +Z");
-                    if (p.X > 0f) pupilsLeft++; else pupilsRight++;
-                }
-            }
-            else
-                Check(Mathf.Abs(FromMobAxis(p) - MobMesh.Radius) < 1e-4f, $"body vertex {v} at {p} is off the capsule");
-        }
-        Check(Mathf.Abs(minY) < 1e-4f && Mathf.Abs(maxY - MobMesh.Height) < 1e-4f, $"height spans {minY}..{maxY}, expected 0..{MobMesh.Height}");
-        Check(pupilsLeft > 0 && pupilsLeft == pupilsRight, $"pupil vertices: {pupilsLeft} on +X, {pupilsRight} on -X");
+        Aabb aabb = mesh.GetAabb();
+        Check(Mathf.Abs(aabb.Position.Y) < 1e-3f && Mathf.Abs(aabb.End.Y - MobMesh.Height) < 1e-3f,
+            $"height spans {aabb.Position.Y}..{aabb.End.Y}, expected 0..{MobMesh.Height}");
+        // Head and toes stick out to the front: +Z reaches farther than -Z.
+        Check(aabb.End.Z > -aabb.Position.Z + 0.1f, $"mesh AABB {aabb}: the front is not +Z");
+        // Centred on the axis, so the collision radius fits the body.
+        Check(Mathf.Abs(aabb.Position.X + aabb.End.X) < 0.02f && aabb.End.X < 1.5f * MobMesh.Radius, $"mesh AABB {aabb} is off centre or wider than the radius allows");
 
         // Godot's front faces wind clockwise seen from outside: (c - a) x (b - a) along the normals.
-        for (int t = 0; t < g.Indices.Length; t += 3)
+        for (int t = 0; t < triangles; t++)
         {
-            int a = g.Indices[t], b = g.Indices[t + 1], c = g.Indices[t + 2];
-            Vector3 face = (g.Positions[c] - g.Positions[a]).Cross(g.Positions[b] - g.Positions[a]);
-            Check(face.Length() > 1e-8f, $"triangle {t / 3} is degenerate");
-            Check(face.Dot(g.Normals[a] + g.Normals[b] + g.Normals[c]) > 0f, $"triangle {t / 3} faces inward");
+            int a = indices.Length > 0 ? indices[3 * t] : 3 * t, b = indices.Length > 0 ? indices[3 * t + 1] : 3 * t + 1, c = indices.Length > 0 ? indices[3 * t + 2] : 3 * t + 2;
+            Vector3 face = (positions[c] - positions[a]).Cross(positions[b] - positions[a]);
+            Check(face.Dot(normals[a] + normals[b] + normals[c]) > 0f, $"triangle {t} faces inward");
         }
-
-        Aabb aabb = MobMesh.CreateMesh(g).GetAabb();
-        Check(Mathf.Abs(aabb.Position.Y) < 1e-4f && Mathf.Abs(aabb.End.Y - MobMesh.Height) < 1e-4f
-            && Mathf.Abs(aabb.Position.X + MobMesh.Radius) < 1e-4f && Mathf.Abs(aabb.End.X - MobMesh.Radius) < 1e-4f
-            && Mathf.Abs(aabb.Position.Z + MobMesh.Radius) < 1e-4f && Mathf.Abs(aabb.End.Z - MobMesh.FrontReach) < 1e-4f,
-            $"mesh AABB {aabb}, expected x and back z at the radius, front z at {MobMesh.FrontReach}, y 0..{MobMesh.Height}");
     }
 
     [Test("Mobs: the node respawns on a count or seed change, its store sized to the count")]

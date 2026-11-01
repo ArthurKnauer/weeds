@@ -51,17 +51,42 @@ does not redesign later tasks on its own.
   is the ratio of Gammas `g₂ / (g₂ + g_b)`, where `Gamma(k)` for integer k
   is `−ln(u₁·…·u_k)`. That needs no library. The mob turns at a limited
   rate (e.g. 90°/s), not in a single frame.
+- **Data layout (scales to fauna later):** the mobs are data-oriented from
+  the start. A `MobStore` holds one array per field (positions, headings,
+  current actions, the time or distance an action has left, an RNG state
+  per mob). Plain functions loop over all of them. There is no object and
+  no delegate per mob. Later herds of 100–500 deer and flocks of birds then
+  reuse the same loop at thousands of entries, which can move to
+  `Parallel.For` or a GPU compute pass (like the grass field) without a
+  rewrite. No ECS library for now: a few species, each with tight arrays,
+  is what an ECS would give us. Revisit it when many species mix
+  components (predators and prey, needs, groups changing at runtime).
+  Converting arrays to a library then is mechanical.
+- **This plan: individual units only.** Each mob roams on its own. There
+  is no herd, flocking or boids logic and no neighbour queries; those are
+  follow-ups (below).
 - **Rendering:** one `MultiMesh` for all the mobs, one LOD. A ~300-triangle
   capsule doesn't need LODs: Godot picks a MultiMesh's LOD for the whole
   set, and 50 low-poly capsules cost little even in every shadow cascade.
   The boulders went the other way (`Boulders.cs` header): they are many,
   detailed and spread over a large range. Task 6 measures whether mobs
   need the same. Set `MultiMesh.CustomAabb` (or the instance's AABB) to
-  cover the radius, so culling never drops a visible mob.
+  cover the radius, so culling never drops a visible mob. Turn on
+  per-instance custom data (`UseCustomData`) now and write each mob's
+  animation phase into it (0 for now). Vertex animation textures will read
+  it later, and the MultiMesh setup stays as it is.
 - **No trampling** for now. If it's ever wanted: the canopy sim covers only
   a 64 m window (`CanopySim.GridSize` × `CellSize`), so at most the few mobs
   near the player could take part, a bounded cost. That is an optional
   task at the end, to be measured like any perf change.
+- **Near/far movement:** within `NearRadius` (~40 m) a mob moves through
+  `IObstacles.Slide` (the boulders) and `IGround.TryGetHeight` every frame.
+  Beyond it, it uses the terrain height only (no boulder collision; at that
+  distance nobody sees the difference). Far mobs also update every
+  `FarUpdateInterval` frames (e.g. 4) in staggered groups (mob i updates
+  when `(frame + i) % interval == 0`), each with the time that has built up
+  since its last update. The brain still decides for every mob; only the
+  ground work is thinned.
 - **Time:** the mobs step with the scaled frame `delta`, so T (time stop)
   and the bench freeze them. Their seed is fixed, so bench and screenshot
   runs show the same mobs in the same poses (`--fixed-fps 60`).
@@ -72,17 +97,22 @@ does not redesign later tasks on its own.
 ## Tasks
 
 ### 1. Wander brain: pure logic, test first
-- [ ] `scripts/MobBrain.cs`: plain C#, no nodes and no Godot types beyond
-  maths (`Vector2` is fine).
+- [ ] `scripts/MobStore.cs` and `scripts/MobBrain.cs`: plain C#, no nodes
+  and no Godot types beyond maths (`Vector2` is fine).
   - `MobBrainSettings` holds the weights, walk distance range, wait range,
     turn Beta parameters (2, 6) and turn rate.
-  - `MobBrain` holds one mob's state: position (XZ), heading, current
-    action and what is left of it, plus its own RNG (a seeded
-    `System.Random` or a small xorshift, one stream per mob).
-  - `Step(float dt, Func<Vector2, Vector2, Vector2> move)` advances the
-    action. `move(from, to)` returns where the mob actually ended up (the
-    caller does ground and obstacles). If that falls short of `to` by more
-    than a small epsilon, the walk ends and the next action is *turn*.
+  - `MobStore` is the arrays, sized to a capacity: position (XZ), heading,
+    action, what is left of it, target heading, and an RNG state (a
+    `uint` per mob for xorshift/PCG, seeded from `Seed` and the index;
+    no `System.Random` objects). It has `Add` and `RemoveAt` (swap with the
+    last, so the arrays stay dense) and `Count`.
+  - `MobBrain.Decide(store, settings, dt)` advances the actions of all the
+    mobs and writes each mob's wanted step into a `desired` array (XZ).
+    The node then resolves ground and obstacles and writes the result back.
+    `MobBrain.Resolve(store, i, actual)` stores where mob i ended up. If
+    that falls short of the wanted step by more than a small epsilon, the
+    walk ends and the next action is *turn*.
+  - No allocation per frame: the arrays are reused.
   - The heading is an angle about +Y; heading 0 faces +Z, matching the mesh.
 - [ ] Tests (`tests/TestRunner.Mobs.cs`, registered like the other
   `TestRunner.*.cs` partials):
@@ -96,6 +126,9 @@ does not redesign later tasks on its own.
     range.
   - A blocking `move` ends the walk and the next action is *turn*.
   - `dt` = 0 changes nothing (time stop).
+  - `RemoveAt` keeps the other mobs' state, the moved one included.
+  - Allocation-free step: `GC.GetAllocatedBytesForCurrentThread` doesn't
+    change over 100 steps.
 - Run the unit tests. No game run is needed.
 
 ### 2. Spawner logic: pure, test first
@@ -122,15 +155,25 @@ does not redesign later tasks on its own.
     (~1.2 m/s), `Seed`, and the brain settings.
   - `--no-mobs` leaves the mobs out.
   - Validate the refs with `NodeRefs`.
-- [ ] Each frame: step every brain. Its `move` calls `IObstacles.Slide`
-  with the mob's radius and a step height of about 0.3 m, then snaps Y to
-  `IGround.TryGetHeight`. After that, despawn and respawn, then write the
-  MultiMesh transforms (yaw from the heading).
+- [ ] Each frame:
+  - `MobBrain.Decide` over the store.
+  - Ground work per *Near/far movement*. Near mobs go through
+    `IObstacles.Slide` (the mob's radius, a step height of about 0.3 m)
+    and then `IGround.TryGetHeight`. Far mobs use the terrain's height in
+    their staggered groups. The terrain is the `Ground` the `Boulders` node
+    lies on; take it as its own export.
+  - `MobBrain.Resolve`, then despawn and respawn.
+  - Write the MultiMesh with `RenderingServer.MultimeshSetBuffer` from one
+    reused float array (transform plus custom data). Yaw comes from the
+    heading.
 - [ ] Hook up `WorldOrigin.Shifted`, the visibility notification (as in
   `Boulders`) and the custom AABB.
 - [ ] Add the node to `scenes/main.tscn` after `Boulders`. Then refresh
   the import cache (memory: *Godot binary and test commands*).
 - [ ] Wrap the step in `FrameProfiler.Measure("Mobs")`.
+- [ ] Profile it with 5,000 mobs on the command line (`--mob-count=5000`,
+  wide enough for the radius): the `Mobs` time in the perf panel should
+  stay well below 1 ms. Note the number. It is the headroom for herds.
 - [ ] Verify: build, unit tests, and a screenshot at the default spawn
   (banner, `--windowed`). Mobs must be visible, stand on the ground, not
   float or sink, and face the way they walk. Open the image for the user
@@ -164,12 +207,29 @@ does not redesign later tasks on its own.
   below in `docs/todo.md`.
 
 ## Optional follow-ups (not scheduled)
+
+Fauna at scale: herds of 100–500 deer, flocks of birds. The data layout
+above is meant for this.
+- **Herds:** a herd entity of its own (a centre, a heading, a decision
+  table). The members flock around it with boids-style rules, and a
+  spatial grid (hash) answers neighbour queries. Far herds move only as a
+  centre and skip the per-member work, like the grass thinning with
+  distance.
+- **Vertex animation textures:** the walk cycle baked into a texture, with
+  the MultiMesh custom data as each instance's phase. Godot can't afford
+  hundreds of skinned skeletons.
+- **Bird flocks on the GPU:** compute boids, or flight worked out in the
+  vertex shader, like the motes.
+- **Parallel or compute step:** `Parallel.For` over the store, or the whole
+  store in a GPU buffer, once one thread becomes too slow.
+- **An ECS library** (Arch, Friflo) once many species mix components.
+
+Other:
 - An idle animation or a bob while waiting, and a walk bob.
 - Mobs near the player trample the grass (the 64 m window bounds the
   cost); bench it.
 - Footsteps from `FootstepSynth` for mobs close by.
-- A real model with animation (the MultiMesh then needs vertex animation
-  or per-instance skeletons, which is a separate design).
+- A real model with animation (through vertex animation textures, above).
 - GOAP or another planner in place of the decision table once the mobs
   have goals.
 

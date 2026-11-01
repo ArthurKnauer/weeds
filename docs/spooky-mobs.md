@@ -212,12 +212,12 @@ Measured in Blender 5.2 on 2026-11-01:
 - [x] Hand over: `--mob-kind=skeleton --mob-near`.
 
 ### 6. Zombie: chase, forget, hug (test first)
-- [ ] Actions `Chase`, `Confused`, `Hug`, and a per-mob cooldown in the
+- [x] Actions `Chase`, `Confused`, `Hug`, and a per-mob cooldown in the
   store.
-- [ ] Tests: sees the player in its cone only (and within 6 m when the
+- [x] Tests: sees the player in its cone only (and within 6 m when the
   player crouches); a walking player outruns it; it gives up after 5–8 s
   and ignores the player for 10 s; it hugs within 1 m.
-- [ ] Hand over: `--mob-kind=zombie --mob-near`.
+- [x] Hand over: `--mob-kind=zombie --mob-near`.
 
 ### 7. Mummy: straight lines, bonk, nap (test first)
 - [ ] Actions `Dizzy`, `Nap`; a blocked walk leads to `Dizzy` instead of a
@@ -593,3 +593,73 @@ Measured in Blender 5.2 on 2026-11-01:
   --screenshot`, no errors). The motion is the user's to judge.
 - Not run: smoke test (memory), benches (task 10).
 
+### Task 6: zombie, chase, forget, hug (2026-11-01)
+- **Files:** `MobStore.cs` (`MobAction.Chase`, `Confused`, `Hug`; the
+  `Cooldown` array), `MobBrain.cs`, `MobKinds.cs` (zombie settings),
+  `MobPose.cs`; tests in `tests/TestRunner.MobZombie.cs` (9 tests), and
+  `MobsMatch` (`TestRunner.Mobs.cs`) compares the cooldown too. 160 unit
+  tests pass; the nine failed on stubs first. `Mobs.cs` is unchanged: a
+  chase writes `Desired` and goes through the near/far movement like a walk.
+- **Sight:** `MobBrain.SeesPlayer(senses, position, heading, kind)`: closer
+  than `SightRadius` (25 m), or `CrouchSightRadius` (6 m) while the player
+  crouches, *and* within `SightHalfAngleDegrees` (60°) of the mob's front in
+  both cases (the task's reading of the plan's "or within 6 m if
+  crouching": crouching shortens the sight, it doesn't add a 360° circle).
+  Level, no occlusion. Public and per kind, so task 13 (conga lines) can
+  reuse it for zombies seeing zombies. Also new: `MobBrain.HeadingTo(to,
+  fallback)` (atan2 in the mobs' heading convention).
+- **Store:** `MobStore.Cooldown` (s the mob still ignores the player): 0 on
+  `Add`, moved by `RemoveAt`. The brain counts it down for every mob in
+  every step with dt > 0 (both `Decide` overloads), before the rules. Only
+  zombies read it now; it's generic, so another kind's "ignore for a while"
+  can use it.
+- **Settings** (`MobKindSettings`, property initialisers, read only for
+  zombies; task 9 puts them in the zombie's section): `SightRadius` 25,
+  `SightHalfAngleDegrees` 60, `CrouchSightRadius` 6, `ChaseSpeed` 3.4 m/s
+  (0.8 × `PlayerController.WalkSpeed` 4.2; a literal, not read from the
+  player), `ChaseTurnRateDegrees` 180, `ChaseMin/MaxSeconds` 5/8,
+  `ConfusedMin/MaxSeconds` 1/2, `IgnoreSeconds` 10, `ConfusedSpinDegrees`
+  90, `WobbleDegrees` 8, `WobbleHz` 1.5, `HugRadius` 1 m (feet to feet),
+  `HugPitchDegrees` 12, `HugBumpHz` 1.5. Constants: `MobBrain.HugLetGo`
+  0.5 m (the hug ends beyond 1.5 m), `MobPose.WobbleFadeSeconds` 0.15.
+- **Rules in `Decide`** (after the startle, like the skeleton's mimic
+  entry; a private `ZombieNotices`): not while it hugs, is confused or hops;
+  a zombie that sees the player with no cooldown left, or one already
+  chasing, *hugs* when closer than `HugRadius`; one that sees the player
+  farther off starts a *chase* (`Left` = a drawn 5–8 s, one number from its
+  stream). So the startle goes first: a jump makes a chasing, hugging or
+  confused zombie hop.
+- **Running:** `Chase` counts `Left` down, turns toward the player at
+  `ChaseTurnRateDegrees` (`TargetHeading` = the heading to the player) and
+  wants `Forward(heading) · min(ChaseSpeed · dt, distance − both radii)`;
+  when `Left` runs out it begins `Confused` (`Left` = a drawn 1–2 s) and
+  sets `Cooldown = IgnoreSeconds`, so the 10 s count from the give-up and
+  include the confusion. `Confused` turns the heading itself at
+  `ConfusedSpinDegrees` (no snap at the end) and counts down; then a wander
+  action. `Hug` stands, turns to the player and keeps in `Left` the time
+  into the current bump (wrapped at the bump period); it ends when the
+  player is beyond `HugRadius + HugLetGo` and draws a wander action; the
+  next step starts a new chase if the zombie sees the player. A hug never
+  gives up: a player who stands still is hugged until they leave.
+- **`Resolve`** now blocks only `Walk`: a blocked chase keeps chasing, the
+  boulder slides it along (tested). Tasks 7–8: a mummy's blocked *walk*
+  still comes through here (task 7's bonk replaces the `Begin(Turn)` for
+  mummies); the tree's `Creep` won't be blocked by `Resolve` unless task 8
+  adds it there.
+- **Poses** (`MobPose.Of`): `Chase` upright; `Confused` →
+  `ConfusedAt(IgnoreSeconds − Cooldown, Left, kind)`, a roll wobble faded in
+  and out (elapsed time comes from the cooldown, which starts at
+  `IgnoreSeconds` at the give-up, so no extra array; a tuned
+  `IgnoreSeconds` mid-confusion only shifts the wobble's phase); `Hug` →
+  `HugAt(Left, kind)`, pitch = 12° · (1 − cos 2π f t) / 2 (forward only).
+- **Known limits:** a jump during a chase ends it (the hop draws a wander
+  action) and the zombie may start a fresh 5–8 s chase after, so a player
+  who jumps every few seconds keeps a zombie chasing; with no cooldown set
+  it isn't a give-up. Chasing zombies push into each other (no mob-to-mob
+  collision; phase 2's neighbour grid). A chase isn't cut short when the
+  player gets beyond sight: it runs its 5–8 s.
+- **Allocation:** the chase, hug, confusion and cooldown paths allocate
+  nothing (tested, the test checks it went through all four actions).
+- **Seen in game:** only a startup check (`--mob-kind=zombie --mob-near
+  --screenshot`, no errors). The motion is the user's to judge.
+- Not run: smoke test (memory), benches (task 10).

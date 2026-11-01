@@ -42,13 +42,17 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     /// A startled mob hops: a parabola up to <see cref="MobKindSettings.HopHeight"/>
     /// over <see cref="MobKindSettings.HopSeconds"/>. A mimicking skeleton squashes by
     /// what its <see cref="MobStore.Left"/> holds (the crouch it copies), a collapsed one
-    /// lies flat and rattles (<see cref="CollapsedAt"/>). The other actions stand upright.
+    /// lies flat and rattles (<see cref="CollapsedAt"/>). A confused zombie wobbles
+    /// (<see cref="ConfusedAt"/>; its spin turns the heading itself), a hugging one bumps
+    /// forward (<see cref="HugAt"/>). The other actions stand upright.
     /// </summary>
     public static MobPose Of(MobStore store, int i, MobKindSettings kind) => store.Action[i] switch
     {
         MobAction.Startled => new MobPose(Hop: HopAt(store.Left[i], kind.HopSeconds, kind.HopHeight)),
         MobAction.Mimic => new MobPose(Squash: store.Left[i]),
         MobAction.Collapsed => CollapsedAt(store.Left[i], kind),
+        MobAction.Confused => ConfusedAt(kind.IgnoreSeconds - store.Cooldown[i], store.Left[i], kind),
+        MobAction.Hug => HugAt(store.Left[i], kind),
         _ => default,
     };
 
@@ -67,6 +71,32 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
         float flat = Math.Clamp(MathF.Min(elapsed / CollapseDropSeconds, left / CollapsePopSeconds), 0f, 1f);
         float rattle = kind.RattleDegrees * (MathF.PI / 180f) * MathF.Sin(2f * MathF.PI * kind.RattleHz * elapsed);
         return new MobPose(Roll: rattle * flat, Squash: kind.CollapseSquash * flat);
+    }
+
+    /// <summary>How long (s) a confused zombie's wobble takes to fade in at the start and out at the end.</summary>
+    public const float WobbleFadeSeconds = 0.15f;
+
+    /// <summary>
+    /// A confused zombie <paramref name="elapsed"/> seconds after it gave up, with
+    /// <paramref name="left"/> to go: a roll of ±<see cref="MobKindSettings.WobbleDegrees"/> at
+    /// <see cref="MobKindSettings.WobbleHz"/>, faded in and out over <see cref="WobbleFadeSeconds"/>.
+    /// </summary>
+    public static MobPose ConfusedAt(float elapsed, float left, MobKindSettings kind)
+    {
+        elapsed = MathF.Max(0f, elapsed);
+        float fade = Math.Clamp(MathF.Min(elapsed, left) / WobbleFadeSeconds, 0f, 1f);
+        float wobble = kind.WobbleDegrees * (MathF.PI / 180f) * MathF.Sin(2f * MathF.PI * kind.WobbleHz * elapsed);
+        return new MobPose(Roll: wobble * fade);
+    }
+
+    /// <summary>
+    /// A hugging zombie <paramref name="time"/> seconds into a bump: it pitches forward to
+    /// <see cref="MobKindSettings.HugPitchDegrees"/> and back, (1 − cos) / 2, at <see cref="MobKindSettings.HugBumpHz"/>.
+    /// </summary>
+    public static MobPose HugAt(float time, MobKindSettings kind)
+    {
+        float bump = 0.5f * (1f - MathF.Cos(2f * MathF.PI * kind.HugBumpHz * time));
+        return new MobPose(Pitch: MathF.Max(0f, kind.HugPitchDegrees) * (MathF.PI / 180f) * bump);
     }
 
     /// <summary>

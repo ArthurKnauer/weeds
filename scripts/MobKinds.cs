@@ -95,6 +95,41 @@ public sealed class MobKindSettings
     public float RattleDegrees { get; set; } = 8f;
     public float RattleHz { get; set; } = 9f;
 
+    // The zombie's chase, give-up and hug (docs/spooky-mobs.md, *Behaviours*); the other kinds don't read these.
+    /// <summary>
+    /// The zombie sees the player within this distance (m) and <see cref="SightHalfAngleDegrees"/>
+    /// of its front (<see cref="MobBrain.SeesPlayer"/>); a crouching player only within
+    /// <see cref="CrouchSightRadius"/> (in the same cone).
+    /// </summary>
+    public float SightRadius { get; set; } = 25f;
+    public float SightHalfAngleDegrees { get; set; } = 60f;
+    public float CrouchSightRadius { get; set; } = 6f;
+    /// <summary>How fast the zombie chases (m/s): 0.8 × the player's walk (4.2 m/s), so it never catches a walking player.</summary>
+    public float ChaseSpeed { get; set; } = 3.4f;
+    /// <summary>How fast a chasing or hugging zombie turns to the player (degrees per second).</summary>
+    public float ChaseTurnRateDegrees { get; set; } = 180f;
+    /// <summary>A chase lasts a uniform time in [<see cref="ChaseMinSeconds"/>, <see cref="ChaseMaxSeconds"/>] (s), then it gives up.</summary>
+    public float ChaseMinSeconds { get; set; } = 5f;
+    public float ChaseMaxSeconds { get; set; } = 8f;
+    /// <summary>After giving up it stands confused (<see cref="MobAction.Confused"/>) a uniform time in this range (s).</summary>
+    public float ConfusedMinSeconds { get; set; } = 1f;
+    public float ConfusedMaxSeconds { get; set; } = 2f;
+    /// <summary>How long (s), from the give-up on, the zombie ignores the player (confusion included).</summary>
+    public float IgnoreSeconds { get; set; } = 10f;
+    /// <summary>The confused zombie's slow spin (degrees per second, a real turn of its heading).</summary>
+    public float ConfusedSpinDegrees { get; set; } = 90f;
+    /// <summary>The confused zombie's wobble: a roll of this amplitude (degrees) and rate (Hz).</summary>
+    public float WobbleDegrees { get; set; } = 8f;
+    public float WobbleHz { get; set; } = 1.5f;
+    /// <summary>
+    /// Within this distance (m, feet to feet) of a player it chases or sees, the zombie hugs
+    /// (<see cref="MobAction.Hug"/>) until the player is farther than this plus <see cref="MobBrain.HugLetGo"/>.
+    /// </summary>
+    public float HugRadius { get; set; } = 1f;
+    /// <summary>The hug's bumps: a forward pitch up to this (degrees), repeating at <see cref="HugBumpHz"/>.</summary>
+    public float HugPitchDegrees { get; set; } = 12f;
+    public float HugBumpHz { get; set; } = 1.5f;
+
     public MobKindSettings(MobKind kind) => Kind = kind;
 
     /// <summary>

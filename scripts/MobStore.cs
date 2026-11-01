@@ -31,6 +31,24 @@ public enum MobAction : byte
     /// <see cref="MobKindSettings.CollapseSeconds"/>. Then it wanders again.
     /// </summary>
     Collapsed,
+    /// <summary>
+    /// The zombie chases the player it saw (<see cref="MobBrain.SeesPlayer"/>): it turns toward
+    /// the player and shambles after it at <see cref="MobKindSettings.ChaseSpeed"/>;
+    /// <see cref="MobStore.Left"/> is the time (s) until it gives up (<see cref="Confused"/>).
+    /// </summary>
+    Chase,
+    /// <summary>
+    /// The zombie gave up its chase: it stands, spins slowly and wobbles;
+    /// <see cref="MobStore.Left"/> is the time to go (s). From the give-up on it ignores the
+    /// player for <see cref="MobKindSettings.IgnoreSeconds"/> (<see cref="MobStore.Cooldown"/>).
+    /// </summary>
+    Confused,
+    /// <summary>
+    /// The zombie reached the player (within <see cref="MobKindSettings.HugRadius"/>): it stands,
+    /// faces the player and bumps against it until the player leaves; <see cref="MobStore.Left"/>
+    /// is the time (s) into the current bump (<see cref="MobPose.Of"/>), not a time to go.
+    /// </summary>
+    Hug,
 }
 
 /// <summary>
@@ -74,7 +92,10 @@ public sealed class MobStore
     /// <summary>Facing, radians about +Y; 0 faces +Z.</summary>
     public readonly float[] Heading;
     public readonly MobAction[] Action;
-    /// <summary>What the current action has left: metres for a walk, seconds for a wait or a hop, 0 for a turn.</summary>
+    /// <summary>
+    /// What the current action has left: metres for a walk, seconds for a wait, a hop or a chase,
+    /// 0 for a turn (a few actions keep something else here: see <see cref="MobAction"/>).
+    /// </summary>
     public readonly float[] Left;
     /// <summary>The heading a turn ends at; the current heading for the other actions.</summary>
     public readonly float[] TargetHeading;
@@ -85,6 +106,12 @@ public sealed class MobStore
     /// <see cref="MobBrain.Decide"/>; zero for a mob that isn't walking.
     /// </summary>
     public readonly Vector2[] Desired;
+    /// <summary>
+    /// Time (s) the mob still ignores the player: a zombie that gave up a chase doesn't
+    /// chase or hug again until it has run out. The brain counts it down to 0 in every
+    /// step that advances time; <see cref="Add"/> starts it at 0.
+    /// </summary>
+    public readonly float[] Cooldown;
 
     /// <summary>The stream of <see cref="SpawnRng"/>: negative, so no mob's spawn number shares it.</summary>
     public const int SpawnStream = -1;
@@ -114,6 +141,7 @@ public sealed class MobStore
         TargetHeading = new float[capacity];
         Rng = new uint[capacity];
         Desired = new Vector2[capacity];
+        Cooldown = new float[capacity];
         SpawnRng = MobRandom.Seed(seed, SpawnStream);
     }
 
@@ -137,6 +165,7 @@ public sealed class MobStore
         TargetHeading[i] = heading;
         Rng[i] = MobRandom.Seed(Seed, _spawned++);
         Desired[i] = Vector2.Zero;
+        Cooldown[i] = 0f;
         return i;
     }
 
@@ -157,6 +186,7 @@ public sealed class MobStore
         TargetHeading[i] = TargetHeading[last];
         Rng[i] = Rng[last];
         Desired[i] = Desired[last];
+        Cooldown[i] = Cooldown[last];
     }
 
     /// <summary>Removes every mob and starts the random streams (the spawner's too) again from <paramref name="seed"/>.</summary>

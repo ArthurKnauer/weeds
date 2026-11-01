@@ -29,7 +29,9 @@ public enum MobAction : byte
 /// Each mob draws from its own random stream (<see cref="Rng"/>, one
 /// <c>uint</c> of <see cref="MobRandom"/> state), seeded from <see cref="Seed"/>
 /// and the mob's spawn number, so a mob's choices don't depend on the others
-/// and a respawn in a freed slot doesn't repeat the previous mob's.
+/// and a respawn in a freed slot doesn't repeat the previous mob's. The
+/// spawner (<see cref="MobSpawning"/>) draws where mobs appear from one more
+/// stream, <see cref="SpawnRng"/>, which no spawn number reaches.
 /// </summary>
 public sealed class MobStore
 {
@@ -55,6 +57,16 @@ public sealed class MobStore
     /// </summary>
     public readonly Vector2[] Desired;
 
+    /// <summary>The stream of <see cref="SpawnRng"/>: negative, so no mob's spawn number shares it.</summary>
+    public const int SpawnStream = -1;
+
+    /// <summary>
+    /// The spawner's random state (<see cref="MobSpawning"/>: where new mobs
+    /// appear and which way they face), restarted with the mobs' streams by
+    /// <see cref="Clear"/>.
+    /// </summary>
+    public uint SpawnRng;
+
     // Mobs added since the last Clear: each one's random stream.
     private int _spawned;
 
@@ -71,6 +83,7 @@ public sealed class MobStore
         TargetHeading = new float[capacity];
         Rng = new uint[capacity];
         Desired = new Vector2[capacity];
+        SpawnRng = MobRandom.Seed(seed, SpawnStream);
     }
 
     /// <summary>
@@ -111,12 +124,13 @@ public sealed class MobStore
         Desired[i] = Desired[last];
     }
 
-    /// <summary>Removes every mob and starts the random streams again from <paramref name="seed"/>.</summary>
+    /// <summary>Removes every mob and starts the random streams (the spawner's too) again from <paramref name="seed"/>.</summary>
     public void Clear(int seed)
     {
         Count = 0;
         Seed = seed;
         _spawned = 0;
+        SpawnRng = MobRandom.Seed(seed, SpawnStream);
     }
 }
 

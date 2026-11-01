@@ -132,10 +132,10 @@ does not redesign later tasks on its own.
 - Run the unit tests. No game run is needed.
 
 ### 2. Spawner logic: pure, test first
-- [ ] `scripts/MobSpawning.cs`, pure maths: `RingPoint(rng, centre, r0, r1)`
+- [x] `scripts/MobSpawning.cs`, pure maths: `RingPoint(rng, centre, r0, r1)`
   (uniform per area), `ShouldDespawn(pos, centre, radius)`, and the
   first-fill and respawn rules from *Decisions*.
-- [ ] Tests:
+- [x] Tests:
   - Ring samples stay within [r0, r1], and their radial histogram matches
     the area law.
   - A spawn at r1 isn't despawned until the mob has walked the 10 m margin.
@@ -288,3 +288,39 @@ Other:
   panel); the brain tolerates bad values (negative weights → 0, reversed
   ranges, Beta parameters < 1 → 1), so no separate validation exists.
 
+**Task 2 (spawner), 2026-11-01:**
+- Files: `scripts/MobSpawning.cs` (`MobSpawnSettings`, `MobSpawning`),
+  tests in `tests/TestRunner.MobSpawning.cs` (6 tests, all pass; a
+  mutation to radius-uniform sampling fails two of them). `MobStore` gained
+  the spawner's stream: `public uint SpawnRng`, seeded from stream
+  `MobStore.SpawnStream` (−1) and restarted by `Clear`, so a seed change
+  can't leave the spawner on the old seed.
+- `MobSpawnSettings` (class, settable properties like `MobBrainSettings`):
+  `Count` 50, `SpawnNearRadius` 15, `SpawnMinRadius` 120, `SpawnMaxRadius`
+  200, `DespawnRadius` 210. Bad values are tolerated: negatives → 0, radii
+  sorted (near ≤ min ≤ max), a despawn radius inside the ring counts as
+  `SpawnMaxRadius`.
+- `MobSpawning.RingPoint(ref uint rng, centre, r0, r1)` (uniform per area,
+  r0 = 0 is the disc, two draws), `ShouldDespawn(pos, centre, radius)`
+  (strictly more than `radius`).
+- **How task 4 calls it:** at start (and in task 5 on a count or seed
+  change) `MobSpawning.FirstFill(store, spawnSettings, playerXZ, seed)`: it
+  calls `store.Clear(seed)` itself, then places `Count` mobs over
+  15–200 m with uniform headings. Each frame, after `Decide` and every
+  `Resolve`: `MobSpawning.Respawn(store, spawnSettings, playerXZ)` removes
+  mobs beyond 210 m and refills the ring 120–200 m to `Count`; it returns
+  how many it added. Both allocate nothing. `playerXZ` is the player's
+  scene position (`new Vector2(p.X, p.Z)`), in the same frame of reference
+  as the store, so after a `WorldOrigin.Shifted` move the store first.
+- Gotchas: the count is capped at `store.Capacity` (silently: size the
+  store to `Count`, and allocate a new one when task 5 raises the count
+  past it); a store holding more than `Count` keeps the extra mobs until
+  the next `FirstFill`. `Respawn` reorders slots (swap-with-last), so
+  anything the node keeps per index outside the store (e.g. the far
+  mobs' time since their last height update) must live in the store or be
+  reset; the far-update stagger `(frame + i) % interval` only needs the
+  index, so it is fine. A far teleport despawns everyone, and the mobs
+  then come back in the 120–200 m ring only, leaving the inner disc empty
+  until they wander in; if that shows, task 4 can call `FirstFill` on a
+  teleport (it re-seeds, so the mobs repeat the start's pattern around the
+  new spot).

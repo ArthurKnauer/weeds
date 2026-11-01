@@ -191,15 +191,15 @@ does not redesign later tasks on its own.
   flags live).
 
 ### 6. Perf: bench step and budget
-- [ ] Add a `mobs` step to `GrassBench` (`StepNames`) that hides the
+- [x] Add a `mobs` step to `GrassBench` (`StepNames`) that hides the
   `Mobs` node, following the pattern of the other steps.
-- [ ] Measure it the way `CLAUDE.md` says (only the steps this change
+- [x] Measure it the way `CLAUDE.md` says (only the steps this change
   needs: `--bench-steps=mobs`). Write
   `docs/perf/<date>-mobs/` with the screenshots (`mobs-before.png` without
   the mobs node, `mobs-after.png` with it), the bench table and the notes.
-- [ ] If the mobs cost more than ~0.05 ms, look at the shadow cascades
+- [x] If the mobs cost more than ~0.05 ms, look at the shadow cascades
   (per-instance culling) before anything else.
-- [ ] Check that the grass budget still passes: the mobs count against the
+- [x] Check that the grass budget still passes: the mobs count against the
   frame, not against the grass cost.
 
 ### 7. Wrap up
@@ -474,3 +474,31 @@ Other:
   root; a count change mid-run works (the node test above).
 - Not run: smoke test (memory), benches (not a perf change), import
   refresh (no new files).
+
+**Task 6 (perf: bench step and budget), 2026-11-01:**
+- Files: `scripts/GrassBench.cs` (step `mobs`, last in `StepNames`; result
+  line `mobs (not part of the grass cost): …`), `scripts/PerfPanel.cs`
+  (optional export `Mobs`, passed to `GrassBench.FromCommandLine`),
+  `scenes/main.tscn` (PerfPanel's `Mobs` path), `tools/metal_bench.py`
+  (the step's line, so the Metal script splits the steps right),
+  `CLAUDE.md` (step-name list), `docs/perf/2026-11-01-mobs/` (notes,
+  `mobs-after.jpg`; the PNGs are local).
+- The step hides the node (`GpuCostFeatures.Hide`) and runs **only via
+  `--bench-steps=mobs`**, not in the default `--bench` or the breakdown:
+  those split the grass cost (flowers, terrain and the soft-shadow filter
+  are there as parts of what the grass frame pays for), and the mobs are a
+  separate scene feature; adding them to every post-shader-change bench
+  would cost 5 s each time for a ~0 ms line.
+- RX 6800: **50 mobs cost 0.001 ms** (two runs; a third read 0.005 ms),
+  frame 1.875 → 1.874 ms without them; noise ~0.001–0.002 ms. Below the
+  0.05 ms threshold, so no shadow-cascade work. 1500 mobs: 0.18 ms, of
+  which 0.14 ms are shadows (the one MultiMesh AABB puts every mob in
+  every cascade of both directional lights, also beyond the 120 m shadow
+  distance). For herds, split the MultiMesh (near casting / far not, or
+  per chunk) before anything else; findings in the perf notes.
+- Grass budget passes (0.501 ms ≤ 0.55 ms); `GrassBudgetMs` unchanged.
+- Image: 946 pixels differ between `--no-mobs` and the default: about nine
+  far mobs on the horizon band and a 1/255 sun-shaft streak behind the mob
+  nearest the sun. Nothing else.
+- Not run: unit tests (no covered logic changed), smoke test (memory),
+  full or breakdown bench (needs the user's OK).

@@ -24,7 +24,10 @@ namespace Meadow;
 /// <see cref="GrassBudgetMs"/> on this GPU. `--bench-steps=unshaded,anisotropy`
 /// measures only the named steps (<see cref="StepNames"/>, breakdown steps
 /// included) between with and without the grass and with it again, which the
-/// budget needs. Pass the engine flag
+/// budget needs. Only `--bench-steps=mobs` measures the <see cref="Mobs"/>
+/// (the frame with and without them, hidden; frozen like everything else):
+/// they are no part of the grass, so neither `--bench` nor the breakdown
+/// runs it. Pass the engine flag
 /// `--fixed-fps 60` too, so every run renders the same frames (wind, time)
 /// no matter how fast the GPU is; seconds count at that rate.
 ///
@@ -73,17 +76,19 @@ public sealed class GrassBench
     private const string FlowersName = "Flowers";
     private const string TerrainName = "Terrain shading";
     private const string ShadowFilterName = "Soft shadow filter";
+    private const string MobsName = "Mobs";
     /// <summary>The directional soft-shadow filter quality the breakdown's step drops to (the project uses 3, soft medium).</summary>
     private const RenderingServer.ShadowQuality LowShadowFilter = RenderingServer.ShadowQuality.SoftVeryLow;
 
     /// <summary>
     /// The `--bench-steps` names, in the bench's order. `halfscale` runs both
-    /// half render scale steps (with and without the grass).
+    /// half render scale steps (with and without the grass). `mobs` runs only
+    /// when named.
     /// </summary>
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "mobs" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -99,7 +104,7 @@ public sealed class GrassBench
 
     /// <summary>The bench `--bench=SECONDS` asks for, or null without (or with a bad) flag.</summary>
     public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy, CanopySim? sim, SunShafts? shafts,
-        Node3D? flowers = null, ShaderMaterial? terrain = null)
+        Node3D? flowers = null, ShaderMaterial? terrain = null, Node3D? mobs = null)
     {
         string? arg = CommandLine.Value("--bench");
         if (arg == null)
@@ -136,6 +141,9 @@ public sealed class GrassBench
             steps.Add(("shafts", new GpuCostProbe.Feature(ShaftsName, () => shafts.Visible = !shaftsOn, () => shafts.Visible = shaftsOn)));
         if (only != null || CommandLine.Has("--bench-breakdown"))
             AddBreakdown(steps, grass, flowers, terrain);
+        // Not a grass feature: only when named (`--bench-steps=mobs`).
+        if (only != null && mobs != null)
+            steps.Add(("mobs", GpuCostFeatures.Hide(MobsName, mobs)));
         features.AddRange(steps.Where(s => only == null || only.Contains(s.Step)).Select(s => s.Feature));
         return new GrassBench(grass, Probe(features, seconds), shaftsOn);
     }
@@ -275,6 +283,8 @@ public sealed class GrassBench
             text += string.Format(inv, "\nsun shafts: {0:0.000} (frame {1} them {2:0.000})",
                 shaftsOn ? shafts.CostMs : -shafts.CostMs, shaftsOn ? "without" : "with", bench.BaselineMs - shafts.CostMs);
         text += BreakdownText(bench, cost);
+        if (bench.Results.FirstOrDefault(r => r.Name == MobsName) is { } mobs)
+            text += string.Format(inv, "\nmobs (not part of the grass cost): {0:0.000} (frame without them {1:0.000})", mobs.CostMs, bench.BaselineMs - mobs.CostMs);
         if (computeMs.Count > 0)
         {
             computeMs.Sort();

@@ -48,6 +48,8 @@ FEATURES = [
     ("flowers", "flowers:"),
     ("terrain shading (unshaded terrain)", "terrain shading (unshaded terrain):"),
     ("soft shadow filter over SoftVeryLow", "soft shadow filter over"),
+    # only with --bench-steps=mobs
+    ("mobs", "mobs (not part of the grass cost):"),
 ]
 BUDGET_KEY = "Apple M5 (Apple9)"
 

@@ -33,3 +33,10 @@ tab would not fit the tab bar, which the eleven fill edge to edge) and holds
 the mobs first (on by default; all 19 rows fit without scrolling) and the
 boulders below (off by default; the tab scrolls to them). No row, label or
 tab overflows.
+
+**Superseded the same day:** the mobs got their own **Mobs** tab after
+*Rocks* (restored), `--tune=mobs`; `tuning-mobs-tab.png` and
+`tuning-rocks-tab.png` (local). The tab bar never clips: the panel widens
+to the left for a twelfth tab (about 710 px instead of 550 at 1600x900).
+Sections: population, spawning, walking, what next, action lengths, turn
+angle, cost (CPU); the last scrolls into view.

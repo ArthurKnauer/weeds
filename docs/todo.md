@@ -14,7 +14,7 @@ background for each is in `docs/mobs.md`.
 
 - [ ] **Mobs: check in game** what no run has exercised yet: T freezes
   them, the floating-origin shift doesn't make them jump, a far teleport
-  refills the disc around the new spot, a live count change (F7 → World)
+  refills the disc around the new spot, a live count change (F7 → Mobs)
   redraws them.
 - [ ] **Mobs: split the MultiMesh before scaling the count.** The one
   MultiMesh AABB puts every mob into every shadow cascade of both

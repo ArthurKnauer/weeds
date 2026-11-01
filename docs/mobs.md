@@ -453,7 +453,7 @@ Other:
   refills a store sized to the count* (pure) and *the node respawns on a
   count or seed change* (instantiates `main.tscn`; fails with the flag
   removed, checked by mutation).
-- **Tab:** the *Rocks* tab became **World** (`--tune=world`): the eleven
+- **Tab (superseded, see the Mobs tab note below):** the *Rocks* tab became **World** (`--tune=world`): the eleven
   tabs fill the bar edge to edge, so a twelfth *Mobs* tab would have
   overflowed. Sections: *Mobs (a change here respawns them)* (count,
   seed), *Mobs: spawning* (first-fill disc from, respawn ring from, spawn
@@ -513,3 +513,12 @@ Other:
   step, an ECS library. GOAP stays here only (*Optional follow-ups*), not
   in the list.
 - Docs only: no build, tests or runs.
+
+### Mobs tab (2026-11-01, after task 7)
+- The mobs moved to their own F7 tab **Mobs** (`--tune=mobs`), after
+  **Rocks**, which is back as the boulders' tab. The tab bar doesn't clip:
+  `TuningPanel` widens the panel to the left (`ClipTabs = false`), to
+  about 710 px at 1600x900. Sections: *Population* (count, seed),
+  *Spawning*, *Walking* (speed, turn rate), *What next* (weights),
+  *Action lengths*, *Turn angle* (Beta a/b), *Cost (CPU)* (near radius,
+  far height interval). Same settings keys as before, so saved values carry over.

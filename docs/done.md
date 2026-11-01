@@ -18,7 +18,7 @@ and `docs/visual/` notes they name.
   they take the terrain height in staggered groups. All draw as one
   MultiMesh. They step with the scaled frame time (T freezes them), follow
   the floating origin and refill on a far teleport (code and unit tests
-  only so far; the in-game check is in `docs/todo.md`). F7 → World (the former Rocks tab) tunes count, seed,
+  only so far; the in-game check is in `docs/todo.md`). F7 → Mobs tunes count, seed,
   radii, speed and the table; `--no-mobs`, `--mob-count=N`. Bench step
   `mobs` (`--bench-steps=mobs`, not in the default bench): 50 mobs cost
   ~0.001 ms GPU on the RX 6800, 1500 mobs ~0.18 ms, ~0.14 of it shadows;

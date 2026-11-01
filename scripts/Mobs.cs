@@ -10,7 +10,7 @@ namespace Meadow;
 /// within the despawn radius, and one MultiMesh of <see cref="MobMesh"/> draws
 /// them all. <c>-- --no-mobs</c> leaves them out; <c>-- --mob-count=N</c>
 /// overrides <see cref="Count"/> (e.g. 5000 to profile the step). Changing
-/// <see cref="Count"/> or <see cref="Seed"/> (tuning panel, World tab) fills
+/// <see cref="Count"/> or <see cref="Seed"/> (tuning panel, Mobs tab) fills
 /// the disc anew next frame, with a store and MultiMesh sized to the count.
 ///
 /// Each frame, on the scaled step (time stop freezes them):

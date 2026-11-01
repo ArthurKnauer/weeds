@@ -340,34 +340,44 @@ public static class TuningLayout
             new("Field", new TuningEntry[] { new NodeEntry(FlowerDensity, "plants per m²"), new NodeEntry(FlowerDistance, "drawn to (m)"), new NodeEntry(FlowerCardHeight, "card height (m)") }),
             new("Wind (stiffer than the grass)", new TuningEntry[] { F("wind_bend", "bend"), F("flutter", "flutter"), F("sway_height_stiffness", "sway stiffness by height"), F("bend_knee", "soft bend limit from (1.25 = hard)") }),
         }, AutoMaterial: TuningTarget.Flowers),
-        // What stands and walks on the meadow. The mobs come first: they are on by
-        // default, the boulders off (and below, the tab scrolls).
-        new("World", new TuningSection[]
+        new("Rocks", new TuningSection[]
         {
-            new("Mobs (a change here respawns them)", new TuningEntry[] { new NodeEntry(MobCount, "count"), new NodeEntry(MobSeed, "seed") }),
-            new("Mobs: spawning (m from the player)", new TuningEntry[]
-            {
-                new NodeEntry(MobSpawnNear, "start: disc from"), new NodeEntry(MobSpawnMin, "respawn: ring from"),
-                new NodeEntry(MobSpawnMax, "spawn: out to"), new NodeEntry(MobDespawn, "despawn: beyond"),
-            }),
-            new("Mobs: moving", new TuningEntry[]
-            {
-                new NodeEntry(MobWalkSpeed, "walk speed (m/s)"), new NodeEntry(MobTurnRate, "turn rate (°/s)"),
-                new NodeEntry(MobNearRadius, "meet boulders within (m)"), new NodeEntry(MobFarInterval, "farther: height every (frames)"),
-            }),
-            new("Mobs: what next (weighted, drawn when an action ends)", new TuningEntry[]
-            {
-                new NodeEntry(MobWalkWeight, "walk weight"), new NodeEntry(MobTurnWeight, "turn weight"), new NodeEntry(MobWaitWeight, "wait weight"),
-                new NodeEntry(MobWalkMin, "walk at least (m)"), new NodeEntry(MobWalkMax, "walk at most (m)"),
-                new NodeEntry(MobWaitMin, "wait at least (s)"), new NodeEntry(MobWaitMax, "wait at most (s)"),
-                new NodeEntry(MobTurnBetaA, "turn angle: Beta a"), new NodeEntry(MobTurnBetaB, "turn angle: Beta b"),
-            }),
             new("Boulders", new TuningEntry[] { new NodeEntry(RockDensity, "count per hectare") }),
             new("Boulder size (log-normal: many small, a few large)", new TuningEntry[]
             {
                 new NodeEntry(RockMedianSize, "median size (m, half are smaller)"),
                 new NodeEntry(RockMaxSize, "max size (m, a few go beyond)"), new NodeEntry(RockAboveMax, "larger than max (%)"),
                 new NodeEntry(RockMinSize, "min size (m, none smaller)"),
+            }),
+        }),
+        new("Mobs", new TuningSection[]
+        {
+            new("Population (a change here respawns them)", new TuningEntry[] { new NodeEntry(MobCount, "count"), new NodeEntry(MobSeed, "seed") }),
+            new("Spawning (m from the player)", new TuningEntry[]
+            {
+                new NodeEntry(MobSpawnNear, "start: disc from"), new NodeEntry(MobSpawnMin, "respawn: ring from"),
+                new NodeEntry(MobSpawnMax, "spawn: out to"), new NodeEntry(MobDespawn, "despawn: beyond"),
+            }),
+            new("Walking", new TuningEntry[]
+            {
+                new NodeEntry(MobWalkSpeed, "walk speed (m/s)"), new NodeEntry(MobTurnRate, "turn rate (°/s)"),
+            }),
+            new("What next (weighted, drawn when an action ends)", new TuningEntry[]
+            {
+                new NodeEntry(MobWalkWeight, "walk weight"), new NodeEntry(MobTurnWeight, "turn weight"), new NodeEntry(MobWaitWeight, "wait weight"),
+            }),
+            new("Action lengths", new TuningEntry[]
+            {
+                new NodeEntry(MobWalkMin, "walk at least (m)"), new NodeEntry(MobWalkMax, "walk at most (m)"),
+                new NodeEntry(MobWaitMin, "wait at least (s)"), new NodeEntry(MobWaitMax, "wait at most (s)"),
+            }),
+            new("Turn angle (180° × Beta(a, b); 2, 6: mostly ~30°, rarely 0° or 180°)", new TuningEntry[]
+            {
+                new NodeEntry(MobTurnBetaA, "Beta a"), new NodeEntry(MobTurnBetaB, "Beta b"),
+            }),
+            new("Cost (CPU)", new TuningEntry[]
+            {
+                new NodeEntry(MobNearRadius, "meet boulders within (m)"), new NodeEntry(MobFarInterval, "farther: height every (frames)"),
             }),
         }),
         new("Motes", new TuningSection[]

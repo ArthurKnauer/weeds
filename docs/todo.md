@@ -12,6 +12,9 @@ same heading. Sky, sun, clouds and time of day have their own list:
 Follow-ups to the wandering mobs (done 2026-11-01, `docs/done.md`); the
 background for each is in `docs/mobs.md`.
 
+- [ ] **Spooky mobs:** skeleton, zombie, mummy and tree with their own
+  behaviours; plan and task list in `docs/spooky-mobs.md`.
+
 - [ ] **Mobs: check in game** what no run has exercised yet: T freezes
   them, the floating-origin shift doesn't make them jump, a far teleport
   refills the disc around the new spot, a live count change (F7 → Mobs)

@@ -13,7 +13,7 @@ public sealed class MobSpawnSettings
 {
     /// <summary>How many mobs there are; the store must hold that many, more are not placed.</summary>
     public int Count { get; set; } = 50;
-    /// <summary>The first fill covers the disc from here to <see cref="SpawnMaxRadius"/>, so the start isn't empty.</summary>
+    /// <summary>The first fill covers the disc from here to <see cref="SpawnMaxRadius"/> (or <see cref="FirstFillMaxRadius"/>), so the start isn't empty.</summary>
     public float SpawnNearRadius { get; set; } = 15f;
     /// <summary>Respawns appear in the ring <see cref="SpawnMinRadius"/> … <see cref="SpawnMaxRadius"/>, out of sight of the player.</summary>
     public float SpawnMinRadius { get; set; } = 120f;
@@ -23,6 +23,25 @@ public sealed class MobSpawnSettings
     /// (10 m) keeps a mob just spawned at the rim from despawning at once.
     /// </summary>
     public float DespawnRadius { get; set; } = 210f;
+    /// <summary>
+    /// The first fill reaches out to this (m), at most <see cref="SpawnMaxRadius"/>
+    /// (the default, infinity, means that rim). <c>--mob-near</c> sets 30 m, so
+    /// the mobs stand close for a screenshot or a look in game.
+    /// </summary>
+    public float FirstFillMaxRadius { get; set; } = float.PositiveInfinity;
+    /// <summary>
+    /// The spawn mix: relative odds of each kind, indexed by <see cref="MobKind"/>
+    /// (<see cref="MobKinds.Count"/> entries, missing ones count as 0). They need
+    /// not sum to 1; all zero spawns skeletons. Every new mob draws its kind
+    /// from them, so the mix stays the same as mobs come and go.
+    /// </summary>
+    public float[] KindWeights { get; set; } = [0.35f, 0.3f, 0.2f, 0.15f];
+    /// <summary>
+    /// When set, every new mob is this kind, whatever <see cref="KindWeights"/>
+    /// say (<c>--mob-kind=NAME</c>). Kept apart from the weights, so a tuned or
+    /// saved mix doesn't undo the flag.
+    /// </summary>
+    public MobKind? OnlyKind { get; set; }
 }
 
 /// <summary>
@@ -31,7 +50,8 @@ public sealed class MobSpawnSettings
 /// around the player, and each frame <see cref="Respawn"/> removes those that
 /// walked (or were left) beyond the despawn radius and adds as many again in
 /// the ring, so the count stays constant. Every spot is uniform per area,
-/// r = sqrt(lerp(r0², r1², u)), and every new mob faces a uniform heading.
+/// r = sqrt(lerp(r0², r1², u)), and every new mob faces a uniform heading and
+/// draws its kind from the spawn mix (<see cref="MobSpawnSettings.KindWeights"/>).
 ///
 /// Plain static functions over a <see cref="MobStore"/>, drawing from its
 /// spawner stream (<see cref="MobStore.SpawnRng"/>): no allocation, and the
@@ -52,6 +72,64 @@ public static class MobSpawning
         return centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * r;
     }
 
+    /// <summary>
+    /// The debug flags among the user <paramref name="args"/>: <c>--mob-kind=NAME</c>
+    /// spawns only that kind (<see cref="MobSpawnSettings.OnlyKind"/>; an unknown
+    /// name is reported and ignored), <c>--mob-near</c> puts the first fill within
+    /// 5–30 m. Respawns still come in the ring.
+    /// </summary>
+    public static void ApplyFlags(MobSpawnSettings settings, string[] args)
+    {
+        if (CommandLine.Value(args, "--mob-kind") is { } name)
+        {
+            if (MobKinds.TryParse(name, out MobKind kind))
+                settings.OnlyKind = kind;
+            else
+                GD.PushError($"--mob-kind={name}: not a mob kind (skeleton, zombie, mummy or tree)");
+        }
+        if (CommandLine.Has(args, "--mob-near"))
+        {
+            settings.SpawnNearRadius = NearFillFrom;
+            settings.FirstFillMaxRadius = NearFillTo;
+        }
+    }
+
+    /// <summary>The first fill's disc with <c>--mob-near</c> (m).</summary>
+    public const float NearFillFrom = 5f, NearFillTo = 30f;
+
+    /// <summary>
+    /// A kind from the settings' mix (<see cref="MobSpawnSettings.KindWeights"/>,
+    /// or <see cref="MobSpawnSettings.OnlyKind"/>), consuming one random number
+    /// either way, so the flag doesn't shift the stream it draws from.
+    /// </summary>
+    public static MobKind PickKind(ref uint rng, MobSpawnSettings settings)
+    {
+        float pick = MobRandom.Next01(ref rng);
+        if (settings.OnlyKind is { } only)
+            return only;
+        float[] weights = settings.KindWeights;
+        int kinds = Math.Min(weights.Length, MobKinds.Count);
+        float total = 0f;
+        for (int k = 0; k < kinds; k++)
+            total += Mathf.Max(0f, weights[k]);
+        if (total <= 0f)
+            return MobKind.Skeleton;
+        pick *= total;
+        // The last kind with a weight takes a pick rounded up to the total.
+        int chosen = 0;
+        for (int k = 0; k < kinds; k++)
+        {
+            float weight = Mathf.Max(0f, weights[k]);
+            if (weight <= 0f)
+                continue;
+            chosen = k;
+            if (pick < weight)
+                break;
+            pick -= weight;
+        }
+        return (MobKind)chosen;
+    }
+
     /// <summary>Whether a mob at <paramref name="position"/> is more than <paramref name="radius"/> from <paramref name="centre"/>.</summary>
     public static bool ShouldDespawn(Vector2 position, Vector2 centre, float radius) =>
         position.DistanceSquaredTo(centre) > radius * radius;
@@ -60,14 +138,14 @@ public static class MobSpawning
     /// Restarts <paramref name="store"/> from <paramref name="seed"/> (<see cref="MobStore.Clear"/>)
     /// and fills it with the settings' count (at most its capacity), uniformly
     /// per area over the disc <see cref="MobSpawnSettings.SpawnNearRadius"/> …
-    /// <see cref="MobSpawnSettings.SpawnMaxRadius"/> around <paramref name="centre"/>.
+    /// <see cref="MobSpawnSettings.SpawnMaxRadius"/> (or <see cref="MobSpawnSettings.FirstFillMaxRadius"/>) around <paramref name="centre"/>.
     /// For the start, and for a count or seed change.
     /// </summary>
     public static void FirstFill(MobStore store, MobSpawnSettings settings, Vector2 centre, int seed)
     {
         store.Clear(seed);
         Radii(settings, out float near, out _, out float max, out _);
-        Fill(store, settings, centre, near, max);
+        Fill(store, settings, centre, near, Mathf.Clamp(settings.FirstFillMaxRadius, near, max));
     }
 
     /// <summary>
@@ -115,7 +193,9 @@ public static class MobSpawning
         while (store.Count < target)
         {
             Vector2 position = RingPoint(ref store.SpawnRng, centre, r0, r1);
-            store.Add(position, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi));
+            int i = store.Add(position, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi));
+            // From the mob's own stream: where mobs appear doesn't depend on the mix.
+            store.Kind[i] = PickKind(ref store.Rng[i], settings);
         }
     }
 

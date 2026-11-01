@@ -57,10 +57,23 @@ public static class MobBrain
     /// <summary>
     /// Advances every mob's action by <paramref name="dt"/> seconds and writes
     /// each one's wanted step into <see cref="MobStore.Desired"/> (zero unless
-    /// it walks). Turns happen here, at most the turn rate · dt per step.
+    /// it walks), each mob by its kind's brain settings (<paramref name="kinds"/>,
+    /// indexed by <see cref="MobKind"/>, e.g. <see cref="MobKindSettings.Defaults"/>).
+    /// Turns happen here, at most the turn rate · dt per step.
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
     /// </summary>
-    public static void Decide(MobStore store, MobBrainSettings settings, float dt)
+    public static void Decide(MobStore store, MobKindSettings[] kinds, float dt)
+    {
+        if (kinds.Length < MobKinds.Count)
+            throw new ArgumentException($"{kinds.Length} kind settings for {MobKinds.Count} kinds", nameof(kinds));
+        Decide(store, null, kinds, dt);
+    }
+
+    /// <summary><see cref="Decide(MobStore, MobKindSettings[], float)"/> with one brain for every mob, whatever its kind.</summary>
+    public static void Decide(MobStore store, MobBrainSettings settings, float dt) => Decide(store, settings, null, dt);
+
+    // Each mob by `single`, or when that is null by its kind's brain in `kinds`.
+    private static void Decide(MobStore store, MobBrainSettings? single, MobKindSettings[]? kinds, float dt)
     {
         int count = store.Count;
         Vector2[] desired = store.Desired;
@@ -69,24 +82,25 @@ public static class MobBrain
             Array.Clear(desired, 0, count);
             return;
         }
-        float stride = Mathf.Max(0f, settings.WalkSpeed) * dt;
-        float maxTurn = Mathf.DegToRad(Mathf.Max(0f, settings.TurnRateDegrees)) * dt;
         float[] heading = store.Heading, left = store.Left, target = store.TargetHeading;
         MobAction[] action = store.Action;
+        MobKind[] kind = store.Kind;
         for (int i = 0; i < count; i++)
         {
+            MobBrainSettings settings = single ?? kinds![(int)kind[i]].Brain;
             desired[i] = Vector2.Zero;
             bool done;
             switch (action[i])
             {
                 case MobAction.Walk:
-                    float step = Mathf.Min(stride, left[i]);
+                    float step = Mathf.Min(Mathf.Max(0f, settings.WalkSpeed) * dt, left[i]);
                     desired[i] = Forward(heading[i]) * step;
                     left[i] -= step;
                     done = left[i] <= 0f;
                     break;
                 case MobAction.Turn:
                     float turn = WrapAngle(target[i] - heading[i]);
+                    float maxTurn = Mathf.DegToRad(Mathf.Max(0f, settings.TurnRateDegrees)) * dt;
                     done = Mathf.Abs(turn) <= maxTurn;
                     heading[i] = done ? target[i] : WrapAngle(heading[i] + Mathf.Sign(turn) * maxTurn);
                     break;

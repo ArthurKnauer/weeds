@@ -9,7 +9,11 @@ namespace Meadow;
 /// each mob does, <see cref="MobSpawning"/> keeps <see cref="Count"/> of them
 /// within the despawn radius, and one MultiMesh of <see cref="MobMesh"/> draws
 /// them all. <c>-- --no-mobs</c> leaves them out; <c>-- --mob-count=N</c>
-/// overrides <see cref="Count"/> (e.g. 5000 to profile the step). Changing
+/// overrides <see cref="Count"/> (e.g. 5000 to profile the step);
+/// <c>-- --mob-kind=NAME</c> spawns only that <see cref="MobKind"/> and
+/// <c>-- --mob-near</c> puts the first fill within 5–30 m
+/// (<see cref="MobSpawning.ApplyFlags"/>). Each mob is a kind, drawn from the
+/// spawn mix, with its own settings (<see cref="MobKindSettings"/>). Changing
 /// <see cref="Count"/> or <see cref="Seed"/> (tuning panel, Mobs tab) fills
 /// the disc anew next frame, with a store and MultiMesh sized to the count.
 ///
@@ -62,18 +66,21 @@ public partial class Mobs : Node3D
     /// <summary>Seeds the mobs' random streams; a change fills the disc anew next frame.</summary>
     [Export] public int Seed { get => _seed; set => Respawning(_seed, value, v => _seed = v); }
 
+    // The skeleton's brain, as before the kinds came (the tuning panel's Mobs tab
+    // and saved values bind these); the other kinds keep their defaults until
+    // the panel gets a section per kind (spooky-mobs task 9).
     [ExportGroup("Brain")]
-    [Export(PropertyHint.Range, "0,10,0.01")] public float WalkSpeed { get => _brain.WalkSpeed; set => _brain.WalkSpeed = value; }
-    [Export(PropertyHint.Range, "0,10,0.01")] public float WalkWeight { get => _brain.WalkWeight; set => _brain.WalkWeight = value; }
-    [Export(PropertyHint.Range, "0,10,0.01")] public float TurnWeight { get => _brain.TurnWeight; set => _brain.TurnWeight = value; }
-    [Export(PropertyHint.Range, "0,10,0.01")] public float WaitWeight { get => _brain.WaitWeight; set => _brain.WaitWeight = value; }
-    [Export(PropertyHint.Range, "0,100,0.1")] public float WalkMin { get => _brain.WalkMin; set => _brain.WalkMin = value; }
-    [Export(PropertyHint.Range, "0,100,0.1")] public float WalkMax { get => _brain.WalkMax; set => _brain.WalkMax = value; }
-    [Export(PropertyHint.Range, "0,60,0.1")] public float WaitMin { get => _brain.WaitMin; set => _brain.WaitMin = value; }
-    [Export(PropertyHint.Range, "0,60,0.1")] public float WaitMax { get => _brain.WaitMax; set => _brain.WaitMax = value; }
-    [Export(PropertyHint.Range, "1,20,1")] public int TurnBetaA { get => _brain.TurnBetaA; set => _brain.TurnBetaA = value; }
-    [Export(PropertyHint.Range, "1,20,1")] public int TurnBetaB { get => _brain.TurnBetaB; set => _brain.TurnBetaB = value; }
-    [Export(PropertyHint.Range, "1,720,1")] public float TurnRateDegrees { get => _brain.TurnRateDegrees; set => _brain.TurnRateDegrees = value; }
+    [Export(PropertyHint.Range, "0,10,0.01")] public float WalkSpeed { get => SkeletonBrain.WalkSpeed; set => SkeletonBrain.WalkSpeed = value; }
+    [Export(PropertyHint.Range, "0,10,0.01")] public float WalkWeight { get => SkeletonBrain.WalkWeight; set => SkeletonBrain.WalkWeight = value; }
+    [Export(PropertyHint.Range, "0,10,0.01")] public float TurnWeight { get => SkeletonBrain.TurnWeight; set => SkeletonBrain.TurnWeight = value; }
+    [Export(PropertyHint.Range, "0,10,0.01")] public float WaitWeight { get => SkeletonBrain.WaitWeight; set => SkeletonBrain.WaitWeight = value; }
+    [Export(PropertyHint.Range, "0,100,0.1")] public float WalkMin { get => SkeletonBrain.WalkMin; set => SkeletonBrain.WalkMin = value; }
+    [Export(PropertyHint.Range, "0,100,0.1")] public float WalkMax { get => SkeletonBrain.WalkMax; set => SkeletonBrain.WalkMax = value; }
+    [Export(PropertyHint.Range, "0,60,0.1")] public float WaitMin { get => SkeletonBrain.WaitMin; set => SkeletonBrain.WaitMin = value; }
+    [Export(PropertyHint.Range, "0,60,0.1")] public float WaitMax { get => SkeletonBrain.WaitMax; set => SkeletonBrain.WaitMax = value; }
+    [Export(PropertyHint.Range, "1,20,1")] public int TurnBetaA { get => SkeletonBrain.TurnBetaA; set => SkeletonBrain.TurnBetaA = value; }
+    [Export(PropertyHint.Range, "1,20,1")] public int TurnBetaB { get => SkeletonBrain.TurnBetaB; set => SkeletonBrain.TurnBetaB = value; }
+    [Export(PropertyHint.Range, "1,720,1")] public float TurnRateDegrees { get => SkeletonBrain.TurnRateDegrees; set => SkeletonBrain.TurnRateDegrees = value; }
 
     /// <summary>The mobs (null with <c>--no-mobs</c> or a broken setup).</summary>
     public MobStore? Store => _store;
@@ -82,7 +89,9 @@ public partial class Mobs : Node3D
     public const int InstanceFloats = 16;
 
     private readonly MobSpawnSettings _spawn = new();
-    private readonly MobBrainSettings _brain = new();
+    /// <summary>Each kind's settings (brain, collision radius, height), indexed by <see cref="MobKind"/>.</summary>
+    private readonly MobKindSettings[] _kinds = MobKindSettings.Defaults();
+    private MobBrainSettings SkeletonBrain => _kinds[(int)MobKind.Skeleton].Brain;
     private MobStore? _store;
     private IGround _ground = null!;
     private IObstacles _obstacles = null!;
@@ -152,6 +161,7 @@ public partial class Mobs : Node3D
         }
         if (int.TryParse(CommandLine.Value("--mob-count"), out int count))
             Count = count;
+        MobSpawning.ApplyFlags(_spawn, OS.GetCmdlineUserArgs());
 
         _store = new MobStore(Math.Max(0, Count), Seed);
         _mesh = MobMesh.CreateMesh();
@@ -228,12 +238,13 @@ public partial class Mobs : Node3D
     /// <summary>Moves every mob by its wanted step as far as the world lets it, per *Near/far movement*.</summary>
     private void Step(MobStore store, Vector2 centre, float dt)
     {
-        MobBrain.Decide(store, _brain, dt);
+        MobBrain.Decide(store, _kinds, dt);
         float nearSquared = NearRadius * NearRadius;
         int interval = Math.Max(1, FarUpdateInterval);
         int phase = (int)(_frame++ % (ulong)interval);
         Vector2[] position = store.Position, desired = store.Desired;
         float[] groundHeight = store.GroundHeight;
+        MobKind[] kind = store.Kind;
         for (int i = 0; i < store.Count; i++)
         {
             // A mob that stands still or moves its whole wanted step can't be
@@ -246,11 +257,12 @@ public partial class Mobs : Node3D
                 if (step == Vector2.Zero)
                     continue;
                 var feet = new Vector3(from.X, groundHeight[i], from.Y);
-                Vector3 moved = _obstacles.Slide(feet, feet + new Vector3(step.X, 0f, step.Y), MobMesh.Radius, StepHeight);
+                MobKindSettings settings = _kinds[(int)kind[i]];
+                Vector3 moved = _obstacles.Slide(feet, feet + new Vector3(step.X, 0f, step.Y), settings.Radius, StepHeight);
                 // Asked from a step above the feet, so a low boulder is ground to stand on.
                 if (_ground.TryGetHeight(moved + Vector3.Up * StepHeight, out float height))
                     groundHeight[i] = height;
-                MobBrain.Resolve(store, i, new Vector2(moved.X, moved.Z), _brain);
+                MobBrain.Resolve(store, i, new Vector2(moved.X, moved.Z), settings.Brain);
             }
             else
             {

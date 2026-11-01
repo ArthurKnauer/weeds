@@ -1,0 +1,107 @@
+using System;
+
+namespace Meadow;
+
+/// <summary>
+/// What a mob is (docs/spooky-mobs.md): each kind has its own mesh, settings
+/// (<see cref="MobKindSettings"/>) and, from spooky-mobs task 4 on, its own
+/// behaviour, a <c>switch</c> on <see cref="MobStore.Kind"/> in <see cref="MobBrain"/>.
+/// The values index arrays per kind (<see cref="MobKindSettings.Defaults"/>,
+/// <see cref="MobSpawnSettings.KindWeights"/>): keep them dense from 0.
+/// </summary>
+public enum MobKind : byte
+{
+    /// <summary>The copycat.</summary>
+    Skeleton,
+    /// <summary>The brain-seeker who never gets anywhere.</summary>
+    Zombie,
+    /// <summary>The sleepy one who walks in straight lines.</summary>
+    Mummy,
+    /// <summary>It only moves when you're not looking.</summary>
+    Tree,
+}
+
+/// <summary>The kinds' count and names, as <c>--mob-kind=NAME</c> takes them.</summary>
+public static class MobKinds
+{
+    /// <summary>How many kinds there are: the length of every array indexed by kind.</summary>
+    public const int Count = 4;
+
+    private static readonly string[] Names = ["skeleton", "zombie", "mummy", "tree"];
+
+    /// <summary>The kind's name in lower case (<c>--mob-kind</c>, logs).</summary>
+    public static string Name(MobKind kind) => Names[(int)kind];
+
+    /// <summary>The kind called <paramref name="name"/>, ignoring case; false for anything else.</summary>
+    public static bool TryParse(string name, out MobKind kind)
+    {
+        int k = Array.FindIndex(Names, n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+        kind = (MobKind)Math.Max(0, k);
+        return k >= 0;
+    }
+}
+
+/// <summary>
+/// The settings of one mob kind: its wander brain (walk speed, weights,
+/// lengths, turns), its collision radius and its height. A class with
+/// settable properties, like <see cref="MobBrainSettings"/>, so the tuning
+/// panel can bind them; the brain and the node read them every step.
+/// </summary>
+public sealed class MobKindSettings
+{
+    public MobKind Kind { get; }
+    /// <summary>The kind's wander brain; its <see cref="MobBrainSettings.WalkSpeed"/> is the kind's speed.</summary>
+    public MobBrainSettings Brain { get; } = new();
+    /// <summary>
+    /// Collision radius (m) against the boulders (<see cref="IObstacles.Slide"/>):
+    /// the body or trunk, not the T-posed arms or the tree's overhanging branches.
+    /// </summary>
+    public float Radius { get; set; }
+    /// <summary>Top of the head (the tree's crown) above the feet (m): the model's native height.</summary>
+    public float Height { get; set; }
+
+    public MobKindSettings(MobKind kind) => Kind = kind;
+
+    /// <summary>
+    /// New settings for every kind, indexed by kind, with the defaults of
+    /// docs/spooky-mobs.md (*Behaviours*): new objects on each call, so two
+    /// nodes don't share their tuning. The heights are the OBJs' (spooky-mobs
+    /// task 1). Only the wander brain differs per kind so far: the zombie
+    /// shambles, the mummy walks long and turns little, the tree barely moves
+    /// (it creeps from task 8 on).
+    /// </summary>
+    public static MobKindSettings[] Defaults()
+    {
+        var kinds = new MobKindSettings[MobKinds.Count];
+        for (int k = 0; k < kinds.Length; k++)
+            kinds[k] = new MobKindSettings((MobKind)k);
+
+        MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
+        skeleton.Radius = 0.3f;
+        skeleton.Height = MobMesh.Height;
+
+        MobKindSettings zombie = kinds[(int)MobKind.Zombie];
+        zombie.Radius = 0.3f;
+        zombie.Height = 1.439f;
+        zombie.Brain.WalkSpeed = 0.9f;
+
+        MobKindSettings mummy = kinds[(int)MobKind.Mummy];
+        mummy.Radius = 0.3f;
+        mummy.Height = 1.435f;
+        mummy.Brain.WalkSpeed = 0.8f;
+        mummy.Brain.WalkMin = 15f;
+        mummy.Brain.WalkMax = 40f;
+        mummy.Brain.WalkWeight = 0.7f;
+        mummy.Brain.TurnWeight = 0.1f;
+        mummy.Brain.WaitWeight = 0.2f;
+
+        MobKindSettings tree = kinds[(int)MobKind.Tree];
+        tree.Radius = 0.6f;
+        tree.Height = 3.68f;
+        tree.Brain.WalkSpeed = 0.3f;
+        tree.Brain.TurnRateDegrees = 20f;
+        tree.Brain.WaitMin = 5f;
+        tree.Brain.WaitMax = 20f;
+        return kinds;
+    }
+}

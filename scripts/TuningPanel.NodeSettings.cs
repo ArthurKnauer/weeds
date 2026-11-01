@@ -117,33 +117,33 @@ public partial class TuningPanel
             TuningLayout.MobDespawn, "a mob farther away despawns (and respawns in the ring); keep it a little above the spawn radius, "
             + "so a mob just spawned at the rim doesn't go at once", (0, 600, 1));
         yield return MobFloat("WalkSpeed", () => Mobs.WalkSpeed, v => Mobs.WalkSpeed = v,
-            TuningLayout.MobWalkSpeed, "walking speed", (0, 10, 0.05));
+            TuningLayout.MobWalkSpeed, "skeletons (other kinds: their defaults for now): walking speed", (0, 10, 0.05));
         yield return MobFloat("TurnRateDegrees", () => Mobs.TurnRateDegrees, v => Mobs.TurnRateDegrees = v,
-            TuningLayout.MobTurnRate, "how fast a mob turns to its new heading", (1, 720, 5));
+            TuningLayout.MobTurnRate, "skeletons (other kinds: their defaults for now): how fast a mob turns to its new heading", (1, 720, 5));
         yield return MobFloat("NearRadius", () => Mobs.NearRadius, v => Mobs.NearRadius = v,
             TuningLayout.MobNearRadius, "closer mobs slide along boulders and look up their height every frame; "
             + "farther ones walk through boulders and stand on the terrain", (0, 200, 1));
         yield return MobInt("FarUpdateInterval", () => Mobs.FarUpdateInterval, v => Mobs.FarUpdateInterval = v,
             TuningLayout.MobFarInterval, "mobs beyond the near radius look up the terrain height every this many frames, in staggered groups", (1, 30, 1));
         yield return MobFloat("WalkWeight", () => Mobs.WalkWeight, v => Mobs.WalkWeight = v,
-            TuningLayout.MobWalkWeight, "odds of walking next, relative to the other two weights", (0, 2, 0.01));
+            TuningLayout.MobWalkWeight, "skeletons (other kinds: their defaults for now): odds of walking next, relative to the other two weights", (0, 2, 0.01));
         yield return MobFloat("TurnWeight", () => Mobs.TurnWeight, v => Mobs.TurnWeight = v,
-            TuningLayout.MobTurnWeight, "odds of turning next, relative to the other two weights", (0, 2, 0.01));
+            TuningLayout.MobTurnWeight, "skeletons (other kinds: their defaults for now): odds of turning next, relative to the other two weights", (0, 2, 0.01));
         yield return MobFloat("WaitWeight", () => Mobs.WaitWeight, v => Mobs.WaitWeight = v,
-            TuningLayout.MobWaitWeight, "odds of waiting next, relative to the other two weights", (0, 2, 0.01));
+            TuningLayout.MobWaitWeight, "skeletons (other kinds: their defaults for now): odds of waiting next, relative to the other two weights", (0, 2, 0.01));
         yield return MobFloat("WalkMin", () => Mobs.WalkMin, v => Mobs.WalkMin = v,
-            TuningLayout.MobWalkMin, "a walk covers a uniform distance between min and max (a boulder can end it early)", (0, 100, 0.5));
+            TuningLayout.MobWalkMin, "skeletons (other kinds: their defaults for now): a walk covers a uniform distance between min and max (a boulder can end it early)", (0, 100, 0.5));
         yield return MobFloat("WalkMax", () => Mobs.WalkMax, v => Mobs.WalkMax = v,
-            TuningLayout.MobWalkMax, "a walk covers a uniform distance between min and max (a boulder can end it early)", (0, 100, 0.5));
+            TuningLayout.MobWalkMax, "skeletons (other kinds: their defaults for now): a walk covers a uniform distance between min and max (a boulder can end it early)", (0, 100, 0.5));
         yield return MobFloat("WaitMin", () => Mobs.WaitMin, v => Mobs.WaitMin = v,
-            TuningLayout.MobWaitMin, "a wait lasts a uniform time between min and max", (0, 60, 0.5));
+            TuningLayout.MobWaitMin, "skeletons (other kinds: their defaults for now): a wait lasts a uniform time between min and max", (0, 60, 0.5));
         yield return MobFloat("WaitMax", () => Mobs.WaitMax, v => Mobs.WaitMax = v,
-            TuningLayout.MobWaitMax, "a wait lasts a uniform time between min and max", (0, 60, 0.5));
+            TuningLayout.MobWaitMax, "skeletons (other kinds: their defaults for now): a wait lasts a uniform time between min and max", (0, 60, 0.5));
         yield return MobInt("TurnBetaA", () => Mobs.TurnBetaA, v => Mobs.TurnBetaA = v,
-            TuningLayout.MobTurnBetaA, "a turn is 180° · Beta(a, b), left or right; the most common angle is 180° (a − 1) / (a + b − 2), "
+            TuningLayout.MobTurnBetaA, "skeletons (other kinds: their defaults for now): a turn is 180° · Beta(a, b), left or right; the most common angle is 180° (a − 1) / (a + b − 2), "
             + "the mean 180° a / (a + b); (2, 6): 30°, 45°", (1, 20, 1));
         yield return MobInt("TurnBetaB", () => Mobs.TurnBetaB, v => Mobs.TurnBetaB = v,
-            TuningLayout.MobTurnBetaB, "a turn is 180° · Beta(a, b), left or right; a larger b makes sharp turns rarer", (1, 20, 1));
+            TuningLayout.MobTurnBetaB, "skeletons (other kinds: their defaults for now): a turn is 180° · Beta(a, b), left or right; a larger b makes sharp turns rarer", (1, 20, 1));
         const string motesHeading = "; Motes node (main.tscn)";
         yield return new Tunable("Motes", "amount", motesHeading, "amount = ",
             () => Motes.Amount, Loaded(Motes.Amount), v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()),

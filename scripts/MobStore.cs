@@ -31,7 +31,8 @@ public enum MobAction : byte
 /// and the mob's spawn number, so a mob's choices don't depend on the others
 /// and a respawn in a freed slot doesn't repeat the previous mob's. The
 /// spawner (<see cref="MobSpawning"/>) draws where mobs appear from one more
-/// stream, <see cref="SpawnRng"/>, which no spawn number reaches.
+/// stream, <see cref="SpawnRng"/>, which no spawn number reaches, and each
+/// mob's <see cref="Kind"/> from the mob's own stream.
 /// </summary>
 public sealed class MobStore
 {
@@ -49,6 +50,8 @@ public sealed class MobStore
     /// reorders the slots (far mobs keep it between their staggered height lookups).
     /// </summary>
     public readonly float[] GroundHeight;
+    /// <summary>What each mob is; set by <see cref="Add"/> (the spawner draws it from the mob's stream).</summary>
+    public readonly MobKind[] Kind;
     /// <summary>Facing, radians about +Y; 0 faces +Z.</summary>
     public readonly float[] Heading;
     public readonly MobAction[] Action;
@@ -85,6 +88,7 @@ public sealed class MobStore
         Seed = seed;
         Position = new Vector2[capacity];
         GroundHeight = new float[capacity];
+        Kind = new MobKind[capacity];
         Heading = new float[capacity];
         Action = new MobAction[capacity];
         Left = new float[capacity];
@@ -95,11 +99,11 @@ public sealed class MobStore
     }
 
     /// <summary>
-    /// Adds a mob at <paramref name="position"/> facing <paramref name="heading"/>
+    /// Adds a <paramref name="kind"/> at <paramref name="position"/> facing <paramref name="heading"/>
     /// and returns its index. It starts with a finished wait, so it draws its
     /// first action on the next <see cref="MobBrain.Decide"/> that advances time.
     /// </summary>
-    public int Add(Vector2 position, float heading)
+    public int Add(Vector2 position, float heading, MobKind kind = MobKind.Skeleton)
     {
         if (Count == Capacity)
             throw new InvalidOperationException($"the mob store is full ({Capacity})");
@@ -107,6 +111,7 @@ public sealed class MobStore
         heading = MobBrain.WrapAngle(heading);
         Position[i] = position;
         GroundHeight[i] = 0f;
+        Kind[i] = kind;
         Heading[i] = heading;
         Action[i] = MobAction.Wait;
         Left[i] = 0f;
@@ -126,6 +131,7 @@ public sealed class MobStore
             return;
         Position[i] = Position[last];
         GroundHeight[i] = GroundHeight[last];
+        Kind[i] = Kind[last];
         Heading[i] = Heading[last];
         Action[i] = Action[last];
         Left[i] = Left[last];

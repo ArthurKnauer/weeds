@@ -30,7 +30,7 @@ public partial class TestRunner
     }
 
     private static bool MobsMatch(MobStore a, int i, MobStore b, int j) =>
-        a.Position[i] == b.Position[j] && a.GroundHeight[i] == b.GroundHeight[j] && a.Heading[i] == b.Heading[j] && a.Action[i] == b.Action[j]
+        a.Position[i] == b.Position[j] && a.Kind[i] == b.Kind[j] && a.GroundHeight[i] == b.GroundHeight[j] && a.Heading[i] == b.Heading[j] && a.Action[i] == b.Action[j]
         && a.Left[i] == b.Left[j] && a.TargetHeading[i] == b.TargetHeading[j] && a.Rng[i] == b.Rng[j]
         && a.Desired[i] == b.Desired[j];
 

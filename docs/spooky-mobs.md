@@ -164,17 +164,17 @@ Measured in Blender 5.2 on 2026-11-01:
 - [x] Note the triangle counts and AABBs in the notes.
 
 ### 2. Kinds in the store and the spawner (test first)
-- [ ] `MobKind` and `MobStore.Kind`, kept through `Add`, `RemoveAt` and
+- [x] `MobKind` and `MobStore.Kind`, kept through `Add`, `RemoveAt` and
   `Clear`.
-- [ ] Per-kind settings: `MobKindSettings` (brain settings, speed, radius,
+- [x] Per-kind settings: `MobKindSettings` (brain settings, speed, radius,
   height) in an array indexed by kind, with defaults from *Behaviours*.
-- [ ] Spawn mix weights in `MobSpawnSettings`; `MobSpawning` draws the
+- [x] Spawn mix weights in `MobSpawnSettings`; `MobSpawning` draws the
   kind from the mob's random stream (deterministic per seed).
-- [ ] `--mob-kind=<kind>` and `--mob-near`.
-- [ ] Tests: kinds follow the weights over many spawns, the same seed
+- [x] `--mob-kind=<kind>` and `--mob-near`.
+- [x] Tests: kinds follow the weights over many spawns, the same seed
   gives the same kinds, `RemoveAt` keeps the kinds, `--mob-kind` spawns
   only that kind.
-- [ ] Movement uses each kind's radius for `Slide`.
+- [x] Movement uses each kind's radius for `Slide`.
 
 ### 3. Rendering: four MultiMeshes, the atlas material, poses
 - [ ] `MobMesh`: one mesh per kind (`CreateMesh(MobKind)`), the shared atlas
@@ -311,3 +311,63 @@ Measured in Blender 5.2 on 2026-11-01:
   back. The UVs survived: no smeared colours (shown to the user
   2026-11-01).
 
+### Task 2: kinds in the store and the spawner (2026-11-01)
+- **Files:** `scripts/MobKinds.cs` (new: `MobKind`, `MobKinds`,
+  `MobKindSettings`), `MobStore.cs`, `MobSpawning.cs`, `MobBrain.cs`,
+  `Mobs.cs`, `MobMesh.cs` (`Radius` removed), `CommandLine.cs` (header),
+  `TuningPanel.NodeSettings.cs` (tooltips); tests in
+  `tests/TestRunner.MobKinds.cs` (6 tests) and `MobsMatch` in
+  `TestRunner.Mobs.cs` now compares the kind too (138 unit tests pass).
+- **`MobKind`** (byte enum `Skeleton`, `Zombie`, `Mummy`, `Tree`, dense
+  from 0: it indexes arrays). `MobKinds.Count` (4), `MobKinds.Name(kind)`
+  (lower case), `MobKinds.TryParse(name, out kind)` (ignores case).
+- **Store:** `MobStore.Kind[]`; `Add(position, heading, kind = Skeleton)`;
+  `RemoveAt` moves it, `Clear` needs nothing. Task 3 packs per kind from it.
+- **Per-kind settings:** `MobKindSettings` (class: `Kind`, `Brain`
+  (a `MobBrainSettings`; its `WalkSpeed` *is* the kind's speed, no second
+  speed field), `Radius`, `Height`). `MobKindSettings.Defaults()` returns
+  a new array indexed by kind, so the per-kind defaults live in that one
+  function. Radii 0.3 (figures) / 0.6 (tree); heights from the task 1
+  OBJs (skeleton = `MobMesh.Height`, zombie 1.439, mummy 1.435, tree
+  3.68; nothing reads `Height` yet, task 3 may check it against each mesh
+  or drop it for the mesh AABB). The wander brains differ a little
+  already (data only, no new behaviour): zombie 0.9 m/s, mummy 0.8 m/s
+  with walks 15–40 m and weights 0.7/0.1/0.2, tree 0.3 m/s, turning
+  20°/s, waits 5–20 s. Tasks 4–8 add their numbers (mimic radius, chase
+  speed, nap times, …) to `MobKindSettings` (or a per-kind sub-object)
+  and their defaults to `Defaults()`.
+- **Brain:** `MobBrain.Decide(store, MobKindSettings[] kinds, dt)` runs
+  each mob by `kinds[(int)Kind[i]].Brain` (throws if fewer than 4). The
+  old `Decide(store, MobBrainSettings, dt)` stays (one brain for all,
+  used by the existing tests); both go through one private loop.
+  `Resolve` is unchanged: pass the mob's kind's brain. Task 4 changes the
+  signature to take `MobSenses`; keep both overloads or move the tests to
+  the per-kind one.
+- **Spawning:** `MobSpawnSettings.KindWeights` (float[4], default
+  0.35/0.3/0.2/0.15; negatives → 0, missing entries 0, all zero →
+  skeletons), `OnlyKind` (`MobKind?`, overrides the weights; kept apart
+  from them so a tuned or saved mix can't undo `--mob-kind`),
+  `FirstFillMaxRadius` (default ∞ = `SpawnMaxRadius`). Every new mob draws
+  its kind with `MobSpawning.PickKind(ref store.Rng[i], settings)` right
+  after `Add`, from **the mob's own stream** (one number, also with
+  `OnlyKind`), so positions (the spawner's stream) don't depend on the mix
+  and `--mob-kind` doesn't shift anything but the kind. This consumes one
+  number of each mob's stream before its first action: brain draws differ
+  from before task 2 (deterministic per seed as before).
+- **Flags:** `MobSpawning.ApplyFlags(settings, userArgs)`, called in
+  `Mobs._Ready` after `--mob-count`: `--mob-kind=NAME` sets `OnlyKind`
+  (unknown names: `GD.PushError`, ignored; the unit test logs one such
+  error on purpose), `--mob-near` sets `SpawnNearRadius` 5 and
+  `FirstFillMaxRadius` 30 (`MobSpawning.NearFillFrom/To`). Only the first
+  fill (and a teleport refill) is near; respawns come in the ring. Checked
+  in game: `--mob-kind=tree --mob-near` shows a dozen mobs at 5–30 m (all
+  drawn as the skeleton). In a normal (not automated) run a saved
+  `SpawnNearRadius` in `user://tuning.cfg` would override `--mob-near`'s 5 m.
+  README not updated yet (task 11).
+- **Node:** `Mobs._kinds` (from `Defaults()`); `Step` uses
+  `_kinds[kind].Radius` for `Slide` and `.Brain` for `Resolve`. The old
+  brain exports (`WalkSpeed`, weights, lengths, Beta, turn rate) and so
+  the Mobs tab rows and their saved keys now bind **the skeleton's** brain
+  only (tooltips say so); task 9 adds the per-kind sections and the mix
+  (`KindWeights[k]`), and should decide what the old keys become.
+- Not run: smoke test (memory), benches (no rendering change).

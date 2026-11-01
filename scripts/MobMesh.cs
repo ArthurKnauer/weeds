@@ -19,9 +19,6 @@ public static class MobMesh
     /// <summary>Top of the head above the feet (m): the model's native height.</summary>
     public const float Height = 1.432f;
 
-    /// <summary>Collision radius of the body (m); the T-posed arms reach far beyond it at the sides.</summary>
-    public const float Radius = 0.35f;
-
     /// <summary>A bone grey until the atlas material replaces it (spooky mobs task 3).</summary>
     public static readonly Color BoneColor = new(0.755f, 0.755f, 0.755f);
 

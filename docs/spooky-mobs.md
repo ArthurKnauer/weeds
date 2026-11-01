@@ -145,23 +145,23 @@ Measured in Blender 5.2 on 2026-11-01:
 ## Tasks
 
 ### 1. Assets: export the four models
-- [ ] Credit the models in `assets/mobs/LICENSE.md` (source, author,
+- [x] Credit the models in `assets/mobs/LICENSE.md` (source, author,
   license and changes as in *The models*), replacing the BlendSwap
   skeleton's entry. The credit must also reach players once the game
   ships (a credits screen or file): add that to `docs/todo.md`.
-- [ ] A Blender script (kept in `tools/`, run with `blender -b … -P`)
+- [x] A Blender script (kept in `tools/`, run with `blender -b … -P`)
   exports the four objects with the modifiers applied: triangulated,
   normals and UVs, no materials, forward −Z / up Y (the Blender front −Y
   becomes +Z). Output: `assets/mobs/{skeleton,zombie,mummy,tree}.obj`. It
   also unpacks the atlas to `assets/mobs/halloween_atlas.png`. Check the
   feet at y = 0 and the torso (the tree: the trunk) centred on the Y axis;
   move them in the script if not.
-- [ ] Delete the old `assets/mobs/skeleton.obj` (the new one takes its
+- [x] Delete the old `assets/mobs/skeleton.obj` (the new one takes its
   name), then reimport (`--headless --editor --import`).
-- [ ] Render each exported OBJ with the atlas in Blender to check that the
+- [x] Render each exported OBJ with the atlas in Blender to check that the
   UVs survived the decimation (no smeared colours). Show the renders to
   the user.
-- [ ] Note the triangle counts and AABBs in the notes.
+- [x] Note the triangle counts and AABBs in the notes.
 
 ### 2. Kinds in the store and the spawner (test first)
 - [ ] `MobKind` and `MobStore.Kind`, kept through `Add`, `RemoveAt` and
@@ -264,3 +264,50 @@ Measured in Blender 5.2 on 2026-11-01:
 
 ## Notes from earlier tasks
 (Each task adds what the next ones need to know.)
+
+### Task 1: assets (2026-11-01)
+- **Export:** `tools/export_spooky_mobs.py`, run from the project root:
+  `blender -b /home/ak/Documents/assets/spooky/spooky.blend -P tools/export_spooky_mobs.py`
+  (optional `-- <out_dir>`, default `assets/mobs`; the .blend is not
+  saved). It takes each object's evaluated mesh (Decimate applied), keeps
+  the custom normals and the UV map, moves it (feet at 0, the XY box centre
+  of the 10–30 % height band, i.e. hips / trunk, on the axis), exports
+  triangulated OBJ without materials (forward −Z, up Y) and writes the
+  packed atlas bytes unchanged. It prints counts, offsets and AABBs.
+- **Files** in `assets/mobs/`: `skeleton.obj` (replaces the BlendSwap one,
+  same name and `.import` uid), `zombie.obj`, `mummy.obj`, `tree.obj`,
+  `halloween_atlas.png` (1254², imported with Godot's defaults: lossless,
+  no mipmaps, `detect_3d` on; task 3 may want mipmaps on to avoid
+  shimmer on far mobs).
+- **Measured** (Godot axes: x right, y up, front +Z; m):
+
+  | OBJ | triangles | AABB x | y | z | offset applied (x, y, z) |
+  |---|---|---|---|---|---|
+  | `skeleton.obj` | 1394 | −0.649…0.670 | 0…1.432 | −0.327…0.273 | (0.004, −0.001, −0.033) |
+  | `zombie.obj` | 1665 | −0.694…0.693 | 0…1.439 | −0.431…0.310 | (0.000, −0.004, −0.059) |
+  | `mummy.obj` | 1384 | −0.667…0.662 | 0…1.435 | −0.358…0.335 | (−0.001, −0.001, 0.048) |
+  | `tree.obj` | 1506 | −2.155…2.166 | 0…3.680 | −1.142…1.218 | (0.005, 0.004, 0.040) |
+
+  The skeleton's OBJ has 1394 triangles where Blender counts 1401 (cause
+  not checked; the others match). The T-posed arms make every figure
+  ~1.35 m wide: the AABB is no guide for the collision radius. +Z does not
+  always reach farther than −Z (the skull and the zombie's hair stick out
+  at the back), so the mesh test now checks the front by the feet: the
+  lowest 5 % of the vertices lie on +Z on average.
+- **Inward faces:** Decimate folds a few slivers against the model's
+  custom normals: 3 (skeleton), 36 (zombie), 10 (mummy), 1 (tree)
+  triangles, about 0.5–1.3 % of the area. In Blender renders with back-face
+  culling on, at most ~40 of 640k pixels change, so they are hidden. The
+  mesh test's winding check is now by area (< 2 % inward) instead of
+  per triangle; task 3's per-kind test can keep that rule.
+- **`MobMesh`** still loads only `skeleton.obj`, with the grey material:
+  `Height` is now 1.432 (native), `Radius` stays 0.35 (task 2 sets the
+  per-kind radii), the docs point to the new model. The mesh test
+  (`MobMeshShape`): budget 300–2000 triangles, front by the feet, centred
+  within 0.05 m in x and 0.1 m in z, winding by area.
+- **Renders:** `tools/render_spooky_mobs.py` (`blender -b --factory-startup
+  -P tools/render_spooky_mobs.py -- <out_dir>`) renders each OBJ with the
+  atlas (Workbench, texture colours) from the front and three-quarter
+  back. The UVs survived: no smeared colours (shown to the user
+  2026-11-01).
+

@@ -14,6 +14,10 @@ background for each is in `docs/mobs.md`.
 
 - [ ] **Spooky mobs:** skeleton, zombie, mummy and tree with their own
   behaviours; plan and task list in `docs/spooky-mobs.md`.
+- [ ] **Credits for players:** the game must credit third-party assets once
+  it ships (a credits screen or a credits file beside the build). Among them:
+  the mob models, "Stylized Halloween Characters" by WillowBoxArt, CC BY
+  4.0 (`assets/mobs/LICENSE.md`).
 
 - [ ] **Mobs: check in game** what no run has exercised yet: T freezes
   them, the floating-origin shift doesn't make them jump, a far teleport

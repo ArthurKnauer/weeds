@@ -32,6 +32,8 @@ public readonly record struct MobSenses
     public float Speed { get; init; }
     /// <summary>Where the player's body faces, as a mob heading (<see cref="PlayerController.Heading"/>).</summary>
     public float Heading { get; init; }
+    /// <summary>The player's body radius (m, <see cref="PlayerController.BodyRadius"/>): a bump is closer than this plus the mob's.</summary>
+    public float PlayerRadius { get; init; }
 
     /// <summary>
     /// True when a mob at <paramref name="position"/> with radius

@@ -40,13 +40,34 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     /// The pose of mob <paramref name="i"/>, from its action and the time or
     /// distance the action has left, by its kind's settings (<paramref name="kind"/>).
     /// A startled mob hops: a parabola up to <see cref="MobKindSettings.HopHeight"/>
-    /// over <see cref="MobKindSettings.HopSeconds"/>. The other actions stand upright.
+    /// over <see cref="MobKindSettings.HopSeconds"/>. A mimicking skeleton squashes by
+    /// what its <see cref="MobStore.Left"/> holds (the crouch it copies), a collapsed one
+    /// lies flat and rattles (<see cref="CollapsedAt"/>). The other actions stand upright.
     /// </summary>
     public static MobPose Of(MobStore store, int i, MobKindSettings kind) => store.Action[i] switch
     {
         MobAction.Startled => new MobPose(Hop: HopAt(store.Left[i], kind.HopSeconds, kind.HopHeight)),
+        MobAction.Mimic => new MobPose(Squash: store.Left[i]),
+        MobAction.Collapsed => CollapsedAt(store.Left[i], kind),
         _ => default,
     };
+
+    /// <summary>How long (s) a collapsing skeleton takes to drop flat, and to pop back up at the end.</summary>
+    public const float CollapseDropSeconds = 0.08f, CollapsePopSeconds = 0.15f;
+
+    /// <summary>
+    /// A collapsed skeleton with <paramref name="left"/> seconds to go: it drops to
+    /// <see cref="MobKindSettings.CollapseSquash"/> over <see cref="CollapseDropSeconds"/>,
+    /// rattles (a roll of ±<see cref="MobKindSettings.RattleDegrees"/> at <see cref="MobKindSettings.RattleHz"/>)
+    /// and pops back up over the last <see cref="CollapsePopSeconds"/>; the rattle fades with the squash.
+    /// </summary>
+    public static MobPose CollapsedAt(float left, MobKindSettings kind)
+    {
+        float elapsed = MathF.Max(0f, kind.CollapseSeconds - left);
+        float flat = Math.Clamp(MathF.Min(elapsed / CollapseDropSeconds, left / CollapsePopSeconds), 0f, 1f);
+        float rattle = kind.RattleDegrees * (MathF.PI / 180f) * MathF.Sin(2f * MathF.PI * kind.RattleHz * elapsed);
+        return new MobPose(Roll: rattle * flat, Squash: kind.CollapseSquash * flat);
+    }
 
     /// <summary>
     /// The lift (m) of a hop of <paramref name="height"/> over <paramref name="seconds"/>

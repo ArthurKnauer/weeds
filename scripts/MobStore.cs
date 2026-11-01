@@ -17,6 +17,20 @@ public enum MobAction : byte
     /// <see cref="MobStore.Left"/> is the time to go (s), from <see cref="MobKindSettings.HopSeconds"/>.
     /// </summary>
     Startled,
+    /// <summary>
+    /// The skeleton copies the player standing within <see cref="MobKindSettings.MimicRadius"/>:
+    /// it stands, turns to the player's heading (<see cref="MobStore.TargetHeading"/>) and
+    /// squashes while the player crouches; <see cref="MobStore.Left"/> is the squash now
+    /// (0 … <see cref="MobKindSettings.MimicSquash"/>, eased), not a time. The copied jump is
+    /// the startle hop (<see cref="Startled"/>).
+    /// </summary>
+    Mimic,
+    /// <summary>
+    /// The skeleton lies collapsed after the moving player ran into it: flat and rattling,
+    /// standing still; <see cref="MobStore.Left"/> is the time to go (s), from
+    /// <see cref="MobKindSettings.CollapseSeconds"/>. Then it wanders again.
+    /// </summary>
+    Collapsed,
 }
 
 /// <summary>

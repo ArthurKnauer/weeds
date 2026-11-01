@@ -225,7 +225,7 @@ public partial class Mobs : Node3D
 
     /// <summary>
     /// What the mobs know of the player this frame: its feet (<paramref name="player"/>,
-    /// scene XZ), crouch, jump, speed and heading (the player processes before
+    /// scene XZ), crouch, jump, speed, heading and body radius (the player processes before
     /// us, so this frame's), and the camera that draws the frame: its place,
     /// level view direction and horizontal half view angle. Without a camera
     /// the senses have no view, so nothing is watched.
@@ -239,6 +239,7 @@ public partial class Mobs : Node3D
             Jumped = Target.JumpedThisFrame,
             Speed = Target.Speed,
             Heading = Target.Heading,
+            PlayerRadius = Target.BodyRadius,
         };
         Viewport viewport = GetViewport();
         if (viewport.GetCamera3D() is not Camera3D camera)

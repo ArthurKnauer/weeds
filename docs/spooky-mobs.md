@@ -204,12 +204,12 @@ Measured in Blender 5.2 on 2026-11-01:
   don't hop.
 
 ### 5. Skeleton: copycat and collapse (test first)
-- [ ] Actions `Mimic` and `Collapsed`; mimic within 15 m, collapse on a
+- [x] Actions `Mimic` and `Collapsed`; mimic within 15 m, collapse on a
   bump by the moving player, 2 s, then back to wandering.
-- [ ] Tests from hand-made senses: the hop copies a jump, the squash a
+- [x] Tests from hand-made senses: the hop copies a jump, the squash a
   crouch, the heading the player's; a bump collapses it, a standing
   player doesn't.
-- [ ] Hand over: `--mob-kind=skeleton --mob-near`.
+- [x] Hand over: `--mob-kind=skeleton --mob-near`.
 
 ### 6. Zombie: chase, forget, hug (test first)
 - [ ] Actions `Chase`, `Confused`, `Hug`, and a per-mob cooldown in the
@@ -537,3 +537,59 @@ Measured in Blender 5.2 on 2026-11-01:
   here (memory: the user judges motion); no screenshots or bench (no
   rendering change beyond the pose of a hopping mob).
 - Not run: smoke test (memory), benches.
+
+### Task 5: skeleton, copycat and collapse (2026-11-01)
+- **Files:** `MobStore.cs` (`MobAction.Mimic`, `Collapsed`), `MobBrain.cs`,
+  `MobKinds.cs` (mimic and collapse settings), `MobPose.cs`,
+  `MobSenses.cs` (`PlayerRadius`), `Mobs.cs` (fills it from
+  `PlayerController.BodyRadius`); tests in `tests/TestRunner.MobSkeleton.cs`
+  (6 tests). 151 unit tests pass; the five behaviour tests failed on the
+  stubs first (the time-stop one passed from the start, as a guard).
+- **Two older tests changed** because skeletons near a player at the origin
+  now copy it: the task 4 startle test (`MobStartleWithinRadius`) uses
+  zombies (a skeleton hops from 15 m), and the kinds' walk test passes
+  senses with the player 1000 m away instead of `default`. **`default`
+  senses put the player at the origin**, so a skeleton within 15 m of it
+  mimics: tests of other behaviours should put the player far away.
+- **Settings** (`MobKindSettings`, property initialisers, read only for
+  skeletons; task 9 puts them in the skeleton's section): `MimicRadius` 15 m,
+  `MimicSquash` 0.4 (0.6 tall), `MimicSquashRate` 4/s, `MimicTurnRateDegrees`
+  240, `CollapseMinSpeed` 0.5 m/s, `CollapseSeconds` 2, `CollapseSquash` 0.75,
+  `RattleDegrees` 8, `RattleHz` 9. Constants: `MobBrain.MimicLetGo` 1 m (it
+  lets go beyond 16 m, so the rim doesn't flicker), `MobPose.CollapseDropSeconds`
+  0.08 and `CollapsePopSeconds` 0.15.
+- **In `Decide`**, per mob, with senses only (the single-brain overload has
+  none of this): first the kind `switch` (skeleton: a bump, the player
+  closer than `Radius + senses.PlayerRadius` and `senses.Speed >
+  CollapseMinSpeed`, starts `Collapsed` unless it already is, and goes before
+  everything; the hop radius becomes max(`StartleRadius`, `MimicRadius`)),
+  then the startle, then the skeleton's mimic entry (any action but `Mimic`,
+  `Collapsed`, `Startled` within `MimicRadius`). The distance to the player
+  (`toPlayer`, squared) is worked out once per mob for these. A new private
+  `Begin(store, i, action, left)` starts an action the senses set off
+  (standing on its heading); the startle uses it now too. Kind-specific
+  triggers for tasks 6–8 go into the same `switch (kind[i])` at the top.
+- **`Mimic` running:** `Left` holds the current squash (not a time),
+  eased towards `MimicSquash` while `senses.Crouching`, to 0 otherwise;
+  `TargetHeading` = the player's heading, turned to with the new
+  `MobBrain.TurnToward(heading, target, maxTurn)` (the `Turn` case uses it
+  too, same result). Beyond `MimicRadius + MimicLetGo` it ends and draws a
+  wander action. While mimicking it stands (`Desired` zero). A copied jump
+  is the startle hop (`Startled`); after the hop it draws a wander action
+  and re-enters `Mimic` on the next step if still near (the squash restarts
+  from 0, a short ease).
+- **`Collapsed`** is a timer in the `default` case; afterwards it draws a
+  wander action (and mimics again if the player is still near; a still-moving
+  player touching it collapses it again). `CanStartle` is false for it: no
+  hop while collapsed. Pose: `MobPose.CollapsedAt(left, kind)`, squash and a
+  sine roll, both faded in over the drop and out over the pop.
+- **Rule order to keep in mind (tasks 6–7):** zombies and mummies never
+  enter `Mimic`/`Collapsed` (only `kind == Skeleton` does), but an action
+  begun by the senses overrides whatever the mob was doing, so a new kind
+  rule should decide its own priority against the startle.
+- **Allocation:** the skeleton paths allocate nothing (tested, the test
+  checks it went through mimic, the hop and the collapse).
+- **Seen in game:** only a startup check (`--mob-kind=skeleton --mob-near
+  --screenshot`, no errors). The motion is the user's to judge.
+- Not run: smoke test (memory), benches (task 10).
+

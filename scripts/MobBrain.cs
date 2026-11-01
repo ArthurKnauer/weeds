@@ -56,6 +56,12 @@ public static class MobBrain
     public const float BlockTolerance = 1e-3f;
 
     /// <summary>
+    /// A mimicking skeleton lets go this far (m) beyond its <see cref="MobKindSettings.MimicRadius"/>,
+    /// so a player on the rim doesn't flip it between copying and wandering every frame.
+    /// </summary>
+    public const float MimicLetGo = 1f;
+
+    /// <summary>
     /// Advances every mob's action by <paramref name="dt"/> seconds and writes
     /// each one's wanted step into <see cref="MobStore.Desired"/> (zero unless
     /// it walks), each mob by its kind's settings (<paramref name="kinds"/>,
@@ -64,6 +70,10 @@ public static class MobBrain
     /// jump within a kind's <see cref="MobKindSettings.StartleRadius"/> makes
     /// each mob that <see cref="CanStartle"/> hop once (<see cref="MobAction.Startled"/>),
     /// whatever it was doing; afterwards it draws its next action as usual.
+    /// Kind rules (a <c>switch</c> on the kind): the skeleton copies the player
+    /// within its <see cref="MobKindSettings.MimicRadius"/> (<see cref="MobAction.Mimic"/>;
+    /// a jump that near is its hop) and collapses when the moving player runs into it
+    /// (<see cref="MobAction.Collapsed"/>), which goes before everything else.
     /// Turns happen here, at most the turn rate · dt per step.
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
     /// </summary>
@@ -83,11 +93,12 @@ public static class MobBrain
     /// <summary>
     /// Whether mob <paramref name="i"/> can be startled now: not while it hops
     /// already (one hop per jump). The hook for actions that ignore a jump
-    /// (spooky-mobs task 7: a napping mummy wakes only when the player comes close).
+    /// (spooky-mobs task 7: a napping mummy wakes only when the player comes close)
+    /// and lying collapsed (the skeleton).
     /// </summary>
     public static bool CanStartle(MobStore store, int i) => store.Action[i] switch
     {
-        MobAction.Startled => false,
+        MobAction.Startled or MobAction.Collapsed => false,
         _ => true,
     };
 
@@ -112,18 +123,51 @@ public static class MobBrain
             MobKindSettings? kindSettings = kinds?[(int)kind[i]];
             MobBrainSettings settings = single ?? kindSettings!.Brain;
             desired[i] = Vector2.Zero;
-            if (jumped && position[i].DistanceSquaredTo(player) < kindSettings!.StartleRadius * kindSettings.StartleRadius
-                && CanStartle(store, i))
+            // An action begun here starts now and advances from the next step, like any action that begins.
+            float toPlayer = kindSettings != null ? position[i].DistanceSquaredTo(player) : float.PositiveInfinity;
+            float hopRadius = kindSettings?.StartleRadius ?? 0f;
+            if (kindSettings != null)
             {
-                // Starts now, advancing from the next step, like any action that begins.
-                action[i] = MobAction.Startled;
-                left[i] = Mathf.Max(0f, kindSettings.HopSeconds);
-                target[i] = heading[i];
+                switch (kind[i])
+                {
+                    case MobKind.Skeleton:
+                        float bump = kindSettings.Radius + senses.PlayerRadius;
+                        if (action[i] != MobAction.Collapsed && senses.Speed > kindSettings.CollapseMinSpeed && toPlayer < bump * bump)
+                        {
+                            Begin(store, i, MobAction.Collapsed, Mathf.Max(0f, kindSettings.CollapseSeconds));
+                            continue;
+                        }
+                        // The copied jump is the startle hop, from as far as it copies.
+                        hopRadius = Mathf.Max(hopRadius, kindSettings.MimicRadius);
+                        break;
+                }
+            }
+            if (jumped && toPlayer < hopRadius * hopRadius && CanStartle(store, i))
+            {
+                Begin(store, i, MobAction.Startled, Mathf.Max(0f, kindSettings!.HopSeconds));
+                continue;
+            }
+            if (kindSettings != null && kind[i] == MobKind.Skeleton && action[i] is not (MobAction.Mimic or MobAction.Collapsed or MobAction.Startled)
+                && toPlayer < kindSettings.MimicRadius * kindSettings.MimicRadius)
+            {
+                Begin(store, i, MobAction.Mimic, 0f); // no squash yet
+                target[i] = senses.Heading;
                 continue;
             }
             bool done;
             switch (action[i])
             {
+                case MobAction.Mimic:
+                    // Copies the player standing: its heading at the mimic turn rate, its crouch as an eased squash (Left).
+                    float letGo = kindSettings == null ? -1f : kindSettings.MimicRadius + MimicLetGo;
+                    done = toPlayer > letGo * letGo || kindSettings == null;
+                    if (done)
+                        break;
+                    target[i] = senses.Heading;
+                    heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, kindSettings!.MimicTurnRateDegrees)) * dt);
+                    float squash = senses.Crouching ? kindSettings.MimicSquash : 0f;
+                    left[i] = Mathf.MoveToward(left[i], squash, Mathf.Max(0f, kindSettings.MimicSquashRate) * dt);
+                    break;
                 case MobAction.Walk:
                     float step = Mathf.Min(Mathf.Max(0f, settings.WalkSpeed) * dt, left[i]);
                     desired[i] = Forward(heading[i]) * step;
@@ -131,12 +175,10 @@ public static class MobBrain
                     done = left[i] <= 0f;
                     break;
                 case MobAction.Turn:
-                    float turn = WrapAngle(target[i] - heading[i]);
-                    float maxTurn = Mathf.DegToRad(Mathf.Max(0f, settings.TurnRateDegrees)) * dt;
-                    done = Mathf.Abs(turn) <= maxTurn;
-                    heading[i] = done ? target[i] : WrapAngle(heading[i] + Mathf.Sign(turn) * maxTurn);
+                    heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, settings.TurnRateDegrees)) * dt);
+                    done = heading[i] == target[i];
                     break;
-                default: // Wait, Startled: standing, on a timer
+                default: // Wait, Startled, Collapsed: standing, on a timer
                     left[i] -= dt;
                     done = left[i] <= 0f;
                     break;
@@ -190,11 +232,33 @@ public static class MobBrain
         return (MobRandom.Next(ref rng) & 1u) == 0u ? angle : -angle;
     }
 
+    /// <summary>
+    /// <paramref name="heading"/> turned toward <paramref name="target"/> the short way
+    /// by at most <paramref name="maxTurn"/> (radians); exactly <paramref name="target"/> once within reach.
+    /// </summary>
+    public static float TurnToward(float heading, float target, float maxTurn)
+    {
+        float turn = WrapAngle(target - heading);
+        return Mathf.Abs(turn) <= maxTurn ? target : WrapAngle(heading + Mathf.Sign(turn) * maxTurn);
+    }
+
     /// <summary><paramref name="angle"/> wrapped into (−π, π].</summary>
     public static float WrapAngle(float angle) => angle - Mathf.Tau * Mathf.Ceil((angle - Mathf.Pi) / Mathf.Tau);
 
     /// <summary>The XZ direction heading <paramref name="heading"/> faces: (sin h, cos h).</summary>
     public static Vector2 Forward(float heading) => new(Mathf.Sin(heading), Mathf.Cos(heading));
+
+    /// <summary>
+    /// Starts <paramref name="next"/>, an action the senses set off (not drawn from the table),
+    /// for mob <paramref name="i"/> with <paramref name="left"/> (its time, or what the action keeps
+    /// there): standing on its heading.
+    /// </summary>
+    private static void Begin(MobStore store, int i, MobAction next, float left)
+    {
+        store.Action[i] = next;
+        store.Left[i] = left;
+        store.TargetHeading[i] = store.Heading[i];
+    }
 
     /// <summary>Starts <paramref name="next"/> for mob <paramref name="i"/>, drawing its distance, time or angle.</summary>
     private static void Begin(MobStore store, int i, MobAction next, MobBrainSettings settings)

@@ -68,6 +68,33 @@ public sealed class MobKindSettings
     public float HopSeconds { get; set; } = 0.4f;
     public float HopHeight { get; set; } = 0.35f;
 
+    // The skeleton's copycat and collapse (docs/spooky-mobs.md, *Behaviours*); the other kinds don't read these.
+    /// <summary>
+    /// Within this distance (m) of the player the skeleton copies it (<see cref="MobAction.Mimic"/>):
+    /// it hops when the player jumps, squashes while the player crouches and turns to the
+    /// player's heading. It lets go beyond <see cref="MimicRadius"/> + <see cref="MobBrain.MimicLetGo"/>.
+    /// </summary>
+    public float MimicRadius { get; set; } = 15f;
+    /// <summary>How much of its height a mimicking skeleton loses while the player crouches (0.4 → 0.6 tall).</summary>
+    public float MimicSquash { get; set; } = 0.4f;
+    /// <summary>How fast (per second) the mimic squash follows a crouch: 0.4 at 4/s takes 0.1 s.</summary>
+    public float MimicSquashRate { get; set; } = 4f;
+    /// <summary>How fast a mimicking skeleton turns to the player's heading (degrees per second).</summary>
+    public float MimicTurnRateDegrees { get; set; } = 240f;
+    /// <summary>
+    /// The player bumps the skeleton over (<see cref="MobAction.Collapsed"/>) when it comes closer
+    /// than the two radii (<see cref="Radius"/> + <see cref="MobSenses.PlayerRadius"/>) moving at
+    /// more than <see cref="CollapseMinSpeed"/> (m/s); a standing player doesn't.
+    /// </summary>
+    public float CollapseMinSpeed { get; set; } = 0.5f;
+    /// <summary>How long the skeleton lies collapsed (s) before it pops back up.</summary>
+    public float CollapseSeconds { get; set; } = 2f;
+    /// <summary>How flat it lies collapsed: the fraction of its height lost (<see cref="MobPose.Squash"/>).</summary>
+    public float CollapseSquash { get; set; } = 0.75f;
+    /// <summary>The rattle while collapsed: a roll jitter of this amplitude (degrees) and rate (Hz).</summary>
+    public float RattleDegrees { get; set; } = 8f;
+    public float RattleHz { get; set; } = 9f;
+
     public MobKindSettings(MobKind kind) => Kind = kind;
 
     /// <summary>

@@ -84,12 +84,13 @@ public partial class TestRunner
         return (store, MobKindSettings.Defaults());
     }
 
-    [Test("Mob startle: a player jump within 6 m makes a mob hop once, farther ones don't notice")]
+    [Test("Mob startle: a player jump within 6 m makes a zombie hop once, farther ones don't notice")]
     private static void MobStartleWithinRadius()
     {
-        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 2f, 5.9f, 6.1f, 20f);
-        MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
-        Check(skeleton.StartleRadius == 6f, $"startle radius {skeleton.StartleRadius} m, the plan says 6 m");
+        // Zombies: the skeleton hops from farther (its copied jump, TestRunner.MobSkeleton.cs).
+        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Zombie, 2f, 5.9f, 6.1f, 20f);
+        MobKindSettings zombie = kinds[(int)MobKind.Zombie];
+        Check(zombie.StartleRadius == 6f, $"startle radius {zombie.StartleRadius} m, the plan says 6 m");
         const float dt = 1f / 60f;
         var standing = new MobSenses { Player = Vector2.Zero };
         var jumping = standing with { Jumped = true };
@@ -111,26 +112,26 @@ public partial class TestRunner
             $"mobs at 6.1 m and 20 m: {store.Action[2]}, {store.Action[3]}, expected to keep waiting");
 
         // The hop: standing still, the feet off the ground in the middle, back down at the end.
-        float hopSeconds = skeleton.HopSeconds;
+        float hopSeconds = zombie.HopSeconds;
         Check(hopSeconds is > 0.3f and < 0.5f, $"the hop lasts {hopSeconds} s, the plan says ~0.4 s");
         float highest = 0f;
         int frames = 0;
         Vector2 start = store.Position[0];
         while (store.Action[0] == MobAction.Startled && frames < 600)
         {
-            MobPose pose = MobPose.Of(store, 0, skeleton);
-            Check(pose.Hop >= 0f && pose.Hop <= skeleton.HopHeight + 1e-5f, $"hop {pose.Hop} m, outside 0 … {skeleton.HopHeight}");
+            MobPose pose = MobPose.Of(store, 0, zombie);
+            Check(pose.Hop >= 0f && pose.Hop <= zombie.HopHeight + 1e-5f, $"hop {pose.Hop} m, outside 0 … {zombie.HopHeight}");
             highest = Mathf.Max(highest, pose.Hop);
             MobBrain.Decide(store, kinds, standing, dt);
             Check(store.Desired[0] == Vector2.Zero, $"a hopping mob wants to move {store.Desired[0]}");
             frames++;
         }
         Check(Mathf.Abs(frames * dt - hopSeconds) <= 2f * dt, $"the hop took {frames * dt:F3} s, expected {hopSeconds} s");
-        Check(highest > 0.9f * skeleton.HopHeight, $"the hop peaked at {highest} m, expected {skeleton.HopHeight} m");
-        Check(store.Action[0] != MobAction.Startled && MobPose.Of(store, 0, skeleton).IsZero,
-            $"after the hop: {store.Action[0]}, pose {MobPose.Of(store, 0, skeleton)}, expected a wander action, upright");
+        Check(highest > 0.9f * zombie.HopHeight, $"the hop peaked at {highest} m, expected {zombie.HopHeight} m");
+        Check(store.Action[0] != MobAction.Startled && MobPose.Of(store, 0, zombie).IsZero,
+            $"after the hop: {store.Action[0]}, pose {MobPose.Of(store, 0, zombie)}, expected a wander action, upright");
         Check(store.Position[0] == start, "the hop moved the mob (Decide doesn't move it, but check nothing else did)");
-        Check(MobPose.Of(store, 2, skeleton).IsZero, "a waiting mob isn't upright");
+        Check(MobPose.Of(store, 2, zombie).IsZero, "a waiting mob isn't upright");
     }
 
     [Test("Mob startle: trees don't hop, and a hopping mob doesn't start over")]

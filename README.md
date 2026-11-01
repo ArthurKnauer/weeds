@@ -2,7 +2,8 @@
 
 An endless, wind-swept field of grass at golden hour, explorable in first person.
 Godot 4.7 (.NET), Forward+ renderer. The only external assets are photographed
-clouds and tansy, preprocessed into `assets/clouds/` and `assets/tansy_cards/` (see below).
+clouds and tansy, preprocessed into `assets/clouds/` and `assets/tansy_cards/` (see below),
+and the mob models in `assets/mobs/` (credits in `assets/mobs/LICENSE.md`).
 
 ## Run
 Open the folder in Godot 4.7 .NET and press F5, or:
@@ -12,7 +13,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 ## Controls
 WASD move · Shift sprint · Space jump · Ctrl or C crouch (hold) · F fly mode (Space up, Ctrl or C down, Shift fast) · T stop time (the world freezes, you still move) · H freeze the grass culling (fly away to see what the view drew, blades tinted by draw class) · Mouse look · wind strength in the menu or F7 → Wind ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
-1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground: the bend the grass feels, 2 again the gust pattern without the strength, 2 again off) · 3 wind simulation near you on/off · 4 blades turn into the wind on/off · P shading debug views (albedo, normals, roughness, specular, AO, diffuse / specular light, light through plants, emission, tufts, tuft stiffness, sway frequency, bend; Shift+P back, Ctrl+P to the scene) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Rocks, Mobs, Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
+1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground: the bend the grass feels, 2 again the gust pattern without the strength, 2 again off) · 3 wind simulation near you on/off · 4 blades turn into the wind on/off · P shading debug views (albedo, normals, roughness, specular, AO, diffuse / specular light, light through plants, emission, tufts, tuft stiffness, sway frequency, bend; Shift+P back, Ctrl+P to the scene) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Rocks, Mobs (a page per kind), Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
 Esc opens the pause menu (it also opens when the window loses focus), in four tabs:
 World (lighting golden hour / morning, wind), Graphics (fullscreen, motion blur, and
@@ -48,7 +49,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--msaa=off|2x|4x|8x`, `--screen-aa=off|fxaa|smaa`, `--render-scale=1.5`: start with this antialiasing.
 - `--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode.
 - `--motion-blur=off`: start without the motion blur. `--blur-probe=YAW,PITCH[,FORWARD]`: the blur sees a camera turned by these degrees (and moved forward this many metres) every frame, for screenshots and the bench.
-- `--menu`, `--tune`, `--perf`: start with the pause menu, the tuning panel or the perf panel open; `--tune=wind` opens the tuning panel on that tab.
+- `--menu`, `--tune`, `--perf`: start with the pause menu, the tuning panel or the perf panel open; `--tune=wind` opens the tuning panel on that tab, `--tune=skeleton` (or `zombie`, `mummy`, `tree`) on that page of the Mobs tab (`--tune=mobs`: All kinds).
 - `--distances`: start with the grass distance markers shown.
 - `--shading-view=normal` (or `albedo`, `plant-normal`, `roughness`, `specular`, `ao`, `diffuse-light`, `specular-light`, `transmission`, `emission`): start in a shading debug view (key P).
 - `--screenshot=out.png`: captures a frame after 4 s and quits.
@@ -61,7 +62,8 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--wind-view`: starts in the wind view (key 2); `--wind-view=pattern` in its gust-pattern mode.
 - `--canopy-sim=off|on`: the wind simulation near the player (key 3).
 - `--no-boulders`: leaves the boulders out, e.g. to compare the bench or the grass culling with and without them.
-- `--no-mobs`: leaves the wandering mobs out. `--mob-count=N`: this many mobs instead of 50 (e.g. 5000 to profile their step; F7 → World → Mobs).
+- `--no-mobs`: leaves the wandering mobs out. `--mob-count=N`: this many mobs instead of 50 (e.g. 5000 to profile their step; F7 → Mobs).
+- `--mob-kind=skeleton|zombie|mummy|tree`: spawns only that kind instead of the mix (F7 → Mobs → All kinds → Spawn mix). `--mob-near`: the first fill lies within 5–30 m, to see the mobs up close.
 - `--wind-wav=out.wav`: records 15 s of the wind sound (plus its driving levels in out.wav.csv) and quits.
 - `--only=movement,menu`: smoke test only, the steps to run.
 

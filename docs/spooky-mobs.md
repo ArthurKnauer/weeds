@@ -250,7 +250,7 @@ Measured in Blender 5.2 on 2026-11-01:
 - [x] The grass budget still passes.
 
 ### 11. Wrap up phase 1
-- [ ] Update `docs/mobs.md` (*Look*), `README.md` flags, `docs/todo.md`
+- [x] Update `docs/mobs.md` (*Look*), `README.md` flags, `docs/todo.md`
   (phase 2 items) and `docs/done.md`.
 
 ### Phase 2 tasks (planned in detail later)
@@ -894,3 +894,17 @@ Measured in Blender 5.2 on 2026-11-01:
   Debug, was 0.85 ms). `docs/mobs.md` may link the spooky perf notes.
 - Not run: unit tests (no code change), smoke test (memory), the full or
   breakdown bench.
+
+### Task 11: wrap up phase 1 (2026-11-01)
+- **Docs only:** `docs/mobs.md` (*Look* and the *Mobs tab* and *Skeleton
+  model* notes point here and to the spooky perf notes), `README.md`
+  (`--mob-kind`, `--mob-near`, `--tune=skeleton|zombie|mummy|tree`, the Mobs
+  tab's pages, the mob models among the external assets; the stale
+  "F7 → World → Mobs" is now "F7 → Mobs"), `docs/todo.md` (phase 2 tasks
+  12–17 as items, the known limits from tasks 6–8 as follow-ups, the
+  MultiMesh split and parallel step with task 10's numbers, "a real model"
+  now "a walk cycle": the models are real but unrigged), `docs/done.md`
+  (phase 1 under *Gameplay*).
+- **Phase 1 is done.** Phase 2 starts from `docs/todo.md` → *Gameplay*
+  once the user has seen phase 1 in game; plan it in detail here first.
+- Not run: build, tests, game (no code change).

@@ -6,6 +6,27 @@ and `docs/visual/` notes they name.
 
 ## Gameplay
 
+- [X] **Spooky mobs, phase 1.** Done 2026-11-01 (commits from
+  `c30f1a5`, the plan, to "Spooky mobs task 11"): the mobs are four kinds from
+  "Stylized Halloween Characters" by WillowBoxArt (CC BY 4.0,
+  `assets/mobs/LICENSE.md`), exported by `tools/export_spooky_mobs.py` at
+  ~1.4–1.7k triangles each, textured from one shared atlas, not rigged.
+  `MobKind` in the store, per-kind settings (`MobKindSettings`), a spawn mix
+  (skeleton 0.35, zombie 0.3, mummy 0.2, tree 0.15), one MultiMesh per kind
+  and whole-body poses (`MobPose`: hop, pitch, roll, spin, squash). The
+  brain senses the player and the camera (`MobSenses`): a player jump
+  within 6 m makes mobs hop; the skeleton copies the player (hop, crouch,
+  heading) and collapses when bumped; the zombie chases at 3.4 m/s, gives
+  up confused after 5–8 s, ignores the player for 10 s and hugs within 1 m;
+  the mummy walks long straight lines, bonks on boulders and spins dizzy,
+  naps on its back and jumps up when the player comes within 4 m; the tree
+  freezes while watched and creeps towards the player (to 6 m) while not.
+  F7 → Mobs has a page per kind; `--mob-kind=NAME`, `--mob-near`,
+  `--tune=skeleton|zombie|mummy|tree`. Bench (`--bench-steps=mobs`, RX
+  6800): 50 mobs 0.02 ms GPU, 1500 mobs 0.75 ms; CPU 1.5 ms for 5000 mobs
+  in Debug. Plan and notes: `docs/spooky-mobs.md`; measurements:
+  `docs/perf/2026-11-01-spooky-mobs/notes.md`. Phase 2 (tasks 12–17) and
+  the known limits are in `docs/todo.md`.
 - [X] **Mobs: wandering placeholders.** Done 2026-11-01 (`scripts/Mobs.cs`):
   50 capsules with eyes (416 triangles, vertex colours, the eyes show which
   way each faces) wander around the player. The state is data-oriented: a

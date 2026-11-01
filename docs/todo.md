@@ -9,11 +9,38 @@ same heading. Sky, sun, clouds and time of day have their own list:
 
 ## Gameplay
 
-Follow-ups to the wandering mobs (done 2026-11-01, `docs/done.md`); the
-background for each is in `docs/mobs.md`.
+Follow-ups to the wandering mobs and the spooky mobs' phase 1 (both done
+2026-11-01, `docs/done.md`); the background is in `docs/mobs.md` and
+`docs/spooky-mobs.md`.
 
-- [ ] **Spooky mobs:** skeleton, zombie, mummy and tree with their own
-  behaviours; plan and task list in `docs/spooky-mobs.md`.
+Spooky mobs, phase 2 (sketched in `docs/spooky-mobs.md`, *Phase 2*; planned
+in detail once phase 1 has been seen in game):
+- [ ] **12. Neighbour grid:** a spatial hash of the mobs, rebuilt each
+  frame, with tests and a bench at 1500 mobs; everything below needs it.
+- [ ] **13. Zombie conga lines:** a zombie that sees a walking zombie falls
+  in behind it (up to ~6); a sprint nearby turns the line after the player.
+- [ ] **14. Skeletons flee zombies; dance-off** of a mummy and a skeleton
+  meeting face to face.
+- [ ] **15. Tree swat:** a mob within a tree's reach flies off in a spinning
+  arc, lands and gets up.
+- [ ] **16. Day and night activity** from the sun's elevation.
+- [ ] **17. Tree branch sway** in a vertex shader, if the still tree looks
+  too dead; bench it.
+
+Known limits of phase 1 worth fixing (details in the task notes of
+`docs/spooky-mobs.md`):
+- [ ] **Mobs overlap:** no mob-to-mob collision, so chasing zombies push
+  into each other and creeping trees from one side end on the same spot
+  6 m from the player. Needs the neighbour grid (12).
+- [ ] **Zombie: a jump resets the give-up.** The startle hop ends a chase
+  and the zombie may start a fresh 5–8 s one with no cooldown, so a player
+  who jumps every few seconds keeps it chasing. A chase also isn't cut
+  short when the player gets out of sight.
+- [ ] **Tree: the watch test ignores the terrain.** A tree behind a hill
+  counts as watched and stays put (errs on the safe side).
+- [ ] **Mummy: lying doesn't follow the slope.** The nap pose pivots on
+  the feet, so on a slope the head end dips into or floats above the
+  terrain; lying, it can also reach into a boulder behind its feet.
 - [ ] **Credits for players:** the game must credit third-party assets once
   it ships (a credits screen or a credits file beside the build). Among them:
   the mob models, "Stylized Halloween Characters" by WillowBoxArt, CC BY
@@ -23,16 +50,21 @@ background for each is in `docs/mobs.md`.
   them, the floating-origin shift doesn't make them jump, a far teleport
   refills the disc around the new spot, a live count change (F7 → Mobs)
   redraws them.
-- [ ] **Mobs: split the MultiMesh before scaling the count.** The one
-  MultiMesh AABB puts every mob into every shadow cascade of both
-  directional lights, also beyond the 120 m shadow distance: 1500 mobs
-  cost 0.18 ms, 0.14 of it shadows (`docs/perf/2026-11-01-mobs/notes.md`).
-  A near shadow-casting set and a far non-casting one, or one per chunk.
+- [ ] **Mobs: split the MultiMeshes before scaling the count.** Each
+  kind's MultiMesh AABB puts all its mobs into every shadow cascade of both
+  directional lights, also beyond the 120 m shadow distance. With the
+  spooky models (~1.5k triangles a mob) 1500 mobs cost 0.75 ms
+  (`docs/perf/2026-11-01-spooky-mobs/notes.md`), ~4x the capsules' 0.18 ms,
+  of which 0.14 were shadows (`docs/perf/2026-11-01-mobs/notes.md`); 50 mobs
+  cost 0.02 ms. A near shadow-casting set and a far non-casting one, or one
+  per chunk; or the importer's LODs (`generate_lods` is on for OBJ).
 - [ ] **Mobs: idle and walk bob** (a bob while waiting, one while walking).
 - [ ] **Mobs trample the grass** near the player. The canopy sim covers a
   64 m window, which bounds the cost; bench it.
 - [ ] **Mob footsteps** from `FootstepSynth` for mobs close by.
-- [ ] **Mobs: a real model** with a walk cycle through vertex animation
+- [ ] **Mobs: a walk cycle.** The spooky models are textured but not
+  rigged (T-pose, no armature), so all motion so far moves the whole body
+  (`MobPose`). A rig (or hand-made poses) first, then vertex animation
   textures (the MultiMesh custom data already carries a phase, 0 for now).
 - [ ] **Herds** of 100–500 deer: a herd entity (centre, heading, decision
   table), members flocking around it with boids rules, a spatial hash for
@@ -41,7 +73,8 @@ background for each is in `docs/mobs.md`.
   the vertex shader like the motes.
 - [ ] **Mobs: parallel or compute step** (`Parallel.For` over the store,
   or the store in a GPU buffer) once one thread is too slow: 5000 mobs
-  take 0.85 ms in Debug.
+  take 1.5 ms in Debug with the spooky behaviours (0.85 ms when they only
+  wandered).
 - [ ] **An ECS library** (Arch, Friflo) once many species mix components.
 
 ## Performance

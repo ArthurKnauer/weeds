@@ -17,8 +17,11 @@ does not redesign later tasks on its own.
 - **Look:** a capsule about 1.6 m tall and 0.35 m in radius, with two eyes
   on the front (+Z in mesh space, the walking direction) at about 80 % of
   its height. A single mesh with vertex colours (body plus eyes), so one
-  surface and one draw. *Since replaced by a low-poly skeleton, see
-  "Skeleton model" at the end.*
+  surface and one draw. *Since replaced, first by a low-poly skeleton (see
+  "Skeleton model" at the end), then by the four spooky kinds (skeleton,
+  zombie, mummy, tree; one MultiMesh each, a shared texture atlas):
+  `docs/spooky-mobs.md`, cost in
+  `docs/perf/2026-11-01-spooky-mobs/notes.md`.*
 - **Spawner:** `Count` = 50 mobs. They spawn at a uniform spot in the ring
   `SpawnMinRadius` = 120 m … `SpawnMaxRadius` = 200 m around the player. A
   mob despawns once it is more than `DespawnRadius` = 210 m away. The
@@ -516,6 +519,9 @@ Other:
 - Docs only: no build, tests or runs.
 
 ### Mobs tab (2026-11-01, after task 7)
+*Superseded by spooky mobs task 9 (`docs/spooky-mobs.md`): the tab now has
+pages All kinds, Skeleton, Zombie, Mummy and Tree, and the brain keys moved
+to `[Mobs.<kind>]`.*
 - The mobs moved to their own F7 tab **Mobs** (`--tune=mobs`), after
   **Rocks**, which is back as the boulders' tab. The tab bar doesn't clip:
   `TuningPanel` widens the panel to the left (`ClipTabs = false`), to
@@ -538,3 +544,5 @@ Other:
   a matte material in the model's grey; the procedural capsule, eyes and
   `Build()` are gone, and the mesh test checks the loaded mesh instead.
 - Vertex animation textures still need a rig or hand-made poses first.
+- *Since replaced by the spooky mobs' skeleton (same file name,
+  `docs/spooky-mobs.md`); its credit left `assets/mobs/LICENSE.md`.*

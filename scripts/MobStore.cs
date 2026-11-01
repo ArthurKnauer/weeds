@@ -12,6 +12,11 @@ public enum MobAction : byte
     Turn,
     /// <summary>Stand still; <see cref="MobStore.Left"/> is the time to go (s).</summary>
     Wait,
+    /// <summary>
+    /// Hop once on the spot, startled by a player jump nearby (<see cref="MobBrain"/>);
+    /// <see cref="MobStore.Left"/> is the time to go (s), from <see cref="MobKindSettings.HopSeconds"/>.
+    /// </summary>
+    Startled,
 }
 
 /// <summary>
@@ -55,7 +60,7 @@ public sealed class MobStore
     /// <summary>Facing, radians about +Y; 0 faces +Z.</summary>
     public readonly float[] Heading;
     public readonly MobAction[] Action;
-    /// <summary>What the current action has left: metres for a walk, seconds for a wait, 0 for a turn.</summary>
+    /// <summary>What the current action has left: metres for a walk, seconds for a wait or a hop, 0 for a turn.</summary>
     public readonly float[] Left;
     /// <summary>The heading a turn ends at; the current heading for the other actions.</summary>
     public readonly float[] TargetHeading;

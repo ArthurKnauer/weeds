@@ -38,11 +38,26 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
 
     /// <summary>
     /// The pose of mob <paramref name="i"/>, from its action and the time or
-    /// distance the action has left. No action poses the body yet (the
-    /// behaviour tasks add theirs here), so every mob stands upright.
+    /// distance the action has left, by its kind's settings (<paramref name="kind"/>).
+    /// A startled mob hops: a parabola up to <see cref="MobKindSettings.HopHeight"/>
+    /// over <see cref="MobKindSettings.HopSeconds"/>. The other actions stand upright.
     /// </summary>
-    public static MobPose Of(MobStore store, int i) => store.Action[i] switch
+    public static MobPose Of(MobStore store, int i, MobKindSettings kind) => store.Action[i] switch
     {
+        MobAction.Startled => new MobPose(Hop: HopAt(store.Left[i], kind.HopSeconds, kind.HopHeight)),
         _ => default,
     };
+
+    /// <summary>
+    /// The lift (m) of a hop of <paramref name="height"/> over <paramref name="seconds"/>
+    /// with <paramref name="left"/> seconds to go: 4h · t(1 − t), t the fraction gone,
+    /// 0 at both ends and <paramref name="height"/> in the middle (a thrown body's arc).
+    /// </summary>
+    public static float HopAt(float left, float seconds, float height)
+    {
+        if (seconds <= 0f)
+            return 0f;
+        float t = Math.Clamp(1f - left / seconds, 0f, 1f);
+        return 4f * MathF.Max(0f, height) * t * (1f - t);
+    }
 }

@@ -22,7 +22,9 @@ namespace Meadow;
 /// <item>A jump of the target by more than <see cref="TeleportDistance"/> in
 /// world space fills the disc anew (<see cref="MobSpawning.FirstFill"/>), so
 /// it isn't empty after a teleport; floating-origin shifts don't count.</item>
-/// <item><see cref="MobBrain.Decide"/> gives every mob its wanted step.</item>
+/// <item><see cref="Sense"/> makes this frame's <see cref="MobSenses"/> from the
+/// target and the viewport's camera, and <see cref="MobBrain.Decide"/> gives
+/// every mob its action and wanted step from them.</item>
 /// <item>Ground work (*Near/far movement*): within <see cref="NearRadius"/> a
 /// mob slides along the boulders (<see cref="IObstacles"/>) and stands on
 /// <see cref="Ground"/> (the boulders' node, so it can climb low ones). Farther
@@ -39,7 +41,8 @@ namespace Meadow;
 /// </summary>
 public partial class Mobs : Node3D
 {
-    [Export] public Node3D Target { get; set; } = null!;
+    /// <summary>The player the mobs wander around and sense (<see cref="MobSenses"/>).</summary>
+    [Export] public PlayerController Target { get; set; } = null!;
     /// <summary>What near mobs walk on and slide along: an <see cref="IGround"/> and <see cref="IObstacles"/> (the boulders' node).</summary>
     [Export] public Node Ground { get; set; } = null!;
     /// <summary>What far mobs stand on: the <see cref="IGround"/> without the boulders (the terrain).</summary>
@@ -212,7 +215,7 @@ public partial class Mobs : Node3D
         // Scaled: time stop (T, the bench) freezes the mobs. Capped like the player's step.
         float dt = Mathf.Min((float)delta, 0.1f);
         if (dt > 0f)
-            Step(store, centre, dt);
+            Step(store, centre, Sense(centre), dt);
 
         int added = MobSpawning.Respawn(store, _spawn, centre);
         if (added > 0)
@@ -220,10 +223,45 @@ public partial class Mobs : Node3D
         Draw(store);
     }
 
-    /// <summary>Moves every mob by its wanted step as far as the world lets it, per *Near/far movement*.</summary>
-    private void Step(MobStore store, Vector2 centre, float dt)
+    /// <summary>
+    /// What the mobs know of the player this frame: its feet (<paramref name="player"/>,
+    /// scene XZ), crouch, jump, speed and heading (the player processes before
+    /// us, so this frame's), and the camera that draws the frame: its place,
+    /// level view direction and horizontal half view angle. Without a camera
+    /// the senses have no view, so nothing is watched.
+    /// </summary>
+    private MobSenses Sense(Vector2 player)
     {
-        MobBrain.Decide(store, _kinds, dt);
+        var senses = new MobSenses
+        {
+            Player = player,
+            Crouching = Target.Crouching,
+            Jumped = Target.JumpedThisFrame,
+            Speed = Target.Speed,
+            Heading = Target.Heading,
+        };
+        Viewport viewport = GetViewport();
+        if (viewport.GetCamera3D() is not Camera3D camera)
+            return senses;
+        Transform3D view = camera.GlobalTransform;
+        var look = new Vector2(-view.Basis.Z.X, -view.Basis.Z.Z);
+        // Straight down (flying) the level direction vanishes: fall back to the body's heading.
+        look = look.LengthSquared() > 1e-8f ? look.Normalized() : MobBrain.Forward(senses.Heading);
+        Vector2 size = viewport.GetVisibleRect().Size;
+        float aspect = size.Y > 0f ? size.X / size.Y : 1f;
+        float half = MobSenses.HorizontalHalfView(camera.Fov, aspect, camera.KeepAspect == Camera3D.KeepAspectEnum.Width);
+        return senses with
+        {
+            Camera = new Vector2(view.Origin.X, view.Origin.Z),
+            View = look,
+            CosHalfView = MathF.Cos(half),
+        };
+    }
+
+    /// <summary>Moves every mob by its wanted step as far as the world lets it, per *Near/far movement*.</summary>
+    private void Step(MobStore store, Vector2 centre, in MobSenses senses, float dt)
+    {
+        MobBrain.Decide(store, _kinds, senses, dt);
         float nearSquared = NearRadius * NearRadius;
         int interval = Math.Max(1, FarUpdateInterval);
         int phase = (int)(_frame++ % (ulong)interval);
@@ -301,7 +339,7 @@ public partial class Mobs : Node3D
             int k = (int)kind[i];
             KindDraw draw = _draws[k];
             float x = position[i].X, y = groundHeight[i], z = position[i].Y;
-            MobPose pose = MobPose.Of(store, i);
+            MobPose pose = MobPose.Of(store, i, _kinds[k]);
             // Custom data x: the animation phase, for vertex animation textures later (0 for now).
             PackInstance(draw.Buffer, slots[k]++ * InstanceFloats, x, y, z, heading[i], pose, 0f);
             Vector3 lo, hi;

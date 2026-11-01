@@ -192,14 +192,14 @@ Measured in Blender 5.2 on 2026-11-01:
   Open them for the user.
 
 ### 4. Senses and startle (test first)
-- [ ] `PlayerController`: read-only `Speed` (horizontal), `JumpedThisFrame`
+- [x] `PlayerController`: read-only `Speed` (horizontal), `JumpedThisFrame`
   and `Heading`, next to the existing `Crouching`.
-- [ ] `MobSenses` (pure) and `Mobs` filling it each frame from `Target`
+- [x] `MobSenses` (pure) and `Mobs` filling it each frame from `Target`
   (now a `PlayerController`) and its camera; `IsWatched(senses, position,
   radius, maxDistance)`.
-- [ ] `MobBrain.Decide(store, settings, senses, dt)`; a new action
+- [x] `MobBrain.Decide(store, settings, senses, dt)`; a new action
   `Startled` (one hop, ~0.4 s) after a player jump within 6 m.
-- [ ] Tests: watched in front, not behind, at the cone's edge widened by
+- [x] Tests: watched in front, not behind, at the cone's edge widened by
   the radius; a jump startles mobs within 6 m only; trees and napping mobs
   don't hop.
 
@@ -450,3 +450,90 @@ Measured in Blender 5.2 on 2026-11-01:
   `Handle is not initialized` exception from `HzbEffect.Initialize`
   (grass); 140 passed anyway, and the two later runs were clean.
 - Not run: smoke test (memory), the full or breakdown bench.
+
+### Task 4: senses and startle (2026-11-01)
+- **Files:** `scripts/MobSenses.cs` (new), `MobBrain.cs`, `MobStore.cs`
+  (`MobAction.Startled`), `MobKinds.cs` (startle settings), `MobPose.cs`,
+  `Mobs.cs`, `PlayerController.cs`; tests in `tests/TestRunner.MobSenses.cs`
+  (5 tests: cone, half view angle, startle radius and hop, trees and
+  hoppers, no allocation), `TestRunner.MobKinds.cs` passes `default`
+  senses. 145 unit tests pass; the four behaviour tests failed on stubs
+  first.
+- **`PlayerController`:** `Speed` (horizontal, m/s, the velocity after
+  boulders zeroed a blocked axis), `JumpedThisFrame` (reset at the start
+  of its `_Process`, set when a jump leaves the ground; flying never
+  jumps), `Heading` (the body's level facing **in the mobs' convention**:
+  0 faces +Z, h faces `MobBrain.Forward(h)`; the body looks along its −Z,
+  so this is *not* `Rotation.Y`). `Crouching` was there. The player
+  processes before `Mobs` (`ProcessOrder.Player`), so the mobs read this
+  frame's values. The player moves on unscaled time, the mobs on scaled
+  time: a jump while time stands still is never seen (`Decide` isn't
+  called).
+- **`MobSenses`** (`readonly record struct`, init properties, build with
+  `new MobSenses { … }` / `with`): `Player` (feet, scene XZ), `Camera`
+  (scene XZ), `View` (unit level XZ direction, zero = no view),
+  `CosHalfView`, `Crouching`, `Jumped`, `Speed`, `Heading`. `default`
+  senses nothing (no jump, no view, player at the origin).
+  `MobSenses.IsWatched(in senses, position, radius, maxDistance)`: within
+  `maxDistance` of the camera and the angle off `View` ≤ half view +
+  asin(radius / distance); a camera inside the radius always watches; no
+  view watches nothing; pitch ignored; no occlusion. Uses `Acos`/`Asin`
+  per call (fine for the trees only; precompute if it ever runs for
+  thousands). `MobSenses.HorizontalHalfView(fovDegrees, aspect,
+  fovIsHorizontal)`: 72° vertical at 16:9 is ±52.25°.
+- **How `Mobs` fills it:** `Mobs.Sense(centre)` each frame the step runs:
+  the player values from `Target` (now typed `PlayerController`), the
+  camera from `GetViewport().GetCamera3D()` (the one that draws the frame,
+  not `Target.Camera`): origin XZ, −Z basis projected level and normalised
+  (straight down falls back to `Forward(Heading)`), aspect from
+  `GetVisibleRect()`, `KeepAspect == Width` means `Fov` is horizontal. No
+  camera → no view. `maxDistance` is the caller's (task 8: the plan says
+  `MaxDistance`; pick the value there).
+- **New signature:** `MobBrain.Decide(store, MobKindSettings[] kinds, in MobSenses senses, float dt)`.
+  The single-brain `Decide(store, MobBrainSettings, dt)` stays for the
+  wander tests: it has **no senses and no kind settings**, so no startle
+  (nor any later behaviour) runs through it.
+- **Startle:** `MobKindSettings.StartleRadius` (6 m; the tree 0 = never),
+  `HopSeconds` 0.4, `HopHeight` 0.35 m (property initialisers, so every
+  kind has them; `Defaults()` sets only the tree's 0). In `Decide`, before
+  the action switch: a jump with the mob strictly closer than its radius
+  and `MobBrain.CanStartle(store, i)` → `Action = Startled`,
+  `Left = HopSeconds`, `TargetHeading = Heading`, `Desired` zero, and the
+  mob skips the rest of that step (the hop advances from the next step,
+  like any new action). `Startled` counts down in the switch's `default`
+  branch with `Wait` (standing, on a timer); when it ends the mob draws
+  its next action from the table (a walk it was on is dropped). A second
+  jump mid-hop doesn't restart it.
+- **`CanStartle`** is the hook for "awake": a `switch` on the action,
+  false only for `Startled` now. **Task 7** adds `MobAction.Nap => false`
+  (the nap wakes on the player coming within 4 m instead, its own rule).
+  **Task 5** (the skeleton's copy jump is "the same hop"): set the action
+  the same way (consider pulling the four assignments into a
+  `Startle(store, i, kind)` helper then) or reuse `MobPose.HopAt`.
+- **Action → pose:** `MobPose.Of(store, i, MobKindSettings kind)` (the
+  kind's settings are a new parameter, `Mobs.Draw` passes `_kinds[k]`):
+  `Startled => new MobPose(Hop: HopAt(Left, kind.HopSeconds, kind.HopHeight))`,
+  where `MobPose.HopAt(left, seconds, height)` = 4h·t(1−t), t = 1 −
+  left/seconds clamped (0 at both ends, h in the middle). Tasks 5–8 add
+  a case per action there, from `Left` (and, if an action needs to know its
+  full length, from the kind's settings, as the hop does).
+- **How a behaviour task adds its actions:** add the value to `MobAction`
+  (after `Startled`; byte enum, nothing indexes by it), its settings to
+  `MobKindSettings` with defaults in `Defaults()`, its trigger in
+  `Decide`'s loop (`kindSettings` is the mob's kind's settings; put a
+  `switch (kind[i])` there for kind-specific rules, as the plan says, rather
+  than more data flags), its running in the action `switch` (anything
+  that isn't `Walk`/`Turn` falls into the timer `default`: give it its own
+  `case` if it moves, writes `Desired` or turns), and its look in
+  `MobPose.Of`. `Resolve` blocks only walks with a non-zero `Desired`: an
+  action that moves (chase, creep) and must react to boulders needs its
+  own handling there (now `Resolve` always begins a `Turn`). Keep
+  `CanStartle` in mind for actions a jump should not interrupt.
+- **Allocation:** `Decide` with senses, `MobPose.Of` and `IsWatched`
+  allocate nothing (tested).
+- **See it in game:** `--mob-kind=zombie --mob-near` (or any kind but the
+  tree), walk up to a mob and press Space within 6 m: it hops once on the
+  spot. `--mob-kind=tree --mob-near`: trees don't. Not judged in motion
+  here (memory: the user judges motion); no screenshots or bench (no
+  rendering change beyond the pose of a hopping mob).
+- Not run: smoke test (memory), benches.

@@ -196,13 +196,13 @@ public partial class TestRunner
         for (int i = 0; i < 8; i++)
             store.Add(new Vector2(10f * i, 0f), 0f, (MobKind)(i % MobKinds.Count));
         const float dt = 1f / 60f;
-        MobBrain.Decide(store, kinds, dt); // the first step draws each mob's walk from its kind's range
+        MobBrain.Decide(store, kinds, default, dt); // the first step draws each mob's walk from its kind's range
         for (int i = 0; i < store.Count; i++)
         {
             MobBrainSettings brain = kinds[(int)store.Kind[i]].Brain;
             Check(store.Action[i] == MobAction.Walk && store.Left[i] == brain.WalkMin, $"mob {i} ({store.Kind[i]}): {store.Action[i]} {store.Left[i]} m, expected a walk of {brain.WalkMin} m");
         }
-        MobBrain.Decide(store, kinds, dt);
+        MobBrain.Decide(store, kinds, default, dt);
         for (int i = 0; i < store.Count; i++)
         {
             float expected = kinds[(int)store.Kind[i]].Brain.WalkSpeed * dt;
@@ -212,7 +212,7 @@ public partial class TestRunner
         // The per-kind step allocates nothing either.
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int step = 0; step < 100; step++)
-            MobBrain.Decide(store, kinds, dt);
+            MobBrain.Decide(store, kinds, default, dt);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Check(allocated == 0, $"100 per-kind steps allocated {allocated} bytes");
     }

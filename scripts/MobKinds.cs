@@ -43,7 +43,7 @@ public static class MobKinds
 
 /// <summary>
 /// The settings of one mob kind: its wander brain (walk speed, weights,
-/// lengths, turns), its collision radius and its height. A class with
+/// lengths, turns), its collision radius, its height and its startle hop. A class with
 /// settable properties, like <see cref="MobBrainSettings"/>, so the tuning
 /// panel can bind them; the brain and the node read them every step.
 /// </summary>
@@ -59,6 +59,14 @@ public sealed class MobKindSettings
     public float Radius { get; set; }
     /// <summary>Top of the head (the tree's crown) above the feet (m): the model's native height.</summary>
     public float Height { get; set; }
+    /// <summary>
+    /// A player jump closer than this (m) startles the mob into one hop
+    /// (<see cref="MobAction.Startled"/>); 0 never (the tree).
+    /// </summary>
+    public float StartleRadius { get; set; } = 6f;
+    /// <summary>How long the hop lasts (s) and how high it lifts the feet (m), at its middle (<see cref="MobPose.Of"/>).</summary>
+    public float HopSeconds { get; set; } = 0.4f;
+    public float HopHeight { get; set; } = 0.35f;
 
     public MobKindSettings(MobKind kind) => Kind = kind;
 
@@ -66,9 +74,9 @@ public sealed class MobKindSettings
     /// New settings for every kind, indexed by kind, with the defaults of
     /// docs/spooky-mobs.md (*Behaviours*): new objects on each call, so two
     /// nodes don't share their tuning. The heights are the OBJs' (spooky-mobs
-    /// task 1). Only the wander brain differs per kind so far: the zombie
-    /// shambles, the mummy walks long and turns little, the tree barely moves
-    /// (it creeps from task 8 on).
+    /// task 1). Every kind but the tree hops when the player jumps within 6 m.
+    /// The wander brain differs per kind: the zombie shambles, the mummy walks
+    /// long and turns little, the tree barely moves (it creeps from task 8 on).
     /// </summary>
     public static MobKindSettings[] Defaults()
     {
@@ -98,6 +106,7 @@ public sealed class MobKindSettings
         MobKindSettings tree = kinds[(int)MobKind.Tree];
         tree.Radius = 0.6f;
         tree.Height = 3.68f;
+        tree.StartleRadius = 0f; // it doesn't hop
         tree.Brain.WalkSpeed = 0.3f;
         tree.Brain.TurnRateDegrees = 20f;
         tree.Brain.WaitMin = 5f;

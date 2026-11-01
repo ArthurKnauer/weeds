@@ -41,7 +41,8 @@ public sealed class MobBrainSettings
 /// it calls <see cref="Decide"/>, moves every mob by its wanted step
 /// (<see cref="MobStore.Desired"/>) as far as the world lets it, and hands the
 /// result to <see cref="Resolve"/>. A walk the world cuts short ends there,
-/// and the mob turns next.
+/// and the mob turns next. What the mobs know of the player comes in as
+/// <see cref="MobSenses"/>, made by the caller (docs/spooky-mobs.md).
 ///
 /// Plain static functions over the <see cref="MobStore"/> arrays: no object
 /// or delegate per mob and no allocation, so the loop scales to herds.
@@ -57,23 +58,41 @@ public static class MobBrain
     /// <summary>
     /// Advances every mob's action by <paramref name="dt"/> seconds and writes
     /// each one's wanted step into <see cref="MobStore.Desired"/> (zero unless
-    /// it walks), each mob by its kind's brain settings (<paramref name="kinds"/>,
-    /// indexed by <see cref="MobKind"/>, e.g. <see cref="MobKindSettings.Defaults"/>).
+    /// it walks), each mob by its kind's settings (<paramref name="kinds"/>,
+    /// indexed by <see cref="MobKind"/>, e.g. <see cref="MobKindSettings.Defaults"/>)
+    /// and what it senses of the player (<paramref name="senses"/>): a player
+    /// jump within a kind's <see cref="MobKindSettings.StartleRadius"/> makes
+    /// each mob that <see cref="CanStartle"/> hop once (<see cref="MobAction.Startled"/>),
+    /// whatever it was doing; afterwards it draws its next action as usual.
     /// Turns happen here, at most the turn rate · dt per step.
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
     /// </summary>
-    public static void Decide(MobStore store, MobKindSettings[] kinds, float dt)
+    public static void Decide(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt)
     {
         if (kinds.Length < MobKinds.Count)
             throw new ArgumentException($"{kinds.Length} kind settings for {MobKinds.Count} kinds", nameof(kinds));
-        Decide(store, null, kinds, dt);
+        Decide(store, null, kinds, senses, dt);
     }
 
-    /// <summary><see cref="Decide(MobStore, MobKindSettings[], float)"/> with one brain for every mob, whatever its kind.</summary>
-    public static void Decide(MobStore store, MobBrainSettings settings, float dt) => Decide(store, settings, null, dt);
+    /// <summary>
+    /// <see cref="Decide(MobStore, MobKindSettings[], in MobSenses, float)"/> with one wander
+    /// brain for every mob, whatever its kind, and no senses: the wander table only.
+    /// </summary>
+    public static void Decide(MobStore store, MobBrainSettings settings, float dt) => Decide(store, settings, null, default, dt);
 
-    // Each mob by `single`, or when that is null by its kind's brain in `kinds`.
-    private static void Decide(MobStore store, MobBrainSettings? single, MobKindSettings[]? kinds, float dt)
+    /// <summary>
+    /// Whether mob <paramref name="i"/> can be startled now: not while it hops
+    /// already (one hop per jump). The hook for actions that ignore a jump
+    /// (spooky-mobs task 7: a napping mummy wakes only when the player comes close).
+    /// </summary>
+    public static bool CanStartle(MobStore store, int i) => store.Action[i] switch
+    {
+        MobAction.Startled => false,
+        _ => true,
+    };
+
+    // Each mob by `single`, or when that is null by its kind's settings in `kinds` (and only then with senses).
+    private static void Decide(MobStore store, MobBrainSettings? single, MobKindSettings[]? kinds, in MobSenses senses, float dt)
     {
         int count = store.Count;
         Vector2[] desired = store.Desired;
@@ -83,12 +102,25 @@ public static class MobBrain
             return;
         }
         float[] heading = store.Heading, left = store.Left, target = store.TargetHeading;
+        Vector2[] position = store.Position;
         MobAction[] action = store.Action;
         MobKind[] kind = store.Kind;
+        bool jumped = kinds != null && senses.Jumped;
+        Vector2 player = senses.Player;
         for (int i = 0; i < count; i++)
         {
-            MobBrainSettings settings = single ?? kinds![(int)kind[i]].Brain;
+            MobKindSettings? kindSettings = kinds?[(int)kind[i]];
+            MobBrainSettings settings = single ?? kindSettings!.Brain;
             desired[i] = Vector2.Zero;
+            if (jumped && position[i].DistanceSquaredTo(player) < kindSettings!.StartleRadius * kindSettings.StartleRadius
+                && CanStartle(store, i))
+            {
+                // Starts now, advancing from the next step, like any action that begins.
+                action[i] = MobAction.Startled;
+                left[i] = Mathf.Max(0f, kindSettings.HopSeconds);
+                target[i] = heading[i];
+                continue;
+            }
             bool done;
             switch (action[i])
             {
@@ -104,7 +136,7 @@ public static class MobBrain
                     done = Mathf.Abs(turn) <= maxTurn;
                     heading[i] = done ? target[i] : WrapAngle(heading[i] + Mathf.Sign(turn) * maxTurn);
                     break;
-                default:
+                default: // Wait, Startled: standing, on a timer
                     left[i] -= dt;
                     done = left[i] <= 0f;
                     break;

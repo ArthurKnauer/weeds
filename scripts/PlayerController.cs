@@ -74,6 +74,26 @@ public partial class PlayerController : Node3D
     /// <summary>Crouch held on foot (Ctrl or C): slower, no sprint, eyes at <see cref="CrouchEyeFraction"/> of the height.</summary>
     public bool Crouching { get; private set; }
 
+    /// <summary>Horizontal speed (m/s) of the last frame's move, after boulders stopped it.</summary>
+    public float Speed { get; private set; }
+
+    /// <summary>The player jumped off the ground in this frame's <c>_Process</c> (read by nodes that process after it, e.g. <see cref="Mobs"/>).</summary>
+    public bool JumpedThisFrame { get; private set; }
+
+    /// <summary>
+    /// Where the body faces (level, the camera's yaw), as an angle about +Y in
+    /// (−π, π]: 0 faces +Z and h faces (sin h, cos h), the mobs' heading
+    /// (<see cref="MobStore.Heading"/>). The body looks along its −Z.
+    /// </summary>
+    public float Heading
+    {
+        get
+        {
+            Vector3 back = GlobalBasis.Z;
+            return Mathf.Atan2(-back.X, -back.Z);
+        }
+    }
+
     /// <summary>The head's height above the feet now: easing between standing and crouching.</summary>
     public float CurrentEyeHeight => _eyeHeight;
 
@@ -220,6 +240,7 @@ public partial class PlayerController : Node3D
             ? Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack)
             : Vector2.Zero;
         Crouching = !Flying && InputEnabled && Input.IsActionPressed(InputActions.Crouch);
+        JumpedThisFrame = false;
         bool sprinting = !Crouching && InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
         Vector3 position = Flying ? Fly(dt, input) : Walk(dt, input, sprinting);
         if (_ground is IObstacles obstacles)
@@ -250,6 +271,7 @@ public partial class PlayerController : Node3D
         }
 
         var horizontal = new Vector2(_velocity.X, _velocity.Z);
+        Speed = horizontal.Length();
         GlobalPosition = position;
         AdvanceGait(dt, horizontal.Length(), wasGrounded, fallSpeed);
         UpdateCamera(dt, horizontal.Length(), sprinting);
@@ -275,6 +297,7 @@ public partial class PlayerController : Node3D
         {
             _velocity.Y = JumpVelocity;
             _grounded = false;
+            JumpedThisFrame = true;
         }
 
         _velocity.Y -= Gravity * dt;

@@ -60,7 +60,8 @@ public partial class TestRunner
                 continue;
             (MobStore other, _) = MobsAt((MobKind)k, 5f);
             DecideFrames(other, kinds, senses, 60);
-            Check(other.Action[0] != MobAction.Mimic && other.Heading[0] == 0f,
+            // (An unwatched tree turns, though, to face the player and creep, task 8.)
+            Check(other.Action[0] != MobAction.Mimic && (other.Heading[0] == 0f || (MobKind)k == MobKind.Tree),
                 $"a {MobKinds.Name((MobKind)k)} at 5 m does {other.Action[0]}, heading {other.Heading[0]}");
         }
 

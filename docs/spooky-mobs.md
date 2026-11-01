@@ -227,11 +227,11 @@ Measured in Blender 5.2 on 2026-11-01:
 - [x] Hand over: `--mob-kind=mummy --mob-near`.
 
 ### 8. Tree: creeps when not watched (test first)
-- [ ] Action `Creep`: unwatched trees within 60 m move towards the player,
+- [x] Action `Creep`: unwatched trees within 60 m move towards the player,
   stopping at 6 m; watched trees freeze exactly (position, heading, pose).
-- [ ] Tests: frozen while watched (no change across frames), moves while
+- [x] Tests: frozen while watched (no change across frames), moves while
   behind the camera, never closer than 6 m.
-- [ ] Hand over: `--mob-kind=tree --mob-near`.
+- [x] Hand over: `--mob-kind=tree --mob-near`.
 
 ### 9. Tuning panel
 - [ ] F7 → Mobs: the spawn mix, and one section per kind with its
@@ -740,4 +740,69 @@ Measured in Blender 5.2 on 2026-11-01:
   dizzy spin. Naps come about one action in six: walk up to a lying mummy
   (within 4 m) and it jumps up and walks off away from you; jump from 5 m
   and it sleeps on. The motion is the user's to judge.
+- Not run: smoke test (memory), benches (task 10).
+
+### Task 8: tree, creeps when not watched (2026-11-01)
+- **Files:** `MobStore.cs` (`MobAction.Creep`), `MobBrain.cs` (`Watched`, the
+  tree's rule, the `Creep` case, `CreepLetGo`), `MobKinds.cs` (tree settings),
+  `MobSenses.cs` (3D view: `Eye`, `Look`, `CosHalfDiagonal`, `DiagonalHalfView`,
+  an `IsWatched(senses, Vector3 centre, …)` overload), `Mobs.cs` (`Sense`
+  fills the 3D view); tests in `tests/TestRunner.MobTree.cs` (7 tests). Two
+  older tests changed because an unwatched tree near a player now creeps:
+  `MobStartleSkipsTreesAndHoppers` checks "no hop, upright" instead of
+  "still waiting", and the skeleton's "other kinds don't copy" lets the
+  tree turn (to face the player). 174 unit tests pass; the five behaviour
+  tests failed on stubs first (the mesh-radius one is a data guard and
+  passed from the start).
+- **Settings** (`MobKindSettings`, read only for trees; task 9 puts them in
+  the tree's section): `WatchRadius` (0 for other kinds; the tree 2.35 m),
+  `WatchDistance` 250 m, `CreepRadius` 60, `CreepSpeed` 2 m/s,
+  `CreepStopDistance` 6 m (feet to feet), `CreepTurnRateDegrees` 360.
+  Constant `MobBrain.CreepLetGo` 1 m (a creeping tree goes back to
+  wandering beyond 61 m).
+- **Watched by the visual size:** `MobBrain.Watched(store, i, kind, senses)`
+  tests a sphere of `WatchRadius` about the middle of the tree's height
+  (`GroundHeight + Height / 2`). From `tree.obj`: every vertex lies within
+  2.286 m of (0, 1.84, 0) (horizontally within 2.194 m of the trunk axis;
+  the trunk below 1 m within 1.36 m), so 2.35 m holds the whole mesh with a
+  few cm to spare; a test checks this against the mesh, so a new model that
+  outgrows it fails. The collision `Radius` (0.6 m) stays the trunk's.
+- **Pitch and flying (plan extension, not a redesign):** the plan's level
+  test (`IsWatched` on XZ, pitch ignored) misses the ground below a camera
+  high up looking down when it lies "behind" the level view (flying 80 m up,
+  the ground within ~70 m all round is on screen). The 3D overload is the
+  union of that level test and a round cone about the camera's 3D view
+  direction through the screen's corners (±55.99° at 72° vertical, 16:9),
+  widened by asin(r / d), within `WatchDistance` of the eye. Both err on the
+  safe side (frozen): the round cone by ~4° beyond the sides of a 16:9
+  screen; the level test freezes trees in front of a camera looking at the
+  sky. The level `IsWatched` is unchanged (task 4's tests hold).
+- **Rule order:** the tree's case in `Decide`'s kind `switch` runs first:
+  watched → `continue` (nothing changes, `Desired` stays zero, at any
+  distance within `WatchDistance`, a wander walk, turn or wait too, so its
+  `Left` holds). Then, unwatched within `CreepRadius` and not creeping →
+  `Begin(Creep)` (it moves from the next step; a walk it was on is
+  dropped). The tree's `StartleRadius` is 0, so no hop ever. **Decision:**
+  a watched tree beyond 60 m freezes too (the plan's "far trees wander as
+  usual" reads as "when nobody looks"): a tree seen walking anywhere would
+  break the joke. `WatchDistance` is above the despawn radius (210 m) so
+  every drawn tree counts.
+- **`Creep` running:** turns to face the player at `CreepTurnRateDegrees`
+  and moves **straight along the line to the player** (not along its
+  heading, so the distance never drops below `CreepStopDistance`, even
+  mid-turn) by min(`CreepSpeed` · dt, distance − stop). At the stop it
+  stands facing the player (still `Creep`); a player who walks closer is not
+  backed away from. Ends beyond `CreepRadius + CreepLetGo` and draws a wander
+  action. Pose: upright (`MobPose.Of` default). `Resolve` doesn't block it
+  (only `Walk`): near the player a boulder slides it along, as for the chase.
+- **Known limits:** creeping trees have no mob-to-mob collision: trees from
+  the same side end up on the same 6 m spot, overlapping (phase 2's
+  neighbour grid). The watch test ignores occlusion (a tree behind a hill
+  counts as watched and stays put). Only the camera that draws the frame
+  watches: a second view (none now) would see trees move.
+- **Allocation:** watching, creeping and wandering allocate nothing
+  (tested; the test checks a tree crept, wandered and was watched).
+- **Seen in game:** only a startup check (`--mob-kind=tree --mob-near
+  --screenshot`, no errors; trees in view standing). The motion is the
+  user's to judge.
 - Not run: smoke test (memory), benches (task 10).

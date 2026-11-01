@@ -227,7 +227,8 @@ public partial class Mobs : Node3D
     /// What the mobs know of the player this frame: its feet (<paramref name="player"/>,
     /// scene XZ), crouch, jump, speed, heading and body radius (the player processes before
     /// us, so this frame's), and the camera that draws the frame: its place,
-    /// level view direction and horizontal half view angle. Without a camera
+    /// level view direction and horizontal half view angle, and in 3D its place, view
+    /// direction and half view angle to the corners. Without a camera
     /// the senses have no view, so nothing is watched.
     /// </summary>
     private MobSenses Sense(Vector2 player)
@@ -250,12 +251,16 @@ public partial class Mobs : Node3D
         look = look.LengthSquared() > 1e-8f ? look.Normalized() : MobBrain.Forward(senses.Heading);
         Vector2 size = viewport.GetVisibleRect().Size;
         float aspect = size.Y > 0f ? size.X / size.Y : 1f;
-        float half = MobSenses.HorizontalHalfView(camera.Fov, aspect, camera.KeepAspect == Camera3D.KeepAspectEnum.Width);
+        bool fovIsHorizontal = camera.KeepAspect == Camera3D.KeepAspectEnum.Width;
+        float half = MobSenses.HorizontalHalfView(camera.Fov, aspect, fovIsHorizontal);
         return senses with
         {
             Camera = new Vector2(view.Origin.X, view.Origin.Z),
             View = look,
             CosHalfView = MathF.Cos(half),
+            Eye = view.Origin,
+            Look = (-view.Basis.Z).Normalized(),
+            CosHalfDiagonal = MathF.Cos(MobSenses.DiagonalHalfView(camera.Fov, aspect, fovIsHorizontal)),
         };
     }
 

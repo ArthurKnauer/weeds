@@ -141,8 +141,9 @@ public partial class TestRunner
         const float dt = 1f / 60f;
         var jumping = new MobSenses { Player = Vector2.Zero, Jumped = true };
         MobBrain.Decide(trees, kinds, jumping, dt);
+        // (Unwatched, the trees begin to creep instead, task 8: no hop, upright.)
         for (int i = 0; i < trees.Count; i++)
-            Check(trees.Action[i] == MobAction.Wait, $"tree {i} does {trees.Action[i]} after a jump nearby");
+            Check(trees.Action[i] != MobAction.Startled && MobPose.Of(trees, i, kinds[(int)MobKind.Tree]).IsZero, $"tree {i} does {trees.Action[i]} after a jump nearby");
 
         // Every other kind hops.
         for (int k = 0; k < MobKinds.Count; k++)

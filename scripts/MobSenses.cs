@@ -34,6 +34,12 @@ public readonly record struct MobSenses
     public float Heading { get; init; }
     /// <summary>The player's body radius (m, <see cref="PlayerController.BodyRadius"/>): a bump is closer than this plus the mob's.</summary>
     public float PlayerRadius { get; init; }
+    /// <summary>The camera in 3D (scene, m): <see cref="Camera"/> with its height.</summary>
+    public Vector3 Eye { get; init; }
+    /// <summary>Where the camera looks in 3D, pitch included: a unit vector, or zero for no view.</summary>
+    public Vector3 Look { get; init; }
+    /// <summary>Cosine of the half view angle to the screen's corners (<see cref="DiagonalHalfView"/>).</summary>
+    public float CosHalfDiagonal { get; init; }
 
     /// <summary>
     /// True when a mob at <paramref name="position"/> with radius
@@ -60,6 +66,51 @@ public readonly record struct MobSenses
         float off = MathF.Acos(Math.Clamp(to.Dot(senses.View) / distance, -1f, 1f));
         float half = MathF.Acos(Math.Clamp(senses.CosHalfView, -1f, 1f));
         return off <= half + MathF.Asin(radius / distance);
+    }
+
+    /// <summary>
+    /// True when a sphere at <paramref name="centre"/> (scene, m) with radius
+    /// <paramref name="radius"/> may be in view, pitch included: either the level test
+    /// (<see cref="IsWatched(in MobSenses, Vector2, float, float)"/> on the centre's XZ, the
+    /// plan's definition) or the pitched one says so. The pitched test is a round cone about
+    /// <see cref="Look"/> through the screen's corners (<see cref="CosHalfDiagonal"/>), which holds
+    /// the whole view frustum, widened by the sphere's angular radius, within
+    /// <paramref name="maxDistance"/> of <see cref="Eye"/>: from high up, looking down, it catches
+    /// the ground below, which the level test misses when it lies behind the level view. Both err
+    /// on the side of watched (the round cone by ~4° at the sides of a 16:9 screen); no occlusion.
+    /// </summary>
+    public static bool IsWatched(in MobSenses senses, Vector3 centre, float radius, float maxDistance)
+    {
+        if (IsWatched(senses, new Vector2(centre.X, centre.Z), radius, maxDistance))
+            return true;
+        if (senses.Look == Vector3.Zero)
+            return false;
+        Vector3 to = centre - senses.Eye;
+        float distanceSquared = to.LengthSquared();
+        if (distanceSquared > maxDistance * maxDistance)
+            return false;
+        radius = MathF.Max(0f, radius);
+        if (distanceSquared <= radius * radius)
+            return true;
+        float distance = MathF.Sqrt(distanceSquared);
+        float off = MathF.Acos(Math.Clamp(to.Dot(senses.Look) / distance, -1f, 1f));
+        float half = MathF.Acos(Math.Clamp(senses.CosHalfDiagonal, -1f, 1f));
+        return off <= half + MathF.Asin(radius / distance);
+    }
+
+    /// <summary>
+    /// The half view angle (radians) to the screen's corners of a camera with
+    /// <paramref name="fovDegrees"/> at <paramref name="aspect"/> (as
+    /// <see cref="HorizontalHalfView"/>): atan(√(tan² h + tan² v)), h and v the horizontal and
+    /// vertical half angles. A round cone of this half angle holds the whole view.
+    /// </summary>
+    public static float DiagonalHalfView(float fovDegrees, float aspect, bool fovIsHorizontal)
+    {
+        float tanHalf = MathF.Tan(Mathf.DegToRad(fovDegrees) / 2f);
+        aspect = MathF.Max(1e-6f, aspect);
+        float across = fovIsHorizontal ? tanHalf : tanHalf * aspect;
+        float up = fovIsHorizontal ? tanHalf / aspect : tanHalf;
+        return MathF.Atan(MathF.Sqrt(across * across + up * up));
     }
 
     /// <summary>

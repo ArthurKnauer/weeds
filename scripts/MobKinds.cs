@@ -164,6 +164,33 @@ public sealed class MobKindSettings
     /// <summary>The dizzy spin (degrees per second, a real turn of its heading); it wobbles by <see cref="WobbleDegrees"/> at <see cref="WobbleHz"/>.</summary>
     public float DizzySpinDegrees { get; set; } = 180f;
 
+    // The tree's creep (docs/spooky-mobs.md, *Behaviours*); the other kinds don't read these.
+    /// <summary>
+    /// Watched (<see cref="MobBrain.Watched"/>), the tree freezes: it counts as in view when the
+    /// sphere of this radius (m) about the middle of its height (<see cref="Height"/> / 2 above
+    /// its feet) is, within <see cref="WatchDistance"/> of the camera. The tree's 2.35 m holds its
+    /// whole mesh (2.29 m at most from the middle), so a branch poking into view counts; its
+    /// collision <see cref="Radius"/> is only the trunk. 0 for the other kinds (not read).
+    /// </summary>
+    public float WatchRadius { get; set; }
+    /// <summary>
+    /// The farthest (m) from the camera a tree counts as watched: beyond the mobs' despawn
+    /// radius (210 m), so every tree that is drawn freezes in view, the far wanderers too.
+    /// </summary>
+    public float WatchDistance { get; set; } = 250f;
+    /// <summary>
+    /// Unwatched within this distance (m) of the player, the tree creeps towards it
+    /// (<see cref="MobAction.Creep"/>); farther off it wanders. It lets go beyond this plus
+    /// <see cref="MobBrain.CreepLetGo"/>.
+    /// </summary>
+    public float CreepRadius { get; set; } = 60f;
+    /// <summary>How fast the unwatched tree creeps (m/s).</summary>
+    public float CreepSpeed { get; set; } = 2f;
+    /// <summary>The creeping tree stops this far (m, feet to feet) from the player, never closer.</summary>
+    public float CreepStopDistance { get; set; } = 6f;
+    /// <summary>How fast the creeping tree turns to face the player (degrees per second; nobody sees it).</summary>
+    public float CreepTurnRateDegrees { get; set; } = 360f;
+
     public MobKindSettings(MobKind kind) => Kind = kind;
 
     /// <summary>
@@ -206,6 +233,7 @@ public sealed class MobKindSettings
         tree.Radius = 0.6f;
         tree.Height = 3.68f;
         tree.StartleRadius = 0f; // it doesn't hop
+        tree.WatchRadius = 2.35f;
         tree.Brain.WalkSpeed = 0.3f;
         tree.Brain.TurnRateDegrees = 20f;
         tree.Brain.WaitMin = 5f;

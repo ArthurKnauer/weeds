@@ -72,6 +72,14 @@ public enum MobAction : byte
     /// <see cref="MobKindSettings.WakeSeconds"/>.
     /// </summary>
     Woken,
+    /// <summary>
+    /// The tree creeps towards the player while nobody watches it (<see cref="MobBrain.Watched"/>),
+    /// within <see cref="MobKindSettings.CreepRadius"/>: it turns to face the player and moves
+    /// straight at it at <see cref="MobKindSettings.CreepSpeed"/>, stopping
+    /// <see cref="MobKindSettings.CreepStopDistance"/> away. Watched, it freezes (this action
+    /// and any other). <see cref="MobStore.Left"/> is unused (0).
+    /// </summary>
+    Creep,
 }
 
 /// <summary>

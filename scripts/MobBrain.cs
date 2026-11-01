@@ -68,6 +68,12 @@ public static class MobBrain
     public const float HugLetGo = 0.5f;
 
     /// <summary>
+    /// A creeping tree lets go this far (m) beyond its <see cref="MobKindSettings.CreepRadius"/>,
+    /// so a player on the rim doesn't flip it between creeping and wandering every frame.
+    /// </summary>
+    public const float CreepLetGo = 1f;
+
+    /// <summary>
     /// Advances every mob's action by <paramref name="dt"/> seconds and writes
     /// each one's wanted step into <see cref="MobStore.Desired"/> (zero unless
     /// it walks), each mob by its kind's settings (<paramref name="kinds"/>,
@@ -89,7 +95,11 @@ public static class MobBrain
     /// <see cref="MobKindSettings.NapWeight"/>); the player within its <see cref="MobKindSettings.WakeRadius"/>
     /// wakes a napping mummy (<see cref="MobAction.Woken"/>: it jumps up and walks away from the
     /// player), which goes before the startle: a jump farther off doesn't stir it. Its bonk on a
-    /// boulder comes from <see cref="Resolve(MobStore, int, Vector2, MobKindSettings)"/>.
+    /// boulder comes from <see cref="Resolve(MobStore, int, Vector2, MobKindSettings)"/>. The tree
+    /// freezes exactly while <see cref="Watched"/> (first, so no rule moves it, at any distance), and
+    /// unwatched within its <see cref="MobKindSettings.CreepRadius"/> creeps towards the player
+    /// (<see cref="MobAction.Creep"/>), stopping <see cref="MobKindSettings.CreepStopDistance"/> away;
+    /// farther off it wanders. It never hops.
     /// Turns happen here, at most the turn rate · dt per step.
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
     /// </summary>
@@ -169,6 +179,16 @@ public static class MobBrain
                             continue;
                         }
                         break;
+                    case MobKind.Tree:
+                        // Watched, it freezes exactly: whatever it does (a walk too) waits, and nothing changes.
+                        if (Watched(store, i, kindSettings, senses))
+                            continue;
+                        if (action[i] != MobAction.Creep && toPlayer < kindSettings.CreepRadius * kindSettings.CreepRadius)
+                        {
+                            Begin(store, i, MobAction.Creep, 0f);
+                            continue;
+                        }
+                        break;
                 }
             }
             if (jumped && toPlayer < hopRadius * hopRadius && CanStartle(store, i))
@@ -217,6 +237,21 @@ public static class MobBrain
                     // Not into the player: it stops where the bodies touch (the hug starts before that).
                     float reach = Mathf.Max(0f, toward.Length() - kindSettings.Radius - senses.PlayerRadius);
                     desired[i] = Forward(heading[i]) * Mathf.Min(Mathf.Max(0f, kindSettings.ChaseSpeed) * dt, reach);
+                    break;
+                case MobAction.Creep:
+                    // Unwatched (watched trees don't get here): face the player and move straight at it, up to the stop distance.
+                    float creepLetGo = kindSettings == null ? -1f : kindSettings.CreepRadius + CreepLetGo;
+                    done = toPlayer > creepLetGo * creepLetGo || kindSettings == null;
+                    if (done)
+                        break;
+                    Vector2 toPlayerStep = player - position[i];
+                    target[i] = HeadingTo(toPlayerStep, heading[i]);
+                    heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, kindSettings!.CreepTurnRateDegrees)) * dt);
+                    float distance = Mathf.Sqrt(toPlayer);
+                    float gap = distance - Mathf.Max(0f, kindSettings.CreepStopDistance);
+                    // Straight along the line to the player, so it never gets closer than the stop distance.
+                    if (gap > 0f)
+                        desired[i] = toPlayerStep / distance * Mathf.Min(Mathf.Max(0f, kindSettings.CreepSpeed) * dt, gap);
                     break;
                 case MobAction.Hug:
                     // Stands facing the player, bumping (Left: the time into the bump), until the player leaves.
@@ -399,6 +434,20 @@ public static class MobBrain
             return true;
         float cosHalf = Mathf.Cos(Mathf.DegToRad(Math.Clamp(kind.SightHalfAngleDegrees, 0f, 180f)));
         return to.Dot(Forward(heading)) >= cosHalf * Mathf.Sqrt(distanceSquared);
+    }
+
+    /// <summary>
+    /// Whether mob <paramref name="i"/> may be in view by <paramref name="kind"/>'s visual size, not its
+    /// collision radius: the sphere of <see cref="MobKindSettings.WatchRadius"/> about the middle of its
+    /// height above its ground (<see cref="MobStore.GroundHeight"/>), within
+    /// <see cref="MobKindSettings.WatchDistance"/> of the camera
+    /// (<see cref="MobSenses.IsWatched(in MobSenses, Vector3, float, float)"/>, pitch included).
+    /// </summary>
+    public static bool Watched(MobStore store, int i, MobKindSettings kind, in MobSenses senses)
+    {
+        Vector2 p = store.Position[i];
+        var centre = new Vector3(p.X, store.GroundHeight[i] + kind.Height / 2f, p.Y);
+        return MobSenses.IsWatched(senses, centre, kind.WatchRadius, kind.WatchDistance);
     }
 
     /// <summary>The heading that faces <paramref name="to"/> (XZ), or <paramref name="fallback"/> for a zero vector.</summary>

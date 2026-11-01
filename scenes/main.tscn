@@ -40,6 +40,7 @@
 [ext_resource type="Script" path="res://scripts/Boulders.cs" id="40_boulders"]
 [ext_resource type="Script" path="res://scripts/SunShafts.cs" id="41_sun_shafts"]
 [ext_resource type="Script" uid="uid://dguk2irc23tf4" path="res://scripts/Clouds.cs" id="42_clouds_mode"]
+[ext_resource type="Script" path="res://scripts/Mobs.cs" id="43_mobs"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -380,6 +381,12 @@ ShadowCastingDistance = 12.0
 script = ExtResource("40_boulders")
 Target = NodePath("../Player")
 Ground = NodePath("../Terrain")
+
+[node name="Mobs" type="Node3D" parent="." node_paths=PackedStringArray("Target", "Ground", "Terrain")]
+script = ExtResource("43_mobs")
+Target = NodePath("../Player")
+Ground = NodePath("../Boulders")
+Terrain = NodePath("../Terrain")
 
 [node name="Player" type="Node3D" parent="." unique_id=1450333719 node_paths=PackedStringArray("Ground", "Head", "Camera", "FaceAtStart")]
 script = ExtResource("4_player")

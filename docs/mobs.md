@@ -149,13 +149,13 @@ does not redesign later tasks on its own.
 - [x] Keep it within ~300–500 triangles.
 
 ### 4. `Mobs` node: spawn, step, draw
-- [ ] `scripts/Mobs.cs` (`Node3D`), shaped after `Boulders.cs`:
+- [x] `scripts/Mobs.cs` (`Node3D`), shaped after `Boulders.cs`:
   - Exports: `Target` (the player), `Ground` (the `Boulders` node, which
     is both `IGround` and `IObstacles`), `Count`, the radii, walk speed
     (~1.2 m/s), `Seed`, and the brain settings.
   - `--no-mobs` leaves the mobs out.
   - Validate the refs with `NodeRefs`.
-- [ ] Each frame:
+- [x] Each frame:
   - `MobBrain.Decide` over the store.
   - Ground work per *Near/far movement*. Near mobs go through
     `IObstacles.Slide` (the mob's radius, a step height of about 0.3 m)
@@ -166,15 +166,15 @@ does not redesign later tasks on its own.
   - Write the MultiMesh with `RenderingServer.MultimeshSetBuffer` from one
     reused float array (transform plus custom data). Yaw comes from the
     heading.
-- [ ] Hook up `WorldOrigin.Shifted`, the visibility notification (as in
+- [x] Hook up `WorldOrigin.Shifted`, the visibility notification (as in
   `Boulders`) and the custom AABB.
-- [ ] Add the node to `scenes/main.tscn` after `Boulders`. Then refresh
+- [x] Add the node to `scenes/main.tscn` after `Boulders`. Then refresh
   the import cache (memory: *Godot binary and test commands*).
-- [ ] Wrap the step in `FrameProfiler.Measure("Mobs")`.
-- [ ] Profile it with 5,000 mobs on the command line (`--mob-count=5000`,
+- [x] Wrap the step in `FrameProfiler.Measure("Mobs")`.
+- [x] Profile it with 5,000 mobs on the command line (`--mob-count=5000`,
   wide enough for the radius): the `Mobs` time in the perf panel should
   stay well below 1 ms. Note the number. It is the headroom for herds.
-- [ ] Verify: build, unit tests, and a screenshot at the default spawn
+- [x] Verify: build, unit tests, and a screenshot at the default spawn
   (banner, `--windowed`). Mobs must be visible, stand on the ground, not
   float or sink, and face the way they walk. Open the image for the user
   (memory: *Open images for the user*). Motion is the user's to judge
@@ -357,3 +357,79 @@ Other:
   move with the rest, not an array in the node indexed by slot. Task 1/2's
   store has no Y yet: add it there (and to `RemoveAt`, plus the
   `RemoveAt` test).
+
+**Task 4 (`Mobs` node), 2026-11-01:**
+- Files: `scripts/Mobs.cs` (`partial class Mobs : Node3D`), node `Mobs` in
+  `scenes/main.tscn` right after `Boulders` (ext_resource id `43_mobs`, no
+  uid line, like `40_boulders`); `MobStore.GroundHeight` (float per mob,
+  scene Y of the feet, moved by `RemoveAt`, 0 on `Add`; the node fills it);
+  tests in `tests/TestRunner.Mobs.cs`: the `RemoveAt` test covers
+  `GroundHeight`, plus *an instance packs in Godot's MultiMesh layout* and
+  *resolving the whole wanted step only stores the position* (130 unit
+  tests pass). `CommandLine.cs` header lists `--no-mobs` and `--mob-count`;
+  **README not yet** (task 5).
+- Exports: `Target` (player), `Ground` (the `Boulders` node, checked for
+  `IGround` and `IObstacles`), `Terrain` (the `Terrain` node, `IGround`),
+  `Count` 50, `SpawnNearRadius` 15, `SpawnMinRadius` 120, `SpawnMaxRadius`
+  200, `DespawnRadius` 210, `NearRadius` 40, `FarUpdateInterval` 4,
+  `StepHeight` 0.3, `TeleportDistance` 150, `Seed` 4211, and in the group
+  *Brain*: `WalkSpeed` 1.2, the three weights, walk and wait ranges,
+  `TurnBetaA/B`, `TurnRateDegrees`. The spawner and brain exports are
+  pass-through properties onto the node's private `MobSpawnSettings` and
+  `MobBrainSettings`, so the tuning panel can bind them and the next frame
+  uses the value. **Changing `Count` or `Seed` does nothing yet** (task 5):
+  a respawn must make a new `MobStore` (and MultiMesh allocation, buffer)
+  when the count exceeds the capacity, then `MobSpawning.FirstFill`. The
+  store is sized to `Count` once in `_Ready`; the buffer
+  (`Mobs.InstanceFloats` = 16 floats per instance) and
+  `MultimeshAllocateData` use the same capacity, and `InitInstance` writes
+  the constant entries of every slot once. `Mobs.Store` exposes the store.
+- Flags: `--no-mobs` (the node turns off processing in `_Ready`; frame
+  pixel-identical to the build without the node), `--mob-count=N` (read in
+  `_Ready`, before the store is sized).
+- Frame order (default process priority, after `Boulders` in tree order,
+  so after the player and the floating origin): first frame →
+  `FirstFill` (the player's `_Ready` runs after ours, so not in `_Ready`);
+  a world-space jump of the target by more than `TeleportDistance` →
+  `FirstFill` again (re-seeds: the start's pattern around the new spot).
+  150 m, not 100 m: G jumps exactly 100 m and turns around to look back,
+  and a respawn keeps the mobs it looks at (the ring still covers the
+  inner disc but for a sliver). Then, with the scaled `delta` (capped at
+  0.1 s; time stop skips the step) `Decide` and the ground loop: near mobs
+  (< `NearRadius`) that walk go through `IObstacles.Slide` (radius
+  `MobMesh.Radius`, `StepHeight`) and `IGround.TryGetHeight` from a step
+  above the feet, then `Resolve`; far mobs move the whole step and look up
+  the terrain height when `(frame + i) % FarUpdateInterval == 0`. Mobs that
+  can't be blocked (far, or standing still) get their position stored
+  directly instead of through `Resolve` (equivalent, guarded by the test
+  above). Then `Respawn`, heights for the new mobs, and the buffer:
+  `MultimeshSetCustomAabb` (tight around the mobs as they stand, plus the
+  mesh's reach at any yaw), `MultimeshSetBuffer`, `MultimeshSetVisibleInstances`.
+  Respawn and the buffer write run while time stands still too (cheap).
+- Rendering: one RenderingServer instance (`InstanceCreate2`) on a
+  MultiMesh with `customDataFormat: true` (custom data x = phase, 0), shadow
+  casting at its default (on). `NotificationVisibilityChanged` shows/hides
+  the instance, so task 6's bench step can hide the node; the step keeps
+  running while hidden. `WorldOrigin.Shifted` moves the XZ positions.
+- **Stress (5000 mobs)**, `--mob-count=5000 --no-focus-pause --perf-dump`
+  (the perf panel's CPU section, 0.5 s window), Ryzen 9 7950X:
+  `Mobs` **0.85 ms** in the normal Debug build (both runs), 0.56–0.57 ms with
+  `dotnet build --no-incremental -p:Optimize=true` (closer to an export).
+  50 mobs cost about 1 % of that. Allocation: none measurable (the managed
+  KB/frame line doesn't move with the step or draw switched off). Debug
+  breakdown at 5000 (by switching parts off, before the last tweaks):
+  `Decide` ~0.22 ms, far height lookups (`WorldNoise.Height`, ~1250 a
+  frame) ~0.33, `Resolve` ~0.19 (now only for walking near mobs), buffer
+  write ~0.12, near ground work ~0.09, respawn ~0.03. So it's "below 1 ms"
+  but not "well below" in Debug: `FarUpdateInterval` 8 would save ~0.15 ms,
+  `Parallel.For` over the far mobs is the step after that.
+- Look (`docs/visual/2026-11-01-mobs/`): at the default spawn five or so
+  mobs show at 60–200 m, half hidden in the grass; with 1500 mobs the eyes
+  read from ~15 m, and with the grass hidden the feet sit on the terrain.
+  The eyes look a little bluish in this backlit default light (sky fill on
+  the white sclera); fine for placeholders.
+- For task 6: the node is `../Mobs` from the root, hide it with
+  `Visible = false`. No shadow-cascade work was done; per the plan, check
+  there first if it costs more than ~0.05 ms.
+- Not exercised in a run: time stop (T), the floating-origin shift and the
+  teleport refill (code only). The smoke test was not run (memory).

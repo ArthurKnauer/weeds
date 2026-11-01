@@ -8,12 +8,15 @@ namespace Meadow.Tests;
 // (MobMesh); marked [Test], run by TestRunner.
 public partial class TestRunner
 {
-    /// <summary>A store of <paramref name="count"/> mobs on a 10 m grid, all facing +Z.</summary>
+    /// <summary>A store of <paramref name="count"/> mobs on a 10 m grid, all facing +Z, each on its own ground height.</summary>
     private static MobStore MobsOnGrid(int count, int seed)
     {
         var store = new MobStore(count, seed);
         for (int i = 0; i < count; i++)
-            store.Add(new Vector2(i % 8 * 10f, i / 8 * 10f), 0f);
+        {
+            int added = store.Add(new Vector2(i % 8 * 10f, i / 8 * 10f), 0f);
+            store.GroundHeight[added] = 0.5f * i + 1f;
+        }
         return store;
     }
 
@@ -26,7 +29,7 @@ public partial class TestRunner
     }
 
     private static bool MobsMatch(MobStore a, int i, MobStore b, int j) =>
-        a.Position[i] == b.Position[j] && a.Heading[i] == b.Heading[j] && a.Action[i] == b.Action[j]
+        a.Position[i] == b.Position[j] && a.GroundHeight[i] == b.GroundHeight[j] && a.Heading[i] == b.Heading[j] && a.Action[i] == b.Action[j]
         && a.Left[i] == b.Left[j] && a.TargetHeading[i] == b.TargetHeading[j] && a.Rng[i] == b.Rng[j]
         && a.Desired[i] == b.Desired[j];
 
@@ -241,6 +244,7 @@ public partial class TestRunner
         Check(store.Count == 4 && MobsMatch(store, 3, reference, 3), "removing the last mob changed another");
         int added = store.Add(Vector2.Zero, 0f);
         Check(added == 4 && store.Count == 5, $"Add after removals went to slot {added}, count {store.Count}");
+        Check(store.GroundHeight[added] == 0f, $"a new mob starts on ground height {store.GroundHeight[added]}, not 0");
         // A respawn in a freed slot draws its own numbers, not those the slot's first mob started with.
         MobStore fresh = MobsOnGrid(6, 13);
         for (int i = 0; i < fresh.Count; i++)
@@ -259,6 +263,56 @@ public partial class TestRunner
             MobStep(store, settings, 1f / 60f);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Check(allocated == 0, $"100 steps allocated {allocated} bytes");
+    }
+
+    // The Mobs node relies on this: it stores the position of a mob that moved its
+    // whole wanted step (or stood still) itself and calls Resolve only for near mobs
+    // that boulders may have cut short.
+    [Test("Mobs: resolving the whole wanted step only stores the position")]
+    private static void MobResolveUnblockedIsAStore()
+    {
+        var settings = new MobBrainSettings();
+        MobStore resolved = MobsOnGrid(16, 23), stored = MobsOnGrid(16, 23);
+        for (int step = 0; step < 2000; step++)
+        {
+            MobStep(resolved, settings, 1f / 60f);
+            MobBrain.Decide(stored, settings, 1f / 60f);
+            for (int i = 0; i < stored.Count; i++)
+                stored.Position[i] += stored.Desired[i];
+        }
+        for (int i = 0; i < resolved.Count; i++)
+            Check(MobsMatch(resolved, i, stored, i), $"mob {i} differs when its unblocked steps skip Resolve");
+    }
+
+    [Test("Mobs: an instance packs in Godot's MultiMesh layout, yawed to face the heading")]
+    private static void MobInstancePacking()
+    {
+        var buffer = new float[2 * Mobs.InstanceFloats];
+        Array.Fill(buffer, float.NaN); // an entry neither call writes shows
+        Mobs.InitInstance(buffer, Mobs.InstanceFloats);
+        var origin = new Vector3(3f, -2f, 7f);
+        foreach (float heading in new[] { 0f, 0.4f, -1.9f, Mathf.Pi, 2.7f })
+        {
+            Mobs.PackInstance(buffer, Mobs.InstanceFloats, origin.X, origin.Y, origin.Z, heading, 0.25f);
+            var basis = new Basis(Vector3.Up, heading);
+            var expected = new float[]
+            {
+                basis.X.X, basis.Y.X, basis.Z.X, origin.X,
+                basis.X.Y, basis.Y.Y, basis.Z.Y, origin.Y,
+                basis.X.Z, basis.Y.Z, basis.Z.Z, origin.Z,
+                0.25f, 0f, 0f, 0f,
+            };
+            for (int k = 0; k < expected.Length; k++)
+            {
+                float actual = buffer[Mobs.InstanceFloats + k];
+                Check(Mathf.Abs(actual - expected[k]) < 1e-6f, $"heading {heading}: float {k} is {actual}, Basis says {expected[k]}");
+            }
+            // The mesh's front (+Z, row-major rows times +Z) points along the brain's forward.
+            var front = new Vector2(buffer[Mobs.InstanceFloats + 2], buffer[Mobs.InstanceFloats + 10]);
+            Check(front.DistanceTo(MobBrain.Forward(heading)) < 1e-6f, $"heading {heading}: front {front}, forward {MobBrain.Forward(heading)}");
+        }
+        for (int k = 0; k < Mobs.InstanceFloats; k++)
+            Check(float.IsNaN(buffer[k]), $"float {k} of the slot before was written");
     }
 
     /// <summary>Distance of <paramref name="p"/> from the centre segment of the mob's capsule.</summary>

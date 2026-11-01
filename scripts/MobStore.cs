@@ -42,6 +42,13 @@ public sealed class MobStore
 
     /// <summary>Feet position in scene XZ (m).</summary>
     public readonly Vector2[] Position;
+    /// <summary>
+    /// Height of the ground under the feet (scene Y, m), the node's to fill:
+    /// the brain and the spawner leave it alone, and <see cref="Add"/> starts it at 0.
+    /// Kept here, not in the node, so it moves with its mob when <see cref="RemoveAt"/>
+    /// reorders the slots (far mobs keep it between their staggered height lookups).
+    /// </summary>
+    public readonly float[] GroundHeight;
     /// <summary>Facing, radians about +Y; 0 faces +Z.</summary>
     public readonly float[] Heading;
     public readonly MobAction[] Action;
@@ -77,6 +84,7 @@ public sealed class MobStore
         Capacity = capacity;
         Seed = seed;
         Position = new Vector2[capacity];
+        GroundHeight = new float[capacity];
         Heading = new float[capacity];
         Action = new MobAction[capacity];
         Left = new float[capacity];
@@ -98,6 +106,7 @@ public sealed class MobStore
         int i = Count++;
         heading = MobBrain.WrapAngle(heading);
         Position[i] = position;
+        GroundHeight[i] = 0f;
         Heading[i] = heading;
         Action[i] = MobAction.Wait;
         Left[i] = 0f;
@@ -116,6 +125,7 @@ public sealed class MobStore
         if (i == last)
             return;
         Position[i] = Position[last];
+        GroundHeight[i] = GroundHeight[last];
         Heading[i] = Heading[last];
         Action[i] = Action[last];
         Left[i] = Left[last];

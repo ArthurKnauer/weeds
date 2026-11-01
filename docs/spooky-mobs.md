@@ -239,15 +239,15 @@ Measured in Blender 5.2 on 2026-11-01:
   (memory: right tab, no overflow, check with a screenshot).
 
 ### 10. Perf: bench and budget
-- [ ] The `mobs` bench step hides all four MultiMeshes. Measure it
+- [x] The `mobs` bench step hides all four MultiMeshes. Measure it
   (`--bench-steps=mobs`, plus with/without the grass) before task 3 and
   after this task, with the default count (50) and with
   `--mob-count=1500`, as `CLAUDE.md` says (notes, screenshots). About
   1.5k triangles instead of 416 per mob, in every shadow cascade.
-- [ ] If the mobs cost more than ~0.05 ms at 50, do the MultiMesh split
+- [x] If the mobs cost more than ~0.05 ms at 50, do the MultiMesh split
   from `docs/todo.md` (near casters and far non-casters) or add the
-  importer's LODs (`generate_lods` is on for OBJ).
-- [ ] The grass budget still passes.
+  importer's LODs (`generate_lods` is on for OBJ). Not needed: 0.020 ms.
+- [x] The grass budget still passes.
 
 ### 11. Wrap up phase 1
 - [ ] Update `docs/mobs.md` (*Look*), `README.md` flags, `docs/todo.md`
@@ -867,3 +867,30 @@ Measured in Blender 5.2 on 2026-11-01:
   **For task 11:** README should list `--tune=skeleton|zombie|mummy|tree`;
   `docs/mobs.md`'s *Mobs tab* note is superseded by this one.
 - Not run: smoke test (memory), benches (no rendering change).
+
+### Task 10: perf, bench and budget (2026-11-01)
+- **Result** (`docs/perf/2026-11-01-spooky-mobs/notes.md`, *After*; RX 6800,
+  `--bench=5 --bench-steps=mobs`, two runs each): **50 mobs 0.019 / 0.021 ms**
+  (before 0.017 / 0.019), **1500 mobs 0.748 / 0.745 ms** (before
+  0.715 / 0.707; +5 %, the mix's ~1490 triangles a mob against 1394).
+  Grass 0.503–0.505 ms, budget OK (also `--bench-quick`: 0.503 ms). No
+  shader errors.
+- **No optimisation:** 50 mobs stay well under the 0.05 ms threshold, so no
+  MultiMesh split and no LODs. The todo item "split the MultiMesh" stays
+  open and is still the first step before raising the count (shadows are
+  most of the 1500-mob cost).
+- **CPU** (`Mobs` line, `--mob-count=5000 --perf-dump`, Debug): **1.48 /
+  1.51 ms** now against **0.94 / 0.91 ms** for the task 2 code measured in
+  the same session (a temporary worktree): the behaviours and poses add
+  ~0.11 µs a mob (+60 %). 50 mobs: 0.03 ms. The 3.6 KB/frame managed
+  allocation is the same with `--no-mobs`, so not the mobs'.
+- **Image diff:** only the mobs on the horizon band and, at 1500, 1/255
+  sun-shaft streaks from the taller trees near the sun; the grass matches
+  pixel for pixel. `mobs1500-band.jpg` (horizon band, before above after)
+  is committed; the PNGs stay local.
+- **For task 11:** `docs/todo.md`'s "split the MultiMesh" item can now quote
+  the new numbers (1500 mobs 0.75 ms, ~4x the 0.18 ms it cites), and the
+  "parallel or compute step" item the new CPU cost (5000 mobs 1.5 ms in
+  Debug, was 0.85 ms). `docs/mobs.md` may link the spooky perf notes.
+- Not run: unit tests (no code change), smoke test (memory), the full or
+  breakdown bench.

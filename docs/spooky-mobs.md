@@ -234,7 +234,7 @@ Measured in Blender 5.2 on 2026-11-01:
 - [x] Hand over: `--mob-kind=tree --mob-near`.
 
 ### 9. Tuning panel
-- [ ] F7 → Mobs: the spawn mix, and one section per kind with its
+- [x] F7 → Mobs: the spawn mix, and one section per kind with its
   behaviour's numbers (radii, speeds, times). Same rules as the other tabs
   (memory: right tab, no overflow, check with a screenshot).
 
@@ -806,3 +806,64 @@ Measured in Blender 5.2 on 2026-11-01:
   --screenshot`, no errors; trees in view standing). The motion is the
   user's to judge.
 - Not run: smoke test (memory), benches (task 10).
+
+### Task 9: tuning panel (2026-11-01)
+- **Files:** `scripts/TuningLayout.cs` (`TuningTab.Pages`, `MobKindRow`, the Mobs
+  tab), `TuningPanel.cs` (pages, `--tune` by page title, migration call),
+  `TuningPanel.NodeSettings.cs` (`MobKindProperties`, `MobKindTunables`,
+  `SetMobKindValue`, `MigrateOldMobKeys`), `MobKinds.cs`
+  (`MobKindSettings.Validate()`), `Mobs.cs`; tests in
+  `tests/TestRunner.MobTuning.cs` (2 tests). 176 unit tests pass (one run had
+  the known-flaky GPU grass blade-count test fail; the rerun was clean).
+- **Layout:** the top tab bar was full (12 tabs, panel ~710 px wide), so the
+  **Mobs** tab now has a second tab bar of pages (`TuningTab.Pages`, a new
+  panel feature: a `TabContainer` inside the tab, the page shown is kept
+  across rebuilds): **All kinds** (population, spawn mix, spawning, cost),
+  **Skeleton**, **Zombie**, **Mummy**, **Tree**. Each kind's page: its
+  behaviour sections first, then *Body and startle hop* (radius, startle
+  radius, hop time and height; the mummy adds `BackDepth`; the tree only its
+  radius, it never hops), then its wander brain (*Wandering*, *What next*
+  (the mummy adds the nap weight), *Action lengths*, *Turn angle*).
+  `Height` has no row (the model's). The kind pages scroll (zombie and
+  mummy 31 rows); nothing clips at 1600x900.
+- **`--tune=<title>`** takes a page title too: `--tune=mobs` (All kinds),
+  `--tune=skeleton|zombie|mummy|tree`.
+- **Settings keys:** row keys `TuningLayout.MobKindRow(kind, property)` =
+  `mob_<kind>_<Property>`. Saved in `user://tuning.cfg` per kind, section
+  `[Mobs.<kind>]` (`TuningPanel.MobKindSection`), key = the property name
+  (`MobKindSettings` or `MobBrainSettings`, names don't clash), plus
+  `SpawnWeight` for the mix. Count, seed, spawning and cost stay in `[Mobs]`
+  with their old keys. Each property is described once
+  (`MobKindProperties`: slider range, tooltip) and becomes a tunable for
+  every kind; a value without a row can't change, so it is never saved.
+  Copy writes `skeleton.Brain.WalkSpeed = 1.2` lines under a
+  `MobKindSettings.Defaults()` heading, the mix under `MobSpawnSettings.KindWeights`.
+- **Migration decision:** the old keys `[Mobs] WalkSpeed`, `TurnRateDegrees`,
+  `WalkWeight`, `TurnWeight`, `WaitWeight`, `WalkMin/Max`, `WaitMin/Max`,
+  `TurnBetaA/B` move to `[Mobs.skeleton]` on load
+  (`MigrateOldMobKeys`, called by `ApplyValues`; a new key already there
+  wins), since they bound only the skeleton since task 2. The next save
+  writes only the new keys. The `Mobs` node's brain exports are gone:
+  `Mobs.KindSettings(kind)` returns the live per-kind settings the brain
+  reads, `Mobs.KindWeight(kind)` / `SetKindWeight(kind, w)` the mix.
+- **Live:** kind settings act on the next step (the brain reads the same
+  objects). **A mix change refills the disc next frame**, like count and
+  seed (the plan only said respawns draw from it; refilling shows the new mix
+  at once). `--mob-kind` still overrides the mix.
+- **Validation:** `MobKindSettings.Validate()` (list of messages, like
+  `GrassField.ValidateSettings`): non-negative and finite distances, speeds,
+  times, rates, weights; brain turn rate > 0 (0 would never end a turn);
+  squashes in [0, `MobPose.MaxSquash`]; view half-angle in [0, 180]; Beta ≥ 1;
+  min above max is fine (the brain sorts). `Mobs._Ready` pushes errors for
+  the defaults; the panel keeps a typed or saved value only if it adds no
+  problem (else keeps the old value, warns, rebuilds the rows). Slider
+  ranges lie inside the valid ranges; a negative weight in the mix is stored
+  as 0.
+- **Screenshots** (session scratchpad, shown to the user):
+  `tuning-mobs-{mobs,skeleton,zombie,mummy,tree}.png`, and `ends.png`, the
+  four kind pages scrolled to the end (by a temporary scroll line, not
+  committed). No clipping or overflow; labels fit the label column.
+- **For task 10:** nothing here touches rendering or the per-frame cost.
+  **For task 11:** README should list `--tune=skeleton|zombie|mummy|tree`;
+  `docs/mobs.md`'s *Mobs tab* note is superseded by this one.
+- Not run: smoke test (memory), benches (no rendering change).

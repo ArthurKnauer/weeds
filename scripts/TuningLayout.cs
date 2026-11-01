@@ -36,7 +36,15 @@ public sealed record TuningSection(string Title, TuningEntry[] Entries, bool Fol
 
 /// <param name="AutoMaterial">After its own sections, the tab lists every other uniform of
 /// this material, one folded section per shader uniform group.</param>
-public sealed record TuningTab(string Title, TuningSection[] Sections, TuningTarget? AutoMaterial = null);
+/// <param name="Pages">Tabs within this tab, on a second tab bar under the first: for a topic
+/// with more rows than one page holds and more pages than the top bar has room for (the
+/// mobs: one page for them all, one per kind). The tab's own <paramref name="Sections"/>
+/// are then empty; <c>--tune=TITLE</c> opens a page by its title too.</param>
+public sealed record TuningTab(string Title, TuningSection[] Sections, TuningTarget? AutoMaterial = null, TuningTab[]? Pages = null)
+{
+    /// <summary>This tab and its pages.</summary>
+    public IEnumerable<TuningTab> WithPages => Pages is TuningTab[] pages ? pages.Prepend(this) : [this];
+}
 
 /// <summary>
 /// Where every setting of the tuning panel (F7) lives: tabs by topic, so the
@@ -68,17 +76,6 @@ public static class TuningLayout
     public const string MobDespawn = "mob_despawn";
     public const string MobNearRadius = "mob_near_radius";
     public const string MobFarInterval = "mob_far_interval";
-    public const string MobWalkSpeed = "mob_walk_speed";
-    public const string MobTurnRate = "mob_turn_rate";
-    public const string MobWalkWeight = "mob_walk_weight";
-    public const string MobTurnWeight = "mob_turn_weight";
-    public const string MobWaitWeight = "mob_wait_weight";
-    public const string MobWalkMin = "mob_walk_min";
-    public const string MobWalkMax = "mob_walk_max";
-    public const string MobWaitMin = "mob_wait_min";
-    public const string MobWaitMax = "mob_wait_max";
-    public const string MobTurnBetaA = "mob_turn_beta_a";
-    public const string MobTurnBetaB = "mob_turn_beta_b";
     public const string MoteCount = "mote_count";
     public const string MoteLifetime = "mote_lifetime";
     public const string CanopyShadowOn = "canopy_shadow";
@@ -149,6 +146,17 @@ public static class TuningLayout
     public const string ShaftsGoneAbove = "sun_shafts_gone_above";
     public const string ShaftsOffScreen = "sun_shafts_off_screen";
 
+    /// <summary>
+    /// Row key of a mob kind's setting: <paramref name="property"/> is the name of a
+    /// <see cref="MobKindSettings"/> or <see cref="MobBrainSettings"/> property (they don't
+    /// share names), or <see cref="MobSpawnWeight"/>. <c>TuningPanel.MobKindProperties</c>
+    /// describes each one once, for every kind.
+    /// </summary>
+    public static string MobKindRow(MobKind kind, string property) => $"mob_{MobKinds.Name(kind)}_{property}";
+    /// <summary>The key of a kind's weight in the spawn mix (<see cref="Mobs.KindWeight"/>).</summary>
+    public const string MobSpawnWeight = "SpawnWeight";
+    private static NodeEntry K(MobKind kind, string property, string label) => new(MobKindRow(kind, property), label);
+
     /// <summary>Row key of a volumetric cloud setting (<see cref="Clouds.GetVolumetric"/>).</summary>
     public static string Volumetric(string property) => "volumetric_" + property;
     private static NodeEntry V(string property, string label) => new(Volumetric(property), label);
@@ -158,6 +166,41 @@ public static class TuningLayout
     private static UniformEntry F(string name, string label) => new(TuningTarget.Flowers, name, label);
     /// <summary>A canopy global (grass_canopy.gdshaderinc): one value for the blades, flowers and ground.</summary>
     private static GlobalFloatEntry C(string name, string label, float min, float max, float step) => new(name, label, min, max, step);
+
+    private static readonly MobKind[] MobKindValues = System.Enum.GetValues<MobKind>();
+
+    /// <summary>A mob kind's body (collision) and startle hop, plus <paramref name="extra"/> rows.</summary>
+    private static TuningSection Body(MobKind kind, params TuningEntry[] extra) => new("Body and startle hop (when the player jumps)",
+    [
+        K(kind, nameof(MobKindSettings.Radius), "collision radius (m)"),
+        K(kind, nameof(MobKindSettings.StartleRadius), "hops at a jump within (m)"),
+        K(kind, nameof(MobKindSettings.HopSeconds), "hop time (s)"),
+        K(kind, nameof(MobKindSettings.HopHeight), "hop height (m)"),
+        .. extra,
+    ]);
+
+    /// <summary>A mob kind's wander brain (<see cref="MobBrainSettings"/>), what it does when no behaviour of its own runs; <paramref name="moreWeights"/> join the weights.</summary>
+    private static TuningSection[] Wandering(MobKind kind, params TuningEntry[] moreWeights) =>
+    [
+        new("Wandering (when nothing else is going on)", new TuningEntry[]
+        {
+            K(kind, nameof(MobBrainSettings.WalkSpeed), "walk speed (m/s)"), K(kind, nameof(MobBrainSettings.TurnRateDegrees), "turn rate (°/s)"),
+        }),
+        new("What next (weighted, drawn when an action ends)",
+        [
+            K(kind, nameof(MobBrainSettings.WalkWeight), "walk weight"), K(kind, nameof(MobBrainSettings.TurnWeight), "turn weight"),
+            K(kind, nameof(MobBrainSettings.WaitWeight), "wait weight"), .. moreWeights,
+        ]),
+        new("Action lengths", new TuningEntry[]
+        {
+            K(kind, nameof(MobBrainSettings.WalkMin), "walk at least (m)"), K(kind, nameof(MobBrainSettings.WalkMax), "walk at most (m)"),
+            K(kind, nameof(MobBrainSettings.WaitMin), "wait at least (s)"), K(kind, nameof(MobBrainSettings.WaitMax), "wait at most (s)"),
+        }),
+        new("Turn angle (180° × Beta(a, b); 2, 6: mostly ~30°, rarely 0° or 180°)", new TuningEntry[]
+        {
+            K(kind, nameof(MobBrainSettings.TurnBetaA), "Beta a"), K(kind, nameof(MobBrainSettings.TurnBetaB), "Beta b"),
+        }),
+    ];
 
     public static readonly TuningTab[] Tabs =
     {
@@ -350,35 +393,117 @@ public static class TuningLayout
                 new NodeEntry(RockMinSize, "min size (m, none smaller)"),
             }),
         }),
-        new("Mobs", new TuningSection[]
+        new("Mobs", [], Pages: new TuningTab[]
         {
-            new("Population (a change here respawns them)", new TuningEntry[] { new NodeEntry(MobCount, "count"), new NodeEntry(MobSeed, "seed") }),
-            new("Spawning (m from the player)", new TuningEntry[]
+            new("All kinds", new TuningSection[]
             {
-                new NodeEntry(MobSpawnNear, "start: disc from"), new NodeEntry(MobSpawnMin, "respawn: ring from"),
-                new NodeEntry(MobSpawnMax, "spawn: out to"), new NodeEntry(MobDespawn, "despawn: beyond"),
+                new("Population (a change here respawns them)", new TuningEntry[] { new NodeEntry(MobCount, "count"), new NodeEntry(MobSeed, "seed") }),
+                new("Spawn mix (weights; a change respawns them)", MobKindValues.Select(k => K(k, MobSpawnWeight, MobKinds.Name(k))).ToArray<TuningEntry>()),
+                new("Spawning (m from the player)", new TuningEntry[]
+                {
+                    new NodeEntry(MobSpawnNear, "start: disc from"), new NodeEntry(MobSpawnMin, "respawn: ring from"),
+                    new NodeEntry(MobSpawnMax, "spawn: out to"), new NodeEntry(MobDespawn, "despawn: beyond"),
+                }),
+                new("Cost (CPU)", new TuningEntry[]
+                {
+                    new NodeEntry(MobNearRadius, "meet boulders within (m)"), new NodeEntry(MobFarInterval, "farther: height every (frames)"),
+                }),
             }),
-            new("Walking", new TuningEntry[]
-            {
-                new NodeEntry(MobWalkSpeed, "walk speed (m/s)"), new NodeEntry(MobTurnRate, "turn rate (°/s)"),
-            }),
-            new("What next (weighted, drawn when an action ends)", new TuningEntry[]
-            {
-                new NodeEntry(MobWalkWeight, "walk weight"), new NodeEntry(MobTurnWeight, "turn weight"), new NodeEntry(MobWaitWeight, "wait weight"),
-            }),
-            new("Action lengths", new TuningEntry[]
-            {
-                new NodeEntry(MobWalkMin, "walk at least (m)"), new NodeEntry(MobWalkMax, "walk at most (m)"),
-                new NodeEntry(MobWaitMin, "wait at least (s)"), new NodeEntry(MobWaitMax, "wait at most (s)"),
-            }),
-            new("Turn angle (180° × Beta(a, b); 2, 6: mostly ~30°, rarely 0° or 180°)", new TuningEntry[]
-            {
-                new NodeEntry(MobTurnBetaA, "Beta a"), new NodeEntry(MobTurnBetaB, "Beta b"),
-            }),
-            new("Cost (CPU)", new TuningEntry[]
-            {
-                new NodeEntry(MobNearRadius, "meet boulders within (m)"), new NodeEntry(MobFarInterval, "farther: height every (frames)"),
-            }),
+            new("Skeleton",
+            [
+                new("Copycat (copies the player near it)", new TuningEntry[]
+                {
+                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicRadius), "copies within (m)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicSquash), "squash at a crouch (of height)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicSquashRate), "squash speed (/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicTurnRateDegrees), "turn to the player's way (°/s)"),
+                }),
+                new("Collapse (the moving player bumps it over)", new TuningEntry[]
+                {
+                    K(MobKind.Skeleton, nameof(MobKindSettings.CollapseMinSpeed), "player faster than (m/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.CollapseSeconds), "lies for (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.CollapseSquash), "squash (of height)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.RattleDegrees), "rattle (°)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.RattleHz), "rattle rate (Hz)"),
+                }),
+                Body(MobKind.Skeleton),
+                .. Wandering(MobKind.Skeleton),
+            ]),
+            new("Zombie",
+            [
+                new("Sight (level, through hills and boulders)", new TuningEntry[]
+                {
+                    K(MobKind.Zombie, nameof(MobKindSettings.SightRadius), "sees within (m)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.SightHalfAngleDegrees), "cone: half angle (°)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.CrouchSightRadius), "a crouching player within (m)"),
+                }),
+                new("Chase (the player walks 4.2 m/s)", new TuningEntry[]
+                {
+                    K(MobKind.Zombie, nameof(MobKindSettings.ChaseSpeed), "speed (m/s)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.ChaseTurnRateDegrees), "turn rate (°/s)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.ChaseMinSeconds), "gives up after at least (s)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.ChaseMaxSeconds), "gives up after at most (s)"),
+                }),
+                new("Giving up (confused, then it ignores the player)", new TuningEntry[]
+                {
+                    K(MobKind.Zombie, nameof(MobKindSettings.ConfusedMinSeconds), "confused at least (s)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.ConfusedMaxSeconds), "confused at most (s)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.IgnoreSeconds), "ignores the player for (s)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.ConfusedSpinDegrees), "spin (°/s)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.WobbleDegrees), "wobble (°)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.WobbleHz), "wobble rate (Hz)"),
+                }),
+                new("Hug (bumps against the player)", new TuningEntry[]
+                {
+                    K(MobKind.Zombie, nameof(MobKindSettings.HugRadius), "hugs within (m, feet to feet)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.HugPitchDegrees), "bump tilt (°)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.HugBumpHz), "bump rate (Hz)"),
+                }),
+                Body(MobKind.Zombie),
+                .. Wandering(MobKind.Zombie),
+            ]),
+            new("Mummy",
+            [
+                new("Nap (on its back; the nap weight is under What next)", new TuningEntry[]
+                {
+                    K(MobKind.Mummy, nameof(MobKindSettings.NapMinSeconds), "naps at least (s)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.NapMaxSeconds), "naps at most (s)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.NapTipSeconds), "lying down takes (s)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.NapPitchDegrees), "lies at (°, −90 on its back)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.WakeRadius), "the player wakes it within (m)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.WakeSeconds), "wake-up jump (s)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.WakeTurnRateDegrees), "turns away at (°/s)"),
+                }),
+                new("Bonk and dizzy (a boulder stops its walk)", new TuningEntry[]
+                {
+                    K(MobKind.Mummy, nameof(MobKindSettings.BonkSeconds), "bonk (s)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.BonkPitchDegrees), "bonk: tilts back (°)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.DizzyMinSeconds), "dizzy at least (s)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.DizzyMaxSeconds), "dizzy at most (s)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.DizzySpinDegrees), "spin (°/s)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.WobbleDegrees), "wobble (°)"),
+                    K(MobKind.Mummy, nameof(MobKindSettings.WobbleHz), "wobble rate (Hz)"),
+                }),
+                Body(MobKind.Mummy, K(MobKind.Mummy, nameof(MobKindSettings.BackDepth), "back depth (m, lifts it lying)")),
+                .. Wandering(MobKind.Mummy, K(MobKind.Mummy, nameof(MobKindSettings.NapWeight), "nap weight")),
+            ]),
+            new("Tree",
+            [
+                new("Watched, it freezes (in view of the camera)", new TuningEntry[]
+                {
+                    K(MobKind.Tree, nameof(MobKindSettings.WatchRadius), "in view: sphere radius (m)"),
+                    K(MobKind.Tree, nameof(MobKindSettings.WatchDistance), "watched within (m)"),
+                }),
+                new("Creep (unwatched, towards the player)", new TuningEntry[]
+                {
+                    K(MobKind.Tree, nameof(MobKindSettings.CreepRadius), "creeps within (m)"),
+                    K(MobKind.Tree, nameof(MobKindSettings.CreepSpeed), "speed (m/s)"),
+                    K(MobKind.Tree, nameof(MobKindSettings.CreepStopDistance), "stops at (m, feet to feet)"),
+                    K(MobKind.Tree, nameof(MobKindSettings.CreepTurnRateDegrees), "turn rate (°/s)"),
+                }),
+                new("Body (it never hops)", new TuningEntry[] { K(MobKind.Tree, nameof(MobKindSettings.Radius), "collision radius (m, the trunk)") }),
+                .. Wandering(MobKind.Tree),
+            ]),
         }),
         new("Motes", new TuningSection[]
         {
@@ -531,7 +656,7 @@ public static class TuningLayout
         }),
     };
 
-    public static IEnumerable<TuningEntry> Entries => Tabs.SelectMany(t => t.Sections).SelectMany(s => s.Entries);
+    public static IEnumerable<TuningEntry> Entries => Tabs.SelectMany(t => t.WithPages).SelectMany(t => t.Sections).SelectMany(s => s.Entries);
 
     /// <summary>Names of the uniforms of <paramref name="target"/> the layout places.</summary>
     public static IEnumerable<string> PlacedUniforms(TuningTarget target) =>

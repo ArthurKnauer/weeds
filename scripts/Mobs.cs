@@ -70,21 +70,29 @@ public partial class Mobs : Node3D
     /// <summary>Seeds the mobs' random streams; a change fills the disc anew next frame.</summary>
     [Export] public int Seed { get => _seed; set => Respawning(_seed, value, v => _seed = v); }
 
-    // The skeleton's brain, as before the kinds came (the tuning panel's Mobs tab
-    // and saved values bind these); the other kinds keep their defaults until
-    // the panel gets a section per kind (spooky-mobs task 9).
-    [ExportGroup("Brain")]
-    [Export(PropertyHint.Range, "0,10,0.01")] public float WalkSpeed { get => SkeletonBrain.WalkSpeed; set => SkeletonBrain.WalkSpeed = value; }
-    [Export(PropertyHint.Range, "0,10,0.01")] public float WalkWeight { get => SkeletonBrain.WalkWeight; set => SkeletonBrain.WalkWeight = value; }
-    [Export(PropertyHint.Range, "0,10,0.01")] public float TurnWeight { get => SkeletonBrain.TurnWeight; set => SkeletonBrain.TurnWeight = value; }
-    [Export(PropertyHint.Range, "0,10,0.01")] public float WaitWeight { get => SkeletonBrain.WaitWeight; set => SkeletonBrain.WaitWeight = value; }
-    [Export(PropertyHint.Range, "0,100,0.1")] public float WalkMin { get => SkeletonBrain.WalkMin; set => SkeletonBrain.WalkMin = value; }
-    [Export(PropertyHint.Range, "0,100,0.1")] public float WalkMax { get => SkeletonBrain.WalkMax; set => SkeletonBrain.WalkMax = value; }
-    [Export(PropertyHint.Range, "0,60,0.1")] public float WaitMin { get => SkeletonBrain.WaitMin; set => SkeletonBrain.WaitMin = value; }
-    [Export(PropertyHint.Range, "0,60,0.1")] public float WaitMax { get => SkeletonBrain.WaitMax; set => SkeletonBrain.WaitMax = value; }
-    [Export(PropertyHint.Range, "1,20,1")] public int TurnBetaA { get => SkeletonBrain.TurnBetaA; set => SkeletonBrain.TurnBetaA = value; }
-    [Export(PropertyHint.Range, "1,20,1")] public int TurnBetaB { get => SkeletonBrain.TurnBetaB; set => SkeletonBrain.TurnBetaB = value; }
-    [Export(PropertyHint.Range, "1,720,1")] public float TurnRateDegrees { get => SkeletonBrain.TurnRateDegrees; set => SkeletonBrain.TurnRateDegrees = value; }
+    /// <summary>
+    /// The settings of <paramref name="kind"/> (wander brain, radius, behaviour): the
+    /// brain and the step read them every frame, so a change (tuning panel, Mobs tab,
+    /// a page per kind) acts at once. Their defaults are <see cref="MobKindSettings.Defaults"/>.
+    /// </summary>
+    public MobKindSettings KindSettings(MobKind kind) => _kinds[(int)kind];
+
+    /// <summary>The spawn mix: <paramref name="kind"/>'s weight (<see cref="MobSpawnSettings.KindWeights"/>).</summary>
+    public float KindWeight(MobKind kind) => _spawn.KindWeights[(int)kind];
+
+    /// <summary>
+    /// Sets <paramref name="kind"/>'s spawn weight; a change fills the disc anew next
+    /// frame, like <see cref="Count"/>, so the new mix shows at once instead of only as
+    /// mobs respawn. A negative or broken weight is stored as 0.
+    /// </summary>
+    public void SetKindWeight(MobKind kind, float weight)
+    {
+        weight = weight >= 0f && float.IsFinite(weight) ? weight : 0f;
+        if (_spawn.KindWeights[(int)kind] == weight)
+            return;
+        _spawn.KindWeights[(int)kind] = weight;
+        _refill = true;
+    }
 
     /// <summary>The mobs (null with <c>--no-mobs</c> or a broken setup).</summary>
     public MobStore? Store => _store;
@@ -95,7 +103,6 @@ public partial class Mobs : Node3D
     private readonly MobSpawnSettings _spawn = new();
     /// <summary>Each kind's settings (brain, collision radius, height), indexed by <see cref="MobKind"/>.</summary>
     private readonly MobKindSettings[] _kinds = MobKindSettings.Defaults();
-    private MobBrainSettings SkeletonBrain => _kinds[(int)MobKind.Skeleton].Brain;
     private MobStore? _store;
     private IGround _ground = null!;
     private IObstacles _obstacles = null!;
@@ -154,6 +161,9 @@ public partial class Mobs : Node3D
         _ground = ground;
         _obstacles = obstacles;
         _terrain = terrain;
+        foreach (MobKindSettings kind in _kinds)
+            foreach (string error in kind.Validate())
+                GD.PushError("Mobs: " + error);
         if (CommandLine.Has("--no-mobs"))
         {
             SetProcess(false);

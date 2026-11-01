@@ -261,38 +261,84 @@ public partial class TuningPanel : Control
         {
             if (tab.AutoMaterial is TuningTarget auto && MaterialOf(auto) == null)
                 continue;
-            VBoxContainer page = BeginTab(tab.Title);
-            foreach (TuningSection section in tab.Sections)
+            if (tab.Pages is TuningTab[] pages)
             {
-                BeginSection(page, section.Title, section.Folded);
-                foreach (TuningEntry entry in section.Entries)
-                    AddEntry(entry);
+                // A second tab bar inside the tab, one page per sub-tab; the page shown is kept across rebuilds.
+                var inner = new TabContainer { Name = tab.Title, ClipTabs = false };
+                _tabs.AddChild(inner);
+                foreach (TuningTab sub in pages)
+                    AddTabPage(BeginTab(sub.Title, inner, $"{tab.Title}/{sub.Title}"), sub);
+                inner.CurrentTab = Mathf.Clamp(_pageShown.GetValueOrDefault(tab.Title), 0, inner.GetTabCount() - 1);
+                inner.TabChanged += page => { if (inner.IsInsideTree()) _pageShown[tab.Title] = (int)page; };
+                continue;
             }
-            if (tab.AutoMaterial is TuningTarget target && MaterialOf(target) is ShaderMaterial material)
-                AddMaterialSections(page, target, material);
+            AddTabPage(BeginTab(tab.Title, _tabs, tab.Title), tab);
         }
         AddUnplaced();
         _rows.FitLabels();
 
         if (_startTab != null)
         {
-            int asked = Enumerable.Range(0, _tabs.GetTabCount()).FirstOrDefault(i => string.Equals(_tabs.GetTabTitle(i), _startTab, StringComparison.OrdinalIgnoreCase), -1);
-            if (asked < 0)
+            if (!ShowStartTab(_startTab, ref selected))
                 GD.PushWarning($"TuningPanel: no tab '{_startTab}' for --tune");
-            else
-                selected = asked;
             _startTab = null;
         }
         _tabs.CurrentTab = Mathf.Clamp(selected, 0, _tabs.GetTabCount() - 1);
     }
 
-    private VBoxContainer BeginTab(string title)
+    /// <summary>The page shown in each tab with pages (<see cref="TuningTab.Pages"/>), by the tab's title.</summary>
+    private readonly Dictionary<string, int> _pageShown = new();
+
+    /// <summary>
+    /// Selects the tab or page titled <paramref name="title"/> (any case): a top-level tab
+    /// into <paramref name="selected"/>, a page also on its tab's own bar. False if none is.
+    /// </summary>
+    private bool ShowStartTab(string title, ref int selected)
     {
-        _tabTitle = title;
+        bool Is(TabContainer tabs, int i) => string.Equals(tabs.GetTabTitle(i), title, StringComparison.OrdinalIgnoreCase);
+        for (int i = 0; i < _tabs!.GetTabCount(); i++)
+        {
+            if (Is(_tabs, i))
+            {
+                selected = i;
+                return true;
+            }
+            if (_tabs.GetTabControl(i) is TabContainer inner)
+            {
+                for (int p = 0; p < inner.GetTabCount(); p++)
+                {
+                    if (!Is(inner, p))
+                        continue;
+                    selected = i;
+                    inner.CurrentTab = p; // TabChanged remembers it
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Fills a page with the tab's sections (and its material's other uniforms).</summary>
+    private void AddTabPage(VBoxContainer page, TuningTab tab)
+    {
+        foreach (TuningSection section in tab.Sections)
+        {
+            BeginSection(page, section.Title, section.Folded);
+            foreach (TuningEntry entry in section.Entries)
+                AddEntry(entry);
+        }
+        if (tab.AutoMaterial is TuningTarget target && MaterialOf(target) is ShaderMaterial material)
+            AddMaterialSections(page, target, material);
+    }
+
+    /// <param name="path">Names the page's sections' folded state: the title, "Tab/Page" for a page.</param>
+    private VBoxContainer BeginTab(string title, TabContainer tabs, string path)
+    {
+        _tabTitle = path;
         var scroll = new ScrollContainer { Name = title, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         var page = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         scroll.AddChild(page);
-        _tabs!.AddChild(scroll);
+        tabs.AddChild(scroll);
         return page;
     }
 
@@ -334,7 +380,7 @@ public partial class TuningPanel : Control
             string[] missing = TunableUniforms(shader).Select(u => u.Name).Where(n => !placed.Contains(n) && !skip.Contains(n)).ToArray();
             if (missing.Length == 0)
                 continue;
-            page ??= BeginTab("Other");
+            page ??= BeginTab("Other", _tabs!, "Other");
             BeginSection(page, $"{target} (not in TuningLayout)", folded: false);
             foreach (string name in missing)
                 AddUniformRow(target, material, name, name);
@@ -658,12 +704,14 @@ public partial class TuningPanel : Control
     /// <summary>
     /// Sets every tunable the file has a usable value for: same type as its default
     /// (whole floats may come back as ints), and selects the preset it names. Unknown
-    /// keys, such as a uniform since removed, are ignored. Player settings
+    /// keys, such as a uniform since removed, are ignored; old mob keys move first
+    /// (<see cref="MigrateOldMobKeys"/>, which changes <paramref name="config"/>). Player settings
     /// (<see cref="Tunable.Saved"/> false) only with <paramref name="includePlayerSettings"/>:
     /// a preset sets them, the saved file leaves them to their owner.
     /// </summary>
     internal void ApplyValues(ConfigFile config, bool includePlayerSettings = false)
     {
+        MigrateOldMobKeys(config);
         if (config.HasSectionKey(PanelSection, PresetKey))
         {
             string name = config.GetValue(PanelSection, PresetKey).AsString();

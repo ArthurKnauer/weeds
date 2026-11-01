@@ -89,7 +89,7 @@ public partial class TuningPanel
         yield return new Tunable("Boulders", "MinSize", bouldersHeading, "MinSize = ",
             () => Boulders.MinSize, Loaded(Boulders.MinSize), v => Boulders.MinSize = (float)v.AsDouble(),
             TuningLayout.RockMinSize, "Boulders.MinSize: no boulder is smaller (sizes below are drawn again)", (0.05, 5, 0.05));
-        // Count and seed refill the disc next frame (Mobs.Count, Mobs.Seed); the others act on the next step.
+        // Count, seed and the spawn mix refill the disc next frame (Mobs.Count, Mobs.Seed, Mobs.SetKindWeight); the others act on the next step.
         const string mobsHeading = "; Mobs node (main.tscn)";
         Tunable MobInt(string property, Func<int> get, Action<int> set, string row, string tooltip, (double, double, double) slider)
         {
@@ -116,34 +116,13 @@ public partial class TuningPanel
         yield return MobFloat("DespawnRadius", () => Mobs.DespawnRadius, v => Mobs.DespawnRadius = v,
             TuningLayout.MobDespawn, "a mob farther away despawns (and respawns in the ring); keep it a little above the spawn radius, "
             + "so a mob just spawned at the rim doesn't go at once", (0, 600, 1));
-        yield return MobFloat("WalkSpeed", () => Mobs.WalkSpeed, v => Mobs.WalkSpeed = v,
-            TuningLayout.MobWalkSpeed, "skeletons (other kinds: their defaults for now): walking speed", (0, 10, 0.05));
-        yield return MobFloat("TurnRateDegrees", () => Mobs.TurnRateDegrees, v => Mobs.TurnRateDegrees = v,
-            TuningLayout.MobTurnRate, "skeletons (other kinds: their defaults for now): how fast a mob turns to its new heading", (1, 720, 5));
         yield return MobFloat("NearRadius", () => Mobs.NearRadius, v => Mobs.NearRadius = v,
             TuningLayout.MobNearRadius, "closer mobs slide along boulders and look up their height every frame; "
             + "farther ones walk through boulders and stand on the terrain", (0, 200, 1));
         yield return MobInt("FarUpdateInterval", () => Mobs.FarUpdateInterval, v => Mobs.FarUpdateInterval = v,
             TuningLayout.MobFarInterval, "mobs beyond the near radius look up the terrain height every this many frames, in staggered groups", (1, 30, 1));
-        yield return MobFloat("WalkWeight", () => Mobs.WalkWeight, v => Mobs.WalkWeight = v,
-            TuningLayout.MobWalkWeight, "skeletons (other kinds: their defaults for now): odds of walking next, relative to the other two weights", (0, 2, 0.01));
-        yield return MobFloat("TurnWeight", () => Mobs.TurnWeight, v => Mobs.TurnWeight = v,
-            TuningLayout.MobTurnWeight, "skeletons (other kinds: their defaults for now): odds of turning next, relative to the other two weights", (0, 2, 0.01));
-        yield return MobFloat("WaitWeight", () => Mobs.WaitWeight, v => Mobs.WaitWeight = v,
-            TuningLayout.MobWaitWeight, "skeletons (other kinds: their defaults for now): odds of waiting next, relative to the other two weights", (0, 2, 0.01));
-        yield return MobFloat("WalkMin", () => Mobs.WalkMin, v => Mobs.WalkMin = v,
-            TuningLayout.MobWalkMin, "skeletons (other kinds: their defaults for now): a walk covers a uniform distance between min and max (a boulder can end it early)", (0, 100, 0.5));
-        yield return MobFloat("WalkMax", () => Mobs.WalkMax, v => Mobs.WalkMax = v,
-            TuningLayout.MobWalkMax, "skeletons (other kinds: their defaults for now): a walk covers a uniform distance between min and max (a boulder can end it early)", (0, 100, 0.5));
-        yield return MobFloat("WaitMin", () => Mobs.WaitMin, v => Mobs.WaitMin = v,
-            TuningLayout.MobWaitMin, "skeletons (other kinds: their defaults for now): a wait lasts a uniform time between min and max", (0, 60, 0.5));
-        yield return MobFloat("WaitMax", () => Mobs.WaitMax, v => Mobs.WaitMax = v,
-            TuningLayout.MobWaitMax, "skeletons (other kinds: their defaults for now): a wait lasts a uniform time between min and max", (0, 60, 0.5));
-        yield return MobInt("TurnBetaA", () => Mobs.TurnBetaA, v => Mobs.TurnBetaA = v,
-            TuningLayout.MobTurnBetaA, "skeletons (other kinds: their defaults for now): a turn is 180° · Beta(a, b), left or right; the most common angle is 180° (a − 1) / (a + b − 2), "
-            + "the mean 180° a / (a + b); (2, 6): 30°, 45°", (1, 20, 1));
-        yield return MobInt("TurnBetaB", () => Mobs.TurnBetaB, v => Mobs.TurnBetaB = v,
-            TuningLayout.MobTurnBetaB, "skeletons (other kinds: their defaults for now): a turn is 180° · Beta(a, b), left or right; a larger b makes sharp turns rarer", (1, 20, 1));
+        foreach (Tunable tunable in MobKindTunables())
+            yield return tunable;
         const string motesHeading = "; Motes node (main.tscn)";
         yield return new Tunable("Motes", "amount", motesHeading, "amount = ",
             () => Motes.Amount, Loaded(Motes.Amount), v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()),
@@ -375,6 +354,198 @@ public partial class TuningPanel
 
     /// <summary>A default fixed at the value passed: the setting as loaded.</summary>
     private static Func<Variant> Loaded(Variant value) => () => value;
+
+    /// <summary>The saved file's section for one mob kind's settings and spawn weight: <c>[Mobs.skeleton]</c>, ….</summary>
+    internal static string MobKindSection(MobKind kind) => $"Mobs.{MobKinds.Name(kind)}";
+
+    /// <summary>
+    /// One setting of a mob kind, described once for every kind (spooky-mobs task 9):
+    /// <see cref="Key"/> is the property's name, of <see cref="MobKindSettings"/> or, with
+    /// <see cref="InBrain"/>, of its <see cref="MobKindSettings.Brain"/>. The layout picks
+    /// which kinds show a row for it (<see cref="TuningLayout.MobKindRow"/>); every kind gets
+    /// the tunable, so a value without a row is never saved (it can't change).
+    /// </summary>
+    private sealed record MobKindProperty(string Key, bool InBrain, Func<MobKindSettings, Variant> Get,
+        Action<MobKindSettings, Variant> Set, (double Min, double Max, double Step) Slider, string Tooltip);
+
+    private static MobKindProperty KindFloat(string key, Func<MobKindSettings, float> get, Action<MobKindSettings, float> set,
+        (double, double, double) slider, string tooltip) =>
+        new(key, false, s => get(s), (s, v) => set(s, (float)v.AsDouble()), slider, tooltip);
+
+    private static MobKindProperty BrainFloat(string key, Func<MobBrainSettings, float> get, Action<MobBrainSettings, float> set,
+        (double, double, double) slider, string tooltip) =>
+        new(key, true, s => get(s.Brain), (s, v) => set(s.Brain, (float)v.AsDouble()), slider, tooltip);
+
+    private static MobKindProperty BrainInt(string key, Func<MobBrainSettings, int> get, Action<MobBrainSettings, int> set,
+        (double, double, double) slider, string tooltip) =>
+        new(key, true, s => get(s.Brain), (s, v) => set(s.Brain, Mathf.RoundToInt(v.AsDouble())), slider, tooltip);
+
+    /// <summary>
+    /// Every per-kind mob setting the panel can tune, with its slider range (inside what
+    /// <see cref="MobKindSettings.Validate"/> accepts) and tooltip. <see cref="MobKindSettings.Height"/>
+    /// is the model's and has no row.
+    /// </summary>
+    private static readonly MobKindProperty[] MobKindProperties =
+    {
+        // The wander brain.
+        BrainFloat(nameof(MobBrainSettings.WalkSpeed), b => b.WalkSpeed, (b, v) => b.WalkSpeed = v, (0, 5, 0.05), "walking speed while wandering"),
+        BrainFloat(nameof(MobBrainSettings.TurnRateDegrees), b => b.TurnRateDegrees, (b, v) => b.TurnRateDegrees = v, (1, 720, 5),
+            "how fast a wandering mob turns to its new heading (and the mummy after its dizzy spell)"),
+        BrainFloat(nameof(MobBrainSettings.WalkWeight), b => b.WalkWeight, (b, v) => b.WalkWeight = v, (0, 2, 0.01), "odds of walking next, relative to the other weights"),
+        BrainFloat(nameof(MobBrainSettings.TurnWeight), b => b.TurnWeight, (b, v) => b.TurnWeight = v, (0, 2, 0.01), "odds of turning next, relative to the other weights"),
+        BrainFloat(nameof(MobBrainSettings.WaitWeight), b => b.WaitWeight, (b, v) => b.WaitWeight = v, (0, 2, 0.01), "odds of waiting next, relative to the other weights"),
+        BrainFloat(nameof(MobBrainSettings.WalkMin), b => b.WalkMin, (b, v) => b.WalkMin = v, (0, 100, 0.5), "a walk covers a uniform distance between min and max (a boulder can end it early)"),
+        BrainFloat(nameof(MobBrainSettings.WalkMax), b => b.WalkMax, (b, v) => b.WalkMax = v, (0, 100, 0.5), "a walk covers a uniform distance between min and max (a boulder can end it early)"),
+        BrainFloat(nameof(MobBrainSettings.WaitMin), b => b.WaitMin, (b, v) => b.WaitMin = v, (0, 60, 0.5), "a wait lasts a uniform time between min and max"),
+        BrainFloat(nameof(MobBrainSettings.WaitMax), b => b.WaitMax, (b, v) => b.WaitMax = v, (0, 60, 0.5), "a wait lasts a uniform time between min and max"),
+        BrainInt(nameof(MobBrainSettings.TurnBetaA), b => b.TurnBetaA, (b, v) => b.TurnBetaA = v, (1, 20, 1),
+            "a turn is 180° · Beta(a, b), left or right; the most common angle is 180° (a − 1) / (a + b − 2), the mean 180° a / (a + b); (2, 6): 30°, 45°"),
+        BrainInt(nameof(MobBrainSettings.TurnBetaB), b => b.TurnBetaB, (b, v) => b.TurnBetaB = v, (1, 20, 1),
+            "a turn is 180° · Beta(a, b), left or right; a larger b makes sharp turns rarer"),
+        // Body and startle.
+        KindFloat(nameof(MobKindSettings.Radius), k => k.Radius, (k, v) => k.Radius = v, (0.05, 2, 0.05),
+            "collision radius against the boulders: the body or trunk, not the arms or branches"),
+        KindFloat(nameof(MobKindSettings.StartleRadius), k => k.StartleRadius, (k, v) => k.StartleRadius = v, (0, 30, 0.5),
+            "a player jump closer than this makes the mob hop once; 0 never"),
+        KindFloat(nameof(MobKindSettings.HopSeconds), k => k.HopSeconds, (k, v) => k.HopSeconds = v, (0.05, 2, 0.05), "how long the startle hop lasts"),
+        KindFloat(nameof(MobKindSettings.HopHeight), k => k.HopHeight, (k, v) => k.HopHeight = v, (0, 2, 0.05), "how high the hop lifts the feet, at its middle (the mummy's wake-up jump too)"),
+        // Skeleton.
+        KindFloat(nameof(MobKindSettings.MimicRadius), k => k.MimicRadius, (k, v) => k.MimicRadius = v, (0, 50, 0.5),
+            "within this distance of the player it copies it: hops at a jump, squashes at a crouch, turns to the player's heading; lets go 1 m farther out"),
+        KindFloat(nameof(MobKindSettings.MimicSquash), k => k.MimicSquash, (k, v) => k.MimicSquash = v, (0, 0.9, 0.05),
+            "share of its height it loses while the player crouches (0.4: 0.6 tall)"),
+        KindFloat(nameof(MobKindSettings.MimicSquashRate), k => k.MimicSquashRate, (k, v) => k.MimicSquashRate = v, (0.5, 20, 0.5),
+            "how fast the squash follows a crouch, per second"),
+        KindFloat(nameof(MobKindSettings.MimicTurnRateDegrees), k => k.MimicTurnRateDegrees, (k, v) => k.MimicTurnRateDegrees = v, (0, 720, 5),
+            "how fast a copying skeleton turns to the player's heading"),
+        KindFloat(nameof(MobKindSettings.CollapseMinSpeed), k => k.CollapseMinSpeed, (k, v) => k.CollapseMinSpeed = v, (0, 10, 0.1),
+            "a player touching it faster than this bumps it over; a standing player doesn't"),
+        KindFloat(nameof(MobKindSettings.CollapseSeconds), k => k.CollapseSeconds, (k, v) => k.CollapseSeconds = v, (0, 10, 0.1), "how long it lies collapsed before it pops back up"),
+        KindFloat(nameof(MobKindSettings.CollapseSquash), k => k.CollapseSquash, (k, v) => k.CollapseSquash = v, (0, 0.9, 0.05), "how flat it lies: the share of its height lost"),
+        KindFloat(nameof(MobKindSettings.RattleDegrees), k => k.RattleDegrees, (k, v) => k.RattleDegrees = v, (0, 45, 1), "the rattle while collapsed: a roll jitter of this amplitude"),
+        KindFloat(nameof(MobKindSettings.RattleHz), k => k.RattleHz, (k, v) => k.RattleHz = v, (0, 30, 0.5), "the rattle's rate"),
+        // Zombie.
+        KindFloat(nameof(MobKindSettings.SightRadius), k => k.SightRadius, (k, v) => k.SightRadius = v, (0, 100, 1),
+            "it sees the player within this distance and inside its view cone (no occlusion)"),
+        KindFloat(nameof(MobKindSettings.SightHalfAngleDegrees), k => k.SightHalfAngleDegrees, (k, v) => k.SightHalfAngleDegrees = v, (0, 180, 5),
+            "half its view cone, from its front (180: all round)"),
+        KindFloat(nameof(MobKindSettings.CrouchSightRadius), k => k.CrouchSightRadius, (k, v) => k.CrouchSightRadius = v, (0, 30, 0.5),
+            "a crouching player is seen only this close (in the same cone)"),
+        KindFloat(nameof(MobKindSettings.ChaseSpeed), k => k.ChaseSpeed, (k, v) => k.ChaseSpeed = v, (0, 10, 0.1),
+            "how fast it chases; below the player's walk (4.2 m/s) it never catches a walking player"),
+        KindFloat(nameof(MobKindSettings.ChaseTurnRateDegrees), k => k.ChaseTurnRateDegrees, (k, v) => k.ChaseTurnRateDegrees = v, (0, 720, 5),
+            "how fast a chasing or hugging zombie turns to the player"),
+        KindFloat(nameof(MobKindSettings.ChaseMinSeconds), k => k.ChaseMinSeconds, (k, v) => k.ChaseMinSeconds = v, (0, 30, 0.5), "a chase lasts a uniform time between min and max, then it gives up"),
+        KindFloat(nameof(MobKindSettings.ChaseMaxSeconds), k => k.ChaseMaxSeconds, (k, v) => k.ChaseMaxSeconds = v, (0, 30, 0.5), "a chase lasts a uniform time between min and max, then it gives up"),
+        KindFloat(nameof(MobKindSettings.ConfusedMinSeconds), k => k.ConfusedMinSeconds, (k, v) => k.ConfusedMinSeconds = v, (0, 10, 0.1), "after giving up it stands confused a uniform time between min and max"),
+        KindFloat(nameof(MobKindSettings.ConfusedMaxSeconds), k => k.ConfusedMaxSeconds, (k, v) => k.ConfusedMaxSeconds = v, (0, 10, 0.1), "after giving up it stands confused a uniform time between min and max"),
+        KindFloat(nameof(MobKindSettings.IgnoreSeconds), k => k.IgnoreSeconds, (k, v) => k.IgnoreSeconds = v, (0, 60, 1), "from the give-up on it ignores the player this long, confusion included"),
+        KindFloat(nameof(MobKindSettings.ConfusedSpinDegrees), k => k.ConfusedSpinDegrees, (k, v) => k.ConfusedSpinDegrees = v, (0, 360, 5), "the confused zombie's slow spin, a real turn of its heading"),
+        KindFloat(nameof(MobKindSettings.WobbleDegrees), k => k.WobbleDegrees, (k, v) => k.WobbleDegrees = v, (0, 45, 1), "the wobble of a confused zombie or a dizzy mummy: a roll of this amplitude"),
+        KindFloat(nameof(MobKindSettings.WobbleHz), k => k.WobbleHz, (k, v) => k.WobbleHz = v, (0, 10, 0.1), "the wobble's rate"),
+        KindFloat(nameof(MobKindSettings.HugRadius), k => k.HugRadius, (k, v) => k.HugRadius = v, (0, 5, 0.1),
+            "within this distance (feet to feet) of a player it chases or sees, it hugs until the player is 0.5 m farther"),
+        KindFloat(nameof(MobKindSettings.HugPitchDegrees), k => k.HugPitchDegrees, (k, v) => k.HugPitchDegrees = v, (0, 45, 1), "the hug's bumps: a forward tilt up to this"),
+        KindFloat(nameof(MobKindSettings.HugBumpHz), k => k.HugBumpHz, (k, v) => k.HugBumpHz = v, (0, 10, 0.1), "how often it bumps"),
+        // Mummy.
+        KindFloat(nameof(MobKindSettings.NapWeight), k => k.NapWeight, (k, v) => k.NapWeight = v, (0, 2, 0.01), "odds of a nap next, relative to the other weights"),
+        KindFloat(nameof(MobKindSettings.NapMinSeconds), k => k.NapMinSeconds, (k, v) => k.NapMinSeconds = v, (0, 60, 0.5), "a nap lasts a uniform time between min and max, unless the player wakes it"),
+        KindFloat(nameof(MobKindSettings.NapMaxSeconds), k => k.NapMaxSeconds, (k, v) => k.NapMaxSeconds = v, (0, 60, 0.5), "a nap lasts a uniform time between min and max, unless the player wakes it"),
+        KindFloat(nameof(MobKindSettings.NapTipSeconds), k => k.NapTipSeconds, (k, v) => k.NapTipSeconds = v, (0, 3, 0.05), "how long lying down takes, and getting up at the end"),
+        KindFloat(nameof(MobKindSettings.NapPitchDegrees), k => k.NapPitchDegrees, (k, v) => k.NapPitchDegrees = v, (-90, 90, 5), "the napping pitch: −90 lies it flat on its back, face up; 90 on its front"),
+        KindFloat(nameof(MobKindSettings.BackDepth), k => k.BackDepth, (k, v) => k.BackDepth = v, (0, 1, 0.01),
+            "depth of the body behind the feet: a figure tilted back is lifted by this · |sin tilt| to lie on the ground, not in it"),
+        KindFloat(nameof(MobKindSettings.WakeRadius), k => k.WakeRadius, (k, v) => k.WakeRadius = v, (0, 20, 0.5), "the player coming closer than this wakes a napping mummy"),
+        KindFloat(nameof(MobKindSettings.WakeSeconds), k => k.WakeSeconds, (k, v) => k.WakeSeconds = v, (0.05, 3, 0.05), "how long the wake-up jump takes: it stands up, hops and turns away"),
+        KindFloat(nameof(MobKindSettings.WakeTurnRateDegrees), k => k.WakeTurnRateDegrees, (k, v) => k.WakeTurnRateDegrees = v, (0, 1440, 10), "how fast the woken mummy turns away from the player"),
+        KindFloat(nameof(MobKindSettings.BonkSeconds), k => k.BonkSeconds, (k, v) => k.BonkSeconds = v, (0, 2, 0.05), "a boulder that stops its walk tilts it back and up again over this time"),
+        KindFloat(nameof(MobKindSettings.BonkPitchDegrees), k => k.BonkPitchDegrees, (k, v) => k.BonkPitchDegrees = v, (0, 60, 1), "how far the bonk tilts it back"),
+        KindFloat(nameof(MobKindSettings.DizzyMinSeconds), k => k.DizzyMinSeconds, (k, v) => k.DizzyMinSeconds = v, (0, 10, 0.1), "after the bonk it spins dizzily a uniform time between min and max"),
+        KindFloat(nameof(MobKindSettings.DizzyMaxSeconds), k => k.DizzyMaxSeconds, (k, v) => k.DizzyMaxSeconds = v, (0, 10, 0.1), "after the bonk it spins dizzily a uniform time between min and max"),
+        KindFloat(nameof(MobKindSettings.DizzySpinDegrees), k => k.DizzySpinDegrees, (k, v) => k.DizzySpinDegrees = v, (0, 720, 10), "the dizzy spin, a real turn of its heading"),
+        // Tree.
+        KindFloat(nameof(MobKindSettings.WatchRadius), k => k.WatchRadius, (k, v) => k.WatchRadius = v, (0, 6, 0.05),
+            "it freezes while a sphere of this radius about the middle of its height is in view (2.35 holds the whole tree)"),
+        KindFloat(nameof(MobKindSettings.WatchDistance), k => k.WatchDistance, (k, v) => k.WatchDistance = v, (0, 500, 5),
+            "the farthest from the camera it counts as watched; above the despawn radius every drawn tree freezes in view"),
+        KindFloat(nameof(MobKindSettings.CreepRadius), k => k.CreepRadius, (k, v) => k.CreepRadius = v, (0, 200, 1),
+            "unwatched within this distance of the player it creeps towards it; farther off it wanders"),
+        KindFloat(nameof(MobKindSettings.CreepSpeed), k => k.CreepSpeed, (k, v) => k.CreepSpeed = v, (0, 10, 0.1), "how fast the unwatched tree creeps"),
+        KindFloat(nameof(MobKindSettings.CreepStopDistance), k => k.CreepStopDistance, (k, v) => k.CreepStopDistance = v, (0, 30, 0.5), "it stops this far from the player (feet to feet), never closer"),
+        KindFloat(nameof(MobKindSettings.CreepTurnRateDegrees), k => k.CreepTurnRateDegrees, (k, v) => k.CreepTurnRateDegrees = v, (0, 720, 5), "how fast the creeping tree turns to face the player"),
+    };
+
+    /// <summary>
+    /// The spawn mix (one weight per kind) and every kind's settings, saved per kind in
+    /// <see cref="MobKindSection"/>. Copy writes them as the lines of
+    /// <see cref="MobKindSettings.Defaults"/> and <see cref="MobSpawnSettings.KindWeights"/>.
+    /// </summary>
+    private IEnumerable<Tunable> MobKindTunables()
+    {
+        const string mixHeading = "; MobSpawnSettings.KindWeights (scripts/MobSpawning.cs), in kind order";
+        foreach (MobKind kind in Enum.GetValues<MobKind>())
+        {
+            string name = MobKinds.Name(kind);
+            yield return new Tunable(MobKindSection(kind), TuningLayout.MobSpawnWeight, mixHeading, $"{name}: ",
+                () => Mobs.KindWeight(kind), Loaded(Mobs.KindWeight(kind)), v => Mobs.SetKindWeight(kind, (float)v.AsDouble()),
+                TuningLayout.MobKindRow(kind, TuningLayout.MobSpawnWeight),
+                $"KindWeights[{name}]: odds that a new mob is a {name}, relative to the other kinds; a change spawns them all anew", (0, 1, 0.01));
+        }
+        foreach (MobKind kind in Enum.GetValues<MobKind>())
+        {
+            MobKindSettings settings = Mobs.KindSettings(kind);
+            string name = MobKinds.Name(kind);
+            string heading = $"; MobKindSettings.Defaults() (scripts/MobKinds.cs), the {name}";
+            foreach (MobKindProperty property in MobKindProperties)
+            {
+                string path = property.InBrain ? $"Brain.{property.Key}" : property.Key;
+                yield return new Tunable(MobKindSection(kind), property.Key, heading, $"{name}.{path} = ",
+                    () => property.Get(settings), Loaded(property.Get(settings)), v => SetMobKindValue(settings, property, v),
+                    TuningLayout.MobKindRow(kind, property.Key), $"{name}.{path}: {property.Tooltip}", property.Slider);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sets a kind's setting unless that makes <see cref="MobKindSettings.Validate"/> report
+    /// more problems (a typed or saved value out of range): then it keeps the old value,
+    /// warns, and rebuilds the rows so they show it.
+    /// </summary>
+    private void SetMobKindValue(MobKindSettings settings, MobKindProperty property, Variant value)
+    {
+        int problems = settings.Validate().Count;
+        Variant before = property.Get(settings);
+        property.Set(settings, value);
+        List<string> errors = settings.Validate();
+        if (errors.Count <= problems)
+            return;
+        property.Set(settings, before);
+        GD.PushWarning($"TuningPanel: kept {MobKinds.Name(settings.Kind)} {property.Key} at {before}: {errors[^1]}");
+        if (IsInsideTree())
+            CallDeferred(MethodName.Rebuild);
+    }
+
+    /// <summary>
+    /// Moves a saved file's mob keys from before spooky-mobs task 9 to where they live now:
+    /// the old Mobs tab's wander-brain rows (<c>[Mobs] WalkSpeed</c>, <c>TurnRateDegrees</c>,
+    /// the weights, lengths and Beta) bound every mob before the kinds came and the
+    /// skeleton alone since spooky-mobs task 2, so they become the skeleton's
+    /// (<c>[Mobs.skeleton]</c>), unless the file has that key already. Changes
+    /// <paramref name="config"/>; the next save writes only the new keys.
+    /// </summary>
+    internal static void MigrateOldMobKeys(ConfigFile config)
+    {
+        const string oldSection = "Mobs";
+        string skeleton = MobKindSection(MobKind.Skeleton);
+        foreach (MobKindProperty property in MobKindProperties)
+        {
+            if (!property.InBrain || !config.HasSectionKey(oldSection, property.Key))
+                continue;
+            if (!config.HasSectionKey(skeleton, property.Key))
+                config.SetValue(skeleton, property.Key, config.GetValue(oldSection, property.Key));
+            config.EraseSectionKey(oldSection, property.Key);
+        }
+    }
 
     /// <summary>SunshineClouds2's settings (<see cref="Clouds.GetVolumetric"/>), by property of its
     /// effect (<c>addons/SunshineClouds2/SunshineClouds.gd</c>, slider ranges from its hints) or driver.

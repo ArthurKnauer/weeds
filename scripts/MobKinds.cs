@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Meadow;
 
@@ -192,6 +194,79 @@ public sealed class MobKindSettings
     public float CreepTurnRateDegrees { get; set; } = 360f;
 
     public MobKindSettings(MobKind kind) => Kind = kind;
+
+    /// <summary>
+    /// What is wrong with these settings, one message each (empty: fine), like
+    /// <see cref="GrassField.ValidateSettings"/>. Distances, speeds, times, rates and
+    /// weights must not be negative, the wander brain's turn rate must be positive
+    /// (a turn at 0 °/s never ends), the squashes lie in [0, <see cref="MobPose.MaxSquash"/>],
+    /// the view cone in [0°, 180°], Beta's a and b are at least 1, and every value is
+    /// finite. Angles that only set a direction or a tilt (spins, wobbles, pitches)
+    /// may have either sign. A minimum above its maximum is fine: the brain draws
+    /// from the range either way round. The tuning panel keeps a value only when it
+    /// passes (spooky-mobs task 9); <see cref="Mobs"/> reports the defaults' errors.
+    /// </summary>
+    public List<string> Validate()
+    {
+        var errors = new List<string>();
+        MobBrainSettings brain = Brain;
+        foreach ((float value, string name) in new[]
+        {
+            (Radius, nameof(Radius)), (Height, nameof(Height)), (StartleRadius, nameof(StartleRadius)),
+            (HopSeconds, nameof(HopSeconds)), (HopHeight, nameof(HopHeight)),
+            (MimicRadius, nameof(MimicRadius)), (MimicSquashRate, nameof(MimicSquashRate)), (MimicTurnRateDegrees, nameof(MimicTurnRateDegrees)),
+            (CollapseMinSpeed, nameof(CollapseMinSpeed)), (CollapseSeconds, nameof(CollapseSeconds)), (RattleHz, nameof(RattleHz)),
+            (SightRadius, nameof(SightRadius)), (CrouchSightRadius, nameof(CrouchSightRadius)),
+            (ChaseSpeed, nameof(ChaseSpeed)), (ChaseTurnRateDegrees, nameof(ChaseTurnRateDegrees)),
+            (ChaseMinSeconds, nameof(ChaseMinSeconds)), (ChaseMaxSeconds, nameof(ChaseMaxSeconds)),
+            (ConfusedMinSeconds, nameof(ConfusedMinSeconds)), (ConfusedMaxSeconds, nameof(ConfusedMaxSeconds)),
+            (IgnoreSeconds, nameof(IgnoreSeconds)), (WobbleHz, nameof(WobbleHz)),
+            (HugRadius, nameof(HugRadius)), (HugBumpHz, nameof(HugBumpHz)),
+            (NapWeight, nameof(NapWeight)), (NapMinSeconds, nameof(NapMinSeconds)), (NapMaxSeconds, nameof(NapMaxSeconds)),
+            (NapTipSeconds, nameof(NapTipSeconds)), (BackDepth, nameof(BackDepth)),
+            (WakeRadius, nameof(WakeRadius)), (WakeSeconds, nameof(WakeSeconds)), (WakeTurnRateDegrees, nameof(WakeTurnRateDegrees)),
+            (BonkSeconds, nameof(BonkSeconds)), (DizzyMinSeconds, nameof(DizzyMinSeconds)), (DizzyMaxSeconds, nameof(DizzyMaxSeconds)),
+            (WatchRadius, nameof(WatchRadius)), (WatchDistance, nameof(WatchDistance)),
+            (CreepRadius, nameof(CreepRadius)), (CreepSpeed, nameof(CreepSpeed)),
+            (CreepStopDistance, nameof(CreepStopDistance)), (CreepTurnRateDegrees, nameof(CreepTurnRateDegrees)),
+            (brain.WalkSpeed, "Brain." + nameof(brain.WalkSpeed)),
+            (brain.WalkWeight, "Brain." + nameof(brain.WalkWeight)), (brain.TurnWeight, "Brain." + nameof(brain.TurnWeight)),
+            (brain.WaitWeight, "Brain." + nameof(brain.WaitWeight)),
+            (brain.WalkMin, "Brain." + nameof(brain.WalkMin)), (brain.WalkMax, "Brain." + nameof(brain.WalkMax)),
+            (brain.WaitMin, "Brain." + nameof(brain.WaitMin)), (brain.WaitMax, "Brain." + nameof(brain.WaitMax)),
+        })
+        {
+            if (!(value >= 0f && float.IsFinite(value)))
+                errors.Add($"{Name}: {name} must be a number of at least 0 (is {value}).");
+        }
+        foreach ((float value, string name) in new[]
+        {
+            (RattleDegrees, nameof(RattleDegrees)), (ConfusedSpinDegrees, nameof(ConfusedSpinDegrees)),
+            (WobbleDegrees, nameof(WobbleDegrees)), (HugPitchDegrees, nameof(HugPitchDegrees)),
+            (NapPitchDegrees, nameof(NapPitchDegrees)), (BonkPitchDegrees, nameof(BonkPitchDegrees)),
+            (DizzySpinDegrees, nameof(DizzySpinDegrees)),
+        })
+        {
+            if (!float.IsFinite(value))
+                errors.Add($"{Name}: {name} must be a finite number (is {value}).");
+        }
+        InRange(errors, MimicSquash, 0f, MobPose.MaxSquash);
+        InRange(errors, CollapseSquash, 0f, MobPose.MaxSquash);
+        InRange(errors, SightHalfAngleDegrees, 0f, 180f);
+        if (!(brain.TurnRateDegrees > 0f && float.IsFinite(brain.TurnRateDegrees)))
+            errors.Add($"{Name}: Brain.TurnRateDegrees must be above 0, or a turn never ends (is {brain.TurnRateDegrees}).");
+        if (brain.TurnBetaA < 1 || brain.TurnBetaB < 1)
+            errors.Add($"{Name}: Brain.TurnBetaA and TurnBetaB must be at least 1 (are {brain.TurnBetaA}, {brain.TurnBetaB}).");
+        return errors;
+    }
+
+    private string Name => MobKinds.Name(Kind);
+
+    private void InRange(List<string> errors, float value, float min, float max, [CallerArgumentExpression(nameof(value))] string name = "")
+    {
+        if (!(value >= min && value <= max))
+            errors.Add($"{Name}: {name} must lie in [{min}, {max}] (is {value}).");
+    }
 
     /// <summary>
     /// New settings for every kind, indexed by kind, with the defaults of

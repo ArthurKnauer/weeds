@@ -177,18 +177,18 @@ Measured in Blender 5.2 on 2026-11-01:
 - [x] Movement uses each kind's radius for `Slide`.
 
 ### 3. Rendering: four MultiMeshes, the atlas material, poses
-- [ ] `MobMesh`: one mesh per kind (`CreateMesh(MobKind)`), the shared atlas
+- [x] `MobMesh`: one mesh per kind (`CreateMesh(MobKind)`), the shared atlas
   material. Replace `BoneColor`.
-- [ ] `Mobs`: one MultiMesh, buffer and custom AABB per kind; mobs of a
+- [x] `Mobs`: one MultiMesh, buffer and custom AABB per kind; mobs of a
   kind packed contiguously into that kind's buffer each frame.
-- [ ] `MobPose` (pure) and `PackInstance` with the full basis: yaw × pose
+- [x] `MobPose` (pure) and `PackInstance` with the full basis: yaw × pose
   (hop offset, pitch, roll, extra yaw, squash in y with volume kept in x/z).
   Pose all zero = today's buffer, bit for bit.
-- [ ] Tests: the zero pose packs as before; a 90° pitch lies the figure on
+- [x] Tests: the zero pose packs as before; a 90° pitch lies the figure on
   its front; squash keeps the feet on the ground; the existing mesh test
   checks each kind (one surface, feet at 0, front +Z, budget ≤ 2000
   triangles).
-- [ ] Screenshots with `--mob-kind=<each> --mob-near` and with the mix.
+- [x] Screenshots with `--mob-kind=<each> --mob-near` and with the mix.
   Open them for the user.
 
 ### 4. Senses and startle (test first)
@@ -371,3 +371,82 @@ Measured in Blender 5.2 on 2026-11-01:
   only (tooltips say so); task 9 adds the per-kind sections and the mix
   (`KindWeights[k]`), and should decide what the old keys become.
 - Not run: smoke test (memory), benches (no rendering change).
+
+### Task 3: rendering, four MultiMeshes, poses (2026-11-01)
+- **Perf baseline for task 10** (task 2 code, before any rendering change):
+  `docs/perf/2026-11-01-spooky-mobs/notes.md` (setup, table), with
+  `default-before.png` and `mobs1500-before.png` beside it (local,
+  gitignored). RX 6800, `--bench=5 --bench-steps=mobs`, two runs each:
+  **50 mobs 0.017 / 0.019 ms**, **1500 mobs 0.715 / 0.707 ms**, grass
+  0.50–0.51 ms, frame without mobs 1.865 ms. Already ~4x the original
+  mobs bench (0.001 / 0.18 ms): the task 1 skeleton has 1394 triangles
+  instead of 364. Task 10 fills the *After* section there.
+- **Files:** `scripts/MobPose.cs` (new), `scripts/MobMesh.cs`,
+  `scripts/Mobs.cs`, `scripts/MobKinds.cs` (skeleton height 1.432 now a
+  literal: `MobMesh.Height` is gone, every kind's height lives in
+  `MobKindSettings.Defaults()` and the mesh test checks each OBJ against
+  it), `assets/mobs/halloween_atlas.png.import` (mipmaps on, reimported),
+  tests in `tests/TestRunner.Mobs.cs` (140 unit tests pass).
+- **`MobMesh`:** `Path(MobKind)` (`res://assets/mobs/<name>.obj`),
+  `CreateMesh(MobKind)` (a copy), `AtlasPath`, `Material()` (albedo =
+  the atlas, roughness 0.85; `Mobs` makes one and sets it on all four
+  meshes). `BoneColor` is gone.
+- **Kinds → MultiMeshes:** `Mobs` holds a private `KindDraw` per kind
+  (indexed by `MobKind`): its mesh, MultiMesh, RenderingServer instance
+  (shadow casting at the default, on), buffer and the mesh's bounds.
+  `Draw` counts the mobs per kind, packs each kind's mobs contiguously
+  (store order) into its buffer, and uploads per kind: custom AABB, buffer,
+  visible count. A kind with no mobs uploads nothing and shows 0
+  instances. Buffers grow on demand to count + max(16, count/4) (so the
+  upload stays near the mob count, not 4 × the store's capacity) and are
+  reset to 0 on a refill (count/seed change, teleport), so a lower count
+  shrinks them. The bench's `mobs` step hides the node, and the
+  visibility notification hides all four instances, so task 10 needs no
+  bench change for the step itself.
+- **`MobPose`** (`readonly record struct`, pure): `Hop` (m, lifts the
+  feet), `Pitch` (rad about the figure's +X: +π/2 lies it on its front,
+  head along the heading, face down), `Roll` (rad about its +Z: positive
+  tips the head to −X, the figure's right), `Yaw` (rad on top of the
+  heading, a spin that leaves `Heading` alone), `Squash` (fraction of the
+  height lost: 0.4 → 0.6 tall, x and z × 1/√0.6, volume kept; negative
+  stretches; clamped to `MaxSquash` 0.9). `default` = upright. `IsZero`,
+  `Scale()` → (up, across). **`MobPose.Of(store, i)`** is where the
+  behaviour tasks map action + timer (`Left`) to a pose: a `switch` on
+  `store.Action[i]` that returns `default` for everything now. `Draw`
+  calls it per mob.
+- **`Mobs.PackInstance(buffer, offset, x, y, z, heading, in MobPose pose, phase)`**:
+  basis = `Basis(Up, heading + Yaw) · Basis(Right, Pitch) · Basis(Back, Roll) · scale(across, up, across)`,
+  about the feet, origin y + `Hop`; writes all 12 transform floats and the
+  phase (custom x). The upright pose takes a fast path that writes the old
+  yaw-only floats bit for bit (the general product leaves −0 in zero
+  entries: a mutation check showed the bit test catches that).
+  `InitInstance` now only zeroes custom y/z/w (a new buffer already is).
+  Rotations pivot about the feet: a mummy pitched 90° lies half in the
+  ground (its body spans y −0.34…0.36 m); add a `Hop` of about its
+  half-depth (~0.35 m) in the nap pose. The custom AABB of a posed mob is
+  the mesh's bounding sphere about the feet (× the larger squash scale),
+  lifted by the hop, so tilts and hops never get culled; upright mobs keep
+  the tight yaw bounds.
+- **Tests:** upright pack = yaw-only bit for bit (also after a posed pack
+  in the same slot) and = Godot's `Basis`; posed pack = Godot's
+  `Basis` product for single and mixed poses, a tiny pose ≈ upright; 90°
+  pitch lies the head along the heading at ground height, face down;
+  squash keeps the feet at the ground, the head at `h(1 − s)`, determinant
+  1; the mesh test runs per kind: one surface, UVs, 300–2000 triangles,
+  height = `MobKindSettings.Height` (1 mm), front by the feet (> 0.05 m,
+  passes for all four, the tree too), hips band (10–30 % of the height)
+  centred within 0.05 m (the zombie's AABB is 0.12 m off in z because of
+  its hair, so the AABB centring check was dropped), < 2 % of the area
+  inward.
+- **Screenshots** (`--mob-kind=<kind> --mob-near`, and `--mob-near` for
+  the mix; shown to the user, in the session scratchpad only): all four
+  kinds in their atlas colours (white skeletons, zombies with blue hair,
+  green faces and orange shirts, white-wrapped mummies with the blue eye
+  band, brown trees with green leaves and yellow eyes), all standing; the
+  grass hides the feet (no flag hides the grass). The mix shows all four.
+  Mipmaps on: no shimmer check in motion (the user judges motion).
+- Grass budget (`--bench-quick`): 0.501 ms ≤ 0.55 ms, OK.
+- One unit test run (the first after the reimport) logged an unrelated
+  `Handle is not initialized` exception from `HzbEffect.Initialize`
+  (grass); 140 passed anyway, and the two later runs were clean.
+- Not run: smoke test (memory), the full or breakdown bench.

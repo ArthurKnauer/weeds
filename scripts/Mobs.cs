@@ -7,15 +7,15 @@ namespace Meadow;
 /// Wandering placeholder mobs around <see cref="Target"/> (docs/mobs.md): the
 /// data lives in a <see cref="MobStore"/>, <see cref="MobBrain"/> decides what
 /// each mob does, <see cref="MobSpawning"/> keeps <see cref="Count"/> of them
-/// within the despawn radius, and one MultiMesh of <see cref="MobMesh"/> draws
-/// them all. <c>-- --no-mobs</c> leaves them out; <c>-- --mob-count=N</c>
+/// within the despawn radius, and one MultiMesh per <see cref="MobKind"/> of
+/// that kind's <see cref="MobMesh"/> draws them (four draws, one material). <c>-- --no-mobs</c> leaves them out; <c>-- --mob-count=N</c>
 /// overrides <see cref="Count"/> (e.g. 5000 to profile the step);
 /// <c>-- --mob-kind=NAME</c> spawns only that <see cref="MobKind"/> and
 /// <c>-- --mob-near</c> puts the first fill within 5–30 m
 /// (<see cref="MobSpawning.ApplyFlags"/>). Each mob is a kind, drawn from the
 /// spawn mix, with its own settings (<see cref="MobKindSettings"/>). Changing
 /// <see cref="Count"/> or <see cref="Seed"/> (tuning panel, Mobs tab) fills
-/// the disc anew next frame, with a store and MultiMesh sized to the count.
+/// the disc anew next frame, with a store sized to the count (each kind's MultiMesh follows its share).
 ///
 /// Each frame, on the scaled step (time stop freezes them):
 /// <list type="number">
@@ -30,8 +30,9 @@ namespace Meadow;
 /// every <see cref="FarUpdateInterval"/> frames in staggered groups.
 /// <see cref="MobBrain.Resolve"/> takes where each one ended up.</item>
 /// <item><see cref="MobSpawning.Respawn"/> replaces the mobs that left the
-/// radius, then the MultiMesh buffer is written in one call, with a custom
-/// AABB around the mobs as they stand, so culling never drops a visible one.</item>
+/// radius, then each kind's MultiMesh buffer is written in one call, its mobs
+/// packed contiguously in the pose <see cref="MobPose.Of"/> gives them, with a
+/// custom AABB around them as they stand, so culling never drops a visible one.</item>
 /// </list>
 /// Positions are scene space and move with <see cref="WorldOrigin.Shifted"/>,
 /// so the mobs keep their place in the world when the origin moves.
@@ -96,10 +97,8 @@ public partial class Mobs : Node3D
     private IGround _ground = null!;
     private IObstacles _obstacles = null!;
     private IGround _terrain = null!;
-    private ArrayMesh? _mesh;
-    private Rid _multimesh, _instance;
-    private float[] _buffer = [];
-    private float _meshReach, _meshBottom, _meshTop;
+    /// <summary>Per kind (indexed by <see cref="MobKind"/>): its mesh, MultiMesh, instance and buffer.</summary>
+    private readonly KindDraw[] _draws = new KindDraw[MobKinds.Count];
     private int _seed = 4211;
     private Vector2 _lastTargetWorld;
     /// <summary>Fill the disc anew next frame: at the start, and after a count or seed change.</summary>
@@ -120,11 +119,9 @@ public partial class Mobs : Node3D
     public override void _ExitTree()
     {
         WorldOrigin.Shifted -= OnOriginShifted;
-        if (_instance.IsValid)
-            RenderingServer.FreeRid(_instance);
-        if (_multimesh.IsValid)
-            RenderingServer.FreeRid(_multimesh);
-        _instance = _multimesh = default;
+        foreach (KindDraw? draw in _draws)
+            draw?.Free();
+        Array.Clear(_draws);
         _store = null;
     }
 
@@ -164,40 +161,28 @@ public partial class Mobs : Node3D
         MobSpawning.ApplyFlags(_spawn, OS.GetCmdlineUserArgs());
 
         _store = new MobStore(Math.Max(0, Count), Seed);
-        _mesh = MobMesh.CreateMesh();
-        _mesh.SurfaceSetMaterial(0, MobMesh.Material());
-        Aabb bounds = _mesh.GetAabb();
-        _meshBottom = bounds.Position.Y;
-        _meshTop = bounds.End.Y;
-        float x = Mathf.Max(Mathf.Abs(bounds.Position.X), Mathf.Abs(bounds.End.X));
-        float z = Mathf.Max(Mathf.Abs(bounds.Position.Z), Mathf.Abs(bounds.End.Z));
-        _meshReach = Mathf.Sqrt(x * x + z * z); // any yaw stays within this of the feet
-
-        _multimesh = RenderingServer.MultimeshCreate();
-        Allocate(_store.Capacity);
-        RenderingServer.MultimeshSetMesh(_multimesh, _mesh.GetRid());
-        _instance = RenderingServer.InstanceCreate2(_multimesh, GetWorld3D().Scenario);
-        RenderingServer.InstanceSetVisible(_instance, IsVisibleInTree());
+        StandardMaterial3D material = MobMesh.Material(); // one for all kinds
+        Rid scenario = GetWorld3D().Scenario;
+        for (int k = 0; k < MobKinds.Count; k++)
+            _draws[k] = new KindDraw((MobKind)k, material, scenario, IsVisibleInTree());
     }
 
     /// <summary>
-    /// Sizes the MultiMesh and its buffer to <paramref name="capacity"/> instances
-    /// (the store's): <c>MultimeshSetBuffer</c> takes exactly that many.
+    /// Empties every kind's MultiMesh after a refill (a new store, possibly
+    /// smaller): the next <see cref="Draw"/> sizes each to its kind's count.
     /// </summary>
-    private void Allocate(int capacity)
+    private void Allocate()
     {
-        _buffer = new float[capacity * InstanceFloats];
-        for (int i = 0; i < capacity; i++)
-            InitInstance(_buffer, i * InstanceFloats);
-        RenderingServer.MultimeshAllocateData(_multimesh, capacity, RenderingServer.MultimeshTransformFormat.Transform3D,
-            colorFormat: false, customDataFormat: true);
-        RenderingServer.MultimeshSetVisibleInstances(_multimesh, 0);
+        foreach (KindDraw draw in _draws)
+            draw.Allocate(0);
     }
 
     public override void _Notification(int what)
     {
-        if (what == NotificationVisibilityChanged && _instance.IsValid)
-            RenderingServer.InstanceSetVisible(_instance, IsVisibleInTree());
+        if (what != NotificationVisibilityChanged)
+            return;
+        foreach (KindDraw? draw in _draws)
+            draw?.SetVisible(IsVisibleInTree());
     }
 
     public override void _Process(double delta)
@@ -216,7 +201,7 @@ public partial class Mobs : Node3D
             if (refilled != _store)
             {
                 _store = refilled;
-                Allocate(refilled.Capacity);
+                Allocate();
             }
             PlaceOnGround(refilled, 0, centre);
             _refill = false;
@@ -290,57 +275,186 @@ public partial class Mobs : Node3D
         }
     }
 
-    /// <summary>Writes every mob's transform into the MultiMesh, with a custom AABB around them all.</summary>
+    /// <summary>
+    /// Writes every mob's transform into its kind's MultiMesh, the kind's mobs
+    /// in a row, and gives each kind a custom AABB around its mobs.
+    /// </summary>
     private void Draw(MobStore store)
     {
         int count = store.Count;
         Vector2[] position = store.Position;
-        float[] groundHeight = store.GroundHeight, heading = store.Heading, buffer = _buffer;
-        float minX = float.PositiveInfinity, minY = float.PositiveInfinity, minZ = float.PositiveInfinity;
-        float maxX = float.NegativeInfinity, maxY = float.NegativeInfinity, maxZ = float.NegativeInfinity;
+        float[] groundHeight = store.GroundHeight, heading = store.Heading;
+        MobKind[] kind = store.Kind;
+        Span<int> slots = stackalloc int[MobKinds.Count];
+        for (int i = 0; i < count; i++)
+            slots[(int)kind[i]]++;
+        Span<Vector3> low = stackalloc Vector3[MobKinds.Count], high = stackalloc Vector3[MobKinds.Count];
+        for (int k = 0; k < MobKinds.Count; k++)
+        {
+            _draws[k].EnsureCapacity(slots[k]);
+            slots[k] = 0;
+            low[k] = Vector3.Inf;
+            high[k] = -Vector3.Inf;
+        }
         for (int i = 0; i < count; i++)
         {
+            int k = (int)kind[i];
+            KindDraw draw = _draws[k];
             float x = position[i].X, y = groundHeight[i], z = position[i].Y;
+            MobPose pose = MobPose.Of(store, i);
             // Custom data x: the animation phase, for vertex animation textures later (0 for now).
-            PackInstance(buffer, i * InstanceFloats, x, y, z, heading[i], 0f);
-            minX = MathF.Min(minX, x); maxX = MathF.Max(maxX, x);
-            minY = MathF.Min(minY, y); maxY = MathF.Max(maxY, y);
-            minZ = MathF.Min(minZ, z); maxZ = MathF.Max(maxZ, z);
+            PackInstance(draw.Buffer, slots[k]++ * InstanceFloats, x, y, z, heading[i], pose, 0f);
+            Vector3 lo, hi;
+            if (pose.IsZero)
+            {
+                lo = new Vector3(x - draw.Reach, y + draw.Bottom, z - draw.Reach);
+                hi = new Vector3(x + draw.Reach, y + draw.Top, z + draw.Reach);
+            }
+            else
+            {
+                // Tilted, any point stays within the mesh's sphere about the feet, scaled by the squash.
+                (float up, float across) = pose.Scale();
+                float r = draw.Sphere * MathF.Max(up, across);
+                var feet = new Vector3(x, y + pose.Hop, z);
+                lo = feet - new Vector3(r, r, r);
+                hi = feet + new Vector3(r, r, r);
+            }
+            low[k] = low[k].Min(lo);
+            high[k] = high[k].Max(hi);
         }
-        var aabb = count == 0
-            ? new Aabb(Target.GlobalPosition, Vector3.Zero)
-            : new Aabb(new Vector3(minX - _meshReach, minY + _meshBottom, minZ - _meshReach),
-                new Vector3(maxX - minX + 2f * _meshReach, maxY - minY + _meshTop - _meshBottom, maxZ - minZ + 2f * _meshReach));
-        RenderingServer.MultimeshSetCustomAabb(_multimesh, aabb);
-        if (buffer.Length > 0)
-            RenderingServer.MultimeshSetBuffer(_multimesh, buffer);
-        RenderingServer.MultimeshSetVisibleInstances(_multimesh, count);
+        for (int k = 0; k < MobKinds.Count; k++)
+            _draws[k].Upload(slots[k], new Aabb(low[k], high[k] - low[k]));
     }
 
     /// <summary>
-    /// The entries of an instance that are the same for every mob: the basis
-    /// row entries a yaw leaves alone, and the unused custom data. Written once
-    /// per slot, so <see cref="PackInstance"/> only writes what changes.
+    /// One kind's drawing: its mesh (with the shared material), a MultiMesh and
+    /// its RenderingServer instance, and the buffer its mobs are packed into.
+    /// The buffer grows with the kind's count (with headroom, so the mix
+    /// drifting doesn't reallocate every frame) and is uploaded whole, so it
+    /// stays near the count rather than the store's capacity.
+    /// </summary>
+    private sealed class KindDraw
+    {
+        private readonly ArrayMesh _mesh;
+        private readonly Rid _multimesh, _instance;
+        /// <summary>Packed instances, <see cref="InstanceFloats"/> each; its length is the allocated count.</summary>
+        public float[] Buffer { get; private set; } = [];
+        /// <summary>The mesh's reach about the feet at any yaw (XZ), its lowest and highest point, and its sphere.</summary>
+        public float Reach { get; }
+        public float Bottom { get; }
+        public float Top { get; }
+        public float Sphere { get; }
+
+        public KindDraw(MobKind kind, Material material, Rid scenario, bool visible)
+        {
+            _mesh = MobMesh.CreateMesh(kind);
+            _mesh.SurfaceSetMaterial(0, material);
+            Aabb bounds = _mesh.GetAabb();
+            Bottom = bounds.Position.Y;
+            Top = bounds.End.Y;
+            float x = Mathf.Max(Mathf.Abs(bounds.Position.X), Mathf.Abs(bounds.End.X));
+            float y = Mathf.Max(Mathf.Abs(bounds.Position.Y), Mathf.Abs(bounds.End.Y));
+            float z = Mathf.Max(Mathf.Abs(bounds.Position.Z), Mathf.Abs(bounds.End.Z));
+            Reach = Mathf.Sqrt(x * x + z * z); // any yaw stays within this of the feet
+            Sphere = Mathf.Sqrt(x * x + y * y + z * z); // any rotation about the feet does
+
+            _multimesh = RenderingServer.MultimeshCreate();
+            Allocate(0);
+            RenderingServer.MultimeshSetMesh(_multimesh, _mesh.GetRid());
+            _instance = RenderingServer.InstanceCreate2(_multimesh, scenario);
+            RenderingServer.InstanceSetVisible(_instance, visible);
+        }
+
+        /// <summary>
+        /// Sizes the MultiMesh and its buffer to <paramref name="capacity"/>
+        /// instances: <c>MultimeshSetBuffer</c> takes exactly that many. A new
+        /// buffer is all zero, which <see cref="InitInstance"/> would write.
+        /// </summary>
+        public void Allocate(int capacity)
+        {
+            Buffer = new float[capacity * InstanceFloats];
+            RenderingServer.MultimeshAllocateData(_multimesh, capacity, RenderingServer.MultimeshTransformFormat.Transform3D,
+                colorFormat: false, customDataFormat: true);
+            RenderingServer.MultimeshSetVisibleInstances(_multimesh, 0);
+        }
+
+        /// <summary>Grows the buffer to hold <paramref name="count"/> mobs, with a quarter (at least 16) to spare.</summary>
+        public void EnsureCapacity(int count)
+        {
+            if (count > Buffer.Length / InstanceFloats)
+                Allocate(count + Math.Max(16, count / 4));
+        }
+
+        /// <summary>Shows the first <paramref name="count"/> packed mobs within <paramref name="aabb"/>; none draws nothing.</summary>
+        public void Upload(int count, Aabb aabb)
+        {
+            if (count > 0)
+            {
+                RenderingServer.MultimeshSetCustomAabb(_multimesh, aabb);
+                RenderingServer.MultimeshSetBuffer(_multimesh, Buffer);
+            }
+            RenderingServer.MultimeshSetVisibleInstances(_multimesh, count);
+        }
+
+        public void SetVisible(bool visible) => RenderingServer.InstanceSetVisible(_instance, visible);
+
+        public void Free()
+        {
+            RenderingServer.FreeRid(_instance);
+            RenderingServer.FreeRid(_multimesh);
+        }
+    }
+
+    /// <summary>
+    /// The entries of an instance that <see cref="PackInstance"/> leaves alone:
+    /// the unused custom data (y, z, w). Zero, as in a new buffer; for a reused one.
     /// </summary>
     public static void InitInstance(float[] buffer, int offset)
     {
-        buffer[offset + 1] = 0f; buffer[offset + 4] = 0f; buffer[offset + 5] = 1f; buffer[offset + 6] = 0f; buffer[offset + 9] = 0f;
         buffer[offset + 13] = 0f; buffer[offset + 14] = 0f; buffer[offset + 15] = 0f;
     }
 
     /// <summary>
     /// One instance in Godot's MultiMesh buffer layout (Transform3D with custom
     /// data: the basis rows, each followed by that origin component, then the
-    /// custom data), after <see cref="InitInstance"/>. The yaw is
-    /// <c>new Basis(Vector3.Up, heading)</c>, which turns the mesh's front (+Z)
-    /// to <see cref="MobBrain.Forward"/>.
+    /// custom data), after <see cref="InitInstance"/>. The basis is
+    /// <c>new Basis(Vector3.Up, heading + pose.Yaw)</c> × pitch × roll × squash
+    /// (<see cref="MobPose"/>), about the feet at (x, y + hop, z); the yaw turns
+    /// the mesh's front (+Z) to <see cref="MobBrain.Forward"/>. The upright pose
+    /// writes the plain yaw, the same floats bit for bit as before poses (the
+    /// general product would leave −0 in some zero entries), and is the cheap path.
     /// </summary>
-    public static void PackInstance(float[] buffer, int offset, float x, float y, float z, float heading, float phase)
+    public static void PackInstance(float[] buffer, int offset, float x, float y, float z, float heading, in MobPose pose, float phase)
     {
-        (float sin, float cos) = MathF.SinCos(heading);
-        buffer[offset] = cos; buffer[offset + 2] = sin; buffer[offset + 3] = x;
-        buffer[offset + 7] = y;
-        buffer[offset + 8] = -sin; buffer[offset + 10] = cos; buffer[offset + 11] = z;
+        if (pose.IsZero)
+        {
+            (float sin, float cos) = MathF.SinCos(heading);
+            buffer[offset] = cos; buffer[offset + 1] = 0f; buffer[offset + 2] = sin; buffer[offset + 3] = x;
+            buffer[offset + 4] = 0f; buffer[offset + 5] = 1f; buffer[offset + 6] = 0f; buffer[offset + 7] = y;
+            buffer[offset + 8] = -sin; buffer[offset + 9] = 0f; buffer[offset + 10] = cos; buffer[offset + 11] = z;
+            buffer[offset + 12] = phase;
+            return;
+        }
+        (float sy, float cy) = MathF.SinCos(heading + pose.Yaw);
+        (float sp, float cp) = MathF.SinCos(pose.Pitch);
+        (float sr, float cr) = MathF.SinCos(pose.Roll);
+        (float up, float across) = pose.Scale();
+        // Rx(pitch)·Rz(roll), then Ry(yaw) on the left and the squash's columns on the right.
+        float a00 = cr, a01 = -sr;                     // a02 = 0
+        float a10 = cp * sr, a11 = cp * cr, a12 = -sp;
+        float a20 = sp * sr, a21 = sp * cr, a22 = cp;
+        buffer[offset] = (cy * a00 + sy * a20) * across;
+        buffer[offset + 1] = (cy * a01 + sy * a21) * up;
+        buffer[offset + 2] = sy * a22 * across;
+        buffer[offset + 3] = x;
+        buffer[offset + 4] = a10 * across;
+        buffer[offset + 5] = a11 * up;
+        buffer[offset + 6] = a12 * across;
+        buffer[offset + 7] = y + pose.Hop;
+        buffer[offset + 8] = (cy * a20 - sy * a00) * across;
+        buffer[offset + 9] = (cy * a21 - sy * a01) * up;
+        buffer[offset + 10] = cy * a22 * across;
+        buffer[offset + 11] = z;
         buffer[offset + 12] = phase;
     }
 }

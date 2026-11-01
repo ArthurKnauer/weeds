@@ -3,35 +3,35 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// The mob's look: the skeleton in <see cref="Path"/> ("Stylized Halloween
-/// Characters" by WillowBoxArt, CC BY 4.0, see assets/mobs/LICENSE.md), not
-/// rigged, in a T-pose, UV-mapped to assets/mobs/halloween_atlas.png
-/// (exported by tools/export_spooky_mobs.py). The OBJ keeps the model's native
-/// scale: the origin sits at the feet with the hips centred on the Y axis,
-/// <see cref="Height"/> tall, and the front (face, toes) is +Z, the mob's walking direction (heading h is
-/// <c>new Basis(Vector3.Up, h)</c> applied to +Z, see <see cref="MobBrain.Forward"/>).
-/// One surface, so all the mobs are one MultiMesh draw.
+/// The mobs' look: one OBJ per <see cref="MobKind"/> (<see cref="Path"/>) from
+/// "Stylized Halloween Characters" by WillowBoxArt (CC BY 4.0, see
+/// assets/mobs/LICENSE.md), exported by tools/export_spooky_mobs.py: not rigged,
+/// in a T-pose, UV-mapped to the one shared atlas (<see cref="AtlasPath"/>). The
+/// OBJs keep the models' native scale (the heights are
+/// <see cref="MobKindSettings.Height"/>); each origin sits at the feet with the
+/// hips (the tree's trunk) centred on the Y axis, and the front (face, toes) is
+/// +Z, the mob's walking direction (heading h is <c>new Basis(Vector3.Up, h)</c>
+/// applied to +Z, see <see cref="MobBrain.Forward"/>). One surface each, so a
+/// kind is one MultiMesh draw, and all kinds share <see cref="Material"/>.
 /// </summary>
 public static class MobMesh
 {
-    public const string Path = "res://assets/mobs/skeleton.obj";
+    /// <summary>The packed gradient atlas every kind's UVs point into (imported with mipmaps, so far mobs don't shimmer).</summary>
+    public const string AtlasPath = "res://assets/mobs/halloween_atlas.png";
 
-    /// <summary>Top of the head above the feet (m): the model's native height.</summary>
-    public const float Height = 1.432f;
+    /// <summary>The kind's OBJ: assets/mobs/&lt;name&gt;.obj.</summary>
+    public static string Path(MobKind kind) => $"res://assets/mobs/{MobKinds.Name(kind)}.obj";
 
-    /// <summary>A bone grey until the atlas material replaces it (spooky mobs task 3).</summary>
-    public static readonly Color BoneColor = new(0.755f, 0.755f, 0.755f);
-
-    /// <summary>A copy of the skeleton mesh, so setting its material leaves the cached resource alone.</summary>
-    public static ArrayMesh CreateMesh() => (ArrayMesh)GD.Load<ArrayMesh>(Path).Duplicate();
+    /// <summary>A copy of the kind's mesh, so setting its material leaves the cached resource alone.</summary>
+    public static ArrayMesh CreateMesh(MobKind kind) => (ArrayMesh)GD.Load<ArrayMesh>(Path(kind)).Duplicate();
 
     /// <summary>
-    /// Matte, in the model's colour. Shadows come from the instance's
-    /// <c>CastShadow</c>, which is on by default.
+    /// The one material of all kinds: the atlas as albedo, matte. Shadows come
+    /// from the instance's <c>CastShadow</c>, which is on by default.
     /// </summary>
     public static StandardMaterial3D Material() => new()
     {
-        AlbedoColor = BoneColor,
-        Roughness = 0.75f,
+        AlbedoTexture = GD.Load<Texture2D>(AtlasPath),
+        Roughness = 0.85f,
     };
 }

@@ -5,8 +5,8 @@ using Godot;
 namespace Meadow.Tests;
 
 // Tests of the mobs' wander brain (MobStore, MobBrain): determinism, the decision
-// table, turn angles and rate, blocking, time stop, removal, allocations, and the mob mesh
-// (MobMesh), and the Mobs node respawning on a count or seed change; marked [Test], run by TestRunner.
+// table, turn angles and rate, blocking, time stop, removal, allocations, the instance
+// packing with poses (MobPose), every kind's mesh (MobMesh), and the Mobs node respawning on a count or seed change; marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     /// <summary>A store of <paramref name="count"/> mobs on a 10 m grid, all facing +Z, each on its own ground height.</summary>
@@ -285,29 +285,45 @@ public partial class TestRunner
             Check(MobsMatch(resolved, i, stored, i), $"mob {i} differs when its unblocked steps skip Resolve");
     }
 
-    [Test("Mobs: an instance packs in Godot's MultiMesh layout, yawed to face the heading")]
+    /// <summary>The buffer entries of an upright mob as packed before poses (yaw only), to compare the full basis with.</summary>
+    private static float[] YawOnlyInstance(float x, float y, float z, float heading, float phase)
+    {
+        (float sin, float cos) = MathF.SinCos(heading);
+        return [cos, 0f, sin, x, 0f, 1f, 0f, y, -sin, 0f, cos, z, phase, 0f, 0f, 0f];
+    }
+
+    /// <summary>Where the packed instance at <paramref name="offset"/> puts the mesh point <paramref name="p"/>.</summary>
+    private static Vector3 PackedPoint(float[] b, int offset, Vector3 p) => new(
+        b[offset] * p.X + b[offset + 1] * p.Y + b[offset + 2] * p.Z + b[offset + 3],
+        b[offset + 4] * p.X + b[offset + 5] * p.Y + b[offset + 6] * p.Z + b[offset + 7],
+        b[offset + 8] * p.X + b[offset + 9] * p.Y + b[offset + 10] * p.Z + b[offset + 11]);
+
+    private static readonly float[] PackHeadings = [0f, 0.4f, -1.9f, Mathf.Pi, 2.7f, -Mathf.Pi / 2f];
+
+    [Test("Mobs: an upright instance packs in Godot's MultiMesh layout, bit for bit as the yaw-only transform")]
     private static void MobInstancePacking()
     {
         var buffer = new float[2 * Mobs.InstanceFloats];
         Array.Fill(buffer, float.NaN); // an entry neither call writes shows
         Mobs.InitInstance(buffer, Mobs.InstanceFloats);
         var origin = new Vector3(3f, -2f, 7f);
-        foreach (float heading in new[] { 0f, 0.4f, -1.9f, Mathf.Pi, 2.7f })
+        foreach (float heading in PackHeadings)
         {
-            Mobs.PackInstance(buffer, Mobs.InstanceFloats, origin.X, origin.Y, origin.Z, heading, 0.25f);
-            var basis = new Basis(Vector3.Up, heading);
-            var expected = new float[]
-            {
-                basis.X.X, basis.Y.X, basis.Z.X, origin.X,
-                basis.X.Y, basis.Y.Y, basis.Z.Y, origin.Y,
-                basis.X.Z, basis.Y.Z, basis.Z.Z, origin.Z,
-                0.25f, 0f, 0f, 0f,
-            };
-            for (int k = 0; k < expected.Length; k++)
+            // A posed pack first: the slot is reused, so the upright pack must overwrite all of it.
+            Mobs.PackInstance(buffer, Mobs.InstanceFloats, origin.X, origin.Y, origin.Z, heading, new MobPose(0.3f, 0.5f, -0.2f, 1f, 0.3f), 0.5f);
+            Mobs.PackInstance(buffer, Mobs.InstanceFloats, origin.X, origin.Y, origin.Z, heading, default, 0.25f);
+            float[] old = YawOnlyInstance(origin.X, origin.Y, origin.Z, heading, 0.25f);
+            for (int k = 0; k < old.Length; k++)
             {
                 float actual = buffer[Mobs.InstanceFloats + k];
-                Check(Mathf.Abs(actual - expected[k]) < 1e-6f, $"heading {heading}: float {k} is {actual}, Basis says {expected[k]}");
+                Check(BitConverter.SingleToInt32Bits(actual) == BitConverter.SingleToInt32Bits(old[k]),
+                    $"heading {heading}: float {k} is {actual}, the yaw-only pack wrote {old[k]}");
             }
+            var basis = new Basis(Vector3.Up, heading);
+            var godot = new float[] { basis.X.X, basis.Y.X, basis.Z.X, basis.X.Y, basis.Y.Y, basis.Z.Y, basis.X.Z, basis.Y.Z, basis.Z.Z };
+            int[] rows = [0, 1, 2, 4, 5, 6, 8, 9, 10];
+            for (int k = 0; k < rows.Length; k++)
+                Check(Mathf.Abs(buffer[Mobs.InstanceFloats + rows[k]] - godot[k]) < 1e-6f, $"heading {heading}: basis entry {k} differs from Godot's Basis");
             // The mesh's front (+Z, row-major rows times +Z) points along the brain's forward.
             var front = new Vector2(buffer[Mobs.InstanceFloats + 2], buffer[Mobs.InstanceFloats + 10]);
             Check(front.DistanceTo(MobBrain.Forward(heading)) < 1e-6f, $"heading {heading}: front {front}, forward {MobBrain.Forward(heading)}");
@@ -316,29 +332,111 @@ public partial class TestRunner
             Check(float.IsNaN(buffer[k]), $"float {k} of the slot before was written");
     }
 
-    [Test("Mobs: the skeleton mesh loads as one surface, stands on its feet, faces +Z and winds its faces outward")]
+    [Test("Mobs: a posed instance packs yaw x pitch x roll x squash about the feet, lifted by the hop")]
+    private static void MobPosedPacking()
+    {
+        var buffer = new float[Mobs.InstanceFloats];
+        Mobs.InitInstance(buffer, 0);
+        var origin = new Vector3(-4f, 1.5f, 2f);
+        var poses = new[]
+        {
+            new MobPose(Hop: 0.4f), new MobPose(Pitch: 0.7f), new MobPose(Roll: -0.5f), new MobPose(Yaw: 2f),
+            new MobPose(Squash: 0.4f), new MobPose(Squash: -0.3f), new MobPose(0.2f, -0.3f, 0.6f, -1.2f, 0.25f),
+        };
+        foreach (float heading in PackHeadings)
+            foreach (MobPose pose in poses)
+            {
+                Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, heading, pose, 0f);
+                (float up, float across) = pose.Scale();
+                Basis expected = new Basis(Vector3.Up, heading + pose.Yaw) * new Basis(Vector3.Right, pose.Pitch)
+                    * new Basis(Vector3.Back, pose.Roll) * Basis.FromScale(new Vector3(across, up, across));
+                var lifted = origin + Vector3.Up * pose.Hop;
+                foreach (Vector3 p in new[] { Vector3.Zero, Vector3.Right, Vector3.Up, Vector3.Back, new Vector3(0.3f, 1.2f, -0.4f) })
+                {
+                    Vector3 want = expected * p + lifted, got = PackedPoint(buffer, 0, p);
+                    Check(got.DistanceTo(want) < 1e-5f, $"heading {heading}, {pose}: {p} lands at {got}, expected {want}");
+                }
+                Check(buffer[12] == 0f && buffer[13] == 0f && buffer[14] == 0f && buffer[15] == 0f, "the custom data holds only the phase");
+            }
+        // A tiny pose stays next to the upright one: the posed path joins the yaw-only path.
+        Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, 0.8f, new MobPose(1e-6f, 1e-6f, 1e-6f, 1e-6f, 1e-6f), 0f);
+        float[] upright = YawOnlyInstance(origin.X, origin.Y, origin.Z, 0.8f, 0f);
+        for (int k = 0; k < 12; k++)
+            Check(Mathf.Abs(buffer[k] - upright[k]) < 1e-5f, $"a tiny pose moves float {k} from {upright[k]} to {buffer[k]}");
+    }
+
+    [Test("Mobs: a 90° pitch lies the figure on its front, a squash keeps the feet on the ground and the volume")]
+    private static void MobPoseLyingAndSquash()
+    {
+        var buffer = new float[Mobs.InstanceFloats];
+        var origin = new Vector3(5f, 2f, -3f);
+        const float height = 1.43f;
+        foreach (float heading in PackHeadings)
+        {
+            Vector2 forward = MobBrain.Forward(heading);
+            Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, heading, new MobPose(Pitch: Mathf.Pi / 2f), 0f);
+            Vector3 head = PackedPoint(buffer, 0, new Vector3(0f, height, 0f)) - origin;
+            Check(Mathf.Abs(head.Y) < 1e-5f && new Vector2(head.X, head.Z).DistanceTo(forward * height) < 1e-5f,
+                $"heading {heading}: lying, the head is at {head} from the feet, expected {height} m along {forward}");
+            // The face (+Z, the front) points down into the ground, the back up.
+            Vector3 face = PackedPoint(buffer, 0, new Vector3(0f, 1f, 0.2f)) - PackedPoint(buffer, 0, new Vector3(0f, 1f, 0f));
+            Check(face.Y < -0.19f, $"heading {heading}: lying, the face points {face}, not down");
+
+            foreach (float squash in new[] { 0.4f, 0.8f, -0.25f })
+            {
+                Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, heading, new MobPose(Squash: squash), 0f);
+                foreach (Vector3 foot in new[] { new Vector3(0.1f, 0f, 0.2f), new Vector3(-0.15f, 0f, -0.1f) })
+                    Check(Mathf.Abs(PackedPoint(buffer, 0, foot).Y - origin.Y) < 1e-6f, $"squash {squash}: a foot left the ground");
+                float top = PackedPoint(buffer, 0, new Vector3(0f, height, 0f)).Y - origin.Y;
+                Check(Mathf.Abs(top - height * (1f - squash)) < 1e-5f, $"squash {squash}: the head is {top} m up, expected {height * (1f - squash)}");
+                var basis = new Basis(new Vector3(buffer[0], buffer[4], buffer[8]), new Vector3(buffer[1], buffer[5], buffer[9]), new Vector3(buffer[2], buffer[6], buffer[10]));
+                Check(Mathf.Abs(basis.Determinant() - 1f) < 1e-5f, $"squash {squash}: the volume scales by {basis.Determinant()}");
+            }
+        }
+        Check(new MobPose(Squash: 5f).Scale().Up == 1f - MobPose.MaxSquash, "a squash beyond MaxSquash is not clamped");
+        Check(default(MobPose).IsZero && !new MobPose(Roll: 0.1f).IsZero, "IsZero is wrong");
+    }
+
+    [Test("Mobs: every kind's mesh loads as one surface, stands on its feet, faces +Z, winds its faces outward and fits the budget")]
     private static void MobMeshShape()
     {
-        ArrayMesh mesh = MobMesh.CreateMesh();
-        Check(mesh.GetSurfaceCount() == 1, $"{mesh.GetSurfaceCount()} surfaces, the MultiMesh draws one");
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        for (int k = 0; k < MobKinds.Count; k++)
+            CheckMobMesh((MobKind)k, kinds[k].Height);
+    }
+
+    private static void CheckMobMesh(MobKind kind, float height)
+    {
+        ArrayMesh mesh = MobMesh.CreateMesh(kind);
+        string name = MobKinds.Name(kind);
+        Check(mesh.GetSurfaceCount() == 1, $"{name}: {mesh.GetSurfaceCount()} surfaces, the MultiMesh draws one");
         var arrays = mesh.SurfaceGetArrays(0);
         Vector3[] positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
         Vector3[] normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+        Check(arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array().Length == positions.Length, $"{name}: no UVs for the atlas");
         int[] indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
         int triangles = indices.Length > 0 ? indices.Length / 3 : positions.Length / 3;
-        Check(triangles is >= 300 and <= 2000, $"{triangles} triangles, budget 300-2000");
+        Check(triangles is >= 300 and <= 2000, $"{name}: {triangles} triangles, budget 300-2000");
 
         Aabb aabb = mesh.GetAabb();
-        Check(Mathf.Abs(aabb.Position.Y) < 1e-3f && Mathf.Abs(aabb.End.Y - MobMesh.Height) < 1e-3f,
-            $"height spans {aabb.Position.Y}..{aabb.End.Y}, expected 0..{MobMesh.Height}");
+        Check(Mathf.Abs(aabb.Position.Y) < 1e-3f && Mathf.Abs(aabb.End.Y - height) < 1e-3f,
+            $"{name}: height spans {aabb.Position.Y}..{aabb.End.Y}, the kind's settings say 0..{height}");
         // The toes point to the front: the feet (the lowest 5 %) lie mostly on +Z.
         float feetZ = 0f;
         int feet = 0;
         foreach (Vector3 p in positions)
-            if (p.Y < 0.05f * MobMesh.Height) { feetZ += p.Z; feet++; }
-        Check(feet > 0 && feetZ / feet > 0.05f, $"feet centred at z = {feetZ / Mathf.Max(feet, 1)}: the front is not +Z");
-        // Centred on the axis (the T-posed arms are symmetric), so the collision radius fits the body.
-        Check(Mathf.Abs(aabb.Position.X + aabb.End.X) < 0.05f && Mathf.Abs(aabb.Position.Z + aabb.End.Z) < 0.1f, $"mesh AABB {aabb} is off centre");
+            if (p.Y < 0.05f * height) { feetZ += p.Z; feet++; }
+        Check(feet > 0 && feetZ / feet > 0.05f, $"{name}: feet centred at z = {feetZ / Mathf.Max(feet, 1)}: the front is not +Z");
+        // The hips (the tree's trunk), the 10-30 % band of the height, are centred on the axis, so
+        // the collision radius fits the body; the head, hair and arms may stick out to one side.
+        float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+        foreach (Vector3 p in positions)
+            if (p.Y > 0.1f * height && p.Y < 0.3f * height)
+            {
+                minX = Mathf.Min(minX, p.X); maxX = Mathf.Max(maxX, p.X);
+                minZ = Mathf.Min(minZ, p.Z); maxZ = Mathf.Max(maxZ, p.Z);
+            }
+        Check(Mathf.Abs(minX + maxX) < 0.05f && Mathf.Abs(minZ + maxZ) < 0.05f, $"{name}: the hips span x {minX}..{maxX}, z {minZ}..{maxZ}, off centre");
 
         // Godot's front faces wind clockwise seen from outside: (c - a) x (b - a) along the normals.
         // The Decimate modifier folds a few slivers against the model's custom normals (about 1 % of
@@ -354,7 +452,7 @@ public partial class TestRunner
             if (face.Dot(normals[a] + normals[b] + normals[c]) <= 0f)
                 inward += area;
         }
-        Check(inward < 0.02f * total, $"{inward / total:P1} of the area faces inward, at most 2 % allowed");
+        Check(inward < 0.02f * total, $"{name}: {inward / total:P1} of the area faces inward, at most 2 % allowed");
     }
 
     [Test("Mobs: the node respawns on a count or seed change, its store sized to the count")]

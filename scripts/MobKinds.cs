@@ -78,7 +78,7 @@ public sealed class MobKindSettings
 
         MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
         skeleton.Radius = 0.3f;
-        skeleton.Height = MobMesh.Height;
+        skeleton.Height = 1.432f;
 
         MobKindSettings zombie = kinds[(int)MobKind.Zombie];
         zombie.Radius = 0.3f;

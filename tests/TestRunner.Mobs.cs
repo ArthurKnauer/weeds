@@ -4,7 +4,8 @@ using Godot;
 namespace Meadow.Tests;
 
 // Tests of the mobs' wander brain (MobStore, MobBrain): determinism, the decision
-// table, turn angles and rate, blocking, time stop, removal, allocations; marked [Test], run by TestRunner.
+// table, turn angles and rate, blocking, time stop, removal, allocations, and the mob mesh
+// (MobMesh); marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     /// <summary>A store of <paramref name="count"/> mobs on a 10 m grid, all facing +Z.</summary>
@@ -258,5 +259,61 @@ public partial class TestRunner
             MobStep(store, settings, 1f / 60f);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Check(allocated == 0, $"100 steps allocated {allocated} bytes");
+    }
+
+    /// <summary>Distance of <paramref name="p"/> from the centre segment of the mob's capsule.</summary>
+    private static float FromMobAxis(Vector3 p) =>
+        p.DistanceTo(new Vector3(0f, Mathf.Clamp(p.Y, MobMesh.Radius, MobMesh.Height - MobMesh.Radius), 0f));
+
+    [Test("Mobs: the mesh stays in budget, stands on its feet, faces +Z and winds its faces outward")]
+    private static void MobMeshShape()
+    {
+        MobMesh.Geometry g = MobMesh.Build();
+        int triangles = g.Indices.Length / 3;
+        Check(triangles == MobMesh.TriangleCount, $"{triangles} triangles, TriangleCount says {MobMesh.TriangleCount}");
+        Check(triangles is >= 300 and <= 500, $"{triangles} triangles, budget 300-500");
+        Check(g.Normals.Length == g.Positions.Length && g.Colors.Length == g.Positions.Length, "normal or colour count differs from the vertex count");
+        foreach (int index in g.Indices)
+            Check(index >= 0 && index < g.Positions.Length, $"index {index} out of range");
+
+        float minY = float.MaxValue, maxY = float.MinValue;
+        int pupilsLeft = 0, pupilsRight = 0;
+        for (int v = 0; v < g.Positions.Length; v++)
+        {
+            Vector3 p = g.Positions[v];
+            minY = Mathf.Min(minY, p.Y);
+            maxY = Mathf.Max(maxY, p.Y);
+            Check(Mathf.Abs(g.Normals[v].Length() - 1f) < 1e-4f, $"vertex {v}: normal length {g.Normals[v].Length()}");
+            bool eye = g.Colors[v] == MobMesh.ScleraColor || g.Colors[v] == MobMesh.PupilColor;
+            if (eye)
+            {
+                Check(p.Z > 0f && Mathf.Abs(p.Y - MobMesh.EyeHeight) <= MobMesh.EyeRadius + 1e-4f, $"eye vertex {v} at {p} is not on the front at eye height");
+                if (g.Colors[v] == MobMesh.PupilColor)
+                {
+                    // Pupils look ahead and stand out of the body, one on each side.
+                    Check(g.Normals[v].Z > 0.8f && FromMobAxis(p) > MobMesh.Radius, $"pupil vertex {v} at {p} is hidden or looks away from +Z");
+                    if (p.X > 0f) pupilsLeft++; else pupilsRight++;
+                }
+            }
+            else
+                Check(Mathf.Abs(FromMobAxis(p) - MobMesh.Radius) < 1e-4f, $"body vertex {v} at {p} is off the capsule");
+        }
+        Check(Mathf.Abs(minY) < 1e-4f && Mathf.Abs(maxY - MobMesh.Height) < 1e-4f, $"height spans {minY}..{maxY}, expected 0..{MobMesh.Height}");
+        Check(pupilsLeft > 0 && pupilsLeft == pupilsRight, $"pupil vertices: {pupilsLeft} on +X, {pupilsRight} on -X");
+
+        // Godot's front faces wind clockwise seen from outside: (c - a) x (b - a) along the normals.
+        for (int t = 0; t < g.Indices.Length; t += 3)
+        {
+            int a = g.Indices[t], b = g.Indices[t + 1], c = g.Indices[t + 2];
+            Vector3 face = (g.Positions[c] - g.Positions[a]).Cross(g.Positions[b] - g.Positions[a]);
+            Check(face.Length() > 1e-8f, $"triangle {t / 3} is degenerate");
+            Check(face.Dot(g.Normals[a] + g.Normals[b] + g.Normals[c]) > 0f, $"triangle {t / 3} faces inward");
+        }
+
+        Aabb aabb = MobMesh.CreateMesh(g).GetAabb();
+        Check(Mathf.Abs(aabb.Position.Y) < 1e-4f && Mathf.Abs(aabb.End.Y - MobMesh.Height) < 1e-4f
+            && Mathf.Abs(aabb.Position.X + MobMesh.Radius) < 1e-4f && Mathf.Abs(aabb.End.X - MobMesh.Radius) < 1e-4f
+            && Mathf.Abs(aabb.Position.Z + MobMesh.Radius) < 1e-4f && Mathf.Abs(aabb.End.Z - MobMesh.FrontReach) < 1e-4f,
+            $"mesh AABB {aabb}, expected x and back z at the radius, front z at {MobMesh.FrontReach}, y 0..{MobMesh.Height}");
     }
 }

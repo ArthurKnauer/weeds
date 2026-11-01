@@ -142,11 +142,11 @@ does not redesign later tasks on its own.
   - After the first fill and N respawns, the count stays constant.
 
 ### 3. Mob mesh
-- [ ] `scripts/MobMesh.cs`: build the capsule and the two eye spheres (dark
+- [x] `scripts/MobMesh.cs`: build the capsule and the two eye spheres (dark
   sclera or plain black dots; whatever reads best at 30 m) into one
   `ArrayMesh` with vertex colours, plus a `StandardMaterial3D` with
   `VertexColorUseAsAlbedo`. The origin sits at the feet, and the front is +Z.
-- [ ] Keep it within ~300–500 triangles.
+- [x] Keep it within ~300–500 triangles.
 
 ### 4. `Mobs` node: spawn, step, draw
 - [ ] `scripts/Mobs.cs` (`Node3D`), shaped after `Boulders.cs`:
@@ -324,3 +324,36 @@ Other:
   until they wander in; if that shows, task 4 can call `FirstFill` on a
   teleport (it re-seeds, so the mobs repeat the start's pattern around the
   new spot).
+
+**Task 3 (mob mesh), 2026-11-01:**
+- File: `scripts/MobMesh.cs` (static class, like `BoulderMesh`); test
+  `Mobs: the mesh stays in budget, …` appended to `tests/TestRunner.Mobs.cs`
+  (passes; all 128 unit tests pass).
+- API: constants `MobMesh.Height` (1.6), `Radius` (0.35, the body and
+  collision radius), `EyeHeight` (1.28), `EyeRadius` (0.08), `EyeSpacing`,
+  `PupilDegrees`, `TriangleCount` (416: body 256, each eye 80);
+  `FrontReach` (≈ 0.38 m: the eyes stand out ≈ 3 cm beyond `Radius` on the
+  front only, so `Radius` is right for `IObstacles.Slide`).
+  `MobMesh.Build()` returns the plain `Geometry` (positions, unit normals,
+  colours, indices; no Godot resources); `MobMesh.CreateMesh()` makes the
+  one-surface `ArrayMesh` (its AABB from the vertices: x ±0.35, y 0..1.6,
+  z −0.35..`FrontReach`); `MobMesh.Material()` the `StandardMaterial3D`
+  (`VertexColorUseAsAlbedo`, `VertexColorIsSrgb`, roughness 0.75). Shadow
+  casting is the instance's `CastShadow`, on by default: leave the
+  `MultiMeshInstance3D` (or the RenderingServer instance) at its default.
+- Look: a rust-red body darkening towards the feet, white eyeballs with
+  near-black pupil caps looking straight along +Z (sharp edge: the pupil has
+  vertices of its own). Not seen rendered yet: task 4's screenshot is the
+  first look; if the eyes don't read at 30 m, `EyeRadius`, `PupilDegrees`
+  and the colours are the knobs (`TriangleCount` follows the segment
+  constants and `Build` checks it).
+- Origin at the feet, front +Z: the MultiMesh transform is
+  `new Transform3D(new Basis(Vector3.Up, heading), new Vector3(x, groundY, z))`,
+  no offset needed.
+- Reminder for task 4 (also in task 2's notes): `Respawn` reorders slots
+  (swap with the last), so any per-mob data the node keeps across frames
+  (e.g. the far mobs' last ground height Y, used between their staggered
+  height updates) must be an array in `MobStore` that `RemoveAt` and `Add`
+  move with the rest, not an array in the node indexed by slot. Task 1/2's
+  store has no Y yet: add it there (and to `RemoveAt`, plus the
+  `RemoveAt` test).

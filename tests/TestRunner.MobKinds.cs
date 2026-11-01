@@ -190,6 +190,7 @@ public partial class TestRunner
             kinds[k].Brain.WalkWeight = 1f;
             kinds[k].Brain.TurnWeight = 0f;
             kinds[k].Brain.WaitWeight = 0f;
+            kinds[k].NapWeight = 0f; // the mummy's fourth weight
             kinds[k].Brain.WalkMin = kinds[k].Brain.WalkMax = 2f + 10f * k;
         }
         var store = new MobStore(8, 5);

@@ -286,7 +286,7 @@ public partial class Mobs : Node3D
                 // Asked from a step above the feet, so a low boulder is ground to stand on.
                 if (_ground.TryGetHeight(moved + Vector3.Up * StepHeight, out float height))
                     groundHeight[i] = height;
-                MobBrain.Resolve(store, i, new Vector2(moved.X, moved.Z), settings.Brain);
+                MobBrain.Resolve(store, i, new Vector2(moved.X, moved.Z), settings);
             }
             else
             {

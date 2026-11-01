@@ -44,7 +44,9 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     /// what its <see cref="MobStore.Left"/> holds (the crouch it copies), a collapsed one
     /// lies flat and rattles (<see cref="CollapsedAt"/>). A confused zombie wobbles
     /// (<see cref="ConfusedAt"/>; its spin turns the heading itself), a hugging one bumps
-    /// forward (<see cref="HugAt"/>). The other actions stand upright.
+    /// forward (<see cref="HugAt"/>). A dizzy mummy tilts back (the bonk), then wobbles
+    /// (<see cref="DizzyAt"/>); a napping one lies flat on its back (<see cref="NapAt"/>), a woken
+    /// one jumps up from there (<see cref="WokenAt"/>). The other actions stand upright.
     /// </summary>
     public static MobPose Of(MobStore store, int i, MobKindSettings kind) => store.Action[i] switch
     {
@@ -53,8 +55,65 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
         MobAction.Collapsed => CollapsedAt(store.Left[i], kind),
         MobAction.Confused => ConfusedAt(kind.IgnoreSeconds - store.Cooldown[i], store.Left[i], kind),
         MobAction.Hug => HugAt(store.Left[i], kind),
+        MobAction.Dizzy => DizzyAt(store.Left[i], store.Cooldown[i], kind),
+        MobAction.Nap => NapAt(store.Left[i], store.Cooldown[i], kind),
+        MobAction.Woken => WokenAt(store.Left[i], kind),
         _ => default,
     };
+
+    /// <summary>
+    /// A figure pitched by <paramref name="pitch"/> (rad; negative leans it back), lifted so its back
+    /// stays on the ground: the poses turn about the feet, so a figure tilted back by a would sink
+    /// <see cref="MobKindSettings.BackDepth"/> · |sin a| into it (its back, behind the feet; the
+    /// figure's height only ever lifts the rest).
+    /// </summary>
+    public static MobPose BackTilt(float pitch, MobKindSettings kind) =>
+        new(Hop: MathF.Max(0f, kind.BackDepth) * MathF.Abs(MathF.Sin(MathF.Min(0f, pitch))), Pitch: pitch);
+
+    /// <summary>
+    /// A napping mummy <paramref name="elapsed"/> seconds into its nap with <paramref name="left"/> to
+    /// go: it lies down to <see cref="MobKindSettings.NapPitchDegrees"/> (flat on its back) over
+    /// <see cref="MobKindSettings.NapTipSeconds"/>, eased, and gets up over the last as long, its
+    /// back on the ground throughout (<see cref="BackTilt"/>).
+    /// </summary>
+    public static MobPose NapAt(float elapsed, float left, MobKindSettings kind)
+    {
+        float lie = kind.NapTipSeconds > 0f ? Math.Clamp(MathF.Min(elapsed, left) / kind.NapTipSeconds, 0f, 1f) : 1f;
+        return BackTilt(kind.NapPitchDegrees * (MathF.PI / 180f) * Smooth(lie), kind);
+    }
+
+    /// <summary>
+    /// A mummy woken from its nap with <paramref name="left"/> seconds of its
+    /// <see cref="MobKindSettings.WakeSeconds"/> to go: it stands up from lying flat over the first half,
+    /// eased, while it hops (<see cref="HopAt"/>, <see cref="MobKindSettings.HopHeight"/>) over the whole.
+    /// </summary>
+    public static MobPose WokenAt(float left, MobKindSettings kind)
+    {
+        float t = kind.WakeSeconds > 0f ? Math.Clamp(1f - left / kind.WakeSeconds, 0f, 1f) : 1f;
+        MobPose tilt = BackTilt(kind.NapPitchDegrees * (MathF.PI / 180f) * (1f - Smooth(MathF.Min(1f, 2f * t))), kind);
+        return tilt with { Hop = tilt.Hop + HopAt(left, kind.WakeSeconds, kind.HopHeight) };
+    }
+
+    /// <summary>
+    /// A dizzy mummy <paramref name="elapsed"/> seconds after its bonk with <paramref name="left"/> to
+    /// go: first the bonk, a backward tilt to <see cref="MobKindSettings.BonkPitchDegrees"/> and back
+    /// (half a sine) over <see cref="MobKindSettings.BonkSeconds"/>, then a roll wobble of
+    /// ±<see cref="MobKindSettings.WobbleDegrees"/> at <see cref="MobKindSettings.WobbleHz"/>, faded in and
+    /// out over <see cref="WobbleFadeSeconds"/> (its spin turns the heading itself).
+    /// </summary>
+    public static MobPose DizzyAt(float elapsed, float left, MobKindSettings kind)
+    {
+        elapsed = MathF.Max(0f, elapsed);
+        if (elapsed < kind.BonkSeconds)
+            return BackTilt(-MathF.Max(0f, kind.BonkPitchDegrees) * (MathF.PI / 180f) * MathF.Sin(MathF.PI * elapsed / kind.BonkSeconds), kind);
+        float spinning = elapsed - MathF.Max(0f, kind.BonkSeconds);
+        float fade = Math.Clamp(MathF.Min(spinning, left) / WobbleFadeSeconds, 0f, 1f);
+        float wobble = kind.WobbleDegrees * (MathF.PI / 180f) * MathF.Sin(2f * MathF.PI * kind.WobbleHz * spinning);
+        return new MobPose(Roll: wobble * fade);
+    }
+
+    // Smoothstep on [0, 1]: eases a lying down or getting up in and out.
+    private static float Smooth(float t) => t * t * (3f - 2f * t);
 
     /// <summary>How long (s) a collapsing skeleton takes to drop flat, and to pop back up at the end.</summary>
     public const float CollapseDropSeconds = 0.08f, CollapsePopSeconds = 0.15f;

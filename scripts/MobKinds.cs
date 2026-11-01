@@ -118,7 +118,7 @@ public sealed class MobKindSettings
     public float IgnoreSeconds { get; set; } = 10f;
     /// <summary>The confused zombie's slow spin (degrees per second, a real turn of its heading).</summary>
     public float ConfusedSpinDegrees { get; set; } = 90f;
-    /// <summary>The confused zombie's wobble: a roll of this amplitude (degrees) and rate (Hz).</summary>
+    /// <summary>The confused zombie's (and the dizzy mummy's) wobble: a roll of this amplitude (degrees) and rate (Hz).</summary>
     public float WobbleDegrees { get; set; } = 8f;
     public float WobbleHz { get; set; } = 1.5f;
     /// <summary>
@@ -129,6 +129,40 @@ public sealed class MobKindSettings
     /// <summary>The hug's bumps: a forward pitch up to this (degrees), repeating at <see cref="HugBumpHz"/>.</summary>
     public float HugPitchDegrees { get; set; } = 12f;
     public float HugBumpHz { get; set; } = 1.5f;
+
+    // The mummy's naps, wake-up, bonk and dizziness (docs/spooky-mobs.md, *Behaviours*); the other kinds don't read these.
+    /// <summary>
+    /// The odds of a nap (<see cref="MobAction.Nap"/>) when an action ends, a fourth weight beside the
+    /// wander brain's walk, turn and wait (<see cref="MobBrain.NextAction"/>); 0 never naps.
+    /// </summary>
+    public float NapWeight { get; set; }
+    /// <summary>A nap lasts a uniform time in [<see cref="NapMinSeconds"/>, <see cref="NapMaxSeconds"/>] (s), unless the player wakes it.</summary>
+    public float NapMinSeconds { get; set; } = 8f;
+    public float NapMaxSeconds { get; set; } = 20f;
+    /// <summary>How long (s) lying down takes at the start of a nap, and getting up at its end.</summary>
+    public float NapTipSeconds { get; set; } = 0.6f;
+    /// <summary>The napping pitch (degrees, <see cref="MobPose.Pitch"/>): −90 lies it flat on its back, face up.</summary>
+    public float NapPitchDegrees { get; set; } = -90f;
+    /// <summary>
+    /// The depth (m) of the body behind the feet (the mummy's back, 0.358 m in its OBJ): the poses
+    /// pivot about the feet, so a figure tilted back by an angle a (the nap, the bonk) is lifted by
+    /// this · |sin a| to lie on the ground rather than half in it (<see cref="MobPose.BackTilt"/>).
+    /// </summary>
+    public float BackDepth { get; set; } = 0.36f;
+    /// <summary>The player coming closer than this (m) to a napping mummy wakes it (<see cref="MobAction.Woken"/>).</summary>
+    public float WakeRadius { get; set; } = 4f;
+    /// <summary>How long (s) the wake-up jump takes: it stands up, hops <see cref="HopHeight"/> and turns away from the player.</summary>
+    public float WakeSeconds { get; set; } = 0.6f;
+    /// <summary>How fast the woken mummy turns away from the player (degrees per second).</summary>
+    public float WakeTurnRateDegrees { get; set; } = 540f;
+    /// <summary>The bonk: a backward tilt up to <see cref="BonkPitchDegrees"/> and back over <see cref="BonkSeconds"/>, before the dizziness.</summary>
+    public float BonkSeconds { get; set; } = 0.35f;
+    public float BonkPitchDegrees { get; set; } = 20f;
+    /// <summary>After the bonk it spins dizzily a uniform time in this range (s), then turns to a new heading.</summary>
+    public float DizzyMinSeconds { get; set; } = 2f;
+    public float DizzyMaxSeconds { get; set; } = 3f;
+    /// <summary>The dizzy spin (degrees per second, a real turn of its heading); it wobbles by <see cref="WobbleDegrees"/> at <see cref="WobbleHz"/>.</summary>
+    public float DizzySpinDegrees { get; set; } = 180f;
 
     public MobKindSettings(MobKind kind) => Kind = kind;
 
@@ -164,6 +198,9 @@ public sealed class MobKindSettings
         mummy.Brain.WalkWeight = 0.7f;
         mummy.Brain.TurnWeight = 0.1f;
         mummy.Brain.WaitWeight = 0.2f;
+        mummy.NapWeight = 0.2f;
+        mummy.WobbleDegrees = 10f;
+        mummy.WobbleHz = 2f;
 
         MobKindSettings tree = kinds[(int)MobKind.Tree];
         tree.Radius = 0.6f;

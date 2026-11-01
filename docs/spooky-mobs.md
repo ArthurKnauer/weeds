@@ -220,11 +220,11 @@ Measured in Blender 5.2 on 2026-11-01:
 - [x] Hand over: `--mob-kind=zombie --mob-near`.
 
 ### 7. Mummy: straight lines, bonk, nap (test first)
-- [ ] Actions `Dizzy`, `Nap`; a blocked walk leads to `Dizzy` instead of a
+- [x] Actions `Dizzy`, `Nap`; a blocked walk leads to `Dizzy` instead of a
   turn; a nap ends early with a startle when the player comes within 4 m,
   heading away from the player.
-- [ ] Tests for each of these.
-- [ ] Hand over: `--mob-kind=mummy --mob-near`.
+- [x] Tests for each of these.
+- [x] Hand over: `--mob-kind=mummy --mob-near`.
 
 ### 8. Tree: creeps when not watched (test first)
 - [ ] Action `Creep`: unwatched trees within 60 m move towards the player,
@@ -662,4 +662,82 @@ Measured in Blender 5.2 on 2026-11-01:
   nothing (tested, the test checks it went through all four actions).
 - **Seen in game:** only a startup check (`--mob-kind=zombie --mob-near
   --screenshot`, no errors). The motion is the user's to judge.
+- Not run: smoke test (memory), benches (task 10).
+
+### Task 7: mummy, straight lines, bonk, nap (2026-11-01)
+- **Files:** `MobStore.cs` (`MobAction.Dizzy`, `Nap`, `Woken`), `MobBrain.cs`,
+  `MobKinds.cs` (mummy settings), `MobPose.cs`, `Mobs.cs` (calls the new
+  `Resolve` overload); tests in `tests/TestRunner.MobMummy.cs` (7 tests),
+  and `MobKindsUseTheirBrain` (`TestRunner.MobKinds.cs`) zeroes the new nap
+  weight too. 167 unit tests pass; the seven failed on stubs first.
+- **Plan deviation (small):** a third action, `Woken`, is the startle out
+  of a nap: the plain `Startled` hop stands upright at once and draws a
+  wander action after, but the woken mummy has to get up from lying flat
+  and then *walk away*, so `Woken` (`WakeSeconds` 0.6) stands it up over
+  the first half while it hops `HopHeight` over the whole, turns it away
+  from the player at `WakeTurnRateDegrees` (540°/s, so any turn finishes),
+  and then begins a walk (the table's length, 15–40 m) on that heading. The
+  bonk is the start of `Dizzy` (no action of its own).
+- **Straight lines:** the task 2 wander brain already did it (walks 15–40 m,
+  weights walk 0.7 / turn 0.1 / wait 0.2): the test measures ~ > 60 m per
+  turn for the mummy and < 30 m for the skeleton over half an hour.
+- **Naps come from the table:** `MobKindSettings.NapWeight` (0 for every
+  kind, the mummy 0.2) is a fourth weight beside the brain's walk, turn and
+  wait: `MobBrain.NextAction(ref rng, brain, napWeight = 0)`. With 0 it
+  draws exactly what it did before (same number, same thresholds), so the
+  other kinds' draws didn't change. The single-brain `Decide` overload
+  never naps. Task 9: the nap weight sits beside the mummy's brain weights.
+- **Bonk:** `MobBrain.Resolve(store, i, actual, MobKindSettings kind)` (new
+  overload; `Mobs.Step` uses it, the `MobBrainSettings` one stays for the
+  wander tests): a mummy's blocked walk begins `Dizzy` instead of a `Turn`,
+  for `BonkSeconds` (0.35) + a drawn `DizzyMin/MaxSeconds` (2–3 s). During
+  the bonk it stands tilted back (`BonkPitchDegrees` 20, half a sine), then
+  spins its heading at `DizzySpinDegrees` (180°/s) and wobbles (the kind's
+  `WobbleDegrees`/`WobbleHz`, now the zombie's *and* the mummy's: mummy 10°,
+  2 Hz); then it begins a `Turn` to a drawn heading in the half-plane away
+  from the one it bonked on (bonk heading + 180° ± 90°, one number), then
+  the table. Far mobs (beyond `NearRadius`) skip boulders, so never bonk.
+- **Nap:** lies still `NapMin/MaxSeconds` (8–20 s), lying down and getting
+  up over `NapTipSeconds` (0.6 s, smoothstep) to `NapPitchDegrees` (−90:
+  **on its back, face up**, head behind the feet; the plan said only "90°";
+  face up shows the eye band and reads as sleeping). Then the table.
+- **`Left` and `Cooldown` as a clock:** `Dizzy` and `Nap` need both the time
+  gone (to fade the pose in) and the time to go (to end and fade out), so
+  `Left` counts **up** from 0 and `MobStore.Cooldown` counts down to the
+  end (the brain already counts it down for every mob; the action ends when
+  it reaches 0). No new store array. Nothing else reads a mummy's cooldown;
+  a later "ignore the player" for mummies would have to share it with these
+  two actions. `Woken` counts `Left` down as usual.
+- **On the ground:** the poses pivot about the feet, so a backward tilt
+  sinks the back. `MobPose.BackTilt(pitch, kind)` lifts by
+  `MobKindSettings.BackDepth` · |sin pitch| (`BackDepth` 0.36 m: the
+  mummy's OBJ reaches 0.358 m behind its feet), used by the nap, the wake-up
+  and the bonk. Tested against the mesh: the lowest vertex of the posed
+  mummy stays above −3 cm throughout (lying flat it is 2 mm above the
+  ground). Rolls (the dizzy wobble, like the zombie's confused one and the
+  skeleton's rattle) still pivot on the feet' centre, so a sole's edge dips
+  ~3 cm, hidden in the grass. Bounds: a posed mob already gets the mesh's
+  bounding sphere about the feet, lifted by the hop (task 3), so lying and
+  hopping mummies are never culled. On a slope a lying mummy's head end may
+  dip into or float above the terrain (the pose doesn't follow the slope).
+  Lying, it reaches 1.4 m behind its feet, possibly into a boulder there.
+- **Wake rule (decided):** in `Decide`'s kind `switch`, before the startle: a
+  napping mummy with the player closer than `WakeRadius` (4 m) begins
+  `Woken`, jumping or not. `CanStartle` is false for `Nap` and `Woken`, so
+  a jump between 4 and 6 m doesn't stir a napping mummy (no hop), and a jump
+  inside 4 m gives the wake-up jump, not the plain hop. A dizzy mummy is
+  awake: a jump hops it (and ends the dizziness).
+- **Poses** (`MobPose.Of`): `DizzyAt(elapsed, left, kind)`, `NapAt(elapsed,
+  left, kind)`, `WokenAt(left, kind)`, `BackTilt`.
+- **Allocation:** the bonk, dizziness, nap and wake-up allocate nothing
+  (tested; the test checks it went through all of them).
+- **Screenshot:** napping mummies with a temporary nap weight (reverted),
+  `--mob-kind=mummy --mob-near`: they lie face up in the grass, arms out,
+  half hidden by it, none floating (session scratchpad only, shown to the
+  user).
+- **See it in game:** `--mob-kind=mummy --mob-near`. Mummies walk long
+  straight lines at 0.8 m/s; lead one into a boulder for the bonk and the
+  dizzy spin. Naps come about one action in six: walk up to a lying mummy
+  (within 4 m) and it jumps up and walks off away from you; jump from 5 m
+  and it sleeps on. The motion is the user's to judge.
 - Not run: smoke test (memory), benches (task 10).

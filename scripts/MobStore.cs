@@ -49,6 +49,29 @@ public enum MobAction : byte
     /// is the time (s) into the current bump (<see cref="MobPose.Of"/>), not a time to go.
     /// </summary>
     Hug,
+    /// <summary>
+    /// The mummy walked into a boulder: a short backward tilt (the bonk, the first
+    /// <see cref="MobKindSettings.BonkSeconds"/>), then it stands spinning and wobbling, then
+    /// it turns to a new heading away from the boulder. <see cref="MobStore.Left"/> is the time
+    /// (s) since the bonk and <see cref="MobStore.Cooldown"/> the time to go (both counted, so
+    /// the pose knows where it is); <see cref="MobStore.TargetHeading"/> keeps the heading it
+    /// bonked on.
+    /// </summary>
+    Dizzy,
+    /// <summary>
+    /// The mummy naps lying flat on its back, standing still; <see cref="MobStore.Left"/> is the
+    /// time (s) since it lay down and <see cref="MobStore.Cooldown"/> the time to go. The player
+    /// coming within <see cref="MobKindSettings.WakeRadius"/> wakes it (<see cref="Woken"/>); a
+    /// jump farther off doesn't.
+    /// </summary>
+    Nap,
+    /// <summary>
+    /// The mummy was woken from its nap by the player close by: it jumps up (a hop that also
+    /// stands it up) and turns away from the player (<see cref="MobStore.TargetHeading"/>), then
+    /// walks off that way. <see cref="MobStore.Left"/> is the time to go (s), from
+    /// <see cref="MobKindSettings.WakeSeconds"/>.
+    /// </summary>
+    Woken,
 }
 
 /// <summary>

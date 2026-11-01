@@ -41,7 +41,7 @@ public sealed class MobBrainSettings
 /// it calls <see cref="Decide"/>, moves every mob by its wanted step
 /// (<see cref="MobStore.Desired"/>) as far as the world lets it, and hands the
 /// result to <see cref="Resolve"/>. A walk the world cuts short ends there,
-/// and the mob turns next; a chase goes on (the boulders slide it along). What the mobs know of the player comes in as
+/// and the mob turns next (a mummy bonks and gets dizzy first); a chase goes on (the boulders slide it along). What the mobs know of the player comes in as
 /// <see cref="MobSenses"/>, made by the caller (docs/spooky-mobs.md).
 ///
 /// Plain static functions over the <see cref="MobStore"/> arrays: no object
@@ -84,7 +84,12 @@ public static class MobBrain
     /// than the player walks, gives up after a while (<see cref="MobAction.Confused"/>) and
     /// then ignores the player (<see cref="MobStore.Cooldown"/>); within its
     /// <see cref="MobKindSettings.HugRadius"/> it hugs (<see cref="MobAction.Hug"/>). These come
-    /// after the startle, so a jump still makes a chasing or hugging zombie hop.
+    /// after the startle, so a jump still makes a chasing or hugging zombie hop. The mummy
+    /// walks long and turns little (its wander brain) and naps now and then (<see cref="MobAction.Nap"/>,
+    /// <see cref="MobKindSettings.NapWeight"/>); the player within its <see cref="MobKindSettings.WakeRadius"/>
+    /// wakes a napping mummy (<see cref="MobAction.Woken"/>: it jumps up and walks away from the
+    /// player), which goes before the startle: a jump farther off doesn't stir it. Its bonk on a
+    /// boulder comes from <see cref="Resolve(MobStore, int, Vector2, MobKindSettings)"/>.
     /// Turns happen here, at most the turn rate · dt per step.
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
     /// </summary>
@@ -103,14 +108,15 @@ public static class MobBrain
 
     /// <summary>
     /// Whether mob <paramref name="i"/> can be startled now: not while it hops
-    /// already (one hop per jump). The hook for actions that ignore a jump
-    /// (spooky-mobs task 7: a napping mummy wakes only when the player comes close)
-    /// and lying collapsed (the skeleton). A chasing, hugging or confused zombie hops (a hop
-    /// ends its chase; it may see the player and start a new one afterwards).
+    /// already (one hop per jump, the mummy's wake-up jump too), lies collapsed (the
+    /// skeleton) or naps (the mummy: it wakes only when the player comes within its
+    /// <see cref="MobKindSettings.WakeRadius"/>, jumping or not). A chasing, hugging or confused
+    /// zombie hops (a hop ends its chase; it may see the player and start a new one
+    /// afterwards), and so does a dizzy mummy (the hop ends its dizziness).
     /// </summary>
     public static bool CanStartle(MobStore store, int i) => store.Action[i] switch
     {
-        MobAction.Startled or MobAction.Collapsed => false,
+        MobAction.Startled or MobAction.Collapsed or MobAction.Nap or MobAction.Woken => false,
         _ => true,
     };
 
@@ -153,6 +159,15 @@ public static class MobBrain
                         }
                         // The copied jump is the startle hop, from as far as it copies.
                         hopRadius = Mathf.Max(hopRadius, kindSettings.MimicRadius);
+                        break;
+                    case MobKind.Mummy:
+                        // Woken by the player close by, jumping or not: up, and away from the player.
+                        if (action[i] == MobAction.Nap && toPlayer < kindSettings.WakeRadius * kindSettings.WakeRadius)
+                        {
+                            Begin(store, i, MobAction.Woken, Mathf.Max(0f, kindSettings.WakeSeconds));
+                            target[i] = HeadingTo(position[i] - player, heading[i]);
+                            continue;
+                        }
                         break;
                 }
             }
@@ -222,6 +237,36 @@ public static class MobBrain
                     left[i] -= dt;
                     done = left[i] <= 0f;
                     break;
+                case MobAction.Dizzy:
+                    // The bonk (standing, tilted back), then the spin; Left counts up, Cooldown down to the end.
+                    done = kindSettings == null;
+                    if (done)
+                        break;
+                    left[i] += dt;
+                    if (left[i] > kindSettings!.BonkSeconds)
+                        heading[i] = WrapAngle(heading[i] + Mathf.DegToRad(kindSettings.DizzySpinDegrees) * dt);
+                    if (cooldown[i] <= 0f)
+                    {
+                        // A new heading away from the boulder: the half-plane behind the heading it bonked on.
+                        float away = WrapAngle(target[i] + Mathf.Pi + MobRandom.Range(ref store.Rng[i], -Mathf.Pi / 2f, Mathf.Pi / 2f));
+                        Begin(store, i, MobAction.Turn, 0f);
+                        target[i] = away;
+                    }
+                    break;
+                case MobAction.Nap:
+                    // Lying still; Left counts up, Cooldown down to the end (the pose lies down and gets up by them).
+                    left[i] += dt;
+                    done = cooldown[i] <= 0f;
+                    break;
+                case MobAction.Woken:
+                    // Jumping up on the spot, turning away from the player; then off that way.
+                    float wakeTurn = Mathf.DegToRad(Mathf.Max(0f, kindSettings?.WakeTurnRateDegrees ?? 0f)) * dt;
+                    heading[i] = TurnToward(heading[i], target[i], wakeTurn);
+                    left[i] -= dt;
+                    done = false;
+                    if (left[i] <= 0f)
+                        Begin(store, i, MobAction.Walk, settings);
+                    break;
                 case MobAction.Walk:
                     float step = Mathf.Min(Mathf.Max(0f, settings.WalkSpeed) * dt, left[i]);
                     desired[i] = Forward(heading[i]) * step;
@@ -238,7 +283,13 @@ public static class MobBrain
                     break;
             }
             if (done)
-                Begin(store, i, NextAction(ref store.Rng[i], settings), settings);
+            {
+                MobAction next = NextAction(ref store.Rng[i], settings, kindSettings?.NapWeight ?? 0f);
+                if (next == MobAction.Nap)
+                    BeginNap(store, i, kindSettings!);
+                else
+                    Begin(store, i, next, settings);
+            }
         }
     }
 
@@ -250,27 +301,58 @@ public static class MobBrain
     /// </summary>
     public static void Resolve(MobStore store, int i, Vector2 actual, MobBrainSettings settings)
     {
-        Vector2 wanted = store.Desired[i];
-        float length = wanted.Length();
-        if (store.Action[i] == MobAction.Walk && length > 0f && length - (actual - store.Position[i]).Dot(wanted) / length > BlockTolerance)
+        if (WalkBlocked(store, i, actual))
             Begin(store, i, MobAction.Turn, settings);
         store.Position[i] = actual;
     }
 
-    /// <summary>The next action from the weights, consuming one random number.</summary>
-    public static MobAction NextAction(ref uint rng, MobBrainSettings settings)
+    /// <summary>
+    /// <see cref="Resolve(MobStore, int, Vector2, MobBrainSettings)"/> by the mob's kind's settings
+    /// (<paramref name="kind"/>): a mummy's blocked walk is a bonk instead of a turn
+    /// (<see cref="MobAction.Dizzy"/>: a backward tilt, a dizzy spin of a drawn length, then a
+    /// turn to a new heading away from the boulder).
+    /// </summary>
+    public static void Resolve(MobStore store, int i, Vector2 actual, MobKindSettings kind)
+    {
+        if (kind.Kind == MobKind.Mummy && WalkBlocked(store, i, actual))
+        {
+            Begin(store, i, MobAction.Dizzy, 0f); // keeps the heading it bonked on as the target
+            store.Cooldown[i] = Mathf.Max(0f, kind.BonkSeconds) + RangeOf(ref store.Rng[i], kind.DizzyMinSeconds, kind.DizzyMaxSeconds);
+            store.Position[i] = actual;
+            return;
+        }
+        Resolve(store, i, actual, kind.Brain);
+    }
+
+    // Whether mob i walks and got more than BlockTolerance short of its wanted step, measured along it.
+    private static bool WalkBlocked(MobStore store, int i, Vector2 actual)
+    {
+        Vector2 wanted = store.Desired[i];
+        float length = wanted.Length();
+        return store.Action[i] == MobAction.Walk && length > 0f && length - (actual - store.Position[i]).Dot(wanted) / length > BlockTolerance;
+    }
+
+    /// <summary>
+    /// The next action from the weights, consuming one random number: walk, turn and wait from
+    /// <paramref name="settings"/>, and a nap (the mummy's <see cref="MobKindSettings.NapWeight"/>)
+    /// by <paramref name="napWeight"/>. A nap weight of 0 draws exactly what the three weights alone do.
+    /// </summary>
+    public static MobAction NextAction(ref uint rng, MobBrainSettings settings, float napWeight = 0f)
     {
         float walk = Mathf.Max(0f, settings.WalkWeight), turn = Mathf.Max(0f, settings.TurnWeight), wait = Mathf.Max(0f, settings.WaitWeight);
-        float total = walk + turn + wait;
+        float nap = Mathf.Max(0f, napWeight);
+        float total = walk + turn + wait + nap;
         if (total <= 0f)
             return MobAction.Wait;
         // The checks for zero keep a pick rounded up to the total off an action whose weight is 0.
         float pick = MobRandom.Next01(ref rng) * total;
-        if (walk > 0f && (pick < walk || turn + wait == 0f))
+        if (walk > 0f && (pick < walk || turn + wait + nap == 0f))
             return MobAction.Walk;
-        if (turn > 0f && (pick < walk + turn || wait == 0f))
+        if (turn > 0f && (pick < walk + turn || wait + nap == 0f))
             return MobAction.Turn;
-        return MobAction.Wait;
+        if (wait > 0f && (pick < walk + turn + wait || nap == 0f))
+            return MobAction.Wait;
+        return nap > 0f ? MobAction.Nap : MobAction.Wait;
     }
 
     /// <summary>
@@ -360,6 +442,17 @@ public static class MobBrain
             return false;
         Begin(store, i, MobAction.Chase, RangeOf(ref store.Rng[i], zombie.ChaseMinSeconds, zombie.ChaseMaxSeconds));
         return true;
+    }
+
+    /// <summary>
+    /// Starts a nap for mob <paramref name="i"/> of a drawn length (<see cref="MobKindSettings.NapMinSeconds"/>
+    /// … <see cref="MobKindSettings.NapMaxSeconds"/>): <see cref="MobStore.Left"/> counts the time lain
+    /// from 0 and <see cref="MobStore.Cooldown"/> the time to go.
+    /// </summary>
+    private static void BeginNap(MobStore store, int i, MobKindSettings kind)
+    {
+        Begin(store, i, MobAction.Nap, 0f);
+        store.Cooldown[i] = RangeOf(ref store.Rng[i], kind.NapMinSeconds, kind.NapMaxSeconds);
     }
 
     // Uniform in [a, b] given either way round, one random number.

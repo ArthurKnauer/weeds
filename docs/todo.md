@@ -9,9 +9,33 @@ same heading. Sky, sun, clouds and time of day have their own list:
 
 ## Gameplay
 
-- [ ] **Mobs: wandering placeholders** (2026-11-01). ~50 capsules with eyes
-  in a 120–200 m spawn ring, weighted decision table (walk / turn / wait).
-  Task list for agents in sequence: `docs/mobs.md`.
+Follow-ups to the wandering mobs (done 2026-11-01, `docs/done.md`); the
+background for each is in `docs/mobs.md`.
+
+- [ ] **Mobs: check in game** what no run has exercised yet: T freezes
+  them, the floating-origin shift doesn't make them jump, a far teleport
+  refills the disc around the new spot, a live count change (F7 → World)
+  redraws them.
+- [ ] **Mobs: split the MultiMesh before scaling the count.** The one
+  MultiMesh AABB puts every mob into every shadow cascade of both
+  directional lights, also beyond the 120 m shadow distance: 1500 mobs
+  cost 0.18 ms, 0.14 of it shadows (`docs/perf/2026-11-01-mobs/notes.md`).
+  A near shadow-casting set and a far non-casting one, or one per chunk.
+- [ ] **Mobs: idle and walk bob** (a bob while waiting, one while walking).
+- [ ] **Mobs trample the grass** near the player. The canopy sim covers a
+  64 m window, which bounds the cost; bench it.
+- [ ] **Mob footsteps** from `FootstepSynth` for mobs close by.
+- [ ] **Mobs: a real model** with a walk cycle through vertex animation
+  textures (the MultiMesh custom data already carries a phase, 0 for now).
+- [ ] **Herds** of 100–500 deer: a herd entity (centre, heading, decision
+  table), members flocking around it with boids rules, a spatial hash for
+  neighbour queries, far herds moved only as their centre.
+- [ ] **Bird flocks on the GPU**: compute boids, or flight worked out in
+  the vertex shader like the motes.
+- [ ] **Mobs: parallel or compute step** (`Parallel.For` over the store,
+  or the store in a GPU buffer) once one thread is too slow: 5000 mobs
+  take 0.85 ms in Debug.
+- [ ] **An ECS library** (Arch, Friflo) once many species mix components.
 
 ## Performance
 

@@ -4,6 +4,29 @@ Finished items moved from `docs/todo.md`, under the same headings. The
 numbers are as measured at the time; the details are in the `docs/perf/`
 and `docs/visual/` notes they name.
 
+## Gameplay
+
+- [X] **Mobs: wandering placeholders.** Done 2026-11-01 (`scripts/Mobs.cs`):
+  50 capsules with eyes (416 triangles, vertex colours, the eyes show which
+  way each faces) wander around the player. The state is data-oriented: a
+  `MobStore` of arrays, one per field, with a PCG stream per mob and no
+  allocation per frame. A weighted decision table picks walk (3–15 m),
+  turn (`180° · Beta(2, 6)`, mode 30°, at 90°/s) or wait (1–5 s); a walk a
+  boulder blocks ends in a turn. The first fill covers 15–200 m, then mobs
+  despawn beyond 210 m and respawn in the 120–200 m ring. Within 40 m they
+  slide along the boulders and follow the ground every frame; beyond it
+  they take the terrain height in staggered groups. All draw as one
+  MultiMesh. They step with the scaled frame time (T freezes them), follow
+  the floating origin and refill on a far teleport (code and unit tests
+  only so far; the in-game check is in `docs/todo.md`). F7 → World (the former Rocks tab) tunes count, seed,
+  radii, speed and the table; `--no-mobs`, `--mob-count=N`. Bench step
+  `mobs` (`--bench-steps=mobs`, not in the default bench): 50 mobs cost
+  ~0.001 ms GPU on the RX 6800, 1500 mobs ~0.18 ms, ~0.14 of it shadows;
+  CPU 0.85 ms for 5000 mobs in Debug (Ryzen 9 7950X). Plan and notes:
+  `docs/mobs.md`; measurements: `docs/perf/2026-11-01-mobs/notes.md`;
+  look: `docs/visual/2026-11-01-mobs/notes.md`. Follow-ups in
+  `docs/todo.md`.
+
 ## Performance
 
 - [X] **Segment tiers, 16 segments near** (and 1-segment far blades).

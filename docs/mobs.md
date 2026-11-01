@@ -203,7 +203,7 @@ does not redesign later tasks on its own.
   frame, not against the grass cost.
 
 ### 7. Wrap up
-- [ ] Move the item to `docs/done.md` and leave the optional follow-ups
+- [x] Move the item to `docs/done.md` and leave the optional follow-ups
   below in `docs/todo.md`.
 
 ## Optional follow-ups (not scheduled)
@@ -502,3 +502,14 @@ Other:
   nearest the sun. Nothing else.
 - Not run: unit tests (no covered logic changed), smoke test (memory),
   full or breakdown bench (needs the user's OK).
+
+**Task 7 (wrap up), 2026-11-01:**
+- The item moved to `docs/done.md` under a new *Gameplay* heading (first,
+  as in `docs/todo.md`). The follow-ups are separate unchecked items in
+  `docs/todo.md` → *Gameplay*: check in game (time stop, origin shift,
+  teleport refill, live count change), split the MultiMesh for shadows
+  before scaling, idle/walk bob, trampling, footsteps, a real model via
+  vertex animation textures, herds, GPU bird flocks, a parallel or compute
+  step, an ECS library. GOAP stays here only (*Optional follow-ups*), not
+  in the list.
+- Docs only: no build, tests or runs.

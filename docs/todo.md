@@ -9,14 +9,17 @@ same heading. Sky, sun, clouds and time of day have their own list:
 
 ## Gameplay
 
-Follow-ups to the wandering mobs and the spooky mobs' phase 1 (both done
-2026-11-01, `docs/done.md`); the background is in `docs/mobs.md` and
+Follow-ups to the wandering mobs, the spooky mobs' phase 1 (both done
+2026-11-01) and the skeleton tasks 18–23 (done 2026-11-02; all in
+`docs/done.md`); the background is in `docs/mobs.md` and
 `docs/spooky-mobs.md`.
 
 Spooky mobs, phase 2 (sketched in `docs/spooky-mobs.md`, *Phase 2*; planned
 in detail once phase 1 has been seen in game):
 - [ ] **12. Neighbour grid:** a spatial hash of the mobs, rebuilt each
   frame, with tests and a bench at 1500 mobs; everything below needs it.
+  Start from `MobGrid` (task 18: a uniform grid of the near mobs, candidate
+  pairs only, no per-point query yet).
 - [ ] **13. Zombie conga lines:** a zombie that sees a walking zombie falls
   in behind it (up to ~6); a sprint nearby turns the line after the player.
 - [ ] **14. Skeletons flee zombies; dance-off** of a mummy and a skeleton
@@ -29,9 +32,11 @@ in detail once phase 1 has been seen in game):
 
 Known limits of phase 1 worth fixing (details in the task notes of
 `docs/spooky-mobs.md`):
-- [ ] **Mobs overlap:** no mob-to-mob collision, so chasing zombies push
-  into each other and creeping trees from one side end on the same spot
-  6 m from the player. Needs the neighbour grid (12).
+- [ ] **Mobs overlap:** only skeletons collide (task 18,
+  `MobKindSettings.Collides`), and only within 40 m of the player: chasing
+  zombies push into each other and creeping trees from one side end on the
+  same spot 6 m from the player. A mummy pushed would bonk and a watched
+  tree pushed would break its freeze, so they need more than the flag.
 - [ ] **Zombie: a jump resets the give-up.** The startle hop ends a chase
   and the zombie may start a fresh 5–8 s one with no cooldown, so a player
   who jumps every few seconds keeps it chasing. A chase also isn't cut
@@ -41,6 +46,36 @@ Known limits of phase 1 worth fixing (details in the task notes of
 - [ ] **Mummy: lying doesn't follow the slope.** The nap pose pivots on
   the feet, so on a slope the head end dips into or floats above the
   terrain; lying, it can also reach into a boulder behind its feet.
+Open after the skeleton tasks (18–22; details in their notes in
+`docs/spooky-mobs.md`):
+- [ ] **Skeleton: the player can't reach a skull from level ground**
+  (awaiting the user's decision). A jump lifts the feet 0.83 m
+  (`JumpVelocity` 5, `Gravity` 15); a skull is 2.15 m up (1.43 m × 1.5),
+  1.29 m even while it copies a crouch. So the stomp and jumping over a
+  skull only work from above (out of flight, off a boulder, down a slope).
+  Options: a higher jump, smaller skeletons, a lower body for the stomp.
+- [ ] **Skeleton: check in game** what the tasks handed over (the user's;
+  motion isn't judged in runs): walking and strafing into skeletons, two
+  turning away from each other; the stun's shake and its cooldown; the
+  stomp's squash, wobble, bounce and respawn; the acts in front of the
+  player and how a copied move cuts them.
+- [ ] **Attack and stomp numbers are inspector-only:** the attack sphere
+  (`AttackRadius` 0.9, `AttackReach` 1.1, `AttackHeight` 1.2), its
+  `AttackCooldown` (0.4 s) and the stomp's `StompBounce` (0.5) are
+  `PlayerController` exports with no F7 row (the skeleton's side has
+  rows). A *Player* section in F7 if they need tuning.
+- [ ] **Attack feedback:** a sound or a flash on a hit (left for later in
+  task 20); also squash and stomp sounds.
+- [ ] **Skeleton pinned between a boulder and the player** can stay
+  overlapping one of them: the boulders win the push and the player can't
+  move deeper, so nothing separates them until one moves.
+- [ ] **No bench step for the acts, stun or stomp:** the `mobs` step hides
+  the mobs, and time stands still during the bench, so neither the GPU
+  bench nor the 1500-mob CPU dump (nobody acting, stunned or squashed at
+  the default spawn) measures them. Their cost is by estimate a few µs per
+  frame; a CPU step that stuns, stomps and makes a crowd act would show it.
+- [ ] **More acts** the same way (an arm wave, a jaw drop; task 22).
+
 - [ ] **Credits for players:** the game must credit third-party assets once
   it ships (a credits screen or a credits file beside the build). Among them:
   the mob models, "Stylized Halloween Characters" by WillowBoxArt, CC BY
@@ -62,10 +97,11 @@ Known limits of phase 1 worth fixing (details in the task notes of
 - [ ] **Mobs trample the grass** near the player. The canopy sim covers a
   64 m window, which bounds the cost; bench it.
 - [ ] **Mob footsteps** from `FootstepSynth` for mobs close by.
-- [ ] **Mobs: a walk cycle.** The spooky models are textured but not
-  rigged (T-pose, no armature), so all motion so far moves the whole body
-  (`MobPose`). A rig (or hand-made poses) first, then vertex animation
-  textures (the MultiMesh custom data already carries a phase, 0 for now).
+- [ ] **Mobs: a walk cycle for the other kinds.** The skeleton is rigged
+  since 2026-11-02 (`MobRig`, procedural on the CPU, skinned in
+  `shaders/mob_rig.gdshader`; `docs/spooky-mobs.md`, *Rig and echo*). The
+  zombie, mummy and tree are still unrigged (T-pose), so their motion
+  moves the whole body (`MobPose`); they need a rig the same way.
 - [ ] **Herds** of 100–500 deer: a herd entity (centre, heading, decision
   table), members flocking around it with boids rules, a spatial hash for
   neighbour queries, far herds moved only as their centre.
@@ -73,8 +109,10 @@ Known limits of phase 1 worth fixing (details in the task notes of
   the vertex shader like the motes.
 - [ ] **Mobs: parallel or compute step** (`Parallel.For` over the store,
   or the store in a GPU buffer) once one thread is too slow: 5000 mobs
-  take 1.5 ms in Debug with the spooky behaviours (0.85 ms when they only
-  wandered).
+  take 3.9 ms in Debug with the skeleton's rig and collisions
+  (`docs/perf/2026-11-02-mob-collisions/notes.md`; 1.5 ms with the phase 1
+  behaviours, 0.85 ms when they only wandered), 1500 mobs 1.3 ms
+  (`docs/perf/2026-11-02-skeleton-wrap-up/notes.md`).
 - [ ] **An ECS library** (Arch, Friflo) once many species mix components.
 
 ## Performance

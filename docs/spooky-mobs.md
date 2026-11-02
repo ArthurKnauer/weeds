@@ -102,11 +102,39 @@ Measured in Blender 5.2 on 2026-11-01:
   crouching gives a squash to ~0.6, a sideways step a mirrored one (the
   player steps right, the skeleton steps to its own left), and it turns to
   face the player (until 2026-11-02 it turned to the player's heading, which
-  mostly showed its back, and a jump gave the startle hop). Touching it
-  does nothing more: the player stops at its body (task 18) and it keeps
-  copying. (Until task 19, 2026-11-02, the moving player running into it
-  made it *collapse*, flat and rattling for 2 s; task 20's attack is to
-  stun it instead.)
+  mostly showed its back, and a jump gave the startle hop). Since the
+  skeleton tasks (18–22, 2026-11-02):
+  - *Solid:* each skeleton is a body, its `Radius` (0.45 m) over its
+    `Height` (2.15 m) from its feet, lifted with its hop. Skeletons within
+    40 m of the player push each other apart (half each, never into a
+    boulder); the player stops at one and slides round it, and one stepping
+    into the player is pushed back out. A player above a skull passes over
+    it (the height spans don't meet). Zombies, mummies and trees still pass
+    through everything (`MobKindSettings.Collides`).
+  - *No collapse:* touching it does nothing more; it keeps copying. (Until
+    task 19 the moving player running into it made it *collapse*, flat and
+    rattling for 2 s.)
+  - *Stunned by a hit:* the left mouse button (`attack`, at most one per
+    0.4 s) hits a sphere 0.9 m across, 1.1 m ahead at chest height. Every
+    skeleton it meets is *stunned* for 2 s (a new hit restarts it): it
+    stands where it is, copies nothing, doesn't turn or wander (a stun in
+    mid-jump drops it), and shakes as if hit by electricity, strongest at
+    once and dying away (the rig's shock layer, below). Then it copies the
+    player again, or wanders if the player has gone.
+  - *Squashed by a stomp:* the player falling onto its skull (the feet
+    crossing the top of its body within the two radii) squashes it flat at
+    once, with a short jelly wobble; it loses its body (the player drops
+    through it to the ground, after a bounce of half a jump), does nothing
+    more, and is gone after 2 s, replaced out of sight by the spawner.
+    Several under the feet are all squashed; a stunned one too. **From
+    level ground a jump can't reach a skull** (the feet rise 0.83 m, the
+    skull is 2.15 m up): it works from above, out of flight or off a
+    boulder (`docs/todo.md`).
+  - *Acts:* a mirroring skeleton standing still inside the camera's view
+    plays a short act every 1–4 s (its own gap, from its own stream): a
+    *head bob* to a beat, a *waddle* on the spot, or a full *head spin*.
+    A copied step, crouch or jump cuts the act off (it fades out) and the
+    gap starts again; turned away from, it stops.
 - **Zombie, the brain-seeker who never gets anywhere.** When it sees the
   player (within 25 m and in its ±60° front cone, or within 6 m if the
   player is crouching), it *chases* at 0.8 × the player's walk speed
@@ -157,6 +185,21 @@ kind spawned (`MobSpawnSettings.KindWeights`; `PlanWeights` is the old mix).
   a forward lean, arms swung back), a stretch while rising, arms flung up
   and legs tucked in the air, and a squash on landing that bounces past
   rest. The amounts are on F7 → Mobs → Skeleton → Animation.
+- **Layers on top** (2026-11-02): the springs never see them, and with
+  none active the pose is the calm one bit for bit. The *shock* of a stun
+  (task 20): every bone jitters a few degrees at its own rates around
+  25 Hz, the body flickers between small squashes and stretches, the arms
+  jerk out; all × (time left / 2 s)². The *acts* (task 22): head bob (the
+  head nods 18° at 2 beats/s with a knee dip), waddle (the body rolls ±9°,
+  the leg off the ground lifts, arms a little out), head spin (the skull
+  turns once about its neck); each blends in and out over 0.25 s, so a cut
+  one fades and a cut spin finishes the short way. A squashed skeleton
+  (task 21) has no layer: it stands at rest under `MobPose`'s flat squash
+  and wobble. Amounts on F7 → Mobs → Skeleton → *Acts*, *Stun*, *Stomp*.
+- **Collisions** (task 18): the near skeletons' bodies go into a uniform
+  grid (`MobGrid`, cells of 2 × the radius) each frame, and overlapping
+  pairs are pushed apart through the boulders' `Slide` (`MobCollision`,
+  in `MobMotion.Step`). The player slides round them through `IBodies`.
 - **Echo.** `PlayerEcho` keeps the player's last second on the mobs' clock
   (velocity, lift above where it jumped from, airborne, crouch), recorded
   each frame by `Mobs`. A copying skeleton reads it at now − its delay
@@ -408,8 +451,8 @@ join later. Defaults in *italics* are proposals: the user may change them.
 - [x] Hand over: `--mob-near`, stand still facing a group.
 
 #### 23. Wrap up
-- [ ] Bench the `mobs` step and the CPU at 1500 mobs; grass budget.
-- [ ] Docs: *Behaviours* and *Rig and echo* here, README controls (LMB),
+- [x] Bench the `mobs` step and the CPU at 1500 mobs; grass budget.
+- [x] Docs: *Behaviours* and *Rig and echo* here, README controls (LMB),
   `docs/todo.md`, `docs/done.md`.
 
 ## Notes from earlier tasks
@@ -1420,3 +1463,31 @@ join later. Defaults in *italics* are proposals: the user may change them.
   (fading out) to copy you, and start again a gap later; turn away and the ones behind you stop. The gap
   and the weights are on F7 → Mobs → Skeleton → *Acts*.
 - Not run: smoke test (memory), benches. Not judged in motion (the user's).
+
+### Task 23: wrap up the skeleton tasks (2026-11-02)
+- **Bench** (`docs/perf/2026-11-02-skeleton-wrap-up/notes.md`, RX 6800,
+  Debug, the same commands as task 18): GPU `mobs` step at 50 mobs **0.021 /
+  0.022 ms** (task 18: 0.024 / 0.029), grass 0.501 / 0.498 ms, **budget OK**
+  (≤ 0.55 ms), baselines within 0.001 ms between runs, no shader errors.
+  CPU `Mobs` line at 1500 mobs (`--perf-dump`) **1.31 / 1.30 ms** (task 18:
+  1.33 / 1.17): no measurable change. Neither run has anyone acting,
+  stunned or squashed (time stands still in the GPU bench; nobody within
+  the mimic radius at the default spawn), so their own cost is unmeasured
+  (`docs/todo.md`).
+- **Screenshot:** `--mob-near` starts and looks right (skeletons at 5–30 m,
+  "LMB attack" in the hint bar). Against task 18's it differs only in the
+  hint line and the four nearest skeletons, which have begun acts by 4 s.
+- **Docs:** *Behaviours* (the skeleton: solid, no collapse, stunned,
+  squashed, acts) and *Rig and echo* (the shock and act layers, the
+  collisions) here; `README.md` controls (LMB attack, landing on a skull;
+  the skeleton's F7 page); `docs/todo.md` (the skeleton's open follow-ups,
+  the grid for task 12, only skeletons collide, the walk cycle now for the
+  other kinds, the step's CPU numbers); `docs/done.md` (the rig and tasks
+  18–23 as one entry under *Gameplay*). No new flags.
+- **Open for the user:** a skull is out of reach from level ground (jump
+  0.83 m, skull 2.15 m), so the stomp and jumping over one work only from
+  above: a higher jump, smaller skeletons or a lower stomp body are the
+  options (`docs/todo.md`).
+- Not run: unit tests (no code change), smoke test (memory), the full or
+  breakdown bench. Not judged in motion (the user's; the hand-overs of tasks
+  18–22 stand).

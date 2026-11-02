@@ -6,6 +6,33 @@ and `docs/visual/` notes they name.
 
 ## Gameplay
 
+- [X] **Skeleton: rig, echo, collisions, attack, stomp, acts.** Done
+  2026-11-02 (commits from `b2a996f`, "Skeletons only, 1.5x larger", to
+  "Skeleton wrap-up (spooky task 23)"). The skeleton is the only kind
+  spawned, 1.5x its model, and faces the player. It is rigged
+  (`tools/export_spooky_mobs.py` writes `assets/mobs/skeleton.glb`, six
+  bones) and animated on the CPU (`MobRig`: springs, a walk cycle, jump
+  anticipation and landing, a lagging head), skinned in one MultiMesh draw
+  (`shaders/mob_rig.gdshader`). It mirrors the player's steps, crouch and
+  jumps 10–200 ms late (`PlayerEcho`). Tasks 18–22: skeletons are solid
+  bodies (radius 0.45 m, 2.15 m tall) that push each other apart through a
+  grid of the near mobs (`MobGrid`, `MobCollision`) and stop the player
+  (`IBodies`); the touch-to-collapse is gone; the left mouse button
+  stuns the skeletons in a sphere in front for 2 s, shaking as if hit by
+  electricity (`PlayerAttack`, the rig's shock layer); landing on a skull
+  squashes it flat (a jelly wobble, the player bounces and falls through),
+  gone after 2 s and replaced out of sight; standing still in view, a
+  mirroring skeleton plays head bobs, waddles and head spins every 1–4 s
+  (`MobActs`, a rig layer). F7 → Mobs → Skeleton has *Copycat*, *Acts*,
+  *Stun*, *Stomp* and *Animation*. Bench (RX 6800, Ryzen 9 7950X): 50 mobs
+  0.02 ms GPU, the grass within budget; CPU `Mobs` 1.3 ms at 1500 and
+  3.9 ms at 5000 mobs in Debug (the rig; the collisions add nothing
+  measurable). Plan and notes: `docs/spooky-mobs.md` (*Behaviours*, *Rig
+  and echo*, tasks 18–23); measurements:
+  `docs/perf/2026-11-02-mob-collisions/notes.md`,
+  `docs/perf/2026-11-02-skeleton-wrap-up/notes.md`. Open follow-ups
+  (a skull out of reach from level ground, inspector-only attack numbers,
+  …) are in `docs/todo.md`.
 - [X] **Spooky mobs, phase 1.** Done 2026-11-01 (commits from
   `c30f1a5`, the plan, to "Spooky mobs task 11"): the mobs are four kinds from
   "Stylized Halloween Characters" by WillowBoxArt (CC BY 4.0,

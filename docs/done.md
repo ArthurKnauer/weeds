@@ -16,7 +16,7 @@ and `docs/visual/` notes they name.
   and whole-body poses (`MobPose`: hop, pitch, roll, spin, squash). The
   brain senses the player and the camera (`MobSenses`): a player jump
   within 6 m makes mobs hop; the skeleton copies the player (hop, crouch,
-  heading) and collapses when bumped; the zombie chases at 3.4 m/s, gives
+  heading; it also collapsed when bumped, removed again on 2026-11-02); the zombie chases at 3.4 m/s, gives
   up confused after 5–8 s, ignores the player for 10 s and hugs within 1 m;
   the mummy walks long straight lines, bonks on boulders and spins dizzy,
   naps on its back and jumps up when the player comes within 4 m; the tree

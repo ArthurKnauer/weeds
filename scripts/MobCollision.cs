@@ -67,13 +67,6 @@ public sealed class MobCollision
     /// <summary>Overlaps shallower than this (m) are left alone: two bodies pushed to touch stay put.</summary>
     public const float Tolerance = 1e-5f;
 
-    /// <summary>
-    /// How far (m) beyond the two radii a body still counts as touching the player:
-    /// the collisions hold them exactly at the two radii, so a test for "closer than
-    /// the radii" would flip with rounding (the skeleton's bump, <see cref="MobBrain.Decide(MobStore, MobKindSettings[], in MobSenses, float)"/>).
-    /// </summary>
-    public const float ContactSlop = 0.01f;
-
     /// <summary>The grid of this frame's members (rebuilt by <see cref="Separate"/>).</summary>
     public MobGrid Grid { get; } = new();
 

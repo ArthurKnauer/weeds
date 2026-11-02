@@ -84,8 +84,7 @@ public static class MobBrain
     /// whatever it was doing; afterwards it draws its next action as usual.
     /// Kind rules (a <c>switch</c> on the kind): the skeleton copies the player
     /// within its <see cref="MobKindSettings.MimicRadius"/> (<see cref="MobAction.Mimic"/>;
-    /// a jump that near is its hop) and collapses when the moving player runs into it
-    /// (<see cref="MobAction.Collapsed"/>), which goes before everything else. The zombie
+    /// it plays the player's moves late, a jump too, and doesn't hop at one). The zombie
     /// chases a player it sees (<see cref="SeesPlayer"/>, <see cref="MobAction.Chase"/>) slower
     /// than the player walks, gives up after a while (<see cref="MobAction.Confused"/>) and
     /// then ignores the player (<see cref="MobStore.Cooldown"/>); within its
@@ -118,15 +117,15 @@ public static class MobBrain
 
     /// <summary>
     /// Whether mob <paramref name="i"/> can be startled now: not while it hops
-    /// already (one hop per jump, the mummy's wake-up jump too), lies collapsed (the
-    /// skeleton) or naps (the mummy: it wakes only when the player comes within its
+    /// already (one hop per jump, the mummy's wake-up jump too) or naps (the mummy: it
+    /// wakes only when the player comes within its
     /// <see cref="MobKindSettings.WakeRadius"/>, jumping or not). A chasing, hugging or confused
     /// zombie hops (a hop ends its chase; it may see the player and start a new one
     /// afterwards), and so does a dizzy mummy (the hop ends its dizziness).
     /// </summary>
     public static bool CanStartle(MobStore store, int i) => store.Action[i] switch
     {
-        MobAction.Startled or MobAction.Collapsed or MobAction.Nap or MobAction.Woken => false,
+        MobAction.Startled or MobAction.Nap or MobAction.Woken => false,
         _ => true,
     };
 
@@ -163,13 +162,6 @@ public static class MobBrain
                 switch (kind[i])
                 {
                     case MobKind.Skeleton:
-                        // The collisions hold the two exactly at the radii: touching counts (until task 19 drops the collapse).
-                        float bump = kindSettings.Radius + senses.PlayerRadius + MobCollision.ContactSlop;
-                        if (action[i] != MobAction.Collapsed && senses.Speed > kindSettings.CollapseMinSpeed && toPlayer < bump * bump)
-                        {
-                            Begin(store, i, MobAction.Collapsed, Mathf.Max(0f, kindSettings.CollapseSeconds));
-                            continue;
-                        }
                         // It doesn't hop at a jump: a copying one plays the jump itself, late (Echo).
                         hopRadius = 0f;
                         break;
@@ -199,7 +191,7 @@ public static class MobBrain
                 Begin(store, i, MobAction.Startled, Mathf.Max(0f, kindSettings!.HopSeconds));
                 continue;
             }
-            if (kindSettings != null && kind[i] == MobKind.Skeleton && action[i] is not (MobAction.Mimic or MobAction.Collapsed or MobAction.Startled)
+            if (kindSettings != null && kind[i] == MobKind.Skeleton && action[i] is not (MobAction.Mimic or MobAction.Startled)
                 && toPlayer < kindSettings.MimicRadius * kindSettings.MimicRadius)
             {
                 Begin(store, i, MobAction.Mimic, 0f); // no squash yet
@@ -319,7 +311,7 @@ public static class MobBrain
                     heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, settings.TurnRateDegrees)) * dt);
                     done = heading[i] == target[i];
                     break;
-                default: // Wait, Startled, Collapsed: standing, on a timer
+                default: // Wait, Startled: standing, on a timer
                     left[i] -= dt;
                     done = left[i] <= 0f;
                     break;

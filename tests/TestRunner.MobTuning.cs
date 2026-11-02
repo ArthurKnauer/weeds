@@ -5,7 +5,8 @@ namespace Meadow.Tests;
 
 // Tests of the mobs' tuning (docs/spooky-mobs.md, task 9): every kind's settings
 // validate, the panel tunes them per kind and live, saves them per kind, keeps an
-// out-of-range value out, and moves the old skeleton keys; marked [Test], run by TestRunner.
+// out-of-range value out, moves the old skeleton keys and ignores removed ones; marked
+// [Test], run by TestRunner.
 public partial class TestRunner
 {
     [Test("Mob kinds: the defaults validate, out-of-range values don't")]
@@ -40,7 +41,7 @@ public partial class TestRunner
         Check(fine.Validate().Count == 0, $"min above max, a front nap or a spin to the right: {string.Join(" ", fine.Validate())}");
     }
 
-    [Test("Mobs tab: each kind's settings act live, save per kind, reject bad values; old keys become the skeleton's")]
+    [Test("Mobs tab: each kind's settings act live, save per kind, reject bad values; old keys become the skeleton's, removed ones are ignored")]
     private async Task MobTuningPerKind()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
@@ -64,6 +65,10 @@ public partial class TestRunner
             old.SetValue("Mobs.mummy", TuningLayout.MobSpawnWeight, 0.9f);
             old.SetValue("Mobs.tree", "CreepSpeed", -1f); // out of range: kept out
             old.SetValue("Mobs.tree", "WatchRadius", 3f);
+            // The collapse's keys, removed in spooky-mobs task 19, beside a key that still exists.
+            foreach (string removed in new[] { "CollapseMinSpeed", "CollapseSeconds", "CollapseSquash" })
+                old.SetValue("Mobs.skeleton", removed, 0.6f); // valid then, and not a default
+            old.SetValue("Mobs.skeleton", "MimicRadius", 12f);
             panel.ApplyValues(old);
 
             Check(skeleton.Brain.WalkSpeed == 0.7f, $"the old WalkSpeed key sets the skeleton's walk speed: {skeleton.Brain.WalkSpeed}");
@@ -73,6 +78,7 @@ public partial class TestRunner
             Check(mobs.KindWeight(MobKind.Mummy) == 0.9f, $"the mummy's spawn weight: {mobs.KindWeight(MobKind.Mummy)}");
             Check(tree.CreepSpeed == creep, $"a negative creep speed is rejected, the tree keeps {creep}: {tree.CreepSpeed}");
             Check(tree.WatchRadius == 3f, "the tree's watch radius is set");
+            Check(skeleton.MimicRadius == 12f, $"a file with the collapse's removed keys still loads the others: mimic radius {skeleton.MimicRadius}");
 
             ConfigFile saved = panel.ChangedValues();
             Check(!saved.HasSectionKey("Mobs", "WalkSpeed"), "the old key is not saved again");
@@ -80,6 +86,8 @@ public partial class TestRunner
             Check(saved.HasSectionKey("Mobs.zombie", "ChaseSpeed") && saved.HasSectionKey("Mobs.mummy", TuningLayout.MobSpawnWeight)
                 && saved.HasSectionKey("Mobs.tree", "WatchRadius"), "each kind's values are saved in its section");
             Check(!saved.HasSectionKey("Mobs.tree", "CreepSpeed"), "the rejected value is not saved");
+            foreach (string removed in new[] { "CollapseMinSpeed", "CollapseSeconds", "CollapseSquash" })
+                Check(!saved.HasSectionKey("Mobs.skeleton", removed), $"the removed key {removed} is saved again");
 
             var both = new ConfigFile();
             both.SetValue("Mobs", "WalkSpeed", 0.5f);

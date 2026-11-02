@@ -26,12 +26,6 @@ public enum MobAction : byte
     /// </summary>
     Mimic,
     /// <summary>
-    /// The skeleton lies collapsed after the moving player ran into it: flat and rattling,
-    /// standing still; <see cref="MobStore.Left"/> is the time to go (s), from
-    /// <see cref="MobKindSettings.CollapseSeconds"/>. Then it wanders again.
-    /// </summary>
-    Collapsed,
-    /// <summary>
     /// The zombie chases the player it saw (<see cref="MobBrain.SeesPlayer"/>): it turns toward
     /// the player and shambles after it at <see cref="MobKindSettings.ChaseSpeed"/>;
     /// <see cref="MobStore.Left"/> is the time (s) until it gives up (<see cref="Confused"/>).

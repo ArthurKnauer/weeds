@@ -78,7 +78,7 @@ public sealed class MobKindSettings
     public float HopSeconds { get; set; } = 0.4f;
     public float HopHeight { get; set; } = 0.35f;
 
-    // The skeleton's copycat and collapse (docs/spooky-mobs.md, *Behaviours*); the other kinds don't read these.
+    // The skeleton's copycat (docs/spooky-mobs.md, *Behaviours*); the other kinds don't read these.
     /// <summary>
     /// Within this distance (m) of the player the skeleton copies it (<see cref="MobAction.Mimic"/>):
     /// it hops when the player jumps, squashes while the player crouches and turns to face
@@ -92,17 +92,10 @@ public sealed class MobKindSettings
     /// <summary>How fast a mimicking skeleton turns to face the player (degrees per second).</summary>
     public float MimicTurnRateDegrees { get; set; } = 240f;
     /// <summary>
-    /// The player bumps the skeleton over (<see cref="MobAction.Collapsed"/>) when it comes closer
-    /// than the two radii (<see cref="Radius"/> + <see cref="MobSenses.PlayerRadius"/>, plus
-    /// <see cref="MobCollision.ContactSlop"/>: the collisions hold them at the radii) moving at
-    /// more than <see cref="CollapseMinSpeed"/> (m/s); a standing player doesn't.
+    /// The rattle (<see cref="MobPose.CollapsedAt"/>): a roll jitter of this amplitude (degrees) and
+    /// rate (Hz). Nothing plays it since the collapse went (spooky-mobs task 19), and it has no
+    /// tuning row; task 20's shock (the stun) starts from it and renames it.
     /// </summary>
-    public float CollapseMinSpeed { get; set; } = 0.5f;
-    /// <summary>How long the skeleton lies collapsed (s) before it pops back up.</summary>
-    public float CollapseSeconds { get; set; } = 2f;
-    /// <summary>How flat it lies collapsed: the fraction of its height lost (<see cref="MobPose.Squash"/>).</summary>
-    public float CollapseSquash { get; set; } = 0.75f;
-    /// <summary>The rattle while collapsed: a roll jitter of this amplitude (degrees) and rate (Hz).</summary>
     public float RattleDegrees { get; set; } = 8f;
     public float RattleHz { get; set; } = 9f;
     /// <summary>
@@ -256,7 +249,7 @@ public sealed class MobKindSettings
             (Radius, nameof(Radius)), (Height, nameof(Height)), (StartleRadius, nameof(StartleRadius)),
             (HopSeconds, nameof(HopSeconds)), (HopHeight, nameof(HopHeight)),
             (MimicRadius, nameof(MimicRadius)), (MimicSquashRate, nameof(MimicSquashRate)), (MimicTurnRateDegrees, nameof(MimicTurnRateDegrees)),
-            (CollapseMinSpeed, nameof(CollapseMinSpeed)), (CollapseSeconds, nameof(CollapseSeconds)), (RattleHz, nameof(RattleHz)),
+            (RattleHz, nameof(RattleHz)),
             (EchoDelayMinSeconds, nameof(EchoDelayMinSeconds)), (EchoDelayMaxSeconds, nameof(EchoDelayMaxSeconds)),
             (AnticipationSeconds, nameof(AnticipationSeconds)), (BobHeight, nameof(BobHeight)),
             (LeanDegreesPerSpeed, nameof(LeanDegreesPerSpeed)), (HeadDamping, nameof(HeadDamping)), (SquashStretch, nameof(SquashStretch)),
@@ -296,7 +289,6 @@ public sealed class MobKindSettings
                 errors.Add($"{Name}: {name} must be a finite number (is {value}).");
         }
         InRange(errors, MimicSquash, 0f, MobPose.MaxSquash);
-        InRange(errors, CollapseSquash, 0f, MobPose.MaxSquash);
         InRange(errors, SightHalfAngleDegrees, 0f, 180f);
         // The echo must still hold the moment a copying skeleton plays.
         float echoed = MathF.Max(EchoDelayMinSeconds, EchoDelayMaxSeconds) + AnticipationSeconds;

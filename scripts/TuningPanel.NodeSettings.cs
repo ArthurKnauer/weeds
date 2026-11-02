@@ -435,11 +435,8 @@ public partial class TuningPanel
         KindFloat(nameof(MobKindSettings.HeadDamping), k => k.HeadDamping, (k, v) => k.HeadDamping = v, (0.05, 1.5, 0.05), "the head's wobble: 1 settles without overshoot, lower wobbles longer"),
         KindFloat(nameof(MobKindSettings.SquashStretch), k => k.SquashStretch, (k, v) => k.SquashStretch = v, (0, 3, 0.1),
             "squash and stretch: the crouch before a jump, the stretch in the air, the squash on landing (1 as designed)"),
-        KindFloat(nameof(MobKindSettings.CollapseMinSpeed), k => k.CollapseMinSpeed, (k, v) => k.CollapseMinSpeed = v, (0, 10, 0.1),
-            "a player touching it faster than this bumps it over; a standing player doesn't"),
-        KindFloat(nameof(MobKindSettings.CollapseSeconds), k => k.CollapseSeconds, (k, v) => k.CollapseSeconds = v, (0, 10, 0.1), "how long it lies collapsed before it pops back up"),
-        KindFloat(nameof(MobKindSettings.CollapseSquash), k => k.CollapseSquash, (k, v) => k.CollapseSquash = v, (0, 0.9, 0.05), "how flat it lies: the share of its height lost"),
-        KindFloat(nameof(MobKindSettings.RattleDegrees), k => k.RattleDegrees, (k, v) => k.RattleDegrees = v, (0, 45, 1), "the rattle while collapsed: a roll jitter of this amplitude"),
+        // The rattle: no row since the collapse went (task 19); task 20's stun gives it one, renamed.
+        KindFloat(nameof(MobKindSettings.RattleDegrees), k => k.RattleDegrees, (k, v) => k.RattleDegrees = v, (0, 45, 1), "the rattle: a roll jitter of this amplitude"),
         KindFloat(nameof(MobKindSettings.RattleHz), k => k.RattleHz, (k, v) => k.RattleHz = v, (0, 30, 0.5), "the rattle's rate"),
         // Zombie.
         KindFloat(nameof(MobKindSettings.SightRadius), k => k.SightRadius, (k, v) => k.SightRadius = v, (0, 100, 1),

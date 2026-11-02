@@ -433,14 +433,6 @@ public static class TuningLayout
                     K(MobKind.Skeleton, nameof(MobKindSettings.HeadDamping), "head damping (1: no wobble)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.SquashStretch), "squash and stretch (×)"),
                 }),
-                new("Collapse (the moving player bumps it over)", new TuningEntry[]
-                {
-                    K(MobKind.Skeleton, nameof(MobKindSettings.CollapseMinSpeed), "player faster than (m/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.CollapseSeconds), "lies for (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.CollapseSquash), "squash (of height)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.RattleDegrees), "rattle (°)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.RattleHz), "rattle rate (Hz)"),
-                }),
                 Body(MobKind.Skeleton),
                 .. Wandering(MobKind.Skeleton),
             ]),

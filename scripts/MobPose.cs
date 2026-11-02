@@ -42,8 +42,7 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     /// A startled mob hops: a parabola up to <see cref="MobKindSettings.HopHeight"/>
     /// over <see cref="MobKindSettings.HopSeconds"/>. A mimicking skeleton squashes by
     /// what its <see cref="MobStore.Left"/> holds (the crouch it copies) and lifts by its
-    /// <see cref="MobStore.Lift"/> (the jump it copies), a collapsed one
-    /// lies flat and rattles (<see cref="CollapsedAt"/>). A confused zombie wobbles
+    /// <see cref="MobStore.Lift"/> (the jump it copies). A confused zombie wobbles
     /// (<see cref="ConfusedAt"/>; its spin turns the heading itself), a hugging one bumps
     /// forward (<see cref="HugAt"/>). A dizzy mummy tilts back (the bonk), then wobbles
     /// (<see cref="DizzyAt"/>); a napping one lies flat on its back (<see cref="NapAt"/>), a woken
@@ -53,7 +52,6 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     {
         MobAction.Startled => new MobPose(Hop: HopAt(store.Left[i], kind.HopSeconds, kind.HopHeight)),
         MobAction.Mimic => new MobPose(Hop: store.Lift[i], Squash: store.Left[i]),
-        MobAction.Collapsed => CollapsedAt(store.Left[i], kind),
         MobAction.Confused => ConfusedAt(kind.IgnoreSeconds - store.Cooldown[i], store.Left[i], kind),
         MobAction.Hug => HugAt(store.Left[i], kind),
         MobAction.Dizzy => DizzyAt(store.Left[i], store.Cooldown[i], kind),
@@ -116,21 +114,22 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     // Smoothstep on [0, 1]: eases a lying down or getting up in and out.
     private static float Smooth(float t) => t * t * (3f - 2f * t);
 
-    /// <summary>How long (s) a collapsing skeleton takes to drop flat, and to pop back up at the end.</summary>
+    /// <summary>How long (s) the rattle (<see cref="CollapsedAt"/>) takes to fade in at the start and out at the end.</summary>
     public const float CollapseDropSeconds = 0.08f, CollapsePopSeconds = 0.15f;
 
     /// <summary>
-    /// A collapsed skeleton with <paramref name="left"/> seconds to go: it drops to
-    /// <see cref="MobKindSettings.CollapseSquash"/> over <see cref="CollapseDropSeconds"/>,
-    /// rattles (a roll of ±<see cref="MobKindSettings.RattleDegrees"/> at <see cref="MobKindSettings.RattleHz"/>)
-    /// and pops back up over the last <see cref="CollapsePopSeconds"/>; the rattle fades with the squash.
+    /// The skeleton's rattle <paramref name="elapsed"/> seconds in with <paramref name="left"/> to go:
+    /// a roll of ±<see cref="MobKindSettings.RattleDegrees"/> at <see cref="MobKindSettings.RattleHz"/>,
+    /// faded in over <see cref="CollapseDropSeconds"/> and out over the last <see cref="CollapsePopSeconds"/>.
+    /// Left from the collapse (removed in spooky-mobs task 19, it lay flat while it rattled);
+    /// nothing plays it now. Task 20's shock (the stun) starts from it and renames it.
     /// </summary>
-    public static MobPose CollapsedAt(float left, MobKindSettings kind)
+    public static MobPose CollapsedAt(float elapsed, float left, MobKindSettings kind)
     {
-        float elapsed = MathF.Max(0f, kind.CollapseSeconds - left);
-        float flat = Math.Clamp(MathF.Min(elapsed / CollapseDropSeconds, left / CollapsePopSeconds), 0f, 1f);
+        elapsed = MathF.Max(0f, elapsed);
+        float fade = Math.Clamp(MathF.Min(elapsed / CollapseDropSeconds, left / CollapsePopSeconds), 0f, 1f);
         float rattle = kind.RattleDegrees * (MathF.PI / 180f) * MathF.Sin(2f * MathF.PI * kind.RattleHz * elapsed);
-        return new MobPose(Roll: rattle * flat, Squash: kind.CollapseSquash * flat);
+        return new MobPose(Roll: rattle * fade);
     }
 
     /// <summary>How long (s) a confused zombie's wobble takes to fade in at the start and out at the end.</summary>

@@ -28,11 +28,11 @@ public readonly record struct MobSenses
     public bool Crouching { get; init; }
     /// <summary>The player jumped off the ground this frame (<see cref="PlayerController.JumpedThisFrame"/>).</summary>
     public bool Jumped { get; init; }
-    /// <summary>The player's horizontal speed (m/s).</summary>
+    /// <summary>The player's horizontal speed (m/s). No brain reads it since the collapse went (spooky-mobs task 19).</summary>
     public float Speed { get; init; }
     /// <summary>Where the player's body faces, as a mob heading (<see cref="PlayerController.Heading"/>).</summary>
     public float Heading { get; init; }
-    /// <summary>The player's body radius (m, <see cref="PlayerController.BodyRadius"/>): a bump is closer than this plus the mob's.</summary>
+    /// <summary>The player's body radius (m, <see cref="PlayerController.BodyRadius"/>): the circle of its body (<see cref="PlayerBody"/>).</summary>
     public float PlayerRadius { get; init; }
     /// <summary>The height of the player's feet (scene Y, m): its body (<see cref="PlayerBody"/>) starts there.</summary>
     public float PlayerFeet { get; init; }

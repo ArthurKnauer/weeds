@@ -102,9 +102,11 @@ Measured in Blender 5.2 on 2026-11-01:
   crouching gives a squash to ~0.6, a sideways step a mirrored one (the
   player steps right, the skeleton steps to its own left), and it turns to
   face the player (until 2026-11-02 it turned to the player's heading, which
-  mostly showed its back, and a jump gave the startle hop). When the moving player runs into it
-  (closer than its radius plus the player's), it *collapses*: it squashes
-  flat and rattles (a quick roll jitter) for 2 s, then pops back up.
+  mostly showed its back, and a jump gave the startle hop). Touching it
+  does nothing more: the player stops at its body (task 18) and it keeps
+  copying. (Until task 19, 2026-11-02, the moving player running into it
+  made it *collapse*, flat and rattling for 2 s; task 20's attack is to
+  stun it instead.)
 - **Zombie, the brain-seeker who never gets anywhere.** When it sees the
   player (within 25 m and in its ±60° front cone, or within 6 m if the
   player is crouching), it *chases* at 0.8 × the player's walk speed
@@ -335,13 +337,13 @@ join later. Defaults in *italics* are proposals: the user may change them.
 - [x] Hand over: `--mob-near`, walk into them and strafe beside them.
 
 #### 19. Remove the collapse (test first)
-- [ ] The touch-to-squash goes: `MobAction.Collapsed`, the bump test in
+- [x] The touch-to-squash goes: `MobAction.Collapsed`, the bump test in
   `MobBrain.Decide`, `CollapseMinSpeed`, `CollapseSeconds`,
   `CollapseSquash` and their tuning rows and saved keys (an old
   `tuning.cfg` with them must still load), its tests and the docs. Keep the
   rattle (`RattleDegrees`, `RattleHz`, `MobPose.CollapsedAt`'s jitter) for
   task 20's shock, renamed there.
-- [ ] Tests: a moving player touching a skeleton leaves it mirroring.
+- [x] Tests: a moving player touching a skeleton leaves it mirroring.
 
 #### 20. Attack: LMB stuns skeletons for 2 s (test first)
 - [ ] An `attack` input action on the left mouse button
@@ -1151,3 +1153,46 @@ join later. Defaults in *italics* are proposals: the user may change them.
   and watch two walking into each other turn away.
 - Not run: smoke test (memory), the full or breakdown bench. Not judged in
   motion (the user's).
+
+### Task 19: remove the collapse (2026-11-02)
+- **Files:** `MobStore.cs` (`MobAction.Collapsed` gone: the actions after
+  it moved up one; nothing stores or indexes them by number), `MobBrain.cs`
+  (the bump test, `CanStartle`, the mimic entry, docs), `MobKinds.cs`
+  (`CollapseMinSpeed`, `CollapseSeconds`, `CollapseSquash` and their
+  validation gone), `MobPose.cs` (no `Collapsed` pose), `MobCollision.cs`
+  (`ContactSlop` gone: only the bump used it), `MobSenses.cs` (docs),
+  `TuningLayout.cs` / `TuningPanel.NodeSettings.cs` (the skeleton page's
+  *Collapse* section and the three properties gone), `docs/done.md` (the
+  phase 1 entry says the collapse went). README and `docs/mobs.md` never
+  mentioned it.
+- **Tests** (`tests/TestRunner.MobSkeleton.cs`, `TestRunner.MobTuning.cs`):
+  `SkeletonCollapses` is replaced by *Skeleton touch*: skeletons inside,
+  at and just beyond the two radii of a walking, sprinting or crouch-walking
+  player keep mimicking for 3 s each, upright (no roll, no squash beyond the
+  copied crouch). The tuning test loads an old file with the three
+  `[Mobs.skeleton] Collapse*` keys beside `MimicRadius`: the others still
+  apply and the removed keys aren't saved again (ignored like any unknown
+  key; no migration needed). The time-stop and allocation tests lost their
+  collapse parts. Both new checks failed before the removal (the skeleton
+  collapsed; `CollapseMinSpeed` was saved again); 193 unit tests pass after.
+- **The rattle is kept for task 20**, unused: `RattleDegrees` (8°) and
+  `RattleHz` (9 Hz) in `MobKindSettings` (validated, still in
+  `MobKindProperties` with tooltips, so a saved value still loads) **but
+  with no tuning row** (a slider that does nothing would mislead; task 20
+  adds rows under the stun, renamed). `MobPose.CollapsedAt(elapsed, left,
+  kind)` is now the jitter alone: a roll of ±`RattleDegrees` at `RattleHz`,
+  faded in over `CollapseDropSeconds` (0.08 s) and out over
+  `CollapsePopSeconds` (0.15 s), no squash (it needed `CollapseSeconds` and
+  `CollapseSquash` before). A new test, *Skeleton rattle*, guards it (within
+  the amplitude, both ways, upright at both ends, roll only). **Task 20:**
+  rename it and the constants for the shock (e.g. `ShockAt`), give the
+  settings rows, and change the test with them; nothing else calls it.
+- **`MobSenses.Speed`** is filled each frame but no brain reads it now
+  (the bump was its only reader); kept, as task 22's "standing still" may
+  want it.
+- **Seen:** the `--tune=skeleton` page in a screenshot (Copycat, Animation,
+  then Body; nothing clipped). Not opened for the user: nothing to judge.
+- **Hand over (the user's):** `--mob-near`, walk and sprint into a skeleton:
+  you stop at its body and it keeps facing and copying you, no collapse.
+- Not run: smoke test (memory), benches (no rendering or per-frame cost
+  change: one branch less per skeleton).

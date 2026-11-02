@@ -3,11 +3,11 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the skeleton's copycat and collapse (docs/spooky-mobs.md, task 5), from
-// hand-made senses: within the mimic radius it copies the player's crouch (a squash)
-// and turns to face it, and a jump no longer startles it (the echo copies jumps and
-// sideways steps, TestRunner.MobRig.cs); the moving player bumping into it collapses it for
-// a while, then it wanders again. Marked [Test], run by TestRunner.
+// Tests of the skeleton's copycat (docs/spooky-mobs.md, task 5), from hand-made senses:
+// within the mimic radius it copies the player's crouch (a squash) and turns to face it,
+// and a jump no longer startles it (the echo copies jumps and sideways steps,
+// TestRunner.MobRig.cs); the moving player touching it leaves it copying (the collapse
+// went in task 19; its rattle stays for task 20's stun). Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     private const float SkeletonDt = 1f / 60f;
@@ -122,74 +122,57 @@ public partial class TestRunner
         Check(MobPose.Of(store, 0, skeleton).IsZero, $"after the player stood up: pose {MobPose.Of(store, 0, skeleton)}, expected upright");
     }
 
-    [Test("Skeleton collapse: the moving player bumping into it collapses it for ~2 s, a standing one doesn't; then it wanders")]
-    private static void SkeletonCollapses()
+    [Test("Skeleton touch: a moving player touching it (or pressing into it) leaves it mirroring, upright")]
+    private static void SkeletonTouchKeepsMimicking()
     {
-        // A bump is closer than the mob's radius plus the player's 0.3 m.
-        float bump = MobKindSettings.Defaults()[(int)MobKind.Skeleton].Radius + 0.3f;
-        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, bump - 0.1f, bump - 0.1f, bump + 0.1f);
+        // The collisions hold the two at the radii (task 18); before task 19 a moving player
+        // that close knocked it over. Touching, a bit inside and just apart: all keep copying.
+        float touch = MobKindSettings.Defaults()[(int)MobKind.Skeleton].Radius + 0.3f;
+        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, touch - 0.1f, touch, touch + 0.005f, touch + 0.1f);
         MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
-        Check(skeleton.CollapseSeconds is > 1.5f and < 2.5f, $"collapse lasts {skeleton.CollapseSeconds} s, the plan says 2 s");
         var standing = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f };
-        var walking = standing with { Speed = 4f };
-
-        // A standing player as close doesn't knock it over; it only copies.
-        DecideFrames(store, kinds, standing, 30);
-        for (int i = 0; i < store.Count; i++)
-            Check(store.Action[i] == MobAction.Mimic, $"skeleton {i} next to a standing player does {store.Action[i]}");
-
-        // Mob 1 moves out of reach; the walking player bumps mob 0 only (mob 2 is 0.1 m beyond a bump).
-        store.Position[1] = new Vector2(40f, 0f);
-        MobBrain.Decide(store, kinds, walking, SkeletonDt);
-        Check(store.Action[0] == MobAction.Collapsed, $"a skeleton the walking player ran into does {store.Action[0]}");
-        Check(store.Action[2] != MobAction.Collapsed, $"a skeleton {bump + 0.1f:F2} m from the walking player collapsed");
-
-        // Collapsed: flat, rattling, standing still; neither another bump nor a jump restarts it.
-        float minRoll = float.MaxValue, maxRoll = float.MinValue;
-        int frames = 0;
-        float lastLeft = store.Left[0];
-        while (store.Action[0] == MobAction.Collapsed && frames < 600)
+        DecideFrames(store, kinds, standing, 2);
+        foreach ((string what, MobSenses senses) in new[]
         {
-            MobPose pose = MobPose.Of(store, 0, skeleton);
-            float elapsed = frames * SkeletonDt;
-            if (elapsed > 0.2f && elapsed < skeleton.CollapseSeconds - 0.3f)
-                Check(pose.Squash > 0.6f, $"{elapsed:F2} s into the collapse the squash is {pose.Squash}, expected flat");
-            Check(Mathf.Abs(pose.Roll) <= Mathf.DegToRad(skeleton.RattleDegrees) + 1e-5f, $"rattle roll {pose.Roll} beyond its amplitude");
-            minRoll = Mathf.Min(minRoll, pose.Roll);
-            maxRoll = Mathf.Max(maxRoll, pose.Roll);
-            MobBrain.Decide(store, kinds, walking with { Jumped = frames == 30 }, SkeletonDt);
-            Check(store.Desired[0] == Vector2.Zero, "a collapsed skeleton wants to move");
-            Check(store.Action[0] != MobAction.Collapsed || store.Left[0] < lastLeft, "the collapse restarted");
-            Check(store.Action[0] != MobAction.Startled, "a collapsed skeleton hopped");
-            lastLeft = store.Left[0];
-            frames++;
-        }
-        Check(Mathf.Abs(frames * SkeletonDt - skeleton.CollapseSeconds) <= 2f * SkeletonDt,
-            $"the collapse took {frames * SkeletonDt:F3} s, expected {skeleton.CollapseSeconds} s");
-        Check(minRoll < -0.5f * Mathf.DegToRad(skeleton.RattleDegrees) && maxRoll > 0.5f * Mathf.DegToRad(skeleton.RattleDegrees),
-            $"the rattle rolled {minRoll:F3} … {maxRoll:F3} rad, expected both ways");
-
-        // Popped back up: with the player gone it wanders, upright.
-        var away = standing with { Player = new Vector2(-200f, 0f) };
-        Check(store.Action[0] is MobAction.Walk or MobAction.Turn or MobAction.Wait, $"after the collapse: {store.Action[0]}, expected a wander action");
-        bool walked = false;
-        for (int n = 0; n < 60 * 60; n++)
+            ("walking", standing with { Speed = 4.2f }),
+            ("sprinting", standing with { Speed = 8f }),
+            ("walking while crouched", standing with { Speed = 2f, Crouching = true }),
+        })
         {
-            MobBrain.Decide(store, kinds, away, SkeletonDt);
-            Check(store.Action[0] is MobAction.Walk or MobAction.Turn or MobAction.Wait, $"with the player gone the skeleton does {store.Action[0]}");
-            Check(MobPose.Of(store, 0, skeleton).IsZero, "a wandering skeleton isn't upright");
-            walked |= store.Desired[0] != Vector2.Zero;
-            store.Position[0] += store.Desired[0];
+            for (int n = 0; n < 180; n++)
+            {
+                MobBrain.Decide(store, kinds, senses, SkeletonDt);
+                for (int i = 0; i < store.Count; i++)
+                {
+                    Check(store.Action[i] == MobAction.Mimic, $"{what}: skeleton {i} touching the player does {store.Action[i]}, expected Mimic");
+                    MobPose pose = MobPose.Of(store, i, skeleton);
+                    Check(pose.Roll == 0f && pose.Squash <= skeleton.MimicSquash + 1e-6f,
+                        $"{what}: skeleton {i} touching the player has pose {pose}, expected at most the copied crouch");
+                }
+            }
         }
-        Check(walked, "the skeleton never walked in a minute after the collapse");
-
-        // Other kinds don't collapse.
-        (MobStore zombie, _) = MobsAt(MobKind.Zombie, 0.4f);
-        MobBrain.Decide(zombie, kinds, walking, SkeletonDt);
-        Check(zombie.Action[0] != MobAction.Collapsed, "a zombie collapsed");
     }
 
-    [Test("Skeleton: with time stopped, a bump, a crouch, a jump or a turn change nothing")]
+    [Test("Skeleton rattle (kept for the stun, task 20): a roll within its amplitude both ways, faded in and out, no squash")]
+    private static void SkeletonRattle()
+    {
+        MobKindSettings skeleton = MobKindSettings.Defaults()[(int)MobKind.Skeleton];
+        float amplitude = Mathf.DegToRad(skeleton.RattleDegrees), seconds = 2f;
+        float minRoll = float.MaxValue, maxRoll = float.MinValue;
+        for (float t = 0f; t <= seconds; t += SkeletonDt)
+        {
+            MobPose pose = MobPose.CollapsedAt(t, seconds - t, skeleton);
+            Check(pose with { Roll = 0f } == default, $"the rattle at {t:F2} s moves more than the roll: {pose}");
+            Check(Mathf.Abs(pose.Roll) <= amplitude + 1e-5f, $"rattle roll {pose.Roll} at {t:F2} s beyond its amplitude {amplitude}");
+            minRoll = Mathf.Min(minRoll, pose.Roll);
+            maxRoll = Mathf.Max(maxRoll, pose.Roll);
+        }
+        Check(minRoll < -0.5f * amplitude && maxRoll > 0.5f * amplitude, $"the rattle rolled {minRoll:F3} … {maxRoll:F3} rad, expected both ways");
+        Check(MobPose.CollapsedAt(0f, seconds, skeleton).IsZero && MobPose.CollapsedAt(seconds, 0f, skeleton).IsZero,
+            "the rattle doesn't start and end upright");
+    }
+
+    [Test("Skeleton: with time stopped, a touch, a crouch, a jump or a turn change nothing")]
     private static void SkeletonTimeStop()
     {
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 0.4f, 8f, 14f);
@@ -205,7 +188,7 @@ public partial class TestRunner
                 $"mob {i} changed with time stopped: {store.Action[i]} {store.Heading[i]} {store.Left[i]}");
     }
 
-    [Test("Skeleton: mimic, the echoed moves and the collapse allocate nothing")]
+    [Test("Skeleton: mimic and the echoed moves allocate nothing")]
     private static void SkeletonStepAllocatesNothing()
     {
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 0.4f, 0.5f, 3f, 8f, 12f, 14.5f, 20f, 40f);
@@ -236,7 +219,6 @@ public partial class TestRunner
         }
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Check(allocated == 0, $"300 skeleton steps allocated {allocated} bytes");
-        foreach (MobAction a in new[] { MobAction.Mimic, MobAction.Collapsed })
-            Check((seen & (1 << (int)a)) != 0, $"no skeleton did {a} in the allocation test");
+        Check((seen & (1 << (int)MobAction.Mimic)) != 0, "no skeleton mimicked in the allocation test");
     }
 }

@@ -219,6 +219,25 @@ check the result in a screenshot (`--tune`, `--menu`).
   install command) instead of designing around them.
 - **"Write it to a doc"** means a `.md` file under `docs/`.
 
+## Delegating to agents
+
+Decide by default; the user may overrule ("keep it cheap", "ask me first",
+"one session").
+
+- **Inline** for small or medium work, work the user may want to steer
+  mid-way (design, look, open questions), or work that builds on this
+  session's context.
+- **One agent per task** for a chain of large tasks, each filling much of
+  a context, with a plan doc to hand over through (each agent ticks its
+  task and adds a notes section for the next). It buys a fresh context per
+  task, not fewer tokens: each agent re-reads the plan and the code cold.
+- **Parallel agents** only for independent tasks (different files, nothing
+  shared): the one case that saves time.
+- **Before handing out a chain**, read all its tasks and ask the user the
+  questions they raise (numbers that can't work, choices left open):
+  agents can't ask while they work. Commit after each task and check the
+  commit before starting the next.
+
 ## Godot pitfalls
 
 - **Binary** (this machine):

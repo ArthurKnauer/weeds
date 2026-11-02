@@ -34,7 +34,8 @@ public partial class PlayerController : Node3D
     [Export] public float GroundAcceleration { get; set; } = 10f;
     [Export] public float AirAcceleration { get; set; } = 2f;
     [Export] public float CrouchSpeed { get; set; } = 2f;
-    [Export] public float JumpVelocity { get; set; } = 5f;
+    /// <summary>Take-off speed (m/s); a jump rises v² / (2 Gravity): 7.07 → 1.67 m.</summary>
+    [Export] public float JumpVelocity { get; set; } = 7.07f;
     [Export] public float Gravity { get; set; } = 15f;
     /// <summary>Highest ledge (m) the player walks up onto; higher ones block (<see cref="IObstacles"/>).</summary>
     [Export] public float StepHeight { get; set; } = 0.45f;
@@ -47,7 +48,7 @@ public partial class PlayerController : Node3D
     // ahead of the feet along the body's heading (the camera's, level), at the chest, AttackHeight
     // above the feet standing (lower while crouching, with the eyes): see AttackSphere.
     [ExportGroup("Attack")]
-    [Export] public float AttackRadius { get; set; } = 0.9f;
+    [Export] public float AttackRadius { get; set; } = 1.8f;
     [Export] public float AttackReach { get; set; } = 1.1f;
     [Export] public float AttackHeight { get; set; } = 1.2f;
     /// <summary>The shortest time (s) between two hits; a click sooner is dropped.</summary>

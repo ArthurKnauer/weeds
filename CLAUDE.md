@@ -150,14 +150,30 @@ using it is changed.
 
 Use judgement; skipping is often right. Say what was run and what was skipped.
 
+**Before any launch** (unit tests, bench, screenshot), name what could
+seriously go wrong that only a launch would catch. If nothing comes to mind,
+`dotnet build` is the check: fix test expectations the change obviously
+breaks by reading them, and say the tests weren't run. Trivial changes (a
+default value, a scale factor, disabling a mob kind, flipping a heading,
+labels) and pure additions (a debug overlay or view, a new key binding or
+preset that leaves existing ones alone) get the build only. Launch when the
+risk is concrete: a shader edit (a failed compile draws nothing), perf work,
+shared logic many things depend on, or something the user asked to see. A
+default-view `--screenshot` is the "does it start and look right" check.
+
 - **Build** (`dotnet build`) after every C# change.
 - **Unit tests** (`<godot> --path . res://tests/run_tests.tscn -- --windowed`, a few
-  seconds, includes CPU/GPU parity shaders): when a change touches logic they
-  cover (LOD plan, settings validation, world noise, wind, layouts) or a shader
-  function with a parity test.
+  seconds, includes CPU/GPU parity shaders): when a change alters existing
+  behaviour they cover (LOD plan, settings validation, world noise, wind,
+  layouts, mob brains) or a shader function with a parity test, and isn't
+  trivial.
+- **Perf bench**: for performance, shader and grass changes (above), not
+  for an asset swapped for one of the same size and format: show the look
+  in screenshots instead.
 - **Smoke test** (`res://tests/smoke_test.tscn`, drives the real game with
-  emulated input): only the steps the change can affect, with
-  `-- --only=<steps>`. Startup checks always run.
+  emulated input): agents don't run it. The user plays the game after each
+  change; say it wasn't smoke-tested. For the user's own runs: only the steps
+  the change can affect, with `-- --only=<steps>`. Startup checks always run.
 
   | step        | covers                                               | run after changes to |
   |-------------|------------------------------------------------------|----------------------|
@@ -179,3 +195,49 @@ Use judgement; skipping is often right. Say what was run and what was skipped.
   (debug overlay, tool), or when it would be superfluous for another reason.
   Run all steps only for broad changes (scene structure, autoloads, engine
   upgrade) or when asked.
+
+## Checking the result
+
+- **Motion** (sway, wind, animation): the user judges it in the game. No
+  `--write-movie` recordings or frame-diff checks of how it looks; hand over
+  with the toggle key and what to look for.
+- **Images**: open every image made for the user to judge with
+  `xdg-open <file> >/dev/null 2>&1 &`, and name its full path.
+- **Lighting artifacts**: reproduce them across sun positions
+  (`--sun=h,month,lat`) before blaming the data; isolate terms under the
+  lighting where the artifact shows most.
+
+## UI: do it properly
+
+Even when it takes more work: put controls in the tab or section they
+belong to (create one if needed), fix overflow, ordering and labels, and
+check the result in a screenshot (`--tune`, `--menu`).
+
+## Working with the user
+
+- **Missing packages or tools**: ask the user to install them (name the
+  install command) instead of designing around them.
+- **"Write it to a doc"** means a `.md` file under `docs/`.
+
+## Godot pitfalls
+
+- **Binary** (this machine):
+  `/home/ak/projects/Godot_v4.7.2/Godot_v4.7.2-stable_mono_linux.x86_64`.
+  Run `dotnet build` first, or Godot runs the stale assembly. Tests need a
+  display (Vulkan).
+- **New scripts or assets added outside the editor**: refresh the import
+  cache with `<godot> --headless --path . --editor --quit-after 200` (not
+  `--import --quit`, which exits before GDScript global classes are
+  registered).
+- **Headless editor runs re-save the scripts open in the user's editor**
+  with tabs: afterwards check `git status`, and `git checkout` every file
+  you didn't edit whose `git diff -w` is empty.
+- **The open editor never re-reads `project.godot`**: after changing it
+  (shader globals, settings), tell the user to restart the editor before
+  saving or pressing Play. Otherwise shaders using a new global fail in the
+  editor, and its next save strips their `shader_parameter/` lines from
+  `scenes/main.tscn` (the grass turns flat and dark: check
+  `git diff scenes/main.tscn`).
+- **An editor left open since before an addon arrived** empties
+  `.godot/global_script_class_cache.cfg` on every `dotnet build`: rebuild
+  the cache after building until the user restarts it.

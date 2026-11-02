@@ -172,6 +172,11 @@ public sealed class MobStore
     /// </summary>
     public readonly float[] Lift;
     public readonly float[] Anticipation;
+    /// <summary>
+    /// A mob struck in the air flying (m/s; x and z scene XZ, y up): knocked back, falling until it lands
+    /// (<see cref="MobBrain"/>, a stunned skeleton's <see cref="Lift"/> follows it). Zero on the ground.
+    /// </summary>
+    public readonly Vector3[] Flight;
     /// <summary>The rig's springs and walk cycle (<see cref="MobRig"/>); <see cref="Add"/> starts them at rest.</summary>
     public readonly RigState[] Rig;
     /// <summary>
@@ -220,6 +225,7 @@ public sealed class MobStore
         EchoDelay = new float[capacity];
         Lift = new float[capacity];
         Anticipation = new float[capacity];
+        Flight = new Vector3[capacity];
         Rig = new RigState[capacity];
         Act = new MobAct[capacity];
         ActLeft = new float[capacity];
@@ -253,6 +259,7 @@ public sealed class MobStore
         EchoDelay[i] = MobRandom.Next01(ref delayRng);
         Lift[i] = 0f;
         Anticipation[i] = 0f;
+        Flight[i] = Vector3.Zero;
         Rig[i] = default;
         Act[i] = MobAct.None;
         ActLeft[i] = MobActs.NoGap;
@@ -282,6 +289,7 @@ public sealed class MobStore
         EchoDelay[i] = EchoDelay[last];
         Lift[i] = Lift[last];
         Anticipation[i] = Anticipation[last];
+        Flight[i] = Flight[last];
         Rig[i] = Rig[last];
         Act[i] = Act[last];
         ActLeft[i] = ActLeft[last];

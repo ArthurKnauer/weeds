@@ -88,7 +88,7 @@ public partial class TestRunner
         };
     }
 
-    [Test("Skeleton stun: a hit one stands for 2 s (no step, lift, turn or crouch), then mirrors again")]
+    [Test("Skeleton stun: struck mid-jump it flies back and lands, stands for the rest of 2 s (no turn or crouch), then mirrors again")]
     private static void SkeletonStunStandsStill()
     {
         // In front (hit), out of the sphere ahead, behind the player.
@@ -101,28 +101,46 @@ public partial class TestRunner
             Check(store.Action[i] == MobAction.Mimic && store.Desired[i] != Vector2.Zero && store.Lift[i] > 0f,
                 $"before the hit skeleton {i} does {store.Action[i]}, step {store.Desired[i]}, lift {store.Lift[i]}: expected copying a strafing jump");
 
+        float lifted = store.Lift[0];
         MobBrain.Decide(store, kinds, senses with { Attack = HitAlongX }, StunDt);
         Check(store.Action[0] == MobAction.Stunned, $"the skeleton in front does {store.Action[0]} after the hit, expected Stunned");
         Check(store.Action[1] == MobAction.Mimic && store.Action[2] == MobAction.Mimic,
             $"out of the sphere and behind the player: {store.Action[1]}, {store.Action[2]}, expected to keep copying");
-        Check(store.Desired[0] == Vector2.Zero && store.Lift[0] == 0f && MobPose.Of(store, 0, skeleton).Hop == 0f,
-            "the stun in mid-jump didn't drop it to the ground at once");
+        Check(lifted > 0.1f && store.Lift[0] == lifted && MobPose.Of(store, 0, skeleton).Hop == lifted,
+            $"struck in mid-jump {lifted:F3} m up it is at {store.Lift[0]:F3} m: expected to stay up, not drop to the ground");
 
-        // The player crouches and walks round it: a copying one would turn and squash.
+        // Struck in the air it flies back from the player (+X) and falls; landed, it stands. The player
+        // crouches and walks round it meanwhile: a copying one would turn and squash.
         var round = senses with { Player = new Vector2(0f, 2f), Crouching = true };
-        float heading = store.Heading[0];
+        float heading = store.Heading[0], travelled = 0f, highest = lifted;
+        bool landed = false;
         int stunnedFrames = 1;
         for (int n = 0; n < 200 && store.Action[0] == MobAction.Stunned; n++)
         {
-            Check(store.Desired[0] == Vector2.Zero && store.Lift[0] == 0f && store.Anticipation[0] == 0f,
-                $"stunned {n} frames: step {store.Desired[0]}, lift {store.Lift[0]}, anticipation {store.Anticipation[0]}");
+            landed |= store.Lift[0] == 0f;
+            Check(store.Anticipation[0] == 0f, $"stunned {n} frames: anticipation {store.Anticipation[0]}");
             Check(store.Heading[0] == heading, $"stunned {n} frames it turned to {store.Heading[0]} from {heading}");
             MobPose pose = MobPose.Of(store, 0, skeleton);
-            Check(pose.Hop == 0f && pose.Squash == 0f && pose.Pitch == 0f, $"stunned {n} frames its pose is {pose}: expected no hop, squash or tilt");
+            if (landed)
+            {
+                Check(store.Desired[0] == Vector2.Zero && store.Lift[0] == 0f && store.Flight[0] == Vector3.Zero,
+                    $"stunned {n} frames, landed: step {store.Desired[0]}, lift {store.Lift[0]}, flight {store.Flight[0]}");
+                Check(pose.Hop == 0f && pose.Squash == 0f && pose.Pitch == 0f, $"stunned {n} frames its pose is {pose}: expected no hop, squash or tilt");
+            }
+            else
+            {
+                Check(store.Desired[0].X > 0f && store.Desired[0].Y == 0f, $"flying {n} frames it steps {store.Desired[0]}, expected away from the player (+X)");
+                Check(pose.Hop == store.Lift[0], $"flying {n} frames its hop {pose.Hop} isn't its lift {store.Lift[0]}");
+                travelled += store.Desired[0].X;
+                highest = MathF.Max(highest, store.Lift[0]);
+            }
             MobBrain.Decide(store, kinds, round, StunDt);
             if (store.Action[0] == MobAction.Stunned)
                 stunnedFrames++;
         }
+        Check(landed, "struck in the air it never landed");
+        Check(highest > lifted, $"the knock didn't lift it: highest {highest:F3} m, struck at {lifted:F3} m");
+        Check(travelled > 0.3f && travelled < 2.5f, $"it flew back {travelled:F2} m, expected a bit (0.3 … 2.5 m)");
         Check(Mathf.Abs(stunnedFrames * StunDt - 2f) <= 1.5f * StunDt, $"stunned for {stunnedFrames * StunDt:F3} s, expected 2 s");
         DecideFrames(store, kinds, round, 2);
         Check(store.Action[0] == MobAction.Mimic && store.Desired[0] != Vector2.Zero && store.Lift[0] > 0f,
@@ -135,6 +153,22 @@ public partial class TestRunner
         DecideFrames(alone, kinds, senses with { Player = new Vector2(500f, 500f) }, (int)(2.1f / StunDt));
         Check(alone.Action[0] is MobAction.Walk or MobAction.Turn or MobAction.Wait,
             $"after the stun, with the player 700 m away, it does {alone.Action[0]}, expected a wander action");
+    }
+
+    [Test("Skeleton stun: struck on the ground it stands where it is, no knock back")]
+    private static void SkeletonStunOnTheGround()
+    {
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        MobStore store = StandingMobs(MobKind.Skeleton, new Vector2(1.5f, 0f));
+        var senses = new MobSenses { Player = Vector2.Zero, Heading = Mathf.Pi / 2f, PlayerRadius = 0.3f, PlayerHeight = 1.73f, Attack = HitAlongX };
+        MobBrain.Decide(store, kinds, senses, StunDt);
+        Check(store.Action[0] == MobAction.Stunned, $"hit on the ground it does {store.Action[0]}");
+        for (int n = 0; n < 30; n++)
+        {
+            Check(store.Desired[0] == Vector2.Zero && store.Lift[0] == 0f && store.Flight[0] == Vector3.Zero,
+                $"stunned on the ground {n} frames: step {store.Desired[0]}, lift {store.Lift[0]}, flight {store.Flight[0]}");
+            MobBrain.Decide(store, kinds, senses with { Attack = default }, StunDt);
+        }
     }
 
     [Test("Skeleton stun: a second hit restarts the 2 s; other kinds aren't stunned")]

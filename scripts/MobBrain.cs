@@ -102,8 +102,9 @@ public static class MobBrain
     /// farther off it wanders. It never hops. Before all of these, the player's attack
     /// (<see cref="MobSenses.Attack"/>) stuns every mob of a kind with a
     /// <see cref="MobKindSettings.StunSeconds"/> (the skeleton) whose body (<see cref="MobBody.Of"/>) it
-    /// meets: <see cref="MobAction.Stunned"/>, standing on a timer, no turn, step, lift or copy and no
-    /// hop at a jump; a new hit starts the time again; then it draws a wander action (and copies again
+    /// meets: <see cref="MobAction.Stunned"/>, on a timer, no turn or copy and no hop at a jump, standing
+    /// where it is, or struck in the air knocked back from the player and falling until it lands
+    /// (<see cref="MobStore.Flight"/>); a new hit starts the time again; then it draws a wander action (and copies again
     /// if the player is near). Before the attack even, the player coming down on the skull of a mob of a
     /// kind with a <see cref="MobKindSettings.SquashedSeconds"/> (the skeleton; <see cref="Stomped"/>)
     /// squashes it, stunned or not: <see cref="MobAction.Squashed"/>, flat and deaf to everything until
@@ -205,6 +206,7 @@ public static class MobBrain
             MobBody body = squashable || stunnable ? MobBody.Of(store, i, kindSettings!, position[i]) : default;
             bool stomped = squashable && Stomped(body, senses);
             bool hit = stunnable && senses.Attack.Hits(body);
+            float lifted = store.Lift[i]; // last step's: a copied jump's, or a struck one's flight
             desired[i] = Vector2.Zero;
             store.Lift[i] = 0f;
             store.Anticipation[i] = 0f;
@@ -219,8 +221,9 @@ public static class MobBrain
             // An action begun here starts now and advances from the next step, like any action that begins.
             if (stomped)
             {
-                // Squashed, whatever it did (a stun too): flat at once, dropped from a copied jump.
+                // Squashed, whatever it did (a stun too, in flight too): broken apart at once, from the ground.
                 Begin(store, i, MobAction.Squashed, kindSettings!.SquashedSeconds);
+                store.Flight[i] = Vector3.Zero;
                 events?.Add(MobEvent.Of(store, i, MobEventKind.Squashed));
                 squashed++;
                 continue;
@@ -229,8 +232,17 @@ public static class MobBrain
             float hopRadius = kindSettings?.StartleRadius ?? 0f;
             if (hit)
             {
-                // Stunned, whatever it did (a stun restarts): it stands, copying nothing, dropped from a jump.
+                // Stunned, whatever it did (a stun restarts), copying nothing. On the ground it stands; in
+                // the air (a copied jump, or flying from a hit) it stays up, knocked back from the player.
                 Begin(store, i, MobAction.Stunned, kindSettings!.StunSeconds);
+                if (lifted > 0f)
+                {
+                    Vector2 away = position[i] - player;
+                    away = away.LengthSquared() > 1e-8f ? away.Normalized() : -Forward(heading[i]);
+                    store.Flight[i] = new Vector3(away.X * kindSettings.StunKnockSpeed, kindSettings.StunKnockLift, away.Y * kindSettings.StunKnockSpeed);
+                    store.Lift[i] = lifted;
+                    desired[i] = new Vector2(store.Flight[i].X, store.Flight[i].Z) * dt;
+                }
                 events?.Add(MobEvent.Of(store, i, MobEventKind.Stunned));
                 continue;
             }
@@ -388,7 +400,16 @@ public static class MobBrain
                     heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, settings.TurnRateDegrees)) * dt);
                     done = heading[i] == target[i];
                     break;
-                default: // Wait, Startled, Stunned: standing, on a timer (stunned: no step, turn, lift or copy)
+                case MobAction.Stunned:
+                    // No turn or copy; struck in the air it flies on until it lands, else it stands.
+                    if (store.Flight[i] != Vector3.Zero)
+                        Fly(store, i, lifted, dt);
+                    left[i] -= dt;
+                    done = left[i] <= 0f;
+                    if (done)
+                        store.Flight[i] = Vector3.Zero; // a stun shorter than the flight drops it
+                    break;
+                default: // Wait, Startled: standing, on a timer
                     left[i] -= dt;
                     done = left[i] <= 0f;
                     break;
@@ -564,6 +585,29 @@ public static class MobBrain
                 store.Anticipation[i] = 1f - (float)((takeoff - jumpAt) / anticipation);
         }
         return move.Crouching;
+    }
+
+    /// <summary>How fast (m/s²) a mob struck in the air falls: as the player does (<see cref="PlayerController.Gravity"/>'s default).</summary>
+    public const float Gravity = 15f;
+
+    /// <summary>
+    /// One step of mob <paramref name="i"/>'s flight (<see cref="MobStore.Flight"/>) from
+    /// <paramref name="lifted"/> m up: it falls at <see cref="Gravity"/> and steps by its flight; once it
+    /// is down it lands (no lift, no flight, no step).
+    /// </summary>
+    private static void Fly(MobStore store, int i, float lifted, float dt)
+    {
+        Vector3 flight = store.Flight[i];
+        flight.Y -= Gravity * dt;
+        float lift = lifted + flight.Y * dt;
+        if (lift <= 0f)
+        {
+            store.Flight[i] = Vector3.Zero;
+            return;
+        }
+        store.Flight[i] = flight;
+        store.Lift[i] = lift;
+        store.Desired[i] = new Vector2(flight.X, flight.Z) * dt;
     }
 
     /// <summary>

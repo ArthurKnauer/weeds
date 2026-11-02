@@ -122,6 +122,13 @@ public sealed class MobKindSettings
     public float ShockArmDegrees { get; set; } = 35f;
     public float ShockRollDegrees { get; set; } = 3f;
     /// <summary>
+    /// Struck in the air (a copied jump), the mob isn't dropped to the ground: it flies back from the
+    /// player at <see cref="StunKnockSpeed"/> (m/s) and up at <see cref="StunKnockLift"/> (m/s), falling
+    /// at <see cref="MobBrain.Gravity"/> until it lands, stunned throughout. On the ground it just stands.
+    /// </summary>
+    public float StunKnockSpeed { get; set; } = 3f;
+    public float StunKnockLift { get; set; } = 2f;
+    /// <summary>
     /// The stomp (docs/spooky-mobs.md, task 21): the player coming down on the mob's skull breaks it
     /// apart (<see cref="MobAction.Squashed"/>), and this long (s) later it is gone (the spawner puts a new
     /// one out of sight). 0: it can't be stomped (every kind but the skeleton).
@@ -293,7 +300,7 @@ public sealed class MobKindSettings
             (HeadBobWeight, nameof(HeadBobWeight)), (WaddleWeight, nameof(WaddleWeight)), (HeadSpinWeight, nameof(HeadSpinWeight)),
             (StunSeconds, nameof(StunSeconds)), (ShockHz, nameof(ShockHz)),
             (SquashedSeconds, nameof(SquashedSeconds)), (ShatterSpeed, nameof(ShatterSpeed)), (ShatterLift, nameof(ShatterLift)),
-            (StompBounce, nameof(StompBounce)),
+            (StompBounce, nameof(StompBounce)), (StunKnockSpeed, nameof(StunKnockSpeed)), (StunKnockLift, nameof(StunKnockLift)),
             (EchoDelayMinSeconds, nameof(EchoDelayMinSeconds)), (EchoDelayMaxSeconds, nameof(EchoDelayMaxSeconds)),
             (AnticipationSeconds, nameof(AnticipationSeconds)), (BobHeight, nameof(BobHeight)),
             (LeanDegreesPerSpeed, nameof(LeanDegreesPerSpeed)), (HeadDamping, nameof(HeadDamping)), (SquashStretch, nameof(SquashStretch)),

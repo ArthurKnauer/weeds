@@ -59,7 +59,7 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
         MobAction.Dizzy => DizzyAt(store.Left[i], store.Cooldown[i], kind),
         MobAction.Nap => NapAt(store.Left[i], store.Cooldown[i], kind),
         MobAction.Woken => WokenAt(store.Left[i], kind),
-        MobAction.Stunned => ShockAt(store.Left[i], kind),
+        MobAction.Stunned => ShockAt(store.Left[i], kind) with { Hop = store.Lift[i] }, // up while it flies from a hit in the air
         _ => default,
     };
 

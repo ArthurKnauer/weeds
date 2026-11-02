@@ -432,6 +432,8 @@ public static class TuningLayout
                 new("Stun (the player's left click hits it)", new TuningEntry[]
                 {
                     K(MobKind.Skeleton, nameof(MobKindSettings.StunSeconds), "stunned for (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.StunKnockSpeed), "struck in the air: flies back (m/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.StunKnockLift), "struck in the air: flies up (m/s)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.ShockDegrees), "shock: bones jitter (°)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.ShockHz), "shock: rate (Hz)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.ShockSquash), "shock: squash flicker (of height)"),

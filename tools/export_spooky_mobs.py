@@ -6,8 +6,14 @@ Run from the project root (Blender 5.2):
         -P tools/export_spooky_mobs.py -- [out_dir]
 
 out_dir defaults to assets/mobs. Writes {skeleton,zombie,mummy,tree}.obj,
-skeleton.glb (the skeleton rigged, see rig_skeleton) and unpacks the shared
-atlas to halloween_atlas.png. The .blend is not saved.
+skeleton.glb (the skeleton rigged) and unpacks the shared atlas to
+halloween_atlas.png. The .blend is not saved.
+
+The skeleton comes from skeleton_rig.blend beside spooky.blend when it is
+there: its mesh (edited by hand), weights (painted) and six bones, as they are.
+Without it the rig is computed (build_rig: SKELETON_BONES, skeleton_weights);
+tools/make_skeleton_rig_blend.py writes that computed rig as skeleton_rig.blend,
+the file to paint.
 
 Each mesh is the evaluated one (its Decimate modifier applied), moved so the
 lowest vertex sits at height 0 and the hips (the tree: the trunk), the
@@ -35,6 +41,8 @@ OBJECTS = [
 ]
 ATLAS = "WBA_GradientAtlas_Halloween_v1.png"
 ATLAS_OUT = "halloween_atlas.png"
+# The skeleton's painted rig, beside spooky.blend (painted_rig_path).
+PAINTED_RIG = "skeleton_rig.blend"
 # Height band (fraction of the height) whose XY bounding-box centre goes on the axis.
 CENTRE_BAND = (0.1, 0.3)
 
@@ -110,12 +118,10 @@ def skeleton_weights(mesh):
     return weights
 
 
-def rig_skeleton(mesh, path):
-    """Parents a copy of mesh to a 6-bone armature (SKELETON_BONES, weights from
-    skeleton_weights) and writes both as a GLB: Godot reads the skin's weights
-    and the bone heads, the mesh stays in its rest (T) pose. Built and exported
-    in the context's own scene (edit mode and the glTF exporter need its view
-    layer), with only the two selected, and removed again."""
+def build_rig(mesh):
+    """A copy of mesh parented to a 6-bone armature (SKELETON_BONES, weights from
+    skeleton_weights), linked into the context's own scene (edit mode needs its
+    view layer): (rig, body). The computed rig, which skeleton_rig.blend starts from."""
     home = bpy.context.scene.collection
     view_layer = bpy.context.view_layer
     arm_data = bpy.data.armatures.new("skeleton_rig")
@@ -138,6 +144,31 @@ def rig_skeleton(mesh, path):
             body.vertex_groups[name].add([i], weight, "REPLACE")
     body.parent = rig
     body.modifiers.new("rig", "ARMATURE").object = rig
+    return rig, body
+
+
+def load_painted_rig(path):
+    """The rig and body of skeleton_rig.blend (weight painted, its mesh edited
+    too), appended and linked into the context's own scene: (rig, body)."""
+    with bpy.data.libraries.load(path) as (data_from, data_to):
+        missing = {"skeleton", "skeleton_rig"} - set(data_from.objects)
+        if missing:
+            raise RuntimeError(f"{path} lacks the objects {sorted(missing)}")
+        data_to.objects = ["skeleton_rig", "skeleton"]
+    rig, body = data_to.objects
+    for obj in (rig, body):
+        bpy.context.scene.collection.objects.link(obj)
+    bones = {b.name for b in rig.data.bones}
+    if bones != set(SKELETON_BONES):
+        raise RuntimeError(f"{path}: the rig's bones {sorted(bones)} aren't {sorted(SKELETON_BONES)}")
+    return rig, body
+
+
+def export_rig(rig, body, path):
+    """Writes the rig and its body as a GLB: Godot reads the skin's weights and
+    the bone heads, the mesh stays in its rest (T) pose. Exported with only the
+    two selected (the glTF exporter needs the scene's view layer), then removed."""
+    view_layer = bpy.context.view_layer
     for obj in view_layer.objects:
         obj.select_set(False)
     rig.select_set(True)
@@ -158,6 +189,11 @@ def rig_skeleton(mesh, path):
     print(f"[export] skeleton rig: {len(SKELETON_BONES)} bones -> {path}")
 
 
+def painted_rig_path():
+    """skeleton_rig.blend beside the opened .blend: the skeleton's painted rig."""
+    return os.path.join(os.path.dirname(bpy.data.filepath), PAINTED_RIG)
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     out_dir = os.path.abspath(argv[0] if argv else "assets/mobs")
@@ -167,12 +203,22 @@ def main():
     # A scene of its own, so only the exported object is in it.
     scene = bpy.data.scenes.new("mob_export")
 
+    painted = painted_rig_path()
     for obj_name, kind in OBJECTS:
-        src = bpy.data.objects[obj_name]
-        mesh = bpy.data.meshes.new_from_object(src.evaluated_get(depsgraph), preserve_all_data_layers=True, depsgraph=depsgraph)
-        mesh.transform(src.matrix_world)
-        offset = centring_offset([v.co for v in mesh.vertices])
-        mesh.transform(Matrix.Translation(offset))
+        rig = body = None
+        if kind == "skeleton" and os.path.exists(painted):
+            # The painted rig is the skeleton: its mesh as it is (already centred, and
+            # moving it would part it from its bones), weights and bones.
+            rig, body = load_painted_rig(painted)
+            mesh = body.data.copy()
+            offset = Vector()
+            print(f"[export] skeleton from {painted}")
+        else:
+            src = bpy.data.objects[obj_name]
+            mesh = bpy.data.meshes.new_from_object(src.evaluated_get(depsgraph), preserve_all_data_layers=True, depsgraph=depsgraph)
+            mesh.transform(src.matrix_world)
+            offset = centring_offset([v.co for v in mesh.vertices])
+            mesh.transform(Matrix.Translation(offset))
         mesh.calc_loop_triangles()
 
         tmp = bpy.data.objects.new(kind, mesh)
@@ -191,7 +237,9 @@ def main():
                 up_axis="Y",
             )
         if kind == "skeleton":
-            rig_skeleton(mesh, os.path.join(out_dir, "skeleton.glb"))
+            if rig is None:
+                rig, body = build_rig(mesh)
+            export_rig(rig, body, os.path.join(out_dir, "skeleton.glb"))
         bb_min = Vector([min(v.co[i] for v in mesh.vertices) for i in range(3)])
         bb_max = Vector([max(v.co[i] for v in mesh.vertices) for i in range(3)])
         print(f"[export] {kind}: {len(mesh.loop_triangles)} triangles, offset {tuple(round(c, 4) for c in offset)}, "
@@ -206,4 +254,5 @@ def main():
     print(f"[export] atlas {image.size[0]}x{image.size[1]} -> {atlas_path}")
 
 
-main()
+if __name__ == "__main__":  # Blender's -P runs it as __main__; make_skeleton_rig_blend.py imports it
+    main()

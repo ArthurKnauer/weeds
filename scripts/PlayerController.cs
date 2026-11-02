@@ -34,8 +34,8 @@ public partial class PlayerController : Node3D
     [Export] public float GroundAcceleration { get; set; } = 10f;
     [Export] public float AirAcceleration { get; set; } = 2f;
     [Export] public float CrouchSpeed { get; set; } = 2f;
-    /// <summary>Take-off speed (m/s); a jump rises v² / (2 Gravity): 7.07 → 1.67 m.</summary>
-    [Export] public float JumpVelocity { get; set; } = 7.07f;
+    /// <summary>Take-off speed (m/s); a jump rises v² / (2 Gravity): 10 → 3.33 m.</summary>
+    [Export] public float JumpVelocity { get; set; } = 10f;
     [Export] public float Gravity { get; set; } = 15f;
     /// <summary>Highest ledge (m) the player walks up onto; higher ones block (<see cref="IObstacles"/>).</summary>
     [Export] public float StepHeight { get; set; } = 0.45f;

@@ -16,7 +16,7 @@ namespace Meadow;
 public partial class MobAudio : Node3D
 {
     [Export] public Mobs Mobs { get; set; } = null!;
-    [Export(PropertyHint.Range, "-40,12,0.5")] public float StepVolumeDb { get; set; } = -14f;
+    [Export(PropertyHint.Range, "-40,12,0.5")] public float StepVolumeDb { get; set; } = -8f;
     [Export(PropertyHint.Range, "-40,12,0.5")] public float RattleVolumeDb { get; set; } = -6f;
     [Export(PropertyHint.Range, "-40,12,0.5")] public float OofVolumeDb { get; set; } = -3f;
     /// <summary>Footsteps farther away (m) than this are silent.</summary>

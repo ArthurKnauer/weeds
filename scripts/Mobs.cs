@@ -142,7 +142,7 @@ public partial class Mobs : Node3D, IBodies
     /// <summary>Mobs within this distance (m) of the player animate their rig; farther ones stand at rest (CPU, at thousands of mobs).</summary>
     public const float RigRadius = 60f;
     /// <summary>The highest lift (m) the echo copies: a fall from a cliff or a fly isn't a jump.</summary>
-    public const float MaxEchoLift = 3f;
+    public const float MaxEchoLift = 4f;
     /// <summary>This frame's events (<see cref="Happened"/>), kept so they don't allocate.</summary>
     private readonly System.Collections.Generic.List<MobEvent> _events = new();
     /// <summary>Fill the disc anew next frame: at the start, and after a count or seed change.</summary>

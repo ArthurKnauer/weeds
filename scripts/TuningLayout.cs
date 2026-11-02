@@ -430,6 +430,13 @@ public static class TuningLayout
                     K(MobKind.Skeleton, nameof(MobKindSettings.ShockArmDegrees), "shock: arms jerk out (°)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.ShockRollDegrees), "shock: body shakes (°)"),
                 }),
+                new("Stomp (the player lands on its skull)", new TuningEntry[]
+                {
+                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashedSeconds), "squashed, gone after (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashedWobble), "wobble: springs up (of height)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashedWobbleHz), "wobble: rate (Hz)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashedWobbleSeconds), "wobble: dies away over (s)"),
+                }),
                 new("Animation (procedural rig)", new TuningEntry[]
                 {
                     K(MobKind.Skeleton, nameof(MobKindSettings.StrideLength), "step length (m)"),

@@ -25,6 +25,8 @@ public partial class TestRunner
             ("a squash beyond MaxSquash", k => k.MimicSquash = 0.95f),
             ("a shock squash beyond MaxShockSquash", k => k.ShockSquash = 0.6f),
             ("a negative stun", k => k.StunSeconds = -1f),
+            ("a negative squashed time", k => k.SquashedSeconds = -1f),
+            ("a squashed wobble beyond MaxSquash", k => k.SquashedWobble = 0.95f),
             ("a view cone over 180°", k => k.SightHalfAngleDegrees = 200f),
             ("a NaN time", k => k.NapMinSeconds = float.NaN),
             ("an infinite pitch", k => k.NapPitchDegrees = float.PositiveInfinity),

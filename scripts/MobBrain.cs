@@ -103,16 +103,43 @@ public static class MobBrain
     /// <see cref="MobKindSettings.StunSeconds"/> (the skeleton) whose body (<see cref="MobBody.Of"/>) it
     /// meets: <see cref="MobAction.Stunned"/>, standing on a timer, no turn, step, lift or copy and no
     /// hop at a jump; a new hit starts the time again; then it draws a wander action (and copies again
-    /// if the player is near).
+    /// if the player is near). Before the attack even, the player coming down on the skull of a mob of a
+    /// kind with a <see cref="MobKindSettings.SquashedSeconds"/> (the skeleton; <see cref="Stomped"/>)
+    /// squashes it, stunned or not: <see cref="MobAction.Squashed"/>, flat and deaf to everything until
+    /// its time is up (<see cref="Gone"/>), when the spawner removes it.
     /// Turns happen here, at most the turn rate · dt per step.
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
+    /// Returns how many mobs the player squashed in this step (the player bounces off them).
     /// </summary>
-    public static void Decide(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt)
+    public static int Decide(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt)
     {
         if (kinds.Length < MobKinds.Count)
             throw new ArgumentException($"{kinds.Length} kind settings for {MobKinds.Count} kinds", nameof(kinds));
-        Decide(store, null, kinds, senses, dt);
+        return Decide(store, null, kinds, senses, dt);
     }
+
+    /// <summary>
+    /// Whether the player's landing squashes a mob with <paramref name="body"/> (<see cref="MobBody.Of"/>):
+    /// its feet came down (<see cref="MobSenses.PlayerFall"/> above 0, in the air) from the body's top or
+    /// above to below it, within the two radii (XZ, closer than <see cref="MobBody.Radius"/> +
+    /// <see cref="MobSenses.PlayerRadius"/>). Walking into it, rising past its head or a jump that
+    /// peaks below its top never crosses the top coming down.
+    /// </summary>
+    public static bool Stomped(in MobBody body, in MobSenses senses)
+    {
+        float fall = senses.PlayerFall, feet = senses.PlayerFeet;
+        if (!(fall > 0f) || !(feet < body.Top) || feet + fall < body.Top)
+            return false;
+        float reach = body.Radius + senses.PlayerRadius;
+        return senses.Player.DistanceSquaredTo(body.Centre) < reach * reach;
+    }
+
+    /// <summary>
+    /// Whether mob <paramref name="i"/>'s time is up: squashed (<see cref="MobAction.Squashed"/>) for its
+    /// kind's <see cref="MobKindSettings.SquashedSeconds"/>. The spawner removes it
+    /// (<see cref="MobSpawning.Respawn"/>) and puts a new one out of sight.
+    /// </summary>
+    public static bool Gone(MobStore store, int i) => store.Action[i] == MobAction.Squashed && store.Left[i] <= 0f;
 
     /// <summary>
     /// <see cref="Decide(MobStore, MobKindSettings[], in MobSenses, float)"/> with one wander
@@ -130,19 +157,20 @@ public static class MobBrain
     /// </summary>
     public static bool CanStartle(MobStore store, int i) => store.Action[i] switch
     {
-        MobAction.Startled or MobAction.Nap or MobAction.Woken or MobAction.Stunned => false,
+        MobAction.Startled or MobAction.Nap or MobAction.Woken or MobAction.Stunned or MobAction.Squashed => false,
         _ => true,
     };
 
-    // Each mob by `single`, or when that is null by its kind's settings in `kinds` (and only then with senses).
-    private static void Decide(MobStore store, MobBrainSettings? single, MobKindSettings[]? kinds, in MobSenses senses, float dt)
+    // Each mob by `single`, or when that is null by its kind's settings in `kinds` (and only then with
+    // senses). Returns how many mobs the player squashed.
+    private static int Decide(MobStore store, MobBrainSettings? single, MobKindSettings[]? kinds, in MobSenses senses, float dt)
     {
         int count = store.Count;
         Vector2[] desired = store.Desired;
         if (dt <= 0f)
         {
             Array.Clear(desired, 0, count);
-            return;
+            return 0;
         }
         float[] heading = store.Heading, left = store.Left, target = store.TargetHeading, cooldown = store.Cooldown;
         Vector2[] position = store.Position;
@@ -150,19 +178,42 @@ public static class MobBrain
         MobKind[] kind = store.Kind;
         bool jumped = kinds != null && senses.Jumped;
         bool attacked = kinds != null && senses.Attack.Radius > 0f;
+        bool falling = kinds != null && senses.PlayerFall > 0f;
         Vector2 player = senses.Player;
+        int squashed = 0;
         for (int i = 0; i < count; i++)
         {
             MobKindSettings? kindSettings = kinds?[(int)kind[i]];
             MobBrainSettings settings = single ?? kindSettings!.Brain;
-            // Hit by the player's attack: its body as it stood (lifted by a copied jump), before this step resets the lift.
-            bool hit = attacked && kindSettings!.StunSeconds > 0f && senses.Attack.Hits(MobBody.Of(store, i, kindSettings, position[i]));
+            // Landed on or hit by the player: its body as it stood (lifted by a copied jump), before this
+            // step resets the lift. A squashed one has no body and nothing reaches it.
+            bool flat = action[i] == MobAction.Squashed;
+            // (The XZ test first, so a jump doesn't build a body for every far skeleton.)
+            bool squashable = !flat && falling && kindSettings!.SquashedSeconds > 0f
+                && position[i].DistanceSquaredTo(player) < (kindSettings.Radius + senses.PlayerRadius) * (kindSettings.Radius + senses.PlayerRadius);
+            bool stunnable = !flat && attacked && kindSettings!.StunSeconds > 0f;
+            MobBody body = squashable || stunnable ? MobBody.Of(store, i, kindSettings!, position[i]) : default;
+            bool stomped = squashable && Stomped(body, senses);
+            bool hit = stunnable && senses.Attack.Hits(body);
             desired[i] = Vector2.Zero;
             store.Lift[i] = 0f;
             store.Anticipation[i] = 0f;
             if (cooldown[i] > 0f)
                 cooldown[i] = Mathf.Max(0f, cooldown[i] - dt);
+            if (flat)
+            {
+                // Flat on the ground until its time is up (Gone): no step, turn, lift or copy; never another action.
+                left[i] = Mathf.Max(0f, left[i] - dt);
+                continue;
+            }
             // An action begun here starts now and advances from the next step, like any action that begins.
+            if (stomped)
+            {
+                // Squashed, whatever it did (a stun too): flat at once, dropped from a copied jump.
+                Begin(store, i, MobAction.Squashed, kindSettings!.SquashedSeconds);
+                squashed++;
+                continue;
+            }
             float toPlayer = kindSettings != null ? position[i].DistanceSquaredTo(player) : float.PositiveInfinity;
             float hopRadius = kindSettings?.StartleRadius ?? 0f;
             if (hit)
@@ -339,6 +390,7 @@ public static class MobBrain
                     Begin(store, i, next, settings);
             }
         }
+        return squashed;
     }
 
     /// <summary>

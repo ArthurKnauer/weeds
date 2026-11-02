@@ -35,11 +35,12 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
     /// Advances every mob by <paramref name="dt"/> (above 0): decides, moves, collides and
     /// resolves, and writes each mob's <see cref="MobStore.Velocity"/> (what it really moved,
     /// pushes included). The player is <paramref name="senses"/>' (its feet are the centre
-    /// of the near disc, its body <see cref="MobSenses.PlayerBody"/>).
+    /// of the near disc, its body <see cref="MobSenses.PlayerBody"/>). Returns how many mobs the
+    /// player squashed by landing on them (<see cref="MobBrain.Decide(MobStore, MobKindSettings[], in MobSenses, float)"/>).
     /// </summary>
-    public void Step(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt)
+    public int Step(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt)
     {
-        MobBrain.Decide(store, kinds, senses, dt);
+        int squashed = MobBrain.Decide(store, kinds, senses, dt);
         Vector2 centre = senses.Player;
         float nearSquared = Settings.NearRadius * Settings.NearRadius;
         int interval = Math.Max(1, Settings.FarUpdateInterval);
@@ -70,7 +71,7 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
                     to = new Vector2(slid.X, slid.Z);
                 }
                 moved[i] = to;
-                if (settings.Collides)
+                if (MobBody.Has(store, i, settings))
                     collision.Add(i, MobBody.Of(store, i, settings, to), groundHeight[i]);
             }
         }
@@ -117,6 +118,7 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
                 MobBrain.Resolve(store, i, moved[i], kinds[(int)kind[i]]);
             store.Velocity[i] = (position[i] - from) / dt;
         }
+        return squashed;
     }
 }
 

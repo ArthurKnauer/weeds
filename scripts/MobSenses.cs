@@ -41,6 +41,13 @@ public readonly record struct MobSenses
     /// lower while crouching). 0 (<c>default</c> senses): a body of no height, which no mob touches.
     /// </summary>
     public float PlayerHeight { get; init; }
+    /// <summary>
+    /// How far (m) the player's feet came down this frame in the air on foot (<see cref="PlayerController.Fall"/>):
+    /// from <see cref="PlayerFeet"/> + this down to <see cref="PlayerFeet"/>. 0 on the ground or flying,
+    /// negative while rising. A fall across the top of a skeleton's body within the two radii squashes it
+    /// (<see cref="MobBrain.Stomped"/>).
+    /// </summary>
+    public float PlayerFall { get; init; }
 
     /// <summary>
     /// The player's body for the collisions (<see cref="MobCollision"/>): a circle of

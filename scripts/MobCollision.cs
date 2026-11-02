@@ -24,6 +24,13 @@ public readonly record struct MobBody(Vector2 Centre, float Radius, float Bottom
         return new MobBody(position, kind.Radius, bottom, bottom + kind.Height);
     }
 
+    /// <summary>
+    /// Whether mob <paramref name="i"/> has a body for the collisions now: its kind
+    /// <see cref="MobKindSettings.Collides"/> and it isn't <see cref="MobAction.Squashed"/> (flat, it
+    /// neither pushes nor is pushed, and the player drops through it to the ground).
+    /// </summary>
+    public static bool Has(MobStore store, int i, MobKindSettings kind) => kind.Collides && store.Action[i] != MobAction.Squashed;
+
     /// <summary>True when the two height spans overlap (touching ends don't).</summary>
     public bool SpansOverlap(in MobBody other) => Bottom < other.Top && other.Bottom < Top;
 

@@ -371,20 +371,20 @@ join later. Defaults in *italics* are proposals: the user may change them.
 - [x] Hand over: `--mob-near`, click at one in front.
 
 #### 21. Stomp: landing on a skeleton squashes it, gone after 2 s (test first)
-- [ ] The player lands on one after a jump: falling (airborne, moving
+- [x] The player lands on one after a jump: falling (airborne, moving
   down), its feet crossing the top of the skeleton's capsule within the
   two radii (XZ). That skeleton is `Squashed`: flat at once (squash to
   `MobPose.MaxSquash`, wide, a short wobble), no collisions from then on
   (the player drops through to the ground), no moves. After 2 s it
   despawns (`MobStore.RemoveAt`); the spawner keeps the count and a new
   one appears out of sight, as for any despawn.
-- [ ] *The player bounces off with a small hop (half a jump), as a stomp
+- [x] *The player bounces off with a small hop (half a jump), as a stomp
   usually does.* Several skeletons under the feet are all squashed.
-- [ ] Tests: a landing on a skull squashes, a landing beside it doesn't,
+- [x] Tests: a landing on a skull squashes, a landing beside it doesn't,
   walking into it doesn't (that is task 18's block), a rising player
   passing its head doesn't; despawn after 2 s and the count refills; a
   stunned skeleton can be stomped too.
-- [ ] Hand over: `--mob-near`, jump onto one.
+- [x] Hand over: `--mob-near`, jump onto one.
 
 #### 22. Acts while mirroring in front of the player (test first)
 - [ ] A mirroring skeleton standing in front of the player (inside the
@@ -1286,4 +1286,78 @@ join later. Defaults in *italics* are proposals: the user may change them.
   click during the stun starts it again; clicks within 0.4 s of a hit do nothing; the
   click that returns to mouse look, or one on the Esc menu or F7 panel, doesn't hit.
   The shock's amounts are on F7 → Mobs → Skeleton → *Stun*.
+- Not run: smoke test (memory), benches. Not judged in motion (the user's).
+
+### Task 21: stomp, landing on a skeleton squashes it, gone after 2 s (2026-11-02)
+- **Files:** `MobStore.cs` (`MobAction.Squashed`, last in the enum), `MobBrain.cs` (`Stomped`,
+  `Gone`; `Decide` now returns how many it squashed), `MobCollision.cs` (`MobBody.Has`),
+  `MobMotion.cs` (`Step` returns the count; bodies only for mobs that `Has` one), `MobPose.cs`
+  (`SquashedAt`), `MobSpawning.cs` (`Respawn` also removes the `Gone`), `MobKinds.cs` (the
+  `Squashed*` settings), `MobSenses.cs` (`PlayerFall`), `PlayerController.cs` (`Fall`, `Bounce`,
+  export `StompBounce`), `Mobs.cs`, `TuningLayout.cs` / `TuningPanel.NodeSettings.cs` (the
+  skeleton's *Stomp* section); tests in `tests/TestRunner.MobStomp.cs` (7 tests) and two
+  validation cases in `TestRunner.MobTuning.cs`. 206 unit tests pass. On stubs first all seven
+  stomp tests failed.
+- **Detection:** `PlayerController.Fall` is how far the feet came down in this frame's move while
+  in the air on foot (a jump's frame and the landing frame included; negative rising; 0 on the
+  ground and flying; a change, so origin shifts don't touch it). `Mobs.Sense` passes it as
+  `MobSenses.PlayerFall`. `MobBrain.Stomped(body, senses)`: `PlayerFall` > 0, the feet now below
+  the body's `Top` and before (`PlayerFeet + PlayerFall`) at or above it, and the player's centre
+  closer than the two radii (XZ). The body is `MobBody.Of` as it stood (a skeleton up in a copied
+  jump is stomped at its lifted skull), built only for skeletons already within the two radii, so
+  a jump costs nothing per far mob. The player's frame runs first: in the landing frame its feet
+  sink up to one frame's fall into the skull (task 18's `SlideAround` doesn't push vertically and
+  lets a walker inside a body move out, not deeper), then the mobs see the crossing.
+- **Brain:** in `Decide`, before the attack and everything else: a `Squashed` mob only counts its
+  `Left` down to 0 and `continue`s (no step, turn, lift, copy, startle, stun; it never draws
+  another action); a stomped one (any action, `Stunned` too) begins `Squashed` for
+  `SquashedSeconds` (2 s); a stomp and an attack in one frame: the stomp wins. `SquashedSeconds`
+  is a data flag like `StunSeconds`: 0 for every kind but the skeleton (only its page has the
+  rows). `MobBrain.Gone(store, i)` = squashed with `Left` ≤ 0; `MobSpawning.Respawn` removes those
+  with the ones beyond the despawn radius and refills the count in the ring, as for any despawn
+  (tested: removed 2 s after the stomp, the count kept, the new one 120–200 m away). Time stopped
+  (T): `Decide` doesn't run, so a landing then is lost (as a jump or an attack) and the time left
+  doesn't run.
+- **No collisions:** `MobBody.Has(store, i, kind)` = the kind `Collides` and it isn't squashed.
+  `MobMotion` adds only those to `MobCollision` and `Mobs.KeepBodies` keeps only those for the
+  player, so a squashed skeleton neither pushes nor is pushed and the player falls through it to
+  the ground. The squash happens inside the step's `Decide`, before the bodies are added, so it
+  loses its body the same frame.
+- **Look:** `MobPose.SquashedAt(elapsed, kind)`: `Squash` = `MobPose.MaxSquash` (0.9: a tenth of
+  its height, 3.16 × as wide, volume kept, feet on the ground) at once, minus a jelly wobble
+  `SquashedWobble` (0.3 of the height) × (1 − t / `SquashedWobbleSeconds` 0.5 s)² × sin²(π ·
+  `SquashedWobbleHz` 5 · t), so it springs up and back a few times and lies flat and still after
+  0.5 s. No hop, tilt or roll. The rig isn't told (no new layer): it stands at rest under the
+  squash (its shock stops at once, as `ShockOf` is only for `Stunned`; one stomped in a copied
+  jump gets the rig's landing squash on top). The culling box already grows with the squash's
+  width (`Draw`).
+- **Bounce:** `Mobs._Process` calls `Target.Bounce()` when `MobMotion.Step` returns more than 0:
+  `_velocity.Y` = `JumpVelocity` × √`StompBounce` (0.5: half a jump's height, 0.42 m; the plan's
+  "half a jump" read as half the height), from where the feet are, on the player's next frame;
+  nothing while flying. Several squashed at once give one bounce. `StompBounce` is the player's
+  export (inspector only, no tuning row, like the attack's).
+- **Tuning:** F7 → Mobs → Skeleton → *Stomp (the player lands on its skull)*, between *Stun* and
+  *Animation*: squashed, gone after; wobble springs up, rate, dies away over (keys
+  `SquashedSeconds`, `SquashedWobble`, `SquashedWobbleHz`, `SquashedWobbleSeconds`).
+  Validation: times and the rate ≥ 0, the wobble in [0, `MaxSquash`]. Checked in a
+  `--tune=skeleton` screenshot (nothing clipped; not opened for the user, nothing to judge).
+- **Reaching a skull (open question for the user):** the player's jump lifts the feet 0.83 m
+  (`JumpVelocity` 5, `Gravity` 15) and a skeleton's skull is 2.15 m up (1.43 m × 1.5), 1.29 m
+  even while it copies a crouch: **from level ground the player can't land on one.** It works
+  from above: dropping out of flight (F over one, F again), off a boulder or down a slope. Task
+  18's "jump over a skull" is just as out of reach. Not changed here (the jump, the skeleton's
+  scale and its body height are the user's to choose).
+- **For task 22 (acts):** "not while squashed" is `Action == Squashed`; the acts must not start
+  for it (it never reaches the mimic code: `Decide` `continue`s early). **For task 23:** README
+  and *Behaviours* here say nothing of the stomp yet; the bench may want a step that lands on
+  skeletons (none measures it now).
+- **Bench:** not run. No shader or rendering change; per frame `Decide` adds a branch per mob and,
+  while the player is in the air, one XZ distance test per skeleton; `Respawn` one more test per
+  mob.
+- **Hand over (the user's):** `--mob-near`; fly (F) over a skeleton, look down, F again to drop
+  onto its skull (or jump down onto one from a boulder): it goes flat at once with a short jelly
+  wobble, you fall through it to the ground after a small bounce (half a jump), and 2 s later it
+  is gone (a new one appears 120 m+ away). Land between two or three to squash them all; click
+  one first (stunned) and land on it; landing beside one, walking into one or jumping beside one
+  does nothing. The wobble's numbers are on F7 → Mobs → Skeleton → *Stomp*.
 - Not run: smoke test (memory), benches. Not judged in motion (the user's).

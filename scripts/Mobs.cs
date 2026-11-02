@@ -25,7 +25,9 @@ namespace Meadow;
 /// it isn't empty after a teleport; floating-origin shifts don't count.</item>
 /// <item><see cref="Sense"/> makes this frame's <see cref="MobSenses"/> from the
 /// target and the viewport's camera, and <see cref="MobBrain.Decide"/> gives
-/// every mob its action and wanted step from them.</item>
+/// every mob its action and wanted step from them. The target coming down on a
+/// skeleton's skull squashes it (gone 2 s later, <see cref="MobSpawning.Respawn"/>),
+/// and the target bounces off (<see cref="PlayerController.Bounce"/>).</item>
 /// <item><see cref="MobMotion"/> moves them (*Near/far movement*): within
 /// <see cref="NearRadius"/> a mob slides along the boulders (<see cref="IObstacles"/>)
 /// and stands on <see cref="Ground"/> (the boulders' node, so it can climb low ones),
@@ -257,7 +259,9 @@ public partial class Mobs : Node3D, IBodies
         {
             _clock += dt;
             RecordEcho(target, teleported ? Vector2.Zero : (world - _lastTargetWorld) / dt);
-            _motion!.Step(store, _kinds, Sense(centre), dt);
+            // Landed on a skeleton (or several): squashed, and the player bounces off on its next frame.
+            if (_motion!.Step(store, _kinds, Sense(centre), dt) > 0)
+                Target.Bounce();
         }
         _lastTargetWorld = world;
 
@@ -269,9 +273,9 @@ public partial class Mobs : Node3D, IBodies
     }
 
     /// <summary>
-    /// Keeps the bodies of the mobs within <see cref="NearRadius"/> whose kind
-    /// <see cref="MobKindSettings.Collides"/>, as <see cref="MobMotion"/> collides them
-    /// (<see cref="MobBody.Of"/>).
+    /// Keeps the bodies of the mobs within <see cref="NearRadius"/> that have one
+    /// (<see cref="MobBody.Has"/>: their kind collides and they aren't squashed), as
+    /// <see cref="MobMotion"/> collides them (<see cref="MobBody.Of"/>).
     /// </summary>
     private void KeepBodies(MobStore store, Vector2 centre)
     {
@@ -280,7 +284,7 @@ public partial class Mobs : Node3D, IBodies
         for (int i = 0; i < store.Count; i++)
         {
             MobKindSettings kind = _kinds[(int)store.Kind[i]];
-            if (!kind.Collides || store.Position[i].DistanceSquaredTo(centre) >= nearSquared)
+            if (!MobBody.Has(store, i, kind) || store.Position[i].DistanceSquaredTo(centre) >= nearSquared)
                 continue;
             if (_bodyCount == _bodies.Length)
                 Array.Resize(ref _bodies, Math.Max(16, 2 * _bodies.Length));
@@ -312,7 +316,7 @@ public partial class Mobs : Node3D, IBodies
 
     /// <summary>
     /// What the mobs know of the player this frame: its feet (<paramref name="player"/>,
-    /// scene XZ, and their height), crouch, jump, attack, speed, heading and body (radius, eye
+    /// scene XZ, and their height and how far they came down in the air), crouch, jump, attack, speed, heading and body (radius, eye
     /// height; <see cref="MobSenses.PlayerBody"/>) (the player processes before
     /// us, so this frame's), and the camera that draws the frame: its place,
     /// level view direction and horizontal half view angle, and in 3D its place, view
@@ -331,6 +335,7 @@ public partial class Mobs : Node3D, IBodies
             PlayerRadius = Target.BodyRadius,
             PlayerFeet = Target.GlobalPosition.Y,
             PlayerHeight = Target.CurrentEyeHeight,
+            PlayerFall = Target.Fall,
             Echo = _echo,
             Time = _clock,
             Attack = Target.AttackedThisFrame ? Target.AttackSphere : default,

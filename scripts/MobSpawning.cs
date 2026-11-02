@@ -170,7 +170,8 @@ public static class MobSpawning
 
     /// <summary>
     /// The per-frame pass: removes every mob more than the despawn radius from
-    /// <paramref name="centre"/> (the player, scene XZ) and adds new ones in the
+    /// <paramref name="centre"/> (the player, scene XZ) or whose time is up (<see cref="MobBrain.Gone"/>:
+    /// squashed by the player 2 s ago) and adds new ones in the
     /// ring <see cref="MobSpawnSettings.SpawnMinRadius"/> … <see cref="MobSpawnSettings.SpawnMaxRadius"/>
     /// until the store holds the settings' count again (at most its capacity;
     /// a store holding more keeps them). Returns how many mobs it added.
@@ -182,7 +183,7 @@ public static class MobSpawning
         Radii(settings, out _, out float min, out float max, out float despawn);
         // Backwards: the mob RemoveAt moves into slot i comes from above i, so it has been checked.
         for (int i = store.Count - 1; i >= 0; i--)
-            if (ShouldDespawn(store.Position[i], centre, despawn))
+            if (ShouldDespawn(store.Position[i], centre, despawn) || MobBrain.Gone(store, i))
                 store.RemoveAt(i);
         int before = store.Count;
         Fill(store, settings, centre, min, max);

@@ -305,6 +305,111 @@ kind spawned (`MobSpawnSettings.KindWeights`; `PlanWeights` is the old mix).
 - [ ] 16. Day and night activity.
 - [ ] 17. Tree branch sway (shader; bench it).
 
+### Skeleton tasks: collisions, attack, stomp, acts (planned 2026-11-02)
+The skeleton is the only kind spawned for now, so these are for the
+skeleton; the code takes each kind's radius and height, so the others can
+join later. Defaults in *italics* are proposals: the user may change them.
+
+#### 18. Capsule collisions: skeletons and the player (test first)
+- [ ] A capsule per body: a skeleton's is its `Radius` (0.45 m) and
+  `Height` (2.15 m) over its feet, lifted with its hop; the player's is
+  `BodyRadius` (0.3 m) up to its eye height. Two capsules collide where
+  their circles (XZ) overlap and their height spans overlap, so a player
+  jumping above a skull passes over it (task 21 needs that).
+- [ ] Skeleton against skeleton: after the moves in `Mobs.Step`, push
+  overlapping pairs apart along the line between them, half each, through
+  the boulders' `Slide` (a push never puts one inside a boulder). Pairs
+  from a uniform grid of the near mobs (cells of 2 × the largest radius),
+  rebuilt each frame: the start of task 12's neighbour grid, not O(n²).
+- [ ] Player against skeletons: the player can't walk into one.
+  `PlayerController` slides against the boulders through `IObstacles`; the
+  mobs join as a second obstacle source (circles), queried by the player.
+  A skeleton stepping into the player (mirroring sideways) is pushed out
+  instead, so neither ends up inside the other.
+- [ ] Tests: two skeletons walking into each other end at least the two
+  radii apart; a crowd of 20 started on one spot spreads out with no
+  overlap left; the player stops at the two radii; the player above a
+  skull isn't blocked; pushes don't enter boulders.
+- [ ] Bench the CPU at 1500 and 5000 mobs (as task 10) and the `mobs`
+  step.
+- [ ] Hand over: `--mob-near`, walk into them and strafe beside them.
+
+#### 19. Remove the collapse (test first)
+- [ ] The touch-to-squash goes: `MobAction.Collapsed`, the bump test in
+  `MobBrain.Decide`, `CollapseMinSpeed`, `CollapseSeconds`,
+  `CollapseSquash` and their tuning rows and saved keys (an old
+  `tuning.cfg` with them must still load), its tests and the docs. Keep the
+  rattle (`RattleDegrees`, `RattleHz`, `MobPose.CollapsedAt`'s jitter) for
+  task 20's shock, renamed there.
+- [ ] Tests: a moving player touching a skeleton leaves it mirroring.
+
+#### 20. Attack: LMB stuns skeletons for 2 s (test first)
+- [ ] An `attack` input action on the left mouse button
+  (`InputActions`, project input map, the key hints bar: "LMB attack").
+  It must not fire on the click that captures the mouse or closes a menu.
+  *A 0.4 s cooldown.*
+- [ ] `PlayerController.AttackedThisFrame` and `MobSenses.Attack`: a
+  sphere in front of the player, *radius 0.9 m, centred 1.1 m ahead at
+  chest height (1.2 m)*, from the camera's level heading.
+- [ ] Every skeleton whose capsule meets the sphere is `Stunned` for 2 s
+  (*a new hit restarts the 2 s*): it stands where it is, doesn't turn,
+  doesn't copy moves or jumps (no echo, no lift; a stun in mid-jump drops
+  it to the ground), doesn't wander. Afterwards it mirrors again if the
+  player is near, else wanders.
+- [ ] The look: shaking as if hit by electricity: every bone jitters fast
+  (*~25 Hz, a few degrees, out of phase per bone*), the body flickers
+  between small squashes and stretches, the arms jerk out from the sides;
+  strongest at the hit, easing out over the 2 s. In `MobRig` as a shock
+  layer driven by the stun's time left, so the springs carry on under it.
+  *Feedback for the player (a sound, a flash) is left for later.*
+- [ ] Tests: capsule–sphere overlap (in front, behind, above, at the
+  edge); a hit skeleton has no wanted step and no lift for 2 s, then acts
+  again; one out of the sphere or behind the player is untouched; a second
+  hit restarts the time; no allocation.
+- [ ] Hand over: `--mob-near`, click at one in front.
+
+#### 21. Stomp: landing on a skeleton squashes it, gone after 2 s (test first)
+- [ ] The player lands on one after a jump: falling (airborne, moving
+  down), its feet crossing the top of the skeleton's capsule within the
+  two radii (XZ). That skeleton is `Squashed`: flat at once (squash to
+  `MobPose.MaxSquash`, wide, a short wobble), no collisions from then on
+  (the player drops through to the ground), no moves. After 2 s it
+  despawns (`MobStore.RemoveAt`); the spawner keeps the count and a new
+  one appears out of sight, as for any despawn.
+- [ ] *The player bounces off with a small hop (half a jump), as a stomp
+  usually does.* Several skeletons under the feet are all squashed.
+- [ ] Tests: a landing on a skull squashes, a landing beside it doesn't,
+  walking into it doesn't (that is task 18's block), a rising player
+  passing its head doesn't; despawn after 2 s and the count refills; a
+  stunned skeleton can be stomped too.
+- [ ] Hand over: `--mob-near`, jump onto one.
+
+#### 22. Acts while mirroring in front of the player (test first)
+- [ ] A mirroring skeleton standing in front of the player (inside the
+  camera's horizontal view, see `MobSenses.IsWatched`) and standing still
+  plays short procedural acts, one at a time, after random gaps (*1–4 s*),
+  each skeleton drawing from its own stream:
+  - head bob: nods to a beat for 1–2 s;
+  - waddle: rolls left and right stepping on the spot, legs alternating,
+    without moving;
+  - head spin: the skull turns 360° about its neck, eased in and out, the
+    body still;
+  - *more later the same way (an arm wave, a jaw drop).*
+- [ ] The brain picks the act and its length (`MobStore`: the act and the
+  time left, from the mob's stream); `MobRig` plays it as a layer that
+  blends in and out, so a copied move (a step, a crouch, a jump) cuts it
+  off smoothly and the gap starts again. Not while stunned or squashed.
+- [ ] Tuning: the gap range and each act's weight (F7 → Mobs → Skeleton).
+- [ ] Tests: acts only in front and standing (none behind the player,
+  none while copying a step); gaps within the range; the same seed plays
+  the same acts; the head spin ends where it started (a full turn).
+- [ ] Hand over: `--mob-near`, stand still facing a group.
+
+#### 23. Wrap up
+- [ ] Bench the `mobs` step and the CPU at 1500 mobs; grass budget.
+- [ ] Docs: *Behaviours* and *Rig and echo* here, README controls (LMB),
+  `docs/todo.md`, `docs/done.md`.
+
 ## Notes from earlier tasks
 (Each task adds what the next ones need to know.)
 

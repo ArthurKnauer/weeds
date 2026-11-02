@@ -106,7 +106,8 @@ public static class MobBrain
     /// if the player is near). Before the attack even, the player coming down on the skull of a mob of a
     /// kind with a <see cref="MobKindSettings.SquashedSeconds"/> (the skeleton; <see cref="Stomped"/>)
     /// squashes it, stunned or not: <see cref="MobAction.Squashed"/>, flat and deaf to everything until
-    /// its time is up (<see cref="Gone"/>), when the spawner removes it.
+    /// its time is up (<see cref="Gone"/>), when the spawner removes it. After the step, a mirroring
+    /// skeleton standing still in front of the player plays short acts (<see cref="MobActs.Step"/>).
     /// Turns happen here, at most the turn rate · dt per step.
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
     /// Returns how many mobs the player squashed in this step (the player bounces off them).
@@ -390,6 +391,9 @@ public static class MobBrain
                     Begin(store, i, next, settings);
             }
         }
+        // The acts, on what this step decided (a copied move or a stun cuts one off).
+        if (kinds != null)
+            MobActs.Step(store, kinds, senses, dt);
         return squashed;
     }
 

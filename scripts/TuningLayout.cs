@@ -421,6 +421,14 @@ public static class TuningLayout
                     K(MobKind.Skeleton, nameof(MobKindSettings.EchoDelayMaxSeconds), "plays moves late: to (s)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.AnticipationSeconds), "crouches before a jump (s)"),
                 }),
+                new("Acts (standing still in front of the player)", new TuningEntry[]
+                {
+                    K(MobKind.Skeleton, nameof(MobKindSettings.ActGapMinSeconds), "gap between acts: from (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.ActGapMaxSeconds), "gap between acts: to (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.HeadBobWeight), "head bob (weight)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.WaddleWeight), "waddle (weight)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.HeadSpinWeight), "head spin (weight)"),
+                }),
                 new("Stun (the player's left click hits it)", new TuningEntry[]
                 {
                     K(MobKind.Skeleton, nameof(MobKindSettings.StunSeconds), "stunned for (s)"),

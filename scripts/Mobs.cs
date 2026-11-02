@@ -414,7 +414,7 @@ public partial class Mobs : Node3D, IBodies
                 {
                     // The shock's clock starts at the mob's echo draw: any fixed number per mob does.
                     var drive = new RigDrive(store.Velocity[i], heading[i], pose.Hop, store.Anticipation[i],
-                        MobPose.ShockOf(store, i, _kinds[k]), store.EchoDelay[i]);
+                        MobPose.ShockOf(store, i, _kinds[k]), store.EchoDelay[i], store.Act[i], MobActs.TimeIn(store, i), store.ActLength[i]);
                     MobRig.Animate(ref store.Rig[i], drive, _kinds[k], dt);
                     MobRig.Pose(store.Rig[i], store.Anticipation[i], _kinds[k], draw.Pivots, bones);
                     MobRig.Pack(bones, rig, 0);

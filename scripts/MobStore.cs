@@ -174,6 +174,18 @@ public sealed class MobStore
     public readonly float[] Anticipation;
     /// <summary>The rig's springs and walk cycle (<see cref="MobRig"/>); <see cref="Add"/> starts them at rest.</summary>
     public readonly RigState[] Rig;
+    /// <summary>
+    /// The act a mirroring skeleton plays in front of the player (<see cref="MobActs"/>), picked by the
+    /// brain; <see cref="MobAct.None"/> between acts and for everyone else.
+    /// </summary>
+    public readonly MobAct[] Act;
+    /// <summary>
+    /// The time (s) the act has left, or without one the gap before the next;
+    /// <see cref="MobActs.NoGap"/> while the mob may not act (no gap drawn yet).
+    /// </summary>
+    public readonly float[] ActLeft;
+    /// <summary>The act's whole length (s), drawn when it began: the rig plays it from <see cref="MobActs.TimeIn"/>.</summary>
+    public readonly float[] ActLength;
 
     /// <summary>The stream of <see cref="SpawnRng"/>: negative, so no mob's spawn number shares it.</summary>
     public const int SpawnStream = -1;
@@ -209,6 +221,9 @@ public sealed class MobStore
         Lift = new float[capacity];
         Anticipation = new float[capacity];
         Rig = new RigState[capacity];
+        Act = new MobAct[capacity];
+        ActLeft = new float[capacity];
+        ActLength = new float[capacity];
         SpawnRng = MobRandom.Seed(seed, SpawnStream);
     }
 
@@ -239,6 +254,9 @@ public sealed class MobStore
         Lift[i] = 0f;
         Anticipation[i] = 0f;
         Rig[i] = default;
+        Act[i] = MobAct.None;
+        ActLeft[i] = MobActs.NoGap;
+        ActLength[i] = 0f;
         return i;
     }
 
@@ -265,6 +283,9 @@ public sealed class MobStore
         Lift[i] = Lift[last];
         Anticipation[i] = Anticipation[last];
         Rig[i] = Rig[last];
+        Act[i] = Act[last];
+        ActLeft[i] = ActLeft[last];
+        ActLength[i] = ActLength[last];
     }
 
     /// <summary>Removes every mob and starts the random streams (the spawner's too) again from <paramref name="seed"/>.</summary>

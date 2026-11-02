@@ -24,6 +24,8 @@ public partial class TestRunner
             ("a negative radius", k => k.Radius = -0.3f),
             ("a squash beyond MaxSquash", k => k.MimicSquash = 0.95f),
             ("a shock squash beyond MaxShockSquash", k => k.ShockSquash = 0.6f),
+            ("a negative act gap", k => k.ActGapMinSeconds = -1f),
+            ("a negative act weight", k => k.HeadSpinWeight = -0.5f),
             ("a negative stun", k => k.StunSeconds = -1f),
             ("a negative squashed time", k => k.SquashedSeconds = -1f),
             ("a squashed wobble beyond MaxSquash", k => k.SquashedWobble = 0.95f),

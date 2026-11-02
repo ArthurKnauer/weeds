@@ -32,7 +32,8 @@ public partial class TestRunner
     private static bool MobsMatch(MobStore a, int i, MobStore b, int j) =>
         a.Position[i] == b.Position[j] && a.Kind[i] == b.Kind[j] && a.GroundHeight[i] == b.GroundHeight[j] && a.Heading[i] == b.Heading[j] && a.Action[i] == b.Action[j]
         && a.Left[i] == b.Left[j] && a.TargetHeading[i] == b.TargetHeading[j] && a.Rng[i] == b.Rng[j]
-        && a.Desired[i] == b.Desired[j] && a.Cooldown[i] == b.Cooldown[j];
+        && a.Desired[i] == b.Desired[j] && a.Cooldown[i] == b.Cooldown[j]
+        && a.Act[i] == b.Act[j] && a.ActLeft[i] == b.ActLeft[j] && a.ActLength[i] == b.ActLength[j];
 
     [Test("Mobs: the same seed walks the same path, another seed a different one")]
     private static void MobPathsAreDeterministic()

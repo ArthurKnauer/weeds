@@ -92,6 +92,17 @@ public sealed class MobKindSettings
     /// <summary>How fast a mimicking skeleton turns to face the player (degrees per second).</summary>
     public float MimicTurnRateDegrees { get; set; } = 240f;
     /// <summary>
+    /// The acts (<see cref="MobActs"/>): a mirroring skeleton standing still in front of the player
+    /// plays one after a gap drawn uniform in [<see cref="ActGapMinSeconds"/>, <see cref="ActGapMaxSeconds"/>]
+    /// (s), each act picked by its weight (relative odds, they need not sum to 1). All weights 0: no
+    /// acts (every kind but the skeleton).
+    /// </summary>
+    public float ActGapMinSeconds { get; set; } = 1f;
+    public float ActGapMaxSeconds { get; set; } = 4f;
+    public float HeadBobWeight { get; set; }
+    public float WaddleWeight { get; set; }
+    public float HeadSpinWeight { get; set; }
+    /// <summary>
     /// How long (s) the player's attack stuns the mob (<see cref="MobAction.Stunned"/>; a new hit
     /// starts it again). 0: the attack doesn't touch it (every kind but the skeleton).
     /// </summary>
@@ -275,6 +286,8 @@ public sealed class MobKindSettings
             (Radius, nameof(Radius)), (Height, nameof(Height)), (StartleRadius, nameof(StartleRadius)),
             (HopSeconds, nameof(HopSeconds)), (HopHeight, nameof(HopHeight)),
             (MimicRadius, nameof(MimicRadius)), (MimicSquashRate, nameof(MimicSquashRate)), (MimicTurnRateDegrees, nameof(MimicTurnRateDegrees)),
+            (ActGapMinSeconds, nameof(ActGapMinSeconds)), (ActGapMaxSeconds, nameof(ActGapMaxSeconds)),
+            (HeadBobWeight, nameof(HeadBobWeight)), (WaddleWeight, nameof(WaddleWeight)), (HeadSpinWeight, nameof(HeadSpinWeight)),
             (StunSeconds, nameof(StunSeconds)), (ShockHz, nameof(ShockHz)),
             (SquashedSeconds, nameof(SquashedSeconds)), (SquashedWobbleHz, nameof(SquashedWobbleHz)), (SquashedWobbleSeconds, nameof(SquashedWobbleSeconds)),
             (EchoDelayMinSeconds, nameof(EchoDelayMinSeconds)), (EchoDelayMaxSeconds, nameof(EchoDelayMaxSeconds)),
@@ -367,6 +380,9 @@ public sealed class MobKindSettings
         skeleton.Collides = true;
         skeleton.StunSeconds = 2f; // only the skeleton is stunned by the player's attack
         skeleton.SquashedSeconds = 2f; // only the skeleton is squashed by a landing on it
+        skeleton.HeadBobWeight = 1f; // only the skeleton acts in front of the player
+        skeleton.WaddleWeight = 1f;
+        skeleton.HeadSpinWeight = 1f;
 
         MobKindSettings zombie = kinds[(int)MobKind.Zombie];
         zombie.Radius = 0.3f;

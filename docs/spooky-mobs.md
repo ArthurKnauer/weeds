@@ -387,7 +387,7 @@ join later. Defaults in *italics* are proposals: the user may change them.
 - [x] Hand over: `--mob-near`, jump onto one.
 
 #### 22. Acts while mirroring in front of the player (test first)
-- [ ] A mirroring skeleton standing in front of the player (inside the
+- [x] A mirroring skeleton standing in front of the player (inside the
   camera's horizontal view, see `MobSenses.IsWatched`) and standing still
   plays short procedural acts, one at a time, after random gaps (*1–4 s*),
   each skeleton drawing from its own stream:
@@ -397,15 +397,15 @@ join later. Defaults in *italics* are proposals: the user may change them.
   - head spin: the skull turns 360° about its neck, eased in and out, the
     body still;
   - *more later the same way (an arm wave, a jaw drop).*
-- [ ] The brain picks the act and its length (`MobStore`: the act and the
+- [x] The brain picks the act and its length (`MobStore`: the act and the
   time left, from the mob's stream); `MobRig` plays it as a layer that
   blends in and out, so a copied move (a step, a crouch, a jump) cuts it
   off smoothly and the gap starts again. Not while stunned or squashed.
-- [ ] Tuning: the gap range and each act's weight (F7 → Mobs → Skeleton).
-- [ ] Tests: acts only in front and standing (none behind the player,
+- [x] Tuning: the gap range and each act's weight (F7 → Mobs → Skeleton).
+- [x] Tests: acts only in front and standing (none behind the player,
   none while copying a step); gaps within the range; the same seed plays
   the same acts; the head spin ends where it started (a full turn).
-- [ ] Hand over: `--mob-near`, stand still facing a group.
+- [x] Hand over: `--mob-near`, stand still facing a group.
 
 #### 23. Wrap up
 - [ ] Bench the `mobs` step and the CPU at 1500 mobs; grass budget.
@@ -1360,4 +1360,63 @@ join later. Defaults in *italics* are proposals: the user may change them.
   is gone (a new one appears 120 m+ away). Land between two or three to squash them all; click
   one first (stunned) and land on it; landing beside one, walking into one or jumping beside one
   does nothing. The wobble's numbers are on F7 → Mobs → Skeleton → *Stomp*.
+- Not run: smoke test (memory), benches. Not judged in motion (the user's).
+
+### Task 22: acts while mirroring in front of the player (2026-11-02)
+- **Files:** `scripts/MobActs.cs` (new: `MobAct`, `MobActs`), `MobStore.cs` (`Act`, `ActLeft`,
+  `ActLength`), `MobBrain.cs` (`Decide` calls `MobActs.Step` at the end), `MobKinds.cs` (gap and
+  weights), `MobRig.cs` (the act layer), `Mobs.cs` (passes the act to the rig), `TuningLayout.cs` /
+  `TuningPanel.NodeSettings.cs` (the skeleton's *Acts* section); tests in `tests/TestRunner.MobActs.cs`
+  (7 tests), two validation cases in `TestRunner.MobTuning.cs`, `MobsMatch` (`TestRunner.Mobs.cs`)
+  compares the act arrays. 213 unit tests pass. On stubs first all seven act tests failed; one then
+  failed on the test itself (a stun ends in a wander action and mirrors again only the next step, as
+  task 20 says), fixed in the test.
+- **When it acts** (`MobActs.CanAct`, checked after the step's decisions, so every `continue` in
+  `Decide` is covered): `Action == Mimic` (so never while stunned, squashed or hopping), standing (no
+  copied step above `MobActs.StillSpeed` 0.05 m/s, no `Lift`, no `Anticipation`, no copied crouch's
+  squash: `Left == 0`), and inside the camera's horizontal view (`MobSenses.IsWatched`, level, widened
+  by the kind's `Radius`, no distance limit beyond the mimic radius). The player walking straight at it
+  copies no step, so it may act then. `IsWatched`'s `Acos`/`Asin` run only for mirroring skeletons.
+- **Store and stream:** `Act` (`MobAct`: `None`, `HeadBob`, `Waddle`, `HeadSpin`), `ActLeft` (the act's
+  time left, or without an act the gap's; `MobActs.NoGap` −1 while it may not act), `ActLength` (the
+  act's whole length; the rig plays from `MobActs.TimeIn` = length − left). `Add` starts them at
+  `None` / `NoGap` / 0, `RemoveAt` moves them. `MobActs.Step`: a mob that may not act drops act and
+  gap (cut; **the gap starts again**, a whole one, once it may act); one that may draws a gap (one
+  number, uniform in [`ActGapMinSeconds`, `ActGapMaxSeconds`], 1–4 s), counts it down from the next
+  step, then picks the act by the weights (one number, `MobActs.Pick`) and its length (one number,
+  `MobActs.Length`: head bob 1–2 s as planned, waddle 1.5–2.5 s, head spin 1.2–1.6 s, proposals),
+  counts that down, then draws the next gap. All from the mob's own stream (`Rng`), so acting
+  skeletons' later wander draws differ from before this task (deterministic per seed, tested). The
+  single-brain `Decide` overload has no senses, so no acts.
+- **Settings:** `ActGapMinSeconds` 1, `ActGapMaxSeconds` 4 (every kind), `HeadBobWeight`,
+  `WaddleWeight`, `HeadSpinWeight` 1 each for the skeleton and 0 for the others (a data flag like
+  `StunSeconds`: all weights 0 = no acts). Validated ≥ 0 and finite. The acts' lengths and shapes are
+  constants (`MobActs.Length`, `MobRig`'s `HeadBob*`, `Waddle*`, `ActEdgeSeconds`): the plan tunes only
+  the gaps and the weights.
+- **Rig layer** (`RigDrive.Act`, `ActTime`, `ActLength`; `RigState.Act`, `ActBlend`, `ActTime`,
+  `ActLength`): `Animate` blends the act in over `MobRig.ActBlendSeconds` (0.25 s) while the brain
+  plays it and out over the same once it ends or is cut; a different act waits until the fade is over.
+  During a fade the bob and the waddle play on; the spin holds where it was cut and is shown as its
+  nearest angle (wrapped to ±180°) × the blend, so a cut spin finishes the short way to a full turn and
+  never jumps. Each act also eases in and out over its first and last 0.2 s, so a natural end is
+  already at rest. `Pose`: **head bob** nods the head 18° at 2 beats/s (120 bpm) with a knee dip of 3 %
+  of the height; **waddle** rolls the root ±9° at 1.25 Hz, lifts the leg off the ground 16° forward in
+  turn (rolled to its right it stands on the right leg and lifts the left), arms 12° out; **head spin**
+  turns the skull one full turn about its neck's up (smoothstep over its length), nothing else moves.
+  The springs never see the layer (tested); with no act the pose is the calm one bit for bit (tested
+  after each act's fade). The waddle's roll and the spinning skull stay within `MobRig.ReachFactor`.
+- **Tuning:** F7 → Mobs → Skeleton → *Acts (standing still in front of the player)*, between *Copycat*
+  and *Stun*: gap between acts from / to (s), head bob, waddle, head spin (weights). Checked in a
+  `--tune=skeleton` screenshot (nothing clipped; session scratchpad, not opened for the user: nothing
+  to judge).
+- **For task 23:** *Behaviours* and *Rig and echo* here and the README say nothing of the acts yet.
+  The bench has no step for them (the `mobs` step hides all mobs, acts included); the per-frame cost is
+  one more pass over the mobs in `Decide` (a few compares each, `IsWatched` only for standing mirroring
+  skeletons) and a few branches per rigged mob in `Pose`, so the CPU bench at 1500 mobs should not move.
+- **Bench:** not run (no shader or rendering change; the added cost above is a few µs at 1500 mobs by
+  estimate, not measured).
+- **Hand over (the user's):** `--mob-near`, stand still facing a group of skeletons: every 1–4 s each one
+  in view plays a head bob, a waddle or a head spin; step sideways, crouch or jump and they stop at once
+  (fading out) to copy you, and start again a gap later; turn away and the ones behind you stop. The gap
+  and the weights are on F7 → Mobs → Skeleton → *Acts*.
 - Not run: smoke test (memory), benches. Not judged in motion (the user's).

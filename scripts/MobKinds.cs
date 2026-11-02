@@ -122,19 +122,22 @@ public sealed class MobKindSettings
     public float ShockArmDegrees { get; set; } = 35f;
     public float ShockRollDegrees { get; set; } = 3f;
     /// <summary>
-    /// The stomp (docs/spooky-mobs.md, task 21): the player coming down on the mob's skull squashes
-    /// it (<see cref="MobAction.Squashed"/>), and this long (s) later it is gone (the spawner puts a new
+    /// The stomp (docs/spooky-mobs.md, task 21): the player coming down on the mob's skull breaks it
+    /// apart (<see cref="MobAction.Squashed"/>), and this long (s) later it is gone (the spawner puts a new
     /// one out of sight). 0: it can't be stomped (every kind but the skeleton).
     /// </summary>
     public float SquashedSeconds { get; set; }
     /// <summary>
-    /// The squashed mob lies flat at once (<see cref="MobPose.MaxSquash"/>, wide) and wobbles like jelly
-    /// (<see cref="MobPose.SquashedAt"/>): it springs back up by up to <see cref="SquashedWobble"/> of its
-    /// height, at <see cref="SquashedWobbleHz"/>, dying away over <see cref="SquashedWobbleSeconds"/>.
+    /// The stomp breaks it apart (<see cref="MobRig.Shatter"/>): head, torso, arms and legs fly off
+    /// whole, each in its own random direction at up to <see cref="ShatterSpeed"/> (m/s) sideways and
+    /// <see cref="ShatterLift"/> (m/s) up, tumbling at up to <see cref="ShatterSpinDegrees"/> (°/s),
+    /// and come to rest where they land.
     /// </summary>
-    public float SquashedWobble { get; set; } = 0.3f;
-    public float SquashedWobbleHz { get; set; } = 5f;
-    public float SquashedWobbleSeconds { get; set; } = 0.5f;
+    public float ShatterSpeed { get; set; } = 3f;
+    public float ShatterLift { get; set; } = 4.5f;
+    public float ShatterSpinDegrees { get; set; } = 540f;
+    /// <summary>The player bounces off the stomped mob this share of its own jump's height (<see cref="PlayerController.Bounce"/>).</summary>
+    public float StompBounce { get; set; } = 1.1f;
     /// <summary>
     /// A copying skeleton plays the player's moves (<see cref="PlayerEcho"/>: sideways steps
     /// mirrored, jumps, crouches) this late (s): each skeleton draws its own delay once,
@@ -289,7 +292,8 @@ public sealed class MobKindSettings
             (ActGapMinSeconds, nameof(ActGapMinSeconds)), (ActGapMaxSeconds, nameof(ActGapMaxSeconds)),
             (HeadBobWeight, nameof(HeadBobWeight)), (WaddleWeight, nameof(WaddleWeight)), (HeadSpinWeight, nameof(HeadSpinWeight)),
             (StunSeconds, nameof(StunSeconds)), (ShockHz, nameof(ShockHz)),
-            (SquashedSeconds, nameof(SquashedSeconds)), (SquashedWobbleHz, nameof(SquashedWobbleHz)), (SquashedWobbleSeconds, nameof(SquashedWobbleSeconds)),
+            (SquashedSeconds, nameof(SquashedSeconds)), (ShatterSpeed, nameof(ShatterSpeed)), (ShatterLift, nameof(ShatterLift)),
+            (StompBounce, nameof(StompBounce)),
             (EchoDelayMinSeconds, nameof(EchoDelayMinSeconds)), (EchoDelayMaxSeconds, nameof(EchoDelayMaxSeconds)),
             (AnticipationSeconds, nameof(AnticipationSeconds)), (BobHeight, nameof(BobHeight)),
             (LeanDegreesPerSpeed, nameof(LeanDegreesPerSpeed)), (HeadDamping, nameof(HeadDamping)), (SquashStretch, nameof(SquashStretch)),
@@ -323,7 +327,7 @@ public sealed class MobKindSettings
             (SwayDegrees, nameof(SwayDegrees)), (LegSwingDegrees, nameof(LegSwingDegrees)), (ArmSwingDegrees, nameof(ArmSwingDegrees)),
             (WobbleDegrees, nameof(WobbleDegrees)), (HugPitchDegrees, nameof(HugPitchDegrees)),
             (NapPitchDegrees, nameof(NapPitchDegrees)), (BonkPitchDegrees, nameof(BonkPitchDegrees)),
-            (DizzySpinDegrees, nameof(DizzySpinDegrees)),
+            (DizzySpinDegrees, nameof(DizzySpinDegrees)), (ShatterSpinDegrees, nameof(ShatterSpinDegrees)),
         })
         {
             if (!float.IsFinite(value))
@@ -331,7 +335,6 @@ public sealed class MobKindSettings
         }
         InRange(errors, MimicSquash, 0f, MobPose.MaxSquash);
         InRange(errors, ShockSquash, 0f, MaxShockSquash);
-        InRange(errors, SquashedWobble, 0f, MobPose.MaxSquash);
         InRange(errors, SightHalfAngleDegrees, 0f, 180f);
         // The echo must still hold the moment a copying skeleton plays.
         float echoed = MathF.Max(EchoDelayMinSeconds, EchoDelayMaxSeconds) + AnticipationSeconds;
@@ -379,7 +382,7 @@ public sealed class MobKindSettings
         skeleton.Height = 1.432f * skeletonScale;
         skeleton.Collides = true;
         skeleton.StunSeconds = 2f; // only the skeleton is stunned by the player's attack
-        skeleton.SquashedSeconds = 2f; // only the skeleton is squashed by a landing on it
+        skeleton.SquashedSeconds = 2f; // only the skeleton is stomped (broken apart) by a landing on it
         skeleton.HeadBobWeight = 1f; // only the skeleton acts in front of the player
         skeleton.WaddleWeight = 1f;
         skeleton.HeadSpinWeight = 1f;

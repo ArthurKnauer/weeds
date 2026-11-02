@@ -132,6 +132,66 @@ public static class MobRig
     public static bool Stepped(float before, float after, float gait) =>
         gait >= StepGait && (int)(before / MathF.PI) != (int)(after / MathF.PI);
 
+    /// <summary>How fast (m/s²) the pieces of a broken mob fall (<see cref="Shatter"/>).</summary>
+    public const float ShatterGravity = 12f;
+    /// <summary>The lowest a piece's joint comes (m above the feet): it lands there and stays.</summary>
+    public const float PieceRest = 0.08f;
+    /// <summary>Over its last this many seconds a broken mob's pieces shrink to nothing.</summary>
+    public const float ShrinkSeconds = 0.3f;
+
+    /// <summary>
+    /// The bones of a mob broken apart (the stomp) <paramref name="elapsed"/> s ago, with
+    /// <paramref name="left"/> s to go: each bone a rigid piece leaving its pose at the stomp
+    /// (<paramref name="from"/>, mesh space) about its joint (<paramref name="pivots"/>), thrown in its
+    /// own direction drawn from <paramref name="seed"/> (a fixed number per mob) at up to
+    /// <see cref="MobKindSettings.ShatterSpeed"/> sideways and <see cref="MobKindSettings.ShatterLift"/>
+    /// up, tumbling at up to <see cref="MobKindSettings.ShatterSpinDegrees"/>, falling at
+    /// <see cref="ShatterGravity"/> until its joint is down to <see cref="PieceRest"/>, where it lies still.
+    /// Over the last <see cref="ShrinkSeconds"/> the pieces shrink to nothing. Writes <paramref name="bones"/>.
+    /// </summary>
+    public static void Shatter(ReadOnlySpan<Transform3D> from, ReadOnlySpan<Vector3> pivots, float elapsed, float left, float seed,
+        MobKindSettings kind, Span<Transform3D> bones)
+    {
+        float t0 = MathF.Max(0f, elapsed), shrink = Math.Clamp(left / ShrinkSeconds, 0f, 1f);
+        float spinMax = Mathf.DegToRad(kind.ShatterSpinDegrees);
+        uint state = (uint)(Math.Clamp(seed, 0f, 1f) * 16777215f) * 747796405u + 2891336453u | 1u; // never 0, which xorshift keeps
+        for (int b = 0; b < BoneCount; b++)
+        {
+            float heading = MathF.Tau * Random(ref state), out_ = kind.ShatterSpeed * (0.4f + 0.6f * Random(ref state));
+            float up = kind.ShatterLift * (0.5f + 0.5f * Random(ref state));
+            float z = 2f * Random(ref state) - 1f, around = MathF.Tau * Random(ref state), ring = MathF.Sqrt(MathF.Max(0f, 1f - z * z));
+            var axis = new Vector3(ring * MathF.Cos(around), z, ring * MathF.Sin(around));
+            float spin = spinMax * (0.5f + 0.5f * Random(ref state)) * (Random(ref state) < 0.5f ? -1f : 1f);
+
+            Vector3 joint = from[b] * pivots[b];
+            // Down to the rest height: the later root of joint.Y + up·t − g t²/2 = PieceRest.
+            float drop = MathF.Max(0f, joint.Y - PieceRest);
+            float landing = (up + MathF.Sqrt(up * up + 2f * ShatterGravity * drop)) / ShatterGravity;
+            float t = MathF.Min(t0, landing);
+            (float sin, float cos) = MathF.SinCos(heading);
+            var moved = new Vector3(out_ * sin * t, up * t - 0.5f * ShatterGravity * t * t, out_ * cos * t);
+            var turn = new Basis(axis, spin * t).Scaled(new Vector3(shrink, shrink, shrink));
+            bones[b] = new Transform3D(turn, joint + moved - turn * joint) * from[b];
+        }
+    }
+
+    /// <summary>The farthest (m) a broken mob's piece lands from where it stood, beyond the mesh's own reach (<see cref="Shatter"/>).</summary>
+    public static float ShatterReach(MobKindSettings kind)
+    {
+        float up = MathF.Max(0f, kind.ShatterLift), high = ReachFactor * MathF.Max(0f, kind.Height);
+        float landing = (up + MathF.Sqrt(up * up + 2f * ShatterGravity * high)) / ShatterGravity;
+        return MathF.Max(0f, kind.ShatterSpeed) * landing + up * up / (2f * ShatterGravity);
+    }
+
+    // A number in [0, 1) from the stream (a 32-bit xorshift).
+    private static float Random(ref uint state)
+    {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return (state >> 8) / 16777216f;
+    }
+
     /// <summary>
     /// Advances <paramref name="state"/> by <paramref name="dt"/> s towards what
     /// <paramref name="drive"/> says, with <paramref name="kind"/>'s amounts.

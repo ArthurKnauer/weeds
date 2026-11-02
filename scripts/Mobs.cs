@@ -269,9 +269,18 @@ public partial class Mobs : Node3D, IBodies
         {
             _clock += dt;
             RecordEcho(target, teleported ? Vector2.Zero : (world - _lastTargetWorld) / dt);
-            // Landed on a skeleton (or several): squashed, and the player bounces off on its next frame.
+            // Landed on a skeleton (or several): broken apart, and the player bounces off on its next
+            // frame, as high as the bounciest one stomped says.
             if (_motion!.Step(store, _kinds, Sense(centre), dt, _events) > 0)
-                Target.Bounce();
+            {
+                float bounce = 0f;
+                foreach (MobEvent happened in _events)
+                {
+                    if (happened.What == MobEventKind.Squashed)
+                        bounce = MathF.Max(bounce, _kinds[(int)happened.Kind].StompBounce);
+                }
+                Target.Bounce(bounce);
+            }
         }
         _lastTargetWorld = world;
 
@@ -403,7 +412,7 @@ public partial class Mobs : Node3D, IBodies
         for (int i = 0; i < count; i++)
             slots[(int)kind[i]]++;
         Span<Vector3> low = stackalloc Vector3[MobKinds.Count], high = stackalloc Vector3[MobKinds.Count];
-        Span<Transform3D> bones = stackalloc Transform3D[MobRig.BoneCount];
+        Span<Transform3D> bones = stackalloc Transform3D[MobRig.BoneCount], standing = stackalloc Transform3D[MobRig.BoneCount];
         float rigSquared = RigRadius * RigRadius;
         for (int k = 0; k < MobKinds.Count; k++)
         {
@@ -418,11 +427,21 @@ public partial class Mobs : Node3D, IBodies
             KindDraw draw = _draws[k];
             float x = position[i].X, y = groundHeight[i], z = position[i].Y;
             MobPose pose = MobPose.Of(store, i, _kinds[k]);
+            bool broken = store.Action[i] == MobAction.Squashed;
             if (draw.Pivots != null)
             {
                 // Near ones animate their rig; farther ones stand at rest.
                 Span<float> rig = draw.Bones.Slice(slots[k] * MobRig.Floats, MobRig.Floats);
-                if (position[i].DistanceSquaredTo(centre) < rigSquared)
+                if (broken && position[i].DistanceSquaredTo(centre) < rigSquared)
+                {
+                    // Stomped: its pieces fly from the pose it had (its rig no longer animates), seeded by
+                    // its echo draw, a fixed number per mob.
+                    MobRig.Pose(store.Rig[i], 0f, _kinds[k], draw.Pivots, standing);
+                    float left = store.Left[i];
+                    MobRig.Shatter(standing, draw.Pivots, _kinds[k].SquashedSeconds - left, left, store.EchoDelay[i], _kinds[k], bones);
+                    MobRig.Pack(bones, rig, 0);
+                }
+                else if (position[i].DistanceSquaredTo(centre) < rigSquared)
                 {
                     // The shock's clock starts at the mob's echo draw: any fixed number per mob does.
                     var drive = new RigDrive(store.Velocity[i], heading[i], pose.Hop, store.Anticipation[i],
@@ -437,10 +456,18 @@ public partial class Mobs : Node3D, IBodies
                 else
                     draw.RestBones.CopyTo(rig);
             }
-            // Custom data x: the animation phase, for vertex animation textures later (0 for now).
-            PackInstance(draw.Buffer, slots[k]++ * InstanceFloats, x, y, z, heading[i], pose, 0f);
+            // Custom data x: 1 broken apart (the rig shader moves each vertex with its main bone only, so
+            // the pieces come apart whole), else 0.
+            PackInstance(draw.Buffer, slots[k]++ * InstanceFloats, x, y, z, heading[i], pose, broken ? 1f : 0f);
             Vector3 lo, hi;
-            if (pose.IsZero)
+            if (broken)
+            {
+                // The pieces land up to ShatterReach beyond the mesh's own reach.
+                float r = draw.Sphere + MobRig.ShatterReach(_kinds[k]);
+                lo = new Vector3(x - r, y + draw.Bottom, z - r);
+                hi = new Vector3(x + r, y + r, z + r);
+            }
+            else if (pose.IsZero)
             {
                 lo = new Vector3(x - draw.Reach, y + draw.Bottom, z - draw.Reach);
                 hi = new Vector3(x + draw.Reach, y + draw.Top, z + draw.Reach);
@@ -606,8 +633,9 @@ public partial class Mobs : Node3D, IBodies
     /// the mesh's front (+Z) to <see cref="MobBrain.Forward"/>. The upright pose
     /// writes the plain yaw, the same floats bit for bit as before poses (the
     /// general product would leave −0 in some zero entries), and is the cheap path.
+    /// <paramref name="custom"/> goes to the custom data's x (the rig shader: 1 broken apart).
     /// </summary>
-    public static void PackInstance(float[] buffer, int offset, float x, float y, float z, float heading, in MobPose pose, float phase)
+    public static void PackInstance(float[] buffer, int offset, float x, float y, float z, float heading, in MobPose pose, float custom)
     {
         if (pose.IsZero)
         {
@@ -615,7 +643,7 @@ public partial class Mobs : Node3D, IBodies
             buffer[offset] = cos; buffer[offset + 1] = 0f; buffer[offset + 2] = sin; buffer[offset + 3] = x;
             buffer[offset + 4] = 0f; buffer[offset + 5] = 1f; buffer[offset + 6] = 0f; buffer[offset + 7] = y;
             buffer[offset + 8] = -sin; buffer[offset + 9] = 0f; buffer[offset + 10] = cos; buffer[offset + 11] = z;
-            buffer[offset + 12] = phase;
+            buffer[offset + 12] = custom;
             return;
         }
         (float sy, float cy) = MathF.SinCos(heading + pose.Yaw);
@@ -638,6 +666,6 @@ public partial class Mobs : Node3D, IBodies
         buffer[offset + 9] = (cy * a21 - sy * a01) * up;
         buffer[offset + 10] = cy * a22 * across;
         buffer[offset + 11] = z;
-        buffer[offset + 12] = phase;
+        buffer[offset + 12] = custom;
     }
 }

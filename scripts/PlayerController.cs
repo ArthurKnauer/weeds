@@ -41,8 +41,6 @@ public partial class PlayerController : Node3D
     [Export] public float StepHeight { get; set; } = 0.45f;
     /// <summary>How close (m) the player's centre comes to an obstacle.</summary>
     [Export] public float BodyRadius { get; set; } = 0.3f;
-    /// <summary>The bounce off a skeleton the player lands on (<see cref="Bounce"/>), as a share of a jump's height: 0.5 half as high.</summary>
-    [Export] public float StompBounce { get; set; } = 0.5f;
 
     // The hit (left click, docs/spooky-mobs.md task 20): a sphere of AttackRadius (m), AttackReach
     // ahead of the feet along the body's heading (the camera's, level), at the chest, AttackHeight
@@ -143,16 +141,16 @@ public partial class PlayerController : Node3D
     public float Fall { get; private set; }
 
     /// <summary>
-    /// Bounces off a squashed skeleton (docs/spooky-mobs.md, task 21; <see cref="Mobs"/> calls it
+    /// Bounces off a stomped skeleton (docs/spooky-mobs.md, task 21; <see cref="Mobs"/> calls it
     /// after the frame that landed on one): straight up at the speed that lifts the feet
-    /// <see cref="StompBounce"/> of a jump's height, from where they are. On the next frame's move,
-    /// like a jump. Nothing while flying.
+    /// <paramref name="share"/> of a jump's height (its <see cref="MobKindSettings.StompBounce"/>), from
+    /// where they are. On the next frame's move, like a jump. Nothing while flying.
     /// </summary>
-    public void Bounce()
+    public void Bounce(float share)
     {
         if (Flying)
             return;
-        _velocity.Y = JumpVelocity * Mathf.Sqrt(Mathf.Max(0f, StompBounce));
+        _velocity.Y = JumpVelocity * Mathf.Sqrt(Mathf.Max(0f, share));
         _grounded = false;
     }
 

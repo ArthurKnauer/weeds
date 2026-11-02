@@ -440,10 +440,11 @@ public static class TuningLayout
                 }),
                 new("Stomp (the player lands on its skull)", new TuningEntry[]
                 {
-                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashedSeconds), "squashed, gone after (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashedWobble), "wobble: springs up (of height)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashedWobbleHz), "wobble: rate (Hz)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashedWobbleSeconds), "wobble: dies away over (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.StompBounce), "player bounces up (of a jump)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashedSeconds), "broken, gone after (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.ShatterSpeed), "pieces fly out (m/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.ShatterLift), "pieces fly up (m/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.ShatterSpinDegrees), "pieces tumble (°/s)"),
                 }),
                 new("Animation (procedural rig)", new TuningEntry[]
                 {

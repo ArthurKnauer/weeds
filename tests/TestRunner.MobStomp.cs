@@ -109,7 +109,50 @@ public partial class TestRunner
         Check(both.Action[0] == MobAction.Squashed, $"hit and landed on in one frame it does {both.Action[0]}");
     }
 
-    [Test("Skeleton squashed: flat at once with a short wobble, no moves, nothing rouses it; gone after 2 s")]
+    [Test("Skeleton broken apart: every piece starts where it stood, flies off whole, lands above the ground, shrinks away at the end")]
+    private static void SkeletonShatters()
+    {
+        MobKindSettings skeleton = MobKindSettings.Defaults()[(int)MobKind.Skeleton];
+        Vector3[] pivots = MobMesh.LoadRig(MobKind.Skeleton).Pivots;
+        Span<Transform3D> from = stackalloc Transform3D[MobRig.BoneCount], bones = stackalloc Transform3D[MobRig.BoneCount];
+        Span<Transform3D> other = stackalloc Transform3D[MobRig.BoneCount];
+        MobRig.Pose(default, 0f, skeleton, pivots, from);
+        float total = skeleton.SquashedSeconds;
+
+        MobRig.Shatter(from, pivots, 0f, total, 0.37f, skeleton, bones);
+        for (int b = 0; b < MobRig.BoneCount; b++)
+            Check(bones[b].IsEqualApprox(from[b]), $"at the stomp bone {(RigBone)b} is {bones[b]}, expected its pose {from[b]}");
+
+        float apart = float.PositiveInfinity;
+        for (float t = 0.05f; t < total - 0.35f; t += 0.05f)
+        {
+            MobRig.Shatter(from, pivots, t, total - t, 0.37f, skeleton, bones);
+            for (int b = 0; b < MobRig.BoneCount; b++)
+            {
+                Basis turn = bones[b].Basis * from[b].Basis.Inverse();
+                Check(Mathf.Abs(turn.Determinant() - 1f) < 1e-3f && (turn * turn.Transposed()).IsEqualApprox(Basis.Identity), $"{t:F2} s: bone {(RigBone)b} isn't a rigid turn ({turn})");
+                Vector3 joint = bones[b] * pivots[b];
+                Check(joint.Y >= MobRig.PieceRest - 1e-4f, $"{t:F2} s: bone {(RigBone)b}'s joint is at {joint.Y:F3} m, under the ground");
+                if (t >= 0.5f)
+                    apart = MathF.Min(apart, joint.DistanceTo(from[b] * pivots[b]));
+            }
+        }
+        Check(apart > 0.5f, $"after 0.5 s a piece has flown only {apart:F2} m from where it stood");
+
+        // Another mob breaks differently; the same mob the same.
+        MobRig.Shatter(from, pivots, 0.6f, total - 0.6f, 0.37f, skeleton, bones);
+        MobRig.Shatter(from, pivots, 0.6f, total - 0.6f, 0.81f, skeleton, other);
+        Check(!bones[(int)RigBone.Head].IsEqualApprox(other[(int)RigBone.Head]), "two mobs' heads flew the same way");
+        MobRig.Shatter(from, pivots, 0.6f, total - 0.6f, 0.37f, skeleton, other);
+        Check(bones[(int)RigBone.Head].IsEqualApprox(other[(int)RigBone.Head]), "the same mob's head flew two ways");
+
+        // At the end the pieces are gone: shrunk to nothing.
+        MobRig.Shatter(from, pivots, total, 0f, 0.37f, skeleton, bones);
+        for (int b = 0; b < MobRig.BoneCount; b++)
+            Check(bones[b].Basis.Scale.Length() < 1e-4f, $"at the end bone {(RigBone)b} is scaled {bones[b].Basis.Scale}, expected nothing");
+    }
+
+    [Test("Skeleton squashed: stands where it was (its pieces fly), no moves, nothing rouses it; gone after 2 s")]
     private static void SkeletonSquashedLook()
     {
         MobKindSettings[] kinds = MobKindSettings.Defaults();
@@ -121,24 +164,14 @@ public partial class TestRunner
         float heading = store.Heading[0];
         MobBrain.Decide(store, kinds, Landing(position, store.Lift[0] + skeleton.Height - 0.05f, 0.1f), StompDt);
         Check(store.Action[0] == MobAction.Squashed, $"landed on it does {store.Action[0]}");
-        MobPose flat = MobPose.Of(store, 0, skeleton);
-        Check(flat == new MobPose(Squash: MobPose.MaxSquash), $"squashed, its pose is {flat}: expected flat at once (MaxSquash), on the ground, upright");
-        (float up, float across) = flat.Scale();
-        Check(across > 3f && up < 0.11f, $"flat it is {up:F3} of its height and {across:F2} × as wide: expected wide (volume kept)");
-
         // The player jumps, crouches, hits it and strafes beside it: nothing changes but the time.
         var rousing = near with { Jumped = true, Crouching = true, Attack = HitAlongX, Player = position + new Vector2(0.5f, 0.5f) };
-        float deepest = MobPose.MaxSquash;
         int frames = 0; // brain steps since the stomp
         for (int n = 0; n < 300 && !MobBrain.Gone(store, 0); n++)
         {
             float elapsed = n * StompDt;
             MobPose pose = MobPose.Of(store, 0, skeleton);
-            Check(pose with { Squash = 0f } == default, $"squashed {elapsed:F2} s its pose is {pose}: expected only a squash");
-            Check(pose.Squash <= MobPose.MaxSquash + 1e-6f && pose.Squash >= 0.5f, $"squashed {elapsed:F2} s its squash is {pose.Squash}");
-            deepest = MathF.Min(deepest, pose.Squash);
-            if (elapsed >= skeleton.SquashedWobbleSeconds)
-                Check(pose.Squash == MobPose.MaxSquash, $"{elapsed:F2} s after the stomp, past the wobble, its squash is {pose.Squash}");
+            Check(pose == default, $"squashed {elapsed:F2} s its pose is {pose}: expected upright on the ground (the rig's pieces fly)");
             Check(store.Desired[0] == Vector2.Zero && store.Lift[0] == 0f && store.Anticipation[0] == 0f && store.Heading[0] == heading,
                 $"squashed {elapsed:F2} s: step {store.Desired[0]}, lift {store.Lift[0]}, anticipation {store.Anticipation[0]}, heading {store.Heading[0]}");
             Check(store.Action[0] == MobAction.Squashed, $"squashed {elapsed:F2} s it does {store.Action[0]}");
@@ -146,7 +179,6 @@ public partial class TestRunner
             MobBrain.Decide(store, kinds, rousing with { Attack = n % 20 == 0 ? HitAlongX : default }, StompDt);
             frames++;
         }
-        Check(MobPose.MaxSquash - deepest > 0.1f, $"the wobble sprang back up only {MobPose.MaxSquash - deepest:F3} of its height, expected a visible wobble");
         Check(MobBrain.Gone(store, 0), "still there 5 s after the stomp");
         Check(Mathf.Abs(frames * StompDt - skeleton.SquashedSeconds) <= 1.5f * StompDt, $"gone after {frames * StompDt:F3} s, expected {skeleton.SquashedSeconds} s");
         Check(MobBrain.Gone(store, 0) && store.Action[0] == MobAction.Squashed, "gone, it must stay squashed until the spawner takes it");
@@ -214,7 +246,7 @@ public partial class TestRunner
         Check(!MobBody.Has(zombie, 0, kinds[(int)MobKind.Zombie]), "a zombie has a body");
     }
 
-    [Test("Player stomp: Fall says how far the feet came down in the air; a bounce lifts the player half a jump")]
+    [Test("Player stomp: Fall says how far the feet came down in the air; a bounce off a skeleton lifts the player 1.1 jumps")]
     private async Task PlayerStompBounce()
     {
         var ground = new FlatGround { Elevation = 0f };
@@ -227,7 +259,8 @@ public partial class TestRunner
             await NextFrame();
             Check(player.Grounded && player.Fall == 0f, $"standing on the ground: grounded {player.Grounded}, fall {player.Fall}");
             float jump = player.JumpVelocity * player.JumpVelocity / (2f * player.Gravity);
-            Check(player.StompBounce == 0.5f, $"the bounce is {player.StompBounce} of a jump, the plan says half");
+            float bounce = MobKindSettings.Defaults()[(int)MobKind.Skeleton].StompBounce;
+            Check(bounce == 1.1f, $"the bounce off a skeleton is {bounce} of a jump, expected 1.1");
 
             // Up on a skull's height, falling.
             const float start = 2.1f;
@@ -236,13 +269,13 @@ public partial class TestRunner
                 await NextFrame();
             Check(player.Fall > 0f && !player.Grounded, $"falling from {start} m: fall {player.Fall}, grounded {player.Grounded}");
 
-            // The bounce off it: up about half a jump's height, then down to the ground.
+            // The bounce off it: up 1.1 jumps' height, then down to the ground.
             player.GlobalPosition = new Vector3(0f, start, 0f);
-            player.Bounce();
+            player.Bounce(bounce);
             float apex = start;
             bool rose = false;
             ulong begin = Time.GetTicksMsec();
-            for (int n = 0; n < 5000 && Time.GetTicksMsec() - begin < 1500 && !player.Grounded; n++)
+            for (int n = 0; n < 5000 && Time.GetTicksMsec() - begin < 3000 && !player.Grounded; n++)
             {
                 await NextFrame();
                 rose |= player.Fall < 0f;
@@ -250,7 +283,7 @@ public partial class TestRunner
             }
             float height = apex - start;
             Check(rose, "Fall never went negative while rising");
-            Check(height > 0.4f * jump && height < 0.55f * jump, $"the bounce rose {height:F3} m, expected about half a jump ({0.5f * jump:F3} m)");
+            Check(height > 1.02f * jump && height < 1.15f * jump, $"the bounce rose {height:F3} m, expected about 1.1 jumps ({1.1f * jump:F3} m)");
             Check(player.Grounded && player.GlobalPosition.Y == 0f, $"after the bounce the player is at {player.GlobalPosition}, grounded {player.Grounded}");
 
             // Flying, a bounce does nothing.
@@ -258,7 +291,7 @@ public partial class TestRunner
             player.GlobalPosition = new Vector3(0f, start, 0f);
             await NextFrame();
             float y = player.GlobalPosition.Y;
-            player.Bounce();
+            player.Bounce(bounce);
             await NextFrame();
             Check(Mathf.Abs(player.GlobalPosition.Y - y) < 0.05f && player.Fall == 0f, $"a bounce while flying moved the player from {y} to {player.GlobalPosition.Y}, fall {player.Fall}");
         }

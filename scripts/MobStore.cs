@@ -82,8 +82,8 @@ public enum MobAction : byte
     /// </summary>
     Stunned,
     /// <summary>
-    /// The skeleton the player landed on (<see cref="MobBrain.Stomped"/>): flat on the ground with a short
-    /// wobble (<see cref="MobPose.SquashedAt"/>), no moves, no body for the collisions
+    /// The skeleton the player landed on (<see cref="MobBrain.Stomped"/>), "squashed" by name only: it
+    /// breaks apart, its head, torso, arms and legs flying off (<see cref="MobRig.Shatter"/>), no moves, no body for the collisions
     /// (<see cref="MobBody.Has"/>), deaf to everything (the stomp beats a stun; an attack, a jump or the
     /// player near do nothing). <see cref="MobStore.Left"/> is the time to go (s), from
     /// <see cref="MobKindSettings.SquashedSeconds"/>, down to 0; then it is <see cref="MobBrain.Gone"/> and the

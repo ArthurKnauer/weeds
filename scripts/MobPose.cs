@@ -47,8 +47,8 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     /// forward (<see cref="HugAt"/>). A dizzy mummy tilts back (the bonk), then wobbles
     /// (<see cref="DizzyAt"/>); a napping one lies flat on its back (<see cref="NapAt"/>), a woken
     /// one jumps up from there (<see cref="WokenAt"/>). A stunned skeleton stands, shaking on its feet
-    /// (<see cref="ShockAt"/>; its rig shakes too); a squashed one lies flat, wobbling (<see cref="SquashedAt"/>).
-    /// The other actions stand upright.
+    /// (<see cref="ShockAt"/>; its rig shakes too). The other actions stand upright, a stomped skeleton
+    /// too: its rig's pieces fly apart from there (<see cref="MobRig.Shatter"/>).
     /// </summary>
     public static MobPose Of(MobStore store, int i, MobKindSettings kind) => store.Action[i] switch
     {
@@ -60,7 +60,6 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
         MobAction.Nap => NapAt(store.Left[i], store.Cooldown[i], kind),
         MobAction.Woken => WokenAt(store.Left[i], kind),
         MobAction.Stunned => ShockAt(store.Left[i], kind),
-        MobAction.Squashed => SquashedAt(kind.SquashedSeconds - store.Left[i], kind),
         _ => default,
     };
 
@@ -146,23 +145,6 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
         float elapsed = MathF.Max(0f, kind.StunSeconds - left);
         float shake = kind.ShockRollDegrees * (MathF.PI / 180f) * MathF.Sin(2f * MathF.PI * kind.ShockHz * elapsed);
         return new MobPose(Roll: shake * ShockStrength(left, kind));
-    }
-
-    /// <summary>
-    /// A mob squashed by the player's landing <paramref name="elapsed"/> seconds ago: flat at once
-    /// (<see cref="MaxSquash"/>, as wide as keeps its volume, the feet on the ground), springing back up
-    /// like jelly by up to <see cref="MobKindSettings.SquashedWobble"/> of its height, sin² at
-    /// <see cref="MobKindSettings.SquashedWobbleHz"/> (a bounce up and back per period), dying away as
-    /// (1 − t / <see cref="MobKindSettings.SquashedWobbleSeconds"/>)²; flat and still afterwards.
-    /// </summary>
-    public static MobPose SquashedAt(float elapsed, MobKindSettings kind)
-    {
-        float t = MathF.Max(0f, elapsed), seconds = kind.SquashedWobbleSeconds;
-        if (!(t < seconds))
-            return new MobPose(Squash: MaxSquash);
-        float fade = 1f - t / seconds, wave = MathF.Sin(MathF.PI * kind.SquashedWobbleHz * t);
-        float wobble = Math.Clamp(kind.SquashedWobble, 0f, MaxSquash) * fade * fade * wave * wave;
-        return new MobPose(Squash: MaxSquash - wobble);
     }
 
     /// <summary>How long (s) a confused zombie's wobble takes to fade in at the start and out at the end.</summary>

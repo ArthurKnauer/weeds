@@ -416,7 +416,7 @@ public static class TuningLayout
                     K(MobKind.Skeleton, nameof(MobKindSettings.MimicRadius), "copies within (m)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.MimicSquash), "squash at a crouch (of height)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.MimicSquashRate), "squash speed (/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicTurnRateDegrees), "turn to the player's way (°/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicTurnRateDegrees), "turn to face the player (°/s)"),
                 }),
                 new("Collapse (the moving player bumps it over)", new TuningEntry[]
                 {

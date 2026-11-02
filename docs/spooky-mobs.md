@@ -98,7 +98,8 @@ Measured in Blender 5.2 on 2026-11-01:
 
 - **Skeleton, the copycat.** Within `MimicRadius` (15 m) of the player it
   copies the player: a jump gives a hop, crouching a squash to ~0.6, and it
-  turns to the player's heading. When the moving player runs into it
+  turns to face the player (until 2026-11-02 it turned to the player's
+  heading, which mostly showed its back). When the moving player runs into it
   (closer than its radius plus the player's), it *collapses*: it squashes
   flat and rattles (a quick roll jitter) for 2 s, then pops back up.
 - **Zombie, the brain-seeker who never gets anywhere.** When it sees the
@@ -571,7 +572,8 @@ Measured in Blender 5.2 on 2026-11-01:
   triggers for tasks 6–8 go into the same `switch (kind[i])` at the top.
 - **`Mimic` running:** `Left` holds the current squash (not a time),
   eased towards `MimicSquash` while `senses.Crouching`, to 0 otherwise;
-  `TargetHeading` = the player's heading, turned to with the new
+  `TargetHeading` = towards the player (the player's heading until
+  2026-11-02), turned to with the new
   `MobBrain.TurnToward(heading, target, maxTurn)` (the `Turn` case uses it
   too, same result). Beyond `MimicRadius + MimicLetGo` it ends and draws a
   wander action. While mimicking it stands (`Desired` zero). A copied jump

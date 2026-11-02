@@ -73,15 +73,15 @@ public sealed class MobKindSettings
     // The skeleton's copycat and collapse (docs/spooky-mobs.md, *Behaviours*); the other kinds don't read these.
     /// <summary>
     /// Within this distance (m) of the player the skeleton copies it (<see cref="MobAction.Mimic"/>):
-    /// it hops when the player jumps, squashes while the player crouches and turns to the
-    /// player's heading. It lets go beyond <see cref="MimicRadius"/> + <see cref="MobBrain.MimicLetGo"/>.
+    /// it hops when the player jumps, squashes while the player crouches and turns to face
+    /// the player. It lets go beyond <see cref="MimicRadius"/> + <see cref="MobBrain.MimicLetGo"/>.
     /// </summary>
     public float MimicRadius { get; set; } = 15f;
     /// <summary>How much of its height a mimicking skeleton loses while the player crouches (0.4 → 0.6 tall).</summary>
     public float MimicSquash { get; set; } = 0.4f;
     /// <summary>How fast (per second) the mimic squash follows a crouch: 0.4 at 4/s takes 0.1 s.</summary>
     public float MimicSquashRate { get; set; } = 4f;
-    /// <summary>How fast a mimicking skeleton turns to the player's heading (degrees per second).</summary>
+    /// <summary>How fast a mimicking skeleton turns to face the player (degrees per second).</summary>
     public float MimicTurnRateDegrees { get; set; } = 240f;
     /// <summary>
     /// The player bumps the skeleton over (<see cref="MobAction.Collapsed"/>) when it comes closer
@@ -272,7 +272,7 @@ public sealed class MobKindSettings
     /// New settings for every kind, indexed by kind, with the defaults of
     /// docs/spooky-mobs.md (*Behaviours*): new objects on each call, so two
     /// nodes don't share their tuning. The heights are the OBJs' (spooky-mobs
-    /// task 1). Every kind but the tree hops when the player jumps within 6 m.
+    /// task 1) times <see cref="MobMesh.Scale"/>, which scales the radius too. Every kind but the tree hops when the player jumps within 6 m.
     /// The wander brain differs per kind: the zombie shambles, the mummy walks
     /// long and turns little, the tree barely moves (it creeps from task 8 on).
     /// </summary>
@@ -283,8 +283,9 @@ public sealed class MobKindSettings
             kinds[k] = new MobKindSettings((MobKind)k);
 
         MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
-        skeleton.Radius = 0.3f;
-        skeleton.Height = 1.432f;
+        float skeletonScale = MobMesh.Scale(MobKind.Skeleton);
+        skeleton.Radius = 0.3f * skeletonScale;
+        skeleton.Height = 1.432f * skeletonScale;
 
         MobKindSettings zombie = kinds[(int)MobKind.Zombie];
         zombie.Radius = 0.3f;

@@ -200,7 +200,7 @@ public static class MobBrain
                 && toPlayer < kindSettings.MimicRadius * kindSettings.MimicRadius)
             {
                 Begin(store, i, MobAction.Mimic, 0f); // no squash yet
-                target[i] = senses.Heading;
+                target[i] = HeadingTo(player - position[i], heading[i]);
                 continue;
             }
             if (kindSettings != null && kind[i] == MobKind.Zombie && ZombieNotices(store, i, kindSettings, senses, toPlayer))
@@ -209,12 +209,12 @@ public static class MobBrain
             switch (action[i])
             {
                 case MobAction.Mimic:
-                    // Copies the player standing: its heading at the mimic turn rate, its crouch as an eased squash (Left).
+                    // Copies the player standing, facing it (turning at the mimic turn rate): its crouch as an eased squash (Left).
                     float letGo = kindSettings == null ? -1f : kindSettings.MimicRadius + MimicLetGo;
                     done = toPlayer > letGo * letGo || kindSettings == null;
                     if (done)
                         break;
-                    target[i] = senses.Heading;
+                    target[i] = HeadingTo(player - position[i], heading[i]);
                     heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, kindSettings!.MimicTurnRateDegrees)) * dt);
                     float squash = senses.Crouching ? kindSettings.MimicSquash : 0f;
                     left[i] = Mathf.MoveToward(left[i], squash, Mathf.Max(0f, kindSettings.MimicSquashRate) * dt);

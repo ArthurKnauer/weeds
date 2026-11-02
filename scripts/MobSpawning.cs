@@ -33,9 +33,12 @@ public sealed class MobSpawnSettings
     /// The spawn mix: relative odds of each kind, indexed by <see cref="MobKind"/>
     /// (<see cref="MobKinds.Count"/> entries, missing ones count as 0). They need
     /// not sum to 1; all zero spawns skeletons. Every new mob draws its kind
-    /// from them, so the mix stays the same as mobs come and go.
+    /// from them, so the mix stays the same as mobs come and go. Skeletons
+    /// only for now (2026-11-02); <see cref="PlanWeights"/> is the plan's mix.
     /// </summary>
-    public float[] KindWeights { get; set; } = [0.35f, 0.3f, 0.2f, 0.15f];
+    public float[] KindWeights { get; set; } = [1f, 0f, 0f, 0f];
+    /// <summary>The spawn mix of docs/spooky-mobs.md, every kind: a new copy on each read.</summary>
+    public static float[] PlanWeights => [0.35f, 0.3f, 0.2f, 0.15f];
     /// <summary>
     /// When set, every new mob is this kind, whatever <see cref="KindWeights"/>
     /// say (<c>--mob-kind=NAME</c>). Kept apart from the weights, so a tuned or

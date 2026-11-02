@@ -18,11 +18,11 @@ public partial class TestRunner
         return counts;
     }
 
-    [Test("Mob kinds: the defaults match the plan (spawn mix, radii, kind names)")]
+    [Test("Mob kinds: the defaults match the plan (skeletons only for now, radii, kind names)")]
     private static void MobKindDefaults()
     {
         var spawn = new MobSpawnSettings();
-        float[] expected = [0.35f, 0.3f, 0.2f, 0.15f];
+        float[] expected = [1f, 0f, 0f, 0f];
         Check(spawn.KindWeights.Length == MobKinds.Count, $"{spawn.KindWeights.Length} kind weights for {MobKinds.Count} kinds");
         for (int k = 0; k < MobKinds.Count; k++)
             Check(spawn.KindWeights[k] == expected[k], $"{(MobKind)k} weight {spawn.KindWeights[k]}, the plan says {expected[k]}");
@@ -33,7 +33,7 @@ public partial class TestRunner
         for (int k = 0; k < kinds.Length; k++)
         {
             Check(kinds[k].Kind == (MobKind)k, $"kind settings {k} are for {kinds[k].Kind}");
-            float radius = (MobKind)k == MobKind.Tree ? 0.6f : 0.3f;
+            float radius = ((MobKind)k == MobKind.Tree ? 0.6f : 0.3f) * MobMesh.Scale((MobKind)k);
             Check(kinds[k].Radius == radius, $"{(MobKind)k} radius {kinds[k].Radius} m, the plan says {radius} m");
             Check(kinds[k].Height > 1f, $"{(MobKind)k} height {kinds[k].Height} m");
             for (int other = 0; other < k; other++)
@@ -52,7 +52,7 @@ public partial class TestRunner
     [Test("Mob kinds: spawns follow the kind weights, in the first fill and in respawns")]
     private static void MobKindsFollowTheWeights()
     {
-        var settings = new MobSpawnSettings { Count = 20000 };
+        var settings = new MobSpawnSettings { Count = 20000, KindWeights = MobSpawnSettings.PlanWeights };
         MobStore store = FilledMobs(settings, Vector2.Zero, 31);
         int[] counts = KindCounts(store);
         for (int k = 0; k < MobKinds.Count; k++)
@@ -89,7 +89,7 @@ public partial class TestRunner
     [Test("Mob kinds: the same seed spawns the same kinds, another seed others")]
     private static void MobKindsAreDeterministic()
     {
-        var settings = new MobSpawnSettings();
+        var settings = new MobSpawnSettings { KindWeights = MobSpawnSettings.PlanWeights };
         MobStore a = FilledMobs(settings, Vector2.Zero, 7), b = FilledMobs(settings, Vector2.Zero, 7), c = FilledMobs(settings, Vector2.Zero, 8);
         var centre = Vector2.Zero;
         int differ = 0, respawns = 0;

@@ -5,7 +5,7 @@ namespace Meadow.Tests;
 
 // Tests of the skeleton's copycat and collapse (docs/spooky-mobs.md, task 5), from
 // hand-made senses: within the mimic radius it copies the player's jump (the hop),
-// crouch (a squash) and heading; the moving player bumping into it collapses it for
+// crouch (a squash) and turns to face it; the moving player bumping into it collapses it for
 // a while, then it wanders again. Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
@@ -18,7 +18,7 @@ public partial class TestRunner
             MobBrain.Decide(store, kinds, senses, SkeletonDt);
     }
 
-    [Test("Skeleton mimic: within 15 m it turns to the player's heading, farther ones and other kinds don't")]
+    [Test("Skeleton mimic: within 15 m it turns to face the player, farther ones and other kinds don't")]
     private static void SkeletonMimicsHeading()
     {
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 5f, 14f, 16f, 40f);
@@ -33,7 +33,7 @@ public partial class TestRunner
         Check(store.Action[2] == MobAction.Wait && store.Action[3] == MobAction.Wait,
             $"skeletons at 16 m and 40 m: {store.Action[2]}, {store.Action[3]}, expected to keep waiting");
 
-        // It turns at its mimic turn rate, standing, and ends on the player's heading.
+        // It turns at its mimic turn rate, standing, and ends facing the player.
         float maxTurn = Mathf.DegToRad(skeleton.MimicTurnRateDegrees) * SkeletonDt;
         for (int n = 0; n < 120; n++)
         {
@@ -44,14 +44,17 @@ public partial class TestRunner
             Check(store.Desired[0] == Vector2.Zero && store.Desired[1] == Vector2.Zero, "a mimicking skeleton wants to move");
         }
         for (int i = 0; i < 2; i++)
-            Check(Mathf.Abs(MobBrain.WrapAngle(store.Heading[i] - playerHeading)) < 1e-4f,
-                $"skeleton {i} faces {store.Heading[i]:F3}, the player {playerHeading}");
+        {
+            float toPlayer = MobBrain.HeadingTo(senses.Player - store.Position[i], 0f);
+            Check(Mathf.Abs(MobBrain.WrapAngle(store.Heading[i] - toPlayer)) < 1e-4f,
+                $"skeleton {i} faces {store.Heading[i]:F3}, the player lies at {toPlayer:F3}");
+        }
         Check(store.Heading[2] == 0f && store.Heading[3] == 0f, "a skeleton out of reach turned");
         Check(MobPose.Of(store, 0, skeleton).IsZero, "a mimicking skeleton isn't upright while the player stands");
 
-        // It follows the player's heading as it changes.
-        DecideFrames(store, kinds, senses with { Heading = -1f }, 120);
-        Check(Mathf.Abs(MobBrain.WrapAngle(store.Heading[0] + 1f)) < 1e-4f, $"skeleton faces {store.Heading[0]:F3} after the player turned to −1");
+        // It follows the player moving round it, whatever way the player looks.
+        DecideFrames(store, kinds, senses with { Player = store.Position[0] + new Vector2(0f, -3f), Heading = -1f }, 120);
+        Check(Mathf.Abs(MobBrain.WrapAngle(store.Heading[0] - Mathf.Pi)) < 1e-4f, $"skeleton faces {store.Heading[0]:F3} with the player behind it (−Z), expected π");
 
         // Other kinds don't copy.
         for (int k = 0; k < MobKinds.Count; k++)
@@ -134,8 +137,9 @@ public partial class TestRunner
     [Test("Skeleton collapse: the moving player bumping into it collapses it for ~2 s, a standing one doesn't; then it wanders")]
     private static void SkeletonCollapses()
     {
-        // Mob radius 0.3 + player 0.3: a bump is closer than 0.6 m.
-        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 0.5f, 0.5f, 0.7f);
+        // A bump is closer than the mob's radius plus the player's 0.3 m.
+        float bump = MobKindSettings.Defaults()[(int)MobKind.Skeleton].Radius + 0.3f;
+        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, bump - 0.1f, bump - 0.1f, bump + 0.1f);
         MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
         Check(skeleton.CollapseSeconds is > 1.5f and < 2.5f, $"collapse lasts {skeleton.CollapseSeconds} s, the plan says 2 s");
         var standing = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f };
@@ -146,11 +150,11 @@ public partial class TestRunner
         for (int i = 0; i < store.Count; i++)
             Check(store.Action[i] == MobAction.Mimic, $"skeleton {i} next to a standing player does {store.Action[i]}");
 
-        // Mob 1 moves out of reach; the walking player bumps mob 0 only (mob 2 is 0.7 m away).
+        // Mob 1 moves out of reach; the walking player bumps mob 0 only (mob 2 is 0.1 m beyond a bump).
         store.Position[1] = new Vector2(40f, 0f);
         MobBrain.Decide(store, kinds, walking, SkeletonDt);
         Check(store.Action[0] == MobAction.Collapsed, $"a skeleton the walking player ran into does {store.Action[0]}");
-        Check(store.Action[2] != MobAction.Collapsed, "a skeleton 0.7 m from the walking player collapsed");
+        Check(store.Action[2] != MobAction.Collapsed, $"a skeleton {bump + 0.1f:F2} m from the walking player collapsed");
 
         // Collapsed: flat, rattling, standing still; neither another bump nor a jump restarts it.
         float minRoll = float.MaxValue, maxRoll = float.MinValue;

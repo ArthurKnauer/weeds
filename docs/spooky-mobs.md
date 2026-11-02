@@ -311,28 +311,28 @@ skeleton; the code takes each kind's radius and height, so the others can
 join later. Defaults in *italics* are proposals: the user may change them.
 
 #### 18. Capsule collisions: skeletons and the player (test first)
-- [ ] A capsule per body: a skeleton's is its `Radius` (0.45 m) and
+- [x] A capsule per body: a skeleton's is its `Radius` (0.45 m) and
   `Height` (2.15 m) over its feet, lifted with its hop; the player's is
   `BodyRadius` (0.3 m) up to its eye height. Two capsules collide where
   their circles (XZ) overlap and their height spans overlap, so a player
   jumping above a skull passes over it (task 21 needs that).
-- [ ] Skeleton against skeleton: after the moves in `Mobs.Step`, push
+- [x] Skeleton against skeleton: after the moves in `Mobs.Step`, push
   overlapping pairs apart along the line between them, half each, through
   the boulders' `Slide` (a push never puts one inside a boulder). Pairs
   from a uniform grid of the near mobs (cells of 2 × the largest radius),
   rebuilt each frame: the start of task 12's neighbour grid, not O(n²).
-- [ ] Player against skeletons: the player can't walk into one.
+- [x] Player against skeletons: the player can't walk into one.
   `PlayerController` slides against the boulders through `IObstacles`; the
   mobs join as a second obstacle source (circles), queried by the player.
   A skeleton stepping into the player (mirroring sideways) is pushed out
   instead, so neither ends up inside the other.
-- [ ] Tests: two skeletons walking into each other end at least the two
+- [x] Tests: two skeletons walking into each other end at least the two
   radii apart; a crowd of 20 started on one spot spreads out with no
   overlap left; the player stops at the two radii; the player above a
   skull isn't blocked; pushes don't enter boulders.
-- [ ] Bench the CPU at 1500 and 5000 mobs (as task 10) and the `mobs`
+- [x] Bench the CPU at 1500 and 5000 mobs (as task 10) and the `mobs`
   step.
-- [ ] Hand over: `--mob-near`, walk into them and strafe beside them.
+- [x] Hand over: `--mob-near`, walk into them and strafe beside them.
 
 #### 19. Remove the collapse (test first)
 - [ ] The touch-to-squash goes: `MobAction.Collapsed`, the bump test in
@@ -1057,3 +1057,97 @@ join later. Defaults in *italics* are proposals: the user may change them.
 - **Phase 1 is done.** Phase 2 starts from `docs/todo.md` → *Gameplay*
   once the user has seen phase 1 in game; plan it in detail here first.
 - Not run: build, tests, game (no code change).
+
+### Task 18: capsule collisions, skeletons and the player (2026-11-02)
+- **Files:** `scripts/MobGrid.cs` (new: the uniform grid), `scripts/MobCollision.cs`
+  (new: `MobBody`, `MobCollision`), `scripts/MobMotion.cs` (new:
+  `MobMotion`, `MobMotionSettings`; the per-frame movement that was
+  `Mobs.Step`), `scripts/IBodies.cs` (new), `Mobs.cs`, `PlayerController.cs`
+  (export `Bodies`), `MobSenses.cs`, `MobKinds.cs` (`Collides`),
+  `MobBrain.cs` (the bump's slop), `TuningLayout.cs` /
+  `TuningPanel.NodeSettings.cs` (the near radius row is now "collide within
+  (m)"), `scenes/main.tscn` (Player → `Bodies = ../Mobs`); tests in
+  `tests/TestRunner.MobCollision.cs` (10 tests; the nine behaviour tests
+  failed on stubs first, the allocation one is a guard). 192 unit tests pass.
+  A mutation (pushes not through `Slide`) fails the boulder test.
+- **Bodies:** `MobBody(Centre, Radius, Bottom, Top)` (scene XZ circle over a
+  Y span), `Overlaps` (circles closer than the two radii *and* spans
+  overlapping; touching isn't), `SpansOverlap`. A mob's,
+  `MobBody.Of(store, i, kind, position)`: its kind's `Radius`, from
+  `GroundHeight + MobPose.Of(...).Hop` up its `Height` (skeleton 0.45 m,
+  2.148 m). The player's: `MobSenses.PlayerBody` from the new senses
+  `PlayerFeet` (scene Y of the feet) and `PlayerHeight` (`CurrentEyeHeight`,
+  lower while crouching); `default` senses have height 0, which touches
+  nothing. **Task 21** can test "feet crossing the top" with `PlayerFeet`
+  and the skull's `Top`.
+- **Who collides:** `MobKindSettings.Collides` (bool, no tuning row), true
+  only for the skeleton. Zombies, mummies and trees pass through everyone
+  as before (a mummy pushed would bonk: `Resolve` turns a blocked walk into
+  `Dizzy`; a watched tree pushed would break its freeze). Only mobs within
+  `NearRadius` (40 m) of the player collide, like the boulders.
+- **`MobMotion.Step(store, kinds, senses, dt)`** (no nodes; the world as
+  `IGround`/`IObstacles`, settings in `MobMotionSettings`: `NearRadius`,
+  `FarUpdateInterval`, `StepHeight`, which `Mobs`' exports pass through to):
+  `Decide`; near mobs slide along the boulders into a scratch position and
+  the colliding ones are `Add`ed to `MobCollision`; `Separate`; pushed ones
+  look up their ground again; then `Resolve` with where each ended up (so
+  **a walk another skeleton stops ends in a turn**, as at a boulder; a
+  sideways push doesn't block it), and far mobs move. `Velocity` includes
+  the pushes, so the rig steps when shoved (a big first push, e.g. a crowd
+  spawned on one spot, gives a one-frame spike).
+- **`MobCollision.Separate(playerBody, obstacles, stepHeight)`:** grid cells
+  of 2 × the largest member radius + `Margin` (0.1 m; a small extension of
+  the plan's 2 × radius, so pairs pushed into contact during the passes are
+  caught the same frame), candidate pairs filtered by span and distance,
+  then up to `Passes` (4) passes: each overlapping pair moves apart along
+  the line between them, half each (a moves half; b the rest, so if a
+  boulder stops a, b takes it), every move through `IObstacles.Slide`; then
+  every member inside the player is pushed all the way out (the player
+  doesn't move). On one spot the direction comes from a hash of the two mob
+  indices. Overlaps below `Tolerance` (10 µm) are left. Allocation-free
+  after the scratch arrays have grown (tested).
+- **`MobGrid`** (task 12 starts from it): `Build(points, cellSize)` (a
+  counting sort into a hash table of ≥ 2 × count buckets, any extent),
+  `CandidatePairs(ref int[] pairs)` (every pair in the same or neighbouring
+  cells once, a < b, as a, b, a, b, …). Points closer than a cell are always
+  among them (tested against brute force with 400 points). No per-point
+  query yet: task 12 may add one (the bucket lookup is `Bucket(cell)` plus
+  the `_cell` check against hash sharing).
+- **Player:** `PlayerController.Bodies` (optional `Node`, an `IBodies`, wired
+  to `../Mobs`); each frame it slides round the bodies first, then along the
+  boulders. `Mobs` implements `IBodies.Slide` with
+  `MobCollision.SlideAround(bodies, from, to, radius, height)`: `to` pushed
+  out of every body whose span meets the player's (from `to.Y` up the eye
+  height); one already inside at `from` may move out, not deeper. The bodies
+  are the near colliding mobs as they stand at the end of `Mobs`' frame
+  (`KeepBodies`, after the respawn; values, so the respawn's reordering
+  doesn't matter; moved by origin shifts). **The player's velocity isn't
+  clipped by a body** (a boulder zeroes the blocked axis): pressing into a
+  skeleton keeps `Speed` up and slides round it once the player steps aside.
+- **The collapse (task 19 removes it):** the collisions hold player and
+  skeleton exactly at the two radii, so "closer than the radii" would flip
+  with rounding. The bump test now adds `MobCollision.ContactSlop` (1 cm):
+  walking (or strafing at contact) into a skeleton should still collapse it,
+  as before (by reasoning; not seen in game). The collapsed skeleton keeps its full-height body (the player
+  can't walk over it). Task 19: drop the slop with the bump test if nothing
+  else uses it (it's documented as the bump's).
+- **Not covered / limits:** a skeleton pinned between a boulder and the
+  player (or others) may keep overlapping (the boulders win; the player
+  can't get deeper). A crowd spawned on one spot spreads to about 3 m in a
+  few frames (tests: 20 skeletons, no overlap after 2 s). Mobs beyond 40 m
+  pass through each other. Flying, the player collides too (spans).
+- **Bench** (`docs/perf/2026-11-02-mob-collisions/notes.md`): CPU `Mobs`
+  line, Debug, `--perf-dump`: **5000 mobs 3.85 → 3.91 ms** (medians of
+  five, spread ~0.15 ms), **1500 mobs 1.28 / 1.25 → 1.33 / 1.17 ms**: no
+  measurable cost (only ~170 near mobs at 5000). GPU `mobs` step (50 mobs):
+  0.021 / 0.024 → 0.024 / 0.029 ms, noise; grass 0.50 ms, budget OK. The
+  default and `--mob-near` screenshots match before/after pixel for pixel.
+  (The `Mobs` line is 3.9 ms at 5000 now, against 1.5 ms in task 10: the
+  rig and echo since then, not this task.)
+- **Hand over (the user's, not done here; the box above means it is listed):** `--mob-near`, walk into the
+  skeletons (you stop at their body; a moving bump still collapses one
+  until task 19), strafe beside them (you slide round; a mirroring one
+  stepping into you is pushed back), jump over a skull (you pass over),
+  and watch two walking into each other turn away.
+- Not run: smoke test (memory), the full or breakdown bench. Not judged in
+  motion (the user's).

@@ -55,10 +55,18 @@ public sealed class MobKindSettings
     /// <summary>The kind's wander brain; its <see cref="MobBrainSettings.WalkSpeed"/> is the kind's speed.</summary>
     public MobBrainSettings Brain { get; } = new();
     /// <summary>
-    /// Collision radius (m) against the boulders (<see cref="IObstacles.Slide"/>):
+    /// Collision radius (m) against the boulders (<see cref="IObstacles.Slide"/>), and, for a kind
+    /// that <see cref="Collides"/>, against the other mobs and the player:
     /// the body or trunk, not the T-posed arms or the tree's overhanging branches.
     /// </summary>
     public float Radius { get; set; }
+    /// <summary>
+    /// Whether the kind's near mobs keep their bodies apart (from each other and from the
+    /// player, <see cref="MobCollision"/>), each a capsule of <see cref="Radius"/> and
+    /// <see cref="Height"/>; the player can't walk into them. Only the skeleton for now
+    /// (docs/spooky-mobs.md, task 18): the others pass through each other and the player.
+    /// </summary>
+    public bool Collides { get; set; }
     /// <summary>Top of the head (the tree's crown) above the feet (m): the model's native height.</summary>
     public float Height { get; set; }
     /// <summary>
@@ -85,7 +93,8 @@ public sealed class MobKindSettings
     public float MimicTurnRateDegrees { get; set; } = 240f;
     /// <summary>
     /// The player bumps the skeleton over (<see cref="MobAction.Collapsed"/>) when it comes closer
-    /// than the two radii (<see cref="Radius"/> + <see cref="MobSenses.PlayerRadius"/>) moving at
+    /// than the two radii (<see cref="Radius"/> + <see cref="MobSenses.PlayerRadius"/>, plus
+    /// <see cref="MobCollision.ContactSlop"/>: the collisions hold them at the radii) moving at
     /// more than <see cref="CollapseMinSpeed"/> (m/s); a standing player doesn't.
     /// </summary>
     public float CollapseMinSpeed { get; set; } = 0.5f;
@@ -330,6 +339,7 @@ public sealed class MobKindSettings
         float skeletonScale = MobMesh.Scale(MobKind.Skeleton);
         skeleton.Radius = 0.3f * skeletonScale;
         skeleton.Height = 1.432f * skeletonScale;
+        skeleton.Collides = true;
 
         MobKindSettings zombie = kinds[(int)MobKind.Zombie];
         zombie.Radius = 0.3f;

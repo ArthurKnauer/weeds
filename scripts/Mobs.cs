@@ -26,21 +26,24 @@ namespace Meadow;
 /// <item><see cref="Sense"/> makes this frame's <see cref="MobSenses"/> from the
 /// target and the viewport's camera, and <see cref="MobBrain.Decide"/> gives
 /// every mob its action and wanted step from them.</item>
-/// <item>Ground work (*Near/far movement*): within <see cref="NearRadius"/> a
-/// mob slides along the boulders (<see cref="IObstacles"/>) and stands on
-/// <see cref="Ground"/> (the boulders' node, so it can climb low ones). Farther
-/// away it moves freely and looks up the <see cref="Terrain"/> height only,
-/// every <see cref="FarUpdateInterval"/> frames in staggered groups.
-/// <see cref="MobBrain.Resolve"/> takes where each one ended up.</item>
+/// <item><see cref="MobMotion"/> moves them (*Near/far movement*): within
+/// <see cref="NearRadius"/> a mob slides along the boulders (<see cref="IObstacles"/>)
+/// and stands on <see cref="Ground"/> (the boulders' node, so it can climb low ones),
+/// and the kinds that collide (the skeleton) push each other apart and out of the
+/// player (<see cref="MobCollision"/>). Farther away a mob moves freely and looks up
+/// the <see cref="Terrain"/> height only, every <see cref="FarUpdateInterval"/> frames
+/// in staggered groups. <see cref="MobBrain.Resolve"/> takes where each one ended up.</item>
 /// <item><see cref="MobSpawning.Respawn"/> replaces the mobs that left the
-/// radius, then each kind's MultiMesh buffer is written in one call, its mobs
+/// radius; the near colliding mobs' bodies are kept for the player, which slides
+/// round them next frame (this node is its <see cref="IBodies"/>). Then each kind's
+/// MultiMesh buffer is written in one call, its mobs
 /// packed contiguously in the pose <see cref="MobPose.Of"/> gives them, with a
 /// custom AABB around them as they stand, so culling never drops a visible one.</item>
 /// </list>
 /// Positions are scene space and move with <see cref="WorldOrigin.Shifted"/>,
 /// so the mobs keep their place in the world when the origin moves.
 /// </summary>
-public partial class Mobs : Node3D
+public partial class Mobs : Node3D, IBodies
 {
     /// <summary>The player the mobs wander around and sense (<see cref="MobSenses"/>).</summary>
     [Export] public PlayerController Target { get; set; } = null!;
@@ -55,12 +58,12 @@ public partial class Mobs : Node3D
     [Export(PropertyHint.Range, "0,500,0.1")] public float SpawnMinRadius { get => _spawn.SpawnMinRadius; set => _spawn.SpawnMinRadius = value; }
     [Export(PropertyHint.Range, "0,500,0.1")] public float SpawnMaxRadius { get => _spawn.SpawnMaxRadius; set => _spawn.SpawnMaxRadius = value; }
     [Export(PropertyHint.Range, "0,600,0.1")] public float DespawnRadius { get => _spawn.DespawnRadius; set => _spawn.DespawnRadius = value; }
-    /// <summary>Mobs closer than this (m) collide with boulders and update their height every frame.</summary>
-    [Export(PropertyHint.Range, "0,500,0.1")] public float NearRadius { get; set; } = 40f;
+    /// <summary>Mobs closer than this (m) collide with boulders, each other and the player, and update their height every frame.</summary>
+    [Export(PropertyHint.Range, "0,500,0.1")] public float NearRadius { get => _moving.NearRadius; set => _moving.NearRadius = value; }
     /// <summary>Far mobs look up their ground height every this many frames, in staggered groups.</summary>
-    [Export(PropertyHint.Range, "1,60,1")] public int FarUpdateInterval { get; set; } = 4;
-    /// <summary>Highest ledge (m) a near mob walks up onto; higher boulders block it.</summary>
-    [Export(PropertyHint.Range, "0,2,0.01")] public float StepHeight { get; set; } = 0.3f;
+    [Export(PropertyHint.Range, "1,60,1")] public int FarUpdateInterval { get => _moving.FarUpdateInterval; set => _moving.FarUpdateInterval = value; }
+    /// <summary>Highest ledge (m) a near mob walks (or is pushed) up onto; higher boulders block it.</summary>
+    [Export(PropertyHint.Range, "0,2,0.01")] public float StepHeight { get => _moving.StepHeight; set => _moving.StepHeight = value; }
     /// <summary>
     /// A target jump (world m, in one frame) beyond this fills the disc anew
     /// instead of respawning in the ring. Above the 100 m of the player's
@@ -102,11 +105,20 @@ public partial class Mobs : Node3D
     public const int InstanceFloats = 16;
 
     private readonly MobSpawnSettings _spawn = new();
+    private readonly MobMotionSettings _moving = new();
+    /// <summary>Moves the mobs each step (null until <see cref="_Ready"/> has the world).</summary>
+    private MobMotion? _motion;
+    /// <summary>
+    /// The bodies of the near mobs that collide, as they stand at the end of our frame:
+    /// the player slides round them in its next frame (<see cref="Slide"/>). Values, not
+    /// store indices, so the respawn reordering the store doesn't matter.
+    /// </summary>
+    private MobBody[] _bodies = [];
+    private int _bodyCount;
     /// <summary>Each kind's settings (brain, collision radius, height), indexed by <see cref="MobKind"/>.</summary>
     private readonly MobKindSettings[] _kinds = MobKindSettings.Defaults();
     private MobStore? _store;
     private IGround _ground = null!;
-    private IObstacles _obstacles = null!;
     private IGround _terrain = null!;
     /// <summary>Per kind (indexed by <see cref="MobKind"/>): its mesh, MultiMesh, instance and buffer.</summary>
     private readonly KindDraw[] _draws = new KindDraw[MobKinds.Count];
@@ -124,7 +136,6 @@ public partial class Mobs : Node3D
     public const float MaxEchoLift = 3f;
     /// <summary>Fill the disc anew next frame: at the start, and after a count or seed change.</summary>
     private bool _refill = true;
-    private ulong _frame;
 
     /// <summary>Sets a value whose change respawns the mobs (<see cref="Count"/>, <see cref="Seed"/>).</summary>
     private void Respawning(int current, int value, Action<int> set)
@@ -154,6 +165,11 @@ public partial class Mobs : Node3D
         _takeoffY -= shift.Y;
         for (int i = 0; i < _store.Count; i++)
             _store.Position[i] -= delta;
+        for (int b = 0; b < _bodyCount; b++)
+        {
+            MobBody body = _bodies[b];
+            _bodies[b] = body with { Centre = body.Centre - delta, Bottom = body.Bottom - shift.Y, Top = body.Top - shift.Y };
+        }
     }
 
     public override void _Ready()
@@ -171,8 +187,8 @@ public partial class Mobs : Node3D
             return;
         }
         _ground = ground;
-        _obstacles = obstacles;
         _terrain = terrain;
+        _motion = new MobMotion(ground, obstacles, terrain, _moving);
         foreach (MobKindSettings kind in _kinds)
             foreach (string error in kind.Validate())
                 GD.PushError("Mobs: " + error);
@@ -241,15 +257,44 @@ public partial class Mobs : Node3D
         {
             _clock += dt;
             RecordEcho(target, teleported ? Vector2.Zero : (world - _lastTargetWorld) / dt);
-            Step(store, centre, Sense(centre), dt);
+            _motion!.Step(store, _kinds, Sense(centre), dt);
         }
         _lastTargetWorld = world;
 
         int added = MobSpawning.Respawn(store, _spawn, centre);
         if (added > 0)
             PlaceOnGround(store, store.Count - added, centre);
+        KeepBodies(store, centre);
         Draw(store, centre, dt);
     }
+
+    /// <summary>
+    /// Keeps the bodies of the mobs within <see cref="NearRadius"/> whose kind
+    /// <see cref="MobKindSettings.Collides"/>, as <see cref="MobMotion"/> collides them
+    /// (<see cref="MobBody.Of"/>).
+    /// </summary>
+    private void KeepBodies(MobStore store, Vector2 centre)
+    {
+        float nearSquared = NearRadius * NearRadius;
+        _bodyCount = 0;
+        for (int i = 0; i < store.Count; i++)
+        {
+            MobKindSettings kind = _kinds[(int)store.Kind[i]];
+            if (!kind.Collides || store.Position[i].DistanceSquaredTo(centre) >= nearSquared)
+                continue;
+            if (_bodyCount == _bodies.Length)
+                Array.Resize(ref _bodies, Math.Max(16, 2 * _bodies.Length));
+            _bodies[_bodyCount++] = MobBody.Of(store, i, kind, store.Position[i]);
+        }
+    }
+
+    /// <summary>
+    /// The player's side of the collisions (<see cref="IBodies"/>): it slides round the near
+    /// mobs that collide, as they stood at the end of the last frame (<see cref="MobCollision.SlideAround"/>).
+    /// No mobs (<c>--no-mobs</c>), no bodies.
+    /// </summary>
+    public Vector3 Slide(Vector3 from, Vector3 to, float radius, float height) =>
+        MobCollision.SlideAround(_bodies.AsSpan(0, _bodyCount), from, to, radius, height);
 
     /// <summary>
     /// Adds this frame's player to the echo: its horizontal <paramref name="velocity"/> (world
@@ -267,7 +312,8 @@ public partial class Mobs : Node3D
 
     /// <summary>
     /// What the mobs know of the player this frame: its feet (<paramref name="player"/>,
-    /// scene XZ), crouch, jump, speed, heading and body radius (the player processes before
+    /// scene XZ, and their height), crouch, jump, speed, heading and body (radius, eye
+    /// height; <see cref="MobSenses.PlayerBody"/>) (the player processes before
     /// us, so this frame's), and the camera that draws the frame: its place,
     /// level view direction and horizontal half view angle, and in 3D its place, view
     /// direction and half view angle to the corners. Without a camera
@@ -283,6 +329,8 @@ public partial class Mobs : Node3D
             Speed = Target.Speed,
             Heading = Target.Heading,
             PlayerRadius = Target.BodyRadius,
+            PlayerFeet = Target.GlobalPosition.Y,
+            PlayerHeight = Target.CurrentEyeHeight,
             Echo = _echo,
             Time = _clock,
         };
@@ -306,51 +354,6 @@ public partial class Mobs : Node3D
             Look = (-view.Basis.Z).Normalized(),
             CosHalfDiagonal = MathF.Cos(MobSenses.DiagonalHalfView(camera.Fov, aspect, fovIsHorizontal)),
         };
-    }
-
-    /// <summary>Moves every mob by its wanted step as far as the world lets it, per *Near/far movement*.</summary>
-    private void Step(MobStore store, Vector2 centre, in MobSenses senses, float dt)
-    {
-        MobBrain.Decide(store, _kinds, senses, dt);
-        float nearSquared = NearRadius * NearRadius;
-        int interval = Math.Max(1, FarUpdateInterval);
-        int phase = (int)(_frame++ % (ulong)interval);
-        Vector2[] position = store.Position, desired = store.Desired;
-        float[] groundHeight = store.GroundHeight;
-        MobKind[] kind = store.Kind;
-        for (int i = 0; i < store.Count; i++)
-        {
-            // A mob that stands still or moves its whole wanted step can't be
-            // blocked, so MobBrain.Resolve would only store the position: done
-            // here directly, it saves a third of the step at thousands of mobs.
-            Vector2 from = position[i], step = desired[i];
-            if (from.DistanceSquaredTo(centre) < nearSquared)
-            {
-                // Standing still, it keeps the ground under its feet.
-                if (step == Vector2.Zero)
-                {
-                    store.Velocity[i] = Vector2.Zero;
-                    continue;
-                }
-                var feet = new Vector3(from.X, groundHeight[i], from.Y);
-                MobKindSettings settings = _kinds[(int)kind[i]];
-                Vector3 moved = _obstacles.Slide(feet, feet + new Vector3(step.X, 0f, step.Y), settings.Radius, StepHeight);
-                // Asked from a step above the feet, so a low boulder is ground to stand on.
-                if (_ground.TryGetHeight(moved + Vector3.Up * StepHeight, out float height))
-                    groundHeight[i] = height;
-                MobBrain.Resolve(store, i, new Vector2(moved.X, moved.Z), settings);
-                store.Velocity[i] = (position[i] - from) / dt;
-            }
-            else
-            {
-                // Free of boulders; the height (a few cm off between lookups) in staggered groups.
-                Vector2 actual = from + step;
-                if ((phase + i) % interval == 0 && _terrain.TryGetHeight(new Vector3(actual.X, groundHeight[i], actual.Y), out float height))
-                    groundHeight[i] = height;
-                position[i] = actual;
-                store.Velocity[i] = step / dt;
-            }
-        }
     }
 
     /// <summary>Sets the ground height of mobs <paramref name="start"/> … Count − 1, just spawned.</summary>

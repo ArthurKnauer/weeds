@@ -163,7 +163,8 @@ public static class MobBrain
                 switch (kind[i])
                 {
                     case MobKind.Skeleton:
-                        float bump = kindSettings.Radius + senses.PlayerRadius;
+                        // The collisions hold the two exactly at the radii: touching counts (until task 19 drops the collapse).
+                        float bump = kindSettings.Radius + senses.PlayerRadius + MobCollision.ContactSlop;
                         if (action[i] != MobAction.Collapsed && senses.Speed > kindSettings.CollapseMinSpeed && toPlayer < bump * bump)
                         {
                             Begin(store, i, MobAction.Collapsed, Mathf.Max(0f, kindSettings.CollapseSeconds));

@@ -34,6 +34,19 @@ public readonly record struct MobSenses
     public float Heading { get; init; }
     /// <summary>The player's body radius (m, <see cref="PlayerController.BodyRadius"/>): a bump is closer than this plus the mob's.</summary>
     public float PlayerRadius { get; init; }
+    /// <summary>The height of the player's feet (scene Y, m): its body (<see cref="PlayerBody"/>) starts there.</summary>
+    public float PlayerFeet { get; init; }
+    /// <summary>
+    /// How tall the player's body is (m): its eye height now (<see cref="PlayerController.CurrentEyeHeight"/>,
+    /// lower while crouching). 0 (<c>default</c> senses): a body of no height, which no mob touches.
+    /// </summary>
+    public float PlayerHeight { get; init; }
+
+    /// <summary>
+    /// The player's body for the collisions (<see cref="MobCollision"/>): a circle of
+    /// <see cref="PlayerRadius"/> about <see cref="Player"/> from <see cref="PlayerFeet"/> up <see cref="PlayerHeight"/>.
+    /// </summary>
+    public MobBody PlayerBody => new(Player, PlayerRadius, PlayerFeet, PlayerFeet + PlayerHeight);
     /// <summary>The camera in 3D (scene, m): <see cref="Camera"/> with its height.</summary>
     public Vector3 Eye { get; init; }
     /// <summary>Where the camera looks in 3D, pitch included: a unit vector, or zero for no view.</summary>

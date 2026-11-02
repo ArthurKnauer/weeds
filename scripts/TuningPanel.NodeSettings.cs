@@ -117,8 +117,8 @@ public partial class TuningPanel
             TuningLayout.MobDespawn, "a mob farther away despawns (and respawns in the ring); keep it a little above the spawn radius, "
             + "so a mob just spawned at the rim doesn't go at once", (0, 600, 1));
         yield return MobFloat("NearRadius", () => Mobs.NearRadius, v => Mobs.NearRadius = v,
-            TuningLayout.MobNearRadius, "closer mobs slide along boulders and look up their height every frame; "
-            + "farther ones walk through boulders and stand on the terrain", (0, 200, 1));
+            TuningLayout.MobNearRadius, "closer mobs slide along boulders, keep apart from each other and the player (the kinds that collide: skeletons) "
+            + "and look up their height every frame; farther ones walk through boulders and each other and stand on the terrain", (0, 200, 1));
         yield return MobInt("FarUpdateInterval", () => Mobs.FarUpdateInterval, v => Mobs.FarUpdateInterval = v,
             TuningLayout.MobFarInterval, "mobs beyond the near radius look up the terrain height every this many frames, in staggered groups", (1, 30, 1));
         foreach (Tunable tunable in MobKindTunables())

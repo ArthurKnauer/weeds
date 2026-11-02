@@ -406,7 +406,7 @@ public static class TuningLayout
                 }),
                 new("Cost (CPU)", new TuningEntry[]
                 {
-                    new NodeEntry(MobNearRadius, "meet boulders within (m)"), new NodeEntry(MobFarInterval, "farther: height every (frames)"),
+                    new NodeEntry(MobNearRadius, "collide within (m)"), new NodeEntry(MobFarInterval, "farther: height every (frames)"),
                 }),
             }),
             new("Skeleton",

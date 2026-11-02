@@ -24,6 +24,10 @@ public partial class PlayerController : Node3D
     /// direction toward the sun), unless `--yaw` says otherwise. Optional.</summary>
     [Export] public Node3D? FaceAtStart { get; set; }
 
+    /// <summary>Other walkers the player can't walk into (the mobs), an <see cref="IBodies"/>. Optional:
+    /// without it only the ground's obstacles block (the unit tests' bare player). With <c>--no-mobs</c> it holds no bodies.</summary>
+    [Export] public Node? Bodies { get; set; }
+
     [ExportGroup("Movement")]
     [Export] public float WalkSpeed { get; set; } = 4.2f;
     [Export] public float SprintSpeed { get; set; } = 9f;
@@ -67,6 +71,7 @@ public partial class PlayerController : Node3D
     private float _gaitPhase; // footfalls; wraps at 2 (a left and a right step)
     private float _eyeHeight;
     private IGround _ground = null!;
+    private IBodies? _bodies;
     private static readonly StringName PlayerPosition = "player_position";
 
     public bool Flying { get; private set; }
@@ -143,6 +148,15 @@ public partial class PlayerController : Node3D
             return;
         }
         _ground = ground;
+        if (Bodies != null)
+        {
+            if (Bodies is not IBodies bodies)
+            {
+                NodeRefs.Fail(this, $"Bodies ({Bodies.Name}) does not implement IBodies");
+                return;
+            }
+            _bodies = bodies;
+        }
         _eyeHeight = EyeHeight;
         if (Head != null)
             Head.Position = new Vector3(0f, _eyeHeight, 0f);
@@ -243,6 +257,11 @@ public partial class PlayerController : Node3D
         JumpedThisFrame = false;
         bool sprinting = !Crouching && InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
         Vector3 position = Flying ? Fly(dt, input) : Walk(dt, input, sprinting);
+        // Round the mobs first, then the boulders, so neither puts the player inside a boulder.
+        // The velocity keeps pointing into a mob (unlike a boulder's blocked axis): pressing on, the
+        // player keeps its speed and slides round it as soon as it steps aside.
+        if (_bodies != null)
+            position = _bodies.Slide(GlobalPosition, position, BodyRadius, _eyeHeight);
         if (_ground is IObstacles obstacles)
         {
             Vector3 moved = obstacles.Slide(GlobalPosition, position, BodyRadius, StepHeight);

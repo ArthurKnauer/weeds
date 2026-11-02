@@ -5,8 +5,9 @@ Run from the project root (Blender 5.2):
     blender -b /home/ak/Documents/assets/spooky/spooky.blend \
         -P tools/export_spooky_mobs.py -- [out_dir]
 
-out_dir defaults to assets/mobs. Writes {skeleton,zombie,mummy,tree}.obj and
-unpacks the shared atlas to halloween_atlas.png. The .blend is not saved.
+out_dir defaults to assets/mobs. Writes {skeleton,zombie,mummy,tree}.obj,
+skeleton.glb (the skeleton rigged, see rig_skeleton) and unpacks the shared
+atlas to halloween_atlas.png. The .blend is not saved.
 
 Each mesh is the evaluated one (its Decimate modifier applied), moved so the
 lowest vertex sits at height 0 and the hips (the tree: the trunk), the
@@ -21,6 +22,7 @@ Models: "Stylized Halloween Characters" by WillowBoxArt, CC BY 4.0
 import os
 import sys
 
+import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
@@ -47,6 +49,113 @@ def centring_offset(points):
     cx = (min(p.x for p in band) + max(p.x for p in band)) / 2
     cy = (min(p.y for p in band) + max(p.y for p in band)) / 2
     return Vector((-cx, -cy, -zmin))
+
+
+# The skeleton's rig: bone -> (head, tail, parent), in the exported mesh's frame
+# (Blender: z up, front -Y, its left +X), measured on the mesh: hips at
+# (+-0.09, 0.48), shoulders at (+-0.20, 0.76), the neck at 0.85 (Godot y).
+# One bone per part, all children of the torso; the game animates them
+# procedurally about their heads (scripts/MobRig.cs reads the heads as pivots).
+SKELETON_BONES = {
+    "torso": ((0.0, 0.02, 0.50), (0.0, 0.0, 0.85), None),
+    "head": ((0.0, 0.0, 0.85), (0.0, 0.0, 1.43), "torso"),
+    "arm.L": ((0.20, 0.02, 0.76), (0.67, 0.02, 0.76), "torso"),
+    "arm.R": ((-0.20, 0.02, 0.76), (-0.65, 0.02, 0.76), "torso"),
+    "leg.L": ((0.09, 0.01, 0.48), (0.12, 0.0, 0.0), "torso"),
+    "leg.R": ((-0.09, 0.01, 0.48), (-0.12, 0.0, 0.0), "torso"),
+}
+# Weight ramps (m, native size): the arm takes over from the ribs between these
+# distances from the middle (above ARM_BELOW), a leg from the pelvis below these heights.
+ARM_RAMP = (0.17, 0.24)
+ARM_BELOW = (0.58, 0.64)
+LEG_RAMP = (0.52, 0.44)
+
+
+def smoothstep(edge0, edge1, x):
+    t = min(1.0, max(0.0, (x - edge0) / (edge1 - edge0)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def skeleton_weights(mesh):
+    """Per vertex {bone: weight}: the head is its own island (rigid), the body
+    blends ribs into the arms at the shoulders and the pelvis into the legs at the hips."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.verts.ensure_lookup_table()
+    # The island holding the highest vertex is the skull.
+    top = max(bm.verts, key=lambda v: v.co.z)
+    head, todo = {top.index}, [top]
+    while todo:
+        for e in todo.pop().link_edges:
+            o = e.other_vert(e.verts[0]) if e.verts[0].index in head else e.verts[0]
+            if o.index not in head:
+                head.add(o.index)
+                todo.append(o)
+    bm.free()
+    weights = []
+    for v in mesh.vertices:
+        x, z = v.co.x, v.co.z
+        if v.index in head:
+            weights.append({"head": 1.0})
+            continue
+        side = "L" if x > 0 else "R"
+        arm = smoothstep(*ARM_RAMP, abs(x)) * smoothstep(*ARM_BELOW, z)
+        leg = smoothstep(*LEG_RAMP, z)
+        w = {"torso": max(0.0, 1.0 - arm - leg)}
+        if arm > 0:
+            w["arm." + side] = arm
+        if leg > 0:
+            w["leg." + side] = leg
+        weights.append(w)
+    return weights
+
+
+def rig_skeleton(mesh, path):
+    """Parents a copy of mesh to a 6-bone armature (SKELETON_BONES, weights from
+    skeleton_weights) and writes both as a GLB: Godot reads the skin's weights
+    and the bone heads, the mesh stays in its rest (T) pose. Built and exported
+    in the context's own scene (edit mode and the glTF exporter need its view
+    layer), with only the two selected, and removed again."""
+    home = bpy.context.scene.collection
+    view_layer = bpy.context.view_layer
+    arm_data = bpy.data.armatures.new("skeleton_rig")
+    rig = bpy.data.objects.new("skeleton_rig", arm_data)
+    body = bpy.data.objects.new("skeleton", mesh.copy())
+    home.objects.link(rig)
+    home.objects.link(body)
+    view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    for name, (head, tail, parent) in SKELETON_BONES.items():
+        bone = arm_data.edit_bones.new(name)
+        bone.head, bone.tail = Vector(head), Vector(tail)
+        if parent:
+            bone.parent = arm_data.edit_bones[parent]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for name in SKELETON_BONES:
+        body.vertex_groups.new(name=name)
+    for i, w in enumerate(skeleton_weights(body.data)):
+        for name, weight in w.items():
+            body.vertex_groups[name].add([i], weight, "REPLACE")
+    body.parent = rig
+    body.modifiers.new("rig", "ARMATURE").object = rig
+    for obj in view_layer.objects:
+        obj.select_set(False)
+    rig.select_set(True)
+    body.select_set(True)
+    bpy.ops.export_scene.gltf(
+        filepath=path,
+        export_format="GLB",
+        use_selection=True,
+        export_yup=True,
+        export_materials="NONE",
+        export_animations=False,
+        export_skins=True,
+        export_normals=True,
+        export_texcoords=True,
+    )
+    bpy.data.objects.remove(body)
+    bpy.data.objects.remove(rig)
+    print(f"[export] skeleton rig: {len(SKELETON_BONES)} bones -> {path}")
 
 
 def main():
@@ -81,6 +190,8 @@ def main():
                 forward_axis="NEGATIVE_Z",
                 up_axis="Y",
             )
+        if kind == "skeleton":
+            rig_skeleton(mesh, os.path.join(out_dir, "skeleton.glb"))
         bb_min = Vector([min(v.co[i] for v in mesh.vertices) for i in range(3)])
         bb_max = Vector([max(v.co[i] for v in mesh.vertices) for i in range(3)])
         print(f"[export] {kind}: {len(mesh.loop_triangles)} triangles, offset {tuple(round(c, 4) for c in offset)}, "

@@ -4,8 +4,9 @@ using Godot;
 namespace Meadow.Tests;
 
 // Tests of the skeleton's copycat and collapse (docs/spooky-mobs.md, task 5), from
-// hand-made senses: within the mimic radius it copies the player's jump (the hop),
-// crouch (a squash) and turns to face it; the moving player bumping into it collapses it for
+// hand-made senses: within the mimic radius it copies the player's crouch (a squash)
+// and turns to face it, and a jump no longer startles it (the echo copies jumps and
+// sideways steps, TestRunner.MobRig.cs); the moving player bumping into it collapses it for
 // a while, then it wanders again. Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
@@ -79,35 +80,22 @@ public partial class TestRunner
         Check(rim.Action[0] == MobAction.Mimic, $"at 15.5 m (radius + {MobBrain.MimicLetGo} m let-go) the skeleton does {rim.Action[0]}");
     }
 
-    [Test("Skeleton mimic: a player jump within 15 m makes it hop, beyond it doesn't")]
+    [Test("Skeleton mimic: a player jump makes no startle hop (the echo copies it), nor does it a zombie at 10 m")]
     private static void SkeletonMimicsJump()
     {
-        // 10 m: beyond the startle radius (6 m), within the mimic radius.
-        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 10f, 16f);
-        MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
+        // 10 m: beyond the startle radius (6 m), within the mimic radius. Without an echo nothing copies the jump.
+        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 10f, 3f, 16f);
         var standing = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f };
         DecideFrames(store, kinds, standing, 2);
         MobBrain.Decide(store, kinds, standing with { Jumped = true }, SkeletonDt);
-        Check(store.Action[0] == MobAction.Startled, $"a skeleton at 10 m does {store.Action[0]} after a jump, expected the hop");
-        Check(store.Action[1] == MobAction.Wait, $"a skeleton at 16 m does {store.Action[1]} after a jump, expected to keep waiting");
+        Check(store.Action[0] == MobAction.Mimic && store.Action[1] == MobAction.Mimic,
+            $"skeletons at 10 m and 3 m do {store.Action[0]}, {store.Action[1]} after a jump, expected Mimic (no startle hop)");
+        Check(store.Action[2] == MobAction.Wait, $"a skeleton at 16 m does {store.Action[2]} after a jump, expected to keep waiting");
 
         // A zombie at 10 m doesn't hop (only the startle radius).
         (MobStore zombie, _) = MobsAt(MobKind.Zombie, 10f);
         MobBrain.Decide(zombie, kinds, standing with { Jumped = true }, SkeletonDt);
         Check(zombie.Action[0] == MobAction.Wait, $"a zombie at 10 m does {zombie.Action[0]} after a jump");
-
-        // The same hop as the startle; afterwards it copies the player again.
-        float highest = 0f;
-        int frames = 0;
-        while (store.Action[0] == MobAction.Startled && frames < 600)
-        {
-            highest = Mathf.Max(highest, MobPose.Of(store, 0, skeleton).Hop);
-            MobBrain.Decide(store, kinds, standing, SkeletonDt);
-            frames++;
-        }
-        Check(highest > 0.9f * skeleton.HopHeight, $"the copied hop peaked at {highest} m, expected {skeleton.HopHeight} m");
-        DecideFrames(store, kinds, standing, 1);
-        Check(store.Action[0] == MobAction.Mimic, $"after its hop the skeleton does {store.Action[0]}, expected Mimic again");
     }
 
     [Test("Skeleton mimic: it squashes to ~0.6 of its height while the player crouches, and stands up again")]
@@ -217,11 +205,15 @@ public partial class TestRunner
                 $"mob {i} changed with time stopped: {store.Action[i]} {store.Heading[i]} {store.Left[i]}");
     }
 
-    [Test("Skeleton: mimic, the copied hop and the collapse allocate nothing")]
+    [Test("Skeleton: mimic, the echoed moves and the collapse allocate nothing")]
     private static void SkeletonStepAllocatesNothing()
     {
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 0.4f, 0.5f, 3f, 8f, 12f, 14.5f, 20f, 40f);
-        var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f };
+        // A player strafing and jumping in the echo, so the copies move and lift.
+        var echo = new PlayerEcho();
+        for (int n = 0; n <= 60; n++)
+            echo.Record(n * SkeletonDt, new EchoSample(new Vector2(0f, 3f), n is > 20 and < 40 ? 0.5f : 0f, n is > 20 and < 40, false));
+        var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f, Echo = echo, Time = 60 * SkeletonDt };
         for (int step = 0; step < 10; step++)
             MobBrain.Decide(store, kinds, senses, SkeletonDt);
         int seen = 0; // a bit per action
@@ -244,7 +236,7 @@ public partial class TestRunner
         }
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Check(allocated == 0, $"300 skeleton steps allocated {allocated} bytes");
-        foreach (MobAction a in new[] { MobAction.Mimic, MobAction.Startled, MobAction.Collapsed })
+        foreach (MobAction a in new[] { MobAction.Mimic, MobAction.Collapsed })
             Check((seen & (1 << (int)a)) != 0, $"no skeleton did {a} in the allocation test");
     }
 }

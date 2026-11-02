@@ -40,6 +40,10 @@ public readonly record struct MobSenses
     public Vector3 Look { get; init; }
     /// <summary>Cosine of the half view angle to the screen's corners (<see cref="DiagonalHalfView"/>).</summary>
     public float CosHalfDiagonal { get; init; }
+    /// <summary>The player's recent moves, which the copying skeletons play late; null: nothing to copy (they only turn and crouch).</summary>
+    public PlayerEcho? Echo { get; init; }
+    /// <summary>Now on the mobs' clock (s), the time the <see cref="Echo"/> was last recorded at.</summary>
+    public double Time { get; init; }
 
     /// <summary>
     /// True when a mob at <paramref name="position"/> with radius

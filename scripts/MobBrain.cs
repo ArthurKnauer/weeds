@@ -151,6 +151,8 @@ public static class MobBrain
             MobKindSettings? kindSettings = kinds?[(int)kind[i]];
             MobBrainSettings settings = single ?? kindSettings!.Brain;
             desired[i] = Vector2.Zero;
+            store.Lift[i] = 0f;
+            store.Anticipation[i] = 0f;
             if (cooldown[i] > 0f)
                 cooldown[i] = Mathf.Max(0f, cooldown[i] - dt);
             // An action begun here starts now and advances from the next step, like any action that begins.
@@ -167,8 +169,8 @@ public static class MobBrain
                             Begin(store, i, MobAction.Collapsed, Mathf.Max(0f, kindSettings.CollapseSeconds));
                             continue;
                         }
-                        // The copied jump is the startle hop, from as far as it copies.
-                        hopRadius = Mathf.Max(hopRadius, kindSettings.MimicRadius);
+                        // It doesn't hop at a jump: a copying one plays the jump itself, late (Echo).
+                        hopRadius = 0f;
                         break;
                     case MobKind.Mummy:
                         // Woken by the player close by, jumping or not: up, and away from the player.
@@ -209,14 +211,18 @@ public static class MobBrain
             switch (action[i])
             {
                 case MobAction.Mimic:
-                    // Copies the player standing, facing it (turning at the mimic turn rate): its crouch as an eased squash (Left).
+                    // Faces the player (turning at the mimic turn rate) and plays its moves late: a crouch as an
+                    // eased squash (Left), sideways steps mirrored, jumps as high (Echo).
                     float letGo = kindSettings == null ? -1f : kindSettings.MimicRadius + MimicLetGo;
                     done = toPlayer > letGo * letGo || kindSettings == null;
                     if (done)
                         break;
                     target[i] = HeadingTo(player - position[i], heading[i]);
                     heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, kindSettings!.MimicTurnRateDegrees)) * dt);
-                    float squash = senses.Crouching ? kindSettings.MimicSquash : 0f;
+                    bool crouching = senses.Crouching;
+                    if (senses.Echo != null)
+                        crouching = Echo(store, i, kindSettings, senses, player - position[i], dt);
+                    float squash = crouching ? kindSettings.MimicSquash : 0f;
                     left[i] = Mathf.MoveToward(left[i], squash, Mathf.Max(0f, kindSettings.MimicSquashRate) * dt);
                     break;
                 case MobAction.Chase:
@@ -455,6 +461,36 @@ public static class MobBrain
 
     /// <summary>The XZ direction heading <paramref name="heading"/> faces: (sin h, cos h).</summary>
     public static Vector2 Forward(float heading) => new(Mathf.Sin(heading), Mathf.Cos(heading));
+
+    /// <summary>
+    /// A copying skeleton plays the player's moves (<see cref="MobSenses.Echo"/>) its own delay late
+    /// (<see cref="MobStore.EchoDelay"/>): the sideways part of the player's velocity, across the line
+    /// between them, becomes its wanted step in the same direction in the world, so facing the player it
+    /// moves like a mirror image (the player steps to its right, the skeleton to its left); the jump's
+    /// lift (<see cref="MobStore.Lift"/>) comes another <see cref="MobKindSettings.AnticipationSeconds"/>
+    /// later, after crouching for it over that time (<see cref="MobStore.Anticipation"/>, 0 … 1).
+    /// Returns whether the player crouched at the delayed moment.
+    /// </summary>
+    public static bool Echo(MobStore store, int i, MobKindSettings kind, in MobSenses senses, Vector2 toPlayer, float dt)
+    {
+        PlayerEcho echo = senses.Echo!;
+        double then = senses.Time - Mathf.Lerp(kind.EchoDelayMinSeconds, kind.EchoDelayMaxSeconds, store.EchoDelay[i]);
+        EchoSample move = echo.At(then);
+        Vector2 across = toPlayer.LengthSquared() > 1e-8f ? new Vector2(-toPlayer.Y, toPlayer.X).Normalized() : Vector2.Zero;
+        store.Desired[i] = across * move.Velocity.Dot(across) * dt;
+
+        float anticipation = Mathf.Max(0f, kind.AnticipationSeconds);
+        double jumpAt = then - anticipation;
+        EchoSample jump = echo.At(jumpAt);
+        store.Lift[i] = jump.Airborne ? jump.Lift : 0f;
+        if (!jump.Airborne && anticipation > 0f)
+        {
+            double takeoff = echo.NextTakeoff(jumpAt, then);
+            if (!double.IsPositiveInfinity(takeoff))
+                store.Anticipation[i] = 1f - (float)((takeoff - jumpAt) / anticipation);
+        }
+        return move.Crouching;
+    }
 
     /// <summary>
     /// Starts <paramref name="next"/>, an action the senses set off (not drawn from the table),

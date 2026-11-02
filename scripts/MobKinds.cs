@@ -96,6 +96,38 @@ public sealed class MobKindSettings
     /// <summary>The rattle while collapsed: a roll jitter of this amplitude (degrees) and rate (Hz).</summary>
     public float RattleDegrees { get; set; } = 8f;
     public float RattleHz { get; set; } = 9f;
+    /// <summary>
+    /// A copying skeleton plays the player's moves (<see cref="PlayerEcho"/>: sideways steps
+    /// mirrored, jumps, crouches) this late (s): each skeleton draws its own delay once,
+    /// uniform between the two (<see cref="MobStore.EchoDelay"/>).
+    /// </summary>
+    public float EchoDelayMinSeconds { get; set; } = 0.01f;
+    public float EchoDelayMaxSeconds { get; set; } = 0.2f;
+    /// <summary>
+    /// How long (s) a copying skeleton crouches for a jump before it takes off
+    /// (anticipation): its copied jump comes this much later than its other moves.
+    /// </summary>
+    public float AnticipationSeconds { get; set; } = 0.12f;
+
+    // The skeleton's procedural rig (scripts/MobRig.cs); the unrigged kinds don't read these.
+    /// <summary>Walk cycle: the length (m) of one step; the legs swing once per step.</summary>
+    public float StrideLength { get; set; } = 0.55f;
+    /// <summary>Walk cycle: how far the body rolls left and right (degrees, about the feet) and bobs up (m), per step.</summary>
+    public float SwayDegrees { get; set; } = 7f;
+    public float BobHeight { get; set; } = 0.07f;
+    /// <summary>Walk cycle: how far the legs and the arms swing (degrees, to each side).</summary>
+    public float LegSwingDegrees { get; set; } = 32f;
+    public float ArmSwingDegrees { get; set; } = 35f;
+    /// <summary>How far the torso leans into its motion (degrees per m/s), on a springy lag that overshoots when it stops.</summary>
+    public float LeanDegreesPerSpeed { get; set; } = 6f;
+    /// <summary>The head's lag (secondary action): a spring of this rate (Hz) and damping (1: no overshoot; lower wobbles).</summary>
+    public float HeadSpringHz { get; set; } = 2.2f;
+    public float HeadDamping { get; set; } = 0.3f;
+    /// <summary>
+    /// Squash and stretch: scales the crouch before a jump, the stretch in the air and
+    /// the squash on landing (1 as designed, 0 none).
+    /// </summary>
+    public float SquashStretch { get; set; } = 1f;
 
     // The zombie's chase, give-up and hug (docs/spooky-mobs.md, *Behaviours*); the other kinds don't read these.
     /// <summary>
@@ -216,6 +248,9 @@ public sealed class MobKindSettings
             (HopSeconds, nameof(HopSeconds)), (HopHeight, nameof(HopHeight)),
             (MimicRadius, nameof(MimicRadius)), (MimicSquashRate, nameof(MimicSquashRate)), (MimicTurnRateDegrees, nameof(MimicTurnRateDegrees)),
             (CollapseMinSpeed, nameof(CollapseMinSpeed)), (CollapseSeconds, nameof(CollapseSeconds)), (RattleHz, nameof(RattleHz)),
+            (EchoDelayMinSeconds, nameof(EchoDelayMinSeconds)), (EchoDelayMaxSeconds, nameof(EchoDelayMaxSeconds)),
+            (AnticipationSeconds, nameof(AnticipationSeconds)), (BobHeight, nameof(BobHeight)),
+            (LeanDegreesPerSpeed, nameof(LeanDegreesPerSpeed)), (HeadDamping, nameof(HeadDamping)), (SquashStretch, nameof(SquashStretch)),
             (SightRadius, nameof(SightRadius)), (CrouchSightRadius, nameof(CrouchSightRadius)),
             (ChaseSpeed, nameof(ChaseSpeed)), (ChaseTurnRateDegrees, nameof(ChaseTurnRateDegrees)),
             (ChaseMinSeconds, nameof(ChaseMinSeconds)), (ChaseMaxSeconds, nameof(ChaseMaxSeconds)),
@@ -242,6 +277,7 @@ public sealed class MobKindSettings
         foreach ((float value, string name) in new[]
         {
             (RattleDegrees, nameof(RattleDegrees)), (ConfusedSpinDegrees, nameof(ConfusedSpinDegrees)),
+            (SwayDegrees, nameof(SwayDegrees)), (LegSwingDegrees, nameof(LegSwingDegrees)), (ArmSwingDegrees, nameof(ArmSwingDegrees)),
             (WobbleDegrees, nameof(WobbleDegrees)), (HugPitchDegrees, nameof(HugPitchDegrees)),
             (NapPitchDegrees, nameof(NapPitchDegrees)), (BonkPitchDegrees, nameof(BonkPitchDegrees)),
             (DizzySpinDegrees, nameof(DizzySpinDegrees)),
@@ -253,6 +289,14 @@ public sealed class MobKindSettings
         InRange(errors, MimicSquash, 0f, MobPose.MaxSquash);
         InRange(errors, CollapseSquash, 0f, MobPose.MaxSquash);
         InRange(errors, SightHalfAngleDegrees, 0f, 180f);
+        // The echo must still hold the moment a copying skeleton plays.
+        float echoed = MathF.Max(EchoDelayMinSeconds, EchoDelayMaxSeconds) + AnticipationSeconds;
+        if (!(echoed < PlayerEcho.Span))
+            errors.Add($"{Name}: the longest echo delay plus AnticipationSeconds must stay under {PlayerEcho.Span} s (is {echoed}).");
+        if (!(StrideLength > 0f && float.IsFinite(StrideLength)))
+            errors.Add($"{Name}: StrideLength must be above 0 (is {StrideLength}).");
+        if (!(HeadSpringHz > 0f && float.IsFinite(HeadSpringHz)))
+            errors.Add($"{Name}: HeadSpringHz must be above 0 (is {HeadSpringHz}).");
         if (!(brain.TurnRateDegrees > 0f && float.IsFinite(brain.TurnRateDegrees)))
             errors.Add($"{Name}: Brain.TurnRateDegrees must be above 0, or a turn never ends (is {brain.TurnRateDegrees}).");
         if (brain.TurnBetaA < 1 || brain.TurnBetaB < 1)

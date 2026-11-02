@@ -145,10 +145,10 @@ public partial class TestRunner
         for (int i = 0; i < trees.Count; i++)
             Check(trees.Action[i] != MobAction.Startled && MobPose.Of(trees, i, kinds[(int)MobKind.Tree]).IsZero, $"tree {i} does {trees.Action[i]} after a jump nearby");
 
-        // Every other kind hops.
+        // Every other kind hops but the skeleton, which copies the jump through the echo instead.
         for (int k = 0; k < MobKinds.Count; k++)
         {
-            if ((MobKind)k == MobKind.Tree)
+            if ((MobKind)k is MobKind.Tree or MobKind.Skeleton)
                 continue;
             (MobStore store, _) = MobsAt((MobKind)k, 3f);
             MobBrain.Decide(store, kinds, jumping, dt);

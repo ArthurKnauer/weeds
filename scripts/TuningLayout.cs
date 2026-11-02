@@ -417,6 +417,21 @@ public static class TuningLayout
                     K(MobKind.Skeleton, nameof(MobKindSettings.MimicSquash), "squash at a crouch (of height)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.MimicSquashRate), "squash speed (/s)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.MimicTurnRateDegrees), "turn to face the player (°/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.EchoDelayMinSeconds), "plays moves late: from (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.EchoDelayMaxSeconds), "plays moves late: to (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.AnticipationSeconds), "crouches before a jump (s)"),
+                }),
+                new("Animation (procedural rig)", new TuningEntry[]
+                {
+                    K(MobKind.Skeleton, nameof(MobKindSettings.StrideLength), "step length (m)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.SwayDegrees), "sway left and right (°)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.BobHeight), "bob (m)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.LegSwingDegrees), "leg swing (°)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.ArmSwingDegrees), "arm swing (°)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.LeanDegreesPerSpeed), "lean (° per m/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.HeadSpringHz), "head lag rate (Hz)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.HeadDamping), "head damping (1: no wobble)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashStretch), "squash and stretch (×)"),
                 }),
                 new("Collapse (the moving player bumps it over)", new TuningEntry[]
                 {

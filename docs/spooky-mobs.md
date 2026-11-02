@@ -97,9 +97,12 @@ Measured in Blender 5.2 on 2026-11-01:
 ## Behaviours (phase 1)
 
 - **Skeleton, the copycat.** Within `MimicRadius` (15 m) of the player it
-  copies the player: a jump gives a hop, crouching a squash to ~0.6, and it
-  turns to face the player (until 2026-11-02 it turned to the player's
-  heading, which mostly showed its back). When the moving player runs into it
+  copies the player, each skeleton 10–200 ms late (its own delay, see
+  *Rig and echo*): it jumps as high as the player (after a short crouch),
+  crouching gives a squash to ~0.6, a sideways step a mirrored one (the
+  player steps right, the skeleton steps to its own left), and it turns to
+  face the player (until 2026-11-02 it turned to the player's heading, which
+  mostly showed its back, and a jump gave the startle hop). When the moving player runs into it
   (closer than its radius plus the player's), it *collapses*: it squashes
   flat and rattles (a quick roll jitter) for 2 s, then pops back up.
 - **Zombie, the brain-seeker who never gets anywhere.** When it sees the
@@ -120,8 +123,47 @@ Measured in Blender 5.2 on 2026-11-01:
   towards the player at 2 m/s, facing the player, and stops 6 m away. Turn
   around and it is closer than before. Far trees (beyond 60 m) wander as
   usual, very slowly.
-- **Everyone: startle.** A player jump within 6 m makes every awake,
-  non-tree mob hop once. The skeleton's copy jump is the same hop.
+- **Everyone: startle.** A player jump within 6 m makes every awake mob
+  hop once, but the tree and (since 2026-11-02) the skeleton, which copies
+  the jump instead.
+
+## Rig and echo (2026-11-02)
+
+Only the skeleton for now (`MobMesh.IsRigged`), 1.5× its OBJ and the only
+kind spawned (`MobSpawnSettings.KindWeights`; `PlanWeights` is the old mix).
+
+- **Rig.** `tools/export_spooky_mobs.py` rigs the skeleton in Blender and
+  writes `assets/mobs/skeleton.glb` beside the OBJ: six bones (torso, head,
+  arm.L/R, leg.L/R, all children of the torso, heads at the measured hips,
+  shoulders and neck). The skull is its own mesh island and follows the
+  head alone; the body blends the ribs into the arms (7 cm ramp at the
+  shoulders) and the pelvis into the legs (8 cm at the hips), at most two
+  bones per vertex. `MobMesh.LoadRig` reads the skin into `CUSTOM0` (two
+  bones and a share) and the bone heads as pivots.
+- **Drawing.** Still one MultiMesh draw: `shaders/mob_rig.gdshader` skins
+  each vertex from a float texture of every instance's six 3×4 bone
+  transforms (64 mobs per row, read by `INSTANCE_ID`), uploaded once per
+  frame. No Skeleton3D per mob. The culling box grows by
+  `MobRig.ReachFactor`.
+- **Animation** (`MobRig`, CPU, per mob within `Mobs.RigRadius` = 60 m;
+  farther ones stand in the rest pose). Springs with the slow in and out
+  (velocity, gait), a walk cycle by distance (a step per `StrideLength`)
+  with a bob, a roll left and right, legs swinging along the walk (sideways
+  too), arms swinging against them and a twist of the shoulders; the torso
+  leans into the motion and overshoots when it stops; the head lags on an
+  underdamped spring (secondary action). A jump: anticipation (a squash,
+  a forward lean, arms swung back), a stretch while rising, arms flung up
+  and legs tucked in the air, and a squash on landing that bounces past
+  rest. The amounts are on F7 → Mobs → Skeleton → Animation.
+- **Echo.** `PlayerEcho` keeps the player's last second on the mobs' clock
+  (velocity, lift above where it jumped from, airborne, crouch), recorded
+  each frame by `Mobs`. A copying skeleton reads it at now − its delay
+  (`MobStore.EchoDelay`, drawn once per mob, 10–200 ms): the player's
+  velocity across the line between them becomes its step, in the same world
+  direction, which facing each other is a mirror image; the crouch too. The
+  jump comes `AnticipationSeconds` (0.12 s) later still, so the crouch
+  before it always has that long; its lift is the player's, so it jumps as
+  high. Flying and falls deeper than the take-off don't count as jumps.
 
 ## Phase 2 (sketch, not scheduled)
 

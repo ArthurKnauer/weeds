@@ -143,6 +143,27 @@ public sealed class MobStore
     /// step that advances time; <see cref="Add"/> starts it at 0.
     /// </summary>
     public readonly float[] Cooldown;
+    /// <summary>
+    /// The XZ velocity (m/s) each mob moved at in the last step, written by the
+    /// node after the world had its say (boulders, the step's length); the rig
+    /// animates from it. <see cref="Add"/> starts it at zero.
+    /// </summary>
+    public readonly Vector2[] Velocity;
+    /// <summary>
+    /// Where in its kind's echo delay range (<see cref="MobKindSettings.EchoDelayMinSeconds"/> …
+    /// <see cref="MobKindSettings.EchoDelayMaxSeconds"/>) the mob plays the player's moves: uniform in
+    /// [0, 1), drawn once by <see cref="Add"/> from a copy of the mob's stream, so the
+    /// stream itself (its kind, its actions) is the same as without it.
+    /// </summary>
+    public readonly float[] EchoDelay;
+    /// <summary>
+    /// The copied jump's lift of the feet (m) and the crouch before it (0 … 1, the
+    /// anticipation), written by the brain for a copying skeleton; 0 for everyone else.
+    /// </summary>
+    public readonly float[] Lift;
+    public readonly float[] Anticipation;
+    /// <summary>The rig's springs and walk cycle (<see cref="MobRig"/>); <see cref="Add"/> starts them at rest.</summary>
+    public readonly RigState[] Rig;
 
     /// <summary>The stream of <see cref="SpawnRng"/>: negative, so no mob's spawn number shares it.</summary>
     public const int SpawnStream = -1;
@@ -173,6 +194,11 @@ public sealed class MobStore
         Rng = new uint[capacity];
         Desired = new Vector2[capacity];
         Cooldown = new float[capacity];
+        Velocity = new Vector2[capacity];
+        EchoDelay = new float[capacity];
+        Lift = new float[capacity];
+        Anticipation = new float[capacity];
+        Rig = new RigState[capacity];
         SpawnRng = MobRandom.Seed(seed, SpawnStream);
     }
 
@@ -197,6 +223,12 @@ public sealed class MobStore
         Rng[i] = MobRandom.Seed(Seed, _spawned++);
         Desired[i] = Vector2.Zero;
         Cooldown[i] = 0f;
+        Velocity[i] = Vector2.Zero;
+        uint delayRng = Rng[i] ^ 0x9e3779b9u;
+        EchoDelay[i] = MobRandom.Next01(ref delayRng);
+        Lift[i] = 0f;
+        Anticipation[i] = 0f;
+        Rig[i] = default;
         return i;
     }
 
@@ -218,6 +250,11 @@ public sealed class MobStore
         Rng[i] = Rng[last];
         Desired[i] = Desired[last];
         Cooldown[i] = Cooldown[last];
+        Velocity[i] = Velocity[last];
+        EchoDelay[i] = EchoDelay[last];
+        Lift[i] = Lift[last];
+        Anticipation[i] = Anticipation[last];
+        Rig[i] = Rig[last];
     }
 
     /// <summary>Removes every mob and starts the random streams (the spawner's too) again from <paramref name="seed"/>.</summary>

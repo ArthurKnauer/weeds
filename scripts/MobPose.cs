@@ -41,7 +41,8 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     /// distance the action has left, by its kind's settings (<paramref name="kind"/>).
     /// A startled mob hops: a parabola up to <see cref="MobKindSettings.HopHeight"/>
     /// over <see cref="MobKindSettings.HopSeconds"/>. A mimicking skeleton squashes by
-    /// what its <see cref="MobStore.Left"/> holds (the crouch it copies), a collapsed one
+    /// what its <see cref="MobStore.Left"/> holds (the crouch it copies) and lifts by its
+    /// <see cref="MobStore.Lift"/> (the jump it copies), a collapsed one
     /// lies flat and rattles (<see cref="CollapsedAt"/>). A confused zombie wobbles
     /// (<see cref="ConfusedAt"/>; its spin turns the heading itself), a hugging one bumps
     /// forward (<see cref="HugAt"/>). A dizzy mummy tilts back (the bonk), then wobbles
@@ -51,7 +52,7 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     public static MobPose Of(MobStore store, int i, MobKindSettings kind) => store.Action[i] switch
     {
         MobAction.Startled => new MobPose(Hop: HopAt(store.Left[i], kind.HopSeconds, kind.HopHeight)),
-        MobAction.Mimic => new MobPose(Squash: store.Left[i]),
+        MobAction.Mimic => new MobPose(Hop: store.Lift[i], Squash: store.Left[i]),
         MobAction.Collapsed => CollapsedAt(store.Left[i], kind),
         MobAction.Confused => ConfusedAt(kind.IgnoreSeconds - store.Cooldown[i], store.Left[i], kind),
         MobAction.Hug => HugAt(store.Left[i], kind),

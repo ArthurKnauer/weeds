@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using Godot;
 
 namespace Meadow;
@@ -111,6 +112,16 @@ public partial class Mobs : Node3D
     private readonly KindDraw[] _draws = new KindDraw[MobKinds.Count];
     private int _seed = 4211;
     private Vector2 _lastTargetWorld;
+    /// <summary>The player's recent moves, which the copying skeletons play late, on the mobs' clock (<see cref="_clock"/>).</summary>
+    private readonly PlayerEcho _echo = new();
+    /// <summary>Seconds the mobs have lived through: the scaled steps, so time stop freezes it too.</summary>
+    private double _clock;
+    /// <summary>The player's feet height (scene Y) when it last stood on the ground: a jump's lift counts from there.</summary>
+    private float _takeoffY;
+    /// <summary>Mobs within this distance (m) of the player animate their rig; farther ones stand at rest (CPU, at thousands of mobs).</summary>
+    public const float RigRadius = 60f;
+    /// <summary>The highest lift (m) the echo copies: a fall from a cliff or a fly isn't a jump.</summary>
+    public const float MaxEchoLift = 3f;
     /// <summary>Fill the disc anew next frame: at the start, and after a count or seed change.</summary>
     private bool _refill = true;
     private ulong _frame;
@@ -140,6 +151,7 @@ public partial class Mobs : Node3D
         if (_store == null)
             return;
         var delta = new Vector2(shift.X, shift.Z);
+        _takeoffY -= shift.Y;
         for (int i = 0; i < _store.Count; i++)
             _store.Position[i] -= delta;
     }
@@ -177,7 +189,7 @@ public partial class Mobs : Node3D
         StandardMaterial3D material = MobMesh.Material(); // one for all kinds
         Rid scenario = GetWorld3D().Scenario;
         for (int k = 0; k < MobKinds.Count; k++)
-            _draws[k] = new KindDraw((MobKind)k, material, scenario, IsVisibleInTree());
+            _draws[k] = new KindDraw((MobKind)k, _kinds[k], material, scenario, IsVisibleInTree());
     }
 
     /// <summary>
@@ -208,7 +220,8 @@ public partial class Mobs : Node3D
 
         // The player's _Ready places it after ours, so the first fill waits for the first frame.
         Vector2 world = WorldOrigin.ToWorld(target);
-        if (_refill || world.DistanceSquaredTo(_lastTargetWorld) > TeleportDistance * TeleportDistance)
+        bool teleported = world.DistanceSquaredTo(_lastTargetWorld) > TeleportDistance * TeleportDistance;
+        if (_refill || teleported)
         {
             MobStore refilled = MobSpawning.Refill(_store, _spawn, centre, Seed);
             if (refilled != _store)
@@ -218,19 +231,38 @@ public partial class Mobs : Node3D
             }
             PlaceOnGround(refilled, 0, centre);
             _refill = false;
+            _echo.Clear();
         }
-        _lastTargetWorld = world;
         MobStore store = _store;
 
         // Scaled: time stop (T, the bench) freezes the mobs. Capped like the player's step.
         float dt = Mathf.Min((float)delta, 0.1f);
         if (dt > 0f)
+        {
+            _clock += dt;
+            RecordEcho(target, teleported ? Vector2.Zero : (world - _lastTargetWorld) / dt);
             Step(store, centre, Sense(centre), dt);
+        }
+        _lastTargetWorld = world;
 
         int added = MobSpawning.Respawn(store, _spawn, centre);
         if (added > 0)
             PlaceOnGround(store, store.Count - added, centre);
-        Draw(store);
+        Draw(store, centre, dt);
+    }
+
+    /// <summary>
+    /// Adds this frame's player to the echo: its horizontal <paramref name="velocity"/> (world
+    /// XZ, m/s, from its feet <paramref name="feet"/> moving), its lift above the ground it jumped
+    /// from (0 on the ground and flying, at most <see cref="MaxEchoLift"/>) and its crouch.
+    /// </summary>
+    private void RecordEcho(Vector3 feet, Vector2 velocity)
+    {
+        bool airborne = !Target.Grounded && !Target.Flying;
+        if (!airborne)
+            _takeoffY = feet.Y;
+        float lift = airborne ? Math.Clamp(feet.Y - _takeoffY, 0f, MaxEchoLift) : 0f;
+        _echo.Record(_clock, new EchoSample(velocity, lift, airborne, Target.Crouching));
     }
 
     /// <summary>
@@ -251,6 +283,8 @@ public partial class Mobs : Node3D
             Speed = Target.Speed,
             Heading = Target.Heading,
             PlayerRadius = Target.BodyRadius,
+            Echo = _echo,
+            Time = _clock,
         };
         Viewport viewport = GetViewport();
         if (viewport.GetCamera3D() is not Camera3D camera)
@@ -294,7 +328,10 @@ public partial class Mobs : Node3D
             {
                 // Standing still, it keeps the ground under its feet.
                 if (step == Vector2.Zero)
+                {
+                    store.Velocity[i] = Vector2.Zero;
                     continue;
+                }
                 var feet = new Vector3(from.X, groundHeight[i], from.Y);
                 MobKindSettings settings = _kinds[(int)kind[i]];
                 Vector3 moved = _obstacles.Slide(feet, feet + new Vector3(step.X, 0f, step.Y), settings.Radius, StepHeight);
@@ -302,6 +339,7 @@ public partial class Mobs : Node3D
                 if (_ground.TryGetHeight(moved + Vector3.Up * StepHeight, out float height))
                     groundHeight[i] = height;
                 MobBrain.Resolve(store, i, new Vector2(moved.X, moved.Z), settings);
+                store.Velocity[i] = (position[i] - from) / dt;
             }
             else
             {
@@ -310,6 +348,7 @@ public partial class Mobs : Node3D
                 if ((phase + i) % interval == 0 && _terrain.TryGetHeight(new Vector3(actual.X, groundHeight[i], actual.Y), out float height))
                     groundHeight[i] = height;
                 position[i] = actual;
+                store.Velocity[i] = step / dt;
             }
         }
     }
@@ -333,7 +372,7 @@ public partial class Mobs : Node3D
     /// Writes every mob's transform into its kind's MultiMesh, the kind's mobs
     /// in a row, and gives each kind a custom AABB around its mobs.
     /// </summary>
-    private void Draw(MobStore store)
+    private void Draw(MobStore store, Vector2 centre, float dt)
     {
         int count = store.Count;
         Vector2[] position = store.Position;
@@ -343,6 +382,8 @@ public partial class Mobs : Node3D
         for (int i = 0; i < count; i++)
             slots[(int)kind[i]]++;
         Span<Vector3> low = stackalloc Vector3[MobKinds.Count], high = stackalloc Vector3[MobKinds.Count];
+        Span<Transform3D> bones = stackalloc Transform3D[MobRig.BoneCount];
+        float rigSquared = RigRadius * RigRadius;
         for (int k = 0; k < MobKinds.Count; k++)
         {
             _draws[k].EnsureCapacity(slots[k]);
@@ -356,6 +397,19 @@ public partial class Mobs : Node3D
             KindDraw draw = _draws[k];
             float x = position[i].X, y = groundHeight[i], z = position[i].Y;
             MobPose pose = MobPose.Of(store, i, _kinds[k]);
+            if (draw.Pivots != null)
+            {
+                // Near ones animate their rig; farther ones stand at rest.
+                Span<float> rig = draw.Bones.Slice(slots[k] * MobRig.Floats, MobRig.Floats);
+                if (position[i].DistanceSquaredTo(centre) < rigSquared)
+                {
+                    MobRig.Animate(ref store.Rig[i], new RigDrive(store.Velocity[i], heading[i], pose.Hop, store.Anticipation[i]), _kinds[k], dt);
+                    MobRig.Pose(store.Rig[i], store.Anticipation[i], _kinds[k], draw.Pivots, bones);
+                    MobRig.Pack(bones, rig, 0);
+                }
+                else
+                    draw.RestBones.CopyTo(rig);
+            }
             // Custom data x: the animation phase, for vertex animation textures later (0 for now).
             PackInstance(draw.Buffer, slots[k]++ * InstanceFloats, x, y, z, heading[i], pose, 0f);
             Vector3 lo, hi;
@@ -381,8 +435,10 @@ public partial class Mobs : Node3D
     }
 
     /// <summary>
-    /// One kind's drawing: its mesh (with the shared material), a MultiMesh and
-    /// its RenderingServer instance, and the buffer its mobs are packed into.
+    /// One kind's drawing: its mesh (with the shared material, or a rigged kind's
+    /// own, <see cref="MobMesh.RigMaterial"/>), a MultiMesh and its
+    /// RenderingServer instance, the buffer its mobs are packed into and, rigged,
+    /// the bone texture (<see cref="MobRig"/>, a row per <see cref="BoneRowMobs"/> mobs).
     /// The buffer grows with the kind's count (with headroom, so the mix
     /// drifting doesn't reallocate every frame) and is uploaded whole, so it
     /// stays near the count rather than the store's capacity.
@@ -399,18 +455,47 @@ public partial class Mobs : Node3D
         public float Top { get; }
         public float Sphere { get; }
 
-        public KindDraw(MobKind kind, Material material, Rid scenario, bool visible)
+        /// <summary>Mobs per row of the bone texture: the shader's <c>bone_row_mobs</c>.</summary>
+        public const int BoneRowMobs = 64;
+        /// <summary>A rigged kind's bone pivots (<see cref="RigModel"/>); null for the others.</summary>
+        public Vector3[]? Pivots { get; }
+        /// <summary>The rest pose's packed bones (<see cref="MobRig.Floats"/>), for the mobs that don't animate.</summary>
+        public float[] RestBones { get; } = [];
+        /// <summary>Packed bones per mob slot, <see cref="MobRig.Floats"/> each (a view of the texture's bytes).</summary>
+        public Span<float> Bones => MemoryMarshal.Cast<byte, float>(_boneBytes.AsSpan());
+        private byte[] _boneBytes = [];
+        private Image? _boneImage;
+        private ImageTexture? _boneTexture;
+        private readonly ShaderMaterial? _rigMaterial;
+
+        public KindDraw(MobKind kind, MobKindSettings settings, Material material, Rid scenario, bool visible)
         {
-            _mesh = MobMesh.CreateMesh(kind);
+            if (MobMesh.IsRigged(kind))
+            {
+                RigModel model = MobMesh.LoadRig(kind);
+                _mesh = model.Mesh;
+                Pivots = model.Pivots;
+                _rigMaterial = MobMesh.RigMaterial();
+                _rigMaterial.SetShaderParameter("bone_row_mobs", BoneRowMobs);
+                material = _rigMaterial;
+                Span<Transform3D> rest = stackalloc Transform3D[MobRig.BoneCount];
+                MobRig.Pose(default, 0f, settings, Pivots, rest);
+                RestBones = new float[MobRig.Floats];
+                MobRig.Pack(rest, RestBones, 0);
+            }
+            else
+                _mesh = MobMesh.CreateMesh(kind);
             _mesh.SurfaceSetMaterial(0, material);
             Aabb bounds = _mesh.GetAabb();
-            Bottom = bounds.Position.Y;
-            Top = bounds.End.Y;
+            // A rig moves points farther from the feet than the rest pose has them.
+            float grow = Pivots != null ? MobRig.ReachFactor : 1f;
+            Bottom = bounds.Position.Y * grow;
+            Top = bounds.End.Y * grow;
             float x = Mathf.Max(Mathf.Abs(bounds.Position.X), Mathf.Abs(bounds.End.X));
             float y = Mathf.Max(Mathf.Abs(bounds.Position.Y), Mathf.Abs(bounds.End.Y));
             float z = Mathf.Max(Mathf.Abs(bounds.Position.Z), Mathf.Abs(bounds.End.Z));
-            Reach = Mathf.Sqrt(x * x + z * z); // any yaw stays within this of the feet
-            Sphere = Mathf.Sqrt(x * x + y * y + z * z); // any rotation about the feet does
+            Reach = Mathf.Sqrt(x * x + z * z) * grow; // any yaw stays within this of the feet
+            Sphere = Mathf.Sqrt(x * x + y * y + z * z) * grow; // any rotation about the feet does
 
             _multimesh = RenderingServer.MultimeshCreate();
             Allocate(0);
@@ -427,6 +512,15 @@ public partial class Mobs : Node3D
         public void Allocate(int capacity)
         {
             Buffer = new float[capacity * InstanceFloats];
+            if (_rigMaterial != null)
+            {
+                // Whole rows, at least one, so the texture is never empty.
+                int rows = Math.Max(1, (capacity + BoneRowMobs - 1) / BoneRowMobs);
+                _boneBytes = new byte[rows * BoneRowMobs * MobRig.Floats * sizeof(float)];
+                _boneImage = Image.CreateFromData(BoneTextureWidth, rows, false, Image.Format.Rgbaf, _boneBytes);
+                _boneTexture = ImageTexture.CreateFromImage(_boneImage);
+                _rigMaterial.SetShaderParameter("bones", _boneTexture);
+            }
             RenderingServer.MultimeshAllocateData(_multimesh, capacity, RenderingServer.MultimeshTransformFormat.Transform3D,
                 colorFormat: false, customDataFormat: true);
             RenderingServer.MultimeshSetVisibleInstances(_multimesh, 0);
@@ -446,9 +540,17 @@ public partial class Mobs : Node3D
             {
                 RenderingServer.MultimeshSetCustomAabb(_multimesh, aabb);
                 RenderingServer.MultimeshSetBuffer(_multimesh, Buffer);
+                if (_boneImage != null)
+                {
+                    _boneImage.SetData(BoneTextureWidth, _boneImage.GetHeight(), false, Image.Format.Rgbaf, _boneBytes);
+                    _boneTexture!.Update(_boneImage);
+                }
             }
             RenderingServer.MultimeshSetVisibleInstances(_multimesh, count);
         }
+
+        // Texels per row: four floats each.
+        private const int BoneTextureWidth = BoneRowMobs * MobRig.Floats / 4;
 
         public void SetVisible(bool visible) => RenderingServer.InstanceSetVisible(_instance, visible);
 

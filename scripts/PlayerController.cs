@@ -41,6 +41,16 @@ public partial class PlayerController : Node3D
     /// <summary>How close (m) the player's centre comes to an obstacle.</summary>
     [Export] public float BodyRadius { get; set; } = 0.3f;
 
+    // The hit (left click, docs/spooky-mobs.md task 20): a sphere of AttackRadius (m), AttackReach
+    // ahead of the feet along the body's heading (the camera's, level), at the chest, AttackHeight
+    // above the feet standing (lower while crouching, with the eyes): see AttackSphere.
+    [ExportGroup("Attack")]
+    [Export] public float AttackRadius { get; set; } = 0.9f;
+    [Export] public float AttackReach { get; set; } = 1.1f;
+    [Export] public float AttackHeight { get; set; } = 1.2f;
+    /// <summary>The shortest time (s) between two hits; a click sooner is dropped.</summary>
+    [Export] public float AttackCooldown { get; set; } = 0.4f;
+
     [ExportGroup("Fly")]
     [Export] public float FlySpeed { get; set; } = 12f;
     [Export] public float FlySprintSpeed { get; set; } = 60f;
@@ -72,6 +82,7 @@ public partial class PlayerController : Node3D
     private float _eyeHeight;
     private IGround _ground = null!;
     private IBodies? _bodies;
+    private PlayerAttack _attack;
     private static readonly StringName PlayerPosition = "player_position";
 
     public bool Flying { get; private set; }
@@ -84,6 +95,21 @@ public partial class PlayerController : Node3D
 
     /// <summary>The player jumped off the ground in this frame's <c>_Process</c> (read by nodes that process after it, e.g. <see cref="Mobs"/>).</summary>
     public bool JumpedThisFrame { get; private set; }
+
+    /// <summary>
+    /// The player hit in this frame's <c>_Process</c> (left click while in mouse look, at most once per
+    /// <see cref="AttackCooldown"/>; read by nodes that process after it: <see cref="Mobs"/> stuns the
+    /// skeletons <see cref="AttackSphere"/> meets).
+    /// </summary>
+    public bool AttackedThisFrame { get; private set; }
+
+    /// <summary>
+    /// Where the hit lands (scene space): a sphere of <see cref="AttackRadius"/>, <see cref="AttackReach"/>
+    /// ahead of the feet along <see cref="Heading"/> and <see cref="AttackHeight"/> above them, scaled
+    /// with the eyes while crouching.
+    /// </summary>
+    public AttackSphere AttackSphere =>
+        AttackSphere.InFront(GlobalPosition, Heading, AttackReach, AttackHeight * (EyeHeight > 0f ? _eyeHeight / EyeHeight : 1f), AttackRadius);
 
     /// <summary>
     /// Where the body faces (level, the camera's yaw), as an angle about +Y in
@@ -211,11 +237,17 @@ public partial class PlayerController : Node3D
         {
             TeleportSide();
         }
-        else if (@event is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured
-                 && !MouseCapture.CursorWanted)
+        else if (@event is InputEventMouseButton { Pressed: true })
         {
+            // A click counts as an attack only in mouse look: not the one that captures the mouse
+            // (below), nor one on a menu or the tuning panel (the GUI takes those, and the cursor
+            // is free while they are open).
+            bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
+            if (@event.IsActionPressed(InputActions.Attack))
+                _attack.Press(captured);
             // Back to mouse look, e.g. after the window lost the capture.
-            MouseCapture.Apply();
+            if (!captured && !MouseCapture.CursorWanted)
+                MouseCapture.Apply();
         }
     }
 
@@ -255,6 +287,7 @@ public partial class PlayerController : Node3D
             : Vector2.Zero;
         Crouching = !Flying && InputEnabled && Input.IsActionPressed(InputActions.Crouch);
         JumpedThisFrame = false;
+        AttackedThisFrame = _attack.Step(dt, AttackCooldown);
         bool sprinting = !Crouching && InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
         Vector3 position = Flying ? Fly(dt, input) : Walk(dt, input, sprinting);
         // Round the mobs first, then the boulders, so neither puts the player inside a boulder.

@@ -46,7 +46,8 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     /// (<see cref="ConfusedAt"/>; its spin turns the heading itself), a hugging one bumps
     /// forward (<see cref="HugAt"/>). A dizzy mummy tilts back (the bonk), then wobbles
     /// (<see cref="DizzyAt"/>); a napping one lies flat on its back (<see cref="NapAt"/>), a woken
-    /// one jumps up from there (<see cref="WokenAt"/>). The other actions stand upright.
+    /// one jumps up from there (<see cref="WokenAt"/>). A stunned skeleton stands, shaking on its feet
+    /// (<see cref="ShockAt"/>; its rig shakes too). The other actions stand upright.
     /// </summary>
     public static MobPose Of(MobStore store, int i, MobKindSettings kind) => store.Action[i] switch
     {
@@ -57,6 +58,7 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
         MobAction.Dizzy => DizzyAt(store.Left[i], store.Cooldown[i], kind),
         MobAction.Nap => NapAt(store.Left[i], store.Cooldown[i], kind),
         MobAction.Woken => WokenAt(store.Left[i], kind),
+        MobAction.Stunned => ShockAt(store.Left[i], kind),
         _ => default,
     };
 
@@ -114,22 +116,34 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     // Smoothstep on [0, 1]: eases a lying down or getting up in and out.
     private static float Smooth(float t) => t * t * (3f - 2f * t);
 
-    /// <summary>How long (s) the rattle (<see cref="CollapsedAt"/>) takes to fade in at the start and out at the end.</summary>
-    public const float CollapseDropSeconds = 0.08f, CollapsePopSeconds = 0.15f;
+    /// <summary>
+    /// How strong a stunned mob's shock is with <paramref name="left"/> seconds of its
+    /// <see cref="MobKindSettings.StunSeconds"/> to go: 1 at the hit, easing out to 0 at the end,
+    /// (left / seconds)² (fast at first, then slower, ending smoothly). 0 for a kind that isn't stunned.
+    /// </summary>
+    public static float ShockStrength(float left, MobKindSettings kind)
+    {
+        if (!(kind.StunSeconds > 0f))
+            return 0f;
+        float t = Math.Clamp(left / kind.StunSeconds, 0f, 1f);
+        return t * t;
+    }
+
+    /// <summary>Mob <paramref name="i"/>'s shock strength (<see cref="ShockStrength"/>) while it is stunned, else 0: drives the rig's shock layer (<see cref="RigDrive.Shock"/>).</summary>
+    public static float ShockOf(MobStore store, int i, MobKindSettings kind) =>
+        store.Action[i] == MobAction.Stunned ? ShockStrength(store.Left[i], kind) : 0f;
 
     /// <summary>
-    /// The skeleton's rattle <paramref name="elapsed"/> seconds in with <paramref name="left"/> to go:
-    /// a roll of ±<see cref="MobKindSettings.RattleDegrees"/> at <see cref="MobKindSettings.RattleHz"/>,
-    /// faded in over <see cref="CollapseDropSeconds"/> and out over the last <see cref="CollapsePopSeconds"/>.
-    /// Left from the collapse (removed in spooky-mobs task 19, it lay flat while it rattled);
-    /// nothing plays it now. Task 20's shock (the stun) starts from it and renames it.
+    /// A stunned mob with <paramref name="left"/> seconds to go shaking on its feet: a roll of
+    /// ±<see cref="MobKindSettings.ShockRollDegrees"/> at <see cref="MobKindSettings.ShockHz"/>,
+    /// scaled by <see cref="ShockStrength"/> (strongest at the hit), from 0 at the hit's moment.
+    /// Was the collapse's rattle (spooky-mobs tasks 5 and 19).
     /// </summary>
-    public static MobPose CollapsedAt(float elapsed, float left, MobKindSettings kind)
+    public static MobPose ShockAt(float left, MobKindSettings kind)
     {
-        elapsed = MathF.Max(0f, elapsed);
-        float fade = Math.Clamp(MathF.Min(elapsed / CollapseDropSeconds, left / CollapsePopSeconds), 0f, 1f);
-        float rattle = kind.RattleDegrees * (MathF.PI / 180f) * MathF.Sin(2f * MathF.PI * kind.RattleHz * elapsed);
-        return new MobPose(Roll: rattle * fade);
+        float elapsed = MathF.Max(0f, kind.StunSeconds - left);
+        float shake = kind.ShockRollDegrees * (MathF.PI / 180f) * MathF.Sin(2f * MathF.PI * kind.ShockHz * elapsed);
+        return new MobPose(Roll: shake * ShockStrength(left, kind));
     }
 
     /// <summary>How long (s) a confused zombie's wobble takes to fade in at the start and out at the end.</summary>

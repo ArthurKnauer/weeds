@@ -7,7 +7,7 @@ namespace Meadow.Tests;
 // within the mimic radius it copies the player's crouch (a squash) and turns to face it,
 // and a jump no longer startles it (the echo copies jumps and sideways steps,
 // TestRunner.MobRig.cs); the moving player touching it leaves it copying (the collapse
-// went in task 19; its rattle stays for task 20's stun). Marked [Test], run by TestRunner.
+// went in task 19; its rattle became the stun's shake, TestRunner.MobStun.cs). Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     private const float SkeletonDt = 1f / 60f;
@@ -151,25 +151,6 @@ public partial class TestRunner
                 }
             }
         }
-    }
-
-    [Test("Skeleton rattle (kept for the stun, task 20): a roll within its amplitude both ways, faded in and out, no squash")]
-    private static void SkeletonRattle()
-    {
-        MobKindSettings skeleton = MobKindSettings.Defaults()[(int)MobKind.Skeleton];
-        float amplitude = Mathf.DegToRad(skeleton.RattleDegrees), seconds = 2f;
-        float minRoll = float.MaxValue, maxRoll = float.MinValue;
-        for (float t = 0f; t <= seconds; t += SkeletonDt)
-        {
-            MobPose pose = MobPose.CollapsedAt(t, seconds - t, skeleton);
-            Check(pose with { Roll = 0f } == default, $"the rattle at {t:F2} s moves more than the roll: {pose}");
-            Check(Mathf.Abs(pose.Roll) <= amplitude + 1e-5f, $"rattle roll {pose.Roll} at {t:F2} s beyond its amplitude {amplitude}");
-            minRoll = Mathf.Min(minRoll, pose.Roll);
-            maxRoll = Mathf.Max(maxRoll, pose.Roll);
-        }
-        Check(minRoll < -0.5f * amplitude && maxRoll > 0.5f * amplitude, $"the rattle rolled {minRoll:F3} … {maxRoll:F3} rad, expected both ways");
-        Check(MobPose.CollapsedAt(0f, seconds, skeleton).IsZero && MobPose.CollapsedAt(seconds, 0f, skeleton).IsZero,
-            "the rattle doesn't start and end upright");
     }
 
     [Test("Skeleton: with time stopped, a touch, a crouch, a jump or a turn change nothing")]

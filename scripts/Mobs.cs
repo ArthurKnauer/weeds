@@ -312,7 +312,7 @@ public partial class Mobs : Node3D, IBodies
 
     /// <summary>
     /// What the mobs know of the player this frame: its feet (<paramref name="player"/>,
-    /// scene XZ, and their height), crouch, jump, speed, heading and body (radius, eye
+    /// scene XZ, and their height), crouch, jump, attack, speed, heading and body (radius, eye
     /// height; <see cref="MobSenses.PlayerBody"/>) (the player processes before
     /// us, so this frame's), and the camera that draws the frame: its place,
     /// level view direction and horizontal half view angle, and in 3D its place, view
@@ -333,6 +333,7 @@ public partial class Mobs : Node3D, IBodies
             PlayerHeight = Target.CurrentEyeHeight,
             Echo = _echo,
             Time = _clock,
+            Attack = Target.AttackedThisFrame ? Target.AttackSphere : default,
         };
         Viewport viewport = GetViewport();
         if (viewport.GetCamera3D() is not Camera3D camera)
@@ -406,7 +407,10 @@ public partial class Mobs : Node3D, IBodies
                 Span<float> rig = draw.Bones.Slice(slots[k] * MobRig.Floats, MobRig.Floats);
                 if (position[i].DistanceSquaredTo(centre) < rigSquared)
                 {
-                    MobRig.Animate(ref store.Rig[i], new RigDrive(store.Velocity[i], heading[i], pose.Hop, store.Anticipation[i]), _kinds[k], dt);
+                    // The shock's clock starts at the mob's echo draw: any fixed number per mob does.
+                    var drive = new RigDrive(store.Velocity[i], heading[i], pose.Hop, store.Anticipation[i],
+                        MobPose.ShockOf(store, i, _kinds[k]), store.EchoDelay[i]);
+                    MobRig.Animate(ref store.Rig[i], drive, _kinds[k], dt);
                     MobRig.Pose(store.Rig[i], store.Anticipation[i], _kinds[k], draw.Pivots, bones);
                     MobRig.Pack(bones, rig, 0);
                 }

@@ -74,6 +74,13 @@ public enum MobAction : byte
     /// and any other). <see cref="MobStore.Left"/> is unused (0).
     /// </summary>
     Creep,
+    /// <summary>
+    /// The skeleton was hit by the player's attack (<see cref="MobSenses.Attack"/>): it stands
+    /// where it is, doesn't turn, copy or wander, and shakes as if hit by electricity
+    /// (<see cref="MobPose.ShockAt"/>, the rig's shock layer). <see cref="MobStore.Left"/> is the time
+    /// to go (s), from <see cref="MobKindSettings.StunSeconds"/>; a new hit starts it again.
+    /// </summary>
+    Stunned,
 }
 
 /// <summary>

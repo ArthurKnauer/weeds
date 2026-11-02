@@ -17,6 +17,8 @@ public partial class InputActions : Node
     public static readonly StringName MoveRight = "move_right";
     public static readonly StringName Sprint = "sprint";
     public static readonly StringName Jump = "jump";
+    /// <summary>Left mouse button: the player's hit, which stuns skeletons (<see cref="PlayerController.AttackedThisFrame"/>).</summary>
+    public static readonly StringName Attack = "attack";
     public static readonly StringName PauseMenu = "pause_menu";
     public static readonly StringName ToggleFullscreen = "toggle_fullscreen";
     public static readonly StringName ToggleStats = "toggle_stats";
@@ -56,6 +58,7 @@ public partial class InputActions : Node
         Add(MoveRight, Key.D, Key.Right);
         Add(Sprint, Key.Shift);
         Add(Jump, Key.Space);
+        AddMouse(Attack, MouseButton.Left);
         Add(PauseMenu, Key.Escape);
         Add(ToggleFullscreen, Key.F11);
         Add(ToggleStats, Key.F3);
@@ -92,6 +95,13 @@ public partial class InputActions : Node
         if (!InputMap.HasAction(action))
             InputMap.AddAction(action);
         InputMap.ActionAddEvent(action, new InputEventKey { PhysicalKeycode = key, ShiftPressed = shift, CtrlPressed = ctrl });
+    }
+
+    private static void AddMouse(StringName action, MouseButton button)
+    {
+        if (!InputMap.HasAction(action))
+            InputMap.AddAction(action);
+        InputMap.ActionAddEvent(action, new InputEventMouseButton { ButtonIndex = button });
     }
 
     private static void Add(StringName action, params Key[] keys)

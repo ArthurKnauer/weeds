@@ -346,29 +346,29 @@ join later. Defaults in *italics* are proposals: the user may change them.
 - [x] Tests: a moving player touching a skeleton leaves it mirroring.
 
 #### 20. Attack: LMB stuns skeletons for 2 s (test first)
-- [ ] An `attack` input action on the left mouse button
+- [x] An `attack` input action on the left mouse button
   (`InputActions`, project input map, the key hints bar: "LMB attack").
   It must not fire on the click that captures the mouse or closes a menu.
   *A 0.4 s cooldown.*
-- [ ] `PlayerController.AttackedThisFrame` and `MobSenses.Attack`: a
+- [x] `PlayerController.AttackedThisFrame` and `MobSenses.Attack`: a
   sphere in front of the player, *radius 0.9 m, centred 1.1 m ahead at
   chest height (1.2 m)*, from the camera's level heading.
-- [ ] Every skeleton whose capsule meets the sphere is `Stunned` for 2 s
+- [x] Every skeleton whose capsule meets the sphere is `Stunned` for 2 s
   (*a new hit restarts the 2 s*): it stands where it is, doesn't turn,
   doesn't copy moves or jumps (no echo, no lift; a stun in mid-jump drops
   it to the ground), doesn't wander. Afterwards it mirrors again if the
   player is near, else wanders.
-- [ ] The look: shaking as if hit by electricity: every bone jitters fast
+- [x] The look: shaking as if hit by electricity: every bone jitters fast
   (*~25 Hz, a few degrees, out of phase per bone*), the body flickers
   between small squashes and stretches, the arms jerk out from the sides;
   strongest at the hit, easing out over the 2 s. In `MobRig` as a shock
   layer driven by the stun's time left, so the springs carry on under it.
   *Feedback for the player (a sound, a flash) is left for later.*
-- [ ] Tests: capsule–sphere overlap (in front, behind, above, at the
+- [x] Tests: capsule–sphere overlap (in front, behind, above, at the
   edge); a hit skeleton has no wanted step and no lift for 2 s, then acts
   again; one out of the sphere or behind the player is untouched; a second
   hit restarts the time; no allocation.
-- [ ] Hand over: `--mob-near`, click at one in front.
+- [x] Hand over: `--mob-near`, click at one in front.
 
 #### 21. Stomp: landing on a skeleton squashes it, gone after 2 s (test first)
 - [ ] The player lands on one after a jump: falling (airborne, moving
@@ -1196,3 +1196,94 @@ join later. Defaults in *italics* are proposals: the user may change them.
   you stop at its body and it keeps facing and copying you, no collapse.
 - Not run: smoke test (memory), benches (no rendering or per-frame cost
   change: one branch less per skeleton).
+
+### Task 20: attack, LMB stuns skeletons for 2 s (2026-11-02)
+- **Files:** `scripts/PlayerAttack.cs` (new: `AttackSphere`, `PlayerAttack`),
+  `InputActions.cs` (`attack` on the left mouse button), `PlayerController.cs`,
+  `MobSenses.cs` (`Attack`), `MobStore.cs` (`MobAction.Stunned`), `MobBrain.cs`,
+  `MobKinds.cs` (stun and shock settings; the rattle's renamed), `MobPose.cs`,
+  `MobRig.cs` (the shock layer), `Mobs.cs`, `TuningLayout.cs` /
+  `TuningPanel.NodeSettings.cs` (the skeleton's *Stun* section),
+  `scenes/main.tscn` (the key hints: "LMB attack" after "Ctrl crouch"); tests in
+  `tests/TestRunner.MobStun.cs` (6 tests), `TestRunner.MobSkeleton.cs` (the rattle
+  test moved there as the shake test), `TestRunner.MobTuning.cs`. 199 unit tests
+  pass. On stubs first the five stun and shock tests failed; the sphere test passed
+  from the start (`AttackSphere` was written just before it), the click test failed
+  on a bound in the test itself (its last click landed at 0.40 s, when the cooldown
+  is over), fixed in the test.
+- **The click:** the input map is `InputActions` (project.godot has no `[input]`).
+  `PlayerController._UnhandledInput` passes every left click to `PlayerAttack.Press(captured)`:
+  only one made while the mouse is captured counts, so the click that captures the
+  mouse (the same handler recaptures it, after) and clicks on the pause menu or the
+  tuning panel (the GUI takes them, and the cursor is free while they are open) don't
+  attack. `PlayerAttack.Step(dt, AttackCooldown)` in `_Process` sets
+  **`PlayerController.AttackedThisFrame`**: at most one attack per 0.4 s (unscaled
+  time), a click during the cooldown is dropped, not kept. Not covered: a click that
+  refocuses the window while the OS kept the capture (normally the pause menu opens
+  on focus loss, so that click lands on the menu). As with a jump, an attack while time
+  stands still (T) is lost: the mobs don't decide then.
+- **The sphere:** `AttackSphere(Centre, Radius)` (scene space; `default`, radius 0,
+  hits nothing), `AttackSphere.InFront(feet, heading, reach, height, radius)`,
+  `Hits(in MobBody)`: the body's nearest point to the centre (the circle over the
+  height span, the task 18 body the plan calls a capsule) closer than the radius,
+  so the corner is round (tested: 0.6 m out and above hits, 0.7 / 0.7 doesn't).
+  `PlayerController.AttackSphere` from its exports `AttackRadius` 0.9, `AttackReach`
+  1.1, `AttackHeight` 1.2 (scaled by the eyes while crouching: 0.7 m crouched, a
+  small extension of the plan) along `Heading` (the camera's level yaw) and
+  `AttackCooldown` 0.4. These are the player's, so they have **no tuning row**
+  (inspector only); the skeleton's side has rows (below).
+- **Senses and brain:** `MobSenses.Attack` (`Mobs.Sense`: the player's sphere when
+  `AttackedThisFrame`, else `default`). In `Decide`, before anything else (the kind
+  switch, the startle, the mimic): a mob of a kind with `StunSeconds` > 0 whose body
+  (`MobBody.Of`, as it stood: lifted by a copied jump, checked before the step resets
+  the lift) the sphere meets begins `Stunned` for `StunSeconds` (2 s), whatever it
+  did; a new hit begins it again (full 2 s). `MobKindSettings.StunSeconds` is a data
+  flag like `StartleRadius`: 0 for every kind but the skeleton (only its page has
+  the row). `Stunned` runs in the timer `default` case: no step, turn, lift,
+  anticipation or crouch copy; then a wander action from the table, and the mimic
+  entry the next step if the player is within `MimicRadius`. `CanStartle`, the mimic
+  entry and `ZombieNotices` leave a stunned mob alone. A stunned skeleton keeps its
+  full body for the collisions, so the others and the player still push it.
+- **Look:** `MobPose.ShockStrength(left, kind)` = (left / `StunSeconds`)²: 1 at the
+  hit, easing out to 0; `MobPose.ShockOf(store, i, kind)` (0 unless stunned).
+  `MobPose.ShockAt(left, kind)` is the old rattle: a roll of ±`ShockRollDegrees` (3°)
+  at `ShockHz` (25 Hz) × the strength, 0 at the hit's moment and at the end (`Of`
+  returns it for `Stunned`; no hop, so a stun in mid-jump drops it at once).
+  `RattleDegrees`, `RattleHz`, `CollapsedAt` and `CollapseDrop/PopSeconds` are gone;
+  old saved `Rattle*` keys are ignored like other removed keys (tested). **Rig:**
+  `RigDrive` got `Shock` (the strength) and `ShockSeed` (`Mobs` passes the mob's
+  `EchoDelay`, any fixed number per mob, so skeletons hit together don't shake in
+  step); `RigState.Shock` and `ShockTime` (a clock that runs while shocked, starting
+  at the seed). `MobRig.Pose` lays the shock on top when `Shock` > 0: each bone turns
+  about its own right and front axes by up to `ShockDegrees` (5°) at its own share of
+  `ShockHz` (`ShockRates`, two rates per bone, golden-angle phases), the root squash
+  flickers ±`ShockSquash` (0.08) at 0.71 × `ShockHz`, the arms jerk out by
+  `ShockArmDegrees` (35°) × (0.75 + 0.25 sin), all × the strength. The springs never
+  see it (tested: gait, lean, head and squash stay those of a calm rig); with no shock
+  the pose is the calm one bit for bit (tested). The arms out stay below the in-air
+  arms, so within `MobRig.ReachFactor`.
+- **Tuning:** F7 → Mobs → Skeleton → *Stun (the player's left click hits it)*, between
+  *Copycat* and *Animation*: stunned for, bones jitter, rate, squash flicker, arms jerk
+  out, body shakes (keys `StunSeconds`, `ShockDegrees`, `ShockHz`, `ShockSquash`,
+  `ShockArmDegrees`, `ShockRollDegrees`). Validation: times and the rate ≥ 0, the
+  squash in [0, `MobKindSettings.MaxShockSquash` 0.5], the degrees finite. Checked in
+  a `--tune=skeleton` screenshot (nothing clipped), and the hint line in a default one
+  (it stays narrower than the second line).
+- **For task 21 (stomp):** the hit check in `Decide` runs for any action and
+  `continue`s, so an attack on a `Squashed` skeleton would stun it again: exclude
+  `Squashed` there (or give it no body). A stunned skeleton is upright with its full
+  body (`MobBody.Of`, `Hop` 0), so a landing on its skull finds it as on any other;
+  the stomp must override `Stunned`. **For task 22 (acts):** "not while stunned" is
+  `Action == Stunned`; the shock is a rig layer the same way the acts will be (see
+  `Pose`'s `shocked` branches). **For task 23:** README controls (LMB attack) and
+  *Behaviours* here still say nothing of the stun.
+- **Bench:** not run. No shader change; per frame it adds a branch per mob in
+  `Decide` (one sphere test per skeleton only in an attack frame), one per rigged mob
+  in `Draw` and in `Pose`; the shock's sines run only for stunned mobs.
+- **Hand over (the user's):** `--mob-near`, face a skeleton within ~2 m and left-click:
+  it freezes where it is and shakes (bones jittering, the body flickering, arms
+  jerked out), strongest at once and dying away over 2 s, then copies you again; a
+  click during the stun starts it again; clicks within 0.4 s of a hit do nothing; the
+  click that returns to mouse look, or one on the Esc menu or F7 panel, doesn't hit.
+  The shock's amounts are on F7 → Mobs → Skeleton → *Stun*.
+- Not run: smoke test (memory), benches. Not judged in motion (the user's).

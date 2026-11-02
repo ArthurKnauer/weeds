@@ -92,12 +92,24 @@ public sealed class MobKindSettings
     /// <summary>How fast a mimicking skeleton turns to face the player (degrees per second).</summary>
     public float MimicTurnRateDegrees { get; set; } = 240f;
     /// <summary>
-    /// The rattle (<see cref="MobPose.CollapsedAt"/>): a roll jitter of this amplitude (degrees) and
-    /// rate (Hz). Nothing plays it since the collapse went (spooky-mobs task 19), and it has no
-    /// tuning row; task 20's shock (the stun) starts from it and renames it.
+    /// How long (s) the player's attack stuns the mob (<see cref="MobAction.Stunned"/>; a new hit
+    /// starts it again). 0: the attack doesn't touch it (every kind but the skeleton).
     /// </summary>
-    public float RattleDegrees { get; set; } = 8f;
-    public float RattleHz { get; set; } = 9f;
+    public float StunSeconds { get; set; }
+    /// <summary>
+    /// The stunned skeleton's shock, as if hit by electricity: strongest at the hit and easing
+    /// out over the stun (<see cref="MobPose.ShockStrength"/>). Its rig's bones each jitter by up
+    /// to <see cref="ShockDegrees"/> at about <see cref="ShockHz"/>, out of phase, the body flickers
+    /// between squashes and stretches of <see cref="ShockSquash"/> of its height and the arms jerk
+    /// out from the sides by up to <see cref="ShockArmDegrees"/> (<see cref="MobRig"/>); the whole
+    /// body shakes on its feet, a roll of <see cref="ShockRollDegrees"/> at <see cref="ShockHz"/>
+    /// (<see cref="MobPose.ShockAt"/>, what was the collapse's rattle until spooky-mobs task 20).
+    /// </summary>
+    public float ShockDegrees { get; set; } = 5f;
+    public float ShockHz { get; set; } = 25f;
+    public float ShockSquash { get; set; } = 0.08f;
+    public float ShockArmDegrees { get; set; } = 35f;
+    public float ShockRollDegrees { get; set; } = 3f;
     /// <summary>
     /// A copying skeleton plays the player's moves (<see cref="PlayerEcho"/>: sideways steps
     /// mirrored, jumps, crouches) this late (s): each skeleton draws its own delay once,
@@ -249,7 +261,7 @@ public sealed class MobKindSettings
             (Radius, nameof(Radius)), (Height, nameof(Height)), (StartleRadius, nameof(StartleRadius)),
             (HopSeconds, nameof(HopSeconds)), (HopHeight, nameof(HopHeight)),
             (MimicRadius, nameof(MimicRadius)), (MimicSquashRate, nameof(MimicSquashRate)), (MimicTurnRateDegrees, nameof(MimicTurnRateDegrees)),
-            (RattleHz, nameof(RattleHz)),
+            (StunSeconds, nameof(StunSeconds)), (ShockHz, nameof(ShockHz)),
             (EchoDelayMinSeconds, nameof(EchoDelayMinSeconds)), (EchoDelayMaxSeconds, nameof(EchoDelayMaxSeconds)),
             (AnticipationSeconds, nameof(AnticipationSeconds)), (BobHeight, nameof(BobHeight)),
             (LeanDegreesPerSpeed, nameof(LeanDegreesPerSpeed)), (HeadDamping, nameof(HeadDamping)), (SquashStretch, nameof(SquashStretch)),
@@ -278,7 +290,8 @@ public sealed class MobKindSettings
         }
         foreach ((float value, string name) in new[]
         {
-            (RattleDegrees, nameof(RattleDegrees)), (ConfusedSpinDegrees, nameof(ConfusedSpinDegrees)),
+            (ShockDegrees, nameof(ShockDegrees)), (ShockArmDegrees, nameof(ShockArmDegrees)), (ShockRollDegrees, nameof(ShockRollDegrees)),
+            (ConfusedSpinDegrees, nameof(ConfusedSpinDegrees)),
             (SwayDegrees, nameof(SwayDegrees)), (LegSwingDegrees, nameof(LegSwingDegrees)), (ArmSwingDegrees, nameof(ArmSwingDegrees)),
             (WobbleDegrees, nameof(WobbleDegrees)), (HugPitchDegrees, nameof(HugPitchDegrees)),
             (NapPitchDegrees, nameof(NapPitchDegrees)), (BonkPitchDegrees, nameof(BonkPitchDegrees)),
@@ -289,6 +302,7 @@ public sealed class MobKindSettings
                 errors.Add($"{Name}: {name} must be a finite number (is {value}).");
         }
         InRange(errors, MimicSquash, 0f, MobPose.MaxSquash);
+        InRange(errors, ShockSquash, 0f, MaxShockSquash);
         InRange(errors, SightHalfAngleDegrees, 0f, 180f);
         // The echo must still hold the moment a copying skeleton plays.
         float echoed = MathF.Max(EchoDelayMinSeconds, EchoDelayMaxSeconds) + AnticipationSeconds;
@@ -306,6 +320,9 @@ public sealed class MobKindSettings
     }
 
     private string Name => MobKinds.Name(Kind);
+
+    /// <summary>The most <see cref="ShockSquash"/> takes: the flicker stays a flicker, not a collapse.</summary>
+    public const float MaxShockSquash = 0.5f;
 
     private void InRange(List<string> errors, float value, float min, float max, [CallerArgumentExpression(nameof(value))] string name = "")
     {
@@ -332,6 +349,7 @@ public sealed class MobKindSettings
         skeleton.Radius = 0.3f * skeletonScale;
         skeleton.Height = 1.432f * skeletonScale;
         skeleton.Collides = true;
+        skeleton.StunSeconds = 2f; // only the skeleton is stunned by the player's attack
 
         MobKindSettings zombie = kinds[(int)MobKind.Zombie];
         zombie.Radius = 0.3f;

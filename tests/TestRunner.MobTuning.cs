@@ -23,6 +23,8 @@ public partial class TestRunner
             ("Beta a of 0", k => k.Brain.TurnBetaA = 0),
             ("a negative radius", k => k.Radius = -0.3f),
             ("a squash beyond MaxSquash", k => k.MimicSquash = 0.95f),
+            ("a shock squash beyond MaxShockSquash", k => k.ShockSquash = 0.6f),
+            ("a negative stun", k => k.StunSeconds = -1f),
             ("a view cone over 180°", k => k.SightHalfAngleDegrees = 200f),
             ("a NaN time", k => k.NapMinSeconds = float.NaN),
             ("an infinite pitch", k => k.NapPitchDegrees = float.PositiveInfinity),
@@ -40,6 +42,9 @@ public partial class TestRunner
         fine.ConfusedSpinDegrees = -90f;
         Check(fine.Validate().Count == 0, $"min above max, a front nap or a spin to the right: {string.Join(" ", fine.Validate())}");
     }
+
+    /// <summary>The skeleton's settings that went: the collapse (task 19) and its rattle (task 20, now the shock's ShockRollDegrees and ShockHz).</summary>
+    private static readonly string[] RemovedSkeletonKeys = ["CollapseMinSpeed", "CollapseSeconds", "CollapseSquash", "RattleDegrees", "RattleHz"];
 
     [Test("Mobs tab: each kind's settings act live, save per kind, reject bad values; old keys become the skeleton's, removed ones are ignored")]
     private async Task MobTuningPerKind()
@@ -65,8 +70,9 @@ public partial class TestRunner
             old.SetValue("Mobs.mummy", TuningLayout.MobSpawnWeight, 0.9f);
             old.SetValue("Mobs.tree", "CreepSpeed", -1f); // out of range: kept out
             old.SetValue("Mobs.tree", "WatchRadius", 3f);
-            // The collapse's keys, removed in spooky-mobs task 19, beside a key that still exists.
-            foreach (string removed in new[] { "CollapseMinSpeed", "CollapseSeconds", "CollapseSquash" })
+            // The collapse's keys, removed in spooky-mobs task 19 (the rattle's in task 20, renamed for
+            // the shock), beside a key that still exists.
+            foreach (string removed in RemovedSkeletonKeys)
                 old.SetValue("Mobs.skeleton", removed, 0.6f); // valid then, and not a default
             old.SetValue("Mobs.skeleton", "MimicRadius", 12f);
             panel.ApplyValues(old);
@@ -86,7 +92,7 @@ public partial class TestRunner
             Check(saved.HasSectionKey("Mobs.zombie", "ChaseSpeed") && saved.HasSectionKey("Mobs.mummy", TuningLayout.MobSpawnWeight)
                 && saved.HasSectionKey("Mobs.tree", "WatchRadius"), "each kind's values are saved in its section");
             Check(!saved.HasSectionKey("Mobs.tree", "CreepSpeed"), "the rejected value is not saved");
-            foreach (string removed in new[] { "CollapseMinSpeed", "CollapseSeconds", "CollapseSquash" })
+            foreach (string removed in RemovedSkeletonKeys)
                 Check(!saved.HasSectionKey("Mobs.skeleton", removed), $"the removed key {removed} is saved again");
 
             var both = new ConfigFile();

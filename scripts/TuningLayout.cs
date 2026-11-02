@@ -421,6 +421,15 @@ public static class TuningLayout
                     K(MobKind.Skeleton, nameof(MobKindSettings.EchoDelayMaxSeconds), "plays moves late: to (s)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.AnticipationSeconds), "crouches before a jump (s)"),
                 }),
+                new("Stun (the player's left click hits it)", new TuningEntry[]
+                {
+                    K(MobKind.Skeleton, nameof(MobKindSettings.StunSeconds), "stunned for (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.ShockDegrees), "shock: bones jitter (°)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.ShockHz), "shock: rate (Hz)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.ShockSquash), "shock: squash flicker (of height)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.ShockArmDegrees), "shock: arms jerk out (°)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.ShockRollDegrees), "shock: body shakes (°)"),
+                }),
                 new("Animation (procedural rig)", new TuningEntry[]
                 {
                     K(MobKind.Skeleton, nameof(MobKindSettings.StrideLength), "step length (m)"),

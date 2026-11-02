@@ -57,6 +57,12 @@ public readonly record struct MobSenses
     public PlayerEcho? Echo { get; init; }
     /// <summary>Now on the mobs' clock (s), the time the <see cref="Echo"/> was last recorded at.</summary>
     public double Time { get; init; }
+    /// <summary>
+    /// The player's hit this frame (<see cref="PlayerController.AttackedThisFrame"/>, scene
+    /// space): every mob of a kind that can be stunned (<see cref="MobKindSettings.StunSeconds"/>)
+    /// whose body it meets is <see cref="MobAction.Stunned"/>. <c>default</c>: no attack.
+    /// </summary>
+    public AttackSphere Attack { get; init; }
 
     /// <summary>
     /// True when a mob at <paramref name="position"/> with radius

@@ -36,10 +36,20 @@ public struct RigState
     public float Arms, ArmsRate;
     /// <summary>The last lift of the feet (m) and how fast it changed (m/s, + rising).</summary>
     public float Lift, LiftRate;
+    /// <summary>
+    /// The shock layer (a stun): its strength now (0 none … 1 at the hit, <see cref="RigDrive.Shock"/>)
+    /// and its clock (s), which runs while there is a shock and starts at the mob's
+    /// <see cref="RigDrive.ShockSeed"/>, so two mobs hit together don't shake in step.
+    /// </summary>
+    public float Shock, ShockTime;
 }
 
-/// <summary>What drives a rig this frame: how the mob moves, faces and lifts off (<see cref="MobStore"/>).</summary>
-public readonly record struct RigDrive(Vector2 Velocity, float Heading, float Lift, float Anticipation);
+/// <summary>
+/// What drives a rig this frame: how the mob moves, faces and lifts off (<see cref="MobStore"/>),
+/// and how strong its shock is (a stun, <see cref="MobPose.ShockOf"/>; 0 none), with a fixed
+/// number in [0, 1) per mob that offsets its shock's clock (<see cref="RigState.ShockTime"/>).
+/// </summary>
+public readonly record struct RigDrive(Vector2 Velocity, float Heading, float Lift, float Anticipation, float Shock = 0f, float ShockSeed = 0f);
 
 /// <summary>
 /// The procedural animation of a rigged mob (the skeleton; docs/spooky-mobs.md,
@@ -138,13 +148,29 @@ public static class MobRig
         float nod = state.Gait * Mathf.DegToRad(HeadNodDegrees) * MathF.Cos(2f * state.Phase);
         var head = new Vector2(-0.6f * state.Lean.X + nod - 0.05f * state.LiftRate, -0.7f * (state.Lean.Y + sway));
         Spring(ref state.Head, ref state.HeadRate, head, kind.HeadSpringHz, kind.HeadDamping, dt);
+
+        // The shock (a stun) is a layer on top, read by Pose: the springs above carry on under it.
+        if (drive.Shock > 0f)
+        {
+            if (!(state.Shock > 0f))
+                state.ShockTime = drive.ShockSeed;
+            state.ShockTime += dt;
+            state.Shock = drive.Shock;
+        }
+        else
+            state.Shock = 0f;
     }
 
     /// <summary>
     /// The bone transforms (mesh space, <see cref="RigBone"/> order) of
     /// <paramref name="state"/> with <paramref name="anticipation"/> (0 … 1) for a
     /// mesh whose bones turn about <paramref name="pivots"/>. <c>default</c> state
-    /// stands at rest with the arms hanging.
+    /// stands at rest with the arms hanging. A shock (<see cref="RigState.Shock"/>, a stun) lays
+    /// on top, as if hit by electricity: every bone jitters by up to
+    /// <see cref="MobKindSettings.ShockDegrees"/> at about <see cref="MobKindSettings.ShockHz"/>, each
+    /// at its own rate and phase, the body flickers between squashes and stretches of
+    /// <see cref="MobKindSettings.ShockSquash"/> and the arms jerk out from the sides by up to
+    /// <see cref="MobKindSettings.ShockArmDegrees"/>, all scaled by the shock's strength.
     /// </summary>
     public static void Pose(in RigState state, float anticipation, MobKindSettings kind, ReadOnlySpan<Vector3> pivots, Span<Transform3D> bones)
     {
@@ -157,15 +183,23 @@ public static class MobRig
         float squash = state.Squash + AnticipationSquash * antic * stretchy;
         if (state.Lift > 0f)
             squash -= MathF.Min(StretchMax, MathF.Abs(state.LiftRate) * StretchPerSpeed) * stretchy;
+        bool shocked = state.Shock > 0f;
+        if (shocked)
+            squash += kind.ShockSquash * state.Shock * MathF.Sin(ShockWave(state, kind, ShockSquashRate, ShockSquashPhase));
         float up = Math.Clamp(1f - squash, 0.4f, 1.6f), across = 1f / MathF.Sqrt(up);
         var root = new Transform3D(new Basis(Vector3.Back, sway) * Basis.FromScale(new Vector3(across, up, across)), new Vector3(0f, bob, 0f));
 
         // Torso: the lean, and the shoulders twisting against the hips.
         float twist = g * Mathf.DegToRad(TwistDegrees) * sinPhase;
         Basis torsoTurn = new Basis(Vector3.Right, state.Lean.X) * new Basis(Vector3.Back, state.Lean.Y) * new Basis(Vector3.Up, twist);
+        if (shocked)
+            torsoTurn *= Jitter(state, kind, RigBone.Torso);
         Transform3D torso = root * About(pivots[(int)RigBone.Torso], torsoTurn);
         bones[(int)RigBone.Torso] = torso;
-        bones[(int)RigBone.Head] = torso * About(pivots[(int)RigBone.Head], new Basis(Vector3.Right, state.Head.X) * new Basis(Vector3.Back, state.Head.Y));
+        Basis headTurn = new Basis(Vector3.Right, state.Head.X) * new Basis(Vector3.Back, state.Head.Y);
+        if (shocked)
+            headTurn *= Jitter(state, kind, RigBone.Head);
+        bones[(int)RigBone.Head] = torso * About(pivots[(int)RigBone.Head], headTurn);
 
         // Which way it walks, in its own frame (x: to its left, z: forward); forward when standing.
         Vector2 local = state.Local;
@@ -179,18 +213,55 @@ public static class MobRig
         float swing = g * Mathf.DegToRad(kind.ArmSwingDegrees) * sinPhase;
         float back = Mathf.DegToRad(AnticipationArmDegrees) * antic;
         float flap = 0.5f * swing * sideShare;
-        bones[(int)RigBone.ArmL] = torso * About(pivots[(int)RigBone.ArmL],
-            new Basis(Vector3.Right, swing * forwardShare + back) * new Basis(Vector3.Back, -(hang - flap)));
-        bones[(int)RigBone.ArmR] = torso * About(pivots[(int)RigBone.ArmR],
-            new Basis(Vector3.Right, -swing * forwardShare + back) * new Basis(Vector3.Back, hang + flap));
+        Basis armL = new Basis(Vector3.Right, swing * forwardShare + back) * new Basis(Vector3.Back, -(hang - flap));
+        Basis armR = new Basis(Vector3.Right, -swing * forwardShare + back) * new Basis(Vector3.Back, hang + flap);
+        if (shocked)
+        {
+            // Jerked out from the sides (towards the T-pose, less hanging), each arm in its own rhythm.
+            armL = armL * new Basis(Vector3.Back, ArmJerk(state, kind, RigBone.ArmL)) * Jitter(state, kind, RigBone.ArmL);
+            armR = armR * new Basis(Vector3.Back, -ArmJerk(state, kind, RigBone.ArmR)) * Jitter(state, kind, RigBone.ArmR);
+        }
+        bones[(int)RigBone.ArmL] = torso * About(pivots[(int)RigBone.ArmL], armL);
+        bones[(int)RigBone.ArmR] = torso * About(pivots[(int)RigBone.ArmR], armR);
 
         // Legs: swinging along the walk (the left one forward first), tucked forward in the air.
         var axis = new Vector3(-dir.Y, 0f, dir.X); // turns the hanging leg towards dir
         float legSwing = g * Mathf.DegToRad(kind.LegSwingDegrees) * sinPhase;
         Basis tuck = new(Vector3.Right, -Mathf.DegToRad(LegTuckDegrees) * state.Arms);
-        bones[(int)RigBone.LegL] = root * About(pivots[(int)RigBone.LegL], tuck * new Basis(axis, legSwing));
-        bones[(int)RigBone.LegR] = root * About(pivots[(int)RigBone.LegR], tuck * new Basis(axis, -legSwing));
+        Basis legL = tuck * new Basis(axis, legSwing), legR = tuck * new Basis(axis, -legSwing);
+        if (shocked)
+        {
+            legL *= Jitter(state, kind, RigBone.LegL);
+            legR *= Jitter(state, kind, RigBone.LegR);
+        }
+        bones[(int)RigBone.LegL] = root * About(pivots[(int)RigBone.LegL], legL);
+        bones[(int)RigBone.LegR] = root * About(pivots[(int)RigBone.LegR], legR);
     }
+
+    // The shock's rhythm: each bone's jitter at its own share of ShockHz (two axes, two rates) and
+    // phase (golden-angle steps), so no two bones move in step; the squash and the arms' jerks apart.
+    private static readonly float[] ShockRates = [1.00f, 1.17f, 0.89f, 1.08f, 0.94f, 1.23f];
+    private const float ShockSecondRate = 0.83f, ShockSecondPhase = 1.3f, GoldenAngle = 2.39996f;
+    private const float ShockSquashRate = 0.71f, ShockSquashPhase = 0.4f, ShockArmRate = 0.53f;
+
+    // The phase (rad) of a shock wave at rate × ShockHz plus phase, on the rig's shock clock.
+    private static float ShockWave(in RigState state, MobKindSettings kind, float rate, float phase) =>
+        MathF.Tau * kind.ShockHz * rate * state.ShockTime + phase;
+
+    // A bone's jitter: a small turn about its own right and front axes, scaled by the shock's strength.
+    private static Basis Jitter(in RigState state, MobKindSettings kind, RigBone bone)
+    {
+        int b = (int)bone;
+        float amount = Mathf.DegToRad(kind.ShockDegrees) * state.Shock, phase = b * GoldenAngle;
+        float x = amount * MathF.Sin(ShockWave(state, kind, ShockRates[b], phase));
+        float z = amount * MathF.Sin(ShockWave(state, kind, ShockRates[b] * ShockSecondRate, phase + ShockSecondPhase));
+        return new Basis(Vector3.Right, x) * new Basis(Vector3.Back, z);
+    }
+
+    // How far (rad) an arm is jerked out from hanging: three quarters steady, a quarter jerking, scaled by the shock.
+    private static float ArmJerk(in RigState state, MobKindSettings kind, RigBone arm) =>
+        Mathf.DegToRad(kind.ShockArmDegrees) * state.Shock
+        * (0.75f + 0.25f * MathF.Sin(ShockWave(state, kind, ShockRates[(int)arm] * ShockArmRate, (int)arm * GoldenAngle)));
 
     /// <summary>Writes <paramref name="bones"/> (<see cref="BoneCount"/>) into <paramref name="buffer"/> at <paramref name="offset"/>: three rows of x, y, z, origin each.</summary>
     public static void Pack(ReadOnlySpan<Transform3D> bones, Span<float> buffer, int offset)

@@ -98,7 +98,12 @@ public static class MobBrain
     /// freezes exactly while <see cref="Watched"/> (first, so no rule moves it, at any distance), and
     /// unwatched within its <see cref="MobKindSettings.CreepRadius"/> creeps towards the player
     /// (<see cref="MobAction.Creep"/>), stopping <see cref="MobKindSettings.CreepStopDistance"/> away;
-    /// farther off it wanders. It never hops.
+    /// farther off it wanders. It never hops. Before all of these, the player's attack
+    /// (<see cref="MobSenses.Attack"/>) stuns every mob of a kind with a
+    /// <see cref="MobKindSettings.StunSeconds"/> (the skeleton) whose body (<see cref="MobBody.Of"/>) it
+    /// meets: <see cref="MobAction.Stunned"/>, standing on a timer, no turn, step, lift or copy and no
+    /// hop at a jump; a new hit starts the time again; then it draws a wander action (and copies again
+    /// if the player is near).
     /// Turns happen here, at most the turn rate · dt per step.
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
     /// </summary>
@@ -125,7 +130,7 @@ public static class MobBrain
     /// </summary>
     public static bool CanStartle(MobStore store, int i) => store.Action[i] switch
     {
-        MobAction.Startled or MobAction.Nap or MobAction.Woken => false,
+        MobAction.Startled or MobAction.Nap or MobAction.Woken or MobAction.Stunned => false,
         _ => true,
     };
 
@@ -144,11 +149,14 @@ public static class MobBrain
         MobAction[] action = store.Action;
         MobKind[] kind = store.Kind;
         bool jumped = kinds != null && senses.Jumped;
+        bool attacked = kinds != null && senses.Attack.Radius > 0f;
         Vector2 player = senses.Player;
         for (int i = 0; i < count; i++)
         {
             MobKindSettings? kindSettings = kinds?[(int)kind[i]];
             MobBrainSettings settings = single ?? kindSettings!.Brain;
+            // Hit by the player's attack: its body as it stood (lifted by a copied jump), before this step resets the lift.
+            bool hit = attacked && kindSettings!.StunSeconds > 0f && senses.Attack.Hits(MobBody.Of(store, i, kindSettings, position[i]));
             desired[i] = Vector2.Zero;
             store.Lift[i] = 0f;
             store.Anticipation[i] = 0f;
@@ -157,6 +165,12 @@ public static class MobBrain
             // An action begun here starts now and advances from the next step, like any action that begins.
             float toPlayer = kindSettings != null ? position[i].DistanceSquaredTo(player) : float.PositiveInfinity;
             float hopRadius = kindSettings?.StartleRadius ?? 0f;
+            if (hit)
+            {
+                // Stunned, whatever it did (a stun restarts): it stands, copying nothing, dropped from a jump.
+                Begin(store, i, MobAction.Stunned, kindSettings!.StunSeconds);
+                continue;
+            }
             if (kindSettings != null)
             {
                 switch (kind[i])
@@ -191,7 +205,7 @@ public static class MobBrain
                 Begin(store, i, MobAction.Startled, Mathf.Max(0f, kindSettings!.HopSeconds));
                 continue;
             }
-            if (kindSettings != null && kind[i] == MobKind.Skeleton && action[i] is not (MobAction.Mimic or MobAction.Startled)
+            if (kindSettings != null && kind[i] == MobKind.Skeleton && action[i] is not (MobAction.Mimic or MobAction.Startled or MobAction.Stunned)
                 && toPlayer < kindSettings.MimicRadius * kindSettings.MimicRadius)
             {
                 Begin(store, i, MobAction.Mimic, 0f); // no squash yet
@@ -311,7 +325,7 @@ public static class MobBrain
                     heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, settings.TurnRateDegrees)) * dt);
                     done = heading[i] == target[i];
                     break;
-                default: // Wait, Startled: standing, on a timer
+                default: // Wait, Startled, Stunned: standing, on a timer (stunned: no step, turn, lift or copy)
                     left[i] -= dt;
                     done = left[i] <= 0f;
                     break;
@@ -506,7 +520,7 @@ public static class MobBrain
     private static bool ZombieNotices(MobStore store, int i, MobKindSettings zombie, in MobSenses senses, float toPlayer)
     {
         MobAction now = store.Action[i];
-        if (now is MobAction.Hug or MobAction.Confused or MobAction.Startled)
+        if (now is MobAction.Hug or MobAction.Confused or MobAction.Startled or MobAction.Stunned)
             return false;
         bool chasing = now == MobAction.Chase;
         if (!chasing && (store.Cooldown[i] > 0f || !SeesPlayer(senses, store.Position[i], store.Heading[i], zombie)))

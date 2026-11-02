@@ -103,6 +103,13 @@ public partial class Mobs : Node3D, IBodies
     /// <summary>The mobs (null with <c>--no-mobs</c> or a broken setup).</summary>
     public MobStore? Store => _store;
 
+    /// <summary>
+    /// What happened to the mobs this frame (<see cref="MobEvent"/>: stuns, squashes, and the
+    /// footfalls of the rigged mobs within <see cref="RigRadius"/>), told one by one at the end of
+    /// <c>_Process</c>: the sounds (<see cref="MobAudio"/>).
+    /// </summary>
+    public event Action<MobEvent>? Happened;
+
     /// <summary>Floats per instance in the MultiMesh buffer: a 3×4 transform, then the custom data.</summary>
     public const int InstanceFloats = 16;
 
@@ -136,6 +143,8 @@ public partial class Mobs : Node3D, IBodies
     public const float RigRadius = 60f;
     /// <summary>The highest lift (m) the echo copies: a fall from a cliff or a fly isn't a jump.</summary>
     public const float MaxEchoLift = 3f;
+    /// <summary>This frame's events (<see cref="Happened"/>), kept so they don't allocate.</summary>
+    private readonly System.Collections.Generic.List<MobEvent> _events = new();
     /// <summary>Fill the disc anew next frame: at the start, and after a count or seed change.</summary>
     private bool _refill = true;
 
@@ -255,12 +264,13 @@ public partial class Mobs : Node3D, IBodies
 
         // Scaled: time stop (T, the bench) freezes the mobs. Capped like the player's step.
         float dt = Mathf.Min((float)delta, 0.1f);
+        _events.Clear();
         if (dt > 0f)
         {
             _clock += dt;
             RecordEcho(target, teleported ? Vector2.Zero : (world - _lastTargetWorld) / dt);
             // Landed on a skeleton (or several): squashed, and the player bounces off on its next frame.
-            if (_motion!.Step(store, _kinds, Sense(centre), dt) > 0)
+            if (_motion!.Step(store, _kinds, Sense(centre), dt, _events) > 0)
                 Target.Bounce();
         }
         _lastTargetWorld = world;
@@ -270,6 +280,8 @@ public partial class Mobs : Node3D, IBodies
             PlaceOnGround(store, store.Count - added, centre);
         KeepBodies(store, centre);
         Draw(store, centre, dt);
+        foreach (MobEvent happened in _events)
+            Happened?.Invoke(happened);
     }
 
     /// <summary>
@@ -415,7 +427,10 @@ public partial class Mobs : Node3D, IBodies
                     // The shock's clock starts at the mob's echo draw: any fixed number per mob does.
                     var drive = new RigDrive(store.Velocity[i], heading[i], pose.Hop, store.Anticipation[i],
                         MobPose.ShockOf(store, i, _kinds[k]), store.EchoDelay[i], store.Act[i], MobActs.TimeIn(store, i), store.ActLength[i]);
+                    float phase = store.Rig[i].Phase;
                     MobRig.Animate(ref store.Rig[i], drive, _kinds[k], dt);
+                    if (MobRig.Stepped(phase, store.Rig[i].Phase, store.Rig[i].Gait))
+                        _events.Add(MobEvent.Of(store, i, MobEventKind.Step));
                     MobRig.Pose(store.Rig[i], store.Anticipation[i], _kinds[k], draw.Pivots, bones);
                     MobRig.Pack(bones, rig, 0);
                 }

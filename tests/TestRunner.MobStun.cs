@@ -162,6 +162,46 @@ public partial class TestRunner
         }
     }
 
+    [Test("Mob events: a stun and a squash are told once, where the skeleton stands; a miss tells nothing")]
+    private static void MobEventsOfHits()
+    {
+        var events = new System.Collections.Generic.List<MobEvent>();
+        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 1.5f, 3f);
+        store.GroundHeight[0] = 0.7f;
+        MobSenses senses = StrafingJumper();
+        MobBrain.Decide(store, kinds, senses, StunDt, events);
+        Check(events.Count == 0, $"no attack told {events.Count} events");
+        MobBrain.Decide(store, kinds, senses with { Attack = HitAlongX }, StunDt, events);
+        var at = new Vector3(store.Position[0].X, 0.7f, store.Position[0].Y);
+        Check(events.Count == 1 && events[0] == new MobEvent(MobEventKind.Stunned, MobKind.Skeleton, at),
+            $"the hit told {string.Join(", ", events)}, expected one stun at {at}");
+        events.Clear();
+        MobBrain.Decide(store, kinds, senses, StunDt, events);
+        Check(events.Count == 0, $"standing stunned told {events.Count} events");
+
+        var spot = new Vector2(5f, 3f);
+        MobStore landed = StandingMobs(MobKind.Skeleton, spot);
+        MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
+        MobBrain.Decide(landed, kinds, Landing(spot, skeleton.Height - 0.05f, 0.1f), StompDt, events);
+        Check(events.Count == 1 && events[0] == new MobEvent(MobEventKind.Squashed, MobKind.Skeleton, new Vector3(spot.X, 0f, spot.Y)),
+            $"the stomp told {string.Join(", ", events)}, expected one squash at {spot}");
+        events.Clear();
+        MobBrain.Decide(landed, kinds, Landing(spot, skeleton.Height - 0.05f, 0.1f), StompDt, events);
+        Check(events.Count == 0, $"landing on a flat one told {events.Count} events");
+    }
+
+    [Test("Sounds: the skeleton's 15 footsteps, rattle and oof and the attack's 13 wooshes load")]
+    private static void SkeletonSoundsLoad()
+    {
+        foreach ((string name, int count) in new[] { ("skeleton_footstep", 15), ("woosh", 13), ("skeleton_rattle", 1), ("skeleton_oof", 1) })
+        {
+            AudioStreamRandomizer variants = SoundFiles.Variants(name, 1f);
+            Check(variants.StreamsCount == count, $"{name}: {variants.StreamsCount} sounds, expected {count}");
+            for (int n = 0; n < variants.StreamsCount; n++)
+                Check(variants.GetStream(n) is AudioStreamWav { Data.Length: > 0 }, $"{name} {n + 1} is empty");
+        }
+    }
+
     [Test("Skeleton shock: the body shakes (a roll) within its amplitude both ways, strongest at the hit, upright at both ends")]
     private static void SkeletonShockShakes()
     {

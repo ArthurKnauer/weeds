@@ -168,6 +168,9 @@ public partial class PlayerController : Node3D
     /// <summary>A foot touches the ground; the argument is its strength, about 0.3 (gentle) to 1.2 (hard landing).</summary>
     public event Action<float>? Footstep;
 
+    /// <summary>The player hit (<see cref="AttackedThisFrame"/>), told in that frame, hit or miss.</summary>
+    public event Action? Attacked;
+
     /// <summary>Metres covered per footfall at a speed: longer strides when running.</summary>
     public static float StrideLength(float speed) => 0.9f + 0.2f * speed;
 
@@ -314,6 +317,8 @@ public partial class PlayerController : Node3D
         Crouching = !Flying && InputEnabled && Input.IsActionPressed(InputActions.Crouch);
         JumpedThisFrame = false;
         AttackedThisFrame = _attack.Step(dt, AttackCooldown);
+        if (AttackedThisFrame)
+            Attacked?.Invoke();
         bool sprinting = !Crouching && InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
         Vector3 position = Flying ? Fly(dt, input) : Walk(dt, input, sprinting);
         // Round the mobs first, then the boulders, so neither puts the player inside a boulder.

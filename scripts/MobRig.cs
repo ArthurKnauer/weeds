@@ -121,6 +121,17 @@ public static class MobRig
     private const float LandSquashPerSpeed = 1.2f, LandNodPerSpeed = 1.6f; // spring kicks per m/s of fall
     private const float LegTuckDegrees = 18f; // both legs forward in the air
 
+    /// <summary>The least <see cref="RigState.Gait"/> at which a foot lands audibly (<see cref="Stepped"/>): not a shuffle into a turn.</summary>
+    public const float StepGait = 0.3f;
+
+    /// <summary>
+    /// Whether a foot landed as one <see cref="Animate"/> took the walk cycle from <paramref name="before"/> to
+    /// <paramref name="after"/> (rad): it passed a multiple of π, the bottom of the bob, walking at a
+    /// <paramref name="gait"/> of at least <see cref="StepGait"/>. An advance stays below π (a step a frame).
+    /// </summary>
+    public static bool Stepped(float before, float after, float gait) =>
+        gait >= StepGait && (int)(before / MathF.PI) != (int)(after / MathF.PI);
+
     /// <summary>
     /// Advances <paramref name="state"/> by <paramref name="dt"/> s towards what
     /// <paramref name="drive"/> says, with <paramref name="kind"/>'s amounts.

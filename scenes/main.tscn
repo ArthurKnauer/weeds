@@ -41,6 +41,8 @@
 [ext_resource type="Script" path="res://scripts/SunShafts.cs" id="41_sun_shafts"]
 [ext_resource type="Script" uid="uid://dguk2irc23tf4" path="res://scripts/Clouds.cs" id="42_clouds_mode"]
 [ext_resource type="Script" path="res://scripts/Mobs.cs" id="43_mobs"]
+[ext_resource type="Script" path="res://scripts/AttackAudio.cs" id="44_attack_audio"]
+[ext_resource type="Script" path="res://scripts/MobAudio.cs" id="45_mob_audio"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -553,6 +555,14 @@ ShadingRate = NodePath("../../ShadingRate")
 script = ExtResource("22_footsteps")
 Player = NodePath("../Player")
 VolumeDb = -31.5
+
+[node name="AttackAudio" type="Node" parent="." node_paths=PackedStringArray("Player")]
+script = ExtResource("44_attack_audio")
+Player = NodePath("../Player")
+
+[node name="MobAudio" type="Node3D" parent="." node_paths=PackedStringArray("Mobs")]
+script = ExtResource("45_mob_audio")
+Mobs = NodePath("../Mobs")
 
 [node name="ShadingRate" type="Node" parent="." unique_id=1627690919 node_paths=PackedStringArray("Camera")]
 script = ExtResource("32_shading_rate")

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Meadow;
@@ -36,11 +37,12 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
     /// resolves, and writes each mob's <see cref="MobStore.Velocity"/> (what it really moved,
     /// pushes included). The player is <paramref name="senses"/>' (its feet are the centre
     /// of the near disc, its body <see cref="MobSenses.PlayerBody"/>). Returns how many mobs the
-    /// player squashed by landing on them (<see cref="MobBrain.Decide(MobStore, MobKindSettings[], in MobSenses, float)"/>).
+    /// player squashed by landing on them (<see cref="MobBrain.Decide(MobStore, MobKindSettings[], in MobSenses, float)"/>),
+    /// and adds the stuns and squashes to <paramref name="events"/> (when given).
     /// </summary>
-    public int Step(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt)
+    public int Step(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt, List<MobEvent>? events = null)
     {
-        int squashed = MobBrain.Decide(store, kinds, senses, dt);
+        int squashed = MobBrain.Decide(store, kinds, senses, dt, events);
         Vector2 centre = senses.Player;
         float nearSquared = Settings.NearRadius * Settings.NearRadius;
         int interval = Math.Max(1, Settings.FarUpdateInterval);

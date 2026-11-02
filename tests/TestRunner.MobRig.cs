@@ -238,6 +238,40 @@ public partial class TestRunner
             $"anticipation: the sole at {bones[(int)RigBone.LegL] * sole}, the height scaled by {bones[(int)RigBone.LegL].Basis.Y.Y}");
     }
 
+    [Test("Rig: a foot lands once per stride while walking (the phase past a multiple of π), never standing")]
+    private static void RigFootsteps()
+    {
+        Check(MobRig.Stepped(3.1f, 3.2f, 1f) && MobRig.Stepped(6.25f, 0.05f, 1f), "past π, or wrapping past 2π, isn't a step");
+        Check(!MobRig.Stepped(0.1f, 3.1f, 1f) && !MobRig.Stepped(2f, 2f, 1f), "within a half cycle, or not moving, is a step");
+        Check(!MobRig.Stepped(3.1f, 3.2f, MobRig.StepGait - 0.01f), "a shuffle below the step gait is a step");
+
+        MobKindSettings skeleton = MobKindSettings.Defaults()[(int)MobKind.Skeleton];
+        var state = default(RigState);
+        var walk = new RigDrive(new Vector2(0f, 1.2f), 0f, 0f, 0f);
+        int steps = 0;
+        for (int n = 0; n < 600; n++) // 10 s
+        {
+            float before = state.Phase;
+            MobRig.Animate(ref state, walk, skeleton, RigDt);
+            if (MobRig.Stepped(before, state.Phase, state.Gait))
+                steps++;
+        }
+        // About 12 m walked (less while it speeds up), a step per stride length.
+        float most = 12f / skeleton.StrideLength;
+        Check(steps > 0.85f * most && steps <= most + 1f, $"10 s at 1.2 m/s took {steps} steps, expected about {most:F0}");
+
+        int standing = 0;
+        var still = default(RigState);
+        for (int n = 0; n < 120; n++)
+        {
+            float before = still.Phase;
+            MobRig.Animate(ref still, new RigDrive(Vector2.Zero, 0f, 0f, 0f), skeleton, RigDt);
+            if (MobRig.Stepped(before, still.Phase, still.Gait))
+                standing++;
+        }
+        Check(standing == 0, $"standing still it took {standing} steps");
+    }
+
     [Test("Rig: the skeleton's GLB loads with six bones' pivots, two bones per vertex, at 1.5x")]
     private static void RigLoadsFromGlb()
     {

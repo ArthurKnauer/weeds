@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Meadow;
@@ -112,11 +113,18 @@ public static class MobBrain
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
     /// Returns how many mobs the player squashed in this step (the player bounces off them).
     /// </summary>
-    public static int Decide(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt)
+    public static int Decide(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt) => Decide(store, kinds, senses, dt, null);
+
+    /// <summary>
+    /// <see cref="Decide(MobStore, MobKindSettings[], in MobSenses, float)"/>, adding to
+    /// <paramref name="events"/> (when given) each stun and squash it began
+    /// (<see cref="MobEventKind.Stunned"/>, <see cref="MobEventKind.Squashed"/>).
+    /// </summary>
+    public static int Decide(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt, List<MobEvent>? events)
     {
         if (kinds.Length < MobKinds.Count)
             throw new ArgumentException($"{kinds.Length} kind settings for {MobKinds.Count} kinds", nameof(kinds));
-        return Decide(store, null, kinds, senses, dt);
+        return Decide(store, null, kinds, senses, dt, events);
     }
 
     /// <summary>
@@ -146,7 +154,7 @@ public static class MobBrain
     /// <see cref="Decide(MobStore, MobKindSettings[], in MobSenses, float)"/> with one wander
     /// brain for every mob, whatever its kind, and no senses: the wander table only.
     /// </summary>
-    public static void Decide(MobStore store, MobBrainSettings settings, float dt) => Decide(store, settings, null, default, dt);
+    public static void Decide(MobStore store, MobBrainSettings settings, float dt) => Decide(store, settings, null, default, dt, null);
 
     /// <summary>
     /// Whether mob <paramref name="i"/> can be startled now: not while it hops
@@ -163,8 +171,9 @@ public static class MobBrain
     };
 
     // Each mob by `single`, or when that is null by its kind's settings in `kinds` (and only then with
-    // senses). Returns how many mobs the player squashed.
-    private static int Decide(MobStore store, MobBrainSettings? single, MobKindSettings[]? kinds, in MobSenses senses, float dt)
+    // senses). Returns how many mobs the player squashed; adds the stuns and squashes to `events` (when given).
+    private static int Decide(MobStore store, MobBrainSettings? single, MobKindSettings[]? kinds, in MobSenses senses, float dt,
+        List<MobEvent>? events)
     {
         int count = store.Count;
         Vector2[] desired = store.Desired;
@@ -212,6 +221,7 @@ public static class MobBrain
             {
                 // Squashed, whatever it did (a stun too): flat at once, dropped from a copied jump.
                 Begin(store, i, MobAction.Squashed, kindSettings!.SquashedSeconds);
+                events?.Add(MobEvent.Of(store, i, MobEventKind.Squashed));
                 squashed++;
                 continue;
             }
@@ -221,6 +231,7 @@ public static class MobBrain
             {
                 // Stunned, whatever it did (a stun restarts): it stands, copying nothing, dropped from a jump.
                 Begin(store, i, MobAction.Stunned, kindSettings!.StunSeconds);
+                events?.Add(MobEvent.Of(store, i, MobEventKind.Stunned));
                 continue;
             }
             if (kindSettings != null)

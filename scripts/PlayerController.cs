@@ -252,10 +252,13 @@ public partial class PlayerController : Node3D
 
     public void SetFlying(bool flying)
     {
+        bool tookOff = flying && !Flying;
         Flying = flying;
         _grounded = false;
         _canDoubleJump = false;
         _flyLift = 0f;
+        if (tookOff)
+            TookOff?.Invoke();
     }
 
     /// <summary>False while a menu has the controls: no movement or looking (gravity still applies).</summary>
@@ -263,6 +266,9 @@ public partial class PlayerController : Node3D
 
     /// <summary>A foot touches the ground; the argument is its strength, about 0.3 (gentle) to 1.2 (hard landing).</summary>
     public event Action<float>? Footstep;
+
+    /// <summary>Flying switched on (<see cref="SetFlying"/>: F, the double jump or the menu), not when it was on already.</summary>
+    public event Action? TookOff;
 
     /// <summary>The player hit (<see cref="AttackedThisFrame"/>), told in that frame, hit or miss.</summary>
     public event Action? Attacked;

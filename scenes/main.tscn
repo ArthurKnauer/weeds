@@ -42,6 +42,7 @@
 [ext_resource type="Script" uid="uid://dguk2irc23tf4" path="res://scripts/Clouds.cs" id="42_clouds_mode"]
 [ext_resource type="Script" path="res://scripts/Mobs.cs" id="43_mobs"]
 [ext_resource type="Script" path="res://scripts/AttackAudio.cs" id="44_attack_audio"]
+[ext_resource type="Script" path="res://scripts/FlightAudio.cs" id="46_flight_audio"]
 [ext_resource type="Script" path="res://scripts/MobAudio.cs" id="45_mob_audio"]
 [ext_resource type="Script" path="res://scripts/AttackSlash.cs" id="46_attack_slash"]
 [ext_resource type="Texture2D" uid="uid://by4mqqueleqoy" path="res://assets/moon/moon.png" id="47_moon"]
@@ -583,6 +584,10 @@ VolumeDb = -31.5
 script = ExtResource("44_attack_audio")
 Player = NodePath("../Player")
 Cutting = NodePath("../GrassCutting")
+
+[node name="FlightAudio" type="Node" parent="." node_paths=PackedStringArray("Player")]
+script = ExtResource("46_flight_audio")
+Player = NodePath("../Player")
 
 [node name="MobAudio" type="Node3D" parent="." node_paths=PackedStringArray("Mobs")]
 script = ExtResource("45_mob_audio")

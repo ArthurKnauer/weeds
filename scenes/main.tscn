@@ -579,9 +579,10 @@ script = ExtResource("22_footsteps")
 Player = NodePath("../Player")
 VolumeDb = -31.5
 
-[node name="AttackAudio" type="Node" parent="." node_paths=PackedStringArray("Player")]
+[node name="AttackAudio" type="Node" parent="." node_paths=PackedStringArray("Player", "Cutting")]
 script = ExtResource("44_attack_audio")
 Player = NodePath("../Player")
+Cutting = NodePath("../GrassCutting")
 
 [node name="MobAudio" type="Node3D" parent="." node_paths=PackedStringArray("Mobs")]
 script = ExtResource("45_mob_audio")

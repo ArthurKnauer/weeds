@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -32,12 +33,16 @@ public partial class GrassCutting : Node
     private GrassClippings? _clippings;
     private GrassGpuField? _field;
     private bool _wasSweeping;
+    private bool _cutThisSwing;
     /// <summary>The tip last frame, from the feet then (world xz, m).</summary>
     private Vector2 _lastArm;
     /// <summary>Grown by about half a cell: the chord of each frame's slice misses a sliver of its arc.</summary>
     private const float Margin = 0.1f;
 
     public GrassCutMap Map => _map;
+
+    /// <summary>A swing cut grass: told once per swing, in the frame it first cut a cell.</summary>
+    public event Action? Cut;
 
     public override void _Ready()
     {
@@ -69,6 +74,13 @@ public partial class GrassCutting : Node
                 // the last tip's direction taken about the feet now, as the player walks.
                 Vector2 lastFar = _wasSweeping ? feet + _lastArm * Reach : far;
                 _map.CutQuad(feet, lastFar, far, feet, Margin, _newlyCut);
+                if (!_wasSweeping)
+                    _cutThisSwing = false;
+                if (_newlyCut.Count > 0 && !_cutThisSwing)
+                {
+                    _cutThisSwing = true;
+                    Cut?.Invoke();
+                }
                 Throw((arm - _lastArm) * Reach, dt);
             }
             _wasSweeping = avatar.Sweeping;

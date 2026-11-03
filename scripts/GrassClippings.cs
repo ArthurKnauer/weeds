@@ -12,7 +12,7 @@ namespace Meadow;
 public sealed class GrassClippings : IDisposable
 {
     private const float Gravity = 9.8f, Drag = 1.6f, LieSeconds = 2.5f, SinkSeconds = 0.8f;
-    private const float Width = 0.012f;
+    private const float Width = 0.04f;
 
     private readonly int _capacity;
     private readonly Vector3[] _position, _velocity, _spinAxis;

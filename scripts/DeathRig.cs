@@ -76,6 +76,11 @@ public sealed class DeathRig
     /// <summary>The robe's hem above the feet now (m): the hover, lowered by the crouch, bobbing.</summary>
     public float Hover => Mathf.Lerp(HoverHeight, CrouchHover, Crouch) + BobAmplitude * MathF.Sin(BobPhase);
 
+    /// <summary>The weapon sweeps through the slash now (after its wind-up, until a little past the
+    /// sweep's end, as the springs carry it on): when its trail is drawn (<see cref="WeaponTrail"/>).</summary>
+    public bool Sweeping => _swingTime >= WindUpSeconds && _swingTime < WindUpSeconds + SlashTiming.SweepSeconds + SweepCarry;
+    private const float SweepCarry = 0.05f;
+
     /// <summary>Which way the last slash went (<see cref="SlashTiming.Direction"/>: 1 left to right, −1 back; 0 none yet).</summary>
     public float SwingDirection => _slash.Direction;
 

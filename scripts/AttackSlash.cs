@@ -47,7 +47,8 @@ public struct SlashTiming
 }
 
 /// <summary>
-/// The attack made visible: a white arc across the screen (on the HUD, over everything) that
+/// The attack made visible in first person (in third person the scythe's own trail shows it,
+/// <see cref="WeaponTrail"/>): a white arc across the screen (on the HUD, over everything) that
 /// sweeps from one side to the other when the player attacks (<see cref="PlayerController.Attacked"/>),
 /// a bright head and a trail thinning and fading behind it, then fades out; the next attack sweeps
 /// back (<see cref="SlashTiming"/>). It runs on the unscaled step, like the attack, so it shows with
@@ -95,7 +96,8 @@ public partial class AttackSlash : Control
 
     private void OnAttacked()
     {
-        if (_holdAt < 0f)
+        // In third person the scythe draws its own trail (WeaponTrail).
+        if (_holdAt < 0f && !Player.ThirdPerson)
             _timing.Start();
     }
 

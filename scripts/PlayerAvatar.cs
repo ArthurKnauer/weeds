@@ -7,7 +7,7 @@ namespace Meadow;
 /// The player's body as the third-person camera sees it: Death (assets/player/death.glb,
 /// exported from death.blend by tools/export_death.py), floating, its bones driven by
 /// <see cref="DeathRig"/> from the player's motion and attacks. A top-level node under the
-/// player, so it hides with it; <see cref="PlayerController"/> owns it and updates it once
+/// player, so it hides with it, with the slash's trail (<see cref="WeaponTrail"/>); <see cref="PlayerController"/> owns it and updates it once
 /// per frame.
 /// </summary>
 public sealed class PlayerAvatar : IDisposable
@@ -17,6 +17,11 @@ public sealed class PlayerAvatar : IDisposable
     public const float Scale = 0.45f;
     /// <summary>The height (model space, the GLB's metres) the body leans about: the middle of the robe.</summary>
     private const float LeanPivot = 1.1f;
+    /// <summary>The weapon bone's length (the GLB's metres; death.blend, the GLB keeps no bone lengths):
+    /// its tail is the scythe's top end.</summary>
+    private const float WeaponLength = 3.134f;
+    /// <summary>Where the slash's trail starts along the weapon bone, a share of its length (it ends at the tail).</summary>
+    private const float TrailInner = 0.6f;
 
     // The bones as death.blend names them; Godot may write the '.' as '_'.
     private static readonly string[] HeadChain = ["Head.1", "Head.2", "Head.3"], TorsoChain = ["Torso.1", "Torso.2"];
@@ -25,6 +30,7 @@ public sealed class PlayerAvatar : IDisposable
     private readonly Node3D _root;
     private readonly Skeleton3D _skeleton;
     private readonly DeathRig _rig;
+    private readonly WeaponTrail _trail;
     private readonly int _head, _torso, _weapon;
     private readonly int[] _headChain, _torsoChain;
     private readonly Transform3D[] _rest;
@@ -48,6 +54,8 @@ public sealed class PlayerAvatar : IDisposable
         for (int b = 0; b < _rest.Length; b++)
             _rest[b] = _skeleton.GetBoneGlobalRest(b);
         // A Godot bone points along its +Y.
+        _trail = new WeaponTrail(parent);
+        _trail.SetVisible(visible);
         _rig = new DeathRig(
             Array.ConvertAll(_headChain, b => _rest[b].Basis.Y),
             Array.ConvertAll(_torsoChain, b => _rest[b].Basis.Y));
@@ -61,7 +69,11 @@ public sealed class PlayerAvatar : IDisposable
         return bone >= 0 ? bone : throw new InvalidOperationException($"{ScenePath}: no bone \"{name}\"");
     }
 
-    public void SetVisible(bool visible) => _root.Visible = visible;
+    public void SetVisible(bool visible)
+    {
+        _root.Visible = visible;
+        _trail.SetVisible(visible);
+    }
 
     /// <summary>The player attacked: the scythe swings with the slash.</summary>
     public void Attack() => _rig.Swing();
@@ -102,6 +114,10 @@ public sealed class PlayerAvatar : IDisposable
             _skeleton.SetBonePosePosition(b, local.Origin);
             _skeleton.SetBonePoseRotation(b, local.Basis.GetRotationQuaternion());
         }
+
+        // The slash's trail along the weapon bone's outer part (a bone points along its +Y).
+        Transform3D weapon = _skeleton.GlobalTransform * moved[_weapon] * _rest[_weapon];
+        _trail.Update(feet, weapon * new Vector3(0f, WeaponLength * TrailInner, 0f), weapon * new Vector3(0f, WeaponLength, 0f), _rig.Sweeping, dt);
     }
 
     private void Chain(Span<Transform3D> moved, int main, int[] links, ReadOnlySpan<Vector3> turns)
@@ -136,6 +152,7 @@ public sealed class PlayerAvatar : IDisposable
 
     public void Dispose()
     {
+        _trail.Dispose();
         if (GodotObject.IsInstanceValid(_root))
             _root.QueueFree();
     }

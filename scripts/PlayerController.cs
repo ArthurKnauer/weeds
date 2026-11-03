@@ -205,6 +205,9 @@ public partial class PlayerController : Node3D
     /// </summary>
     public float BodyHeading => float.IsNaN(_bodyHeading) ? Heading : _bodyHeading;
 
+    /// <summary>The body (Death), posed every frame, drawn only in third person; null without a head and camera.</summary>
+    public PlayerAvatar? Avatar => _avatar;
+
     /// <summary>How fast the body turns toward the view while it moves (1/s: the share of the
     /// remaining angle per second is 1 − e^−rate).</summary>
     [Export] public float BodyTurnRate { get; set; } = 10f;
@@ -482,13 +485,11 @@ public partial class PlayerController : Node3D
         GlobalPosition = position;
         AdvanceGait(dt, horizontal.Length(), wasGrounded, fallSpeed);
         UpdateCamera(dt, horizontal.Length(), sprinting);
-        if (ThirdPerson)
-        {
-            if (AttackedThisFrame)
-                _avatar?.Attack();
-            TurnBody(dt, input);
-            _avatar?.Update(position, BodyHeading, _velocity, !Flying && !_grounded, Crouching, dt);
-        }
+        // Posed in first person too, hidden: its scythe cuts the grass either way (GrassCutting).
+        if (AttackedThisFrame)
+            _avatar?.Attack();
+        TurnBody(dt, input);
+        _avatar?.Update(position, BodyHeading, _velocity, !Flying && !_grounded, Crouching, dt);
 
         ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
     }
@@ -499,7 +500,8 @@ public partial class PlayerController : Node3D
         if (AttackedThisFrame)
             _attackTurn = AttackCooldown;
         _attackTurn = Mathf.Max(_attackTurn - dt, 0f);
-        if (float.IsNaN(_bodyHeading))
+        // Through the eyes the body faces the view, so the scythe cuts ahead.
+        if (float.IsNaN(_bodyHeading) || !ThirdPerson)
             _bodyHeading = Heading;
         else if (input != Vector2.Zero || Speed > BodyStandSpeed || _attackTurn > 0f)
             _bodyHeading = Mathf.Wrap(_bodyHeading + Mathf.AngleDifference(_bodyHeading, Heading) * (1f - Mathf.Exp(-BodyTurnRate * dt)), -Mathf.Pi, Mathf.Pi);

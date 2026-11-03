@@ -155,8 +155,9 @@ void vertex() {
 	}
 
 	float t = UV.y;
-	float taper = pow(1.0 - t, blade_taper);
-	if (width_strips && !shadow_pass) {
+	// Stubble keeps its width to the cut (taper 0): a flat top.
+	float taper = b.cut ? 1.0 : pow(1.0 - t, blade_taper);
+	if (width_strips && !shadow_pass && !b.cut) {
 		float view_depth = max(-(VIEW_MATRIX * vec4(b.root, 1.0)).z, 0.05);
 		// abs: the projection flips y on some backends.
 		float pixels = b.width * abs(PROJECTION_MATRIX[1][1]) * 0.5 * VIEWPORT_SIZE.y / view_depth;

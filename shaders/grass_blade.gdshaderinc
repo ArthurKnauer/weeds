@@ -196,6 +196,7 @@ struct GrassBlade {
 	vec3 root_color;
 	float dither_keep;  // share of its pixels drawn (grass_blade_lod)
 	float roll;         // a random in [0, 1) for the pixel shader (dry tips), in 1/256 steps
+	bool cut;           // cut by the scythe (GrassCutMap): stubble, flat on top (no taper)
 };
 
 // A blade's grown height (m): its canopy's, varied by its own random r0 and its
@@ -281,6 +282,7 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 	b.width = width;
 	b.facing = facing_xz;
 	b.canopy = canopy;
+	b.cut = false;
 	b.field_normal = world_slope_normal(world.slope);
 	b.sheen = wind_sheen_term(gust * gust, wind_wave_detail(dist));
 	if (wind_turn) {
@@ -318,7 +320,8 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 // dither_keep (0 to 1) plus twice the roll in 1/256 steps (0, 2, ... 510).
 // Float32 keeps dither_keep to ~3e-5 there.
 void grass_blade_pack(GrassBlade b, out vec4 row0, out vec4 row1, out vec4 row2, out vec4 color, out vec4 custom) {
-	row0 = vec4(b.facing.x, b.bend.y, b.canopy, b.root.x);
+	// A cut blade's canopy is stored negative (a canopy is never below 0).
+	row0 = vec4(b.facing.x, b.bend.y, b.cut ? -max(b.canopy, 1e-4) : b.canopy, b.root.x);
 	row1 = vec4(b.facing.y, b.height, b.field_normal.x, b.root.y);
 	row2 = vec4(b.bend.x, b.width, b.field_normal.z, b.root.z);
 	color = vec4(b.tip_color, b.sheen);
@@ -332,7 +335,8 @@ GrassBlade grass_blade_unpack(mat4 model, vec4 color, vec4 custom) {
 	b.bend = vec2(model[0].z, model[1].x);
 	b.height = model[1].y;
 	b.width = model[1].z;
-	b.canopy = model[2].x;
+	b.canopy = abs(model[2].x);
+	b.cut = model[2].x < 0.0;
 	// A unit vector pointing up: y follows from x and z.
 	b.field_normal = vec3(model[2].y, sqrt(max(1.0 - model[2].y * model[2].y - model[2].z * model[2].z, 0.0)), model[2].z);
 	b.root = model[3].xyz;

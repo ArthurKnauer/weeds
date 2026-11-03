@@ -46,6 +46,7 @@
 [ext_resource type="Script" path="res://scripts/AttackSlash.cs" id="46_attack_slash"]
 [ext_resource type="Texture2D" uid="uid://by4mqqueleqoy" path="res://assets/moon/moon.png" id="47_moon"]
 [ext_resource type="Script" path="res://scripts/Bloom.cs" id="48_bloom"]
+[ext_resource type="Script" path="res://scripts/GrassCutting.cs" id="49_grass_cutting"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -389,6 +390,12 @@ script = ExtResource("43_mobs")
 Target = NodePath("../Player")
 Ground = NodePath("../Boulders")
 Terrain = NodePath("../Terrain")
+
+[node name="GrassCutting" type="Node" parent="." node_paths=PackedStringArray("Player", "Grass", "Ground")]
+script = ExtResource("49_grass_cutting")
+Player = NodePath("../Player")
+Grass = NodePath("../Grass")
+Ground = NodePath("../Terrain")
 
 [node name="Player" type="Node3D" parent="." unique_id=1450333719 node_paths=PackedStringArray("Ground", "Bodies", "Head", "Camera", "FaceAtStart")]
 script = ExtResource("4_player")

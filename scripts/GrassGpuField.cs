@@ -124,7 +124,9 @@ public sealed class GrassGpuField : IDisposable
     private RenderingDevice? _rd;
     private bool _gpuReady, _gpuFailed;
     private readonly Rid[] _shader = new Rid[3], _pipeline = new Rid[3];
-    private Rid _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer, _probeBuffer;
+    private Rid _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer, _probeBuffer, _cutBuffer;
+    /// <summary>Rows of the cut map waiting for the render thread (byte offset, bytes), under <see cref="_lock"/>.</summary>
+    private readonly List<(uint Offset, byte[] Bytes)> _pendingCuts = new();
     private Rid _hzbStandIn, _hzbSampler, _set1Hzb;
     private int _chunkBufferBytes, _countsBufferBytes, _classesBufferBytes, _pointsBufferBytes, _batchBufferBytes;
     private Rid[] _samplers = Array.Empty<Rid>();
@@ -310,6 +312,8 @@ public sealed class GrassGpuField : IDisposable
     private static string PassSource(GdShaderGlsl.Result translated, int pass, int classes, bool occlusionProbe = false) =>
         $"#version 450\n#define PASS {pass}\n#define GROUP {BatchSize}\n#define CLASSES {classes}u\n#define TIERS {classes / 2}u\n" +
         string.Create(CultureInfo.InvariantCulture, $"#define TIER_HEIGHT_RANGE {SegmentTiers.HeightRange:0.0###}\n") +
+        string.Create(CultureInfo.InvariantCulture,
+            $"#define CUT_CELL {GrassCutMap.CellSize:0.0###}\n#define CUT_SIZE {GrassCutMap.Size}\n#define CUT_SHIFT {GrassCutMap.Shift}\n#define CUT_STUBBLE {GrassCutMap.StubbleHeight:0.0###}\n") +
         (occlusionProbe ? "#define OCCLUSION_PROBE\n" : "") + (occlusionProbe && OcclusionProbeCulls ? "#define OCCLUSION_PROBE_CULL\n" : "") +
         $"{Prologue}\n" +
         translated.Code.Replace("#pragma grass_classes", ClassDeclarations(classes))
@@ -448,6 +452,21 @@ public sealed class GrassGpuField : IDisposable
         effects.Remove(Hzb);
         _hzbCamera.Compositor.CompositorEffects = effects;
         _hzbCamera = null;
+    }
+
+    /// <summary>Hands the render thread the rows of <paramref name="map"/> cut into since the last call.</summary>
+    public void UploadCuts(GrassCutMap map)
+    {
+        List<(int First, int Count)> runs = map.TakeDirtyRows();
+        if (runs.Count == 0)
+            return;
+        lock (_lock)
+            foreach (var (first, count) in runs)
+            {
+                var bytes = new byte[count * GrassCutMap.Size * 4];
+                Buffer.BlockCopy(map.Keys, first * GrassCutMap.Size * 4, bytes, 0, bytes.Length);
+                _pendingCuts.Add(((uint)(first * GrassCutMap.Size * 4), bytes));
+            }
     }
 
     /// <summary>Texture uniforms are read again next frame (a material texture changed).</summary>
@@ -618,6 +637,12 @@ public sealed class GrassGpuField : IDisposable
         rd.BufferUpdate(_batchBuffer, 0, (uint)(f.BatchCount * 8), f.Batches);
         WriteHzb(f);
         rd.BufferUpdate(_frameBuffer, 0, FrameStride, f.Frame);
+        lock (_lock)
+        {
+            foreach (var (offset, bytes) in _pendingCuts)
+                rd.BufferUpdate(_cutBuffer, offset, (uint)bytes.Length, bytes);
+            _pendingCuts.Clear();
+        }
         rd.BufferUpdate(_paramsBuffer, 0, (uint)f.Params.Length, f.Params);
 
         if (f.Textures != null)
@@ -720,6 +745,9 @@ public sealed class GrassGpuField : IDisposable
         _paramsBuffer = _rd.UniformBufferCreate((uint)_values.Block.Length);
         _frameBuffer = _rd.UniformBufferCreate(FrameStride);
         _probeBuffer = _rd.StorageBufferCreate(16);
+        // Uncut everywhere (0 is no cell's key); the cuts so far arrive as pending rows.
+        _cutBuffer = _rd.StorageBufferCreate(GrassCutMap.Size * GrassCutMap.Size * 4);
+        _rd.BufferClear(_cutBuffer, 0, GrassCutMap.Size * GrassCutMap.Size * 4);
         _hzbStandIn = _rd.TextureCreate(new RDTextureFormat
         {
             Width = 1, Height = 1, Format = RenderingDevice.DataFormat.R32Sfloat,
@@ -819,6 +847,7 @@ public sealed class GrassGpuField : IDisposable
                 Uniform(RenderingDevice.UniformType.StorageBuffer, 1, _pointsBuffer),
                 Uniform(RenderingDevice.UniformType.StorageBuffer, 2, _countsBuffer),
                 Uniform(RenderingDevice.UniformType.StorageBuffer, 3, _classesBuffer),
+                Uniform(RenderingDevice.UniformType.StorageBuffer, 4, _cutBuffer),
                 Uniform(RenderingDevice.UniformType.UniformBuffer, 12, _frameBuffer),
                 Uniform(RenderingDevice.UniformType.StorageBuffer, 13, _batchBuffer),
                 Uniform(RenderingDevice.UniformType.StorageBuffer, 14, _probeBuffer),
@@ -884,7 +913,7 @@ public sealed class GrassGpuField : IDisposable
         foreach (Rid rid in _shader)
             if (rid.IsValid)
                 _rd.FreeRid(rid);
-        foreach (Rid rid in new[] { _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer, _probeBuffer, _hzbStandIn, _hzbSampler })
+        foreach (Rid rid in new[] { _paramsBuffer, _frameBuffer, _chunkBuffer, _pointsBuffer, _countsBuffer, _classesBuffer, _batchBuffer, _probeBuffer, _cutBuffer, _hzbStandIn, _hzbSampler })
             if (rid.IsValid)
                 _rd.FreeRid(rid);
         foreach (Rid rid in _samplers)

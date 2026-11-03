@@ -82,6 +82,10 @@ layout(set = 1, binding = 13, std430) restrict readonly buffer Batches { uvec2 b
 // Zeroed before each frame's passes: blades in view that the terrain hides
 // (measurement only: OCCLUSION_PROBE, `--occlusion-probe`) and that last frame's
 // depth pyramid hides (occlusion culling, or `--hzb-probe` counting only).
+// The scythe's cuts (GrassCutMap.cs): one key per world cell of CUT_CELL metres, slot
+// (x mod CUT_SIZE, z mod CUT_SIZE); a cell is cut when its slot holds its own key.
+layout(set = 1, binding = 4, std430) restrict readonly buffer Cuts { uint cuts[]; };
+
 layout(set = 1, binding = 14, std430) restrict buffer Probe { uint behind_terrain_count; uint behind_hzb_count; };
 // Last frame's farthest-depth pyramid (HzbEffect); a 1 × 1 stand-in without it.
 layout(set = 1, binding = 15) uniform sampler2D hzb_pyramid;
@@ -116,6 +120,15 @@ void blade_at(Chunk c, uint i, out vec3 origin, out ivec2 seed, out float rank, 
 	origin.xz += grass_scatter(seed, rank);
 	vec3 centre = frozen_centre.w > 0.5 ? frozen_centre.xyz : player_position;
 	dist = length(origin.xz - centre.xz);
+}
+
+// Whether the scythe cut the cell the root at scene_xz stands in (GrassCutMap.Key, .Slot).
+bool grass_cut(vec2 scene_xz) {
+	ivec2 cell = ivec2(floor((scene_xz + world_origin) / CUT_CELL));
+	uint mask = uint(CUT_SIZE) - 1u;
+	uint slot = (uint(cell.y) & mask) * uint(CUT_SIZE) + (uint(cell.x) & mask);
+	uint key = 0x80000000u | ((uint(cell.x >> CUT_SHIFT) & 0x7FFFu) << 16) | (uint(cell.y >> CUT_SHIFT) & 0xFFFFu);
+	return cuts[slot] == key;
 }
 
 // Marks a blade a probe found hidden, drawn only for the tint; above 1 + any class.
@@ -470,6 +483,12 @@ void main() {
 			blade_at(c, first + survivor_lane[lane], origin, seed, rank, dist);
 			float keep = grass_blade_lod(rank, dist, dither_keep);
 			GrassBlade b = grass_blade(origin, seed, keep, dist, dither_keep);
+			if (grass_cut(origin.xz)) {
+				// Stubble, a little uneven; the canopy around it is cut too.
+				b.height = min(b.height, CUT_STUBBLE * (0.75 + 0.5 * b.roll));
+				b.canopy = CUT_STUBBLE;
+				b.cut = true;
+			}
 			if (debug_radii > 0.5) {
 				// The radius of the sphere pass 1 tested, for grass.gdshader to draw as a line:
 				// in the height, a negative width marks it. Cyan short to magenta the largest.

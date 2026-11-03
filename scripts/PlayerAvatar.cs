@@ -69,6 +69,13 @@ public sealed class PlayerAvatar : IDisposable
         return bone >= 0 ? bone : throw new InvalidOperationException($"{ScenePath}: no bone \"{name}\"");
     }
 
+    /// <summary>The scythe sweeps through a slash now (<see cref="DeathRig.Sweeping"/>): it cuts the grass (<see cref="GrassCutting"/>).</summary>
+    public bool Sweeping => _rig.Sweeping;
+    /// <summary>The part of the weapon that cuts, as of the last <see cref="Update"/> (scene space):
+    /// from partway along the staff out to the <c>Weapon.tip</c> bone, the trail's span.</summary>
+    public Vector3 BladeInner { get; private set; }
+    public Vector3 BladeTip { get; private set; }
+
     public void SetVisible(bool visible)
     {
         _root.Visible = visible;
@@ -119,7 +126,9 @@ public sealed class PlayerAvatar : IDisposable
         // The slash's trail along the weapon's outer part, out to the tip bone.
         Vector3 hand = _skeleton.GlobalTransform * (moved[_weapon] * _rest[_weapon]).Origin;
         Vector3 tip = _skeleton.GlobalTransform * (moved[_weaponTip] * _rest[_weaponTip]).Origin;
-        _trail.Update(feet, hand.Lerp(tip, TrailInner), tip, _rig.Sweeping, dt);
+        BladeInner = hand.Lerp(tip, TrailInner);
+        BladeTip = tip;
+        _trail.Update(feet, BladeInner, BladeTip, _rig.Sweeping, dt);
     }
 
     private void Chain(Span<Transform3D> moved, int main, int[] links, ReadOnlySpan<Vector3> turns)

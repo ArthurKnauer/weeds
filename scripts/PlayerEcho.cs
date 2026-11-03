@@ -4,21 +4,23 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// What the player did at one moment, as the skeletons copy it: its horizontal
-/// velocity (scene XZ, m/s), how high its feet are above where it jumped from
-/// (m, 0 on the ground), whether it is in the air and whether it crouches.
+/// What the player pressed in one frame on foot, as the skeletons copy it: its inputs, not
+/// where it went (a skeleton walks and jumps with its own body). <paramref name="Strafe"/> is
+/// the sideways move input (−1 left … 1 right, the move stick's x after the diagonal limit),
+/// <paramref name="Jump"/> whether jump was pressed in this frame (taking off or not) and
+/// <paramref name="Crouching"/> whether crouch is held. Flying, the player presses nothing.
 /// </summary>
-public readonly record struct EchoSample(Vector2 Velocity, float Lift, bool Airborne, bool Crouching);
+public readonly record struct EchoSample(float Strafe, bool Jump, bool Crouching);
 
 /// <summary>
-/// The player's recent past (<see cref="Span"/> seconds), recorded once per
+/// The player's recent inputs (<see cref="Span"/> seconds), recorded once per
 /// frame by <see cref="Mobs"/> on the mobs' clock and read back late: every
 /// copying skeleton plays the player's moves after its own delay
 /// (<see cref="MobKindSettings.EchoDelayMinSeconds"/> …
 /// <see cref="MobKindSettings.EchoDelayMaxSeconds"/>), so a crowd doesn't move
 /// as one. A ring of samples with no allocation after construction; the
 /// reads are a binary search (<see cref="At"/>) and a scan of the few
-/// samples in a window (<see cref="NextTakeoff"/>).
+/// samples in a window (<see cref="NextJump"/>).
 /// </summary>
 public sealed class PlayerEcho
 {
@@ -65,10 +67,10 @@ public sealed class PlayerEcho
     }
 
     /// <summary>
-    /// What the player did at <paramref name="time"/>: the velocity and the lift
-    /// interpolated between the samples around it, airborne and crouching from the
-    /// earlier one. Before the first sample the first, after the last the last;
-    /// <c>default</c> (standing still) with no samples.
+    /// What the player pressed at <paramref name="time"/>: the strafe interpolated between
+    /// the samples around it, jump and crouch from the earlier one. Before the first sample
+    /// the first, after the last the last; <c>default</c> (nothing pressed) with no samples.
+    /// A jump press lasts one sample: find it with <see cref="NextJump"/>, not here.
     /// </summary>
     public EchoSample At(double time)
     {
@@ -91,24 +93,23 @@ public sealed class PlayerEcho
         double t0 = TimeAt(lo), t1 = TimeAt(lo + 1);
         float f = (float)((time - t0) / (t1 - t0));
         EchoSample a = SampleAt(lo), b = SampleAt(lo + 1);
-        return a with { Velocity = a.Velocity.Lerp(b.Velocity, f), Lift = Mathf.Lerp(a.Lift, b.Lift, f) };
+        return a with { Strafe = Mathf.Lerp(a.Strafe, b.Strafe, f) };
     }
 
     /// <summary>
-    /// The time of the first take-off (a sample in the air after one on the ground)
-    /// later than <paramref name="after"/> and no later than <paramref name="until"/>,
-    /// or +∞ when the player doesn't leave the ground in that window.
+    /// The time of the first jump press later than <paramref name="after"/> and no later
+    /// than <paramref name="until"/>, or +∞ when the player doesn't press jump in that window.
     /// </summary>
-    public double NextTakeoff(double after, double until)
+    public double NextJump(double after, double until)
     {
-        for (int k = 1; k < _count; k++)
+        for (int k = 0; k < _count; k++)
         {
             double t = TimeAt(k);
             if (t <= after)
                 continue;
             if (t > until)
                 break;
-            if (SampleAt(k).Airborne && !SampleAt(k - 1).Airborne)
+            if (SampleAt(k).Jump)
                 return t;
         }
         return double.PositiveInfinity;

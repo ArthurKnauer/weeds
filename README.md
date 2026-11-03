@@ -11,7 +11,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
     Godot_v4.7.2-stable_mono_linux.x86_64 --path .
 
 ## Controls
-WASD move · Shift sprint · Space jump · Ctrl or C crouch (hold) · LMB attack (stuns the skeletons just in front of you for 2 s; at most one per 0.4 s) · land on a skeleton's skull to squash it (from above: out of flight or off a boulder; a jump from level ground doesn't reach it) · F fly mode (Space up, Ctrl or C down, Shift fast) · T stop time (the world freezes, you still move) · H freeze the grass culling (fly away to see what the view drew, blades tinted by draw class) · Mouse look · wind strength in the menu or F7 → Wind ·
+WASD move · Shift sprint · Space jump · Ctrl or C crouch (hold) · LMB attack (stuns the skeletons just in front of you for 2 s; at most one per 0.4 s) · land on a skeleton's skull to squash it (from above: out of flight or off a boulder; a jump from level ground doesn't reach it) · F fly mode (Space up, Ctrl or C down, Shift fast) · V third / first person (third by default: a placeholder skeleton is you) · T stop time (the world freezes, you still move) · H freeze the grass culling (fly away to see what the view drew, blades tinted by draw class) · Mouse look · wind strength in the menu or F7 → Wind ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
 1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground: the bend the grass feels, 2 again the gust pattern without the strength, 2 again off) · 3 wind simulation near you on/off · 4 blades turn into the wind on/off · P shading debug views (albedo, normals, roughness, specular, AO, diffuse / specular light, light through plants, emission, tufts, tuft stiffness, sway frequency, bend; Shift+P back, Ctrl+P to the scene) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Rocks, Mobs (a page per kind; the skeleton's tunes its copying, acts, stun, stomp and animation), Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
@@ -116,7 +116,7 @@ they neither load nor save the player's settings and ignore player input.
 | `tools/card_atlas.py` | Shared cropping, colour bleeding and atlas packing for the card tools |
 | `tools/build_plant_cards.py` | Turns a photographed plant texture set into card strips + normal and material maps (`assets/tansy_cards/`) |
 | `scripts/Terrain.cs` | Grid mesh that follows the player (snapped, so no vertex swimming) |
-| `scripts/PlayerController.cs` | Kinematic first-person controller grounded on any `IGround`; its gait drives head bob and footsteps |
+| `scripts/PlayerController.cs` | Kinematic controller grounded on any `IGround`, seen in third person (placeholder skeleton, `PlayerAvatar`) or first person; its gait drives head bob and footsteps |
 | `scripts/FootstepSynth.cs`, `scripts/FootstepAudio.cs` | Synthesised footsteps in grass (thud, swish, crackle), played on each footfall |
 | `scripts/SettingsMenu.cs`, `scripts/PlayerSettings.cs` | Esc pause menu (World, Sound & controls, Debug tabs); its settings are kept in `user://settings.cfg` |
 | `scripts/UiTheme.cs` | The UI look shared by the pause menu, tuning and perf panels (palette, font sizes, panel styles, spacing) as `Theme`s; sizes are at the 1600x900 base, scaled with the window (`canvas_items` stretch) |

@@ -73,14 +73,14 @@ public partial class TestRunner
     }
 
     /// <summary>
-    /// Senses of a player at the origin facing +X whose echo strafes along +Z at 2 m/s and
-    /// is in the air (0.5 m up): a copying skeleton steps and lifts all the time.
+    /// Senses of a player at the origin facing +X whose echo presses right (+Z) and jump in every
+    /// frame: a copying skeleton steps, and jumps again as soon as it lands.
     /// </summary>
     private static MobSenses StrafingJumper()
     {
         var echo = new PlayerEcho();
         for (int n = 0; n <= 60; n++)
-            echo.Record(n * StunDt, new EchoSample(new Vector2(0f, 2f), 0.5f, true, false));
+            echo.Record(n * StunDt, new EchoSample(1f, true, false));
         return new MobSenses
         {
             Player = Vector2.Zero, Heading = Mathf.Pi / 2f, PlayerRadius = 0.3f, PlayerHeight = 1.73f,
@@ -95,6 +95,8 @@ public partial class TestRunner
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 1.5f, 3f, -1.5f);
         MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
         Check(skeleton.StunSeconds == 2f, $"stun {skeleton.StunSeconds} s, the plan says 2 s");
+        // Low jumps (0.53 m), so the hit at the chest still reaches the skeleton in mid-air.
+        skeleton.MimicJumpVelocity = 4f;
         MobSenses senses = StrafingJumper();
         DecideFrames(store, kinds, senses, 30);
         for (int i = 0; i < store.Count; i++)

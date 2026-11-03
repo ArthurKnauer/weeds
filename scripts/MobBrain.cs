@@ -284,6 +284,7 @@ public static class MobBrain
                 && toPlayer < kindSettings.MimicRadius * kindSettings.MimicRadius)
             {
                 Begin(store, i, MobAction.Mimic, 0f); // no squash yet
+                store.MimicVelocity[i] = Vector2.Zero;
                 target[i] = HeadingTo(player - position[i], heading[i]);
                 continue;
             }
@@ -293,17 +294,18 @@ public static class MobBrain
             switch (action[i])
             {
                 case MobAction.Mimic:
-                    // Faces the player (turning at the mimic turn rate) and plays its moves late: a crouch as an
-                    // eased squash (Left), sideways steps mirrored, jumps as high (Echo).
+                    // Faces the player (turning at the mimic turn rate) and plays its inputs late with its own
+                    // body: a crouch as an eased squash (Left), sideways steps mirrored, jumps (Echo). A player
+                    // gone farther off lets it go once it has landed.
                     float letGo = kindSettings == null ? -1f : kindSettings.MimicRadius + MimicLetGo;
-                    done = toPlayer > letGo * letGo || kindSettings == null;
+                    done = (toPlayer > letGo * letGo && lifted <= 0f) || kindSettings == null;
                     if (done)
                         break;
                     target[i] = HeadingTo(player - position[i], heading[i]);
                     heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, kindSettings!.MimicTurnRateDegrees)) * dt);
                     bool crouching = senses.Crouching;
                     if (senses.Echo != null)
-                        crouching = Echo(store, i, kindSettings, senses, player - position[i], dt);
+                        crouching = Echo(store, i, kindSettings, senses, lifted, dt);
                     float squash = crouching ? kindSettings.MimicSquash : 0f;
                     left[i] = Mathf.MoveToward(left[i], squash, Mathf.Max(0f, kindSettings.MimicSquashRate) * dt);
                     break;
@@ -558,34 +560,56 @@ public static class MobBrain
     public static Vector2 Forward(float heading) => new(Mathf.Sin(heading), Mathf.Cos(heading));
 
     /// <summary>
-    /// A copying skeleton plays the player's moves (<see cref="MobSenses.Echo"/>) its own delay late
-    /// (<see cref="MobStore.EchoDelay"/>): the sideways part of the player's velocity, across the line
-    /// between them, becomes its wanted step in the same direction in the world, so facing the player it
-    /// moves like a mirror image (the player steps to its right, the skeleton to its left); the jump's
-    /// lift (<see cref="MobStore.Lift"/>) comes another <see cref="MobKindSettings.AnticipationSeconds"/>
-    /// later, after crouching for it over that time (<see cref="MobStore.Anticipation"/>, 0 … 1).
-    /// Returns whether the player crouched at the delayed moment.
+    /// A copying skeleton plays the player's inputs (<see cref="MobSenses.Echo"/>) its own delay late
+    /// (<see cref="MobStore.EchoDelay"/>) with its own body, as the player's inputs drive the player:
+    /// the strafe input mirrored (the player's right is its left, so facing the player it moves like
+    /// a mirror image) eases its velocity (<see cref="MobStore.MimicVelocity"/>) toward a sideways step
+    /// at <see cref="MobKindSettings.MimicWalkSpeed"/> (<see cref="MobKindSettings.MimicCrouchSpeed"/>
+    /// while the player crouches), more slowly in the air. A jump press, played another
+    /// <see cref="MobKindSettings.AnticipationSeconds"/> later after crouching for it over that time
+    /// (<see cref="MobStore.Anticipation"/>, 0 … 1), takes it off at <see cref="MobKindSettings.MimicJumpVelocity"/>
+    /// if it stands (<paramref name="lifted"/>, last step's lift, is 0); in the air it flies on
+    /// (<see cref="MobStore.Flight"/>) until it lands, whatever the player does. Writes its wanted step
+    /// and lift; returns whether the player held crouch at the delayed moment.
     /// </summary>
-    public static bool Echo(MobStore store, int i, MobKindSettings kind, in MobSenses senses, Vector2 toPlayer, float dt)
+    public static bool Echo(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float lifted, float dt)
     {
         PlayerEcho echo = senses.Echo!;
         double then = senses.Time - Mathf.Lerp(kind.EchoDelayMinSeconds, kind.EchoDelayMaxSeconds, store.EchoDelay[i]);
-        EchoSample move = echo.At(then);
-        Vector2 across = toPlayer.LengthSquared() > 1e-8f ? new Vector2(-toPlayer.Y, toPlayer.X).Normalized() : Vector2.Zero;
-        store.Desired[i] = across * move.Velocity.Dot(across) * dt;
+        EchoSample input = echo.At(then);
+        bool airborne = lifted > 0f;
 
-        float anticipation = Mathf.Max(0f, kind.AnticipationSeconds);
-        double jumpAt = then - anticipation;
-        EchoSample jump = echo.At(jumpAt);
-        store.Lift[i] = jump.Airborne ? jump.Lift : 0f;
-        if (!jump.Airborne && anticipation > 0f)
+        float speed = Mathf.Max(0f, input.Crouching ? kind.MimicCrouchSpeed : kind.MimicWalkSpeed);
+        Vector2 wish = Right(store.Heading[i]) * (-input.Strafe * speed);
+        float acceleration = Mathf.Max(0f, airborne ? kind.MimicAirAcceleration : kind.MimicAcceleration);
+        Vector2 velocity = store.MimicVelocity[i].Lerp(wish, 1f - Mathf.Exp(-acceleration * dt));
+        store.MimicVelocity[i] = velocity;
+
+        if (airborne)
+            Fly(store, i, lifted, dt);
+        else
         {
-            double takeoff = echo.NextTakeoff(jumpAt, then);
-            if (!double.IsPositiveInfinity(takeoff))
-                store.Anticipation[i] = 1f - (float)((takeoff - jumpAt) / anticipation);
+            // Pressed an anticipation before the delayed moment: it takes off in this step. Pressed since: it crouches for it.
+            float anticipation = Mathf.Max(0f, kind.AnticipationSeconds);
+            double jumpAt = then - anticipation;
+            if (!double.IsPositiveInfinity(echo.NextJump(jumpAt - dt, jumpAt)))
+            {
+                store.Flight[i] = new Vector3(0f, Mathf.Max(0f, kind.MimicJumpVelocity), 0f);
+                Fly(store, i, 0f, dt);
+            }
+            else if (anticipation > 0f)
+            {
+                double press = echo.NextJump(jumpAt, then);
+                if (!double.IsPositiveInfinity(press))
+                    store.Anticipation[i] = (float)((then - press) / anticipation);
+            }
         }
-        return move.Crouching;
+        store.Desired[i] = velocity * dt; // its own step, not the flight's (which has none sideways)
+        return input.Crouching;
     }
+
+    /// <summary>The XZ direction to the right of a body facing heading <paramref name="heading"/>: (−cos h, sin h).</summary>
+    public static Vector2 Right(float heading) => new(-Mathf.Cos(heading), Mathf.Sin(heading));
 
     /// <summary>How fast (m/s²) a mob struck in the air falls: as the player does (<see cref="PlayerController.Gravity"/>'s default).</summary>
     public const float Gravity = 15f;

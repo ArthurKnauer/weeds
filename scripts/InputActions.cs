@@ -41,6 +41,8 @@ public partial class InputActions : Node
     public static readonly StringName ToggleOcclusion = "toggle_occlusion";
     public static readonly StringName ToggleCullRadii = "toggle_cull_radii";
     public static readonly StringName ToggleFly = "toggle_fly";
+    /// <summary>Third person (the default in play) or first person (<see cref="PlayerController.ThirdPerson"/>).</summary>
+    public static readonly StringName ToggleView = "toggle_view";
     /// <summary>100 m to the right and turned around: a jump the occlusion culling must survive.</summary>
     public static readonly StringName TeleportSide = "teleport_side";
     public static readonly StringName ToggleTuning = "toggle_tuning";
@@ -75,6 +77,7 @@ public partial class InputActions : Node
         Add(ToggleTufts, Key.Key9);
         Add(ToggleTrampleView, Key.Key0);
         Add(ToggleFly, Key.F);
+        Add(ToggleView, Key.V);
         Add(TeleportSide, Key.G);
         Add(ToggleTimeFreeze, Key.T);
         Add(ToggleCullFreeze, Key.H);

@@ -4,15 +4,15 @@ using Godot;
 namespace Meadow.Tests;
 
 // Tests of the skeleton's echo and rig (docs/spooky-mobs.md, *Rig*): the player's
-// recent moves (PlayerEcho), which a copying skeleton plays its own delay late,
-// sideways steps mirrored and jumps as high after a crouch; the procedural rig
+// recent inputs (PlayerEcho), which a copying skeleton plays its own delay late with
+// its own body, strafes mirrored and jumps after a crouch; the procedural rig
 // (MobRig: springs, walk cycle, squash and stretch) and the rigged mesh from the
 // Blender export (MobMesh.LoadRig). Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     private const float RigDt = 1f / 60f;
 
-    [Test("Player echo: interpolates between samples, finds take-offs, forgets beyond its span")]
+    [Test("Player echo: interpolates the strafe, finds jump presses, forgets beyond its span")]
     private static void PlayerEchoRecordsAndReads()
     {
         var echo = new PlayerEcho();
@@ -20,42 +20,42 @@ public partial class TestRunner
         for (int n = 0; n <= 60; n++)
         {
             double t = n / 60.0;
-            echo.Record(t, new EchoSample(new Vector2((float)t, 0f), n >= 30 ? 0.2f : 0f, n >= 30, n % 2 == 1));
+            echo.Record(t, new EchoSample((float)t, n == 30, n % 2 == 1));
         }
         EchoSample mid = echo.At(10.5 / 60.0);
-        Check(Mathf.Abs(mid.Velocity.X - 10.5f / 60f) < 1e-5f, $"velocity between samples {mid.Velocity.X}, expected {10.5f / 60f}");
+        Check(Mathf.Abs(mid.Strafe - 10.5f / 60f) < 1e-5f, $"strafe between samples {mid.Strafe}, expected {10.5f / 60f}");
         Check(!mid.Crouching, "between samples 10 and 11 the crouch is the earlier one's (standing)");
-        Check(echo.At(-5.0).Velocity.X == 0f && echo.At(5.0).Velocity.X == 1f, "before the first and after the last the edge samples hold");
+        Check(echo.At(-5.0).Strafe == 0f && echo.At(5.0).Strafe == 1f, "before the first and after the last the edge samples hold");
 
-        double takeoff = echo.NextTakeoff(0.2, 0.9);
-        Check(Math.Abs(takeoff - 0.5) < 1e-9, $"take-off found at {takeoff}, expected 0.5");
-        Check(double.IsPositiveInfinity(echo.NextTakeoff(0.5, 0.9)), "a take-off at the window's start counts (it is after, not at)");
-        Check(double.IsPositiveInfinity(echo.NextTakeoff(0.0, 0.45)), "a take-off after the window found");
+        double press = echo.NextJump(0.2, 0.9);
+        Check(Math.Abs(press - 0.5) < 1e-9, $"jump press found at {press}, expected 0.5");
+        Check(double.IsPositiveInfinity(echo.NextJump(0.5, 0.9)), "a press at the window's start counts (it is after, not at)");
+        Check(double.IsPositiveInfinity(echo.NextJump(0.0, 0.45)), "a press after the window found");
 
         // Out of order: dropped. Then 3 s more: only about a span's worth stays.
-        echo.Record(0.5, new EchoSample(Vector2.One, 0f, false, false));
-        Check(echo.At(1.0).Velocity.X == 1f, "an out-of-order sample replaced the last one");
+        echo.Record(0.5, new EchoSample(-1f, false, false));
+        Check(echo.At(1.0).Strafe == 1f, "an out-of-order sample replaced the last one");
         for (int n = 61; n <= 240; n++)
             echo.Record(n / 60.0, default);
         Check(echo.Count is >= 60 and <= 62, $"after 4 s the echo holds {echo.Count} samples, expected a span's (61 or 62)");
-        Check(echo.At(4.0 - PlayerEcho.Span).Velocity == Vector2.Zero, "the span's start isn't readable");
+        Check(echo.At(4.0 - PlayerEcho.Span).Strafe == 0f, "the span's start isn't readable");
     }
 
     /// <summary>
-    /// An echo of a player standing still until <paramref name="from"/> s, then moving at
-    /// <paramref name="velocity"/>; sampled at 60 Hz up to <paramref name="until"/> s, the
+    /// An echo of a player pressing nothing until <paramref name="from"/> s, then holding
+    /// <paramref name="strafe"/>; sampled at 60 Hz up to <paramref name="until"/> s, the
     /// time it is read at (as in the game, which records each frame before the mobs read:
     /// recorded further ahead, the echo would forget what lies a span before its last sample).
     /// </summary>
-    private static PlayerEcho StepEcho(double from, Vector2 velocity, double until)
+    private static PlayerEcho StrafeEcho(double from, float strafe, double until)
     {
         var echo = new PlayerEcho();
         for (int n = 0; n / 60.0 <= until; n++)
-            echo.Record(n / 60.0, new EchoSample(n / 60.0 >= from ? velocity : Vector2.Zero, 0f, false, false));
+            echo.Record(n / 60.0, new EchoSample(n / 60.0 >= from ? strafe : 0f, false, false));
         return echo;
     }
 
-    [Test("Skeleton echo: it steps sideways like a mirror image, after its own delay, and not towards the player")]
+    [Test("Skeleton echo: a strafe input steps it sideways like a mirror image, after its own delay, at its own speed")]
     private static void SkeletonEchoMirrorsSideways()
     {
         // Skeletons 5 m along +X; across their line to the player is ±Z.
@@ -63,29 +63,49 @@ public partial class TestRunner
         MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
         store.EchoDelay[0] = 0f; // 10 ms late
         store.EchoDelay[1] = 1f; // 200 ms late
-        // The player (facing the skeletons, along +X) steps to its right, +Z, at 2 m/s from t = 1 s.
-        var step = new Vector2(0f, 2f);
+        // The player (facing the skeletons, along +X) presses right (its right: +Z) from t = 1 s.
         var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f };
-        DecideFrames(store, kinds, senses with { Echo = StepEcho(1.0, step, 0.9), Time = 0.9 }, 40); // time to turn to the player
+        DecideFrames(store, kinds, senses with { Echo = StrafeEcho(1.0, 1f, 0.9), Time = 0.9 }, 40); // time to turn to the player
         Check(store.Action[0] == MobAction.Mimic, $"the skeleton does {store.Action[0]}, expected Mimic");
+        Check(Mathf.Abs(MobBrain.WrapAngle(store.Heading[0] + Mathf.Pi / 2f)) < 0.01f, $"the skeleton faces {store.Heading[0]}, expected −π/2 (the player)");
 
-        MobBrain.Decide(store, kinds, senses with { Echo = StepEcho(1.0, step, 1.1), Time = 1.1 }, RigDt);
-        Vector2 early = store.Desired[0] / RigDt, late = store.Desired[1] / RigDt;
-        Check(early.DistanceTo(new Vector2(0f, 2f)) < 1e-3f, $"100 ms after the step the 10 ms skeleton moves at {early}, expected (0, 2): the same way in the world");
-        Check(late == Vector2.Zero, $"100 ms after the step the 200 ms skeleton already moves at {late}");
-        MobBrain.Decide(store, kinds, senses with { Echo = StepEcho(1.0, step, 1.3), Time = 1.3 }, RigDt);
-        Check((store.Desired[1] / RigDt).DistanceTo(new Vector2(0f, 2f)) < 1e-3f, $"300 ms after the step the 200 ms skeleton moves at {store.Desired[1] / RigDt}");
+        // Played frame by frame: its own body eases toward its walk speed, as the player's does.
+        Vector2 early = Vector2.Zero, late = Vector2.Zero;
+        for (int n = 1; n <= 18; n++)
+        {
+            double now = 0.9 + n / 60.0; // to 1.2 s
+            MobBrain.Decide(store, kinds, senses with { Echo = StrafeEcho(1.0, 1f, now), Time = now }, RigDt);
+            if (n == 12) // 1.1 s: 100 ms after the press
+            {
+                early = store.Desired[0] / RigDt;
+                late = store.Desired[1] / RigDt;
+            }
+        }
+        Check(Mathf.Abs(early.X) < 1e-4f && early.Y > 0.5f && early.Y < skeleton.MimicWalkSpeed,
+            $"100 ms after the press the 10 ms skeleton moves at {early}, expected +Z (the same way in the world), still speeding up");
+        Check(late == Vector2.Zero, $"100 ms after the press the 200 ms skeleton already moves at {late}");
+        Vector2 settled = Vector2.Zero;
+        for (int n = 1; n <= 60; n++)
+        {
+            double now = 1.2 + n / 60.0;
+            MobBrain.Decide(store, kinds, senses with { Echo = StrafeEcho(1.0, 1f, now), Time = now }, RigDt);
+            settled = store.Desired[1] / RigDt;
+        }
+        Check(settled.DistanceTo(new Vector2(0f, skeleton.MimicWalkSpeed)) < 0.05f,
+            $"a second on the 200 ms skeleton moves at {settled}, expected its walk speed {skeleton.MimicWalkSpeed} m/s along +Z");
 
         // Facing each other, the player's right is the skeleton's left: the skeleton (facing −X) has its left at +Z.
-        Vector2 skeletonLeft = new(Mathf.Cos(store.Heading[0]), -Mathf.Sin(store.Heading[0]));
-        Check(Mathf.Abs(MobBrain.WrapAngle(store.Heading[0] + Mathf.Pi / 2f)) < 0.01f, $"the skeleton faces {store.Heading[0]}, expected −π/2 (the player)");
-        Check(store.Desired[0].Normalized().Dot(skeletonLeft) > 0.999f, "the player stepping to its right (+Z) doesn't move the skeleton to the skeleton's left");
+        Check(store.Desired[0].Normalized().Dot(-MobBrain.Right(store.Heading[0])) > 0.999f,
+            "the player pressing right (+Z) doesn't move the skeleton to the skeleton's left");
 
-        // Towards the player: no step (only the sideways part is copied).
-        (MobStore towards, _) = MobsAt(MobKind.Skeleton, 5f);
-        PlayerEcho approach = StepEcho(0.0, new Vector2(2f, 0f), 1.0);
-        DecideFrames(towards, kinds, senses with { Echo = approach, Time = 1.0 }, 3);
-        Check(towards.Desired[0].Length() < 1e-6f, $"a player walking straight at it moves it by {towards.Desired[0]}");
+        // Half a strafe (a diagonal) half the speed; no strafe input, no step, however the player moves.
+        (MobStore half, _) = MobsAt(MobKind.Skeleton, 5f, 5f);
+        DecideFrames(half, kinds, senses with { Echo = StrafeEcho(0.0, 0.5f, 1.0), Time = 1.0 }, 120);
+        Check(Mathf.Abs((half.Desired[0] / RigDt).Length() - skeleton.MimicWalkSpeed / 2f) < 0.05f,
+            $"at half a strafe it steps at {(half.Desired[0] / RigDt).Length()} m/s, expected {skeleton.MimicWalkSpeed / 2f}");
+        (MobStore still, _) = MobsAt(MobKind.Skeleton, 5f);
+        DecideFrames(still, kinds, senses with { Echo = StrafeEcho(0.0, 0f, 1.0), Time = 1.0, Speed = 9f }, 30);
+        Check(still.Desired[0] == Vector2.Zero, $"without a strafe input it moves by {still.Desired[0]}");
         Check(skeleton.EchoDelayMinSeconds == 0.01f && skeleton.EchoDelayMaxSeconds == 0.2f, "the delays aren't the asked 10–200 ms");
 
         // The delays spread over the range: drawn once per mob, from a copy of its stream.
@@ -100,7 +120,7 @@ public partial class TestRunner
         Check(low < 0.01f && high > 0.99f, $"2000 delays span {low}…{high} of the range");
     }
 
-    [Test("Skeleton echo: it jumps as high as the player, a delay plus the anticipation late, crouching for it first")]
+    [Test("Skeleton echo: a jump press makes it jump on its own, a delay plus the anticipation late, crouching first; no press, no jump")]
     private static void SkeletonEchoJumps()
     {
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 5f);
@@ -108,39 +128,50 @@ public partial class TestRunner
         store.EchoDelay[0] = 0.5f;
         float delay = Mathf.Lerp(skeleton.EchoDelayMinSeconds, skeleton.EchoDelayMaxSeconds, 0.5f);
 
-        // The player jumps at t = 1 s: 5 m/s up under 12 m/s² (peaks 1.04 m after 0.42 s).
-        const float up = 5f, gravity = 12f;
+        // The player presses jump at t = 1 s, and again at 1.5 s (in the skeleton's air: no double jump).
         var echo = new PlayerEcho();
         var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f, Echo = echo };
-
         float highest = 0f, lastAnticipation = 0f;
-        double firstLift = -1, firstCrouch = -1;
+        double firstLift = -1, firstCrouch = -1, landed = -1;
         bool rising = true;
-        for (int n = 0; n <= 180; n++)
+        for (int n = 0; n <= 240; n++)
         {
             // Recorded frame by frame, as the game does.
-            double now = n / 60.0, air = now - 1.0;
-            float jumped = air > 0 ? (float)(up * air - 0.5 * gravity * air * air) : 0f;
-            echo.Record(now, new EchoSample(Vector2.Zero, Mathf.Max(0f, jumped), jumped > 0f, false));
+            double now = n / 60.0;
+            echo.Record(now, new EchoSample(0f, n is 60 or 90, false));
             MobBrain.Decide(store, kinds, senses with { Time = now }, RigDt);
             float lift = store.Lift[0], antic = store.Anticipation[0];
-            Check(MobPose.Of(store, 0, skeleton).Hop == lift, "the pose doesn't lift by the copied lift");
+            Check(MobPose.Of(store, 0, skeleton).Hop == lift, "the pose doesn't lift by its jump");
             highest = Mathf.Max(highest, lift);
             if (lift > 0f && firstLift < 0)
                 firstLift = now;
+            if (lift == 0f && firstLift >= 0 && landed < 0)
+                landed = now;
             if (antic > 0f && firstCrouch < 0)
                 firstCrouch = now;
             if (antic > 0f && antic < lastAnticipation)
                 rising = false;
             Check(!(lift > 0f && antic > 0f), $"at {now:F3} s it crouches ({antic}) in the air ({lift} m)");
+            Check(landed < 0 || lift == 0f, $"at {now:F3} s, landed at {landed:F3} s, it is {lift} m up: jumped twice");
             lastAnticipation = antic;
         }
-        float peak = up * up / (2f * gravity);
-        Check(Mathf.Abs(highest - peak) < 0.01f, $"the copy peaked at {highest:F3} m, the player at {peak:F3} m");
+        float v = skeleton.MimicJumpVelocity, peak = v * v / (2f * MobBrain.Gravity);
+        Check(Mathf.Abs(highest - peak) < 0.1f, $"its jump peaked at {highest:F3} m, expected {peak:F3} m from its own take-off speed");
         double expected = 1.0 + delay + skeleton.AnticipationSeconds;
-        Check(Math.Abs(firstLift - expected) < 2.5 / 60.0, $"the copy left the ground at {firstLift:F3} s, expected {expected:F3} s");
+        Check(Math.Abs(firstLift - expected) < 2.5 / 60.0, $"it left the ground at {firstLift:F3} s, expected {expected:F3} s");
         Check(Math.Abs(firstCrouch - (1.0 + delay)) < 2.5 / 60.0, $"the crouch began at {firstCrouch:F3} s, expected {1.0 + delay:F3} s");
+        Check(Math.Abs(landed - firstLift - 2.0 * v / MobBrain.Gravity) < 3.0 / 60.0, $"it flew {landed - firstLift:F3} s, expected {2f * v / MobBrain.Gravity:F3} s");
         Check(rising, "the crouch before the take-off didn't only deepen");
+
+        // The player in the air without pressing jump (a bounce off a stomp, a fall): the skeleton stays down.
+        (MobStore down, _) = MobsAt(MobKind.Skeleton, 5f);
+        var quiet = new PlayerEcho();
+        for (int n = 0; n <= 120; n++)
+        {
+            quiet.Record(n / 60.0, default);
+            MobBrain.Decide(down, kinds, senses with { Echo = quiet, Time = n / 60.0, PlayerFeet = 2f, PlayerFall = -0.1f }, RigDt);
+            Check(down.Lift[0] == 0f && down.Anticipation[0] == 0f, $"at {n / 60.0:F3} s, no jump pressed, it lifts {down.Lift[0]} m");
+        }
     }
 
     [Test("Rig: rest hangs the arms about the shoulders and leaves the rest; springs settle at any dt")]

@@ -417,9 +417,17 @@ public static class TuningLayout
                     K(MobKind.Skeleton, nameof(MobKindSettings.MimicSquash), "squash at a crouch (of height)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.MimicSquashRate), "squash speed (/s)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.MimicTurnRateDegrees), "turn to face the player (°/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.EchoDelayMinSeconds), "plays moves late: from (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.EchoDelayMaxSeconds), "plays moves late: to (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.EchoDelayMinSeconds), "plays inputs late: from (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.EchoDelayMaxSeconds), "plays inputs late: to (s)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.AnticipationSeconds), "crouches before a jump (s)"),
+                }),
+                new("Copycat's body (moves by the copied inputs)", new TuningEntry[]
+                {
+                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicWalkSpeed), "sideways step (m/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicCrouchSpeed), "sideways step crouching (m/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicAcceleration), "step eases in: ground (/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicAirAcceleration), "step eases in: air (/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicJumpVelocity), "jump take-off (m/s)"),
                 }),
                 new("Acts (standing still in front of the player)", new TuningEntry[]
                 {

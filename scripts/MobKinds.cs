@@ -146,8 +146,8 @@ public sealed class MobKindSettings
     /// <summary>The player bounces off the stomped mob this share of its own jump's height (<see cref="PlayerController.Bounce"/>).</summary>
     public float StompBounce { get; set; } = 1.1f;
     /// <summary>
-    /// A copying skeleton plays the player's moves (<see cref="PlayerEcho"/>: sideways steps
-    /// mirrored, jumps, crouches) this late (s): each skeleton draws its own delay once,
+    /// A copying skeleton plays the player's inputs (<see cref="PlayerEcho"/>: sideways steps
+    /// mirrored, jump presses, crouches) this late (s): each skeleton draws its own delay once,
     /// uniform between the two (<see cref="MobStore.EchoDelay"/>).
     /// </summary>
     public float EchoDelayMinSeconds { get; set; } = 0.01f;
@@ -157,6 +157,18 @@ public sealed class MobKindSettings
     /// (anticipation): its copied jump comes this much later than its other moves.
     /// </summary>
     public float AnticipationSeconds { get; set; } = 0.12f;
+    /// <summary>
+    /// A copying skeleton's own body, which the player's inputs drive (<see cref="MobBrain.Echo"/>), as
+    /// the player's drive the player: a sideways step at <see cref="MimicWalkSpeed"/> (m/s;
+    /// <see cref="MimicCrouchSpeed"/> crouching), eased toward at <see cref="MimicAcceleration"/> (1/s;
+    /// <see cref="MimicAirAcceleration"/> in the air), and a jump taking off at <see cref="MimicJumpVelocity"/>
+    /// (m/s) under <see cref="MobBrain.Gravity"/>. The defaults are the player's (<see cref="PlayerController"/>).
+    /// </summary>
+    public float MimicWalkSpeed { get; set; } = 4.2f;
+    public float MimicCrouchSpeed { get; set; } = 2f;
+    public float MimicAcceleration { get; set; } = 10f;
+    public float MimicAirAcceleration { get; set; } = 2f;
+    public float MimicJumpVelocity { get; set; } = 10f;
 
     // The skeleton's procedural rig (scripts/MobRig.cs); the unrigged kinds don't read these.
     /// <summary>Walk cycle: the length (m) of one step; the legs swing once per step.</summary>
@@ -303,6 +315,9 @@ public sealed class MobKindSettings
             (StompBounce, nameof(StompBounce)), (StunKnockSpeed, nameof(StunKnockSpeed)), (StunKnockLift, nameof(StunKnockLift)),
             (EchoDelayMinSeconds, nameof(EchoDelayMinSeconds)), (EchoDelayMaxSeconds, nameof(EchoDelayMaxSeconds)),
             (AnticipationSeconds, nameof(AnticipationSeconds)), (BobHeight, nameof(BobHeight)),
+            (MimicWalkSpeed, nameof(MimicWalkSpeed)), (MimicCrouchSpeed, nameof(MimicCrouchSpeed)),
+            (MimicAcceleration, nameof(MimicAcceleration)), (MimicAirAcceleration, nameof(MimicAirAcceleration)),
+            (MimicJumpVelocity, nameof(MimicJumpVelocity)),
             (LeanDegreesPerSpeed, nameof(LeanDegreesPerSpeed)), (HeadDamping, nameof(HeadDamping)), (SquashStretch, nameof(SquashStretch)),
             (SightRadius, nameof(SightRadius)), (CrouchSightRadius, nameof(CrouchSightRadius)),
             (ChaseSpeed, nameof(ChaseSpeed)), (ChaseTurnRateDegrees, nameof(ChaseTurnRateDegrees)),

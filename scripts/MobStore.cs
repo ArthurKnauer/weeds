@@ -167,8 +167,14 @@ public sealed class MobStore
     /// </summary>
     public readonly float[] EchoDelay;
     /// <summary>
-    /// The copied jump's lift of the feet (m) and the crouch before it (0 … 1, the
-    /// anticipation), written by the brain for a copying skeleton; 0 for everyone else.
+    /// A copying skeleton's own XZ velocity (m/s) from the player's inputs it plays
+    /// (<see cref="MobBrain.Echo"/>), eased toward what they ask as the player's is;
+    /// zero when it begins to copy. The brain's state, unlike <see cref="Velocity"/>.
+    /// </summary>
+    public readonly Vector2[] MimicVelocity;
+    /// <summary>
+    /// The feet's lift (m) of a copying skeleton's jump or a struck one's flight, and the crouch
+    /// before a jump (0 … 1, the anticipation), written by the brain; 0 for everyone else.
     /// </summary>
     public readonly float[] Lift;
     public readonly float[] Anticipation;
@@ -223,6 +229,7 @@ public sealed class MobStore
         Cooldown = new float[capacity];
         Velocity = new Vector2[capacity];
         EchoDelay = new float[capacity];
+        MimicVelocity = new Vector2[capacity];
         Lift = new float[capacity];
         Anticipation = new float[capacity];
         Flight = new Vector3[capacity];
@@ -257,6 +264,7 @@ public sealed class MobStore
         Velocity[i] = Vector2.Zero;
         uint delayRng = Rng[i] ^ 0x9e3779b9u;
         EchoDelay[i] = MobRandom.Next01(ref delayRng);
+        MimicVelocity[i] = Vector2.Zero;
         Lift[i] = 0f;
         Anticipation[i] = 0f;
         Flight[i] = Vector3.Zero;
@@ -287,6 +295,7 @@ public sealed class MobStore
         Cooldown[i] = Cooldown[last];
         Velocity[i] = Velocity[last];
         EchoDelay[i] = EchoDelay[last];
+        MimicVelocity[i] = MimicVelocity[last];
         Lift[i] = Lift[last];
         Anticipation[i] = Anticipation[last];
         Flight[i] = Flight[last];

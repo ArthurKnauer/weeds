@@ -49,7 +49,7 @@ public partial class SettingsMenu : Control
     private TabContainer _tabs = null!;
     private OptionButton _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
-    private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
+    private CheckButton _sound = null!, _headBob = null!, _fly = null!, _thirdPerson = null!, _stats = null!, _perf = null!,
         _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
 
     public event Action<bool>? OpenChanged;
@@ -202,6 +202,7 @@ public partial class SettingsMenu : Control
         _sensitivity.Value = Player.MouseSensitivity / _baseSensitivity;
         _headBob.ButtonPressed = Player.HeadBobAmount > 0f;
         _fly.ButtonPressed = Player.Flying;
+        _thirdPerson.ButtonPressed = Player.ThirdPerson;
         _stats.ButtonPressed = Hud.Stats.Visible;
         _perf.ButtonPressed = Perf.Visible;
         _distances.ButtonPressed = DistanceMarkers.Shown;
@@ -286,6 +287,7 @@ public partial class SettingsMenu : Control
         _sensitivity = AddSlider(input, "Mouse sensitivity", 0.25, 3.0, 0.05, v => Player.MouseSensitivity = _baseSensitivity * (float)v);
         _headBob = AddCheck(input, "Head bob", on => Player.HeadBobAmount = on ? _baseHeadBob : 0f);
         _fly = AddCheck(input, "Fly mode  (F)", on => Player.SetFlying(on));
+        _thirdPerson = AddCheck(input, "Third person  (V)", on => Player.SetThirdPerson(on));
 
         VBoxContainer debug = AddTab(tabs, "Debug");
         AddHeader(debug, "Overlays");

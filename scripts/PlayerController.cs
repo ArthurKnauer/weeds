@@ -4,7 +4,9 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// First-person walker. Instead of physics collision the controller samples
+/// The walker, seen in third person (a placeholder skeleton, <see cref="PlayerAvatar"/>, with
+/// the camera behind it) or first person (V; benches and screenshots, which must stay
+/// comparable with older ones, unless <c>--third-person</c>). Instead of physics collision the controller samples
 /// the height of an <see cref="IGround"/> (in the meadow, the analytic terrain
 /// height field): cheap, exact and infinite.
 ///
@@ -75,6 +77,14 @@ public partial class PlayerController : Node3D
     [Export] public float BaseFov { get; set; } = 72f;
     [Export] public float SprintFovBoost { get; set; } = 6f;
     [Export] public float HeadBobAmount { get; set; } = 0.035f;
+    /// <summary>
+    /// Third person: the camera sits <see cref="CameraDistance"/> behind the eyes and
+    /// <see cref="CameraRise"/> above them, orbiting them as the view pitches, pulled in so it stays
+    /// <see cref="CameraClearance"/> above the ground (boulders too); no head bob.
+    /// </summary>
+    [Export] public float CameraDistance { get; set; } = 3.5f;
+    [Export] public float CameraRise { get; set; } = 0.35f;
+    [Export] public float CameraClearance { get; set; } = 0.3f;
 
     private Vector3 _velocity;
     private float _pitch;
@@ -84,9 +94,23 @@ public partial class PlayerController : Node3D
     private IGround _ground = null!;
     private IBodies? _bodies;
     private PlayerAttack _attack;
+    private PlayerAvatar? _avatar;
+    /// <summary>The third-person camera's distance now: pulled in at once by the ground, easing back out.</summary>
+    private float _cameraDistance;
     private static readonly StringName PlayerPosition = "player_position";
 
     public bool Flying { get; private set; }
+
+    /// <summary>Seen from behind with the placeholder body (see the class summary), or through the eyes.</summary>
+    public bool ThirdPerson { get; private set; }
+
+    public void SetThirdPerson(bool on)
+    {
+        if (on != ThirdPerson)
+            _cameraDistance = 0f; // eases out from the eyes
+        ThirdPerson = on;
+        _avatar?.SetVisible(on && IsVisibleInTree());
+    }
 
     /// <summary>Crouch held on foot (Ctrl or C): slower, no sprint, eyes at <see cref="CrouchEyeFraction"/> of the height.</summary>
     public bool Crouching { get; private set; }
@@ -96,6 +120,15 @@ public partial class PlayerController : Node3D
 
     /// <summary>The player jumped off the ground in this frame's <c>_Process</c> (read by nodes that process after it, e.g. <see cref="Mobs"/>).</summary>
     public bool JumpedThisFrame { get; private set; }
+
+    /// <summary>
+    /// This frame's move input on foot (x: −1 left … 1 right, y: −1 forward … 1 back, at most 1 long);
+    /// zero while flying or without input. The skeletons copy the inputs, not the moves (<see cref="PlayerEcho"/>).
+    /// </summary>
+    public Vector2 MoveInput { get; private set; }
+
+    /// <summary>Jump was pressed on foot in this frame's <c>_Process</c>, whether the player took off or not (in the air it doesn't).</summary>
+    public bool JumpPressedThisFrame { get; private set; }
 
     /// <summary>
     /// The player hit in this frame's <c>_Process</c> (left click while in mouse look, at most once per
@@ -178,7 +211,12 @@ public partial class PlayerController : Node3D
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
 
-    public override void _ExitTree() => WorldOrigin.Shifted -= OnOriginShifted;
+    public override void _ExitTree()
+    {
+        WorldOrigin.Shifted -= OnOriginShifted;
+        _avatar?.Dispose();
+        _avatar = null;
+    }
 
     private void OnOriginShifted(Vector3 shift)
     {
@@ -214,6 +252,11 @@ public partial class PlayerController : Node3D
             Head.Position = new Vector3(0f, _eyeHeight, 0f);
         if (Camera != null)
             Camera.Fov = BaseFov;
+        // The body only where a camera can see it (the unit tests' bare player has none).
+        if (Head != null && Camera != null)
+            _avatar = new PlayerAvatar(GetWorld3D().Scenario, false);
+        SetThirdPerson(CommandLine.Has("--third-person") || (!CommandLine.AutomatedRun && !CommandLine.Has("--first-person")));
+        _cameraDistance = CameraDistance; // starts out there; only a switch eases out from the eyes
 
         // Optional start pose, e.g. `-- --pos=120,-40 --yaw=180 --pitch=-10`
         // (world metres, degrees).
@@ -258,6 +301,11 @@ public partial class PlayerController : Node3D
         {
             SetFlying(!Flying);
             Toasts.Post($"Flying: {Toasts.OnOff(Flying)}");
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleView))
+        {
+            SetThirdPerson(!ThirdPerson);
+            Toasts.Post(ThirdPerson ? "View: third person" : "View: first person");
         }
         else if (@event.IsActionPressed(InputActions.TeleportSide))
         {
@@ -313,6 +361,8 @@ public partial class PlayerController : Node3D
             ? Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack)
             : Vector2.Zero;
         Crouching = !Flying && InputEnabled && Input.IsActionPressed(InputActions.Crouch);
+        MoveInput = Flying ? Vector2.Zero : input;
+        JumpPressedThisFrame = !Flying && InputEnabled && Input.IsActionJustPressed(InputActions.Jump);
         JumpedThisFrame = false;
         AttackedThisFrame = _attack.Step(dt, AttackCooldown);
         if (AttackedThisFrame)
@@ -359,6 +409,11 @@ public partial class PlayerController : Node3D
         GlobalPosition = position;
         AdvanceGait(dt, horizontal.Length(), wasGrounded, fallSpeed);
         UpdateCamera(dt, horizontal.Length(), sprinting);
+        if (ThirdPerson)
+        {
+            float lift = _grounded || !hasGround ? 0f : Mathf.Max(0f, position.Y - ground);
+            _avatar?.Update(position, Heading, horizontal, lift, Crouching, dt);
+        }
 
         ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
     }
@@ -377,7 +432,7 @@ public partial class PlayerController : Node3D
         _velocity.X = horizontal.X;
         _velocity.Z = horizontal.Y;
 
-        if (_grounded && InputEnabled && Input.IsActionJustPressed(InputActions.Jump))
+        if (_grounded && JumpPressedThisFrame)
         {
             _velocity.Y = JumpVelocity;
             _grounded = false;
@@ -422,6 +477,30 @@ public partial class PlayerController : Node3D
         _gaitPhase = Mathf.PosMod(_gaitPhase, 2f);
     }
 
+    /// <summary>
+    /// How far behind the eyes the third-person camera goes this frame: <see cref="CameraDistance"/>,
+    /// or less where the line from the eyes to it passes within <see cref="CameraClearance"/> of the
+    /// ground (sampled along it); pulled in at once, easing back out.
+    /// </summary>
+    private float ThirdPersonDistance(float dt)
+    {
+        const int Samples = 12;
+        Transform3D head = Head!.GlobalTransform;
+        float reach = Mathf.Max(0f, CameraDistance);
+        for (int k = 1; k <= Samples; k++)
+        {
+            float d = reach * k / Samples;
+            Vector3 point = head * new Vector3(0f, CameraRise * k / Samples, d);
+            if (_ground.TryGetHeight(point, out float height) && point.Y < height + CameraClearance)
+            {
+                reach = reach * (k - 1) / Samples;
+                break;
+            }
+        }
+        _cameraDistance = reach < _cameraDistance ? reach : Mathf.Lerp(_cameraDistance, reach, 1f - Mathf.Exp(-4f * dt));
+        return _cameraDistance;
+    }
+
     private void UpdateCamera(float dt, float horizontalSpeed, bool sprinting)
     {
         float targetEye = EyeHeight * (Crouching ? CrouchEyeFraction : 1f);
@@ -430,11 +509,16 @@ public partial class PlayerController : Node3D
             return;
         Head.Position = new Vector3(0f, _eyeHeight, 0f);
 
-        // Lowest as a foot lands (whole phases); swaying once per left/right pair.
-        float bobWeight = _grounded ? Mathf.Clamp(horizontalSpeed / WalkSpeed, 0f, 1.6f) : 0f;
-        float angle = _gaitPhase * Mathf.Tau;
-        float bob = -Mathf.Cos(angle) * HeadBobAmount * bobWeight;
-        Camera.Position = Camera.Position.Lerp(new Vector3(Mathf.Cos(angle * 0.5f) * bob * 0.5f, bob, 0f), 1f - Mathf.Exp(-12f * dt));
+        if (ThirdPerson)
+            Camera.Position = new Vector3(0f, CameraRise, ThirdPersonDistance(dt));
+        else
+        {
+            // Lowest as a foot lands (whole phases); swaying once per left/right pair.
+            float bobWeight = _grounded ? Mathf.Clamp(horizontalSpeed / WalkSpeed, 0f, 1.6f) : 0f;
+            float angle = _gaitPhase * Mathf.Tau;
+            float bob = -Mathf.Cos(angle) * HeadBobAmount * bobWeight;
+            Camera.Position = Camera.Position.Lerp(new Vector3(Mathf.Cos(angle * 0.5f) * bob * 0.5f, bob, 0f), 1f - Mathf.Exp(-12f * dt));
+        }
 
         float targetFov = BaseFov + (sprinting && horizontalSpeed > WalkSpeed ? SprintFovBoost : 0f);
         Camera.Fov = Mathf.Lerp(Camera.Fov, targetFov, 1f - Mathf.Exp(-6f * dt));

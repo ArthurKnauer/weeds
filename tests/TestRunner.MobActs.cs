@@ -38,9 +38,9 @@ public partial class TestRunner
     }
 
     private static readonly EchoSample StandingStill = default;
-    private static readonly EchoSample SteppingSideways = new(new Vector2(0f, 2f), 0f, false, false);
-    private static readonly EchoSample CrouchingDown = new(Vector2.Zero, 0f, false, true);
-    private static readonly EchoSample InTheAir = new(Vector2.Zero, 0.5f, true, false);
+    private static readonly EchoSample SteppingSideways = new(1f, false, false);
+    private static readonly EchoSample CrouchingDown = new(0f, false, true);
+    private static readonly EchoSample Jumping = new(0f, true, false); // pressed every frame: it jumps again as it lands
 
     /// <summary>
     /// Senses of the player at the origin doing <paramref name="sample"/>, its camera there too,
@@ -96,7 +96,7 @@ public partial class TestRunner
         Check(acting[1] == 0, $"the skeleton behind the player acted for {acting[1]} frames");
         Check(acting[2] == 0, $"the skeleton beside the player (out of view) acted for {acting[2]} frames");
 
-        foreach ((string what, EchoSample move) in new[] { ("a sideways step", SteppingSideways), ("a crouch", CrouchingDown), ("a jump", InTheAir) })
+        foreach ((string what, EchoSample move) in new[] { ("a sideways step", SteppingSideways), ("a crouch", CrouchingDown), ("a jump", Jumping) })
         {
             Check(UntilActing(store, kinds, standing, 0), $"before {what} the skeleton in front didn't act within 10 s");
             MobSenses moving = FacingX(move);
@@ -105,14 +105,17 @@ public partial class TestRunner
             int[] meanwhile = FramesActing(store, kinds, moving, 8f);
             Check(meanwhile[0] == 0, $"while copying {what} it acted for {meanwhile[0]} frames");
 
-            // Standing again: the gap starts again, a whole one (1–4 s; a crouch eases out over 0.1 s first).
-            float until = 0f;
+            // Standing again: the gap starts again once it stands still (landed, slowed down, the crouch
+            // eased out), a whole one (1–4 s).
+            float until = 0f, since = 0f;
+            MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
             while (until < 10f && store.Act[0] == MobAct.None)
             {
                 MobBrain.Decide(store, kinds, standing, ActDt);
                 until += ActDt;
+                since = MobActs.CanAct(store, 0, skeleton, standing, ActDt) ? since + ActDt : 0f;
             }
-            Check(until >= 1f && until <= 4.2f, $"after {what} the next act began {until:F2} s after standing again, expected a whole gap of 1–4 s");
+            Check(since >= 1f && since <= 4.05f, $"after {what} the next act began {since:F2} s after standing still again, expected a whole gap of 1–4 s");
         }
     }
 

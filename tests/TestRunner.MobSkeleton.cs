@@ -176,7 +176,7 @@ public partial class TestRunner
         // A player strafing and jumping in the echo, so the copies move and lift.
         var echo = new PlayerEcho();
         for (int n = 0; n <= 60; n++)
-            echo.Record(n * SkeletonDt, new EchoSample(new Vector2(0f, 3f), n is > 20 and < 40 ? 0.5f : 0f, n is > 20 and < 40, false));
+            echo.Record(n * SkeletonDt, new EchoSample(1f, n % 20 == 0, false));
         var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f, Echo = echo, Time = 60 * SkeletonDt };
         for (int step = 0; step < 10; step++)
             MobBrain.Decide(store, kinds, senses, SkeletonDt);

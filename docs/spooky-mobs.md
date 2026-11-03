@@ -98,9 +98,12 @@ Measured in Blender 5.2 on 2026-11-01:
 
 - **Skeleton, the copycat.** Within `MimicRadius` (15 m) of the player it
   copies the player, each skeleton 10–200 ms late (its own delay, see
-  *Rig and echo*): it jumps as high as the player (after a short crouch),
-  crouching gives a squash to ~0.6, a sideways step a mirrored one (the
-  player steps right, the skeleton steps to its own left), and it turns to
+  *Rig and echo*). It copies the player's inputs, not its moves (since
+  2026-11-03; before, it copied the player's lift and velocity, so a bounce
+  or a fall lifted it too): a jump press makes it jump on its own (after a
+  short crouch), holding crouch gives a squash to ~0.6, a strafe input a
+  mirrored sideways step (the player presses right, the skeleton steps to
+  its own left), and it turns to
   face the player (until 2026-11-02 it turned to the player's heading, which
   mostly showed its back, and a jump gave the startle hop). Since the
   skeleton tasks (18–22, 2026-11-02):
@@ -200,15 +203,21 @@ kind spawned (`MobSpawnSettings.KindWeights`; `PlanWeights` is the old mix).
   grid (`MobGrid`, cells of 2 × the radius) each frame, and overlapping
   pairs are pushed apart through the boulders' `Slide` (`MobCollision`,
   in `MobMotion.Step`). The player slides round them through `IBodies`.
-- **Echo.** `PlayerEcho` keeps the player's last second on the mobs' clock
-  (velocity, lift above where it jumped from, airborne, crouch), recorded
-  each frame by `Mobs`. A copying skeleton reads it at now − its delay
-  (`MobStore.EchoDelay`, drawn once per mob, 10–200 ms): the player's
-  velocity across the line between them becomes its step, in the same world
-  direction, which facing each other is a mirror image; the crouch too. The
-  jump comes `AnticipationSeconds` (0.12 s) later still, so the crouch
-  before it always has that long; its lift is the player's, so it jumps as
-  high. Flying and falls deeper than the take-off don't count as jumps.
+- **Echo.** `PlayerEcho` keeps the player's last second of inputs on the
+  mobs' clock (strafe input, jump pressed this frame, crouch held; nothing
+  while flying), recorded each frame by `Mobs`. A copying skeleton reads it
+  at now − its delay (`MobStore.EchoDelay`, drawn once per mob, 10–200 ms)
+  and drives its own body with it (`MobBrain.Echo`), as the player's inputs
+  drive the player: the strafe, negated (its right is the player's left when
+  they face each other: a mirror image), eases its velocity
+  (`MobStore.MimicVelocity`) toward `MimicWalkSpeed` (4.2 m/s; 2 crouching)
+  at `MimicAcceleration` (10/s, 2 in the air). A jump press is played
+  `AnticipationSeconds` (0.12 s) later still, after a crouch that long, and
+  takes it off at `MimicJumpVelocity` (10 m/s, 3.33 m under 15 m/s²) if it
+  stands; it flies (`MobStore.Flight`) until it lands. Forward and back input
+  isn't copied (as before only sideways steps were). The defaults are the
+  player's, so a skeleton matches the player as long as nothing but the
+  inputs moves the player.
 
 ## Phase 2 (sketch, not scheduled)
 

@@ -192,6 +192,14 @@ sun_direction={
 "type": "vec3",
 "value": Vector3(0.454, 0.242, -0.858)
 }
+sky_night={
+"type": "float",
+"value": 0.0
+}
+moon_direction={
+"type": "vec3",
+"value": Vector3(-0.454, -0.242, 0.858)
+}
 fuzz_color={
 "type": "vec3",
 "value": Vector3(0.6920711, 0.89000535, 0.47699976)

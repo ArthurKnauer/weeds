@@ -46,6 +46,17 @@ public partial class SceneSettings : Node
     /// <summary>Degrees, north positive.</summary>
     [Export(PropertyHint.Range, "-90,90,0.5")] public float SunLatitude { get => _sunLatitude; set { _sunLatitude = value; ApplySun(); } }
 
+    /// <summary>The full moon's light, which takes over from the sun once it has set.</summary>
+    [Export] public Color MoonColor { get; set; } = new(0.62f, 0.72f, 1f);
+    [Export] public float MoonEnergy { get; set; } = 0.3f;
+
+    /// <summary>How far (unit direction's y) below the horizon the sun is when the light turns to the moon.</summary>
+    private const float MoonSwitchHeight = 0.01f;
+
+    private Color _dayFog;
+    /// <summary>The haze colour <see cref="ApplyNightFog"/> set last.</summary>
+    private Color? _nightFog;
+
     private float _sunHours = 18.5f;
     private float _sunMonth = 6f;
     private float _sunLatitude = 52f;
@@ -90,6 +101,7 @@ public partial class SceneSettings : Node
 
     private void ResetEngineState()
     {
+        NightSky.Reset();
         ShaderGlobals.ResetAll();
         RoughnessLimiter.Reset();
         Antialiasing.Reset(GetViewport());
@@ -134,11 +146,6 @@ public partial class SceneSettings : Node
         Lighting = Mathf.Clamp(index, 0, _lightings.Count - 1);
         LightingPreset preset = _lightings[Lighting];
 
-        if (CanopyShadow != null)
-            CanopyShadow.SunColor = preset.SunColor;
-        else
-            Sun.LightColor = preset.SunColor;
-        ApplySun();
         ShaderGlobals.Set(SkyGlobals[0], preset.SkyZenith);
         ShaderGlobals.Set(SkyGlobals[1], preset.SkyHorizon);
         ShaderGlobals.Set(SkyGlobals[2], preset.SkySunset);
@@ -149,26 +156,58 @@ public partial class SceneSettings : Node
         }
         _valleyMistDensity = preset.FogHeightDensity;
         ApplyValleyMist();
+        ApplySun(); // the sun's colour, and the night over the preset's haze
     }
 
-    /// <summary>The sun's direction (<see cref="SolarPosition"/>) and energy (the preset's,
-    /// faded out as it sets).</summary>
+    /// <summary>The sun's direction (<see cref="SolarPosition"/>), colour and energy (the
+    /// preset's, faded out as it sets), and the night (<see cref="NightSky"/>). Once the sun
+    /// is down the light is the full moon's, opposite it: it rises as the sun sets.</summary>
     private void ApplySun()
     {
         // Not while the scene loads: golden hour is captured from the sun first.
         if (_lightings.Count == 0)
             return;
         LightingPreset preset = _lightings[Lighting];
-        Vector3 direction = SolarPosition.Direction(_sunHours, _sunMonth, _sunLatitude);
-        float energy = preset.SunEnergy * Mathf.SmoothStep(-0.01f, 0.05f, direction.Y);
+        Vector3 sun = SolarPosition.Direction(_sunHours, _sunMonth, _sunLatitude);
+        // The light turns to the moon where neither shines (the sun just under the
+        // horizon, the moon just over it), so it never jumps.
+        bool moon = sun.Y < -MoonSwitchHeight;
+        Vector3 direction = moon ? -sun : sun;
+        float energy = moon
+            ? MoonEnergy * Mathf.SmoothStep(MoonSwitchHeight, MoonSwitchHeight + 0.06f, -sun.Y)
+            : preset.SunEnergy * Mathf.SmoothStep(-MoonSwitchHeight, 0.05f, sun.Y);
+        Color color = moon ? MoonColor : preset.SunColor;
         // Straight up or down LookingAt has no defined roll: tilt it a hair.
         if (Mathf.Abs(direction.Y) > 0.9999f)
             direction = new Vector3(1e-3f, Mathf.Sign(direction.Y), 0f).Normalized();
         Sun.GlobalTransform = new Transform3D(Basis.LookingAt(-direction, Vector3.Up), Sun.GlobalPosition);
         if (CanopyShadow != null)
+        {
+            CanopyShadow.SunColor = color;
             CanopyShadow.TotalEnergy = energy;
+        }
         else
+        {
+            Sun.LightColor = color;
             Sun.LightEnergy = energy;
+        }
+        float night = NightSky.AmountAt(sun.Y);
+        NightSky.Set(night, sun);
+        ApplyNightFog(night);
+    }
+
+    /// <summary>Darkens the haze towards <see cref="NightSky.Fog"/> by the night. Its day
+    /// colour is whatever was set last (a preset, or the tuning panel): taken over
+    /// whenever the haze isn't the colour this last gave it.</summary>
+    private void ApplyNightFog(float night)
+    {
+        if (WorldEnvironment.Environment is not { } env)
+            return;
+        if (_nightFog is not Color given || env.FogLightColor != given)
+            _dayFog = env.FogLightColor;
+        Color fog = _dayFog.Lerp(NightSky.Fog, night);
+        env.FogLightColor = fog;
+        _nightFog = fog;
     }
 
     private void ApplyValleyMist()

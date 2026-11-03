@@ -1,6 +1,8 @@
 // Stylised golden-hour sky: gradient, Mie-like sun glow, sun disk, a thin
-// procedural cloud layer and photographed clouds scattered to the horizon.
-// Sun direction and colour come from the scene's DirectionalLight3D.
+// procedural cloud layer and photographed clouds scattered to the horizon;
+// at night stars and a full moon opposite the sun (NightSky.cs).
+// Sun direction and colour come from the scene's DirectionalLight3D; once the
+// sun has set that light is the moon's (SceneSettings.ApplySun).
 shader_type sky;
 
 #include "res://shaders/sky_common.gdshaderinc"
@@ -9,6 +11,9 @@ shader_type sky;
 // Keep in sync with CloudField.MaxClouds (checked by a test).
 #define MAX_CLOUDS 256
 
+global uniform float sky_night; // 0 by day, 1 at night (NightSky.cs)
+global uniform vec3 moon_direction; // opposite the sun
+
 group_uniforms atmosphere;
 uniform vec3 ground_color : source_color = vec3(0.32, 0.34, 0.26);
 uniform float sun_glow = 1.0;
@@ -16,6 +21,14 @@ uniform float sun_glow = 1.0;
 group_uniforms sun;
 uniform float sun_angular_radius = 1.3; // degrees
 uniform float sun_disk_intensity = 18.0;
+
+group_uniforms night;
+uniform float moon_angular_radius = 1.6; // degrees
+uniform vec3 moon_color : source_color = vec3(0.92, 0.94, 1.0);
+uniform float moon_disk_intensity = 2.5;
+uniform float star_cells = 220.0;    // star grid cells across each face of a cube around the eye
+uniform float star_density = 0.12;   // share of the cells that hold a star
+uniform float star_brightness = 2.5; // the brightest stars; most are far fainter
 
 group_uniforms clouds;
 uniform bool noise_layer = true; // off while another cloud system is picked (Clouds.cs)
@@ -172,6 +185,87 @@ vec3 cloud_view_shadow_depth(vec4 shadow_depth, vec2 uv) {
 }
 #endif
 
+// Hashes of a 2D cell, each in [0, 1).
+vec3 star_hash(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yxz + 33.33);
+	return fract((q.xxy + q.yzz) * q.zyx);
+}
+
+// Stars: at most one per cell of a grid on each face of a cube around the eye,
+// kept off the cell's edges so it is never cut there; about a pixel wide,
+// twinkling, most faint. Black where no star is.
+vec3 stars(vec3 dir, float pixel_angle) {
+	vec3 a = abs(dir);
+	vec2 uv;
+	float face;
+	if (a.x >= a.y && a.x >= a.z) {
+		uv = dir.yz / a.x;
+		face = dir.x > 0.0 ? 0.0 : 1.0;
+	} else if (a.y >= a.z) {
+		uv = dir.xz / a.y;
+		face = dir.y > 0.0 ? 2.0 : 3.0;
+	} else {
+		uv = dir.xy / a.z;
+		face = dir.z > 0.0 ? 4.0 : 5.0;
+	}
+	vec2 g = (uv * 0.5 + 0.5) * star_cells;
+	vec2 cell = floor(g);
+	vec3 h = star_hash(cell + face * 1013.0);
+	if (h.x >= star_density) {
+		return vec3(0.0);
+	}
+	vec2 centre = cell + 0.3 + 0.4 * h.yz;
+	// A face's uv spans about 2 per radian near its centre: cells / 2 cells per radian.
+	float pixel = max(pixel_angle * star_cells * 0.5, 1e-4);
+	float d = length(g - centre) / pixel;
+	float magnitude = h.x / star_density; // uniform in [0, 1)
+	float bright = star_brightness * exp2(-7.0 * magnitude);
+	float twinkle = 0.75 + 0.25 * sin(TIME * (1.5 + 3.0 * h.y) + h.z * 40.0);
+	vec3 tint = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.86, 0.72), fract(h.y * 7.31));
+	return tint * bright * twinkle * exp(-1.4 * d * d);
+}
+
+// Value noise and a few octaves of it, for the moon's dark seas.
+float moon_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = star_hash(i).x;
+	float b = star_hash(i + vec2(1.0, 0.0)).x;
+	float c = star_hash(i + vec2(0.0, 1.0)).x;
+	float d = star_hash(i + vec2(1.0, 1.0)).x;
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float moon_fbm(vec2 p) {
+	return 0.55 * moon_noise(p) + 0.3 * moon_noise(p * 2.3 + 5.2) + 0.15 * moon_noise(p * 5.1 + 1.7);
+}
+
+// The full moon in direction dir: a disk with darker seas and a little limb
+// darkening, antialiased by pixel_angle, and a faint halo. moon: the unit
+// direction to it.
+vec3 full_moon(vec3 dir, vec3 moon, float pixel_angle) {
+	float c = dot(dir, moon);
+	if (c <= 0.0) {
+		return vec3(0.0);
+	}
+	vec3 halo = moon_color * (0.012 * pow(c, 80.0) + 0.05 * pow(c, 2000.0));
+	vec3 right = normalize(cross(moon, abs(moon.y) < 0.999 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+	vec3 up = cross(right, moon);
+	float t = tan(radians(moon_angular_radius));
+	vec2 local = vec2(dot(dir, right), dot(dir, up)) / (c * t);
+	float r = length(local);
+	float edge = pixel_angle / t;
+	float disk = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, r);
+	if (disk <= 0.0) {
+		return halo;
+	}
+	float seas = smoothstep(0.48, 0.62, moon_fbm(local * 1.7 + vec2(3.1, 7.4)));
+	float limb = mix(0.78, 1.0, pow(sqrt(max(1.0 - r * r, 0.0)), 0.5));
+	return halo + moon_color * moon_disk_intensity * disk * limb * mix(1.0, 0.6, seas);
+}
+
 // Composites the photo clouds back to front over col; returns their coverage.
 float photo_clouds(vec3 dir, float pixel_angle, vec3 sun_dir, vec3 sun_col, vec3 horizon, inout vec3 col) {
 	float mu = dot(dir, sun_dir);
@@ -274,13 +368,26 @@ void sky() {
 			+ (LIGHT1_ENABLED ? LIGHT1_COLOR * LIGHT1_ENERGY : vec3(0.0));
 	float mu = max(dot(dir, sun_dir), 0.0);
 	float up = dir.y;
+	// Once the sun has set the light is the moon's: the sun lies opposite it.
+	vec3 moon = normalize(moon_direction);
+	bool moonlit = dot(sun_dir, moon) > 0.0;
+	vec3 solar_dir = moonlit ? -sun_dir : sun_dir;
 
 	// Sky gradient, warmed towards the sun.
-	// The horizon turns warm only in the sun's half of the sky.
-	vec3 horizon = sky_horizon(dir, sun_dir);
+	// The horizon turns warm only in the sun's half of the sky (at dusk too).
+	vec3 horizon = sky_horizon(dir, solar_dir);
 	vec3 col = sky_gradient(dir, horizon);
 	vec3 warm = vec3(1.0, 0.62, 0.32);
-	col += sun_col * warm * sun_glow * (0.05 * pow(mu, 4.0) + 0.25 * pow(mu, 24.0) + 0.6 * pow(mu, 400.0));
+	if (!moonlit) {
+		col += sun_col * warm * sun_glow * (0.05 * pow(mu, 4.0) + 0.25 * pow(mu, 24.0) + 0.6 * pow(mu, 400.0));
+	}
+	// Stars and the moon, behind the clouds; the stars fade near the horizon.
+	if (sky_night > 0.0 && up > 0.0) {
+		col += stars(dir, pixel_angle) * smoothstep(0.4, 1.0, sky_night) * smoothstep(0.0, 0.15, up);
+	}
+	if (moon.y > -0.05) {
+		col += full_moon(dir, moon, pixel_angle) * mix(0.35, 1.0, sky_night) * smoothstep(-pixel_angle, pixel_angle, up);
+	}
 #ifdef CLOUD_VIEW
 	col = vec3(0.0);
 #endif
@@ -320,7 +427,9 @@ void sky() {
 	// Sun disk.
 	float disk_cos = cos(radians(sun_angular_radius));
 	float disk = smoothstep(disk_cos - 0.00004, disk_cos + 0.00004, dot(dir, sun_dir));
-	col += sun_col * vec3(1.0, 0.85, 0.65) * disk * sun_disk_intensity * (1.0 - cover);
+	if (!moonlit) {
+		col += sun_col * vec3(1.0, 0.85, 0.65) * disk * sun_disk_intensity * (1.0 - cover);
+	}
 
 	// Below the horizon, fade into hazy ground (mostly hidden by fog).
 	col = mix(col, ground_color * (0.4 + 0.6 * horizon), smoothstep(0.0, -0.06, up));

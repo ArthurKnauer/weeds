@@ -4,7 +4,7 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// The walker, seen in third person (a placeholder skeleton, <see cref="PlayerAvatar"/>, with
+/// The walker, seen in third person (Death, floating, <see cref="PlayerAvatar"/>, with
 /// the camera behind it) or first person (V; benches and screenshots, which must stay
 /// comparable with older ones, unless <c>--third-person</c>). Instead of physics collision the controller samples
 /// the height of an <see cref="IGround"/> (in the meadow, the analytic terrain
@@ -128,7 +128,7 @@ public partial class PlayerController : Node3D
 
     public bool Flying { get; private set; }
 
-    /// <summary>Seen from behind with the placeholder body (see the class summary), or through the eyes.</summary>
+    /// <summary>Seen from behind with the body (Death, see the class summary), or through the eyes.</summary>
     public bool ThirdPerson { get; private set; }
 
     public void SetThirdPerson(bool on)
@@ -282,7 +282,7 @@ public partial class PlayerController : Node3D
             Camera.Fov = BaseFov;
         // The body only where a camera can see it (the unit tests' bare player has none).
         if (Head != null && Camera != null)
-            _avatar = new PlayerAvatar(GetWorld3D().Scenario, false);
+            _avatar = new PlayerAvatar(this, false);
         SetThirdPerson(CommandLine.Has("--third-person") || (!CommandLine.AutomatedRun && !CommandLine.Has("--first-person")));
         _cameraDistance = CameraDistance; // starts out there; only a switch eases out from the eyes
 
@@ -439,8 +439,9 @@ public partial class PlayerController : Node3D
         UpdateCamera(dt, horizontal.Length(), sprinting);
         if (ThirdPerson)
         {
-            float lift = _grounded || !hasGround ? 0f : Mathf.Max(0f, position.Y - ground);
-            _avatar?.Update(position, Heading, horizontal, lift, Crouching, dt);
+            if (AttackedThisFrame)
+                _avatar?.Attack();
+            _avatar?.Update(position, Heading, _velocity, !Flying && !_grounded, Crouching, dt);
         }
 
         ShaderGlobals.Publish(PlayerPosition, GlobalPosition);

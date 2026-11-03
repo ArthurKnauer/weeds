@@ -25,7 +25,10 @@ uniform float sun_disk_intensity = 18.0;
 group_uniforms night;
 uniform float moon_angular_radius = 1.6; // degrees
 uniform vec3 moon_color : source_color = vec3(0.92, 0.94, 1.0);
-uniform float moon_disk_intensity = 2.5;
+// The nearside as LRO photographed it (assets/moon), 128 px: the disk's brightness is
+// this times the photo's (linear; mean 0.1, its brightest craters 0.48).
+uniform sampler2D moon_texture : source_color, hint_default_white, filter_linear_mipmap, repeat_disable;
+uniform float moon_disk_intensity = 3.5;
 uniform float star_cells = 220.0;    // star grid cells across each face of a cube around the eye
 uniform float star_density = 0.12;   // share of the cells that hold a star
 uniform float star_brightness = 2.5; // the brightest stars; most are far fainter
@@ -226,24 +229,8 @@ vec3 stars(vec3 dir, float pixel_angle) {
 	return tint * bright * twinkle * exp(-1.4 * d * d);
 }
 
-// Value noise and a few octaves of it, for the moon's dark seas.
-float moon_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	float a = star_hash(i).x;
-	float b = star_hash(i + vec2(1.0, 0.0)).x;
-	float c = star_hash(i + vec2(0.0, 1.0)).x;
-	float d = star_hash(i + vec2(1.0, 1.0)).x;
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
-
-float moon_fbm(vec2 p) {
-	return 0.55 * moon_noise(p) + 0.3 * moon_noise(p * 2.3 + 5.2) + 0.15 * moon_noise(p * 5.1 + 1.7);
-}
-
-// The full moon in direction dir: a disk with darker seas and a little limb
-// darkening, antialiased by pixel_angle, and a faint halo. moon: the unit
+// The full moon in direction dir: the photographed disk (moon_texture), its
+// rim antialiased by pixel_angle, and a faint halo. moon: the unit
 // direction to it.
 vec3 full_moon(vec3 dir, vec3 moon, float pixel_angle) {
 	float c = dot(dir, moon);
@@ -261,9 +248,10 @@ vec3 full_moon(vec3 dir, vec3 moon, float pixel_angle) {
 	if (disk <= 0.0) {
 		return halo;
 	}
-	float seas = smoothstep(0.48, 0.62, moon_fbm(local * 1.7 + vec2(3.1, 7.4)));
-	float limb = mix(0.78, 1.0, pow(sqrt(max(1.0 - r * r, 0.0)), 0.5));
-	return halo + moon_color * moon_disk_intensity * disk * limb * mix(1.0, 0.6, seas);
+	// Explicit LOD: derivatives are unreliable past the early returns.
+	float lod = log2(max(pixel_angle * float(textureSize(moon_texture, 0).x) / (2.0 * t), 1e-4));
+	vec3 photo = textureLod(moon_texture, vec2(0.5 + 0.5 * local.x, 0.5 - 0.5 * local.y), lod).rgb;
+	return halo + moon_color * moon_disk_intensity * disk * photo;
 }
 
 // Composites the photo clouds back to front over col; returns their coverage.

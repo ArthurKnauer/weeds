@@ -122,6 +122,8 @@ public partial class PlayerController : Node3D
     /// <summary>The horizontal speed (m/s) the feet last left the ground with: the air keeps it.</summary>
     private float _takeoffSpeed;
     private PlayerAvatar? _avatar;
+    /// <summary>In the air after a jump: another jump press takes off flying.</summary>
+    private bool _canDoubleJump;
     /// <summary><see cref="BodyHeading"/>; NaN: not yet set, it takes the view's.</summary>
     private float _bodyHeading = float.NaN;
     /// <summary>Seconds the body still turns toward the view after an attack.</summary>
@@ -240,6 +242,7 @@ public partial class PlayerController : Node3D
     {
         Flying = flying;
         _grounded = false;
+        _canDoubleJump = false;
     }
 
     /// <summary>False while a menu has the controls: no movement or looking (gravity still applies).</summary>
@@ -413,9 +416,17 @@ public partial class PlayerController : Node3D
         Vector2 input = InputEnabled
             ? Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack)
             : Vector2.Zero;
+        // A second jump in the air takes off flying; a jump while flying lands (falls) again.
+        bool jumpPressed = InputEnabled && Input.IsActionJustPressed(InputActions.Jump);
+        if (jumpPressed && (Flying || _canDoubleJump))
+        {
+            SetFlying(!Flying);
+            Toasts.Post($"Flying: {Toasts.OnOff(Flying)}");
+            jumpPressed = false;
+        }
         Crouching = !Flying && InputEnabled && Input.IsActionPressed(InputActions.Crouch);
         MoveInput = Flying ? Vector2.Zero : input;
-        JumpPressedThisFrame = !Flying && InputEnabled && Input.IsActionJustPressed(InputActions.Jump);
+        JumpPressedThisFrame = !Flying && jumpPressed;
         JumpedThisFrame = false;
         AttackedThisFrame = _attack.Step(dt, AttackCooldown);
         if (AttackedThisFrame)
@@ -455,6 +466,8 @@ public partial class PlayerController : Node3D
         {
             _grounded = false;
         }
+        if (_grounded)
+            _canDoubleJump = false;
 
         var horizontal = new Vector2(_velocity.X, _velocity.Z);
         Speed = horizontal.Length();
@@ -514,17 +527,18 @@ public partial class PlayerController : Node3D
         {
             _grounded = false;
             JumpedThisFrame = true;
+            _canDoubleJump = true;
         }
         return GlobalPosition + _velocity * dt;
     }
 
-    /// <summary>Moves where the camera looks; Space / Ctrl move straight up / down.</summary>
+    /// <summary>Moves where the camera looks; Ctrl moves straight down (jump lands, see <c>_Process</c>).</summary>
     private Vector3 Fly(float dt, Vector2 input)
     {
         float speed = InputEnabled && Input.IsActionPressed(InputActions.Sprint) ? FlySprintSpeed : FlySpeed;
         Basis look = Head?.GlobalBasis ?? GlobalBasis;
         float vertical = InputEnabled
-            ? (Input.IsActionPressed(InputActions.Jump) ? 1f : 0f) - (Input.IsActionPressed(InputActions.Crouch) ? 1f : 0f)
+            ? -(Input.IsActionPressed(InputActions.Crouch) ? 1f : 0f)
             : 0f;
         Vector3 wish = look.X * input.X + look.Z * input.Y + Vector3.Up * vertical;
         wish = wish.LimitLength(1f) * speed;

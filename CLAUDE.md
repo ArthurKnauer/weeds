@@ -70,8 +70,9 @@ two baselines agree (docs/perf/2026-10-22-fuzz-linear-sky).
 without the grass and with it again; names in `GrassBench.StepNames`:
 `shadows`, `canopy`, `wind`, `fade`, `tufts`, `occlusion`, `shafts`,
 `halfscale`, `unshaded`, `anisotropy`, `transmission`, `fuzz`, `glints`, `received`,
-`flowers`, `terrain`, `shadowfilter`, `mobs`; `mobs` hides the wandering
-mobs and runs only when named, as they are no part of the grass);
+`flowers`, `terrain`, `shadowfilter`, `mobs`, `bloom`; `mobs` hides the wandering
+mobs and `bloom` the bloom (scripts/Bloom.cs), each only when named, as they
+are no part of the grass);
 `--segment-tiers=10@6,4@25,2` (segments@end m, …, segments) and
 `--tier-height=<m>` override the blades' segment tiers, `--grass-distance=<m>`
 their draw distance (`MaxDistance`, 180 m). When

@@ -77,18 +77,19 @@ public sealed class GrassBench
     private const string TerrainName = "Terrain shading";
     private const string ShadowFilterName = "Soft shadow filter";
     private const string MobsName = "Mobs";
+    private const string BloomName = "Bloom";
     /// <summary>The directional soft-shadow filter quality the breakdown's step drops to (the project uses 3, soft medium).</summary>
     private const RenderingServer.ShadowQuality LowShadowFilter = RenderingServer.ShadowQuality.SoftVeryLow;
 
     /// <summary>
     /// The `--bench-steps` names, in the bench's order. `halfscale` runs both
-    /// half render scale steps (with and without the grass). `mobs` runs only
-    /// when named.
+    /// half render scale steps (with and without the grass). `mobs` and
+    /// `bloom` run only when named.
     /// </summary>
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "mobs" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "mobs", "bloom" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -104,7 +105,7 @@ public sealed class GrassBench
 
     /// <summary>The bench `--bench=SECONDS` asks for, or null without (or with a bad) flag.</summary>
     public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy, CanopySim? sim, SunShafts? shafts,
-        Node3D? flowers = null, ShaderMaterial? terrain = null, Node3D? mobs = null)
+        Node3D? flowers = null, ShaderMaterial? terrain = null, Node3D? mobs = null, Node3D? bloom = null)
     {
         string? arg = CommandLine.Value("--bench");
         if (arg == null)
@@ -144,6 +145,8 @@ public sealed class GrassBench
         // Not a grass feature: only when named (`--bench-steps=mobs`).
         if (only != null && mobs != null)
             steps.Add(("mobs", GpuCostFeatures.Hide(MobsName, mobs)));
+        if (only != null && bloom != null)
+            steps.Add(("bloom", GpuCostFeatures.Hide(BloomName, bloom)));
         features.AddRange(steps.Where(s => only == null || only.Contains(s.Step)).Select(s => s.Feature));
         return new GrassBench(grass, Probe(features, seconds), shaftsOn);
     }
@@ -285,6 +288,8 @@ public sealed class GrassBench
         text += BreakdownText(bench, cost);
         if (bench.Results.FirstOrDefault(r => r.Name == MobsName) is { } mobs)
             text += string.Format(inv, "\nmobs (not part of the grass cost): {0:0.000} (frame without them {1:0.000})", mobs.CostMs, bench.BaselineMs - mobs.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == BloomName) is { } bloomCost)
+            text += string.Format(inv, "\nbloom (not part of the grass cost): {0:0.000} (frame without it {1:0.000})", bloomCost.CostMs, bench.BaselineMs - bloomCost.CostMs);
         if (computeMs.Count > 0)
         {
             computeMs.Sort();

@@ -36,6 +36,7 @@ public partial class PerfPanel : Control
     [Export] public SunShafts? SunShafts { get; set; }
     /// <summary>Optional: `--bench-steps=mobs` measures the mobs when set.</summary>
     [Export] public Node3D? Mobs { get; set; }
+    [Export] public Bloom? Bloom { get; set; }
     /// <summary>The panel sits below this label while it is shown (the F3 stats, also top left).
     /// Optional: only placement depends on it; without it the panel sits at the top.</summary>
     [Export] public Control? Above { get; set; }
@@ -85,7 +86,7 @@ public partial class PerfPanel : Control
         // feature breakdown, prints the panel and quits.
         _dumpRequested = CommandLine.Has("--perf-dump");
         bool startVisible = _dumpRequested || CommandLine.Has("--perf");
-        _bench = GrassBench.FromCommandLine(Grass, CanopyShadow, CanopySim, SunShafts, Flowers, (Terrain as Meadow.Terrain)?.TerrainMaterial, Mobs);
+        _bench = GrassBench.FromCommandLine(Grass, CanopyShadow, CanopySim, SunShafts, Flowers, (Terrain as Meadow.Terrain)?.TerrainMaterial, Mobs, Bloom);
         SetPanelVisible(startVisible || _bench != null);
     }
 

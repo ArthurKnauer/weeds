@@ -39,8 +39,9 @@ public partial class SceneSettings : Node
     // Where the sun stands (SolarPosition): local solar time, month and
     // latitude; below the horizon it fades out. The lighting preset gives its
     // colour, energy, sky and fog. `-- --sun=18.5,6,52` sets all three.
-    // The game starts at midnight; benches and screenshots at golden hour
-    // (AutomatedRunHours), so they stay comparable with older ones.
+    // The game starts at midnight; benches, screenshots and tests (every run
+    // without the player's settings) at golden hour (ComparableRunHours), so
+    // they stay comparable with older ones.
     /// <summary>Local solar time, 0 to 24.</summary>
     [Export(PropertyHint.Range, "0,24,0.05")] public float SunHours { get => _sunHours; set { _sunHours = value; ApplySun(); } }
     /// <summary>0 (January 1st) to 12 (December 24th).</summary>
@@ -60,7 +61,7 @@ public partial class SceneSettings : Node
     private Color? _nightFog;
 
     private float _sunHours = 0f;
-    private const float AutomatedRunHours = 18.5f;
+    private const float ComparableRunHours = 18.5f;
     private float _sunMonth = 6f;
     private float _sunLatitude = 52f;
 
@@ -126,8 +127,8 @@ public partial class SceneSettings : Node
         {
             (_sunHours, _sunMonth, _sunLatitude) = (hours, month, latitude);
         }
-        else if (CommandLine.AutomatedRun)
-            _sunHours = AutomatedRunHours;
+        else if (!PlayerSettings.Persist)
+            _sunHours = ComparableRunHours;
         ApplySun();
 
         // `-- --lighting=Morning` picks a preset at startup.

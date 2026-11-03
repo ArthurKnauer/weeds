@@ -16,6 +16,7 @@ public partial class InputActions : Node
     public static readonly StringName MoveLeft = "move_left";
     public static readonly StringName MoveRight = "move_right";
     public static readonly StringName Sprint = "sprint";
+    /// <summary>Space, or the right mouse button.</summary>
     public static readonly StringName Jump = "jump";
     /// <summary>Left mouse button: the player's hit, which stuns skeletons (<see cref="PlayerController.AttackedThisFrame"/>).</summary>
     public static readonly StringName Attack = "attack";
@@ -60,6 +61,7 @@ public partial class InputActions : Node
         Add(MoveRight, Key.D, Key.Right);
         Add(Sprint, Key.Shift);
         Add(Jump, Key.Space);
+        AddMouse(Jump, MouseButton.Right);
         AddMouse(Attack, MouseButton.Left);
         Add(PauseMenu, Key.Escape);
         Add(ToggleFullscreen, Key.F11);

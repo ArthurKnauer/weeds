@@ -31,7 +31,7 @@ public partial class PlayerController : Node3D
     [Export] public Node? Bodies { get; set; }
 
     [ExportGroup("Movement")]
-    [Export] public float WalkSpeed { get; set; } = 4.2f;
+    [Export] public float WalkSpeed { get; set; } = 8.4f;
     [Export] public float SprintSpeed { get; set; } = 9f;
     [Export] public float GroundAcceleration { get; set; } = 10f;
     /// <summary>

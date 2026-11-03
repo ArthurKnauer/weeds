@@ -6,7 +6,7 @@ namespace Meadow;
 
 /// <summary>
 /// Pause and settings menu (Esc, or when the window loses focus), in four
-/// tabs: World (lighting preset, wind), Graphics (fullscreen, motion blur, sun shafts,
+/// tabs: World (time of day, wind), Graphics (fullscreen, motion blur, sun shafts,
 /// <see cref="Antialiasing"/>), Sound & controls, and Debug (a toggle or button for every debug tool
 /// otherwise reached by key, plus the grass distance markers).
 ///
@@ -48,7 +48,8 @@ public partial class SettingsMenu : Control
     // Built in _Ready (Build).
     private TabContainer _tabs = null!;
     private OptionButton _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
-    private HSlider _wind = null!, _volume = null!, _sensitivity = null!;
+    private HSlider _timeOfDay = null!, _wind = null!, _volume = null!, _sensitivity = null!;
+    private Label _timeOfDayValue = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _thirdPerson = null!, _stats = null!, _perf = null!,
         _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
 
@@ -136,11 +137,14 @@ public partial class SettingsMenu : Control
         Sound: !AudioServer.IsBusMute(MasterBus),
         Volume: Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus)),
         Sensitivity: Player.MouseSensitivity / _baseSensitivity,
-        HeadBob: Player.HeadBobAmount > 0f);
+        HeadBob: Player.HeadBobAmount > 0f,
+        TimeOfDay: Settings.SunHours);
 
     /// <summary>Applies every saved value the same way its menu control does; unset or unknown ones are skipped.</summary>
     private void Apply(PlayerSettings s)
     {
+        if (s.TimeOfDay is float hours)
+            Settings.SunHours = Mathf.Clamp(hours, 0f, 24f);
         if (s.Wind is float wind)
             Wind.Strength = Mathf.Clamp(wind, 0f, WindController.MaxStrength);
         if (s.MotionBlur is bool blur)
@@ -194,6 +198,8 @@ public partial class SettingsMenu : Control
     private void Sync()
     {
         _syncing = true;
+        _timeOfDay.Value = Settings.SunHours;
+        _timeOfDayValue.Text = ClockTime(Settings.SunHours);
         _wind.Value = Wind.Strength;
         _motionBlur.ButtonPressed = MotionBlur.Visible;
         _sunShafts.ButtonPressed = SunShafts.Visible;
@@ -266,6 +272,13 @@ public partial class SettingsMenu : Control
         _tabs = tabs;
 
         VBoxContainer world = AddTab(tabs, "World");
+        _timeOfDay = AddSlider(world, "Time of day", 0.0, 24.0, 0.05, v =>
+        {
+            Settings.SunHours = (float)v;
+            _timeOfDayValue.Text = ClockTime(Settings.SunHours);
+        });
+        _timeOfDayValue = new Label { CustomMinimumSize = new Vector2(48f, 0f), HorizontalAlignment = HorizontalAlignment.Right };
+        _timeOfDay.GetParent().AddChild(_timeOfDayValue);
         _wind = AddSlider(world, "Wind", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v);
 
         VBoxContainer graphics = AddTab(tabs, "Graphics");
@@ -320,6 +333,13 @@ public partial class SettingsMenu : Control
         layout.AddChild(footer);
         AddButton(footer, "Resume  (Esc)", Close).SizeFlagsHorizontal = SizeFlags.ExpandFill;
         AddButton(footer, "Quit", () => GetTree().Quit()).SizeFlagsHorizontal = SizeFlags.ExpandFill;
+    }
+
+    /// <summary>Solar time as a clock reads it: 18.5 is "18:30".</summary>
+    private static string ClockTime(float hours)
+    {
+        int minutes = Mathf.RoundToInt(hours * 60f) % (24 * 60);
+        return $"{minutes / 60:00}:{minutes % 60:00}";
     }
 
     private static VBoxContainer AddTab(TabContainer tabs, string title)

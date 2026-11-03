@@ -33,6 +33,18 @@ public partial class TestRunner
         Check(rig.Lean.Length() < 0.01f, $"standing: lean {rig.Lean}");
     }
 
+    [Test("Death: flying it leans 60° forward, hovering or fast ahead, and upright again once it lands")]
+    private static void DeathLeansFlying()
+    {
+        var rig = NewDeath();
+        RunDeath(rig, new DeathDrive(Vector3.Zero, 0f, false, false, Flying: true), 5f);
+        Check(MathF.Abs(rig.Lean.X - DeathRig.FlyLean) < 0.01f && MathF.Abs(rig.Lean.Z) < 0.01f, $"hovering: lean {rig.Lean}, expected 60° forward");
+        RunDeath(rig, new DeathDrive(new Vector3(0f, 0f, 20f), 0f, false, false, Flying: true), 5f);
+        Check(MathF.Abs(rig.Lean.X - DeathRig.FlyLean) < 0.01f, $"flying fast ahead: lean {rig.Lean}, expected 60° forward");
+        RunDeath(rig, new DeathDrive(Vector3.Zero, 0f, false, false), 5f);
+        Check(rig.Lean.Length() < 0.01f, $"landed, standing: lean {rig.Lean}");
+    }
+
     [Test("Death: squashes crouching, stretches in the air, squashes landing and settles")]
     private static void DeathSquashes()
     {

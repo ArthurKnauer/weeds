@@ -3,15 +3,15 @@ using Godot;
 
 namespace Meadow;
 
-/// <summary>What drives Death this frame: the player's velocity (scene, m/s), heading, whether it is in the air on foot (jumping or falling, not flying) and crouching.</summary>
-public readonly record struct DeathDrive(Vector3 Velocity, float Heading, bool Airborne, bool Crouching);
+/// <summary>What drives Death this frame: the player's velocity (scene, m/s), heading, whether it is in the air on foot (jumping or falling, not flying), crouching and flying.</summary>
+public readonly record struct DeathDrive(Vector3 Velocity, float Heading, bool Airborne, bool Crouching, bool Flying = false);
 
 /// <summary>
 /// The procedural animation of the player's body, Death (assets/player/death.glb, from
 /// death.blend by tools/export_death.py): a hooded robe with no legs and a scythe. Model
 /// space is the GLB's at the rest pose: +Z its front, +X its left, +Y up. It floats
 /// <see cref="Hover"/> above the feet, bobbing; the whole body leans into where it moves
-/// (<see cref="Lean"/>) and squashes and stretches (<see cref="Squash"/>: stretched rising and
+/// (<see cref="Lean"/>; flying, <see cref="FlyLean"/> forward whatever the speed) and squashes and stretches (<see cref="Squash"/>: stretched rising and
 /// falling, squashed on landing with a bounce back past rest, and while crouching). Two main
 /// bones, <c>Head.0</c> and <c>Torso.0</c>, turn on their own springs (<see cref="Head"/>,
 /// <see cref="Torso"/>: the head lags the lean, both twist with the swing); the chains below
@@ -27,6 +27,8 @@ public sealed class DeathRig
     public const float HoverHeight = 0.35f, CrouchHover = 0.12f; // the robe's hem above the feet
     public const float BobAmplitude = 0.05f, BobHz = 0.6f;
     public const float LeanPerSpeed = 0.06f, LeanPerAcceleration = 0.02f, LeanMax = 0.45f; // per m/s, per m/s²
+    /// <summary>Flying, the body leans this far forward (60°), the speed's lean replaced and the acceleration's added.</summary>
+    public const float FlyLean = MathF.PI / 3f;
     public const float CrouchSquash = 0.28f, StretchPerSpeed = 0.03f, StretchMax = 0.22f, LandSquashPerSpeed = 1.4f, SquashMax = 0.5f;
     public const float JiggleHz = 1.3f, JiggleDamping = 0.18f, JiggleInertia = 0.012f, LinkMax = 0.7f;
     /// <summary>The swing's sides: the weapon's turn about the vertical (0 at rest, on its right; π/2 ahead).</summary>
@@ -124,9 +126,12 @@ public sealed class DeathRig
         float bobOmega = MathF.Tau * BobHz;
         push.Y -= BobAmplitude * bobOmega * bobOmega * MathF.Sin(BobPhase);
 
-        // The lean into the motion (forward, to the side it moves to), overshooting when it stops.
+        // The lean into the motion (forward, to the side it moves to), overshooting when it stops;
+        // flying, far forward like a diver, still rocked by the acceleration.
         var lean = new Vector3(
-            Math.Clamp(local.Z * LeanPerSpeed + push.Z * LeanPerAcceleration, -LeanMax, LeanMax), 0f,
+            drive.Flying
+                ? FlyLean + Math.Clamp(push.Z * LeanPerAcceleration, -LeanMax, LeanMax)
+                : Math.Clamp(local.Z * LeanPerSpeed + push.Z * LeanPerAcceleration, -LeanMax, LeanMax), 0f,
             Math.Clamp(-local.X * LeanPerSpeed - push.X * LeanPerAcceleration, -LeanMax, LeanMax));
         Spring(ref Lean, ref LeanRate, lean, 2.2f, 0.45f, dt);
 

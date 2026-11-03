@@ -504,7 +504,7 @@ public partial class PlayerController : Node3D
         if (AttackedThisFrame)
             _avatar?.Attack();
         TurnBody(dt, input);
-        _avatar?.Update(position, BodyHeading, _velocity, !Flying && !_grounded, Crouching, dt);
+        _avatar?.Update(position, BodyHeading, _velocity, !Flying && !_grounded, Crouching, Flying, dt);
 
         ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
     }

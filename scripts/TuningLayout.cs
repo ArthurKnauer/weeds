@@ -71,6 +71,9 @@ public static class TuningLayout
     public const string MobCount = "mob_count";
     public const string MobSeed = "mob_seed";
     public const string MobSpawnNear = "mob_spawn_near";
+    public const string MobTeamMin = "mob_team_min";
+    public const string MobTeamMax = "mob_team_max";
+    public const string MobTeamSpacing = "mob_team_spacing";
     public const string MobSpawnMin = "mob_spawn_min";
     public const string MobSpawnMax = "mob_spawn_max";
     public const string MobDespawn = "mob_despawn";
@@ -398,6 +401,10 @@ public static class TuningLayout
             new("All kinds", new TuningSection[]
             {
                 new("Population (a change here respawns them)", new TuningEntry[] { new NodeEntry(MobCount, "count"), new NodeEntry(MobSeed, "seed") }),
+                new("Teams (a change respawns them)", new TuningEntry[]
+                {
+                    new NodeEntry(MobTeamMin, "size from"), new NodeEntry(MobTeamMax, "size to"), new NodeEntry(MobTeamSpacing, "spacing (m)"),
+                }),
                 new("Spawn mix (weights; a change respawns them)", MobKindValues.Select(k => K(k, MobSpawnWeight, MobKinds.Name(k))).ToArray<TuningEntry>()),
                 new("Spawning (m from the player)", new TuningEntry[]
                 {

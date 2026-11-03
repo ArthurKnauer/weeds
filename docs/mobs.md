@@ -32,6 +32,16 @@ does not redesign later tasks on its own.
   `SpawnNearRadius` = 15 m … 200 m. Otherwise the start would show an empty
   disc with all the mobs in the outer ring.
   "Uniform" means uniform per area: `r = sqrt(lerp(r0², r1², u))`.
+  **Teams** (since 2026-11-03): mobs spawn in teams of `TeamSizeMin` …
+  `TeamSizeMax` = 1 … 10 (each size as likely), one kind each, spread
+  uniformly over a disc of `TeamSpacing` · √size (1.5 m: ten within 4.7 m)
+  round a team centre drawn as above, kept that far inside the ring where it
+  is wide enough and clamped into it otherwise. The next team's size is
+  drawn once (`MobStore.NextTeam`) and respawns wait until it fits, so the
+  count sits up to one team short of `Count`; the first fill cuts its last
+  team to fit. The members then wander off on their own. 1 … 1 is the old
+  spread of single mobs (the uniformity tests use it). In F7 under Mobs >
+  All kinds > Teams.
 - **Decisions:** a weighted-random decision table with three actions:
   - *walk:* a random distance (e.g. 3–15 m) along the current heading,
   - *turn:* by a random angle (below),

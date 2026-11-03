@@ -191,7 +191,7 @@ public partial class TestRunner
     {
         MobKindSettings[] kinds = MobKindSettings.Defaults();
         float top = kinds[(int)MobKind.Skeleton].Height;
-        var settings = new MobSpawnSettings { Count = 4 };
+        var settings = new MobSpawnSettings { Count = 4, TeamSizeMax = 1 }; // the one squashed respawns alone
         var store = new MobStore(4, 9);
         MobSpawning.FirstFill(store, settings, Vector2.Zero, 9);
         store.Position[0] = Vector2.Zero; // under the player; the others are 15 m away or more
@@ -309,7 +309,7 @@ public partial class TestRunner
         MobKindSettings[] kinds = MobKindSettings.Defaults();
         MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
         float top = skeleton.Height;
-        var settings = new MobSpawnSettings { Count = 8, SpawnNearRadius = 0f, SpawnMinRadius = 0.5f, SpawnMaxRadius = 6f, DespawnRadius = 300f };
+        var settings = new MobSpawnSettings { Count = 8, TeamSizeMax = 1, SpawnNearRadius = 0f, SpawnMinRadius = 0.5f, SpawnMaxRadius = 6f, DespawnRadius = 300f };
         var store = new MobStore(8, 21);
         MobSpawning.FirstFill(store, settings, Vector2.Zero, 21);
         MobMotion motion = OpenMotion();

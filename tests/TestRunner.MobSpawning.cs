@@ -92,7 +92,7 @@ public partial class TestRunner
         store.Add(centre + outward * (settings.DespawnRadius - 0.01f), 0f);
         store.Add(centre - outward * (settings.DespawnRadius + 0.01f), 0f);
         Vector2 kept0 = store.Position[0], kept1 = store.Position[1];
-        int respawned = MobSpawning.Respawn(store, new MobSpawnSettings { Count = 3 }, centre);
+        int respawned = MobSpawning.Respawn(store, new MobSpawnSettings { Count = 3, TeamSizeMax = 1 }, centre);
         Check(respawned == 1, $"{respawned} mobs respawned, expected the one beyond {settings.DespawnRadius} m");
         Check(store.Count == 3 && store.Position[0] == kept0 && store.Position[1] == kept1, "the pass moved a mob within the despawn radius");
         float r = store.Position[2].DistanceTo(centre);
@@ -105,10 +105,10 @@ public partial class TestRunner
         Check(MobSpawning.Respawn(one, tight, centre) == 0, "a mob in the spawn ring despawned with the despawn radius inside the ring");
     }
 
-    [Test("Mob spawns: the first fill covers the whole disc, uniformly per area")]
+    [Test("Mob spawns: the first fill of single mobs covers the whole disc, uniformly per area")]
     private static void MobFirstFill()
     {
-        var settings = new MobSpawnSettings { Count = 20000 };
+        var settings = new MobSpawnSettings { Count = 20000, TeamSizeMax = 1 };
         var centre = new Vector2(-90f, 44f);
         MobStore store = FilledMobs(settings, centre, 5);
         Check(store.Count == settings.Count, $"first fill placed {store.Count} mobs, expected {settings.Count}");
@@ -135,7 +135,7 @@ public partial class TestRunner
         Check(small.Count == 4, $"a store of capacity 4 holds {small.Count} mobs after the first fill");
     }
 
-    [Test("Mob spawns: the count stays constant over many respawns, while walking and after teleports")]
+    [Test("Mob spawns: the count stays within a team of constant over many respawns, while walking and after teleports")]
     private static void MobRespawnKeepsCount()
     {
         var settings = new MobSpawnSettings();
@@ -151,7 +151,9 @@ public partial class TestRunner
                 centre += new Vector2(5000f, -3000f); // a far teleport: everyone respawns
             int removed = MobSpawning.Respawn(store, settings, centre);
             respawns += removed;
-            Check(store.Count == settings.Count, $"step {step}: {store.Count} mobs, expected {settings.Count}");
+            // Respawns wait until the next team fits: up to one team (less one mob) short.
+            Check(store.Count <= settings.Count && store.Count > settings.Count - settings.TeamSizeMax,
+                $"step {step}: {store.Count} mobs, expected {settings.Count - settings.TeamSizeMax + 1}–{settings.Count}");
             for (int i = 0; i < store.Count; i++)
                 Check(!MobSpawning.ShouldDespawn(store.Position[i], centre, settings.DespawnRadius), $"step {step}: mob {i} is beyond the despawn radius after the pass");
         }
@@ -241,5 +243,79 @@ public partial class TestRunner
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Check(respawns > 0, "no mob respawned: the test doesn't cover respawns");
         Check(allocated == 0, $"100 passes and a first fill allocated {allocated} bytes");
+    }
+
+    [Test("Mob teams: sizes 1–10 as likely, one kind each, close round their centre and in the ring")]
+    private static void MobTeams()
+    {
+        // Each size as likely; one size draws no number.
+        uint rng = 77;
+        var sizes = new int[11];
+        for (int n = 0; n < 10000; n++)
+        {
+            int size = MobSpawning.DrawTeamSize(ref rng, 1, 10);
+            Check(size is >= 1 and <= 10, $"team size {size} outside 1–10");
+            sizes[Math.Clamp(size, 0, 10)]++;
+        }
+        for (int size = 1; size <= 10; size++)
+            Check(Math.Abs(sizes[size] - 1000) < 120, $"{sizes[size]} teams of {size} in 10000, expected about 1000");
+        uint before = rng;
+        Check(MobSpawning.DrawTeamSize(ref rng, 4, 4) == 4 && rng == before, "a single size drew a number");
+
+        // Teams of five: the first fill adds a team's members one after another.
+        var fives = new MobSpawnSettings { Count = 2000, TeamSizeMin = 5, TeamSizeMax = 5, KindWeights = MobSpawnSettings.PlanWeights };
+        var centre = new Vector2(30f, -20f);
+        MobStore store = FilledMobs(fives, centre, 51);
+        Check(store.Count == fives.Count, $"first fill placed {store.Count} teams' mobs, expected {fives.Count}");
+        float reach = fives.TeamSpacing * Mathf.Sqrt(5f);
+        int mixedKinds = 0;
+        for (int t = 0; t + 5 <= store.Count; t += 5)
+        {
+            Vector2 middle = Vector2.Zero;
+            for (int m = 0; m < 5; m++)
+                middle += store.Position[t + m] / 5f;
+            for (int m = 0; m < 5; m++)
+            {
+                Check(store.Position[t + m].DistanceTo(middle) < 2f * reach, $"team {t / 5}: member {m} is {store.Position[t + m].DistanceTo(middle):F1} m from the team, expected within {2f * reach:F1}");
+                float r = store.Position[t + m].DistanceTo(centre);
+                Check(r >= fives.SpawnNearRadius - 1e-3f && r <= fives.SpawnMaxRadius + 1e-3f, $"team {t / 5}: member {m} at {r:F1} m, outside the disc");
+                if (store.Kind[t + m] != store.Kind[t])
+                    mixedKinds++;
+            }
+        }
+        Check(mixedKinds == 0, $"{mixedKinds} mobs of another kind than their team's");
+
+        // The default teams of 1–10: mobs stand close to others, far closer than spread one by one.
+        var teams = new MobSpawnSettings();
+        Check(teams.TeamSizeMin == 1 && teams.TeamSizeMax == 10, $"default teams of {teams.TeamSizeMin}–{teams.TeamSizeMax}, expected 1–10");
+        float clustered = MedianNearest(FilledMobs(teams, centre, 52));
+        float spread = MedianNearest(FilledMobs(new MobSpawnSettings { TeamSizeMax = 1 }, centre, 52));
+        Check(clustered < 3f && spread > 4f * clustered, $"median distance to the nearest mob {clustered:F1} m in teams, {spread:F1} m one by one");
+
+        // A respawn waits until the next team fits: a teleport respawns all but less than one team, in the ring.
+        int respawned = MobSpawning.Respawn(store = FilledMobs(teams, centre, 53), teams, centre + new Vector2(5000f, 0f));
+        Check(store.Count <= teams.Count && store.Count > teams.Count - teams.TeamSizeMax && respawned == store.Count,
+            $"after a teleport {store.Count} of {teams.Count} mobs ({respawned} respawned), expected more than {teams.Count - teams.TeamSizeMax}");
+        for (int i = 0; i < store.Count; i++)
+        {
+            float r = store.Position[i].DistanceTo(centre + new Vector2(5000f, 0f));
+            Check(r >= teams.SpawnMinRadius - 1e-3f && r <= teams.SpawnMaxRadius + 1e-3f, $"respawn {i} at {r:F1} m, outside the ring");
+        }
+    }
+
+    /// <summary>The median of each mob's distance (m) to its nearest other mob.</summary>
+    private static float MedianNearest(MobStore store)
+    {
+        var nearest = new float[store.Count];
+        for (int i = 0; i < store.Count; i++)
+        {
+            float best = float.PositiveInfinity;
+            for (int j = 0; j < store.Count; j++)
+                if (j != i)
+                    best = Mathf.Min(best, store.Position[i].DistanceTo(store.Position[j]));
+            nearest[i] = best;
+        }
+        Array.Sort(nearest);
+        return nearest[nearest.Length / 2];
     }
 }

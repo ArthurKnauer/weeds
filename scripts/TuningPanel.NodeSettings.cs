@@ -107,6 +107,13 @@ public partial class TuningPanel
             TuningLayout.MobCount, "how many mobs wander around the player; a change spawns them all anew (--mob-count)", (0, 5000, 10));
         yield return MobInt("Seed", () => Mobs.Seed, v => Mobs.Seed = v,
             TuningLayout.MobSeed, "seeds where they spawn and what they do; a change spawns them all anew", (0, 9999, 1));
+        yield return MobInt("TeamSizeMin", () => Mobs.TeamSizeMin, v => Mobs.TeamSizeMin = v,
+            TuningLayout.MobTeamMin, "mobs spawn in teams of one kind, each size from here to the largest as likely; a change spawns them all anew", (1, 30, 1));
+        yield return MobInt("TeamSizeMax", () => Mobs.TeamSizeMax, v => Mobs.TeamSizeMax = v,
+            TuningLayout.MobTeamMax, "the largest team; respawns wait until the next team fits, so up to one team may be missing from the count; "
+            + "1 and 1 spread single mobs", (1, 30, 1));
+        yield return MobFloat("TeamSpacing", () => Mobs.TeamSpacing, v => Mobs.TeamSpacing = v,
+            TuningLayout.MobTeamSpacing, "a team spreads over a disc of this · √size m round its centre", (0, 10, 0.1));
         yield return MobFloat("SpawnNearRadius", () => Mobs.SpawnNearRadius, v => Mobs.SpawnNearRadius = v,
             TuningLayout.MobSpawnNear, "the first fill (and a refill) spreads the mobs over the disc from here out to the spawn radius", (0, 200, 1));
         yield return MobFloat("SpawnMinRadius", () => Mobs.SpawnMinRadius, v => Mobs.SpawnMinRadius = v,

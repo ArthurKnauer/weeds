@@ -59,6 +59,10 @@ public partial class Mobs : Node3D, IBodies
     [Export(PropertyHint.Range, "0,500,0.1")] public float SpawnNearRadius { get => _spawn.SpawnNearRadius; set => _spawn.SpawnNearRadius = value; }
     [Export(PropertyHint.Range, "0,500,0.1")] public float SpawnMinRadius { get => _spawn.SpawnMinRadius; set => _spawn.SpawnMinRadius = value; }
     [Export(PropertyHint.Range, "0,500,0.1")] public float SpawnMaxRadius { get => _spawn.SpawnMaxRadius; set => _spawn.SpawnMaxRadius = value; }
+    /// <summary>Mobs spawn in teams of this many (<see cref="MobSpawnSettings.TeamSizeMin"/>), this far apart; a change fills the disc anew.</summary>
+    [Export(PropertyHint.Range, "1,50,1")] public int TeamSizeMin { get => _spawn.TeamSizeMin; set => Respawning(_spawn.TeamSizeMin, value, v => _spawn.TeamSizeMin = v); }
+    [Export(PropertyHint.Range, "1,50,1")] public int TeamSizeMax { get => _spawn.TeamSizeMax; set => Respawning(_spawn.TeamSizeMax, value, v => _spawn.TeamSizeMax = v); }
+    [Export(PropertyHint.Range, "0,20,0.1")] public float TeamSpacing { get => _spawn.TeamSpacing; set => Respawning(_spawn.TeamSpacing, value, v => _spawn.TeamSpacing = v); }
     [Export(PropertyHint.Range, "0,600,0.1")] public float DespawnRadius { get => _spawn.DespawnRadius; set => _spawn.DespawnRadius = value; }
     /// <summary>Mobs closer than this (m) collide with boulders, each other and the player, and update their height every frame.</summary>
     [Export(PropertyHint.Range, "0,500,0.1")] public float NearRadius { get => _moving.NearRadius; set => _moving.NearRadius = value; }
@@ -145,9 +149,9 @@ public partial class Mobs : Node3D, IBodies
     private bool _refill = true;
 
     /// <summary>Sets a value whose change respawns the mobs (<see cref="Count"/>, <see cref="Seed"/>).</summary>
-    private void Respawning(int current, int value, Action<int> set)
+    private void Respawning<T>(T current, T value, Action<T> set)
     {
-        if (current == value)
+        if (System.Collections.Generic.EqualityComparer<T>.Default.Equals(current, value))
             return;
         set(value);
         _refill = true;

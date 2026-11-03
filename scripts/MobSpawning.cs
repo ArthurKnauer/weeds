@@ -45,6 +45,15 @@ public sealed class MobSpawnSettings
     /// saved mix doesn't undo the flag.
     /// </summary>
     public MobKind? OnlyKind { get; set; }
+    /// <summary>
+    /// Mobs spawn in teams of <see cref="TeamSizeMin"/> … <see cref="TeamSizeMax"/> (each size as
+    /// likely), one kind each, spread over a disc of <see cref="TeamSpacing"/> · √size m round the
+    /// team's centre (1.5 m: ten within 4.7 m). Respawns wait until the next team fits, so the count
+    /// can sit up to one team short of <see cref="Count"/>. 1 … 1 spreads single mobs, as before teams.
+    /// </summary>
+    public int TeamSizeMin { get; set; } = 1;
+    public int TeamSizeMax { get; set; } = 10;
+    public float TeamSpacing { get; set; } = 1.5f;
 }
 
 /// <summary>
@@ -139,7 +148,8 @@ public static class MobSpawning
 
     /// <summary>
     /// Restarts <paramref name="store"/> from <paramref name="seed"/> (<see cref="MobStore.Clear"/>)
-    /// and fills it with the settings' count (at most its capacity), uniformly
+    /// and fills it with the settings' count (at most its capacity), in teams
+    /// (<see cref="MobSpawnSettings.TeamSizeMax"/>; the last one cut to fit) spread uniformly
     /// per area over the disc <see cref="MobSpawnSettings.SpawnNearRadius"/> …
     /// <see cref="MobSpawnSettings.SpawnMaxRadius"/> (or <see cref="MobSpawnSettings.FirstFillMaxRadius"/>) around <paramref name="centre"/>.
     /// For the start, and for a count or seed change.
@@ -148,7 +158,7 @@ public static class MobSpawning
     {
         store.Clear(seed);
         Radii(settings, out float near, out _, out float max, out _);
-        Fill(store, settings, centre, near, Mathf.Clamp(settings.FirstFillMaxRadius, near, max));
+        Fill(store, settings, centre, near, Mathf.Clamp(settings.FirstFillMaxRadius, near, max), whole: true);
     }
 
     /// <summary>
@@ -172,8 +182,8 @@ public static class MobSpawning
     /// The per-frame pass: removes every mob more than the despawn radius from
     /// <paramref name="centre"/> (the player, scene XZ) or whose time is up (<see cref="MobBrain.Gone"/>:
     /// squashed by the player 2 s ago) and adds new ones in the
-    /// ring <see cref="MobSpawnSettings.SpawnMinRadius"/> … <see cref="MobSpawnSettings.SpawnMaxRadius"/>
-    /// until the store holds the settings' count again (at most its capacity;
+    /// ring <see cref="MobSpawnSettings.SpawnMinRadius"/> … <see cref="MobSpawnSettings.SpawnMaxRadius"/>,
+    /// a team at a time, while the next team fits under the settings' count (at most its capacity;
     /// a store holding more keeps them). Returns how many mobs it added.
     /// Removal moves the last mob into the freed slot (<see cref="MobStore.RemoveAt"/>),
     /// so mobs' indices change: anything kept per index outside the store is stale afterwards.
@@ -186,21 +196,83 @@ public static class MobSpawning
             if (ShouldDespawn(store.Position[i], centre, despawn) || MobBrain.Gone(store, i))
                 store.RemoveAt(i);
         int before = store.Count;
-        Fill(store, settings, centre, min, max);
+        Fill(store, settings, centre, min, max, whole: false);
         return store.Count - before;
     }
 
-    /// <summary>Adds mobs in the ring <paramref name="r0"/> … <paramref name="r1"/> until the store holds the settings' count.</summary>
-    private static void Fill(MobStore store, MobSpawnSettings settings, Vector2 centre, float r0, float r1)
+    /// <summary>
+    /// Adds teams (<see cref="SpawnTeam"/>) in the ring <paramref name="r0"/> … <paramref name="r1"/>
+    /// toward the settings' count: until it is reached (<paramref name="whole"/>: the last team is cut
+    /// to fit) or the next team (<see cref="MobStore.NextTeam"/>, drawn once and kept until it spawns)
+    /// no longer fits.
+    /// </summary>
+    private static void Fill(MobStore store, MobSpawnSettings settings, Vector2 centre, float r0, float r1, bool whole)
     {
         int target = Math.Min(Math.Max(0, settings.Count), store.Capacity);
+        TeamSizes(settings, out int smallest, out int largest);
         while (store.Count < target)
         {
-            Vector2 position = RingPoint(ref store.SpawnRng, centre, r0, r1);
-            int i = store.Add(position, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi));
-            // From the mob's own stream: where mobs appear doesn't depend on the mix.
-            store.Kind[i] = PickKind(ref store.Rng[i], settings);
+            if (store.NextTeam <= 0)
+                store.NextTeam = DrawTeamSize(ref store.SpawnRng, smallest, largest);
+            // A team larger than the whole count (or than the sizes since tuned) is that large.
+            int size = Math.Min(Math.Min(store.NextTeam, largest), target);
+            int room = target - store.Count;
+            if (size > room)
+            {
+                if (!whole)
+                    break;
+                size = room;
+            }
+            store.NextTeam = 0;
+            SpawnTeam(store, settings, centre, r0, r1, size);
         }
+    }
+
+    /// <summary>
+    /// Adds <paramref name="size"/> mobs of one kind round a centre in the ring <paramref name="r0"/> …
+    /// <paramref name="r1"/>, uniformly over a disc of <see cref="MobSpawnSettings.TeamSpacing"/> · √size m
+    /// and kept in the ring. A team of one stands at its centre: the stream runs as before teams.
+    /// </summary>
+    private static void SpawnTeam(MobStore store, MobSpawnSettings settings, Vector2 centre, float r0, float r1, int size)
+    {
+        float spread = size > 1 ? Mathf.Max(0f, settings.TeamSpacing) * Mathf.Sqrt(size) : 0f;
+        // The centre that far inside the ring where it is wide enough, so the team isn't flattened on its edge.
+        float c0 = r0 + spread, c1 = r1 - spread;
+        if (c0 > c1)
+            c0 = c1 = 0.5f * (r0 + r1);
+        Vector2 team = RingPoint(ref store.SpawnRng, centre, c0, c1);
+        MobKind kind = MobKind.Skeleton;
+        for (int m = 0; m < size; m++)
+        {
+            Vector2 position = team;
+            if (spread > 0f)
+            {
+                position += RingPoint(ref store.SpawnRng, Vector2.Zero, 0f, spread);
+                Vector2 away = position - centre;
+                float distance = away.Length();
+                if (distance > 0f)
+                    position = centre + away * (Mathf.Clamp(distance, r0, r1) / distance);
+            }
+            int i = store.Add(position, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi));
+            // From the mob's own stream: where mobs appear doesn't depend on the mix. Every member
+            // draws, so its stream runs the same whatever the team; the first one's kind is the team's.
+            MobKind drawn = PickKind(ref store.Rng[i], settings);
+            if (m == 0)
+                kind = drawn;
+            store.Kind[i] = kind;
+        }
+    }
+
+    /// <summary>A team's size, <paramref name="smallest"/> … <paramref name="largest"/>; one size draws nothing.</summary>
+    public static int DrawTeamSize(ref uint rng, int smallest, int largest) =>
+        smallest >= largest ? smallest
+            : smallest + Math.Min(largest - smallest, (int)(MobRandom.Next01(ref rng) * (largest - smallest + 1)));
+
+    /// <summary>The settings' team sizes, tolerating bad values: at least 1, smallest ≤ largest.</summary>
+    private static void TeamSizes(MobSpawnSettings settings, out int smallest, out int largest)
+    {
+        smallest = Math.Max(1, Math.Min(settings.TeamSizeMin, settings.TeamSizeMax));
+        largest = Math.Max(smallest, Math.Max(settings.TeamSizeMin, settings.TeamSizeMax));
     }
 
     /// <summary>The settings' radii, tolerating bad values: none negative, near ≤ min ≤ max ≤ despawn.</summary>

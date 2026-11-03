@@ -52,7 +52,8 @@ public partial class TestRunner
     [Test("Mob kinds: spawns follow the kind weights, in the first fill and in respawns")]
     private static void MobKindsFollowTheWeights()
     {
-        var settings = new MobSpawnSettings { Count = 20000, KindWeights = MobSpawnSettings.PlanWeights };
+        // Single mobs: a team shares its kind, so teams would need more mobs for the same precision.
+        var settings = new MobSpawnSettings { Count = 20000, KindWeights = MobSpawnSettings.PlanWeights, TeamSizeMax = 1 };
         MobStore store = FilledMobs(settings, Vector2.Zero, 31);
         int[] counts = KindCounts(store);
         for (int k = 0; k < MobKinds.Count; k++)
@@ -78,7 +79,7 @@ public partial class TestRunner
         }
 
         // Weights need not sum to 1; a zero weight never comes up, negative counts as 0, all zero spawns skeletons.
-        var odd = new MobSpawnSettings { Count = 20000, KindWeights = [0f, 3f, -1f, 1f] };
+        var odd = new MobSpawnSettings { Count = 20000, KindWeights = [0f, 3f, -1f, 1f], TeamSizeMax = 1 };
         counts = KindCounts(FilledMobs(odd, Vector2.Zero, 32));
         Check(counts[(int)MobKind.Skeleton] == 0 && counts[(int)MobKind.Mummy] == 0, $"{counts[0]} skeletons and {counts[2]} mummies at weight 0 and −1");
         Check(Mathf.Abs(counts[(int)MobKind.Zombie] / 20000f - 0.75f) < 0.01f, $"{counts[1] / 20000f:P1} zombies at 3:1, expected 75 %");
@@ -146,7 +147,7 @@ public partial class TestRunner
     private static void MobKindAndNearFlags()
     {
         string[] args = ["--windowed", "--mob-kind=zombie", "--mob-near"];
-        var settings = new MobSpawnSettings { Count = 2000 };
+        var settings = new MobSpawnSettings { Count = 2000, TeamSizeMax = 1 }; // single mobs, for the area law
         MobSpawning.ApplyFlags(settings, args);
         Check(settings.OnlyKind == MobKind.Zombie, $"--mob-kind=zombie gave OnlyKind {settings.OnlyKind}");
         Check(settings.SpawnNearRadius == 5f && settings.FirstFillMaxRadius == 30f,
@@ -176,8 +177,8 @@ public partial class TestRunner
         MobSpawning.ApplyFlags(plain, ["--windowed", "--mob-kind=ghost"]);
         Check(plain.OnlyKind == null && plain.SpawnNearRadius == 15f && float.IsPositiveInfinity(plain.FirstFillMaxRadius),
             $"an unknown kind or missing --mob-near changed the settings: {plain.OnlyKind}, {plain.SpawnNearRadius}–{plain.FirstFillMaxRadius} m");
-        // The default first fill still reaches the spawn rim.
-        CheckAreaLaw(FilledMobs(new MobSpawnSettings { Count = 5000 }, Vector2.Zero, 43).Position.AsSpan(0, 5000), Vector2.Zero, 15f, 200f, "default first fill");
+        // The default first fill still reaches the spawn rim (single mobs, for the area law).
+        CheckAreaLaw(FilledMobs(new MobSpawnSettings { Count = 5000, TeamSizeMax = 1 }, Vector2.Zero, 43).Position.AsSpan(0, 5000), Vector2.Zero, 15f, 200f, "default first fill");
     }
 
     [Test("Mob kinds: each kind walks by its own brain settings")]

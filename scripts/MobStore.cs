@@ -208,6 +208,9 @@ public sealed class MobStore
     /// </summary>
     public uint SpawnRng;
 
+    /// <summary>The size of the team the spawner adds next (<see cref="MobSpawning"/>); 0: not drawn yet. Kept until it fits.</summary>
+    public int NextTeam;
+
     // Mobs added since the last Clear: each one's random stream.
     private int _spawned;
 
@@ -311,6 +314,7 @@ public sealed class MobStore
         Count = 0;
         Seed = seed;
         _spawned = 0;
+        NextTeam = 0;
         SpawnRng = MobRandom.Seed(seed, SpawnStream);
     }
 }

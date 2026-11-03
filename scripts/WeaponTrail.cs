@@ -4,8 +4,8 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// The slash in third person: a ribbon swept by the scythe's top end (between two points along
-/// the weapon bone, <see cref="PlayerAvatar"/>) while it sweeps, each part fading out
+/// The slash in third person: a ribbon swept by the scythe's top end (from partway along the
+/// staff out to the <c>Weapon.tip</c> bone, <see cref="PlayerAvatar"/>) while it sweeps, each part fading out
 /// <see cref="Seconds"/> after the blade passed it. Drawn in the world (unshaded, transparent,
 /// depth-tested), so the body hides it where it passes behind. The points are kept relative to
 /// the feet, so the trail moves with the body (and a floating-origin shift doesn't tear it).

@@ -17,21 +17,19 @@ public sealed class PlayerAvatar : IDisposable
     public const float Scale = 0.45f;
     /// <summary>The height (model space, the GLB's metres) the body leans about: the middle of the robe.</summary>
     private const float LeanPivot = 1.1f;
-    /// <summary>The weapon bone's length (the GLB's metres; death.blend, the GLB keeps no bone lengths):
-    /// its tail is the scythe's top end.</summary>
-    private const float WeaponLength = 3.134f;
-    /// <summary>Where the slash's trail starts along the weapon bone, a share of its length (it ends at the tail).</summary>
+    /// <summary>Where the slash's trail starts, a share of the way from the weapon bone's head (the hand)
+    /// to <c>Weapon.tip</c> (the scythe's top end, the trail's outer edge).</summary>
     private const float TrailInner = 0.6f;
 
     // The bones as death.blend names them; Godot may write the '.' as '_'.
     private static readonly string[] HeadChain = ["Head.1", "Head.2", "Head.3"], TorsoChain = ["Torso.1", "Torso.2"];
-    private const string HeadBone = "Head.0", TorsoBone = "Torso.0", WeaponBone = "Weapon";
+    private const string HeadBone = "Head.0", TorsoBone = "Torso.0", WeaponBone = "Weapon", WeaponTipBone = "Weapon.tip";
 
     private readonly Node3D _root;
     private readonly Skeleton3D _skeleton;
     private readonly DeathRig _rig;
     private readonly WeaponTrail _trail;
-    private readonly int _head, _torso, _weapon;
+    private readonly int _head, _torso, _weapon, _weaponTip;
     private readonly int[] _headChain, _torsoChain;
     private readonly Transform3D[] _rest;
     /// <summary>The model's lowest point at rest (the robe's hem), model space.</summary>
@@ -48,6 +46,7 @@ public sealed class PlayerAvatar : IDisposable
         _head = Bone(HeadBone);
         _torso = Bone(TorsoBone);
         _weapon = Bone(WeaponBone);
+        _weaponTip = Bone(WeaponTipBone);
         _headChain = Array.ConvertAll(HeadChain, Bone);
         _torsoChain = Array.ConvertAll(TorsoChain, Bone);
         _rest = new Transform3D[_skeleton.GetBoneCount()];
@@ -105,6 +104,7 @@ public sealed class PlayerAvatar : IDisposable
         Chain(moved, _torso, _torsoChain, _rig.TorsoLinks);
         var swing = new Basis(Vector3.Up, _rig.WeaponYaw) * new Basis(Vector3.Back, DeathRig.SwingTilt * _rig.WeaponTilt);
         moved[_weapon] = About(_rest[_weapon].Origin, swing);
+        moved[_weaponTip] = moved[_weapon]; // carried by the weapon
 
         for (int b = 0; b < _rest.Length; b++)
         {
@@ -115,9 +115,10 @@ public sealed class PlayerAvatar : IDisposable
             _skeleton.SetBonePoseRotation(b, local.Basis.GetRotationQuaternion());
         }
 
-        // The slash's trail along the weapon bone's outer part (a bone points along its +Y).
-        Transform3D weapon = _skeleton.GlobalTransform * moved[_weapon] * _rest[_weapon];
-        _trail.Update(feet, weapon * new Vector3(0f, WeaponLength * TrailInner, 0f), weapon * new Vector3(0f, WeaponLength, 0f), _rig.Sweeping, dt);
+        // The slash's trail along the weapon's outer part, out to the tip bone.
+        Vector3 hand = _skeleton.GlobalTransform * (moved[_weapon] * _rest[_weapon]).Origin;
+        Vector3 tip = _skeleton.GlobalTransform * (moved[_weaponTip] * _rest[_weaponTip]).Origin;
+        _trail.Update(feet, hand.Lerp(tip, TrailInner), tip, _rig.Sweeping, dt);
     }
 
     private void Chain(Span<Transform3D> moved, int main, int[] links, ReadOnlySpan<Vector3> turns)

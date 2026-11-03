@@ -215,9 +215,11 @@ kind spawned (`MobSpawnSettings.KindWeights`; `PlanWeights` is the old mix).
   `AnticipationSeconds` (0.12 s) later still, after a crouch that long, and
   takes it off at `MimicJumpVelocity` (10 m/s, 3.33 m under 15 m/s²) if it
   stands; it flies (`MobStore.Flight`) until it lands. Forward and back input
-  isn't copied (as before only sideways steps were). The defaults are the
-  player's, so a skeleton matches the player as long as nothing but the
-  inputs moves the player.
+  isn't copied (as before only sideways steps were). The defaults were the
+  player's until the player's jump turned platformer-like (2026-11-03,
+  `PlayerJump`: 3.33 m in 0.42 s, a faster fall, cut short on release,
+  stronger air control): the skeleton still jumps as high, on the old even
+  arc, and doesn't copy a cut jump's height.
 
 ## Phase 2 (sketch, not scheduled)
 

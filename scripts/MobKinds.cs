@@ -162,7 +162,8 @@ public sealed class MobKindSettings
     /// the player's drive the player: a sideways step at <see cref="MimicWalkSpeed"/> (m/s;
     /// <see cref="MimicCrouchSpeed"/> crouching), eased toward at <see cref="MimicAcceleration"/> (1/s;
     /// <see cref="MimicAirAcceleration"/> in the air), and a jump taking off at <see cref="MimicJumpVelocity"/>
-    /// (m/s) under <see cref="MobBrain.Gravity"/>. The defaults are the player's (<see cref="PlayerController"/>).
+    /// (m/s) under <see cref="MobBrain.Gravity"/>. The defaults were the player's until its jump and air control
+    /// turned platformer-like (2026-11-03, <see cref="PlayerJump"/>): the skeleton's jump is as high, but slower and even.
     /// </summary>
     public float MimicWalkSpeed { get; set; } = 4.2f;
     public float MimicCrouchSpeed { get; set; } = 2f;

@@ -34,11 +34,35 @@ public partial class PlayerController : Node3D
     [Export] public float WalkSpeed { get; set; } = 4.2f;
     [Export] public float SprintSpeed { get; set; } = 9f;
     [Export] public float GroundAcceleration { get; set; } = 10f;
-    [Export] public float AirAcceleration { get; set; } = 2f;
+    /// <summary>
+    /// Air control, platformer style: steering in the air eases toward the input as fast as this
+    /// (/s), and the air keeps the take-off's speed (a sprint jump stays fast without Shift); with
+    /// no input it slows only at <see cref="AirDrag"/> (/s), so a jump keeps its momentum.
+    /// </summary>
+    [Export] public float AirAcceleration { get; set; } = 8f;
+    [Export] public float AirDrag { get; set; } = 0.5f;
     [Export] public float CrouchSpeed { get; set; } = 2f;
-    /// <summary>Take-off speed (m/s); a jump rises v² / (2 Gravity): 10 → 3.33 m.</summary>
-    [Export] public float JumpVelocity { get; set; } = 10f;
-    [Export] public float Gravity { get; set; } = 15f;
+
+    [ExportGroup("Jump")]
+    /// <summary>The jump (<see cref="JumpTuning"/>): its height (m) with jump held, and how long it takes to rise there.</summary>
+    [Export] public float JumpHeight { get; set; } = new JumpTuning().Height;
+    [Export] public float JumpRiseSeconds { get; set; } = new JumpTuning().RiseSeconds;
+    [Export] public float FallGravityScale { get; set; } = new JumpTuning().FallGravityScale;
+    [Export] public float JumpCutGravityScale { get; set; } = new JumpTuning().CutGravityScale;
+    [Export] public float ApexSpeed { get; set; } = new JumpTuning().ApexSpeed;
+    [Export] public float ApexGravityScale { get; set; } = new JumpTuning().ApexGravityScale;
+    [Export] public float MaxFallSpeed { get; set; } = new JumpTuning().MaxFallSpeed;
+    [Export] public float CoyoteSeconds { get; set; } = new JumpTuning().CoyoteSeconds;
+    [Export] public float JumpBufferSeconds { get; set; } = new JumpTuning().BufferSeconds;
+
+    public JumpTuning Jump => new(JumpHeight, JumpRiseSeconds, FallGravityScale, JumpCutGravityScale,
+        ApexSpeed, ApexGravityScale, MaxFallSpeed, CoyoteSeconds, JumpBufferSeconds);
+    /// <summary>Take-off speed (m/s) of a jump; it rises <see cref="JumpHeight"/> under <see cref="Gravity"/>.</summary>
+    public float JumpVelocity => Jump.TakeoffSpeed;
+    /// <summary>The gravity (m/s²) on the way up; falling is <see cref="FallGravityScale"/> times it.</summary>
+    public float Gravity => Jump.RiseGravity;
+
+    [ExportGroup("Ground")]
     /// <summary>Highest ledge (m) the player walks up onto; higher ones block (<see cref="IObstacles"/>).</summary>
     [Export] public float StepHeight { get; set; } = 0.45f;
     /// <summary>How close (m) the player's centre comes to an obstacle.</summary>
@@ -94,6 +118,9 @@ public partial class PlayerController : Node3D
     private IGround _ground = null!;
     private IBodies? _bodies;
     private PlayerAttack _attack;
+    private readonly PlayerJump _jump = new();
+    /// <summary>The horizontal speed (m/s) the feet last left the ground with: the air keeps it.</summary>
+    private float _takeoffSpeed;
     private PlayerAvatar? _avatar;
     /// <summary>The third-person camera's distance now: pulled in at once by the ground, easing back out.</summary>
     private float _cameraDistance;
@@ -184,6 +211,7 @@ public partial class PlayerController : Node3D
         if (Flying)
             return;
         _velocity.Y = JumpVelocity * Mathf.Sqrt(Mathf.Max(0f, share));
+        _jump.Launched();
         _grounded = false;
     }
 
@@ -426,20 +454,28 @@ public partial class PlayerController : Node3D
         Vector3 wish = (right * input.X - forward * input.Y) with { Y = 0f };
         wish = wish.LimitLength(1f) * speed;
 
-        float accel = _grounded ? GroundAcceleration : AirAcceleration;
         var horizontal = new Vector2(_velocity.X, _velocity.Z);
-        horizontal = horizontal.Lerp(new Vector2(wish.X, wish.Z), 1f - Mathf.Exp(-accel * dt));
+        if (_grounded)
+        {
+            horizontal = horizontal.Lerp(new Vector2(wish.X, wish.Z), 1f - Mathf.Exp(-GroundAcceleration * dt));
+            _takeoffSpeed = horizontal.Length();
+        }
+        else if (input != Vector2.Zero)
+        {
+            Vector2 target = new Vector2(wish.X, wish.Z).Normalized() * Mathf.Max(wish.Length(), _takeoffSpeed);
+            horizontal = horizontal.Lerp(target, 1f - Mathf.Exp(-AirAcceleration * dt));
+        }
+        else
+            horizontal *= Mathf.Exp(-AirDrag * dt);
         _velocity.X = horizontal.X;
         _velocity.Z = horizontal.Y;
 
-        if (_grounded && JumpPressedThisFrame)
+        bool held = InputEnabled && Input.IsActionPressed(InputActions.Jump);
+        if (_jump.Step(Jump, dt, _grounded, JumpPressedThisFrame, held, ref _velocity.Y))
         {
-            _velocity.Y = JumpVelocity;
             _grounded = false;
             JumpedThisFrame = true;
         }
-
-        _velocity.Y -= Gravity * dt;
         return GlobalPosition + _velocity * dt;
     }
 

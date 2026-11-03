@@ -611,7 +611,7 @@ public static class MobBrain
     /// <summary>The XZ direction to the right of a body facing heading <paramref name="heading"/>: (−cos h, sin h).</summary>
     public static Vector2 Right(float heading) => new(-Mathf.Cos(heading), Mathf.Sin(heading));
 
-    /// <summary>How fast (m/s²) a mob struck in the air falls: as the player does (<see cref="PlayerController.Gravity"/>'s default).</summary>
+    /// <summary>How fast (m/s²) a mob struck in the air falls: as the player did until its platformer jump (<see cref="PlayerJump"/>, 2026-11-03).</summary>
     public const float Gravity = 15f;
 
     /// <summary>

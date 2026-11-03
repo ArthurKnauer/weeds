@@ -124,6 +124,9 @@ public partial class PlayerController : Node3D
     private PlayerAvatar? _avatar;
     /// <summary>In the air after a jump: another jump press takes off flying.</summary>
     private bool _canDoubleJump;
+    /// <summary>The double jump's rise into flight (m/s up), on top of the flying: a jump's take-off
+    /// speed slowing at its rise gravity, so it climbs a jump's height in a jump's rise time.</summary>
+    private float _flyLift;
     /// <summary><see cref="BodyHeading"/>; NaN: not yet set, it takes the view's.</summary>
     private float _bodyHeading = float.NaN;
     /// <summary>Seconds the body still turns toward the view after an attack.</summary>
@@ -243,6 +246,7 @@ public partial class PlayerController : Node3D
         Flying = flying;
         _grounded = false;
         _canDoubleJump = false;
+        _flyLift = 0f;
     }
 
     /// <summary>False while a menu has the controls: no movement or looking (gravity still applies).</summary>
@@ -420,7 +424,10 @@ public partial class PlayerController : Node3D
         bool jumpPressed = InputEnabled && Input.IsActionJustPressed(InputActions.Jump);
         if (jumpPressed && (Flying || _canDoubleJump))
         {
+            bool doubleJump = !Flying;
             SetFlying(!Flying);
+            if (doubleJump)
+                _flyLift = JumpVelocity; // takes off flying as high as a jump rises
             Toasts.Post($"Flying: {Toasts.OnOff(Flying)}");
             jumpPressed = false;
         }
@@ -544,7 +551,15 @@ public partial class PlayerController : Node3D
         wish = wish.LimitLength(1f) * speed;
 
         _velocity = _velocity.Lerp(wish, 1f - Mathf.Exp(-FlyAcceleration * dt));
-        return GlobalPosition + _velocity * dt;
+        // The double jump's rise: v dt - g dt²/2 per step, so it climbs exactly a jump's height.
+        float lift = 0f;
+        if (_flyLift > 0f)
+        {
+            float g = Jump.RiseGravity, step = Mathf.Min(dt, _flyLift / g);
+            lift = _flyLift * step - 0.5f * g * step * step;
+            _flyLift = Mathf.Max(0f, _flyLift - g * dt);
+        }
+        return GlobalPosition + _velocity * dt + Vector3.Up * lift;
     }
 
     private void AdvanceGait(float dt, float horizontalSpeed, bool wasGrounded, float fallSpeed)

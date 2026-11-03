@@ -43,7 +43,7 @@ public partial class Clouds : Node
     internal const string DriverScript = "res://addons/SunshineClouds2/SunshineCloudsDriver.gd";
     internal const string EffectScript = "res://addons/SunshineClouds2/SunshineClouds.gd";
 
-    private CloudMode _mode = CloudMode.Photo;
+    private CloudMode _mode = CloudMode.None;
     private Node? _driver;
     private CompositorEffect? _effect;
 

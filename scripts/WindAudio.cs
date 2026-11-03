@@ -9,7 +9,8 @@ namespace Meadow;
 /// <summary>
 /// Wind sound driven by the same gust field the grass shows (via
 /// <see cref="WindController.Amount"/>): the rumble and whoosh follow the wind
-/// at the listener, the rustle follows the grass around them, sampled on rings
+/// at the listener, flying the airstream too (<see cref="AirWind"/>), the rustle
+/// follows the grass around them, sampled on rings
 /// out to 50 m and panned by side, so an approaching gust is heard from its
 /// direction before it arrives. Each sample counts as the meadow area it
 /// stands for under inverse-square spreading plus ground absorption (see
@@ -25,6 +26,8 @@ public partial class WindAudio : Node
     [Export] public WindController Wind { get; set; } = null!;
     /// <summary>Usually the camera: position and facing of the ears.</summary>
     [Export] public Node3D Listener { get; set; } = null!;
+    /// <summary>Flying, its speed through the air adds to the wind at the ears (<see cref="AirWind"/>).</summary>
+    [Export] public PlayerController Player { get; set; } = null!;
     [Export(PropertyHint.Range, "-40,6,0.5")] public float VolumeDb { get; set; } = -4f;
     [Export(PropertyHint.Range, "0,3,0.05")] public float RumbleGain { get; set; } = 1f;
     [Export(PropertyHint.Range, "0,3,0.05")] public float WhooshGain { get; set; } = 1f;
@@ -47,6 +50,11 @@ public partial class WindAudio : Node
     /// <summary>Extra loss over the meadow beyond spreading (sound skimming over grass and
     /// soft ground), in dB per 100 m; it sets how far out the field is still heard.</summary>
     [Export(PropertyHint.Range, "0,60,0.5")] public float GroundAbsorptionDb { get; set; } = 15f;
+    /// <summary>Flying, the wind amount at the ears per m/s of the player's speed (<see cref="AirWind"/>):
+    /// 0.03 makes the flight speed (24 m/s) about three times the reference wind.</summary>
+    [Export(PropertyHint.Range, "0,0.2,0.001")] public float FlightWindPerSpeed { get; set; } = 0.03f;
+    /// <summary>The most the flight adds (a wind amount), so a sprint doesn't roar without end.</summary>
+    [Export(PropertyHint.Range, "0,5,0.05")] public float MaxFlightWind { get; set; } = 2f;
 
     // Rings roughly doubling in radius: under inverse-square spreading every
     // doubling of distance holds about as much rustle as the last.
@@ -206,7 +214,8 @@ public partial class WindAudio : Node
 
         // Wind at the ears: the field here, stronger higher above the grass.
         float local = Wind.Amount(at);
-        float earWind = local * Mathf.Clamp(0.85f + 0.1f * height, 1f, 2.5f);
+        float earWind = AirWind(local * Mathf.Clamp(0.85f + 0.1f * height, 1f, 2.5f),
+            Player.FlightSpeed, FlightWindPerSpeed, MaxFlightWind);
 
         // Grass around the listener, weighted by distance and split by side.
         Vector3 right3 = Listener.GlobalBasis.X;
@@ -238,6 +247,18 @@ public partial class WindAudio : Node
             Pitch: Mathf.Clamp(Level(earWind, ReferenceWind, PitchAtReference, PitchExponent), 0f, 1f),
             RustleLeft: RustleGain * Level(left, ReferenceWind, RustleAtReference, RustleExponent),
             RustleRight: RustleGain * Level(rightSum, ReferenceWind, RustleAtReference, RustleExponent));
+    }
+
+    /// <summary>
+    /// The wind amount at the ears flying at <paramref name="speed"/> (m/s) through
+    /// <paramref name="wind"/>: the airstream, <paramref name="perSpeed"/> per m/s up to
+    /// <paramref name="max"/>, added to the wind as perpendicular speeds add (the root of the
+    /// sum of squares), so the faster one sets the sound and standing still changes nothing.
+    /// </summary>
+    public static float AirWind(float wind, float speed, float perSpeed, float max)
+    {
+        float air = Mathf.Min(Mathf.Max(speed, 0f) * Mathf.Max(perSpeed, 0f), Mathf.Max(max, 0f));
+        return Mathf.Sqrt(wind * wind + air * air);
     }
 
     /// <summary>A layer's level for a wind amount: <paramref name="atReference"/> at the reference

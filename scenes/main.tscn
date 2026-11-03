@@ -602,10 +602,11 @@ script = ExtResource("18_origin")
 Target = NodePath("../Player")
 RestartOnShift = [NodePath("../Player/Motes")]
 
-[node name="WindAudio" type="Node" parent="." unique_id=574626244 node_paths=PackedStringArray("Wind", "Listener")]
+[node name="WindAudio" type="Node" parent="." unique_id=574626244 node_paths=PackedStringArray("Wind", "Listener", "Player")]
 script = ExtResource("17_wind_audio")
 Wind = NodePath("../Wind")
 Listener = NodePath("../Player/Head/Camera3D")
+Player = NodePath("../Player")
 RumbleGain = 2.0
 WhooshGain = 0.25
 RustleGain = 0.1

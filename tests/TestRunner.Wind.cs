@@ -471,6 +471,17 @@ public partial class TestRunner
         Check(WindAudio.Level(0f, 0.25f, 0.04f, 1.5f) == 0f, "no wind, no sound");
     }
 
+    [Test("Wind sound: flying adds its airstream to the wind at the ears, up to a cap; standing changes nothing")]
+    private static void WindFlightAirstream()
+    {
+        Check(WindAudio.AirWind(0.25f, 0f, 0.03f, 2f) == 0.25f, "standing still changed the wind at the ears");
+        Check(Mathf.IsEqualApprox(WindAudio.AirWind(0f, 24f, 0.03f, 2f), 0.72f), "flying 24 m/s in still air: expected 0.72");
+        Check(Mathf.IsEqualApprox(WindAudio.AirWind(0.3f, 10f, 0.04f, 2f), 0.5f), "0.3 wind and a 0.4 airstream: expected 0.5 (they add as squares)");
+        Check(Mathf.IsEqualApprox(WindAudio.AirWind(0f, 120f, 0.03f, 2f), 2f), "a sprint past the cap: expected the cap, 2");
+        float slow = WindAudio.AirWind(0.25f, 12f, 0.03f, 2f), fast = WindAudio.AirWind(0.25f, 24f, 0.03f, 2f);
+        Check(slow > 0.25f && fast > slow, $"faster isn't louder: {slow} at 12 m/s, {fast} at 24 m/s");
+    }
+
     [Test("Rustle weights follow a real field of grass")]
     private static void RustleWeightsArePhysical()
     {

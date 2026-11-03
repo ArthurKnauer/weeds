@@ -79,8 +79,8 @@ public partial class PlayerController : Node3D
     [Export] public float AttackCooldown { get; set; } = 0.4f;
 
     [ExportGroup("Fly")]
-    [Export] public float FlySpeed { get; set; } = 12f;
-    [Export] public float FlySprintSpeed { get; set; } = 60f;
+    [Export] public float FlySpeed { get; set; } = 24f;
+    [Export] public float FlySprintSpeed { get; set; } = 120f;
     [Export] public float FlyAcceleration { get; set; } = 4f;
 
     /// <summary>
@@ -162,6 +162,9 @@ public partial class PlayerController : Node3D
     /// knocks a skeleton back farther the faster the player moves towards it.
     /// </summary>
     public Vector2 Velocity { get; private set; }
+
+    /// <summary>How fast (m/s, in 3D) the player flies through the air; 0 on foot. The wind's rumble and whoosh rise with it (<see cref="WindAudio"/>).</summary>
+    public float FlightSpeed => Flying ? _velocity.Length() : 0f;
 
     /// <summary>The player jumped off the ground in this frame's <c>_Process</c> (read by nodes that process after it, e.g. <see cref="Mobs"/>).</summary>
     public bool JumpedThisFrame { get; private set; }

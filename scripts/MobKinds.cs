@@ -170,6 +170,16 @@ public sealed class MobKindSettings
     public float MimicAcceleration { get; set; } = 10f;
     public float MimicAirAcceleration { get; set; } = 2f;
     public float MimicJumpVelocity { get; set; } = 10f;
+    /// <summary>
+    /// How far (m) a copying skeleton keeps from the player: each draws its own nearest distance
+    /// uniform in [<see cref="MimicNearMinMeters"/>, <see cref="MimicNearMaxMeters"/>] and farthest in
+    /// [<see cref="MimicFarMinMeters"/>, <see cref="MimicFarMaxMeters"/>] (<see cref="MobStore.MimicSpacing"/>),
+    /// and walks toward or away from the player at <see cref="MimicWalkSpeed"/> to stay between them.
+    /// </summary>
+    public float MimicNearMinMeters { get; set; } = 3f;
+    public float MimicNearMaxMeters { get; set; } = 4f;
+    public float MimicFarMinMeters { get; set; } = 4f;
+    public float MimicFarMaxMeters { get; set; } = 5f;
 
     // The skeleton's procedural rig (scripts/MobRig.cs); the unrigged kinds don't read these.
     /// <summary>Walk cycle: the length (m) of one step; the legs swing once per step.</summary>
@@ -319,6 +329,8 @@ public sealed class MobKindSettings
             (MimicWalkSpeed, nameof(MimicWalkSpeed)), (MimicCrouchSpeed, nameof(MimicCrouchSpeed)),
             (MimicAcceleration, nameof(MimicAcceleration)), (MimicAirAcceleration, nameof(MimicAirAcceleration)),
             (MimicJumpVelocity, nameof(MimicJumpVelocity)),
+            (MimicNearMinMeters, nameof(MimicNearMinMeters)), (MimicNearMaxMeters, nameof(MimicNearMaxMeters)),
+            (MimicFarMinMeters, nameof(MimicFarMinMeters)), (MimicFarMaxMeters, nameof(MimicFarMaxMeters)),
             (LeanDegreesPerSpeed, nameof(LeanDegreesPerSpeed)), (HeadDamping, nameof(HeadDamping)), (SquashStretch, nameof(SquashStretch)),
             (SightRadius, nameof(SightRadius)), (CrouchSightRadius, nameof(CrouchSightRadius)),
             (ChaseSpeed, nameof(ChaseSpeed)), (ChaseTurnRateDegrees, nameof(ChaseTurnRateDegrees)),

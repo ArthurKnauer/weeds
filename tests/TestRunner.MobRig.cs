@@ -120,6 +120,37 @@ public partial class TestRunner
         Check(low < 0.01f && high > 0.99f, $"2000 delays span {low}…{high} of the range");
     }
 
+    [Test("Skeleton spacing: a copying skeleton walks toward or away from the player into its own distance range, and stays put in it")]
+    private static void SkeletonKeepsItsDistance()
+    {
+        MobKindSettings skeleton = MobKindSettings.Defaults()[(int)MobKind.Skeleton];
+        Check(skeleton.MimicNearMinMeters == 3f && skeleton.MimicNearMaxMeters == 4f && skeleton.MimicFarMinMeters == 4f && skeleton.MimicFarMaxMeters == 5f,
+            "the distance ranges aren't the asked 3–4 m and 4–5 m");
+        var store = new MobStore(4, 31);
+        foreach (float d in new[] { 1f, 3.5f, 4.5f, 9f })
+            store.Add(new Vector2(d, 0f), 0f);
+        for (int i = 0; i < store.Count; i++)
+            store.MimicSpacing[i] = new Vector2(0.5f, 0.5f); // 3.5 … 4.5 m
+        Vector2 Walk(int i) => MobBrain.Approach(store, i, skeleton, Vector2.Zero);
+        Check(Walk(0).IsEqualApprox(new Vector2(skeleton.MimicWalkSpeed, 0f)), $"too close (1 m) it walks {Walk(0)}, expected away at its walk speed");
+        Check(Walk(1) == Vector2.Zero && Walk(2) == Vector2.Zero, $"at the edges of its range it walks {Walk(1)}, {Walk(2)}");
+        Check(Walk(3).IsEqualApprox(new Vector2(-skeleton.MimicWalkSpeed, 0f)), $"too far (9 m) it walks {Walk(3)}, expected toward the player");
+
+        // Each draws its own range once, inside the kind's.
+        var many = new MobStore(64, 7);
+        for (int n = 0; n < 64; n++)
+            many.Add(Vector2.Zero, 0f);
+        float lo = 1f, hi = 0f;
+        for (int i = 0; i < many.Count; i++)
+        {
+            Vector2 s = many.MimicSpacing[i];
+            Check(s.X >= 0f && s.X < 1f && s.Y >= 0f && s.Y < 1f, $"spacing {s} outside [0, 1)");
+            lo = MathF.Min(lo, s.X);
+            hi = MathF.Max(hi, s.X);
+        }
+        Check(hi - lo > 0.5f, $"the skeletons' nearest distances barely differ ({lo}…{hi})");
+    }
+
     [Test("Skeleton echo: a jump press makes it jump on its own, a delay plus the anticipation late, crouching first; no press, no jump")]
     private static void SkeletonEchoJumps()
     {

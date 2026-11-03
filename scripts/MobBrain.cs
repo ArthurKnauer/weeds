@@ -563,7 +563,7 @@ public static class MobBrain
     /// A copying skeleton plays the player's inputs (<see cref="MobSenses.Echo"/>) its own delay late
     /// (<see cref="MobStore.EchoDelay"/>) with its own body, as the player's inputs drive the player:
     /// the strafe input mirrored (the player's right is its left, so facing the player it moves like
-    /// a mirror image) eases its velocity (<see cref="MobStore.MimicVelocity"/>) toward a sideways step
+    /// a mirror image), plus its own walk to keep its distance (<see cref="Approach"/>), eases its velocity (<see cref="MobStore.MimicVelocity"/>) toward a sideways step
     /// at <see cref="MobKindSettings.MimicWalkSpeed"/> (<see cref="MobKindSettings.MimicCrouchSpeed"/>
     /// while the player crouches), more slowly in the air. A jump press, played another
     /// <see cref="MobKindSettings.AnticipationSeconds"/> later after crouching for it over that time
@@ -580,7 +580,7 @@ public static class MobBrain
         bool airborne = lifted > 0f;
 
         float speed = Mathf.Max(0f, input.Crouching ? kind.MimicCrouchSpeed : kind.MimicWalkSpeed);
-        Vector2 wish = Right(store.Heading[i]) * (-input.Strafe * speed);
+        Vector2 wish = Right(store.Heading[i]) * (-input.Strafe * speed) + Approach(store, i, kind, senses.Player);
         float acceleration = Mathf.Max(0f, airborne ? kind.MimicAirAcceleration : kind.MimicAcceleration);
         Vector2 velocity = store.MimicVelocity[i].Lerp(wish, 1f - Mathf.Exp(-acceleration * dt));
         store.MimicVelocity[i] = velocity;
@@ -606,6 +606,25 @@ public static class MobBrain
         }
         store.Desired[i] = velocity * dt; // its own step, not the flight's (which has none sideways)
         return input.Crouching;
+    }
+
+    /// <summary>
+    /// A copying skeleton's own walk toward or away from the player (XZ, m/s), to keep between its
+    /// nearest and farthest distance (<see cref="MobStore.MimicSpacing"/> in its kind's ranges): at
+    /// <see cref="MobKindSettings.MimicWalkSpeed"/> a metre or more outside them, slowing to nothing
+    /// at their edge; nothing between them.
+    /// </summary>
+    public static Vector2 Approach(MobStore store, int i, MobKindSettings kind, Vector2 player)
+    {
+        Vector2 to = player - store.Position[i];
+        float distance = to.Length();
+        if (distance < 1e-4f)
+            return Vector2.Zero;
+        Vector2 spacing = store.MimicSpacing[i];
+        float near = Mathf.Lerp(kind.MimicNearMinMeters, kind.MimicNearMaxMeters, spacing.X);
+        float far = Mathf.Max(near, Mathf.Lerp(kind.MimicFarMinMeters, kind.MimicFarMaxMeters, spacing.Y));
+        float toward = Mathf.Clamp(distance - far, 0f, 1f) - Mathf.Clamp(near - distance, 0f, 1f);
+        return to / distance * (toward * Mathf.Max(0f, kind.MimicWalkSpeed));
     }
 
     /// <summary>The XZ direction to the right of a body facing heading <paramref name="heading"/>: (−cos h, sin h).</summary>

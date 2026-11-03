@@ -81,7 +81,13 @@ public partial class TestRunner
             store.Action[i] = MobAction.Wait;
             store.Left[i] = 100f;
         }
-        return (store, MobKindSettings.Defaults());
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        // Copying skeletons keep their distance on their own (MobBrain.Approach, its own test):
+        // off here, so the tests of what they copy see only the copy.
+        MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
+        (skeleton.MimicNearMinMeters, skeleton.MimicNearMaxMeters) = (0f, 0f);
+        (skeleton.MimicFarMinMeters, skeleton.MimicFarMaxMeters) = (1e6f, 1e6f);
+        return (store, kinds);
     }
 
     [Test("Mob startle: a player jump within 6 m makes a zombie hop once, farther ones don't notice")]

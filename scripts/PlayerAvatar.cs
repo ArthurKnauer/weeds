@@ -7,7 +7,7 @@ namespace Meadow;
 /// The player's body as the third-person camera sees it: Death (assets/player/death.glb,
 /// exported from death.blend by tools/export_death.py), floating, its bones driven by
 /// <see cref="DeathRig"/> from the player's motion and attacks. A top-level node under the
-/// player, so it hides with it, with the slash's trail (<see cref="WeaponTrail"/>); <see cref="PlayerController"/> owns it and updates it once
+/// player, so it hides with it, with the slash's trail (<see cref="WeaponTrail"/>) and the eyes' streaks (<see cref="EyeGlow"/>); <see cref="PlayerController"/> owns it and updates it once
 /// per frame.
 /// </summary>
 public sealed class PlayerAvatar : IDisposable
@@ -29,6 +29,7 @@ public sealed class PlayerAvatar : IDisposable
     private readonly Skeleton3D _skeleton;
     private readonly DeathRig _rig;
     private readonly WeaponTrail _trail;
+    private readonly EyeGlow _eyes;
     private readonly int _head, _torso, _weapon, _weaponTip;
     private readonly int[] _headChain, _torsoChain;
     private readonly Transform3D[] _rest;
@@ -41,7 +42,9 @@ public sealed class PlayerAvatar : IDisposable
         _root.AddChild(GD.Load<PackedScene>(ScenePath).Instantiate());
         parent.AddChild(_root);
         _skeleton = Find<Skeleton3D>(_root) ?? throw new InvalidOperationException($"{ScenePath}: no Skeleton3D");
-        _bottom = Find<MeshInstance3D>(_root)?.Mesh.GetAabb().Position.Y ?? 0f;
+        MeshInstance3D body = Find<MeshInstance3D>(_root) ?? throw new InvalidOperationException($"{ScenePath}: no mesh");
+        _bottom = body.Mesh.GetAabb().Position.Y;
+        _eyes = new EyeGlow(_root, body); // hides with the body
 
         _head = Bone(HeadBone);
         _torso = Bone(TorsoBone);
@@ -119,6 +122,7 @@ public sealed class PlayerAvatar : IDisposable
         Vector3 hand = _skeleton.GlobalTransform * (moved[_weapon] * _rest[_weapon]).Origin;
         Vector3 tip = _skeleton.GlobalTransform * (moved[_weaponTip] * _rest[_weaponTip]).Origin;
         _trail.Update(feet, hand.Lerp(tip, TrailInner), tip, _rig.Sweeping, dt);
+        _eyes.Update(_skeleton.GlobalTransform, moved);
     }
 
     private void Chain(Span<Transform3D> moved, int main, int[] links, ReadOnlySpan<Vector3> turns)
@@ -154,6 +158,7 @@ public sealed class PlayerAvatar : IDisposable
     public void Dispose()
     {
         _trail.Dispose();
+        _eyes.Dispose();
         if (GodotObject.IsInstanceValid(_root))
             _root.QueueFree();
     }

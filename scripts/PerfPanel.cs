@@ -34,6 +34,7 @@ public partial class PerfPanel : Control
     [Export] public CanopySim? CanopySim { get; set; }
     /// <summary>Optional: the bench and the per-feature costs include the sun shafts when set.</summary>
     [Export] public SunShafts? SunShafts { get; set; }
+    [Export] public Bloom? Bloom { get; set; }
     /// <summary>The panel sits below this label while it is shown (the F3 stats, also top left).
     /// Optional: only placement depends on it; without it the panel sits at the top.</summary>
     [Export] public Control? Above { get; set; }
@@ -83,7 +84,7 @@ public partial class PerfPanel : Control
         // feature breakdown, prints the panel and quits.
         _dumpRequested = CommandLine.Has("--perf-dump");
         bool startVisible = _dumpRequested || CommandLine.Has("--perf");
-        _bench = GrassBench.FromCommandLine(Grass, CanopyShadow, CanopySim, SunShafts, Flowers, (Terrain as Meadow.Terrain)?.TerrainMaterial);
+        _bench = GrassBench.FromCommandLine(Grass, CanopyShadow, CanopySim, SunShafts, Flowers, (Terrain as Meadow.Terrain)?.TerrainMaterial, Bloom);
         SetPanelVisible(startVisible || _bench != null);
     }
 

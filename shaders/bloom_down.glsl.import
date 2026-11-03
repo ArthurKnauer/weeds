@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bb7xnb03p6rn2"
+path="res://.godot/imported/bloom_down.glsl-b824cb1cf358bceb12a5b208eb833288.res"
+
+[deps]
+
+source_file="res://shaders/bloom_down.glsl"
+dest_files=["res://.godot/imported/bloom_down.glsl-b824cb1cf358bceb12a5b208eb833288.res"]
+
+[params]
+

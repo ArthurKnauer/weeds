@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://lmxry72mne0c"
+path="res://.godot/imported/bloom_prefilter.glsl-fcb114399be92278f72cbc78d79d6e2d.res"
+
+[deps]
+
+source_file="res://shaders/bloom_prefilter.glsl"
+dest_files=["res://.godot/imported/bloom_prefilter.glsl-fcb114399be92278f72cbc78d79d6e2d.res"]
+
+[params]
+

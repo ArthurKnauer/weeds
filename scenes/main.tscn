@@ -41,6 +41,7 @@
 [ext_resource type="Script" path="res://scripts/SunShafts.cs" id="41_sun_shafts"]
 [ext_resource type="Script" uid="uid://dguk2irc23tf4" path="res://scripts/Clouds.cs" id="42_clouds_mode"]
 [ext_resource type="Texture2D" uid="uid://by4mqqueleqoy" path="res://assets/moon/moon.png" id="47_moon"]
+[ext_resource type="Script" path="res://scripts/Bloom.cs" id="48_bloom"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -78,11 +79,7 @@ sky = SubResource("Sky_main")
 ambient_light_source = 3
 reflected_light_source = 2
 tonemap_mode = 4
-glow_enabled = true
-glow_intensity = 0.5
-glow_bloom = 0.04
 glow_hdr_threshold = 1.2
-glow_blend_mode = 2
 fog_enabled = true
 fog_light_color = Color(0.86, 0.76, 0.62, 1)
 fog_sun_scatter = 0.2
@@ -407,6 +404,10 @@ script = ExtResource("41_sun_shafts")
 Camera = NodePath("..")
 Sun = NodePath("../../../../Sun")
 
+[node name="Bloom" type="Node3D" parent="Player/Head/Camera3D" node_paths=PackedStringArray("Camera")]
+script = ExtResource("48_bloom")
+Camera = NodePath("..")
+
 [node name="Motes" type="GPUParticles3D" parent="Player" unique_id=107237702]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
 cast_shadow = 0
@@ -478,7 +479,7 @@ theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 15
 
-[node name="PerfPanel" type="Control" parent="Hud" unique_id=1920138687 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "Motes", "Sun", "WorldEnvironment", "Clouds", "CanopyShadow", "CanopySim", "SunShafts", "Above")]
+[node name="PerfPanel" type="Control" parent="Hud" unique_id=1920138687 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "Motes", "Sun", "WorldEnvironment", "Clouds", "CanopyShadow", "CanopySim", "SunShafts", "Bloom", "Above")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -497,6 +498,7 @@ Clouds = NodePath("../../Clouds/Photo")
 CanopyShadow = NodePath("../../Sun/CanopySun")
 CanopySim = NodePath("../../CanopySim")
 SunShafts = NodePath("../../Player/Head/Camera3D/SunShafts")
+Bloom = NodePath("../../Player/Head/Camera3D/Bloom")
 Above = NodePath("../Stats")
 
 [node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Flowers", "Boulders", "Settings", "DistanceMarkers", "CanopyShadow", "Wind", "CanopySim", "SunShafts", "Clouds")]

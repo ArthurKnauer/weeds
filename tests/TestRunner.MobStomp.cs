@@ -93,9 +93,9 @@ public partial class TestRunner
         DecideFrames(store, kinds, near, 5);
         MobBrain.Decide(store, kinds, near with { Attack = HitAlongX }, StompDt);
         Check(store.Action[0] == MobAction.Stunned, $"the hit skeleton does {store.Action[0]}");
-        DecideFrames(store, kinds, near, 30);
-        var onIt = Landing(new Vector2(1.5f, 0f), top - 0.05f, 0.1f);
-        Check(MobBrain.Decide(store, kinds, onIt, StompDt) == 1 && store.Action[0] == MobAction.Squashed,
+        DecideFrames(store, kinds, near, 60); // knocked back, it has landed
+        Check(store.Action[0] == MobAction.Stunned && store.Lift[0] == 0f, $"1 s after the hit: {store.Action[0]}, lift {store.Lift[0]}, expected stunned on the ground");
+        Check(MobBrain.Decide(store, kinds, Landing(store.Position[0], top - 0.05f, 0.1f), StompDt) == 1 && store.Action[0] == MobAction.Squashed,
             $"a stunned skeleton landed on does {store.Action[0]}, expected Squashed");
         // An attack on a squashed one does nothing: no stun, and its time runs on.
         float left = store.Left[0];
@@ -105,7 +105,7 @@ public partial class TestRunner
 
         // An attack and a landing in the same frame: the stomp wins.
         (MobStore both, _) = MobsAt(MobKind.Skeleton, 1.5f);
-        MobBrain.Decide(both, kinds, onIt with { Attack = HitAlongX }, StompDt);
+        MobBrain.Decide(both, kinds, Landing(new Vector2(1.5f, 0f), top - 0.05f, 0.1f) with { Attack = HitAlongX }, StompDt);
         Check(both.Action[0] == MobAction.Squashed, $"hit and landed on in one frame it does {both.Action[0]}");
     }
 

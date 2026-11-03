@@ -118,12 +118,17 @@ Measured in Blender 5.2 on 2026-11-01:
     task 19 the moving player running into it made it *collapse*, flat and
     rattling for 2 s.)
   - *Stunned by a hit:* the left mouse button (`attack`, at most one per
-    0.4 s) hits a sphere 0.9 m across, 1.1 m ahead at chest height. Every
-    skeleton it meets is *stunned* for 2 s (a new hit restarts it): it
-    stands where it is, copies nothing, doesn't turn or wander (a stun in
-    mid-jump drops it), and shakes as if hit by electricity, strongest at
-    once and dying away (the rig's shock layer, below). Then it copies the
-    player again, or wanders if the player has gone.
+    0.4 s, again every 0.4 s while held) hits a sphere 0.9 m across, 1.1 m
+    ahead at chest height. Every skeleton it meets is *stunned* for 2 s (a
+    new hit restarts it): it is knocked back from the player in a low hop,
+    landing 2–3 m away plus 1 m per m/s the player moves towards it (less
+    moving away, never behind where it stood), then stands, copies nothing,
+    doesn't turn or wander, and shakes as if hit by electricity, strongest
+    at once and dying away (the rig's shock layer, below). Then it copies
+    the player again, or wanders if the player has gone.
+  - *Broken by hits:* it has a health, not shown; each hit takes half of
+    it, and the second breaks it apart as a stomp does (below), without
+    the player's bounce.
   - *Squashed by a stomp:* the player falling onto its skull (the feet
     crossing the top of its body within the two radii) squashes it flat at
     once, with a short jelly wobble; it loses its body (the player drops

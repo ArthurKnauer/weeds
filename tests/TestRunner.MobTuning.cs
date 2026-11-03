@@ -29,7 +29,7 @@ public partial class TestRunner
             ("a negative stun", k => k.StunSeconds = -1f),
             ("a negative squashed time", k => k.SquashedSeconds = -1f),
             ("a negative stomp bounce", k => k.StompBounce = -0.5f),
-            ("a negative knock back", k => k.StunKnockSpeed = -1f),
+            ("a negative knock back", k => k.StunKnockMinMeters = -1f),
             ("a negative shatter lift", k => k.ShatterLift = -1f),
             ("an infinite shatter spin", k => k.ShatterSpinDegrees = float.PositiveInfinity),
             ("a view cone over 180°", k => k.SightHalfAngleDegrees = 200f),

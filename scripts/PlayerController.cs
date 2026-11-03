@@ -157,6 +157,12 @@ public partial class PlayerController : Node3D
     /// <summary>Horizontal speed (m/s) of the last frame's move, after boulders stopped it.</summary>
     public float Speed { get; private set; }
 
+    /// <summary>
+    /// Horizontal velocity (scene XZ, m/s) of the last frame's move, as <see cref="Speed"/>: a hit
+    /// knocks a skeleton back farther the faster the player moves towards it.
+    /// </summary>
+    public Vector2 Velocity { get; private set; }
+
     /// <summary>The player jumped off the ground in this frame's <c>_Process</c> (read by nodes that process after it, e.g. <see cref="Mobs"/>).</summary>
     public bool JumpedThisFrame { get; private set; }
 
@@ -171,7 +177,7 @@ public partial class PlayerController : Node3D
 
     /// <summary>
     /// The player hit in this frame's <c>_Process</c> (left click while in mouse look, at most once per
-    /// <see cref="AttackCooldown"/>; read by nodes that process after it: <see cref="Mobs"/> stuns the
+    /// <see cref="AttackCooldown"/>, again every cooldown while held; read by nodes that process after it: <see cref="Mobs"/> stuns the
     /// skeletons <see cref="AttackSphere"/> meets).
     /// </summary>
     public bool AttackedThisFrame { get; private set; }
@@ -438,7 +444,9 @@ public partial class PlayerController : Node3D
         MoveInput = Flying ? Vector2.Zero : input;
         JumpPressedThisFrame = !Flying && jumpPressed;
         JumpedThisFrame = false;
-        AttackedThisFrame = _attack.Step(dt, AttackCooldown);
+        // Held down in mouse look, the attack goes on every cooldown.
+        bool attackHeld = InputEnabled && Input.MouseMode == Input.MouseModeEnum.Captured && Input.IsActionPressed(InputActions.Attack);
+        AttackedThisFrame = _attack.Step(dt, AttackCooldown, attackHeld);
         if (AttackedThisFrame)
             Attacked?.Invoke();
         bool sprinting = !Crouching && InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
@@ -480,6 +488,7 @@ public partial class PlayerController : Node3D
             _canDoubleJump = false;
 
         var horizontal = new Vector2(_velocity.X, _velocity.Z);
+        Velocity = horizontal;
         Speed = horizontal.Length();
         Fall = inAir ? startY - position.Y : 0f;
         GlobalPosition = position;

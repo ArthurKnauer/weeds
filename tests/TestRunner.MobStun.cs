@@ -4,9 +4,11 @@ using Godot;
 namespace Meadow.Tests;
 
 // Tests of the player's attack and the skeleton's stun (docs/spooky-mobs.md, task 20): the
-// hit sphere against a skeleton's body, the click that counts (mouse captured, a cooldown),
-// the stun (no step, lift, turn or copy for 2 s, then it acts again; a second hit restarts
-// it) and its look, the shock layer of the rig and the body's shake. Marked [Test], run by TestRunner.
+// hit sphere against a skeleton's body, the click that counts (mouse captured, a cooldown,
+// held down it goes on), the stun (knocked back 2–3 m plus the player's speed towards it, then
+// no step, lift, turn or copy for 2 s, then it acts again; a second hit restarts it), the health
+// two hits take, and its look, the shock layer of the rig and the body's shake. Marked [Test],
+// run by TestRunner.
 public partial class TestRunner
 {
     private const float StunDt = 1f / 60f;
@@ -70,6 +72,63 @@ public partial class TestRunner
         Check(!again, "a click in the cooldown attacked once it ran out");
         attack.Press(true);
         Check(attack.Step(StunDt, cooldown), "a click after the cooldown didn't attack");
+    }
+
+    [Test("Player attack: held down it attacks again every cooldown until released; a hold without a counted click doesn't")]
+    private static void PlayerAttackHeld()
+    {
+        const float cooldown = 0.4f;
+        // Steps `seconds` with the button held (or not) and returns the times (s from the start) it attacked.
+        static System.Collections.Generic.List<float> Run(ref PlayerAttack attack, float seconds, bool held)
+        {
+            var at = new System.Collections.Generic.List<float>();
+            for (int n = 0; n * StunDt < seconds; n++)
+            {
+                if (attack.Step(StunDt, cooldown, held))
+                    at.Add(n * StunDt);
+            }
+            return at;
+        }
+
+        var attack = new PlayerAttack();
+        attack.Press(mouseCaptured: true);
+        var held = Run(ref attack, 1.3f, held: true);
+        Check(held.Count == 4, $"held for 1.3 s it attacked {held.Count} times ({string.Join(", ", held)}), expected 4 (one per 0.4 s)");
+        for (int n = 1; n < held.Count; n++)
+            Check(Mathf.Abs(held[n] - held[n - 1] - cooldown) <= 1.5f * StunDt, $"held: {held[n] - held[n - 1]:F3} s between attacks, expected the cooldown");
+        Check(Run(ref attack, 1f, held: false).Count == 0, "released it attacked");
+        Check(Run(ref attack, 1f, held: true).Count == 0, "held again without a click it attacked");
+
+        // The click that captures the mouse, held on into mouse look, isn't an attack.
+        var capturing = new PlayerAttack();
+        capturing.Press(mouseCaptured: false);
+        Check(Run(ref capturing, 1f, held: true).Count == 0, "holding the click that captured the mouse attacked");
+
+        // A hold broken for one frame (the mouse freed) is over.
+        var broken = new PlayerAttack();
+        broken.Press(true);
+        Check(broken.Step(StunDt, cooldown, true) && !broken.Step(StunDt, cooldown, false), "a counted click didn't attack once");
+        Check(Run(ref broken, 1f, held: true).Count == 0, "a hold broken for a frame went on");
+    }
+
+    /// <summary>
+    /// Hits skeleton 0 of <paramref name="store"/> once with <paramref name="senses"/> (its attack) and
+    /// steps on without one until it lands: how far (XZ, m) it was knocked from where it stood.
+    /// </summary>
+    private static Vector2 KnockedBy(MobStore store, MobKindSettings[] kinds, MobSenses senses)
+    {
+        Vector2 from = store.Position[0];
+        MobBrain.Decide(store, kinds, senses, StunDt);
+        Check(store.Action[0] == MobAction.Stunned, $"hit it does {store.Action[0]}, expected Stunned");
+        Vector2 travelled = Vector2.Zero;
+        for (int n = 0; n < 300 && (store.Flight[0] != Vector3.Zero || store.Lift[0] > 0f); n++)
+        {
+            travelled += store.Desired[0];
+            store.Position[0] += store.Desired[0]; // as the motion would move it on open ground
+            MobBrain.Decide(store, kinds, senses with { Attack = default }, StunDt);
+        }
+        Check(store.Flight[0] == Vector3.Zero && store.Lift[0] == 0f, $"knocked back from {from} it never landed");
+        return travelled;
     }
 
     /// <summary>
@@ -142,7 +201,7 @@ public partial class TestRunner
         }
         Check(landed, "struck in the air it never landed");
         Check(highest > lifted, $"the knock didn't lift it: highest {highest:F3} m, struck at {lifted:F3} m");
-        Check(travelled > 0.3f && travelled < 2.5f, $"it flew back {travelled:F2} m, expected a bit (0.3 … 2.5 m)");
+        Check(travelled > 2f - 0.15f && travelled < 3f + 0.15f, $"it flew back {travelled:F2} m, expected 2 … 3 m");
         Check(Mathf.Abs(stunnedFrames * StunDt - 2f) <= 1.5f * StunDt, $"stunned for {stunnedFrames * StunDt:F3} s, expected 2 s");
         DecideFrames(store, kinds, round, 2);
         Check(store.Action[0] == MobAction.Mimic && store.Desired[0] != Vector2.Zero && store.Lift[0] > 0f,
@@ -157,19 +216,69 @@ public partial class TestRunner
             $"after the stun, with the player 700 m away, it does {alone.Action[0]}, expected a wander action");
     }
 
-    [Test("Skeleton stun: struck on the ground it stands where it is, no knock back")]
+    [Test("Skeleton stun: struck on the ground it is knocked back 2–3 m plus the player's speed towards it, then stands")]
     private static void SkeletonStunOnTheGround()
     {
         MobKindSettings[] kinds = MobKindSettings.Defaults();
+        var senses = new MobSenses { Player = Vector2.Zero, Heading = Mathf.Pi / 2f, PlayerRadius = 0.3f, PlayerHeight = 1.73f, Attack = HitAlongX };
+        float shortest = float.MaxValue, farthest = 0f;
+        for (int seed = 0; seed < 20; seed++)
+        {
+            var store = new MobStore(1, seed);
+            store.Add(new Vector2(1.5f, 0f), 0f);
+            Vector2 knocked = KnockedBy(store, kinds, senses);
+            Check(knocked.X > 0f && Mathf.Abs(knocked.Y) < 1e-5f, $"seed {seed}: knocked {knocked}, expected away from the player (+X)");
+            shortest = Mathf.Min(shortest, knocked.X);
+            farthest = Mathf.Max(farthest, knocked.X);
+            for (int n = 0; n < 30; n++)
+            {
+                Check(store.Desired[0] == Vector2.Zero && store.Lift[0] == 0f, $"landed, stunned {n} frames: step {store.Desired[0]}, lift {store.Lift[0]}");
+                MobBrain.Decide(store, kinds, senses with { Attack = default }, StunDt);
+            }
+        }
+        // The flight is stepped per frame: a frame's step (~0.1 m) either way.
+        Check(shortest > 2f - 0.15f && farthest < 3f + 0.15f && farthest - shortest > 0.4f,
+            $"knocked {shortest:F2} … {farthest:F2} m by 20 seeds, expected spread over 2 … 3 m");
+
+        // Running at it (+X, 4 m/s) knocks it 4 m farther; walking away 4 m/s, at most in place; sideways, as standing.
+        float At(Vector2 velocity)
+        {
+            MobStore store = StandingMobs(MobKind.Skeleton, new Vector2(1.5f, 0f));
+            return KnockedBy(store, kinds, senses with { PlayerVelocity = velocity }).X;
+        }
+        float still = At(Vector2.Zero), towards = At(new Vector2(4f, 0f)), away = At(new Vector2(-4f, 0f)), sideways = At(new Vector2(0f, 4f));
+        Check(Mathf.Abs(towards - still - 4f) < 0.2f, $"running at it knocked it {towards:F2} m, standing {still:F2} m: expected 4 m farther");
+        Check(away >= 0f && away < 0.15f, $"walking away knocked it {away:F2} m, expected none (never behind where it stood)");
+        Check(Mathf.Abs(sideways - still) < 0.05f, $"walking sideways knocked it {sideways:F2} m, standing {still:F2} m");
+    }
+
+    [Test("Skeleton health: the first hit stuns, the second breaks it apart as a stomp does (no bounce); the other kinds take none")]
+    private static void SkeletonHealthTwoHits()
+    {
+        var events = new System.Collections.Generic.List<MobEvent>();
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
         MobStore store = StandingMobs(MobKind.Skeleton, new Vector2(1.5f, 0f));
         var senses = new MobSenses { Player = Vector2.Zero, Heading = Mathf.Pi / 2f, PlayerRadius = 0.3f, PlayerHeight = 1.73f, Attack = HitAlongX };
-        MobBrain.Decide(store, kinds, senses, StunDt);
-        Check(store.Action[0] == MobAction.Stunned, $"hit on the ground it does {store.Action[0]}");
-        for (int n = 0; n < 30; n++)
+        Check(store.Health[0] == 1f, $"a new skeleton has {store.Health[0]} health, expected 1");
+        KnockedBy(store, kinds, senses);
+        Check(store.Action[0] == MobAction.Stunned && store.Health[0] == 0.5f, $"after one hit: {store.Action[0]}, health {store.Health[0]}");
+        store.Position[0] = new Vector2(1.5f, 0f); // back in reach
+        int squashed = MobBrain.Decide(store, kinds, senses, StunDt, events);
+        Check(store.Action[0] == MobAction.Squashed && !MobBody.Has(store, 0, kinds[(int)MobKind.Skeleton]),
+            $"after two hits: {store.Action[0]}, expected broken apart (Squashed, no body)");
+        Check(squashed == 0, $"the breaking hit counted {squashed} stomps: the player would bounce");
+        Check(events.Count == 1 && events[0].What == MobEventKind.Squashed, $"the breaking hit told {string.Join(", ", events)}, expected one squash");
+        Check(store.Flight[0] == Vector3.Zero && store.Lift[0] == 0f, "broken apart it still flies");
+        DecideFrames(store, kinds, senses, (int)(kinds[(int)MobKind.Skeleton].SquashedSeconds / StunDt) + 2);
+        Check(MobBrain.Gone(store, 0), "broken by hits it isn't gone after its squashed time");
+
+        for (int k = 0; k < MobKinds.Count; k++)
         {
-            Check(store.Desired[0] == Vector2.Zero && store.Lift[0] == 0f && store.Flight[0] == Vector3.Zero,
-                $"stunned on the ground {n} frames: step {store.Desired[0]}, lift {store.Lift[0]}, flight {store.Flight[0]}");
-            MobBrain.Decide(store, kinds, senses with { Attack = default }, StunDt);
+            if ((MobKind)k == MobKind.Skeleton)
+                continue;
+            MobStore other = StandingMobs((MobKind)k, new Vector2(1.5f, 0f));
+            DecideFrames(other, kinds, senses, 3);
+            Check(other.Health[0] == 1f && other.Action[0] != MobAction.Squashed, $"a hit {MobKinds.Name((MobKind)k)}: health {other.Health[0]}, {other.Action[0]}");
         }
     }
 
@@ -177,10 +286,12 @@ public partial class TestRunner
     private static void SkeletonStunRestarts()
     {
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 1.5f);
+        kinds[(int)MobKind.Skeleton].HitDamage = 0f; // so the second hit stuns, not breaks it
         MobSenses senses = StrafingJumper();
         DecideFrames(store, kinds, senses, 5);
         MobBrain.Decide(store, kinds, senses with { Attack = HitAlongX }, StunDt);
         DecideFrames(store, kinds, senses, 90); // 1.5 s
+        store.Position[0] = new Vector2(1.5f, 0f); // back in reach after the knock
         MobBrain.Decide(store, kinds, senses with { Attack = HitAlongX }, StunDt);
         Check(store.Action[0] == MobAction.Stunned && Mathf.Abs(store.Left[0] - 2f) < 1e-5f, $"hit again: {store.Action[0]}, {store.Left[0]:F3} s left, expected 2 s");
         DecideFrames(store, kinds, senses, 110); // 3.35 s after the first hit

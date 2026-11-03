@@ -45,28 +45,36 @@ public readonly record struct AttackSphere(Vector3 Centre, float Radius)
 /// click made while the mouse is captured counts, so the click that captures the mouse (back
 /// to mouse look) or one on an open menu or panel (the cursor is free then) doesn't attack;
 /// and at most one attack per <c>cooldown</c> seconds: a click during the cooldown is
-/// dropped, not kept for later. Plain data, so the player node only feeds it.
+/// dropped, not kept for later. A counted click held down attacks again each time the
+/// cooldown runs out, until it is released. Plain data, so the player node only feeds it.
 /// </summary>
 public struct PlayerAttack
 {
     private float _cooldownLeft;
     private bool _pressed;
+    private bool _held;
 
     /// <summary>A click of the attack button; <paramref name="mouseCaptured"/>: the mouse was captured (mouse look) when it came.</summary>
     public void Press(bool mouseCaptured)
     {
         if (mouseCaptured)
+        {
             _pressed = true;
+            _held = true;
+        }
     }
 
     /// <summary>
     /// Advances the cooldown by <paramref name="dt"/> s and returns whether a click since the
-    /// last step attacks now; if so, the next one can't for <paramref name="cooldown"/> s.
+    /// last step attacks now, or a counted click still <paramref name="held"/> down (the
+    /// button pressed and the mouse captured: once not, the hold is over until the next
+    /// counted click); if so, the next one can't for <paramref name="cooldown"/> s.
     /// </summary>
-    public bool Step(float dt, float cooldown)
+    public bool Step(float dt, float cooldown, bool held = false)
     {
         _cooldownLeft = MathF.Max(0f, _cooldownLeft - MathF.Max(0f, dt));
-        bool attacks = _pressed && _cooldownLeft <= 0f;
+        _held &= held;
+        bool attacks = (_pressed || _held) && _cooldownLeft <= 0f;
         _pressed = false;
         if (attacks)
             _cooldownLeft = MathF.Max(0f, cooldown);

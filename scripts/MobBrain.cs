@@ -102,10 +102,12 @@ public static class MobBrain
     /// farther off it wanders. It never hops. Before all of these, the player's attack
     /// (<see cref="MobSenses.Attack"/>) stuns every mob of a kind with a
     /// <see cref="MobKindSettings.StunSeconds"/> (the skeleton) whose body (<see cref="MobBody.Of"/>) it
-    /// meets: <see cref="MobAction.Stunned"/>, on a timer, no turn or copy and no hop at a jump, standing
-    /// where it is, or struck in the air knocked back from the player and falling until it lands
-    /// (<see cref="MobStore.Flight"/>); a new hit starts the time again; then it draws a wander action (and copies again
-    /// if the player is near). Before the attack even, the player coming down on the skull of a mob of a
+    /// meets: <see cref="MobAction.Stunned"/>, on a timer, no turn or copy and no hop at a jump, knocked
+    /// back from the player and falling until it lands (<see cref="MobStore.Flight"/>,
+    /// <see cref="MobKindSettings.StunKnockMinMeters"/>), then standing; a new hit starts the time again; then it draws
+    /// a wander action (and copies again if the player is near). A hit that takes the last of its health
+    /// (<see cref="MobStore.Health"/>, <see cref="MobKindSettings.HitDamage"/>) squashes it instead, as a stomp
+    /// does. Before the attack even, the player coming down on the skull of a mob of a
     /// kind with a <see cref="MobKindSettings.SquashedSeconds"/> (the skeleton; <see cref="Stomped"/>)
     /// squashes it, stunned or not: <see cref="MobAction.Squashed"/>, flat and deaf to everything until
     /// its time is up (<see cref="Gone"/>), when the spawner removes it. After the step, a mirroring
@@ -232,17 +234,19 @@ public static class MobBrain
             float hopRadius = kindSettings?.StartleRadius ?? 0f;
             if (hit)
             {
-                // Stunned, whatever it did (a stun restarts), copying nothing. On the ground it stands; in
-                // the air (a copied jump, or flying from a hit) it stays up, knocked back from the player.
-                Begin(store, i, MobAction.Stunned, kindSettings!.StunSeconds);
-                if (lifted > 0f)
+                store.Health[i] -= kindSettings!.HitDamage;
+                if (kindSettings.HitDamage > 0f && store.Health[i] < 1e-4f)
                 {
-                    Vector2 away = position[i] - player;
-                    away = away.LengthSquared() > 1e-8f ? away.Normalized() : -Forward(heading[i]);
-                    store.Flight[i] = new Vector3(away.X * kindSettings.StunKnockSpeed, kindSettings.StunKnockLift, away.Y * kindSettings.StunKnockSpeed);
-                    store.Lift[i] = lifted;
-                    desired[i] = new Vector2(store.Flight[i].X, store.Flight[i].Z) * dt;
+                    // Its last health: broken apart where it is, as by a stomp (the player doesn't bounce).
+                    Begin(store, i, MobAction.Squashed, kindSettings.SquashedSeconds);
+                    store.Flight[i] = Vector3.Zero;
+                    events?.Add(MobEvent.Of(store, i, MobEventKind.Squashed));
+                    continue;
                 }
+                // Stunned, whatever it did (a stun restarts), copying nothing, and knocked back from the
+                // player: from the ground, or in the air (a copied jump, or flying from a hit) from where it is.
+                Begin(store, i, MobAction.Stunned, kindSettings.StunSeconds);
+                Knock(store, i, kindSettings, senses, lifted, dt);
                 events?.Add(MobEvent.Of(store, i, MobEventKind.Stunned));
                 continue;
             }
@@ -403,7 +407,7 @@ public static class MobBrain
                     done = heading[i] == target[i];
                     break;
                 case MobAction.Stunned:
-                    // No turn or copy; struck in the air it flies on until it lands, else it stands.
+                    // No turn or copy; knocked back it flies on until it lands, then it stands.
                     if (store.Flight[i] != Vector3.Zero)
                         Fly(store, i, lifted, dt);
                     left[i] -= dt;
@@ -638,6 +642,30 @@ public static class MobBrain
     /// <paramref name="lifted"/> m up: it falls at <see cref="Gravity"/> and steps by its flight; once it
     /// is down it lands (no lift, no flight, no step).
     /// </summary>
+    /// <summary>
+    /// Knocks struck mob <paramref name="i"/> back from the player (<see cref="MobStore.Flight"/>), from
+    /// <paramref name="lifted"/> m up: up at <see cref="MobKindSettings.StunKnockLift"/>, and away fast
+    /// enough to land <see cref="MobKindSettings.StunKnockMinMeters"/> … <see cref="MobKindSettings.StunKnockMaxMeters"/>
+    /// (drawn from its stream) plus <see cref="MobKindSettings.StunKnockPerSpeed"/> times the player's
+    /// velocity towards it from where it was hit, at least where it stood. No lift and on the ground: it stands.
+    /// </summary>
+    private static void Knock(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float lifted, float dt)
+    {
+        float up = Mathf.Max(0f, kind.StunKnockLift);
+        // How long it flies: up at `up` from `lifted` m, falling at Gravity, until the feet are down.
+        float airtime = (up + MathF.Sqrt(up * up + 2f * Gravity * Mathf.Max(0f, lifted))) / Gravity;
+        if (!(airtime > 0f))
+            return;
+        Vector2 away = store.Position[i] - senses.Player;
+        away = away.LengthSquared() > 1e-8f ? away.Normalized() : -Forward(store.Heading[i]);
+        float distance = MobRandom.Range(ref store.Rng[i], kind.StunKnockMinMeters, kind.StunKnockMaxMeters)
+            + kind.StunKnockPerSpeed * senses.PlayerVelocity.Dot(away);
+        Vector2 back = away * (Mathf.Max(0f, distance) / airtime);
+        store.Flight[i] = new Vector3(back.X, up, back.Y);
+        store.Lift[i] = lifted;
+        store.Desired[i] = back * dt;
+    }
+
     private static void Fly(MobStore store, int i, float lifted, float dt)
     {
         Vector3 flight = store.Flight[i];

@@ -122,12 +122,22 @@ public sealed class MobKindSettings
     public float ShockArmDegrees { get; set; } = 35f;
     public float ShockRollDegrees { get; set; } = 3f;
     /// <summary>
-    /// Struck in the air (a copied jump), the mob isn't dropped to the ground: it flies back from the
-    /// player at <see cref="StunKnockSpeed"/> (m/s) and up at <see cref="StunKnockLift"/> (m/s), falling
-    /// at <see cref="MobBrain.Gravity"/> until it lands, stunned throughout. On the ground it just stands.
+    /// A hit knocks the mob back from the player, stunned throughout: up at <see cref="StunKnockLift"/>
+    /// (m/s), falling at <see cref="MobBrain.Gravity"/> until it lands (struck in the air, a copied
+    /// jump, from where it was), so that it lands a distance drawn in [<see cref="StunKnockMinMeters"/>,
+    /// <see cref="StunKnockMaxMeters"/>] plus <see cref="StunKnockPerSpeed"/> (s) times the player's
+    /// velocity towards it (m/s; moving away it lands nearer, never behind where it stood).
     /// </summary>
-    public float StunKnockSpeed { get; set; } = 3f;
-    public float StunKnockLift { get; set; } = 2f;
+    public float StunKnockMinMeters { get; set; } = 2f;
+    public float StunKnockMaxMeters { get; set; } = 3f;
+    public float StunKnockPerSpeed { get; set; } = 1f;
+    public float StunKnockLift { get; set; } = 3f;
+    /// <summary>
+    /// The share of its health (1 when it appears, never shown) each of the player's hits takes
+    /// (<see cref="MobStore.Health"/>): the hit that takes the last of it breaks the mob apart as a stomp
+    /// does (<see cref="MobAction.Squashed"/>, without the player's bounce). 0: hits don't harm it.
+    /// </summary>
+    public float HitDamage { get; set; }
     /// <summary>
     /// The stomp (docs/spooky-mobs.md, task 21): the player coming down on the mob's skull breaks it
     /// apart (<see cref="MobAction.Squashed"/>), and this long (s) later it is gone (the spawner puts a new
@@ -323,7 +333,9 @@ public sealed class MobKindSettings
             (HeadBobWeight, nameof(HeadBobWeight)), (WaddleWeight, nameof(WaddleWeight)), (HeadSpinWeight, nameof(HeadSpinWeight)),
             (StunSeconds, nameof(StunSeconds)), (ShockHz, nameof(ShockHz)),
             (SquashedSeconds, nameof(SquashedSeconds)), (ShatterSpeed, nameof(ShatterSpeed)), (ShatterLift, nameof(ShatterLift)),
-            (StompBounce, nameof(StompBounce)), (StunKnockSpeed, nameof(StunKnockSpeed)), (StunKnockLift, nameof(StunKnockLift)),
+            (StompBounce, nameof(StompBounce)), (StunKnockLift, nameof(StunKnockLift)),
+            (StunKnockMinMeters, nameof(StunKnockMinMeters)), (StunKnockMaxMeters, nameof(StunKnockMaxMeters)),
+            (StunKnockPerSpeed, nameof(StunKnockPerSpeed)), (HitDamage, nameof(HitDamage)),
             (EchoDelayMinSeconds, nameof(EchoDelayMinSeconds)), (EchoDelayMaxSeconds, nameof(EchoDelayMaxSeconds)),
             (AnticipationSeconds, nameof(AnticipationSeconds)), (BobHeight, nameof(BobHeight)),
             (MimicWalkSpeed, nameof(MimicWalkSpeed)), (MimicCrouchSpeed, nameof(MimicCrouchSpeed)),
@@ -417,6 +429,7 @@ public sealed class MobKindSettings
         skeleton.Height = 1.432f * skeletonScale;
         skeleton.Collides = true;
         skeleton.StunSeconds = 2f; // only the skeleton is stunned by the player's attack
+        skeleton.HitDamage = 0.5f; // two hits break it apart
         skeleton.SquashedSeconds = 2f; // only the skeleton is stomped (broken apart) by a landing on it
         skeleton.HeadBobWeight = 1f; // only the skeleton acts in front of the player
         skeleton.WaddleWeight = 1f;

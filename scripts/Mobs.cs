@@ -337,6 +337,7 @@ public partial class Mobs : Node3D, IBodies
             Crouching = Target.Crouching,
             Jumped = Target.JumpedThisFrame,
             Speed = Target.Speed,
+            PlayerVelocity = Target.Velocity,
             Heading = Target.Heading,
             PlayerRadius = Target.BodyRadius,
             PlayerFeet = Target.GlobalPosition.Y,

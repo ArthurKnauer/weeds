@@ -5,7 +5,7 @@ namespace Meadow;
 
 /// <summary>
 /// The walker, seen in third person (Death, floating, <see cref="PlayerAvatar"/>, with
-/// the camera behind it) or first person (V; benches and screenshots, which must stay
+/// the camera circling it with the mouse; the body turns to the view only as it moves, <see cref="BodyHeading"/>) or first person (V; benches and screenshots, which must stay
 /// comparable with older ones, unless <c>--third-person</c>). Instead of physics collision the controller samples
 /// the height of an <see cref="IGround"/> (in the meadow, the analytic terrain
 /// height field): cheap, exact and infinite.
@@ -122,6 +122,10 @@ public partial class PlayerController : Node3D
     /// <summary>The horizontal speed (m/s) the feet last left the ground with: the air keeps it.</summary>
     private float _takeoffSpeed;
     private PlayerAvatar? _avatar;
+    /// <summary><see cref="BodyHeading"/>; NaN: not yet set, it takes the view's.</summary>
+    private float _bodyHeading = float.NaN;
+    /// <summary>Seconds the body still turns toward the view after an attack.</summary>
+    private float _attackTurn;
     /// <summary>The third-person camera's distance now: pulled in at once by the ground, easing back out.</summary>
     private float _cameraDistance;
     private static readonly StringName PlayerPosition = "player_position";
@@ -134,7 +138,10 @@ public partial class PlayerController : Node3D
     public void SetThirdPerson(bool on)
     {
         if (on != ThirdPerson)
+        {
             _cameraDistance = 0f; // eases out from the eyes
+            _bodyHeading = float.NaN; // seen from behind, as the eyes looked
+        }
         ThirdPerson = on;
         _avatar?.SetVisible(on && IsVisibleInTree());
     }
@@ -173,7 +180,7 @@ public partial class PlayerController : Node3D
         AttackSphere.InFront(GlobalPosition, Heading, AttackReach, AttackHeight * (EyeHeight > 0f ? _eyeHeight / EyeHeight : 1f), AttackRadius);
 
     /// <summary>
-    /// Where the body faces (level, the camera's yaw), as an angle about +Y in
+    /// Where the view faces (level, the camera's yaw), as an angle about +Y in
     /// (−π, π]: 0 faces +Z and h faces (sin h, cos h), the mobs' heading
     /// (<see cref="MobStore.Heading"/>). The body looks along its −Z.
     /// </summary>
@@ -185,6 +192,20 @@ public partial class PlayerController : Node3D
             return Mathf.Atan2(-back.X, -back.Z);
         }
     }
+
+    /// <summary>
+    /// Where the third-person body faces, as a <see cref="Heading"/>: the view turns on its own, so
+    /// the body can be seen from the front while it stands; moving (or attacking) it turns toward
+    /// the view at <see cref="BodyTurnRate"/>.
+    /// </summary>
+    public float BodyHeading => float.IsNaN(_bodyHeading) ? Heading : _bodyHeading;
+
+    /// <summary>How fast the body turns toward the view while it moves (1/s: the share of the
+    /// remaining angle per second is 1 − e^−rate).</summary>
+    [Export] public float BodyTurnRate { get; set; } = 10f;
+
+    /// <summary>Below this horizontal speed (m/s), without move input, the body stands and keeps its heading.</summary>
+    private const float BodyStandSpeed = 0.3f;
 
     /// <summary>The head's height above the feet now: easing between standing and crouching.</summary>
     public float CurrentEyeHeight => _eyeHeight;
@@ -311,7 +332,10 @@ public partial class PlayerController : Node3D
     {
         Vector3 toward = FaceAtStart!.GlobalBasis.Z;
         if (new Vector2(toward.X, toward.Z).LengthSquared() > 1e-8f)
+        {
             Rotation = Rotation with { Y = Mathf.Atan2(-toward.X, -toward.Z) };
+            _bodyHeading = float.NaN;
+        }
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -368,6 +392,7 @@ public partial class PlayerController : Node3D
             to.Y = groundTo + (Flying ? above : 0f);
         GlobalPosition = to;
         RotateY(Mathf.Pi);
+        _bodyHeading = float.NaN;
         _velocity = Vector3.Zero;
         ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
         Toasts.Post($"Teleported {TeleportDistance:0} m right, turned around");
@@ -441,10 +466,23 @@ public partial class PlayerController : Node3D
         {
             if (AttackedThisFrame)
                 _avatar?.Attack();
-            _avatar?.Update(position, Heading, _velocity, !Flying && !_grounded, Crouching, dt);
+            TurnBody(dt, input);
+            _avatar?.Update(position, BodyHeading, _velocity, !Flying && !_grounded, Crouching, dt);
         }
 
         ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
+    }
+
+    /// <summary>Turns <see cref="BodyHeading"/> toward the view while the body moves or attacks.</summary>
+    private void TurnBody(float dt, Vector2 input)
+    {
+        if (AttackedThisFrame)
+            _attackTurn = AttackCooldown;
+        _attackTurn = Mathf.Max(_attackTurn - dt, 0f);
+        if (float.IsNaN(_bodyHeading))
+            _bodyHeading = Heading;
+        else if (input != Vector2.Zero || Speed > BodyStandSpeed || _attackTurn > 0f)
+            _bodyHeading = Mathf.Wrap(_bodyHeading + Mathf.AngleDifference(_bodyHeading, Heading) * (1f - Mathf.Exp(-BodyTurnRate * dt)), -Mathf.Pi, Mathf.Pi);
     }
 
     private Vector3 Walk(float dt, Vector2 input, bool sprinting)

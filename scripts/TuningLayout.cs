@@ -706,13 +706,14 @@ public static class TuningLayout
     public static IEnumerable<string> PlacedUniforms(TuningTarget target) =>
         Entries.OfType<UniformEntry>().Where(e => e.Target == target).Select(e => e.Name);
 
-    /// <summary>Terrain uniforms a node sets: <see cref="CanopyShadow.FadeEnd"/> (a node row) and the wind and trample views (keys 2 and 0, <see cref="AppCommands"/>).</summary>
-    private static readonly string[] TerrainDriven = { "canopy_shadow_end", "wind_view", "wind_view_pattern", "trample_view" };
+    /// <summary>Terrain uniforms a node sets: <see cref="CanopyShadow.FadeEnd"/> (a node row), the wind and trample views (keys 2 and 0, <see cref="AppCommands"/>) and the pitch's markings (<see cref="PitchMarkings"/>).</summary>
+    private static readonly string[] TerrainDriven = ["canopy_shadow_end", "wind_view", "wind_view_pattern", "trample_view", .. PitchMarkings.DrivenShaderParameters];
 
     /// <summary>Uniforms that are not tuned as uniforms in the panel: driven by code.</summary>
     public static IReadOnlyCollection<string> Untunable(TuningTarget target) => target switch
     {
-        TuningTarget.Grass or TuningTarget.Flowers => [.. GrassField.DrivenShaderParameters, .. BladeSway.DrivenShaderParameters, .. ShadingView.DrivenShaderParameters],
+        TuningTarget.Grass or TuningTarget.Flowers => [.. GrassField.DrivenShaderParameters, .. BladeSway.DrivenShaderParameters, .. ShadingView.DrivenShaderParameters,
+            .. PitchMarkings.DrivenShaderParameters],
         TuningTarget.Terrain => TerrainDriven,
         _ => System.Array.Empty<string>(),
     };

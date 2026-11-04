@@ -216,9 +216,15 @@ Measured in Blender 5.2 on 2026-11-01:
     until it rests) and go with the mobs' despawn radius.
   - *Goals* (`scripts/Goals.cs`, `GoalLayout.cs`): two goals, one field:
     the player's spawn point is the field's middle, its long side along
-    the way the player first faces, the goals 100 m apart (`FieldLength`),
+    the way the player first faces, the goals 105 m apart (`FieldLength`),
     one ahead and one behind, placed on the second frame; the field is
-    64 m wide (`FieldWidth`, `scripts/PlayingField.cs`). The mobs live in
+    68 m wide (`FieldWidth`, `scripts/PlayingField.cs`): a real pitch
+    (2026-11-04, before 100 × 64 m). Its usual markings show as white
+    grass and ground 0.5 m wide (`PitchMarkings`, `shaders/pitch.gdshaderinc`):
+    touch and goal lines, halfway line, centre circle and spot, goal and
+    penalty areas, penalty spots and arcs, corner arcs, at their real
+    sizes (the goal areas and penalty areas measured from a real 7.32 m
+    goal, though the goals stand 12 m wide). The mobs live in
     it: a soccer team of each, 11 skeletons and 11 zombies
     (`Mobs.SkeletonCount`, `ZombieCount`; 2026-11-04, before 20 each), of
     which one each is a goalie (below); the field players in teams of 1–4

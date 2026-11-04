@@ -31,6 +31,7 @@ global uniform vec3 player_position;
 #include "res://shaders/canopy_light.gdshaderinc"
 #include "res://shaders/debug_view.gdshaderinc"
 #include "res://shaders/glints.gdshaderinc"
+#include "res://shaders/pitch.gdshaderinc"
 
 // How much lighter the far canopy looks lying flat (x 0.75; see grass_shading).
 uniform float wind_sheen = 0.7;
@@ -282,6 +283,9 @@ void fragment() {
 	v_sun_through = mix(grass_sun_through(canopy), canopy_mean_sun_through(canopy), far);
 
 	ALBEDO = mix(near_col, far_col, far);
+	// The pitch's markings painted on the ground, their edges softened over about a pixel.
+	float marked = pitch_marking(xz, 0.5 * length(fwidth(xz)));
+	ALBEDO = mix(ALBEDO, PITCH_WHITE, marked);
 	ROUGHNESS = mix(mix(0.95, 0.75, d.g), 0.85, far);
 	SPECULAR = mix(0.2, 0.15, far);
 	v_f0 = 0.16 * SPECULAR * SPECULAR;

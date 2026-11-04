@@ -22,9 +22,9 @@ public partial class Goals : Node3D
     [Export] public Node Ground { get; set; } = null!;
     /// <summary>Seeds the fireworks' colours.</summary>
     [Export] public int Seed { get; set; } = 977;
-    /// <summary>How long the field is (m, goal line to goal line), its middle the player's spawn point, and how wide.</summary>
-    [Export(PropertyHint.Range, "20,500,5")] public float FieldLength { get; set; } = 100f;
-    [Export(PropertyHint.Range, "10,500,1")] public float FieldWidth { get; set; } = 64f;
+    /// <summary>How long the field is (m, goal line to goal line), its middle the player's spawn point, and how wide: a real pitch's 105 × 68 m.</summary>
+    [Export(PropertyHint.Range, "20,500,5")] public float FieldLength { get; set; } = 105f;
+    [Export(PropertyHint.Range, "10,500,1")] public float FieldWidth { get; set; } = 68f;
 
     /// <summary>The field (null until <see cref="PlaceFrame"/>): the mobs spawn in it, the balls lie in it.</summary>
     public PlayingField? Field { get; private set; }

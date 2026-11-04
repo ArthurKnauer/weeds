@@ -11,6 +11,8 @@
 #ifndef GRASS_BLADE_GDSHADERINC
 #define GRASS_BLADE_GDSHADERINC
 
+#include "res://shaders/pitch.gdshaderinc"
+
 group_uniforms blade;
 // blade_height: a global in grass_canopy.gdshaderinc (the ground needs it too).
 uniform float blade_height_variation : hint_range(0.0, 0.9) = 0.35;
@@ -299,6 +301,12 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 	float above = smoothstep(tall_dry_from, tall_dry_from + 0.35, grown / max(canopy, 1e-3));
 	b.tip_color = meadow_tip_color(max(dryness, min(dryness + tall_dry * above, 1.0)), mix(r1, tuft.z, clump_color * tufted) * 0.6 + clump * 0.4, meadow);
 	b.root_color = grass_far_root(meadow_root_color(meadow), b.tip_color, dist);
+	// On the pitch's markings: white, the root a shade darker as in the canopy's shadow.
+	float marked = pitch_marking(origin.xz + world_origin, 0.0);
+	if (marked > 0.0) {
+		b.tip_color = PITCH_WHITE;
+		b.root_color = grass_far_root(0.6 * PITCH_WHITE, PITCH_WHITE, dist);
+	}
 	if (blade_view != 0) {
 		b.tip_color = grass_blade_view_color(blade_view, tuft_cell, softness, tufts,
 				grass_sway_frequency_factor(grown, r0, r1, softness), b.bend);

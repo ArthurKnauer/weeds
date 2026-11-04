@@ -89,6 +89,12 @@ public enum MobAction : byte
     /// before copying or playing ball again. Hits and stomps still interrupt it.
     /// </summary>
     Return,
+    /// <summary>
+    /// A goalie (<see cref="MobStore.Goal"/>) keeps its box in front of its goal (<see cref="MobGoalie"/>):
+    /// it steps into the way of the ball coming at the goal, and jumps at one coming in high. A ball in
+    /// its box it kicks toward the field centre (<see cref="Kick"/>, kept in the box). <see cref="MobStore.Left"/> unused (0).
+    /// </summary>
+    Guard,
 }
 
 /// <summary>
@@ -221,6 +227,10 @@ public sealed class MobStore
     public readonly float[] ActLeft;
     /// <summary>The act's whole length (s), drawn when it began: the rig plays it from <see cref="MobActs.TimeIn"/>.</summary>
     public readonly float[] ActLength;
+    /// <summary>The mob's size against its kind's (1; a goalie <see cref="MobGoalie.Scale"/>): drawn, body and kick reach.</summary>
+    public readonly float[] Scale;
+    /// <summary>Which goal the mob keeps (<see cref="MobGoalie"/>: 0 the one ahead, 1 behind), or −1: a field player.</summary>
+    public readonly int[] Goal;
 
     /// <summary>The stream of <see cref="SpawnRng"/>: negative, so no mob's spawn number shares it.</summary>
     public const int SpawnStream = -1;
@@ -272,6 +282,8 @@ public sealed class MobStore
         Act = new MobAct[capacity];
         ActLeft = new float[capacity];
         ActLength = new float[capacity];
+        Scale = new float[capacity];
+        Goal = new int[capacity];
         SpawnRng = MobRandom.Seed(seed, SpawnStream);
     }
 
@@ -315,6 +327,8 @@ public sealed class MobStore
         Act[i] = MobAct.None;
         ActLeft[i] = MobActs.NoGap;
         ActLength[i] = 0f;
+        Scale[i] = 1f;
+        Goal[i] = -1;
         return i;
     }
 
@@ -354,6 +368,8 @@ public sealed class MobStore
         Act[i] = Act[last];
         ActLeft[i] = ActLeft[last];
         ActLength[i] = ActLength[last];
+        Scale[i] = Scale[last];
+        Goal[i] = Goal[last];
     }
 
     /// <summary>Removes every mob and starts the random streams (the spawner's too) again from <paramref name="seed"/>.</summary>

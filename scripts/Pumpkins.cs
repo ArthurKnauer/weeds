@@ -763,7 +763,7 @@ public partial class Pumpkins : Node3D
             return;
         // The foot has to reach it: it may have rolled off since the kick began, or bounce too high.
         Vector3 p = pumpkin.Body.GlobalPosition;
-        float reach = Mobs.KindSettings(happened.Kind).Radius + PumpkinKicks.Radius + 0.5f;
+        float reach = Mobs.KindSettings(happened.Kind).Radius * happened.Scale + PumpkinKicks.Radius + 0.5f;
         if (new Vector2(p.X - happened.Position.X, p.Z - happened.Position.Z).LengthSquared() > reach * reach
             || AboveGround(p) > PumpkinKicks.KickHeight)
             return;

@@ -25,7 +25,10 @@ public enum MobEventKind : byte
 public readonly record struct MobEvent(MobEventKind What, MobKind Kind, Vector3 Position, int Pumpkin = -1, int Mob = -1,
     int Target = -1, Vector2 Aim = default)
 {
+    /// <summary>The mob's size against its kind's (<see cref="MobStore.Scale"/>): a goalie's kick reaches farther.</summary>
+    public float Scale { get; init; } = 1f;
+
     /// <summary>Mob <paramref name="i"/>'s event, at its feet as the store has them.</summary>
     public static MobEvent Of(MobStore store, int i, MobEventKind what) =>
-        new(what, store.Kind[i], new Vector3(store.Position[i].X, store.GroundHeight[i], store.Position[i].Y));
+        new(what, store.Kind[i], new Vector3(store.Position[i].X, store.GroundHeight[i], store.Position[i].Y)) { Scale = store.Scale[i] };
 }

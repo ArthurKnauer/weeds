@@ -239,7 +239,13 @@ public static class MobBrain
                 switch (kind[i])
                 {
                     case MobKind.Skeleton or MobKind.Zombie:
-                        if (ReturnToField(store, i, kindSettings, senses, lifted, dt))
+                        // A goalie keeps its box instead (MobGoalie), guarding whenever it isn't kicking or stunned.
+                        if (store.Goal[i] >= 0)
+                        {
+                            if (action[i] is not (MobAction.Kick or MobAction.Stunned or MobAction.Guard))
+                                Begin(store, i, MobAction.Guard, 0f);
+                        }
+                        else if (ReturnToField(store, i, kindSettings, senses, lifted, dt))
                             continue;
                         // Mirroring copies sideways steps and crouches, never jump presses.
                         hopRadius = 0f;
@@ -345,6 +351,13 @@ public static class MobBrain
                     break;
                 case MobAction.Kick:
                     done = kindSettings == null || Kick(store, i, kindSettings, senses, dt, events);
+                    if (store.Goal[i] >= 0 && senses.Field is PlayingField goalField)
+                        MobGoalie.Keep(store, i, goalField, senses.WorldOffset, MobGoalie.ZoneMargin);
+                    break;
+                case MobAction.Guard:
+                    done = kindSettings == null;
+                    if (!done)
+                        MobGoalie.Guard(store, i, kindSettings!, senses, lifted, dt);
                     break;
                 case MobAction.Stunned:
                     // No turn or copy; knocked back it flies on until it lands, then it stands.
@@ -360,7 +373,9 @@ public static class MobBrain
                     done = left[i] <= 0f;
                     break;
             }
-            if (done)
+            if (done && store.Goal[i] >= 0)
+                Begin(store, i, MobAction.Guard, 0f);
+            else if (done)
             {
                 MobAction next = NextAction(ref store.Rng[i], settings, kindSettings?.NapWeight ?? 0f);
                 if (next == MobAction.Nap)
@@ -579,11 +594,6 @@ public static class MobBrain
     public const float Gravity = 15f;
 
     /// <summary>
-    /// One step of mob <paramref name="i"/>'s flight (<see cref="MobStore.Flight"/>) from
-    /// <paramref name="lifted"/> m up: it falls at <see cref="Gravity"/> and steps by its flight; once it
-    /// is down it lands (no lift, no flight, no step).
-    /// </summary>
-    /// <summary>
     /// Knocks struck mob <paramref name="i"/> back from the player (<see cref="MobStore.Flight"/>), from
     /// <paramref name="lifted"/> m up: up at <see cref="MobKindSettings.StunKnockLift"/>, and away fast
     /// enough to land <see cref="MobKindSettings.StunKnockMinMeters"/> … <see cref="MobKindSettings.StunKnockMaxMeters"/>
@@ -596,11 +606,12 @@ public static class MobBrain
     /// <paramref name="velocity"/> (XZ, m/s) from <paramref name="from"/> (scene XZ) knocks it back away
     /// from there, farther by its speed towards it (<see cref="MobKindSettings.StunKnockPerSpeed"/>).
     /// The next <see cref="Decide(MobStore, MobKindSettings[], in MobSenses, float)"/> flies it. Not a
-    /// squashed one, nor a kind without a stun (<see cref="MobKindSettings.StunSeconds"/> 0): false.
+    /// squashed one, nor a kind without a stun (<see cref="MobKindSettings.StunSeconds"/> 0), nor a goalie
+    /// (it blocks shots, <see cref="MobGoalie"/>): false.
     /// </summary>
     public static bool StunFrom(MobStore store, int i, MobKindSettings kind, Vector2 from, Vector2 velocity)
     {
-        if (store.Action[i] == MobAction.Squashed || !(kind.StunSeconds > 0f))
+        if (store.Action[i] == MobAction.Squashed || !(kind.StunSeconds > 0f) || store.Goal[i] >= 0)
             return false;
         Begin(store, i, MobAction.Stunned, kind.StunSeconds);
         Knock(store, i, kind, from, velocity, store.Lift[i], 0f);
@@ -625,7 +636,12 @@ public static class MobBrain
         store.Desired[i] = back * dt;
     }
 
-    private static void Fly(MobStore store, int i, float lifted, float dt)
+    /// <summary>
+    /// One step of mob <paramref name="i"/>'s flight (<see cref="MobStore.Flight"/>) from
+    /// <paramref name="lifted"/> m up: it falls at <see cref="Gravity"/> and steps by its flight; once it
+    /// is down it lands (no lift, no flight, no step).
+    /// </summary>
+    public static void Fly(MobStore store, int i, float lifted, float dt)
     {
         Vector3 flight = store.Flight[i];
         flight.Y -= Gravity * dt;
@@ -722,11 +738,11 @@ public static class MobBrain
     /// towards <paramref name="aim"/> (scene XZ: where the kick goes, <see cref="MobStore.KickAim"/>): on the
     /// far side, its body <see cref="KickGap"/> off the pumpkin's. Also the kick's direction (<paramref name="forward"/>, unit).
     /// </summary>
-    public static Vector2 KickStand(Vector2 pumpkin, Vector2 aim, MobKindSettings kind, float heading, out Vector2 forward)
+    public static Vector2 KickStand(Vector2 pumpkin, Vector2 aim, MobKindSettings kind, float heading, out Vector2 forward, float size = 1f)
     {
         Vector2 toAim = aim - pumpkin;
         forward = toAim.LengthSquared() > 1e-8f ? toAim.Normalized() : Forward(heading);
-        return pumpkin - forward * (kind.Radius + PumpkinKicks.Radius + KickGap);
+        return pumpkin - forward * (kind.Radius * size + PumpkinKicks.Radius + KickGap);
     }
 
     // One step of mob i's kick: round to the far side of its pumpkin (KickSpot) at the kind's run speed,
@@ -737,7 +753,7 @@ public static class MobBrain
     private static bool Kick(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float dt, List<MobEvent>? events)
     {
         Vector2 pumpkin = store.KickSpot[i], at = store.Position[i];
-        Vector2 stand = KickStand(pumpkin, store.KickAim[i], kind, store.Heading[i], out Vector2 forward);
+        Vector2 stand = KickStand(pumpkin, store.KickAim[i], kind, store.Heading[i], out Vector2 forward, store.Scale[i]);
         float turn = Mathf.DegToRad(KickTurnRateDegrees) * dt;
         store.TargetHeading[i] = HeadingTo(forward, store.Heading[i]);
         if (store.Act[i] == MobAct.Kick)
@@ -768,7 +784,8 @@ public static class MobBrain
         if (distance > KickArrive)
         {
             store.Heading[i] = TurnToward(store.Heading[i], HeadingTo(to, store.Heading[i]), turn);
-            store.Desired[i] = to / distance * Mathf.Min(Mathf.Max(0f, kind.KickRunSpeed) * dt, distance);
+            float run = Mathf.Max(0f, kind.KickRunSpeed) * (store.Goal[i] >= 0 ? MobGoalie.SpeedFactor : 1f);
+            store.Desired[i] = to / distance * Mathf.Min(run * dt, distance);
             return false;
         }
         // In place: turn to the player, then kick, once the ball will be low enough when the foot meets it.

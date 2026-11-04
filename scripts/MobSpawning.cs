@@ -59,9 +59,11 @@ public sealed class MobSpawnSettings
     /// <see cref="FieldTeamSpacing"/> m apart (<see cref="PlayingField.Scatter"/>), <see cref="FieldMargin"/>
     /// m inside its edges; nobody despawns for distance, and a mob whose time is up (squashed) is replaced
     /// by one of its kind somewhere in the field, at least <see cref="FieldRespawnAway"/> m from the player.
+    /// Of each kind that keeps a goal (<see cref="MobGoalie.Keepers"/>), one of its count is that goal's goalie,
+    /// placed and replaced at the goal (<see cref="MobGoalie"/>): a soccer team, ten field players and a goalie.
     /// </summary>
     public PlayingField? Field { get; set; }
-    public int[] FieldCounts { get; set; } = [20, 20, 0, 0];
+    public int[] FieldCounts { get; set; } = [11, 11, 0, 0];
     public int FieldTeamMin { get; set; } = 1;
     public int FieldTeamMax { get; set; } = 4;
     public float FieldTeamSpacing { get; set; } = 10f;
@@ -216,6 +218,18 @@ public static class MobSpawning
     public static void FillField(MobStore store, MobSpawnSettings settings, PlayingField field, int seed, Vector2 worldOffset)
     {
         store.Clear(seed);
+        Span<int> players = stackalloc int[MobKinds.Count];
+        for (int k = 0; k < MobKinds.Count && k < settings.FieldCounts.Length; k++)
+            players[k] = Math.Max(0, settings.FieldCounts[k]);
+        for (int goal = 0; goal < MobGoalie.Keepers.Length; goal++)
+        {
+            int keeper = (int)MobGoalie.Keepers[goal];
+            if (players[keeper] > 0 && store.Count < store.Capacity)
+            {
+                players[keeper]--;
+                AddGoalie(store, field, goal, worldOffset);
+            }
+        }
         int smallest = Math.Max(1, Math.Min(settings.FieldTeamMin, settings.FieldTeamMax));
         int largest = Math.Max(smallest, Math.Max(settings.FieldTeamMin, settings.FieldTeamMax));
         // The teams first (kind, size), then their centres, as many as there are.
@@ -223,7 +237,7 @@ public static class MobSpawning
         int teams = 0;
         for (int k = 0; k < MobKinds.Count && k < settings.FieldCounts.Length; k++)
         {
-            for (int left = Math.Max(0, settings.FieldCounts[k]); left > 0 && teams < MaxFieldTeams;)
+            for (int left = players[k]; left > 0 && teams < MaxFieldTeams;)
             {
                 int size = Math.Min(left, DrawTeamSize(ref store.SpawnRng, smallest, largest));
                 teamKind[teams] = k;
@@ -251,6 +265,15 @@ public static class MobSpawning
         }
     }
 
+    // Goal `goal`'s goalie, of the kind that keeps it, at home facing the field.
+    private static void AddGoalie(MobStore store, PlayingField field, int goal, Vector2 worldOffset)
+    {
+        Vector2 home = MobGoalie.Home(field, goal);
+        float facing = MobBrain.HeadingTo(MobGoalie.GoalOf(field, goal).Inward, 0f);
+        int i = store.Add(home - worldOffset, facing, MobGoalie.Keepers[goal]);
+        MobGoalie.Appoint(store, i, goal);
+    }
+
     /// <summary>The most teams a field fill makes (every mob alone at the most).</summary>
     public const int MaxFieldTeams = 256;
 
@@ -267,8 +290,23 @@ public static class MobSpawning
                 store.RemoveAt(i);
         int before = store.Count;
         Span<int> have = stackalloc int[MobKinds.Count];
+        Span<bool> kept = stackalloc bool[MobGoalie.Keepers.Length];
         for (int i = 0; i < store.Count; i++)
+        {
             have[(int)store.Kind[i]]++;
+            if ((uint)store.Goal[i] < (uint)kept.Length)
+                kept[store.Goal[i]] = true;
+        }
+        // A goalie gone comes back at its goal first.
+        for (int goal = 0; goal < kept.Length; goal++)
+        {
+            int keeper = (int)MobGoalie.Keepers[goal];
+            if (!kept[goal] && keeper < settings.FieldCounts.Length && have[keeper] < settings.FieldCounts[keeper] && store.Count < store.Capacity)
+            {
+                AddGoalie(store, field, goal, worldOffset);
+                have[keeper]++;
+            }
+        }
         float away = settings.FieldRespawnAway;
         for (int k = 0; k < MobKinds.Count && k < settings.FieldCounts.Length; k++)
         {

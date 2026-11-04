@@ -56,6 +56,7 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
         MobAction.Nap => NapAt(store.Left[i], store.Cooldown[i], kind),
         MobAction.Woken => WokenAt(store.Left[i], kind),
         MobAction.Stunned => ShockAt(store.Left[i], kind) with { Hop = store.Lift[i] }, // up while it flies from a hit in the air
+        MobAction.Guard => new MobPose(Hop: store.Lift[i]), // a goalie's jump
         _ => default,
     };
 

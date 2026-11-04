@@ -218,12 +218,31 @@ Measured in Blender 5.2 on 2026-11-01:
     the way the player first faces, the goals 100 m apart (`FieldLength`),
     one ahead and one behind, placed on the second frame; the field is
     64 m wide (`FieldWidth`, `scripts/PlayingField.cs`). The mobs live in
-    it: 20 skeletons and 20 zombies (`Mobs.SkeletonCount`, `ZombieCount`)
-    in teams of 1–4 around Poisson-disk centres at least 10 m apart, 3 m
+    it: a soccer team of each, 11 skeletons and 11 zombies
+    (`Mobs.SkeletonCount`, `ZombieCount`; 2026-11-04, before 20 each), of
+    which one each is a goalie (below); the field players in teams of 1–4
+    around Poisson-disk centres at least 10 m apart, 3 m
     inside its edges (`MobSpawning.FillField`); they may wander out. None
     despawn for distance, and the player's teleport doesn't move them; a
     squashed one is replaced by one of its kind somewhere in the field,
-    at least 15 m from the player. A scored ball lies anew in the field,
+    at least 15 m from the player, a goalie at its goal.
+  - *Goalies* (`scripts/MobGoalie.cs`, `MobAction.Guard`; 2026-11-04): the
+    skeletons' keeps the goal ahead, the zombies' the one behind, each 1.5×
+    a field player's size (drawn and as a body: `MobStore.Scale`) and
+    running as fast as they do (`KickRunSpeed`, 9 m/s; 1.5× was too fast). It keeps a box in front of its
+    goal, 1–5 m out from the line and 7 m to either side of its middle. It
+    stands 2 m out where the ball coming at the goal will cross (a ball
+    closing faster than 1 m/s whose line passes within 3 m of the mouth,
+    the soonest), else between the goal's middle and the nearest ball
+    within 30 m, else in the middle. A ball that will reach it within
+    0.4 s, at most 3 m to the side and above its middle but within its
+    jump's reach, makes it jump (8 m/s up), diving sideways toward where
+    the ball crosses. A ball not in the air within 2 m of its box it takes
+    before any field player (`MobUtility.Choose`) and kicks toward the
+    field centre, its run kept within that zone. Shots bounce off it (its
+    body is kept wherever it is, not only near the player) and don't stun
+    it; the player's hit does. It never copies the player and nobody
+    passes to it. A scored ball lies anew in the field,
     away from the other balls. Each goal is two white posts 12 m apart and a crossbar
     6 m up, cylinders 0.2 m thick that a pumpkin bounces off (no net), the
     bar level over the higher post's foot. A pumpkin whose centre crosses

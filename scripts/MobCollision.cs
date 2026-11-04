@@ -16,12 +16,14 @@ public readonly record struct MobBody(Vector2 Centre, float Radius, float Bottom
     /// <summary>
     /// Mob <paramref name="i"/>'s body with its feet at <paramref name="position"/> (scene XZ):
     /// <paramref name="kind"/>'s <see cref="MobKindSettings.Radius"/>, from its ground lifted by its
-    /// hop (<see cref="MobPose.Of"/>) up its <see cref="MobKindSettings.Height"/>.
+    /// hop (<see cref="MobPose.Of"/>) up its <see cref="MobKindSettings.Height"/>, both scaled by its
+    /// <see cref="MobStore.Scale"/>.
     /// </summary>
     public static MobBody Of(MobStore store, int i, MobKindSettings kind, Vector2 position)
     {
         float bottom = store.GroundHeight[i] + MobPose.Of(store, i, kind).Hop;
-        return new MobBody(position, kind.Radius, bottom, bottom + kind.Height);
+        float size = store.Scale[i];
+        return new MobBody(position, kind.Radius * size, bottom, bottom + kind.Height * size);
     }
 
     /// <summary>

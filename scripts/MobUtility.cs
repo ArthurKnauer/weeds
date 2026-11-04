@@ -48,7 +48,8 @@ public static class MobUtility
         ReadOnlySpan<KickablePumpkin> balls = senses.BallSpan;
         if (store.BallScratch.Length < 2 * balls.Length)
             store.BallScratch = new int[Math.Max(32, 4 * balls.Length)];
-        return Choose(store, kinds, balls, senses.Player, store.BallScratch, senses.BallDeceleration, senses.BallGravity);
+        return Choose(store, kinds, balls, senses.Player, store.BallScratch, senses.BallDeceleration, senses.BallGravity,
+            senses.Field, senses.WorldOffset);
     }
 
     /// <summary>
@@ -62,7 +63,7 @@ public static class MobUtility
     /// as many entries as there are balls. Returns how many kicks it started.
     /// </summary>
     public static int Choose(MobStore store, MobKindSettings[] kinds, ReadOnlySpan<KickablePumpkin> balls, Vector2 player,
-        Span<int> scratch, float rollDeceleration = 0f, float gravity = 0f)
+        Span<int> scratch, float rollDeceleration = 0f, float gravity = 0f, PlayingField? field = null, Vector2 worldOffset = default)
     {
         // Each ball's chaser (a store index, -1 nobody), and whether it is settled this step (1).
         Span<int> chasers = scratch[..balls.Length], settled = scratch.Slice(balls.Length, balls.Length);
@@ -75,7 +76,9 @@ public static class MobUtility
                 continue;
             int p = IndexOf(balls, store.KickPumpkin[i]);
             bool swinging = store.Act[i] == MobAct.Kick;
-            if (p < 0 || chasers[p] >= 0 || (balls[p].State == PumpkinState.Flying && !swinging))
+            bool strayed = p >= 0 && store.Goal[i] >= 0 && !swinging
+                && (field == null || !MobGoalie.InZone(field, store.Goal[i], balls[p].Position + worldOffset));
+            if (p < 0 || chasers[p] >= 0 || (balls[p].State == PumpkinState.Flying && !swinging) || strayed)
             {
                 MobBrain.EndKick(store, i);
                 continue;
@@ -86,8 +89,41 @@ public static class MobUtility
             Track(store, kinds, i, balls[p], player, rollDeceleration, gravity);
         }
 
-        // The balls, best pair first: each round settles the open ball whose best skeleton scores highest.
+        // The goalies first: each takes the nearest ball on the ground in its zone, from whoever chases it.
         int started = 0;
+        if (field != null)
+        {
+            for (int g = 0; g < count; g++)
+            {
+                if (store.Goal[g] < 0 || store.Action[g] == MobAction.Kick || !Overridable(store, g))
+                    continue;
+                int take = -1;
+                float nearest = float.PositiveInfinity;
+                for (int p = 0; p < balls.Length; p++)
+                {
+                    float squared = balls[p].Position.DistanceSquaredTo(store.Position[g]);
+                    if (balls[p].State != PumpkinState.Flying && squared < nearest && settled[p] == 0
+                        && MobGoalie.InZone(field, store.Goal[g], balls[p].Position + worldOffset))
+                    {
+                        nearest = squared;
+                        take = p;
+                    }
+                }
+                if (take < 0)
+                    continue;
+                if (chasers[take] >= 0)
+                    MobBrain.EndKick(store, chasers[take]);
+                MobKindSettings keeper = kinds[(int)store.Kind[g]];
+                MobBrain.BeginKick(store, g, keeper, balls[take].Id, balls[take].Position);
+                Centre(store, g, field, worldOffset);
+                Track(store, kinds, g, balls[take], player, rollDeceleration, gravity);
+                chasers[take] = g;
+                settled[take] = 1;
+                started++;
+            }
+        }
+
+        // The balls, best pair first: each round settles the open ball whose best skeleton scores highest.
         while (true)
         {
             int bestBall = -1, bestMob = -1;
@@ -144,7 +180,7 @@ public static class MobUtility
         for (int i = 0; i < count; i++)
         {
             MobKindSettings kind = kinds[(int)store.Kind[i]];
-            if (!MobKinds.IsSkeletal(kind.Kind) || store.Action[i] == MobAction.Kick || !Overridable(store, i))
+            if (!MobKinds.IsSkeletal(kind.Kind) || store.Goal[i] >= 0 || store.Action[i] == MobAction.Kick || !Overridable(store, i))
                 continue;
             bool copying = store.Action[i] == MobAction.Mimic;
             if (MimicApplies(store, i, kind, player, copying) == copying)
@@ -230,7 +266,8 @@ public static class MobUtility
     {
         MobKindSettings kind = kinds[(int)store.Kind[i]];
         KickablePumpkin ball = balls[p];
-        if (!(kind.KickReach > 0f) || store.Action[i] == MobAction.Squashed)
+        // Goalies take only the balls in their zone, before the others (Choose).
+        if (!(kind.KickReach > 0f) || store.Action[i] == MobAction.Squashed || store.Goal[i] >= 0)
             return float.NegativeInfinity;
         float band, reach;
         if (Steals(store, kind, i, ball, player))
@@ -251,13 +288,15 @@ public static class MobUtility
         return band + NearBonus * (1f - distance / reach);
     }
 
-    // Whether ball p has an option to settle at all: one near the player that a kind takes from the player
+    // Whether ball p has an option to settle at all (none while a goalie has it): one near the player that a kind takes from the player
     // (StealBallRadius), every step, whoever chases it (not while its chaser swings); a moving one somebody
     // hit, nobody chasing it or its re-pick due; a still one nobody kicks, on its once-a-second turn
     // (Repick: skeletons play every ball, so the still ones are weighed in turns, not each every step).
     // A flying one has none.
     private static bool Open(MobStore store, MobKindSettings[] kinds, ReadOnlySpan<KickablePumpkin> balls, int p, int holder, Vector2 player)
     {
+        if (holder >= 0 && store.Goal[holder] >= 0)
+            return false; // a goalie's (Choose): nobody takes it off it
         KickablePumpkin ball = balls[p];
         if (ball.State != PumpkinState.Flying && (holder < 0 || store.Act[holder] != MobAct.Kick) && AnyStealer(store, kinds, ball, player))
             return true;
@@ -295,6 +334,8 @@ public static class MobUtility
     /// </summary>
     public static void Aim(MobStore store, MobKindSettings[] kinds, int i, in KickablePumpkin ball, Vector2 player)
     {
+        if (store.Goal[i] >= 0)
+            return; // a goalie kicks toward the field centre, set when it took the ball (Centre)
         MobKindSettings kind = kinds[(int)store.Kind[i]];
         if (Steals(store, kind, i, ball, player))
         {
@@ -356,10 +397,18 @@ public static class MobUtility
         store.KickAim[i] = ball.Position + away * MathF.Max(0f, kind.KickPuntMeters);
     }
 
-    // Whether mob i may pass to mob j: of i's kind, not squashed, near..far from the ball.
+    // A goalie's kick: toward the field centre (scene XZ), a punt nobody receives.
+    private static void Centre(MobStore store, int g, PlayingField field, Vector2 worldOffset)
+    {
+        store.KickAimMob[g] = PumpkinKicks.NoHitter;
+        store.KickAimIndex[g] = -1;
+        store.KickAim[g] = field.Centre - worldOffset;
+    }
+
+    // Whether mob i may pass to mob j: of i's kind, a field player, not squashed, near..far from the ball.
     private static bool Opponent(MobStore store, MobKindSettings[] kinds, int i, int j, in KickablePumpkin ball, float near, float far)
     {
-        if (store.Kind[j] != store.Kind[i] || !(kinds[(int)store.Kind[j]].KickReach > 0f) || store.Action[j] == MobAction.Squashed)
+        if (store.Kind[j] != store.Kind[i] || store.Goal[j] >= 0 || !(kinds[(int)store.Kind[j]].KickReach > 0f) || store.Action[j] == MobAction.Squashed)
             return false;
         float squared = store.Position[j].DistanceSquaredTo(ball.Position);
         return squared >= near * near && squared <= far * far;

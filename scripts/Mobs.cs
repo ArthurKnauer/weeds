@@ -56,7 +56,7 @@ public partial class Mobs : Node3D, IBodies
     /// <summary>
     /// The goals, whose field (<see cref="Goals.Field"/>) the mobs live in: none spawn until it is placed, then
     /// <see cref="SkeletonCount"/> skeletons and <see cref="ZombieCount"/> zombies fill it in teams
-    /// (<see cref="MobSpawning.FillField"/>). None: the disc around the player as before.
+    /// (<see cref="MobSpawning.FillField"/>), one of each a goalie (<see cref="MobGoalie"/>). None: the disc around the player as before.
     /// </summary>
     [Export] public Goals? Goals { get; set; }
     [Export(PropertyHint.Range, "0,500,1")] public int SkeletonCount { get => _spawn.FieldCounts[(int)MobKind.Skeleton]; set => Respawning(_spawn.FieldCounts[(int)MobKind.Skeleton], value, v => _spawn.FieldCounts[(int)MobKind.Skeleton] = Math.Max(0, v)); }
@@ -329,7 +329,8 @@ public partial class Mobs : Node3D, IBodies
     /// <summary>
     /// Keeps the bodies of the mobs within <see cref="NearRadius"/> that have one
     /// (<see cref="MobBody.Has"/>: their kind collides and they aren't squashed), as
-    /// <see cref="MobMotion"/> collides them (<see cref="MobBody.Of"/>).
+    /// <see cref="MobMotion"/> collides them (<see cref="MobBody.Of"/>), and the goalies' wherever they
+    /// are, so a shot bounces off a goalie however far from the player.
     /// </summary>
     private void KeepBodies(MobStore store, Vector2 centre)
     {
@@ -338,7 +339,7 @@ public partial class Mobs : Node3D, IBodies
         for (int i = 0; i < store.Count; i++)
         {
             MobKindSettings kind = _kinds[(int)store.Kind[i]];
-            if (!MobBody.Has(store, i, kind) || store.Position[i].DistanceSquaredTo(centre) >= nearSquared)
+            if (!MobBody.Has(store, i, kind) || (store.Goal[i] < 0 && store.Position[i].DistanceSquaredTo(centre) >= nearSquared))
                 continue;
             if (_bodyCount == _bodies.Length)
             {
@@ -538,25 +539,27 @@ public partial class Mobs : Node3D, IBodies
             }
             // Custom data x: 1 broken apart (the rig shader moves each vertex with its main bone only, so
             // the pieces come apart whole), else 0.
-            PackInstance(draw.Buffer, slots[k]++ * InstanceFloats, x, y, z, heading[i], pose, broken ? 1f : 0f);
+            float size = store.Scale[i];
+            PackInstance(draw.Buffer, slots[k]++ * InstanceFloats, x, y, z, heading[i], pose, broken ? 1f : 0f, size);
             Vector3 lo, hi;
             if (broken)
             {
                 // The pieces land up to ShatterReach beyond the mesh's own reach.
-                float r = draw.Sphere + MobRig.ShatterReach(_kinds[k]);
-                lo = new Vector3(x - r, y + draw.Bottom, z - r);
+                float r = draw.Sphere * size + MobRig.ShatterReach(_kinds[k]);
+                lo = new Vector3(x - r, y + draw.Bottom * size, z - r);
                 hi = new Vector3(x + r, y + r, z + r);
             }
             else if (pose.IsZero)
             {
-                lo = new Vector3(x - draw.Reach, y + draw.Bottom, z - draw.Reach);
-                hi = new Vector3(x + draw.Reach, y + draw.Top, z + draw.Reach);
+                float reach = draw.Reach * size;
+                lo = new Vector3(x - reach, y + draw.Bottom * size, z - reach);
+                hi = new Vector3(x + reach, y + draw.Top * size, z + reach);
             }
             else
             {
                 // Tilted, any point stays within the mesh's sphere about the feet, scaled by the squash.
                 (float up, float across) = pose.Scale();
-                float r = draw.Sphere * MathF.Max(up, across);
+                float r = draw.Sphere * size * MathF.Max(up, across);
                 var feet = new Vector3(x, y + pose.Hop, z);
                 lo = feet - new Vector3(r, r, r);
                 hi = feet + new Vector3(r, r, r);
@@ -586,15 +589,19 @@ public partial class Mobs : Node3D, IBodies
     /// the mesh's front (+Z) to <see cref="MobBrain.Forward"/>. The upright pose
     /// writes the plain yaw, the same floats bit for bit as before poses (the
     /// general product would leave −0 in some zero entries), and is the cheap path.
-    /// <paramref name="custom"/> goes to the custom data's x (the rig shader: 1 broken apart).
+    /// <paramref name="custom"/> goes to the custom data's x (the rig shader: 1 broken apart). The whole
+    /// basis is scaled by <paramref name="size"/> (<see cref="MobStore.Scale"/>: a goalie is larger).
     /// </summary>
-    public static void PackInstance(float[] buffer, int offset, float x, float y, float z, float heading, in MobPose pose, float custom)
+    public static void PackInstance(float[] buffer, int offset, float x, float y, float z, float heading, in MobPose pose, float custom,
+        float size = 1f)
     {
         if (pose.IsZero)
         {
             (float sin, float cos) = MathF.SinCos(heading);
+            sin *= size;
+            cos *= size;
             buffer[offset] = cos; buffer[offset + 1] = 0f; buffer[offset + 2] = sin; buffer[offset + 3] = x;
-            buffer[offset + 4] = 0f; buffer[offset + 5] = 1f; buffer[offset + 6] = 0f; buffer[offset + 7] = y;
+            buffer[offset + 4] = 0f; buffer[offset + 5] = size; buffer[offset + 6] = 0f; buffer[offset + 7] = y;
             buffer[offset + 8] = -sin; buffer[offset + 9] = 0f; buffer[offset + 10] = cos; buffer[offset + 11] = z;
             buffer[offset + 12] = custom;
             return;
@@ -603,6 +610,8 @@ public partial class Mobs : Node3D, IBodies
         (float sp, float cp) = MathF.SinCos(pose.Pitch);
         (float sr, float cr) = MathF.SinCos(pose.Roll);
         (float up, float across) = pose.Scale();
+        up *= size;
+        across *= size;
         // Rx(pitch)·Rz(roll), then Ry(yaw) on the left and the squash's columns on the right.
         float a00 = cr, a01 = -sr;                     // a02 = 0
         float a10 = cp * sr, a11 = cp * cr, a12 = -sp;

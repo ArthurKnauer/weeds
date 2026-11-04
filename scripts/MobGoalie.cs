@@ -1,0 +1,209 @@
+using System;
+using Godot;
+
+namespace Meadow;
+
+/// <summary>
+/// The goalies (<see cref="MobStore.Goal"/>): one skeleton and one zombie, each keeping the box in front of
+/// its goal (<see cref="Box"/>: <see cref="DepthMin"/> … <see cref="DepthMax"/> m out from the goal line,
+/// <see cref="BoxHalfWidth"/> m to either side of its middle), <see cref="Scale"/> times a field player's
+/// size and running as fast as they do (<see cref="SpeedFactor"/>, <see cref="MobKindSettings.KickRunSpeed"/>).
+/// Guarding (<see cref="MobAction.Guard"/>), it stands where the ball coming at the goal will cross its
+/// line (<see cref="Target"/>: a ball's flight or roll predicted on), else between the nearest ball and
+/// the goal's middle, else at the middle; it jumps at a ball that will come by too high to block
+/// standing (<see cref="ShouldJump"/>), diving sideways toward where it crosses. A ball not in the air
+/// within its zone (the box and <see cref="ZoneMargin"/> m round it) it takes before any field player
+/// (<see cref="MobUtility"/>) and kicks toward the field centre, its run kept in the zone. Plain static
+/// functions over the store and the senses.
+/// </summary>
+public static class MobGoalie
+{
+    /// <summary>A goalie's size against a field player's, and its run speed against theirs (<see cref="MobKindSettings.KickRunSpeed"/>; 1.5 was too fast).</summary>
+    public const float Scale = 1.5f, SpeedFactor = 1f;
+    /// <summary>The box (m): from the goal line out, and across from its middle (the goal's half-width and 1 m).</summary>
+    public const float DepthMin = 1f, DepthMax = 5f, BoxHalfWidth = 0.5f * GoalLayout.Width + 1f;
+    /// <summary>Where it stands to block (m out from the goal line).</summary>
+    public const float GuardDepth = 2f;
+    /// <summary>A ball this far (m) round the box is the goalie's to kick.</summary>
+    public const float ZoneMargin = 2f;
+    /// <summary>A ball nearer the goal than this (m) draws the goalie between it and the goal.</summary>
+    public const float WatchRadius = 30f;
+    /// <summary>A ball counts as coming at the goal faster than this (m/s) toward it, crossing within this of the mouth's sides (m).</summary>
+    public const float ThreatSpeed = 1f, ThreatMargin = 3f;
+    /// <summary>The jump: its take-off speed up (m/s), how early it jumps (s before the ball reaches it) and how far to the side it can still reach (m).</summary>
+    public const float JumpSpeed = 8f, JumpLead = 0.4f, JumpSideReach = 3f;
+    /// <summary>Which kind keeps which goal (0 the one ahead, 1 behind).</summary>
+    public static readonly MobKind[] Keepers = [MobKind.Skeleton, MobKind.Zombie];
+
+    /// <summary>Goal <paramref name="goal"/>'s line middle (world XZ) and the way into the field from it (unit): 0 the goal ahead, 1 behind (<see cref="GoalLayout.Field"/>).</summary>
+    public static (Vector2 Line, Vector2 Inward) GoalOf(PlayingField field, int goal)
+    {
+        Vector2 along = field.Along;
+        return goal == 0 ? (field.Centre + along * (0.5f * field.Length), -along) : (field.Centre - along * (0.5f * field.Length), along);
+    }
+
+    /// <summary>A point given by <paramref name="depth"/> out from goal <paramref name="goal"/>'s line and <paramref name="across"/> along it (world XZ).</summary>
+    public static Vector2 At(PlayingField field, int goal, float depth, float across)
+    {
+        (Vector2 line, Vector2 inward) = GoalOf(field, goal);
+        return line + inward * depth + new Vector2(-inward.Y, inward.X) * across;
+    }
+
+    /// <summary>Where <paramref name="world"/> (XZ) lies from goal <paramref name="goal"/>: its depth out from the line and across from its middle.</summary>
+    public static (float Depth, float Across) Local(PlayingField field, int goal, Vector2 world)
+    {
+        (Vector2 line, Vector2 inward) = GoalOf(field, goal);
+        Vector2 d = world - line;
+        return (d.Dot(inward), d.Dot(new Vector2(-inward.Y, inward.X)));
+    }
+
+    /// <summary>Its home: the middle of the box's guarding line (world XZ).</summary>
+    public static Vector2 Home(PlayingField field, int goal) => At(field, goal, GuardDepth, 0f);
+
+    /// <summary><paramref name="world"/> (XZ) kept in goal <paramref name="goal"/>'s box widened by <paramref name="margin"/> m.</summary>
+    public static Vector2 Box(PlayingField field, int goal, Vector2 world, float margin = 0f)
+    {
+        (float depth, float across) = Local(field, goal, world);
+        return At(field, goal, Math.Clamp(depth, DepthMin - margin, DepthMax + margin),
+            Math.Clamp(across, -BoxHalfWidth - margin, BoxHalfWidth + margin));
+    }
+
+    /// <summary>Whether a ball at <paramref name="world"/> (XZ) is in goal <paramref name="goal"/>'s zone: the box and <see cref="ZoneMargin"/> round it.</summary>
+    public static bool InZone(PlayingField field, int goal, Vector2 world)
+    {
+        (float depth, float across) = Local(field, goal, world);
+        return depth >= DepthMin - ZoneMargin && depth <= DepthMax + ZoneMargin && MathF.Abs(across) <= BoxHalfWidth + ZoneMargin;
+    }
+
+    /// <summary>
+    /// Where the goalie of goal <paramref name="goal"/> stands (world XZ) for <paramref name="balls"/> (scene
+    /// XZ, plus <paramref name="worldOffset"/>): the soonest ball coming at the goal (<see cref="ThreatSpeed"/>,
+    /// its line within <see cref="ThreatMargin"/> of the mouth) where it crosses the guarding line; else on the
+    /// line from the goal's middle to the nearest ball within <see cref="WatchRadius"/>; else home. Also that
+    /// ball's index (−1 none) and, for a ball coming at it, the seconds until it gets there (else infinity).
+    /// </summary>
+    public static Vector2 Target(PlayingField field, int goal, ReadOnlySpan<KickablePumpkin> balls, Vector2 worldOffset,
+        out int ball, out float seconds)
+    {
+        ball = -1;
+        seconds = float.PositiveInfinity;
+        float acrossAt = 0f;
+        (Vector2 line, Vector2 inward) = GoalOf(field, goal);
+        Vector2 side = new(-inward.Y, inward.X);
+        for (int p = 0; p < balls.Length; p++)
+        {
+            Vector2 d = balls[p].Position + worldOffset - line;
+            float depth = d.Dot(inward), closing = -balls[p].Velocity.Dot(inward);
+            if (closing <= ThreatSpeed || depth < 0f)
+                continue;
+            float t = MathF.Max(0f, depth - GuardDepth) / closing;
+            float across = d.Dot(side) + balls[p].Velocity.Dot(side) * t;
+            if (MathF.Abs(across) > 0.5f * GoalLayout.Width + ThreatMargin || t >= seconds)
+                continue;
+            ball = p;
+            seconds = t;
+            acrossAt = across;
+        }
+        if (ball >= 0)
+            return At(field, goal, GuardDepth, Math.Clamp(acrossAt, -BoxHalfWidth, BoxHalfWidth));
+        float nearest = WatchRadius * WatchRadius;
+        for (int p = 0; p < balls.Length; p++)
+        {
+            float squared = (balls[p].Position + worldOffset - line).LengthSquared();
+            if (squared < nearest)
+            {
+                nearest = squared;
+                ball = p;
+            }
+        }
+        if (ball < 0)
+            return Home(field, goal);
+        (float ballDepth, float ballAcross) = Local(field, goal, balls[ball].Position + worldOffset);
+        // On the line from the goal's middle to the ball, at the guarding depth (or the ball's, if nearer).
+        float share = GuardDepth / MathF.Max(ballDepth, GuardDepth);
+        return At(field, goal, GuardDepth, Math.Clamp(ballAcross * share, -BoxHalfWidth, BoxHalfWidth));
+    }
+
+    /// <summary>
+    /// Whether a goalie standing (top <paramref name="top"/> m over its feet) should jump now for
+    /// <paramref name="ball"/>, which reaches it in <paramref name="seconds"/>, its line <paramref name="side"/>
+    /// m to the side: soon (<see cref="JumpLead"/>), within <see cref="JumpSideReach"/>, and its bottom then
+    /// above the goalie's middle but within the jump's reach (falling under <paramref name="gravity"/> m/s²).
+    /// </summary>
+    public static bool ShouldJump(in KickablePumpkin ball, float seconds, float side, float top, float gravity)
+    {
+        if (!(seconds <= JumpLead) || MathF.Abs(side) > JumpSideReach)
+            return false;
+        float height = ball.Height + ball.RiseSpeed * seconds - 0.5f * gravity * seconds * seconds;
+        float reach = top + JumpSpeed * JumpSpeed / (2f * MobBrain.Gravity);
+        return height > 0.5f * top && height < reach;
+    }
+
+    /// <summary>
+    /// One step of goalie <paramref name="i"/> guarding (<see cref="MobAction.Guard"/>): to its
+    /// <see cref="Target"/> at its run speed, facing the ball it watches (else the field centre), jumping
+    /// when <see cref="ShouldJump"/> says so, or flying on with its jump (<paramref name="lifted"/>: last
+    /// step's lift). Its step stays in the box.
+    /// </summary>
+    public static void Guard(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float lifted, float dt)
+    {
+        if (senses.Field is not PlayingField field)
+            return;
+        int goal = store.Goal[i];
+        Vector2 offset = senses.WorldOffset, at = store.Position[i];
+        ReadOnlySpan<KickablePumpkin> balls = senses.BallSpan;
+        Vector2 target = Target(field, goal, balls, offset, out int ball, out float seconds) - offset;
+        float speed = MathF.Max(0f, kind.KickRunSpeed) * SpeedFactor;
+        Vector2 look = ball >= 0 ? balls[ball].Position - at : field.Centre - offset - at;
+        store.TargetHeading[i] = MobBrain.HeadingTo(look, store.Heading[i]);
+        store.Heading[i] = MobBrain.TurnToward(store.Heading[i], store.TargetHeading[i], Mathf.DegToRad(MobBrain.KickTurnRateDegrees) * dt);
+        if (store.Flight[i] != Vector3.Zero)
+        {
+            MobBrain.Fly(store, i, lifted, dt);
+            Keep(store, i, field, offset, 0f);
+            return;
+        }
+        Vector2 to = target - at;
+        float distance = to.Length();
+        float side = (target - at).Dot(new Vector2(-GoalOf(field, goal).Inward.Y, GoalOf(field, goal).Inward.X));
+        if (ball >= 0 && float.IsFinite(seconds) && lifted == 0f
+            && ShouldJump(balls[ball], seconds, side, kind.Height * store.Scale[i], senses.BallGravity > 0f ? senses.BallGravity : 9.8f))
+        {
+            // A dive: up, and sideways toward where the ball crosses, as far as it gets there in the air.
+            float airtime = 2f * JumpSpeed / MobBrain.Gravity;
+            Vector2 dive = distance > 1e-4f ? to / distance * MathF.Min(speed, distance / airtime) : Vector2.Zero;
+            store.Flight[i] = new Vector3(dive.X, JumpSpeed, dive.Y);
+            store.Desired[i] = dive * dt;
+            Keep(store, i, field, offset, 0f);
+            return;
+        }
+        if (distance > 1e-3f)
+            store.Desired[i] = to / distance * MathF.Min(speed * dt, distance);
+        Keep(store, i, field, offset, 0f);
+    }
+
+    /// <summary>
+    /// Cuts goalie <paramref name="i"/>'s step (<see cref="MobStore.Desired"/>) so it stays in its box widened
+    /// by <paramref name="margin"/> m: a step that would leave it ends on the box's edge, and one outside it (a
+    /// knock-back) heads for the edge no faster than it stepped.
+    /// </summary>
+    public static void Keep(MobStore store, int i, PlayingField field, Vector2 worldOffset, float margin)
+    {
+        Vector2 at = store.Position[i] + worldOffset, step = store.Desired[i];
+        Vector2 kept = Box(field, store.Goal[i], at + step, margin);
+        if (kept == at + step)
+            return;
+        Vector2 to = kept - at;
+        float length = MathF.Max(step.Length(), 1e-3f), distance = to.Length();
+        store.Desired[i] = distance > length ? to / distance * length : to;
+    }
+
+    /// <summary>Makes mob <paramref name="i"/> the goalie of goal <paramref name="goal"/>: larger, guarding.</summary>
+    public static void Appoint(MobStore store, int i, int goal)
+    {
+        store.Goal[i] = goal;
+        store.Scale[i] = Scale;
+        store.Action[i] = MobAction.Guard;
+        store.Left[i] = 0f;
+    }
+}

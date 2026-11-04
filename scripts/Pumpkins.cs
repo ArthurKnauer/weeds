@@ -26,7 +26,7 @@ namespace Meadow;
 /// one that hit it last, and nobody to one nobody hit), and its kick (<see cref="MobEventKind.Kicked"/>) throws the pumpkin in a
 /// ballistic arc at its opponent: the player's chest, or the ground in front of a skeleton it passes to (which
 /// that ball then doesn't stun), or a punt on. The player's attack (<see cref="PlayerController.AttackSphere"/>)
-/// meeting a pumpkin, in the air or on the ground, sends it the way the camera looks, tilted up
+/// meeting a pumpkin, in the air or on the ground, sends it the way the camera looks
 /// (<see cref="HitSpeed"/>, faster with the player in the air). Positions are scene space and move with
 /// <see cref="WorldOrigin.Shifted"/>. Nothing happens with <c>--no-mobs</c> (no store).
 /// </summary>
@@ -48,12 +48,12 @@ public partial class Pumpkins : Node3D
     [Export(PropertyHint.Range, "0,3,0.05")] public float KickBaseSeconds { get; set; } = 0.5f;
     [Export(PropertyHint.Range, "0,0.3,0.005")] public float KickSecondsPerMetre { get; set; } = 0.06f;
     /// <summary>
-    /// The player's hit sends a pumpkin the way the camera looks, tilted <see cref="HitUpDegrees"/> up, at
+    /// The player's hit sends a pumpkin the way the camera looks (tilted <see cref="HitUpDegrees"/> up: none), at
     /// this speed (m/s; 1.5 times the 12 m arc it flew before), <see cref="AirHitFactor"/> times that with the
     /// player in the air (jumping, falling or flying).
     /// </summary>
     [Export(PropertyHint.Range, "0,80,0.25")] public float HitSpeed { get; set; } = 17.25f;
-    [Export(PropertyHint.Range, "0,89,1")] public float HitUpDegrees { get; set; } = 30f;
+    [Export(PropertyHint.Range, "0,89,1")] public float HitUpDegrees { get; set; } = 0f;
     [Export(PropertyHint.Range, "1,5,0.1")] public float AirHitFactor { get; set; } = 2f;
     /// <summary>How far (m) beyond the hit sphere the player's attack still meets a pumpkin (the scythe sweeps low too).</summary>
     [Export(PropertyHint.Range, "0,2,0.05")] public float HitSlack { get; set; } = 0.25f;

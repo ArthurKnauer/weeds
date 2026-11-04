@@ -207,7 +207,8 @@ Measured in Blender 5.2 on 2026-11-01:
     away from the ball), but not the skeleton whose kick it was, for
     0.5 s. Pumpkins fly at most 25 m/s. The
     player's attack meeting a pumpkin (in the air or on the ground in
-    front) sends it the way the camera looks, tilted 30° up, at 17.25 m/s
+    front) sends it the way the camera looks (2026-11-04; before tilted
+    30° up), at 17.25 m/s
     (1.5 times the 12 m arc it flew before), 34.5 m/s with the player in the air
     (jumping, falling or flying); such a throw may fly faster than the
     25 m/s cap until it lands.

@@ -286,6 +286,10 @@ Measured in Blender 5.2 on 2026-11-01:
     kicks it the way it runs, before anything else: the utility's top
     band (`MobUtility.StealScore`, 4), taking the ball over a skeleton's
     chase.
+  - Hit (stunned by the player or a ball), it growls instead of the
+    skeleton's rattle: one of four `zombie_growl_NN.wav`, split from
+    `growl.wav` (`tools/split_sounds.py --gap 0.1 --floor -50`: the
+    growls are only 0.1–0.3 s apart, their tails near the default floor).
 - **Mummy, the sleepy one who walks in straight lines.** Long walks (15–40
   m) and few turns. A boulder that blocks it gives a *bonk*: a short
   backward tilt, then 2–3 s of *dizzy* spinning, then a new heading. It

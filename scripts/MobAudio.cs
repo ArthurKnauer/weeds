@@ -5,8 +5,8 @@ namespace Meadow;
 
 /// <summary>
 /// The skeletons' sounds, where they happen (<see cref="Mobs.Happened"/>): a footstep when a foot
-/// lands (<see cref="MobEventKind.Step"/>), a rattle when the player's attack hits one
-/// (<see cref="MobEventKind.Stunned"/>) and an oof when the player squashes one
+/// lands (<see cref="MobEventKind.Step"/>), a rattle when the player's attack or a ball hits one
+/// (<see cref="MobEventKind.Stunned"/>; a zombie growls instead, <c>zombie_growl_NN.wav</c>) and an oof when the player squashes one
 /// (<see cref="MobEventKind.Squashed"/>), from the recordings (<see cref="SoundFiles"/>: the
 /// footsteps' variants at random, never the same twice running). They play on a pool of
 /// <see cref="Voices"/> positional players: a footstep finding all of them busy is dropped,
@@ -34,7 +34,7 @@ public partial class MobAudio : Node3D
     private AudioStreamPlayer3D[] _voices = [];
     /// <summary>The voice to try first: the one after the last started, so the busy one taken is the longest-playing.</summary>
     private int _next;
-    private AudioStreamRandomizer _steps = null!, _rattle = null!, _oof = null!;
+    private AudioStreamRandomizer _steps = null!, _rattle = null!, _growl = null!, _oof = null!;
 
     public int SoundsPlayed { get; private set; }
 
@@ -44,6 +44,7 @@ public partial class MobAudio : Node3D
             return;
         _steps = SoundFiles.Variants("skeleton_footstep", 1.1f);
         _rattle = SoundFiles.Variants("skeleton_rattle", 1.08f);
+        _growl = SoundFiles.Variants("zombie_growl", 1.05f);
         _oof = SoundFiles.Variants("skeleton_oof", 1.05f);
         _voices = new AudioStreamPlayer3D[Math.Max(1, Voices)];
         for (int v = 0; v < _voices.Length; v++)
@@ -67,7 +68,7 @@ public partial class MobAudio : Node3D
         (AudioStream stream, float volume, float distance, float height) = happened.What switch
         {
             MobEventKind.Step => (_steps, StepVolumeDb, StepDistance, StepHeight),
-            MobEventKind.Stunned => (_rattle, RattleVolumeDb, HitDistance, RattleHeight),
+            MobEventKind.Stunned => (happened.Kind == MobKind.Zombie ? _growl : _rattle, RattleVolumeDb, HitDistance, RattleHeight),
             _ => ((AudioStream)_oof, OofVolumeDb, HitDistance, OofHeight),
         };
         Vector3 at = happened.Position + new Vector3(0f, height, 0f);

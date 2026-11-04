@@ -51,6 +51,7 @@
 [ext_resource type="Script" path="res://scripts/Pumpkins.cs" id="50_pumpkins"]
 [ext_resource type="Script" path="res://scripts/PumpkinAudio.cs" id="51_pumpkin_audio"]
 [ext_resource type="Script" path="res://scripts/Goals.cs" id="52_goals"]
+[ext_resource type="Script" path="res://scripts/Ghosts.cs" id="53_ghosts"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -404,6 +405,12 @@ Goals = NodePath("../../Goals")
 
 [node name="Goals" type="Node3D" parent="." node_paths=PackedStringArray("Target", "Ground")]
 script = ExtResource("52_goals")
+Target = NodePath("../Player")
+Ground = NodePath("../Boulders")
+
+[node name="Ghosts" type="Node3D" parent="." node_paths=PackedStringArray("Pumpkins", "Target", "Ground")]
+script = ExtResource("53_ghosts")
+Pumpkins = NodePath("../Mobs/Pumpkins")
 Target = NodePath("../Player")
 Ground = NodePath("../Boulders")
 

@@ -235,6 +235,24 @@ Measured in Blender 5.2 on 2026-11-01:
     post or crossbar (1 m/s or faster) plays the same, and a goal plays
     `goal.wav` from the ball as it starts to glow (+6 dB, as the
     fireworks).
+- **Ghost, the goal's spirit** (`scripts/Ghosts.cs`, `GhostFlight.cs`;
+  the mesh `assets/ghost/ghost.glb` from `tools/export_ghost.py`, turned
+  so its face is its front, and `assets/ghost/ghost.png`, grayscale, with
+  its alpha).
+  A special mob: one appears where a pumpkin scores (at most 8 at once)
+  and fades in. Its flight is smooth throughout: the speed and the turn
+  rates never jump, each easing towards its target with limited
+  acceleration (`GhostFlight.SpeedJerk`, `TurnAcceleration`), so it speeds
+  up, slows down and turns fast or slow, all smoothly. It rises 5 m, then
+  wanders: a random course (heading, 3–8 m/s, 3–10 m above the ground)
+  held 2–5 s, then another. The player within 30 m draws a fast close
+  fly-by (11 m/s at a point 1.5 m beside the player's head); past the
+  player it climbs steeply into the sky and is gone 60 m above the
+  player. One that never meets the player leaves after 40 s. Its top
+  points along its flight and it turns about that to face the player; it
+  bobs gently. Drawn at half the mesh's size (1.5 m), unshaded and
+  additive: a pale glow of its grayscale texture, the alpha cutting the
+  holes (the dark eyes add nothing, so the face shows only faintly).
 - **Zombie, the brain-seeker who never gets anywhere.** When it sees the
   player (within 25 m and in its ±60° front cone, or within 6 m if the
   player is crouching), it *chases* at 0.8 × the player's walk speed

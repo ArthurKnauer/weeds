@@ -22,8 +22,15 @@ public partial class Goals : Node3D
     [Export] public Node Ground { get; set; } = null!;
     /// <summary>Seeds the fireworks' colours.</summary>
     [Export] public int Seed { get; set; } = 977;
-    /// <summary>How long the field is (m, goal line to goal line), its middle the player's spawn point.</summary>
+    /// <summary>How long the field is (m, goal line to goal line), its middle the player's spawn point, and how wide.</summary>
     [Export(PropertyHint.Range, "20,500,5")] public float FieldLength { get; set; } = 100f;
+    [Export(PropertyHint.Range, "10,500,1")] public float FieldWidth { get; set; } = 64f;
+
+    /// <summary>The field (null until <see cref="PlaceFrame"/>): the mobs spawn in it, the balls lie in it.</summary>
+    public PlayingField? Field { get; private set; }
+
+    /// <summary>The field was placed (once): <see cref="Mobs"/> and <see cref="Pumpkins"/> fill it.</summary>
+    public event Action<PlayingField>? FieldPlaced;
 
     /// <summary>The frame the goals are placed on: after the player's deferred turn to face the start.</summary>
     public const int PlaceFrame = 2;
@@ -84,9 +91,11 @@ public partial class Goals : Node3D
         // The field around where the player stands, along the way it faces (its body looks along −Z).
         Vector3 look = -Target.GlobalBasis.Z;
         float heading = MobBrain.HeadingTo(new Vector2(look.X, look.Z), 0f);
-        (Goal ahead, Goal behind) = GoalLayout.Field(WorldOrigin.ToWorld(Target.GlobalPosition), heading, FieldLength);
+        Field = new PlayingField(WorldOrigin.ToWorld(Target.GlobalPosition), heading, FieldLength, FieldWidth);
+        (Goal ahead, Goal behind) = GoalLayout.Field(Field.Centre, heading, FieldLength);
         _standing.Add(Build(ahead));
         _standing.Add(Build(behind));
+        FieldPlaced?.Invoke(Field);
     }
 
     private Standing Build(Goal goal)

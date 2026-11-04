@@ -5,7 +5,7 @@ namespace Meadow.Tests;
 
 // Tests of the skeleton's echo and rig (docs/spooky-mobs.md, *Rig*): the player's
 // recent inputs (PlayerEcho), which a copying skeleton plays its own delay late with
-// its own body, strafes mirrored and jumps after a crouch; the procedural rig
+// its own body, strafes mirrored and crouches without jumping; the procedural rig
 // (MobRig: springs, walk cycle, squash and stretch) and the rigged mesh from the
 // Blender export (MobMesh.LoadRig). Marked [Test], run by TestRunner.
 public partial class TestRunner
@@ -151,57 +151,26 @@ public partial class TestRunner
         Check(hi - lo > 0.5f, $"the skeletons' nearest distances barely differ ({lo}…{hi})");
     }
 
-    [Test("Skeleton echo: a jump press makes it jump on its own, a delay plus the anticipation late, crouching first; no press, no jump")]
-    private static void SkeletonEchoJumps()
+    [Test("Skeleton echo: jump presses never cause takeoff or anticipation; strafing and crouching still mirror")]
+    private static void SkeletonEchoIgnoresJumps()
     {
-        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 5f);
-        MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
-        store.EchoDelay[0] = 0.5f;
-        float delay = Mathf.Lerp(skeleton.EchoDelayMinSeconds, skeleton.EchoDelayMaxSeconds, 0.5f);
-
-        // The player presses jump at t = 1 s, and again at 1.5 s (in the skeleton's air: no double jump).
-        var echo = new PlayerEcho();
-        var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f, Echo = echo };
-        float highest = 0f, lastAnticipation = 0f;
-        double firstLift = -1, firstCrouch = -1, landed = -1;
-        bool rising = true;
-        for (int n = 0; n <= 240; n++)
+        foreach (MobKind kind in new[] { MobKind.Skeleton, MobKind.Zombie })
         {
-            // Recorded frame by frame, as the game does.
-            double now = n / 60.0;
-            echo.Record(now, new EchoSample(0f, n is 60 or 90, false));
-            MobBrain.Decide(store, kinds, senses with { Time = now }, RigDt);
-            float lift = store.Lift[0], antic = store.Anticipation[0];
-            Check(MobPose.Of(store, 0, skeleton).Hop == lift, "the pose doesn't lift by its jump");
-            highest = Mathf.Max(highest, lift);
-            if (lift > 0f && firstLift < 0)
-                firstLift = now;
-            if (lift == 0f && firstLift >= 0 && landed < 0)
-                landed = now;
-            if (antic > 0f && firstCrouch < 0)
-                firstCrouch = now;
-            if (antic > 0f && antic < lastAnticipation)
-                rising = false;
-            Check(!(lift > 0f && antic > 0f), $"at {now:F3} s it crouches ({antic}) in the air ({lift} m)");
-            Check(landed < 0 || lift == 0f, $"at {now:F3} s, landed at {landed:F3} s, it is {lift} m up: jumped twice");
-            lastAnticipation = antic;
-        }
-        float v = skeleton.MimicJumpVelocity, peak = v * v / (2f * MobBrain.Gravity);
-        Check(Mathf.Abs(highest - peak) < 0.1f, $"its jump peaked at {highest:F3} m, expected {peak:F3} m from its own take-off speed");
-        double expected = 1.0 + delay + skeleton.AnticipationSeconds;
-        Check(Math.Abs(firstLift - expected) < 2.5 / 60.0, $"it left the ground at {firstLift:F3} s, expected {expected:F3} s");
-        Check(Math.Abs(firstCrouch - (1.0 + delay)) < 2.5 / 60.0, $"the crouch began at {firstCrouch:F3} s, expected {1.0 + delay:F3} s");
-        Check(Math.Abs(landed - firstLift - 2.0 * v / MobBrain.Gravity) < 3.0 / 60.0, $"it flew {landed - firstLift:F3} s, expected {2f * v / MobBrain.Gravity:F3} s");
-        Check(rising, "the crouch before the take-off didn't only deepen");
-
-        // The player in the air without pressing jump (a bounce off a stomp, a fall): the skeleton stays down.
-        (MobStore down, _) = MobsAt(MobKind.Skeleton, 5f);
-        var quiet = new PlayerEcho();
-        for (int n = 0; n <= 120; n++)
-        {
-            quiet.Record(n / 60.0, default);
-            MobBrain.Decide(down, kinds, senses with { Echo = quiet, Time = n / 60.0, PlayerFeet = 2f, PlayerFall = -0.1f }, RigDt);
-            Check(down.Lift[0] == 0f && down.Anticipation[0] == 0f, $"at {n / 60.0:F3} s, no jump pressed, it lifts {down.Lift[0]} m");
+            (MobStore store, MobKindSettings[] kinds) = MobsAt(kind, 5f);
+            var echo = new PlayerEcho();
+            var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f, Echo = echo };
+            bool stepped = false, crouched = false;
+            for (int n = 0; n <= 240; n++)
+            {
+                double now = n / 60.0;
+                echo.Record(now, new EchoSample(1f, n % 20 == 0, n > 120));
+                MobBrain.Decide(store, kinds, senses with { Time = now, Jumped = n % 20 == 0 }, RigDt);
+                Check(store.Lift[0] == 0f && store.Anticipation[0] == 0f && store.Flight[0] == Vector3.Zero,
+                    $"{kind} copied a jump at {now:F3} s");
+                stepped |= store.Desired[0] != Vector2.Zero;
+                crouched |= store.Left[0] > 0f;
+            }
+            Check(stepped && crouched, $"{kind} stopped copying sideways steps or crouches");
         }
     }
 

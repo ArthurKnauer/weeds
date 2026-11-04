@@ -62,7 +62,7 @@ public partial class MobAudio : Node3D
 
     private void OnHappened(MobEvent happened)
     {
-        if (happened.Kind != MobKind.Skeleton || happened.What == MobEventKind.Kicked)
+        if (!MobKinds.IsSkeletal(happened.Kind) || happened.What == MobEventKind.Kicked)
             return;
         (AudioStream stream, float volume, float distance, float height) = happened.What switch
         {

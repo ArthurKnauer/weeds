@@ -390,11 +390,12 @@ script = ExtResource("40_boulders")
 Target = NodePath("../Player")
 Ground = NodePath("../Terrain")
 
-[node name="Mobs" type="Node3D" parent="." node_paths=PackedStringArray("Target", "Ground", "Terrain")]
+[node name="Mobs" type="Node3D" parent="." node_paths=PackedStringArray("Target", "Ground", "Terrain", "Goals")]
 script = ExtResource("43_mobs")
 Target = NodePath("../Player")
 Ground = NodePath("../Boulders")
 Terrain = NodePath("../Terrain")
+Goals = NodePath("../Goals")
 
 [node name="Pumpkins" type="Node3D" parent="Mobs" node_paths=PackedStringArray("Mobs", "Target", "Ground", "Goals")]
 script = ExtResource("50_pumpkins")

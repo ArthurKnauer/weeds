@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Threading.Tasks;
 using Godot;
@@ -456,38 +457,38 @@ public partial class TestRunner
         Check(inward < 0.02f * total, $"{name}: {inward / total:P1} of the area faces inward, at most 2 % allowed");
     }
 
-    [Test("Mobs: the node respawns on a count or seed change, its store sized to the count")]
+    [Test("Mobs: in the main scene they wait for the field, then fill it with the skeleton and zombie counts; a count or seed change fills it anew")]
     private async Task MobsNodeRespawnsOnCountAndSeed()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
         AddChild(main);
         var mobs = main.GetNode<Mobs>("Mobs");
-        int count = mobs.Count, seed = mobs.Seed;
+        int skeletons = mobs.SkeletonCount, zombies = mobs.ZombieCount, seed = mobs.Seed;
         try
         {
-            // process_frame comes before the nodes' _Process: two, so the mobs have stepped.
-            async Task Frame() { await NextFrame(); await NextFrame(); }
+            // process_frame comes before the nodes' _Process: a few, so the goals have placed the field
+            // (their second frame) and the mobs have filled it.
+            async Task Frame() { for (int n = 0; n < 4; n++) await NextFrame(); }
             await Frame();
-            Check(mobs.Store is { } start && start.Count == count, $"{mobs.Store?.Count} mobs at the start, expected {count}");
+            int Kinds(MobKind kind) => mobs.Store is { } st ? Enumerable.Range(0, st.Count).Count(i => st.Kind[i] == kind) : -1;
+            Check(mobs.Store is { } start && start.Count == skeletons + zombies && Kinds(MobKind.Skeleton) == skeletons && Kinds(MobKind.Zombie) == zombies,
+                $"{mobs.Store?.Count} mobs at the start ({Kinds(MobKind.Skeleton)} skeletons, {Kinds(MobKind.Zombie)} zombies), expected {skeletons} and {zombies}");
 
-            mobs.Count = count + 150;
+            mobs.SkeletonCount = skeletons + 10;
             await Frame();
             MobStore? raised = mobs.Store;
-            Check(raised is { } r && r.Count == count + 150 && r.Capacity == count + 150,
-                $"raised to {count + 150}: {raised?.Count} mobs in a store of {raised?.Capacity}");
-
-            mobs.Count = 7;
-            await Frame();
-            Check(mobs.Store is { } l && l.Count == 7 && l.Capacity == 7, $"lowered to 7: {mobs.Store?.Count} mobs in a store of {mobs.Store?.Capacity}");
+            Check(raised is { } r && r.Count == skeletons + 10 + zombies && r.Capacity == r.Count && Kinds(MobKind.Skeleton) == skeletons + 10,
+                $"raised to {skeletons + 10} skeletons: {raised?.Count} mobs in a store of {raised?.Capacity}");
 
             Vector2 before = mobs.Store!.Position[0];
             mobs.Seed = seed + 1;
             await Frame();
             Check(mobs.Store!.Seed == seed + 1 && mobs.Store.Position[0].DistanceTo(before) > 0.5f, "another seed must spawn the mobs elsewhere");
 
-            mobs.Count = 0;
+            mobs.SkeletonCount = 0;
+            mobs.ZombieCount = 0;
             await Frame();
-            Check(mobs.Store is { Count: 0 }, $"count 0 left {mobs.Store?.Count} mobs");
+            Check(mobs.Store is { Count: 0 }, $"counts 0 left {mobs.Store?.Count} mobs");
         }
         finally
         {

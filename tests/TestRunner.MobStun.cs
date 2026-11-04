@@ -154,14 +154,15 @@ public partial class TestRunner
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 1.5f, 3f, -1.5f);
         MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
         Check(skeleton.StunSeconds == 2f, $"stun {skeleton.StunSeconds} s, the plan says 2 s");
-        // Low jumps (0.53 m), so the hit at the chest still reaches the skeleton in mid-air.
-        skeleton.MimicJumpVelocity = 4f;
+        // Mirror a sideways step, then place the first skeleton in the air to exercise an airborne hit.
         MobSenses senses = StrafingJumper();
         DecideFrames(store, kinds, senses, 30);
         for (int i = 0; i < store.Count; i++)
-            Check(store.Action[i] == MobAction.Mimic && store.Desired[i] != Vector2.Zero && store.Lift[i] > 0f,
-                $"before the hit skeleton {i} does {store.Action[i]}, step {store.Desired[i]}, lift {store.Lift[i]}: expected copying a strafing jump");
+            Check(store.Action[i] == MobAction.Mimic && store.Desired[i] != Vector2.Zero && store.Lift[i] == 0f,
+                $"before the hit skeleton {i} does {store.Action[i]}, step {store.Desired[i]}, lift {store.Lift[i]}: expected mirroring on the ground");
 
+        store.Lift[0] = 0.4f;
+        store.Flight[0] = new Vector3(0f, 1f, 0f);
         float lifted = store.Lift[0];
         MobBrain.Decide(store, kinds, senses with { Attack = HitAlongX }, StunDt);
         Check(store.Action[0] == MobAction.Stunned, $"the skeleton in front does {store.Action[0]} after the hit, expected Stunned");
@@ -204,7 +205,7 @@ public partial class TestRunner
         Check(travelled > 2f - 0.15f && travelled < 3f + 0.15f, $"it flew back {travelled:F2} m, expected 2 … 3 m");
         Check(Mathf.Abs(stunnedFrames * StunDt - 2f) <= 1.5f * StunDt, $"stunned for {stunnedFrames * StunDt:F3} s, expected 2 s");
         DecideFrames(store, kinds, round, 2);
-        Check(store.Action[0] == MobAction.Mimic && store.Desired[0] != Vector2.Zero && store.Lift[0] > 0f,
+        Check(store.Action[0] == MobAction.Mimic && store.Desired[0] != Vector2.Zero && store.Lift[0] == 0f,
             $"after the stun it does {store.Action[0]}, step {store.Desired[0]}, lift {store.Lift[0]}: expected copying again");
 
         // With the player far off it wanders afterwards.
@@ -270,7 +271,7 @@ public partial class TestRunner
 
         for (int k = 0; k < MobKinds.Count; k++)
         {
-            if ((MobKind)k == MobKind.Skeleton)
+            if (MobKinds.IsSkeletal((MobKind)k))
                 continue;
             (MobStore other, _) = MobsAt((MobKind)k, 1.5f);
             MobBrain.Decide(other, kinds, senses with { Attack = HitAlongX }, StunDt);

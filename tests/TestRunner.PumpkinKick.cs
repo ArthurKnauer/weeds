@@ -35,7 +35,7 @@ public partial class TestRunner
     // The player at the origin; a resting pumpkin (id 7) at 15 m along +X, on its turn to be weighed.
     private static readonly KickablePumpkin Resting15 = new(7, new Vector2(15f, 0f), PumpkinState.Resting, Repick: true);
 
-    [Test("Pumpkin planner: the skeleton closest to a resting pumpkin kicks it, one per pumpkin, wherever the player is, on the ball's turn; not flying, not a zombie")]
+    [Test("Pumpkin planner: the skeleton closest to a resting pumpkin kicks it, one per pumpkin, wherever the player is, on the ball's turn; not flying, not a mummy")]
     private static void PumpkinPlannerPicksClosest()
     {
         MobKindSettings[] kinds = MobKindSettings.Defaults();
@@ -60,8 +60,8 @@ public partial class TestRunner
         Check(MobUtility.Choose(near, kinds, [Resting15 with { State = PumpkinState.Flying }], Vector2.Zero, claimed) == 0, "a flying pumpkin drew a skeleton");
         Check(MobUtility.Choose(near, kinds, [Resting15 with { Position = new Vector2(27f, 0f) }], Vector2.Zero, claimed) == 0,
             "a skeleton 11 m from the pumpkin went for it (within 10 m)");
-        MobStore zombies = StandingMobs(MobKind.Zombie, new Vector2(16f, 0f));
-        Check(MobUtility.Choose(zombies, kinds, [Resting15], Vector2.Zero, claimed) == 0, "a zombie kicks");
+        MobStore zombies = StandingMobs(MobKind.Mummy, new Vector2(16f, 0f)); // a kind that doesn't kick
+        Check(MobUtility.Choose(zombies, kinds, [Resting15], Vector2.Zero, claimed) == 0, "a mummy kicks");
         near.Action[0] = MobAction.Stunned;
         Check(MobUtility.Choose(near, kinds, [Resting15], Vector2.Zero, claimed) == 0, "a stunned skeleton was sent");
     }
@@ -194,7 +194,7 @@ public partial class TestRunner
         Check(near.Action[0] != MobAction.Kick, "the ball flew off and the skeleton still goes for it");
     }
 
-    [Test("Ball stun: a pumpkin flying into a skeleton stuns it and knocks it away from the pumpkin; a squashed one or a zombie not")]
+    [Test("Ball stun: a pumpkin flying into a skeleton stuns it and knocks it away from the pumpkin; a squashed one or a mummy not")]
     private static void BallStunsSkeleton()
     {
         MobKindSettings[] kinds = MobKindSettings.Defaults();
@@ -210,8 +210,8 @@ public partial class TestRunner
         Check(store.Position[0].X > 5f + 2f, $"knocked to {store.Position[0]}, expected 2 m and more along +X");
         store.Action[0] = MobAction.Squashed;
         Check(!MobBrain.StunFrom(store, 0, kinds[(int)MobKind.Skeleton], new Vector2(4f, 0f), new Vector2(10f, 0f)), "a squashed skeleton was stunned");
-        MobStore zombie = StandingMobs(MobKind.Zombie, new Vector2(5f, 0f));
-        Check(!MobBrain.StunFrom(zombie, 0, kinds[(int)MobKind.Zombie], new Vector2(4f, 0f), new Vector2(10f, 0f)), "a zombie was stunned");
+        MobStore mummy = StandingMobs(MobKind.Mummy, new Vector2(5f, 0f));
+        Check(!MobBrain.StunFrom(mummy, 0, kinds[(int)MobKind.Mummy], new Vector2(4f, 0f), new Vector2(10f, 0f)), "a mummy was stunned");
     }
 
     [Test("Pumpkin chase: a moving ball draws a skeleton off copying the player; once a second the nearest takes the chase over, not mid-swing")]

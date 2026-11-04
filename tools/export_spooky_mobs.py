@@ -11,6 +11,8 @@ halloween_atlas.png. The .blend is not saved.
 
 The skeleton comes from skeleton_rig.blend beside spooky.blend when it is
 there: its mesh (edited by hand), weights (painted) and six bones, as they are.
+The zombie comes from zoomie.blend the same way (the skeleton's rig on the
+zombie's body) and is written as zombie.glb too.
 Without it the rig is computed (build_rig: SKELETON_BONES, skeleton_weights);
 tools/make_skeleton_rig_blend.py writes that computed rig as skeleton_rig.blend,
 the file to paint.
@@ -41,8 +43,13 @@ OBJECTS = [
 ]
 ATLAS = "WBA_GradientAtlas_Halloween_v1.png"
 ATLAS_OUT = "halloween_atlas.png"
-# The skeleton's painted rig, beside spooky.blend (painted_rig_path).
-PAINTED_RIG = "skeleton_rig.blend"
+# The rigged kinds' painted rigs, beside spooky.blend (painted_rig_path): kind -> (file, armature, mesh).
+# The zombie (zoomie.blend) has the skeleton's rig, its six bones where the skeleton's are.
+PAINTED_RIGS = {
+    "skeleton": ("skeleton_rig.blend", "skeleton_rig", "skeleton"),
+    "zombie": ("zoomie.blend", "rig", "zoomie"),
+}
+PAINTED_RIG = PAINTED_RIGS["skeleton"][0]  # make_skeleton_rig_blend.py writes this one
 # Height band (fraction of the height) whose XY bounding-box centre goes on the axis.
 CENTRE_BAND = (0.1, 0.3)
 
@@ -147,14 +154,14 @@ def build_rig(mesh):
     return rig, body
 
 
-def load_painted_rig(path):
-    """The rig and body of skeleton_rig.blend (weight painted, its mesh edited
+def load_painted_rig(path, rig_name="skeleton_rig", body_name="skeleton"):
+    """The rig and body of a painted rig file (skeleton_rig.blend: weight painted, its mesh edited
     too), appended and linked into the context's own scene: (rig, body)."""
     with bpy.data.libraries.load(path) as (data_from, data_to):
-        missing = {"skeleton", "skeleton_rig"} - set(data_from.objects)
+        missing = {body_name, rig_name} - set(data_from.objects)
         if missing:
             raise RuntimeError(f"{path} lacks the objects {sorted(missing)}")
-        data_to.objects = ["skeleton_rig", "skeleton"]
+        data_to.objects = [rig_name, body_name]
     rig, body = data_to.objects
     for obj in (rig, body):
         bpy.context.scene.collection.objects.link(obj)
@@ -186,12 +193,14 @@ def export_rig(rig, body, path):
     )
     bpy.data.objects.remove(body)
     bpy.data.objects.remove(rig)
-    print(f"[export] skeleton rig: {len(SKELETON_BONES)} bones -> {path}")
+    print(f"[export] rig: {len(SKELETON_BONES)} bones -> {path}")
 
 
-def painted_rig_path():
-    """skeleton_rig.blend beside the opened .blend: the skeleton's painted rig."""
-    return os.path.join(os.path.dirname(bpy.data.filepath), PAINTED_RIG)
+def painted_rig_path(kind="skeleton"):
+    """The kind's painted rig file beside the opened .blend (PAINTED_RIGS), or None for an unrigged kind."""
+    if kind not in PAINTED_RIGS:
+        return None
+    return os.path.join(os.path.dirname(bpy.data.filepath), PAINTED_RIGS[kind][0])
 
 
 def main():
@@ -203,16 +212,23 @@ def main():
     # A scene of its own, so only the exported object is in it.
     scene = bpy.data.scenes.new("mob_export")
 
-    painted = painted_rig_path()
     for obj_name, kind in OBJECTS:
         rig = body = None
-        if kind == "skeleton" and os.path.exists(painted):
-            # The painted rig is the skeleton: its mesh as it is (already centred, and
+        painted = painted_rig_path(kind)
+        if painted and os.path.exists(painted):
+            # The painted rig is the mob: its mesh as it is (already centred, and
             # moving it would part it from its bones), weights and bones.
-            rig, body = load_painted_rig(painted)
+            _, rig_name, body_name = PAINTED_RIGS[kind]
+            rig, body = load_painted_rig(painted, rig_name, body_name)
             mesh = body.data.copy()
-            offset = Vector()
-            print(f"[export] skeleton from {painted}")
+            # Feet on the ground: the rig with its body lowered so the lowest vertex sits at 0 (the skeleton's
+            # already does; the zombie's stood 4 mm up). Moving the armature keeps the mesh on its bones.
+            zmin = min(v.co.z for v in mesh.vertices)
+            offset = Vector((0.0, 0.0, -zmin))
+            if abs(zmin) > 1e-6:
+                rig.location.z -= zmin
+                mesh.transform(Matrix.Translation(offset))
+            print(f"[export] {kind} from {painted}")
         else:
             src = bpy.data.objects[obj_name]
             mesh = bpy.data.meshes.new_from_object(src.evaluated_get(depsgraph), preserve_all_data_layers=True, depsgraph=depsgraph)
@@ -236,10 +252,10 @@ def main():
                 forward_axis="NEGATIVE_Z",
                 up_axis="Y",
             )
-        if kind == "skeleton":
-            if rig is None:
-                rig, body = build_rig(mesh)
-            export_rig(rig, body, os.path.join(out_dir, "skeleton.glb"))
+        if kind == "skeleton" and rig is None:
+            rig, body = build_rig(mesh)
+        if rig is not None:
+            export_rig(rig, body, os.path.join(out_dir, f"{kind}.glb"))
         bb_min = Vector([min(v.co[i] for v in mesh.vertices) for i in range(3)])
         bb_max = Vector([max(v.co[i] for v in mesh.vertices) for i in range(3)])
         print(f"[export] {kind}: {len(mesh.loop_triangles)} triangles, offset {tuple(round(c, 4) for c in offset)}, "

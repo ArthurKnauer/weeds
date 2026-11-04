@@ -18,6 +18,10 @@ public readonly record struct MobSenses
 {
     /// <summary>The player's feet (scene XZ, m).</summary>
     public Vector2 Player { get; init; }
+    /// <summary>The playing field in world XZ, or null for free wandering.</summary>
+    public PlayingField? Field { get; init; }
+    /// <summary>The offset added to scene XZ positions to obtain world XZ for <see cref="Field"/>.</summary>
+    public Vector2 WorldOffset { get; init; }
     /// <summary>The camera (scene XZ, m).</summary>
     public Vector2 Camera { get; init; }
     /// <summary>Where the camera looks, level: a unit XZ vector, or zero for no view.</summary>

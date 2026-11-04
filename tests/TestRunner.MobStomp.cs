@@ -68,7 +68,7 @@ public partial class TestRunner
 
         // Only the skeleton is stomped; time stopped changes nothing.
         for (int k = 0; k < MobKinds.Count; k++)
-            if ((MobKind)k != MobKind.Skeleton)
+            if (!MobKinds.IsSkeletal((MobKind)k))
                 Check(!SquashedBy(Landing(spot, top - 0.05f, 0.1f), spot, (MobKind)k), $"a {MobKinds.Name((MobKind)k)} was squashed");
         MobStore still = StandingMobs(MobKind.Skeleton, spot);
         MobBrain.Decide(still, MobKindSettings.Defaults(), Landing(spot, top - 0.05f, 0.1f), 0f);
@@ -241,9 +241,9 @@ public partial class TestRunner
         Check(store.Position[0] == a && store.Position[1] == b, $"overlapping a squashed skeleton they moved to {store.Position[0]}, {store.Position[1]}");
         for (int i = 0; i < store.Count; i++)
             Check(store.Velocity[i] == Vector2.Zero, $"skeleton {i} moves at {store.Velocity[i]}");
-        // A zombie has no body anyway (its kind doesn't collide).
-        MobStore zombie = StandingMobs(MobKind.Zombie, a);
-        Check(!MobBody.Has(zombie, 0, kinds[(int)MobKind.Zombie]), "a zombie has a body");
+        // A mummy has no body anyway (its kind doesn't collide).
+        MobStore mummy = StandingMobs(MobKind.Mummy, a);
+        Check(!MobBody.Has(mummy, 0, kinds[(int)MobKind.Mummy]), "a mummy has a body");
     }
 
     [Test("Player stomp: Fall says how far the feet came down in the air; a bounce off a skeleton lifts the player 1.1 jumps")]

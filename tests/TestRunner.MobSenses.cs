@@ -90,13 +90,13 @@ public partial class TestRunner
         return (store, kinds);
     }
 
-    [Test("Mob startle: a player jump within 6 m makes a zombie hop once, farther ones don't notice")]
+    [Test("Mob startle: a player jump within 6 m makes a mummy hop once, farther ones don't notice")]
     private static void MobStartleWithinRadius()
     {
-        // Zombies: the skeleton hops from farther (its copied jump, TestRunner.MobSkeleton.cs).
-        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Zombie, 2f, 5.9f, 6.1f, 20f);
-        MobKindSettings zombie = kinds[(int)MobKind.Zombie];
-        Check(zombie.StartleRadius == 6f, $"startle radius {zombie.StartleRadius} m, the plan says 6 m");
+        // Mummies: the skeleton and the mummy hop from farther (their copied jump, TestRunner.MobSkeleton.cs).
+        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Mummy, 2f, 5.9f, 6.1f, 20f);
+        MobKindSettings mummy = kinds[(int)MobKind.Mummy];
+        Check(mummy.StartleRadius == 6f, $"startle radius {mummy.StartleRadius} m, the plan says 6 m");
         const float dt = 1f / 60f;
         var standing = new MobSenses { Player = Vector2.Zero };
         var jumping = standing with { Jumped = true };
@@ -118,26 +118,26 @@ public partial class TestRunner
             $"mobs at 6.1 m and 20 m: {store.Action[2]}, {store.Action[3]}, expected to keep waiting");
 
         // The hop: standing still, the feet off the ground in the middle, back down at the end.
-        float hopSeconds = zombie.HopSeconds;
+        float hopSeconds = mummy.HopSeconds;
         Check(hopSeconds is > 0.3f and < 0.5f, $"the hop lasts {hopSeconds} s, the plan says ~0.4 s");
         float highest = 0f;
         int frames = 0;
         Vector2 start = store.Position[0];
         while (store.Action[0] == MobAction.Startled && frames < 600)
         {
-            MobPose pose = MobPose.Of(store, 0, zombie);
-            Check(pose.Hop >= 0f && pose.Hop <= zombie.HopHeight + 1e-5f, $"hop {pose.Hop} m, outside 0 … {zombie.HopHeight}");
+            MobPose pose = MobPose.Of(store, 0, mummy);
+            Check(pose.Hop >= 0f && pose.Hop <= mummy.HopHeight + 1e-5f, $"hop {pose.Hop} m, outside 0 … {mummy.HopHeight}");
             highest = Mathf.Max(highest, pose.Hop);
             MobBrain.Decide(store, kinds, standing, dt);
             Check(store.Desired[0] == Vector2.Zero, $"a hopping mob wants to move {store.Desired[0]}");
             frames++;
         }
         Check(Mathf.Abs(frames * dt - hopSeconds) <= 2f * dt, $"the hop took {frames * dt:F3} s, expected {hopSeconds} s");
-        Check(highest > 0.9f * zombie.HopHeight, $"the hop peaked at {highest} m, expected {zombie.HopHeight} m");
-        Check(store.Action[0] != MobAction.Startled && MobPose.Of(store, 0, zombie).IsZero,
-            $"after the hop: {store.Action[0]}, pose {MobPose.Of(store, 0, zombie)}, expected a wander action, upright");
+        Check(highest > 0.9f * mummy.HopHeight, $"the hop peaked at {highest} m, expected {mummy.HopHeight} m");
+        Check(store.Action[0] != MobAction.Startled && MobPose.Of(store, 0, mummy).IsZero,
+            $"after the hop: {store.Action[0]}, pose {MobPose.Of(store, 0, mummy)}, expected a wander action, upright");
         Check(store.Position[0] == start, "the hop moved the mob (Decide doesn't move it, but check nothing else did)");
-        Check(MobPose.Of(store, 2, zombie).IsZero, "a waiting mob isn't upright");
+        Check(MobPose.Of(store, 2, mummy).IsZero, "a waiting mob isn't upright");
     }
 
     [Test("Mob startle: trees don't hop, and a hopping mob doesn't start over")]
@@ -151,10 +151,10 @@ public partial class TestRunner
         for (int i = 0; i < trees.Count; i++)
             Check(trees.Action[i] != MobAction.Startled && MobPose.Of(trees, i, kinds[(int)MobKind.Tree]).IsZero, $"tree {i} does {trees.Action[i]} after a jump nearby");
 
-        // Every other kind hops but the skeleton, which copies the jump through the echo instead.
+        // Every other kind hops but the skeleton and the zombie, which copy the jump through the echo instead.
         for (int k = 0; k < MobKinds.Count; k++)
         {
-            if ((MobKind)k is MobKind.Tree or MobKind.Skeleton)
+            if ((MobKind)k == MobKind.Tree || MobKinds.IsSkeletal((MobKind)k))
                 continue;
             (MobStore store, _) = MobsAt((MobKind)k, 3f);
             MobBrain.Decide(store, kinds, jumping, dt);
@@ -162,7 +162,7 @@ public partial class TestRunner
         }
 
         // One hop per jump: jumping again mid-hop doesn't restart it.
-        (MobStore hopper, _) = MobsAt(MobKind.Zombie, 2f);
+        (MobStore hopper, _) = MobsAt(MobKind.Mummy, 2f);
         MobBrain.Decide(hopper, kinds, jumping, dt);
         for (int n = 0; n < 6; n++)
             MobBrain.Decide(hopper, kinds, jumping with { Jumped = false }, dt);

@@ -94,7 +94,8 @@ Measured in Blender 5.2 on 2026-11-01:
   chosen by a utility system (`scripts/MobUtility.cs`), run at the end of
   each brain step; the brain only plays the chosen action. Each option
   scores in a band by its priority, nearer scoring up to 0.5 more within
-  it: a moving ball 3, a still ball 2, copying the player 1, wandering 0
+  it: taking a ball from the player 4 (the zombie), a moving ball 3, a
+  still ball 2, copying the player 1, wandering 0
   (the wander table runs). So skeletons play ball rather than copy the
   player, and go for a moving ball before a still one. A ball takes one
   skeleton: the pairs are settled best score first, and a skeleton only
@@ -109,8 +110,8 @@ Measured in Blender 5.2 on 2026-11-01:
   100 m of the ball or hit it last, else as a pass to the nearest other
   skeleton 6–30 m from the ball (kept as its opponent while in range;
   the ball lands 1.5 m in front of it and doesn't stun it), else as a
-  punt 12 m on. The zombie,
-  mummy and tree keep their rules in `MobBrain.Decide`.
+  punt 12 m on. The mummy
+  and tree keep their rules in `MobBrain.Decide`.
 - **Debug flags:** `--mob-kind=<kind>` spawns only that kind, and
   `--mob-near` puts the first fill within 5–30 m, so a screenshot or a look
   in game shows them up close.
@@ -162,8 +163,9 @@ Measured in Blender 5.2 on 2026-11-01:
     *head bob* to a beat, a *waddle* on the spot, or a full *head spin*.
     A copied step, crouch or jump cuts the act off (it fades out) and the
     gap starts again; turned away from, it stops.
-  - *Pumpkin kick:* half the skeleton teams get a pumpkin (`TeamBallChance` 0.5), lying 1.5–3 m
-    outside the team (`scripts/Pumpkins.cs`; the mesh is
+  - *Pumpkin kick:* 6 pumpkins lie in the field between the goals
+    (`BallCount`), Poisson-disk scattered at least 15 m apart, 5 m inside
+    its edges, once the field is placed (`scripts/Pumpkins.cs`; the mesh is
     `assets/pumpkin/pumpkin.glb` from `tools/export_pumpkin.py`, albedo and
     emissive at 1024², the other maps left out). It is a rigid body, a
     sphere 1.2 m across (the 0.3 m mesh drawn 4× larger), rolling on a 9 × 9 m height-field patch of the
@@ -209,7 +211,15 @@ Measured in Blender 5.2 on 2026-11-01:
   - *Goals* (`scripts/Goals.cs`, `GoalLayout.cs`): two goals, one field:
     the player's spawn point is the field's middle, its long side along
     the way the player first faces, the goals 100 m apart (`FieldLength`),
-    one ahead and one behind, placed on the second frame. Each is two white posts 12 m apart and a crossbar
+    one ahead and one behind, placed on the second frame; the field is
+    64 m wide (`FieldWidth`, `scripts/PlayingField.cs`). The mobs live in
+    it: 20 skeletons and 20 zombies (`Mobs.SkeletonCount`, `ZombieCount`)
+    in teams of 1–4 around Poisson-disk centres at least 10 m apart, 3 m
+    inside its edges (`MobSpawning.FillField`); they may wander out. None
+    despawn for distance, and the player's teleport doesn't move them; a
+    squashed one is replaced by one of its kind somewhere in the field,
+    at least 15 m from the player. A scored ball lies anew in the field,
+    away from the other balls. Each goal is two white posts 12 m apart and a crossbar
     6 m up, cylinders 0.2 m thick that a pumpkin bounces off (no net), the
     bar level over the higher post's foot. A pumpkin whose centre crosses
     the mouth (either way, between the posts, under the
@@ -253,13 +263,21 @@ Measured in Blender 5.2 on 2026-11-01:
   bobs gently. Drawn at half the mesh's size (1.5 m), unshaded and
   additive: a pale glow of its grayscale texture, the alpha cutting the
   holes (the dark eyes add nothing, so the face shows only faintly).
-- **Zombie, the brain-seeker who never gets anywhere.** When it sees the
-  player (within 25 m and in its ±60° front cone, or within 6 m if the
-  player is crouching), it *chases* at 0.8 × the player's walk speed
-  (3.4 m/s), so it never catches a walking player. After 5–8 s it gives up
-  and stands *confused* (a slow wobbling spin, 1–2 s), and it ignores the
-  player for 10 s. Within 1 m it *hugs*: it stops and bumps against the
-  player (a small forward pitch, repeating) until the player leaves.
+- **Zombie, the skeleton's clone** (2026-11-05; the old chasing, hugging
+  zombie is gone). `zoomie.blend` carries the skeleton's rig (six bones
+  where the skeleton's are); `tools/export_spooky_mobs.py` writes it as
+  `assets/mobs/zombie.glb`, its feet lowered to the ground, and it is drawn
+  as tall as the skeleton. It starts as the skeleton (`MobKinds.IsSkeletal`:
+  the same settings, rig animation, sounds, copying, acts, stun, stomp and
+  ball play), with its own ways:
+  - It passes only to zombies: a random one 6–30 m from the ball, kept
+    while in range (`KickPassRandom`), and never kicks at the player
+    (`KickAtPlayer` off); the skeleton passes to the nearest skeleton.
+  - Within 12 m of the player, with a ball within 4 m of the player
+    (`StealRadius`, `StealBallRadius`), it runs straight at the ball and
+    kicks it the way it runs, before anything else: the utility's top
+    band (`MobUtility.StealScore`, 4), taking the ball over a skeleton's
+    chase.
 - **Mummy, the sleepy one who walks in straight lines.** Long walks (15–40
   m) and few turns. A boulder that blocks it gives a *bonk*: a short
   backward tilt, then 2–3 s of *dizzy* spinning, then a new heading. It

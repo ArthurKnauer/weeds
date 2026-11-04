@@ -183,6 +183,86 @@ public static class TuningLayout
     ]);
 
     /// <summary>A mob kind's wander brain (<see cref="MobBrainSettings"/>), what it does when no behaviour of its own runs; <paramref name="moreWeights"/> join the weights.</summary>
+    /// <summary>
+    /// The skeleton's page, for <paramref name="kind"/>: the skeleton and its clone, the zombie
+    /// (<see cref="MobKinds.IsSkeletal"/>), share every setting, each kind its own values.
+    /// </summary>
+    private static TuningSection[] Skeletal(MobKind kind) =>
+    [
+            new("Copycat (copies the player near it)", new TuningEntry[]
+            {
+                K(kind, nameof(MobKindSettings.MimicRadius), "copies within (m)"),
+                K(kind, nameof(MobKindSettings.MimicSquash), "squash at a crouch (of height)"),
+                K(kind, nameof(MobKindSettings.MimicSquashRate), "squash speed (/s)"),
+                K(kind, nameof(MobKindSettings.MimicTurnRateDegrees), "turn to face the player (°/s)"),
+                K(kind, nameof(MobKindSettings.EchoDelayMinSeconds), "plays inputs late: from (s)"),
+                K(kind, nameof(MobKindSettings.EchoDelayMaxSeconds), "plays inputs late: to (s)"),
+            }),
+            new("Copycat's body (moves by the copied inputs)", new TuningEntry[]
+            {
+                K(kind, nameof(MobKindSettings.MimicWalkSpeed), "sideways step (m/s)"),
+                K(kind, nameof(MobKindSettings.MimicCrouchSpeed), "sideways step crouching (m/s)"),
+                K(kind, nameof(MobKindSettings.MimicAcceleration), "step eases in: ground (/s)"),
+                K(kind, nameof(MobKindSettings.MimicAirAcceleration), "step eases in: air (/s)"),
+            }),
+            new("Acts (standing still in front of the player)", new TuningEntry[]
+            {
+                K(kind, nameof(MobKindSettings.ActGapMinSeconds), "gap between acts: from (s)"),
+                K(kind, nameof(MobKindSettings.ActGapMaxSeconds), "gap between acts: to (s)"),
+                K(kind, nameof(MobKindSettings.HeadBobWeight), "head bob (weight)"),
+                K(kind, nameof(MobKindSettings.WaddleWeight), "waddle (weight)"),
+                K(kind, nameof(MobKindSettings.HeadSpinWeight), "head spin (weight)"),
+            }),
+            new("Stun (the player's left click hits it)", new TuningEntry[]
+            {
+                K(kind, nameof(MobKindSettings.StunSeconds), "stunned for (s)"),
+                K(kind, nameof(MobKindSettings.StunKnockMinMeters), "knocked back: from (m)"),
+                K(kind, nameof(MobKindSettings.StunKnockMaxMeters), "knocked back: to (m)"),
+                K(kind, nameof(MobKindSettings.StunKnockPerSpeed), "knocked back: + per m/s towards it (s)"),
+                K(kind, nameof(MobKindSettings.StunKnockLift), "knocked back: thrown up (m/s)"),
+                K(kind, nameof(MobKindSettings.ShockDegrees), "shock: bones jitter (°)"),
+                K(kind, nameof(MobKindSettings.ShockHz), "shock: rate (Hz)"),
+                K(kind, nameof(MobKindSettings.ShockSquash), "shock: squash flicker (of height)"),
+                K(kind, nameof(MobKindSettings.ShockArmDegrees), "shock: arms jerk out (°)"),
+                K(kind, nameof(MobKindSettings.ShockRollDegrees), "shock: body shakes (°)"),
+            }),
+            new("Stomp (the player lands on its skull)", new TuningEntry[]
+            {
+                K(kind, nameof(MobKindSettings.StompBounce), "player bounces up (of a jump)"),
+                K(kind, nameof(MobKindSettings.SquashedSeconds), "broken, gone after (s)"),
+                K(kind, nameof(MobKindSettings.ShatterSpeed), "pieces fly out (m/s)"),
+                K(kind, nameof(MobKindSettings.ShatterLift), "pieces fly up (m/s)"),
+                K(kind, nameof(MobKindSettings.ShatterSpinDegrees), "pieces tumble (°/s)"),
+            }),
+            new("Pumpkin kick (at the player, from a team's pumpkin)", new TuningEntry[]
+            {
+                K(kind, nameof(MobKindSettings.KickReach), "goes for a pumpkin within (m)"),
+                K(kind, nameof(MobKindSettings.KickPlayerPrecedence), "kicks at the player within (m)"),
+                K(kind, nameof(MobKindSettings.KickOpponentMinMeters), "else passes to a skeleton from (m)"),
+                K(kind, nameof(MobKindSettings.KickOpponentMaxMeters), "else passes to a skeleton to (m)"),
+                K(kind, nameof(MobKindSettings.KickPassShort), "a pass lands in front of it (m)"),
+                K(kind, nameof(MobKindSettings.KickPuntMeters), "nobody to pass to: punts (m)"),
+                K(kind, nameof(MobKindSettings.KickRunSpeed), "runs behind it at (m/s)"),
+                K(kind, nameof(MobKindSettings.KickSeconds), "the kick takes (s)"),
+                K(kind, nameof(MobKindSettings.KickGiveUpSeconds), "gives up after (s)"),
+                K(kind, nameof(MobKindSettings.KickChaseReach), "chases a bouncing one within (m)"),
+            }),
+            new("Animation (procedural rig)", new TuningEntry[]
+            {
+                K(kind, nameof(MobKindSettings.StrideLength), "step length (m)"),
+                K(kind, nameof(MobKindSettings.SwayDegrees), "sway left and right (°)"),
+                K(kind, nameof(MobKindSettings.BobHeight), "bob (m)"),
+                K(kind, nameof(MobKindSettings.LegSwingDegrees), "leg swing (°)"),
+                K(kind, nameof(MobKindSettings.ArmSwingDegrees), "arm swing (°)"),
+                K(kind, nameof(MobKindSettings.LeanDegreesPerSpeed), "lean (° per m/s)"),
+                K(kind, nameof(MobKindSettings.HeadSpringHz), "head lag rate (Hz)"),
+                K(kind, nameof(MobKindSettings.HeadDamping), "head damping (1: no wobble)"),
+                K(kind, nameof(MobKindSettings.SquashStretch), "squash and stretch (×)"),
+            }),
+            Body(kind),
+            .. Wandering(kind),
+    ];
+
     private static TuningSection[] Wandering(MobKind kind, params TuningEntry[] moreWeights) =>
     [
         new("Wandering (when nothing else is going on)", new TuningEntry[]
@@ -416,115 +496,15 @@ public static class TuningLayout
                     new NodeEntry(MobNearRadius, "collide within (m)"), new NodeEntry(MobFarInterval, "farther: height every (frames)"),
                 }),
             }),
-            new("Skeleton",
-            [
-                new("Copycat (copies the player near it)", new TuningEntry[]
-                {
-                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicRadius), "copies within (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicSquash), "squash at a crouch (of height)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicSquashRate), "squash speed (/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicTurnRateDegrees), "turn to face the player (°/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.EchoDelayMinSeconds), "plays inputs late: from (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.EchoDelayMaxSeconds), "plays inputs late: to (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.AnticipationSeconds), "crouches before a jump (s)"),
-                }),
-                new("Copycat's body (moves by the copied inputs)", new TuningEntry[]
-                {
-                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicWalkSpeed), "sideways step (m/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicCrouchSpeed), "sideways step crouching (m/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicAcceleration), "step eases in: ground (/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicAirAcceleration), "step eases in: air (/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.MimicJumpVelocity), "jump take-off (m/s)"),
-                }),
-                new("Acts (standing still in front of the player)", new TuningEntry[]
-                {
-                    K(MobKind.Skeleton, nameof(MobKindSettings.ActGapMinSeconds), "gap between acts: from (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.ActGapMaxSeconds), "gap between acts: to (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.HeadBobWeight), "head bob (weight)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.WaddleWeight), "waddle (weight)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.HeadSpinWeight), "head spin (weight)"),
-                }),
-                new("Stun (the player's left click hits it)", new TuningEntry[]
-                {
-                    K(MobKind.Skeleton, nameof(MobKindSettings.StunSeconds), "stunned for (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.StunKnockMinMeters), "knocked back: from (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.StunKnockMaxMeters), "knocked back: to (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.StunKnockPerSpeed), "knocked back: + per m/s towards it (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.StunKnockLift), "knocked back: thrown up (m/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.ShockDegrees), "shock: bones jitter (°)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.ShockHz), "shock: rate (Hz)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.ShockSquash), "shock: squash flicker (of height)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.ShockArmDegrees), "shock: arms jerk out (°)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.ShockRollDegrees), "shock: body shakes (°)"),
-                }),
-                new("Stomp (the player lands on its skull)", new TuningEntry[]
-                {
-                    K(MobKind.Skeleton, nameof(MobKindSettings.StompBounce), "player bounces up (of a jump)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashedSeconds), "broken, gone after (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.ShatterSpeed), "pieces fly out (m/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.ShatterLift), "pieces fly up (m/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.ShatterSpinDegrees), "pieces tumble (°/s)"),
-                }),
-                new("Pumpkin kick (at the player, from a team's pumpkin)", new TuningEntry[]
-                {
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickReach), "goes for a pumpkin within (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickPlayerPrecedence), "kicks at the player within (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickOpponentMinMeters), "else passes to a skeleton from (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickOpponentMaxMeters), "else passes to a skeleton to (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickPassShort), "a pass lands in front of it (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickPuntMeters), "nobody to pass to: punts (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickRunSpeed), "runs behind it at (m/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickSeconds), "the kick takes (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickGiveUpSeconds), "gives up after (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickChaseReach), "chases a bouncing one within (m)"),
-                }),
-                new("Animation (procedural rig)", new TuningEntry[]
-                {
-                    K(MobKind.Skeleton, nameof(MobKindSettings.StrideLength), "step length (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.SwayDegrees), "sway left and right (°)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.BobHeight), "bob (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.LegSwingDegrees), "leg swing (°)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.ArmSwingDegrees), "arm swing (°)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.LeanDegreesPerSpeed), "lean (° per m/s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.HeadSpringHz), "head lag rate (Hz)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.HeadDamping), "head damping (1: no wobble)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.SquashStretch), "squash and stretch (×)"),
-                }),
-                Body(MobKind.Skeleton),
-                .. Wandering(MobKind.Skeleton),
-            ]),
+            new("Skeleton", Skeletal(MobKind.Skeleton)),
             new("Zombie",
             [
-                new("Sight (level, through hills and boulders)", new TuningEntry[]
+                new("Takes the player's ball (before anything else)", new TuningEntry[]
                 {
-                    K(MobKind.Zombie, nameof(MobKindSettings.SightRadius), "sees within (m)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.SightHalfAngleDegrees), "cone: half angle (°)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.CrouchSightRadius), "a crouching player within (m)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.StealRadius), "with the player within (m)"),
+                    K(MobKind.Zombie, nameof(MobKindSettings.StealBallRadius), "and a ball within (m of the player)"),
                 }),
-                new("Chase (the player walks 4.2 m/s)", new TuningEntry[]
-                {
-                    K(MobKind.Zombie, nameof(MobKindSettings.ChaseSpeed), "speed (m/s)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.ChaseTurnRateDegrees), "turn rate (°/s)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.ChaseMinSeconds), "gives up after at least (s)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.ChaseMaxSeconds), "gives up after at most (s)"),
-                }),
-                new("Giving up (confused, then it ignores the player)", new TuningEntry[]
-                {
-                    K(MobKind.Zombie, nameof(MobKindSettings.ConfusedMinSeconds), "confused at least (s)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.ConfusedMaxSeconds), "confused at most (s)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.IgnoreSeconds), "ignores the player for (s)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.ConfusedSpinDegrees), "spin (°/s)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.WobbleDegrees), "wobble (°)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.WobbleHz), "wobble rate (Hz)"),
-                }),
-                new("Hug (bumps against the player)", new TuningEntry[]
-                {
-                    K(MobKind.Zombie, nameof(MobKindSettings.HugRadius), "hugs within (m, feet to feet)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.HugPitchDegrees), "bump tilt (°)"),
-                    K(MobKind.Zombie, nameof(MobKindSettings.HugBumpHz), "bump rate (Hz)"),
-                }),
-                Body(MobKind.Zombie),
-                .. Wandering(MobKind.Zombie),
+                .. Skeletal(MobKind.Zombie),
             ]),
             new("Mummy",
             [

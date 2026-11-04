@@ -52,6 +52,32 @@ public sealed class MobSpawnSettings
     /// can sit up to one team short of <see cref="Count"/>. 1 … 1 spreads single mobs, as before teams.
     /// </summary>
     public int TeamSizeMin { get; set; } = 1;
+    /// <summary>
+    /// The field the mobs live in (<see cref="Goals.Field"/>), or null: the disc around the player as before.
+    /// In the field: exactly <see cref="FieldCounts"/> mobs of each kind (indexed by <see cref="MobKind"/>), in
+    /// teams of <see cref="FieldTeamMin"/> … <see cref="FieldTeamMax"/> around Poisson-disk centres at least
+    /// <see cref="FieldTeamSpacing"/> m apart (<see cref="PlayingField.Scatter"/>), <see cref="FieldMargin"/>
+    /// m inside its edges; nobody despawns for distance, and a mob whose time is up (squashed) is replaced
+    /// by one of its kind somewhere in the field, at least <see cref="FieldRespawnAway"/> m from the player.
+    /// </summary>
+    public PlayingField? Field { get; set; }
+    public int[] FieldCounts { get; set; } = [20, 20, 0, 0];
+    public int FieldTeamMin { get; set; } = 1;
+    public int FieldTeamMax { get; set; } = 4;
+    public float FieldTeamSpacing { get; set; } = 10f;
+    public float FieldMargin { get; set; } = 3f;
+    public float FieldRespawnAway { get; set; } = 15f;
+    /// <summary>How many mobs the field holds: the sum of <see cref="FieldCounts"/>.</summary>
+    public int FieldTotal
+    {
+        get
+        {
+            int total = 0;
+            foreach (int count in FieldCounts)
+                total += Math.Max(0, count);
+            return total;
+        }
+    }
     public int TeamSizeMax { get; set; } = 10;
     public float TeamSpacing { get; set; } = 1.5f;
 }
@@ -169,13 +195,92 @@ public static class MobSpawning
     /// the old size (the caller sizes its per-instance buffers to the capacity).
     /// Returns the store filled, the same one when it was the right size.
     /// </summary>
-    public static MobStore Refill(MobStore? store, MobSpawnSettings settings, Vector2 centre, int seed)
+    public static MobStore Refill(MobStore? store, MobSpawnSettings settings, Vector2 centre, int seed, Vector2 worldOffset = default)
     {
-        int count = Math.Max(0, settings.Count);
+        int count = settings.Field != null ? settings.FieldTotal : Math.Max(0, settings.Count);
         if (store == null || store.Capacity != count)
             store = new MobStore(count, seed);
-        FirstFill(store, settings, centre, seed);
+        if (settings.Field != null)
+            FillField(store, settings, settings.Field, seed, worldOffset);
+        else
+            FirstFill(store, settings, centre, seed);
         return store;
+    }
+
+    /// <summary>
+    /// Restarts <paramref name="store"/> from <paramref name="seed"/> and fills <paramref name="field"/> with the
+    /// settings' <see cref="MobSpawnSettings.FieldCounts"/>, in teams (sizes drawn per kind, the last cut to
+    /// fit) around Poisson-disk centres. Positions are scene XZ: the field's world XZ less
+    /// <paramref name="worldOffset"/> (<see cref="WorldOrigin.Offset"/>).
+    /// </summary>
+    public static void FillField(MobStore store, MobSpawnSettings settings, PlayingField field, int seed, Vector2 worldOffset)
+    {
+        store.Clear(seed);
+        int smallest = Math.Max(1, Math.Min(settings.FieldTeamMin, settings.FieldTeamMax));
+        int largest = Math.Max(smallest, Math.Max(settings.FieldTeamMin, settings.FieldTeamMax));
+        // The teams first (kind, size), then their centres, as many as there are.
+        Span<int> teamKind = stackalloc int[MaxFieldTeams], teamSize = stackalloc int[MaxFieldTeams];
+        int teams = 0;
+        for (int k = 0; k < MobKinds.Count && k < settings.FieldCounts.Length; k++)
+        {
+            for (int left = Math.Max(0, settings.FieldCounts[k]); left > 0 && teams < MaxFieldTeams;)
+            {
+                int size = Math.Min(left, DrawTeamSize(ref store.SpawnRng, smallest, largest));
+                teamKind[teams] = k;
+                teamSize[teams++] = size;
+                left -= size;
+            }
+        }
+        Span<Vector2> centres = stackalloc Vector2[teams];
+        field.Scatter(ref store.SpawnRng, centres, settings.FieldTeamSpacing, settings.FieldMargin);
+        for (int t = 0; t < teams; t++)
+        {
+            float spread = teamSize[t] > 1 ? Mathf.Max(0f, settings.TeamSpacing) * Mathf.Sqrt(teamSize[t]) : 0f;
+            for (int m = 0; m < teamSize[t] && store.Count < store.Capacity; m++)
+            {
+                Vector2 at = centres[t];
+                if (spread > 0f)
+                {
+                    Vector2 near = RingPoint(ref store.SpawnRng, centres[t], 0f, spread);
+                    if (field.Contains(near))
+                        at = near;
+                }
+                int i = store.Add(at - worldOffset, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi), (MobKind)teamKind[t]);
+                store.Kind[i] = (MobKind)teamKind[t];
+            }
+        }
+    }
+
+    /// <summary>The most teams a field fill makes (every mob alone at the most).</summary>
+    public const int MaxFieldTeams = 256;
+
+    /// <summary>
+    /// The field's per-frame pass (<see cref="Respawn"/> with a field): removes the mobs whose time is up and
+    /// adds one of each missing kind's somewhere in the field, at least
+    /// <see cref="MobSpawnSettings.FieldRespawnAway"/> from the player (<paramref name="player"/>, scene XZ; a
+    /// few tries, then anywhere). Nobody goes for distance. Returns how many it added.
+    /// </summary>
+    public static int RespawnField(MobStore store, MobSpawnSettings settings, PlayingField field, Vector2 player, Vector2 worldOffset)
+    {
+        for (int i = store.Count - 1; i >= 0; i--)
+            if (MobBrain.Gone(store, i))
+                store.RemoveAt(i);
+        int before = store.Count;
+        Span<int> have = stackalloc int[MobKinds.Count];
+        for (int i = 0; i < store.Count; i++)
+            have[(int)store.Kind[i]]++;
+        float away = settings.FieldRespawnAway;
+        for (int k = 0; k < MobKinds.Count && k < settings.FieldCounts.Length; k++)
+        {
+            for (; have[k] < settings.FieldCounts[k] && store.Count < store.Capacity; have[k]++)
+            {
+                Vector2 at = field.RandomPoint(ref store.SpawnRng, settings.FieldMargin) - worldOffset;
+                for (int tries = 0; tries < 8 && at.DistanceSquaredTo(player) < away * away; tries++)
+                    at = field.RandomPoint(ref store.SpawnRng, settings.FieldMargin) - worldOffset;
+                store.Add(at, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi), (MobKind)k);
+            }
+        }
+        return store.Count - before;
     }
 
     /// <summary>
@@ -188,8 +293,10 @@ public static class MobSpawning
     /// Removal moves the last mob into the freed slot (<see cref="MobStore.RemoveAt"/>),
     /// so mobs' indices change: anything kept per index outside the store is stale afterwards.
     /// </summary>
-    public static int Respawn(MobStore store, MobSpawnSettings settings, Vector2 centre)
+    public static int Respawn(MobStore store, MobSpawnSettings settings, Vector2 centre, Vector2 worldOffset = default)
     {
+        if (settings.Field != null)
+            return RespawnField(store, settings, settings.Field, centre, worldOffset);
         Radii(settings, out _, out float min, out float max, out float despawn);
         // Backwards: the mob RemoveAt moves into slot i comes from above i, so it has been checked.
         for (int i = store.Count - 1; i >= 0; i--)
@@ -261,8 +368,6 @@ public static class MobSpawning
                 kind = drawn;
             store.Kind[i] = kind;
         }
-        if (store.NewTeams.Count < store.Capacity)
-            store.NewTeams.Add(new MobTeam(kind, team, spread));
     }
 
     /// <summary>A team's size, <paramref name="smallest"/> … <paramref name="largest"/>; one size draws nothing.</summary>

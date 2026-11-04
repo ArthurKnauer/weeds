@@ -83,7 +83,7 @@ public partial class TestRunner
         return acting;
     }
 
-    [Test("Skeleton acts: only mirroring in front of the player and standing; none behind or beside it, none while copying a step, crouch or jump")]
+    [Test("Skeleton acts: only mirroring in front of the player and standing; none behind or beside it, none while copying a step or crouch")]
     private static void SkeletonActsInFrontStanding()
     {
         // In front (in the camera's view), behind the player, beside it (90° off the view).
@@ -96,7 +96,7 @@ public partial class TestRunner
         Check(acting[1] == 0, $"the skeleton behind the player acted for {acting[1]} frames");
         Check(acting[2] == 0, $"the skeleton beside the player (out of view) acted for {acting[2]} frames");
 
-        foreach ((string what, EchoSample move) in new[] { ("a sideways step", SteppingSideways), ("a crouch", CrouchingDown), ("a jump", Jumping) })
+        foreach ((string what, EchoSample move) in new[] { ("a sideways step", SteppingSideways), ("a crouch", CrouchingDown) })
         {
             Check(UntilActing(store, kinds, standing, 0), $"before {what} the skeleton in front didn't act within 10 s");
             MobSenses moving = FacingX(move);

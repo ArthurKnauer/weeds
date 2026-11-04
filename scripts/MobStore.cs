@@ -27,24 +27,6 @@ public enum MobAction : byte
     /// </summary>
     Mimic,
     /// <summary>
-    /// The zombie chases the player it saw (<see cref="MobBrain.SeesPlayer"/>): it turns toward
-    /// the player and shambles after it at <see cref="MobKindSettings.ChaseSpeed"/>;
-    /// <see cref="MobStore.Left"/> is the time (s) until it gives up (<see cref="Confused"/>).
-    /// </summary>
-    Chase,
-    /// <summary>
-    /// The zombie gave up its chase: it stands, spins slowly and wobbles;
-    /// <see cref="MobStore.Left"/> is the time to go (s). From the give-up on it ignores the
-    /// player for <see cref="MobKindSettings.IgnoreSeconds"/> (<see cref="MobStore.Cooldown"/>).
-    /// </summary>
-    Confused,
-    /// <summary>
-    /// The zombie reached the player (within <see cref="MobKindSettings.HugRadius"/>): it stands,
-    /// faces the player and bumps against it until the player leaves; <see cref="MobStore.Left"/>
-    /// is the time (s) into the current bump (<see cref="MobPose.Of"/>), not a time to go.
-    /// </summary>
-    Hug,
-    /// <summary>
     /// The mummy walked into a boulder: a short backward tilt (the bonk, the first
     /// <see cref="MobKindSettings.BonkSeconds"/>), then it stands spinning and wobbling, then
     /// it turns to a new heading away from the boulder. <see cref="MobStore.Left"/> is the time
@@ -102,6 +84,11 @@ public enum MobAction : byte
     /// stomp ends it as any other action; the player near doesn't turn it to copying.
     /// </summary>
     Kick,
+    /// <summary>
+    /// A skeleton or zombie strayed beyond the playing field: walk back until safely inside,
+    /// before copying or playing ball again. Hits and stomps still interrupt it.
+    /// </summary>
+    Return,
 }
 
 /// <summary>
@@ -245,14 +232,6 @@ public sealed class MobStore
     /// </summary>
     public uint SpawnRng;
 
-    /// <summary>
-    /// The teams the spawner added (<see cref="MobSpawning"/>) since the caller last emptied this:
-    /// <see cref="Mobs"/> tells them (<see cref="Mobs.TeamSpawned"/>) and empties it every frame. It holds
-    /// at most <see cref="Capacity"/> (a team has a mob at least), made that large at the start, so
-    /// spawning never allocates; teams past that, never emptied, aren't kept.
-    /// </summary>
-    public readonly List<MobTeam> NewTeams;
-
     /// <summary>The size of the team the spawner adds next (<see cref="MobSpawning"/>); 0: not drawn yet. Kept until it fits.</summary>
     public int NextTeam;
 
@@ -283,7 +262,6 @@ public sealed class MobStore
         Lift = new float[capacity];
         Anticipation = new float[capacity];
         Flight = new Vector3[capacity];
-        NewTeams = new List<MobTeam>(capacity);
         KickPumpkin = new int[capacity];
         KickSpot = new Vector2[capacity];
         KickReady = new bool[capacity];
@@ -385,13 +363,9 @@ public sealed class MobStore
         Seed = seed;
         _spawned = 0;
         NextTeam = 0;
-        NewTeams.Clear();
         SpawnRng = MobRandom.Seed(seed, SpawnStream);
     }
 }
-
-/// <summary>A team the spawner added: its kind, centre (scene XZ) and the radius (m) its mobs are spread over.</summary>
-public readonly record struct MobTeam(MobKind Kind, Vector2 Centre, float Spread);
 
 /// <summary>
 /// A small random generator on one <c>uint</c> of state, kept in an array per

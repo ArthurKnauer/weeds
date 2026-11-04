@@ -63,16 +63,13 @@ public static class MobBrain
     public const float MimicLetGo = 1f;
 
     /// <summary>
-    /// A hugging zombie lets go this far (m) beyond its <see cref="MobKindSettings.HugRadius"/>,
-    /// so a player on the rim doesn't flip it between hugging and chasing every frame.
-    /// </summary>
-    public const float HugLetGo = 0.5f;
-
-    /// <summary>
     /// A creeping tree lets go this far (m) beyond its <see cref="MobKindSettings.CreepRadius"/>,
     /// so a player on the rim doesn't flip it between creeping and wandering every frame.
     /// </summary>
     public const float CreepLetGo = 1f;
+
+    /// <summary>Skeletons and zombies return beyond this distance outside the field, until this far inside.</summary>
+    public const float FieldReturnDistance = 10f, FieldReturnInset = 3f;
 
     /// <summary>
     /// Advances every mob's action by <paramref name="dt"/> seconds and writes
@@ -86,12 +83,8 @@ public static class MobBrain
     /// Kind rules (a <c>switch</c> on the kind): what the skeleton goes for (a ball, copying the
     /// player within its <see cref="MobKindSettings.MimicRadius"/>, wandering) is chosen at the end of
     /// the step by its utility (<see cref="MobUtility"/>); copying (<see cref="MobAction.Mimic"/>), it
-    /// plays the player's moves late, a jump too, and doesn't hop at one. The zombie
-    /// chases a player it sees (<see cref="SeesPlayer"/>, <see cref="MobAction.Chase"/>) slower
-    /// than the player walks, gives up after a while (<see cref="MobAction.Confused"/>) and
-    /// then ignores the player (<see cref="MobStore.Cooldown"/>); within its
-    /// <see cref="MobKindSettings.HugRadius"/> it hugs (<see cref="MobAction.Hug"/>). These come
-    /// after the startle, so a jump still makes a chasing or hugging zombie hop. The mummy
+    /// plays the player's sideways steps and crouches late, ignoring jumps; the zombie is the skeleton's
+    /// clone in all this (<see cref="MobKinds.IsSkeletal"/>). The mummy
     /// walks long and turns little (its wander brain) and naps now and then (<see cref="MobAction.Nap"/>,
     /// <see cref="MobKindSettings.NapWeight"/>); the player within its <see cref="MobKindSettings.WakeRadius"/>
     /// wakes a napping mummy (<see cref="MobAction.Woken"/>: it jumps up and walks away from the
@@ -164,9 +157,8 @@ public static class MobBrain
     /// Whether mob <paramref name="i"/> can be startled now: not while it hops
     /// already (one hop per jump, the mummy's wake-up jump too) or naps (the mummy: it
     /// wakes only when the player comes within its
-    /// <see cref="MobKindSettings.WakeRadius"/>, jumping or not). A chasing, hugging or confused
-    /// zombie hops (a hop ends its chase; it may see the player and start a new one
-    /// afterwards), and so does a dizzy mummy (the hop ends its dizziness).
+    /// <see cref="MobKindSettings.WakeRadius"/>, jumping or not). A dizzy mummy hops (the hop ends
+    /// its dizziness).
     /// </summary>
     public static bool CanStartle(MobStore store, int i) => store.Action[i] switch
     {
@@ -246,8 +238,10 @@ public static class MobBrain
             {
                 switch (kind[i])
                 {
-                    case MobKind.Skeleton:
-                        // It doesn't hop at a jump: a copying one plays the jump itself, late (Echo).
+                    case MobKind.Skeleton or MobKind.Zombie:
+                        if (ReturnToField(store, i, kindSettings, senses, lifted, dt))
+                            continue;
+                        // Mirroring copies sideways steps and crouches, never jump presses.
                         hopRadius = 0f;
                         break;
                     case MobKind.Mummy:
@@ -276,8 +270,6 @@ public static class MobBrain
                 Begin(store, i, MobAction.Startled, Mathf.Max(0f, kindSettings!.HopSeconds));
                 continue;
             }
-            if (kindSettings != null && kind[i] == MobKind.Zombie && ZombieNotices(store, i, kindSettings, senses, toPlayer))
-                continue;
             bool done;
             switch (action[i])
             {
@@ -296,25 +288,6 @@ public static class MobBrain
                     float squash = crouching ? kindSettings.MimicSquash : 0f;
                     left[i] = Mathf.MoveToward(left[i], squash, Mathf.Max(0f, kindSettings.MimicSquashRate) * dt);
                     break;
-                case MobAction.Chase:
-                    // After the player, until it gives up: then confused, and deaf to the player for a while.
-                    done = kindSettings == null;
-                    if (done)
-                        break;
-                    left[i] -= dt;
-                    if (left[i] <= 0f)
-                    {
-                        Begin(store, i, MobAction.Confused, RangeOf(ref store.Rng[i], kindSettings!.ConfusedMinSeconds, kindSettings.ConfusedMaxSeconds));
-                        cooldown[i] = Mathf.Max(0f, kindSettings.IgnoreSeconds);
-                        break;
-                    }
-                    Vector2 toward = player - position[i];
-                    target[i] = HeadingTo(toward, heading[i]);
-                    heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, kindSettings!.ChaseTurnRateDegrees)) * dt);
-                    // Not into the player: it stops where the bodies touch (the hug starts before that).
-                    float reach = Mathf.Max(0f, toward.Length() - kindSettings.Radius - senses.PlayerRadius);
-                    desired[i] = Forward(heading[i]) * Mathf.Min(Mathf.Max(0f, kindSettings.ChaseSpeed) * dt, reach);
-                    break;
                 case MobAction.Creep:
                     // Unwatched (watched trees don't get here): face the player and move straight at it, up to the stop distance.
                     float creepLetGo = kindSettings == null ? -1f : kindSettings.CreepRadius + CreepLetGo;
@@ -329,25 +302,6 @@ public static class MobBrain
                     // Straight along the line to the player, so it never gets closer than the stop distance.
                     if (gap > 0f)
                         desired[i] = toPlayerStep / distance * Mathf.Min(Mathf.Max(0f, kindSettings.CreepSpeed) * dt, gap);
-                    break;
-                case MobAction.Hug:
-                    // Stands facing the player, bumping (Left: the time into the bump), until the player leaves.
-                    float release = kindSettings == null ? -1f : kindSettings.HugRadius + HugLetGo;
-                    done = toPlayer > release * release || kindSettings == null;
-                    if (done)
-                        break;
-                    target[i] = HeadingTo(player - position[i], heading[i]);
-                    heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, kindSettings!.ChaseTurnRateDegrees)) * dt);
-                    left[i] += dt;
-                    if (kindSettings.HugBumpHz > 0f)
-                        left[i] %= 1f / kindSettings.HugBumpHz; // keeps the phase, not a growing time
-                    break;
-                case MobAction.Confused:
-                    // A slow spin of the heading itself (no snap back at the end); the wobble is the pose's.
-                    heading[i] = WrapAngle(heading[i] + Mathf.DegToRad(kindSettings?.ConfusedSpinDegrees ?? 0f) * dt);
-                    target[i] = heading[i];
-                    left[i] -= dt;
-                    done = left[i] <= 0f;
                     break;
                 case MobAction.Dizzy:
                     // The bonk (standing, tilted back), then the spin; Left counts up, Cooldown down to the end.
@@ -426,11 +380,46 @@ public static class MobBrain
         return squashed;
     }
 
+    // Keep the field's teams near their pitch. Reactions and kicks already mid-swing finish first;
+    // returning takes priority over the player and balls until the mob is safely back inside.
+    private static bool ReturnToField(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float lifted, float dt)
+    {
+        bool returning = store.Action[i] == MobAction.Return;
+        if (senses.Field is not PlayingField field)
+        {
+            if (returning)
+                DrawNext(store, i, kind);
+            return false;
+        }
+        Vector2 world = store.Position[i] + senses.WorldOffset;
+        float inset = MathF.Min(FieldReturnInset, 0.25f * MathF.Min(field.Length, field.Width));
+        if (field.Contains(world, returning ? inset : -FieldReturnDistance))
+        {
+            if (returning)
+                DrawNext(store, i, kind);
+            return false;
+        }
+        if (!returning && (lifted > 0f || !MobUtility.Overridable(store, i)))
+            return false;
+        if (!returning)
+        {
+            Begin(store, i, MobAction.Return, 0f);
+            store.MimicVelocity[i] = Vector2.Zero;
+        }
+        Vector2 home = field.Centre - world;
+        store.TargetHeading[i] = HeadingTo(home, store.Heading[i]);
+        store.Heading[i] = TurnToward(store.Heading[i], store.TargetHeading[i], Mathf.DegToRad(kind.Brain.TurnRateDegrees) * dt);
+        Vector2 forward = Forward(store.Heading[i]);
+        float alignment = MathF.Max(0f, forward.Dot(home.Normalized()));
+        store.Desired[i] = forward * (MathF.Max(0f, kind.Brain.WalkSpeed) * dt * alignment);
+        return true;
+    }
+
     /// <summary>
     /// Stores where mob <paramref name="i"/> ended up (scene XZ) after the
     /// caller moved it by its wanted step. If it walks and got more than
     /// <see cref="BlockTolerance"/> short of that step (measured along it), its
-    /// walk ends and it turns next. Other actions that move (a zombie's chase) go on.
+    /// walk ends and it turns next. Other actions that move (a kick's run) go on.
     /// </summary>
     public static void Resolve(MobStore store, int i, Vector2 actual, MobBrainSettings settings)
     {
@@ -515,26 +504,6 @@ public static class MobBrain
     public static float WrapAngle(float angle) => angle - Mathf.Tau * Mathf.Ceil((angle - Mathf.Pi) / Mathf.Tau);
 
     /// <summary>
-    /// Whether a mob at <paramref name="position"/> facing <paramref name="heading"/> sees the player,
-    /// by <paramref name="kind"/>'s sight: within <see cref="MobKindSettings.SightRadius"/>
-    /// (<see cref="MobKindSettings.CrouchSightRadius"/> while the player crouches) and no more than
-    /// <see cref="MobKindSettings.SightHalfAngleDegrees"/> off its front. Level, no occlusion; a
-    /// player on the mob's spot counts as seen.
-    /// </summary>
-    public static bool SeesPlayer(in MobSenses senses, Vector2 position, float heading, MobKindSettings kind)
-    {
-        Vector2 to = senses.Player - position;
-        float range = senses.Crouching ? kind.CrouchSightRadius : kind.SightRadius;
-        float distanceSquared = to.LengthSquared();
-        if (distanceSquared >= range * range)
-            return false;
-        if (distanceSquared == 0f)
-            return true;
-        float cosHalf = Mathf.Cos(Mathf.DegToRad(Math.Clamp(kind.SightHalfAngleDegrees, 0f, 180f)));
-        return to.Dot(Forward(heading)) >= cosHalf * Mathf.Sqrt(distanceSquared);
-    }
-
-    /// <summary>
     /// Whether mob <paramref name="i"/> may be in view by <paramref name="kind"/>'s visual size, not its
     /// collision radius: the sphere of <see cref="MobKindSettings.WatchRadius"/> about the middle of its
     /// height above its ground (<see cref="MobStore.GroundHeight"/>), within
@@ -560,11 +529,9 @@ public static class MobBrain
     /// the strafe input mirrored (the player's right is its left, so facing the player it moves like
     /// a mirror image), plus its own walk to keep its distance (<see cref="Approach"/>), eases its velocity (<see cref="MobStore.MimicVelocity"/>) toward a sideways step
     /// at <see cref="MobKindSettings.MimicWalkSpeed"/> (<see cref="MobKindSettings.MimicCrouchSpeed"/>
-    /// while the player crouches), more slowly in the air. A jump press, played another
-    /// <see cref="MobKindSettings.AnticipationSeconds"/> later after crouching for it over that time
-    /// (<see cref="MobStore.Anticipation"/>, 0 … 1), takes it off at <see cref="MobKindSettings.MimicJumpVelocity"/>
-    /// if it stands (<paramref name="lifted"/>, last step's lift, is 0); in the air it flies on
-    /// (<see cref="MobStore.Flight"/>) until it lands, whatever the player does. Writes its wanted step
+    /// while the player crouches), more slowly in the air. Jump presses are ignored. An existing
+    /// flight (<paramref name="lifted"/>, last step's lift) continues until it lands.
+    /// Writes its wanted step
     /// and lift; returns whether the player held crouch at the delayed moment.
     /// </summary>
     public static bool Echo(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float lifted, float dt)
@@ -582,23 +549,6 @@ public static class MobBrain
 
         if (airborne)
             Fly(store, i, lifted, dt);
-        else
-        {
-            // Pressed an anticipation before the delayed moment: it takes off in this step. Pressed since: it crouches for it.
-            float anticipation = Mathf.Max(0f, kind.AnticipationSeconds);
-            double jumpAt = then - anticipation;
-            if (!double.IsPositiveInfinity(echo.NextJump(jumpAt - dt, jumpAt)))
-            {
-                store.Flight[i] = new Vector3(0f, Mathf.Max(0f, kind.MimicJumpVelocity), 0f);
-                Fly(store, i, 0f, dt);
-            }
-            else if (anticipation > 0f)
-            {
-                double press = echo.NextJump(jumpAt, then);
-                if (!double.IsPositiveInfinity(press))
-                    store.Anticipation[i] = (float)((then - press) / anticipation);
-            }
-        }
         store.Desired[i] = velocity * dt; // its own step, not the flight's (which has none sideways)
         return input.Crouching;
     }
@@ -700,31 +650,6 @@ public static class MobBrain
         store.Action[i] = next;
         store.Left[i] = left;
         store.TargetHeading[i] = store.Heading[i];
-    }
-
-    /// <summary>
-    /// The zombie's triggers, after the startle: a zombie that isn't ignoring the player
-    /// (<see cref="MobStore.Cooldown"/>) and sees it, or one already chasing, hugs within
-    /// <see cref="MobKindSettings.HugRadius"/>; one that sees it farther off starts a chase of
-    /// a drawn length. Not while it hugs, is confused or hops. True when it began an action.
-    /// </summary>
-    private static bool ZombieNotices(MobStore store, int i, MobKindSettings zombie, in MobSenses senses, float toPlayer)
-    {
-        MobAction now = store.Action[i];
-        if (now is MobAction.Hug or MobAction.Confused or MobAction.Startled or MobAction.Stunned)
-            return false;
-        bool chasing = now == MobAction.Chase;
-        if (!chasing && (store.Cooldown[i] > 0f || !SeesPlayer(senses, store.Position[i], store.Heading[i], zombie)))
-            return false;
-        if (toPlayer < zombie.HugRadius * zombie.HugRadius)
-        {
-            Begin(store, i, MobAction.Hug, 0f);
-            return true;
-        }
-        if (chasing)
-            return false;
-        Begin(store, i, MobAction.Chase, RangeOf(ref store.Rng[i], zombie.ChaseMinSeconds, zombie.ChaseMaxSeconds));
-        return true;
     }
 
     /// <summary>

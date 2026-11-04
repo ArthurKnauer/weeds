@@ -60,7 +60,7 @@ public partial class TestRunner
         // Other kinds don't copy.
         for (int k = 0; k < MobKinds.Count; k++)
         {
-            if ((MobKind)k == MobKind.Skeleton)
+            if (MobKinds.IsSkeletal((MobKind)k))
                 continue;
             (MobStore other, _) = MobsAt((MobKind)k, 5f);
             DecideFrames(other, kinds, senses, 60);
@@ -92,10 +92,10 @@ public partial class TestRunner
             $"skeletons at 10 m and 3 m do {store.Action[0]}, {store.Action[1]} after a jump, expected Mimic (no startle hop)");
         Check(store.Action[2] == MobAction.Wait, $"a skeleton at 16 m does {store.Action[2]} after a jump, expected to keep waiting");
 
-        // A zombie at 10 m doesn't hop (only the startle radius).
-        (MobStore zombie, _) = MobsAt(MobKind.Zombie, 10f);
-        MobBrain.Decide(zombie, kinds, standing with { Jumped = true }, SkeletonDt);
-        Check(zombie.Action[0] == MobAction.Wait, $"a zombie at 10 m does {zombie.Action[0]} after a jump");
+        // A mummy at 10 m doesn't hop (only the startle radius).
+        (MobStore mummy, _) = MobsAt(MobKind.Mummy, 10f);
+        MobBrain.Decide(mummy, kinds, standing with { Jumped = true }, SkeletonDt);
+        Check(mummy.Action[0] == MobAction.Wait, $"a mummy at 10 m does {mummy.Action[0]} after a jump");
     }
 
     [Test("Skeleton mimic: it squashes to ~0.6 of its height while the player crouches, and stands up again")]

@@ -14,6 +14,12 @@ public enum GhostPhase : byte
     FlyBy,
     /// <summary>Up into the sky; gone once high enough (<see cref="GhostFlight.Gone"/>).</summary>
     Leave,
+    /// <summary>Fetching a ball outside the playing field.</summary>
+    Fetch,
+    /// <summary>Carrying a ball toward the playing field's centre.</summary>
+    Carry,
+    /// <summary>Climbing about 20 m with a newly grabbed ball before turning toward the field.</summary>
+    LiftBall,
 }
 
 /// <summary>
@@ -36,6 +42,15 @@ public struct GhostState
     public float RiseTo;
     /// <summary>Seconds since it appeared.</summary>
     public float Age;
+    /// <summary>A retrieval ghost leaves this height behind before despawning; null uses the player's feet.</summary>
+    public float? LeaveFrom;
+    /// <summary>The current retrieval arc (scene space), its exit tangent, handle length, and progress (0–1).</summary>
+    public Vector3 ArcStart, ArcControl, ArcEnd, ArcExit;
+    public float ArcHandle, ArcProgress;
+    /// <summary>Whether the fetch is diving from its sweeping crest toward the ball.</summary>
+    public bool FetchDive;
+    /// <summary>Whether a ball is attached during the climb or the return arc.</summary>
+    public readonly bool Carrying => Phase is GhostPhase.LiftBall or GhostPhase.Carry;
     public uint Rng;
 
     /// <summary>Where it flies, a unit vector.</summary>
@@ -67,11 +82,17 @@ public struct GhostState
 /// </summary>
 public static class GhostFlight
 {
-    public const float RiseMetres = 5f, RiseSpeed = 2.5f;
-    public const float NoticeRadius = 30f, FlyByOffset = 1.5f, PassRadius = 3f, FlyBySpeed = 11f;
-    public const float LeaveSpeed = 13f, LeavePitchDegrees = 55f, GoneHeight = 60f, WanderSeconds = 40f;
-    public const float WanderSpeedMin = 3f, WanderSpeedMax = 8f, CourseSecondsMin = 2f, CourseSecondsMax = 5f;
+    public const float RiseMetres = 5f, RiseSpeed = 5f;
+    public const float NoticeRadius = 30f, FlyByOffset = 1.5f, PassRadius = 3f, FlyBySpeed = 22f;
+    public const float LeaveSpeed = 26f, LeavePitchDegrees = 55f, GoneHeight = 60f, WanderSeconds = 40f;
+    public const float WanderSpeedMin = 6f, WanderSpeedMax = 16f, CourseSecondsMin = 2f, CourseSecondsMax = 5f;
     public const float HeightMin = 3f, HeightMax = 10f;
+    /// <summary>The ball's offset in front of the face, pickup reach, release distance from the centre, and carrying height (m).</summary>
+    public const float CarryOffset = 1.2f, PickupReach = 1.5f, DropDistance = 5f, CarryHeight = 3f;
+    /// <summary>The ball's gentle horizontal speed toward the centre when released (m/s).</summary>
+    public const float DropSpeed = 3f;
+    /// <summary>The fetch's sweeping crest and the climb after pickup (m).</summary>
+    public const float FetchArcHeight = 12f, BallClimb = 20f;
     /// <summary>The fastest turn (deg/s) in each phase: lazy while wandering, sharp in the fly-by.</summary>
     public const float WanderTurnDegrees = 50f, FlyByTurnDegrees = 140f, LeaveTurnDegrees = 70f;
     /// <summary>How fast a turn rate may change (rad/s²), and how hard the turn chases its target (1/s).</summary>
@@ -87,7 +108,142 @@ public static class GhostFlight
 
     /// <summary>Whether it is gone: left, and <see cref="GoneHeight"/> above the player's feet (<paramref name="playerFeet"/>, scene Y).</summary>
     public static bool Gone(in GhostState ghost, float playerFeet) =>
-        ghost.Phase == GhostPhase.Leave && ghost.Position.Y > playerFeet + GoneHeight;
+        ghost.Phase == GhostPhase.Leave && ghost.Position.Y > (ghost.LeaveFrom ?? playerFeet) + GoneHeight;
+
+    /// <summary>
+    /// The exported mesh's +Y along flight and its textured face (-X) toward <paramref name="head"/>,
+    /// as far as perpendicular to flight allows. When the player lies along flight,
+    /// projects <paramref name="previousFace"/> into the
+    /// new flight plane, with a perpendicular fallback if that too lies along flight.
+    /// </summary>
+    public static Basis Orientation(in GhostState ghost, Vector3 head, Vector3 previousFace)
+    {
+        Vector3 up = ghost.Direction;
+        Vector3 toPlayer = head - ghost.Position;
+        Vector3 face = toPlayer - up * toPlayer.Dot(up);
+        if (face.LengthSquared() < 1e-6f)
+            face = previousFace - up * previousFace.Dot(up);
+        if (face.LengthSquared() < 1e-6f)
+        {
+            Vector3 fallback = MathF.Abs(up.Dot(Vector3.Up)) < 0.9f ? Vector3.Up : Vector3.Back;
+            face = fallback - up * fallback.Dot(up);
+        }
+        face = face.Normalized();
+        return new Basis(-face, up, up.Cross(face).Normalized());
+    }
+
+    /// <summary>Two turns about flight during the rise, easing out to face the player at the top (radians).</summary>
+    public static float RiseSpin(in GhostState ghost)
+    {
+        if (ghost.Phase != GhostPhase.Rise)
+            return 0f;
+        float remaining = Mathf.Clamp((ghost.RiseTo - ghost.Position.Y) / RiseMetres, 0f, 1f);
+        return 2f * Mathf.Tau * remaining * remaining;
+    }
+
+    /// <summary>
+    /// Begins a sweeping fetch: an elevated crest offset sideways from the direct line, then a dive
+    /// to the ball. The incoming flight direction is preserved at the start of each arc.
+    /// </summary>
+    public static void FetchBall(ref GhostState ghost, Vector3 ball)
+    {
+        Begin(ref ghost, GhostPhase.Fetch);
+        ghost.FetchDive = false;
+        Vector3 along = LevelDirection(ball - ghost.Position, ghost.Yaw);
+        Vector3 side = Vector3.Up.Cross(along) * ((ghost.Rng & 1u) == 0u ? 1f : -1f);
+        float sweep = MathF.Min(14f, ghost.Position.DistanceTo(ball) * 0.25f);
+        Vector3 crest = (ghost.Position + ball) * 0.5f + side * sweep;
+        crest.Y = MathF.Max(ghost.Position.Y, ball.Y) + FetchArcHeight;
+        BeginArc(ref ghost, crest, along);
+    }
+
+    /// <summary>Dives from the fetch's crest to the ball, levelling out for a moving pickup.</summary>
+    public static void DiveToBall(ref GhostState ghost, Vector3 ball)
+    {
+        ghost.FetchDive = true;
+        BeginArc(ref ghost, ball + Vector3.Up * (CarryOffset + 0.2f), LevelDirection(ball - ghost.Position, ghost.Yaw));
+    }
+
+    /// <summary>Curves upward after pickup, gaining <see cref="BallClimb"/> m without stopping.</summary>
+    public static void LiftBall(ref GhostState ghost)
+    {
+        Begin(ref ghost, GhostPhase.LiftBall);
+        Vector3 forward = LevelDirection(ghost.Direction, ghost.Yaw);
+        BeginArc(ref ghost, ghost.Position + forward * 8f + Vector3.Up * BallClimb, Vector3.Up);
+    }
+
+    /// <summary>Arcs from the climb toward the field centre, levelling out rather than braking to a halt.</summary>
+    public static void ReturnBall(ref GhostState ghost, Vector3 centre)
+    {
+        Begin(ref ghost, GhostPhase.Carry);
+        BeginArc(ref ghost, centre, LevelDirection(centre - ghost.Position, ghost.Yaw));
+    }
+
+    /// <summary>
+    /// Advances along the current cubic arc, keeping flight speed through pickup, climb and delivery.
+    /// Returns true at the end. Targets may move by updating <see cref="GhostState.ArcEnd"/> before a step.
+    /// </summary>
+    public static bool StepArc(ref GhostState ghost, float dt)
+    {
+        if (!(dt > 0f))
+            return ghost.ArcProgress >= 1f;
+        ghost.Age += dt;
+        ghost.PhaseTime += dt;
+        float before = ghost.Speed;
+        ghost.Speed = Mathf.MoveToward(before, FlyBySpeed, MaxAcceleration * dt);
+        ghost.SpeedRate = (ghost.Speed - before) / dt;
+        // Small substeps keep distance uniform through the tightest part of a sweeping curve.
+        const int substeps = 8;
+        for (int i = 0; i < substeps; i++)
+        {
+            float length = ArcTangent(ghost, ghost.ArcProgress).Length();
+            ghost.ArcProgress = MathF.Min(1f, ghost.ArcProgress + ghost.Speed * dt / (substeps * MathF.Max(0.1f, length)));
+        }
+        float progress = ghost.ArcProgress, remaining = 1f - progress;
+        Vector3 control = ghost.ArcEnd - ghost.ArcExit * ghost.ArcHandle;
+        ghost.Position = remaining * remaining * remaining * ghost.ArcStart
+            + 3f * remaining * remaining * progress * ghost.ArcControl
+            + 3f * remaining * progress * progress * control + progress * progress * progress * ghost.ArcEnd;
+        Vector3 tangent = ArcTangent(ghost, progress);
+        ghost.Yaw = MobBrain.HeadingTo(new Vector2(tangent.X, tangent.Z), ghost.Yaw);
+        ghost.Pitch = MathF.Atan2(tangent.Y, new Vector2(tangent.X, tangent.Z).Length());
+        ghost.YawRate = 0f;
+        ghost.PitchRate = 0f;
+        return progress >= 1f;
+    }
+
+    private static Vector3 ArcTangent(in GhostState ghost, float progress)
+    {
+        float remaining = 1f - progress;
+        Vector3 control = ghost.ArcEnd - ghost.ArcExit * ghost.ArcHandle;
+        return 3f * remaining * remaining * (ghost.ArcControl - ghost.ArcStart)
+            + 6f * remaining * progress * (control - ghost.ArcControl)
+            + 3f * progress * progress * (ghost.ArcEnd - control);
+    }
+
+    private static void BeginArc(ref GhostState ghost, Vector3 target, Vector3 exit)
+    {
+        ghost.ArcStart = ghost.Position;
+        ghost.ArcHandle = Math.Clamp(ghost.Position.DistanceTo(target) * 0.45f, 1f, 30f);
+        ghost.ArcControl = ghost.Position + ghost.Direction * ghost.ArcHandle;
+        ghost.ArcEnd = target;
+        ghost.ArcExit = exit;
+        ghost.ArcProgress = 0f;
+    }
+
+    private static Vector3 LevelDirection(Vector3 direction, float yaw)
+    {
+        Vector2 level = new(direction.X, direction.Z);
+        level = level.LengthSquared() > 1e-6f ? level.Normalized() : MobBrain.Forward(yaw);
+        return new Vector3(level.X, 0f, level.Y);
+    }
+
+    /// <summary>Leaves a completed or cancelled retrieval, climbing above its current height before despawning.</summary>
+    public static void Depart(ref GhostState ghost)
+    {
+        Begin(ref ghost, GhostPhase.Leave);
+        ghost.LeaveFrom = ghost.Position.Y;
+    }
 
     /// <summary>
     /// Advances <paramref name="ghost"/> by <paramref name="dt"/> s with the player's feet at

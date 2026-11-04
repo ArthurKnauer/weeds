@@ -31,14 +31,22 @@ public static class MobMesh
     /// <summary>The kind's model: assets/mobs/&lt;name&gt;.glb for a rigged kind (<see cref="IsRigged"/>), else &lt;name&gt;.obj.</summary>
     public static string Path(MobKind kind) => $"res://assets/mobs/{MobKinds.Name(kind)}.{(IsRigged(kind) ? "glb" : "obj")}";
 
-    /// <summary>The kinds with a rig (tools/export_spooky_mobs.py): the skeleton.</summary>
-    public static bool IsRigged(MobKind kind) => kind == MobKind.Skeleton;
+    /// <summary>The kinds with a rig (tools/export_spooky_mobs.py): the skeleton and the zombie, on the same six bones.</summary>
+    public static bool IsRigged(MobKind kind) => MobKinds.IsSkeletal(kind);
 
     /// <summary>The rigged kinds' shader (<see cref="RigMaterial"/>).</summary>
     public const string RigShaderPath = "res://shaders/mob_rig.gdshader";
 
-    /// <summary>How much bigger than its OBJ the kind is drawn: the skeleton 1.5 (2026-11-02), the others 1.</summary>
-    public static float Scale(MobKind kind) => kind == MobKind.Skeleton ? 1.5f : 1f;
+    /// <summary>
+    /// How much bigger than its OBJ the kind is drawn: the skeleton 1.5 (2026-11-02), the zombie as tall as
+    /// the skeleton (its mesh 1.581 m to the skeleton's 1.432), the others 1.
+    /// </summary>
+    public static float Scale(MobKind kind) => kind switch
+    {
+        MobKind.Skeleton => 1.5f,
+        MobKind.Zombie => 1.5f * 1.432f / 1.581f,
+        _ => 1f,
+    };
 
     /// <summary>
     /// A copy of the kind's mesh at its <see cref="Scale"/> (about the feet), so

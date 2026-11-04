@@ -198,12 +198,12 @@ public partial class TestRunner
         MobKindSettings[] kinds = MobKindSettings.Defaults();
         Check(kinds[(int)MobKind.Skeleton].Collides, "skeletons must collide");
         for (int k = 0; k < MobKinds.Count; k++)
-            Check((MobKind)k == MobKind.Skeleton || !kinds[k].Collides, $"{MobKinds.Name((MobKind)k)}s collide, the plan has only skeletons");
+            Check(MobKinds.IsSkeletal((MobKind)k) || !kinds[k].Collides, $"{MobKinds.Name((MobKind)k)}s collide, only the skeletons and zombies do");
 
-        // A zombie on a skeleton's spot: neither moves.
+        // A mummy on a skeleton's spot: neither moves.
         var store = new MobStore(2, 3);
         store.Add(Vector2.Zero, 0f, MobKind.Skeleton);
-        store.Add(Vector2.Zero, 0f, MobKind.Zombie);
+        store.Add(Vector2.Zero, 0f, MobKind.Mummy);
         for (int i = 0; i < 2; i++)
         {
             store.Action[i] = MobAction.Wait;

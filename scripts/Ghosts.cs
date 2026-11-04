@@ -13,6 +13,8 @@ namespace Meadow;
 /// over <see cref="FadeInSeconds"/> and bobs gently. At most <see cref="MaxGhosts"/>;
 /// gone once high above the player (<see cref="GhostFlight.Gone"/>). Time stop freezes them; positions
 /// are scene space and move with <see cref="WorldOrigin.Shifted"/>.
+/// Outside balls summon a free ghost (or a new one): it grabs the ball, carries it at its face back
+/// toward the field centre, drops it just before arriving, then climbs and leaves.
 /// </summary>
 public partial class Ghosts : Node3D
 {
@@ -24,6 +26,8 @@ public partial class Ghosts : Node3D
 
     public const int MaxGhosts = 8;
     public const float FadeInSeconds = 0.6f;
+    /// <summary>The additive material's maximum alpha, after fading in.</summary>
+    public const float Opacity = 0.5f;
     /// <summary>The ghost is drawn this size of its mesh (about 3 m): 1.5 m.</summary>
     public const float Size = 0.5f;
     public const float BobMetres = 0.15f, BobHz = 0.7f;
@@ -37,6 +41,8 @@ public partial class Ghosts : Node3D
         public GhostState State;
         public Node3D Node = null!;
         public StandardMaterial3D Material = null!;
+        /// <summary>The ball reserved for this retrieval, or -1 for a normal ghost.</summary>
+        public int Ball = -1;
         /// <summary>Which way its face last looked (unit, scene space).</summary>
         public Vector3 Face = Vector3.Back;
     }
@@ -52,8 +58,13 @@ public partial class Ghosts : Node3D
     public override void _ExitTree()
     {
         WorldOrigin.Shifted -= OnOriginShifted;
-        if (_mesh != null)
+        if (_mesh != null && GodotObject.IsInstanceValid(Pumpkins))
+        {
             Pumpkins.Scored -= OnScored;
+            Pumpkins.OutsideField -= OnOutsideField;
+            foreach (Ghost ghost in _ghosts)
+                Pumpkins.Drop(ghost.Ball, Vector3.Zero);
+        }
     }
 
     public override void _Ready()
@@ -70,18 +81,62 @@ public partial class Ghosts : Node3D
         _texture = GD.Load<Texture2D>("res://assets/ghost/ghost.png");
         _rng = MobRandom.Seed(Seed, -4);
         Pumpkins.Scored += OnScored;
+        Pumpkins.OutsideField += OnOutsideField;
     }
 
     private void OnOriginShifted(Vector3 shift)
     {
         foreach (Ghost ghost in _ghosts)
+        {
             ghost.State.Position -= shift;
+            ghost.State.RiseTo -= shift.Y;
+            ghost.State.ArcStart -= shift;
+            ghost.State.ArcControl -= shift;
+            ghost.State.ArcEnd -= shift;
+            if (ghost.State.LeaveFrom is float leaveFrom)
+                ghost.State.LeaveFrom = leaveFrom - shift.Y;
+        }
     }
 
-    private void OnScored(Vector3 at)
+    private void OnScored(Vector3 at) => Spawn(at);
+
+    // Reserve one ghost per outside ball, reusing a free one before spawning another at the field centre.
+    private void OnOutsideField(int ball, Vector3 at)
+    {
+        Ghost? nearest = null;
+        float distance = float.PositiveInfinity;
+        foreach (Ghost ghost in _ghosts)
+        {
+            if (ghost.Ball == ball)
+                return;
+            if (ghost.Ball >= 0 || ghost.State.Phase == GhostPhase.Leave)
+                continue;
+            float squared = ghost.State.Position.DistanceSquaredTo(at);
+            if (squared < distance)
+            {
+                nearest = ghost;
+                distance = squared;
+            }
+        }
+        if (nearest == null && Pumpkins.Goals?.Field is PlayingField field)
+        {
+            Vector3 centre = WorldOrigin.ToScene(field.Centre.X, 0f, field.Centre.Y);
+            centre.Y = GroundHeight(centre) + 1f;
+            nearest = Spawn(centre);
+        }
+        if (nearest == null)
+            return;
+        nearest.Ball = ball;
+        if (nearest.State.Phase != GhostPhase.Rise)
+        {
+            GhostFlight.FetchBall(ref nearest.State, at);
+        }
+    }
+
+    private Ghost? Spawn(Vector3 at)
     {
         if (_ghosts.Count >= MaxGhosts)
-            return;
+            return null;
         var material = new StandardMaterial3D
         {
             AlbedoTexture = _texture,
@@ -99,6 +154,7 @@ public partial class Ghosts : Node3D
         _ghosts.Add(ghost);
         Spawned++;
         Place(ghost);
+        return ghost;
     }
 
     public override void _Process(double delta)
@@ -111,8 +167,11 @@ public partial class Ghosts : Node3D
         {
             Ghost ghost = _ghosts[g];
             Vector3 p = ghost.State.Position;
-            float ground = _ground.TryGetHeight(new Vector3(p.X, 1e6f, p.Z), out float h) ? h : p.Y - 5f;
-            GhostFlight.Step(ref ghost.State, player, Target.CurrentEyeHeight, ground, dt);
+            if (ghost.Ball >= 0)
+                Retrieve(ghost, dt);
+            else
+                GhostFlight.Step(ref ghost.State, player, Target.CurrentEyeHeight, GroundHeight(p), dt);
+            KeepAboveGround(ghost);
             if (GhostFlight.Gone(ghost.State, player.Y))
             {
                 ghost.Node.QueueFree();
@@ -120,26 +179,101 @@ public partial class Ghosts : Node3D
                 continue;
             }
             Place(ghost);
+            if (ghost.State.Carrying)
+                Pumpkins.MoveCarried(ghost.Ball, ghost.Node.GlobalPosition - ghost.Node.GlobalBasis.X.Normalized() * GhostFlight.CarryOffset);
         }
     }
 
-    // The ghost's node where its flight is: its top (the mesh's +Y) along its flight, turned about that to
-    // face the player (its face, +Z, as near the player as the top allows), bobbing; faded in after it
-    // appeared. Hovering, its top points up.
+    // Sweep up and down to the ball, climb 20 m with it, then arc through the delivery and departure.
+    private void Retrieve(Ghost ghost, float dt)
+    {
+        ref GhostState state = ref ghost.State;
+        if (Pumpkins.Goals?.Field is not PlayingField field || Pumpkins.BallPosition(ghost.Ball) is not Vector3 ball
+            || (!state.Carrying && field.Contains(WorldOrigin.ToWorld(ball))))
+        {
+            Pumpkins.Drop(ghost.Ball, Vector3.Zero);
+            ghost.Ball = -1;
+            GhostFlight.Depart(ref state);
+            return;
+        }
+        if (state.Phase == GhostPhase.Rise)
+        {
+            GhostFlight.Step(ref state, Target.GlobalPosition, Target.CurrentEyeHeight, GroundHeight(state.Position), dt);
+            if (state.Phase != GhostPhase.Rise)
+                GhostFlight.FetchBall(ref state, ball);
+            return;
+        }
+        if (state.Phase == GhostPhase.Fetch)
+        {
+            Vector3 pickup = ball + Vector3.Up * (GhostFlight.CarryOffset + 0.2f);
+            if (state.FetchDive)
+                state.ArcEnd = pickup;
+            if (!GhostFlight.StepArc(ref state, dt))
+                return;
+            if (!state.FetchDive)
+            {
+                GhostFlight.DiveToBall(ref state, ball);
+                return;
+            }
+            if (state.Position.DistanceTo(pickup) <= GhostFlight.PickupReach && Pumpkins.Carry(ghost.Ball))
+                GhostFlight.LiftBall(ref state);
+            else
+                GhostFlight.DiveToBall(ref state, ball);
+            return;
+        }
+        Vector3 centre = WorldOrigin.ToScene(field.Centre.X, 0f, field.Centre.Y);
+        centre.Y = GroundHeight(centre) + GhostFlight.CarryHeight;
+        if (state.Phase == GhostPhase.LiftBall)
+        {
+            if (GhostFlight.StepArc(ref state, dt))
+                GhostFlight.ReturnBall(ref state, centre);
+            return;
+        }
+        GhostFlight.StepArc(ref state, dt);
+        Vector2 toCentre = field.Centre - WorldOrigin.ToWorld(state.Position);
+        if (toCentre.Length() > GhostFlight.DropDistance)
+            return;
+        Vector2 velocity = toCentre.Normalized() * GhostFlight.DropSpeed;
+        Pumpkins.Drop(ghost.Ball, new Vector3(velocity.X, 0f, velocity.Y));
+        ghost.Ball = -1;
+        GhostFlight.Depart(ref state);
+    }
+
+    // A geometric floor, including the visual bob and the attached ball's lowest possible point.
+    // Steering alone cannot prevent a descending curve from crossing a steep patch of terrain.
+    private void KeepAboveGround(Ghost ghost)
+    {
+        float clearance = ghost.State.Carrying ? GhostFlight.CarryOffset + PumpkinKicks.Radius : 1.25f;
+        float floor = GroundHeight(ghost.State.Position) + clearance + BobMetres;
+        ghost.State.Position.Y = MathF.Max(ghost.State.Position.Y, floor);
+    }
+
+    private float GroundHeight(Vector3 position) =>
+        _ground.TryGetHeight(new Vector3(position.X, 1e6f, position.Z), out float height) ? height : position.Y - 5f;
+
+    // The exported mesh's top is +Y, but its textured face is -X. Keep that face toward the player,
+    // perpendicular to the flight, with a spin during the rise; bob and fade in.
     private void Place(Ghost ghost)
     {
         ref GhostState s = ref ghost.State;
-        Vector3 up = s.Speed > 0.2f ? s.Direction : Vector3.Up;
-        Vector3 toPlayer = Target.GlobalPosition + new Vector3(0f, Target.CurrentEyeHeight, 0f) - s.Position;
-        Vector3 face = toPlayer - up * toPlayer.Dot(up);
-        if (face.LengthSquared() < 1e-6f)
-            face = ghost.Face; // the player straight along its flight: keep the last way it faced
-        face = face.Normalized();
-        ghost.Face = face;
-        Vector3 side = up.Cross(face);
-        var basis = new Basis(side, up, face).Scaled(Vector3.One * Size);
+        Vector3 head = Target.GlobalPosition + new Vector3(0f, Target.CurrentEyeHeight, 0f);
+        if (ghost.Ball >= 0 && Pumpkins.BallPosition(ghost.Ball) is Vector3 ball)
+            head = ball;
+        Basis orientation = GhostFlight.Orientation(s, head, ghost.Face);
+        // Remember the unspun face, so looking along flight doesn't accumulate the rise's spin each frame.
+        ghost.Face = -orientation.X;
+        orientation = orientation.Rotated(s.Direction, GhostFlight.RiseSpin(s));
+        Basis basis = orientation.Scaled(Vector3.One * Size);
         float bob = BobMetres * MathF.Sin(MathF.Tau * BobHz * s.Age);
-        ghost.Node.GlobalTransform = new Transform3D(basis, s.Position + new Vector3(0f, bob, 0f));
-        ghost.Material.AlbedoColor = new Color(1f, 1f, 1f, Mathf.Clamp(s.Age / FadeInSeconds, 0f, 1f));
+        Vector3 position = s.Position + new Vector3(0f, bob, 0f);
+        if (s.Carrying)
+        {
+            Vector3 front = position - orientation.X * GhostFlight.CarryOffset;
+            float lift = MathF.Max(0f, GroundHeight(front) + PumpkinKicks.Radius - front.Y);
+            position.Y += lift;
+            s.Position.Y += lift;
+        }
+        ghost.Node.GlobalTransform = new Transform3D(basis, position);
+        ghost.Material.AlbedoColor = new Color(1f, 1f, 1f, Opacity * Mathf.Clamp(s.Age / FadeInSeconds, 0f, 1f));
     }
 }

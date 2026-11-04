@@ -31,6 +31,14 @@ public static class MobKinds
 
     private static readonly string[] Names = ["skeleton", "zombie", "mummy", "tree"];
 
+    /// <summary>
+    /// Whether <paramref name="kind"/> is the skeleton or its clone, the zombie (zoomie.blend, the skeleton's
+    /// rig): rigged, the same size, the same settings to start with (<see cref="MobKindSettings.Defaults"/>)
+    /// and the same rules (copying, acts, stun, stomp, ball play), the zombie with a few of its own
+    /// (<see cref="MobKindSettings.StealRadius"/>, <see cref="MobKindSettings.KickAtPlayer"/>).
+    /// </summary>
+    public static bool IsSkeletal(MobKind kind) => kind is MobKind.Skeleton or MobKind.Zombie;
+
     /// <summary>The kind's name in lower case (<c>--mob-kind</c>, logs).</summary>
     public static string Name(MobKind kind) => Names[(int)kind];
 
@@ -81,7 +89,7 @@ public sealed class MobKindSettings
     // The skeleton's copycat (docs/spooky-mobs.md, *Behaviours*); the other kinds don't read these.
     /// <summary>
     /// Within this distance (m) of the player the skeleton copies it (<see cref="MobAction.Mimic"/>):
-    /// it hops when the player jumps, squashes while the player crouches and turns to face
+    /// it mirrors sideways steps, squashes while the player crouches and turns to face
     /// the player. It lets go beyond <see cref="MimicRadius"/> + <see cref="MobBrain.MimicLetGo"/>.
     /// </summary>
     public float MimicRadius { get; set; } = 15f;
@@ -155,6 +163,21 @@ public sealed class MobKindSettings
     public float KickGiveUpSeconds { get; set; } = 8f;
     public float KickChaseReach { get; set; } = 30f;
     /// <summary>
+    /// Whether the kind kicks at the player near the ball (<see cref="KickPlayerPrecedence"/>, or when the
+    /// player hit it last); else it only passes (the zombie). A pass goes to another mob of the same kind:
+    /// the nearest (the skeleton) or, with <see cref="KickPassRandom"/>, a random one (the zombie), between
+    /// <see cref="KickOpponentMinMeters"/> and <see cref="KickOpponentMaxMeters"/> from the ball.
+    /// </summary>
+    public bool KickAtPlayer { get; set; } = true;
+    public bool KickPassRandom { get; set; }
+    /// <summary>
+    /// The zombie takes the player's ball, before anything else (<see cref="MobUtility.StealScore"/>): within
+    /// <see cref="StealRadius"/> (m) of the player, with a ball within <see cref="StealBallRadius"/> of the
+    /// player, it runs straight at the ball and kicks it the way it faces. 0: the kind doesn't.
+    /// </summary>
+    public float StealRadius { get; set; }
+    public float StealBallRadius { get; set; }
+    /// <summary>
     /// The stomp (docs/spooky-mobs.md, task 21): the player coming down on the mob's skull breaks it
     /// apart (<see cref="MobAction.Squashed"/>), and this long (s) later it is gone (the spawner puts a new
     /// one out of sight). 0: it can't be stomped (every kind but the skeleton).
@@ -173,28 +196,26 @@ public sealed class MobKindSettings
     public float StompBounce { get; set; } = 1.1f;
     /// <summary>
     /// A copying skeleton plays the player's inputs (<see cref="PlayerEcho"/>: sideways steps
-    /// mirrored, jump presses, crouches) this late (s): each skeleton draws its own delay once,
+    /// mirrored, crouches) this late (s): each skeleton draws its own delay once,
     /// uniform between the two (<see cref="MobStore.EchoDelay"/>).
     /// </summary>
     public float EchoDelayMinSeconds { get; set; } = 0.01f;
     public float EchoDelayMaxSeconds { get; set; } = 0.2f;
     /// <summary>
-    /// How long (s) a copying skeleton crouches for a jump before it takes off
-    /// (anticipation): its copied jump comes this much later than its other moves.
+    /// Legacy copied-jump anticipation (s). Mirroring no longer reads this setting.
     /// </summary>
     public float AnticipationSeconds { get; set; } = 0.12f;
     /// <summary>
     /// A copying skeleton's own body, which the player's inputs drive (<see cref="MobBrain.Echo"/>), as
     /// the player's drive the player: a sideways step at <see cref="MimicWalkSpeed"/> (m/s;
     /// <see cref="MimicCrouchSpeed"/> crouching), eased toward at <see cref="MimicAcceleration"/> (1/s;
-    /// <see cref="MimicAirAcceleration"/> in the air), and a jump taking off at <see cref="MimicJumpVelocity"/>
-    /// (m/s) under <see cref="MobBrain.Gravity"/>. The defaults were the player's until its jump and air control
-    /// turned platformer-like (2026-11-03, <see cref="PlayerJump"/>): the skeleton's jump is as high, but slower and even.
+    /// <see cref="MimicAirAcceleration"/> in the air). Jump presses are ignored.
     /// </summary>
     public float MimicWalkSpeed { get; set; } = 4.2f;
     public float MimicCrouchSpeed { get; set; } = 2f;
     public float MimicAcceleration { get; set; } = 10f;
     public float MimicAirAcceleration { get; set; } = 2f;
+    /// <summary>Legacy copied-jump speed (m/s). Mirroring no longer reads this setting.</summary>
     public float MimicJumpVelocity { get; set; } = 10f;
     /// <summary>
     /// How far (m) a copying skeleton keeps from the player: each draws its own nearest distance
@@ -227,40 +248,9 @@ public sealed class MobKindSettings
     /// </summary>
     public float SquashStretch { get; set; } = 1f;
 
-    // The zombie's chase, give-up and hug (docs/spooky-mobs.md, *Behaviours*); the other kinds don't read these.
-    /// <summary>
-    /// The zombie sees the player within this distance (m) and <see cref="SightHalfAngleDegrees"/>
-    /// of its front (<see cref="MobBrain.SeesPlayer"/>); a crouching player only within
-    /// <see cref="CrouchSightRadius"/> (in the same cone).
-    /// </summary>
-    public float SightRadius { get; set; } = 25f;
-    public float SightHalfAngleDegrees { get; set; } = 60f;
-    public float CrouchSightRadius { get; set; } = 6f;
-    /// <summary>How fast the zombie chases (m/s): 0.8 × the player's walk (4.2 m/s), so it never catches a walking player.</summary>
-    public float ChaseSpeed { get; set; } = 3.4f;
-    /// <summary>How fast a chasing or hugging zombie turns to the player (degrees per second).</summary>
-    public float ChaseTurnRateDegrees { get; set; } = 180f;
-    /// <summary>A chase lasts a uniform time in [<see cref="ChaseMinSeconds"/>, <see cref="ChaseMaxSeconds"/>] (s), then it gives up.</summary>
-    public float ChaseMinSeconds { get; set; } = 5f;
-    public float ChaseMaxSeconds { get; set; } = 8f;
-    /// <summary>After giving up it stands confused (<see cref="MobAction.Confused"/>) a uniform time in this range (s).</summary>
-    public float ConfusedMinSeconds { get; set; } = 1f;
-    public float ConfusedMaxSeconds { get; set; } = 2f;
-    /// <summary>How long (s), from the give-up on, the zombie ignores the player (confusion included).</summary>
-    public float IgnoreSeconds { get; set; } = 10f;
-    /// <summary>The confused zombie's slow spin (degrees per second, a real turn of its heading).</summary>
-    public float ConfusedSpinDegrees { get; set; } = 90f;
-    /// <summary>The confused zombie's (and the dizzy mummy's) wobble: a roll of this amplitude (degrees) and rate (Hz).</summary>
+    /// <summary>The dizzy mummy's wobble: a roll of this amplitude (degrees) and rate (Hz).</summary>
     public float WobbleDegrees { get; set; } = 8f;
     public float WobbleHz { get; set; } = 1.5f;
-    /// <summary>
-    /// Within this distance (m, feet to feet) of a player it chases or sees, the zombie hugs
-    /// (<see cref="MobAction.Hug"/>) until the player is farther than this plus <see cref="MobBrain.HugLetGo"/>.
-    /// </summary>
-    public float HugRadius { get; set; } = 1f;
-    /// <summary>The hug's bumps: a forward pitch up to this (degrees), repeating at <see cref="HugBumpHz"/>.</summary>
-    public float HugPitchDegrees { get; set; } = 12f;
-    public float HugBumpHz { get; set; } = 1.5f;
 
     // The mummy's naps, wake-up, bonk and dizziness (docs/spooky-mobs.md, *Behaviours*); the other kinds don't read these.
     /// <summary>
@@ -356,7 +346,7 @@ public sealed class MobKindSettings
             (KickOpponentMinMeters, nameof(KickOpponentMinMeters)), (KickOpponentMaxMeters, nameof(KickOpponentMaxMeters)),
             (KickPassShort, nameof(KickPassShort)), (KickPuntMeters, nameof(KickPuntMeters)),
             (KickRunSpeed, nameof(KickRunSpeed)), (KickSeconds, nameof(KickSeconds)), (KickGiveUpSeconds, nameof(KickGiveUpSeconds)),
-            (KickChaseReach, nameof(KickChaseReach)),
+            (KickChaseReach, nameof(KickChaseReach)), (StealRadius, nameof(StealRadius)), (StealBallRadius, nameof(StealBallRadius)),
             (EchoDelayMinSeconds, nameof(EchoDelayMinSeconds)), (EchoDelayMaxSeconds, nameof(EchoDelayMaxSeconds)),
             (AnticipationSeconds, nameof(AnticipationSeconds)), (BobHeight, nameof(BobHeight)),
             (MimicWalkSpeed, nameof(MimicWalkSpeed)), (MimicCrouchSpeed, nameof(MimicCrouchSpeed)),
@@ -365,12 +355,7 @@ public sealed class MobKindSettings
             (MimicNearMinMeters, nameof(MimicNearMinMeters)), (MimicNearMaxMeters, nameof(MimicNearMaxMeters)),
             (MimicFarMinMeters, nameof(MimicFarMinMeters)), (MimicFarMaxMeters, nameof(MimicFarMaxMeters)),
             (LeanDegreesPerSpeed, nameof(LeanDegreesPerSpeed)), (HeadDamping, nameof(HeadDamping)), (SquashStretch, nameof(SquashStretch)),
-            (SightRadius, nameof(SightRadius)), (CrouchSightRadius, nameof(CrouchSightRadius)),
-            (ChaseSpeed, nameof(ChaseSpeed)), (ChaseTurnRateDegrees, nameof(ChaseTurnRateDegrees)),
-            (ChaseMinSeconds, nameof(ChaseMinSeconds)), (ChaseMaxSeconds, nameof(ChaseMaxSeconds)),
-            (ConfusedMinSeconds, nameof(ConfusedMinSeconds)), (ConfusedMaxSeconds, nameof(ConfusedMaxSeconds)),
-            (IgnoreSeconds, nameof(IgnoreSeconds)), (WobbleHz, nameof(WobbleHz)),
-            (HugRadius, nameof(HugRadius)), (HugBumpHz, nameof(HugBumpHz)),
+            (WobbleHz, nameof(WobbleHz)),
             (NapWeight, nameof(NapWeight)), (NapMinSeconds, nameof(NapMinSeconds)), (NapMaxSeconds, nameof(NapMaxSeconds)),
             (NapTipSeconds, nameof(NapTipSeconds)), (BackDepth, nameof(BackDepth)),
             (WakeRadius, nameof(WakeRadius)), (WakeSeconds, nameof(WakeSeconds)), (WakeTurnRateDegrees, nameof(WakeTurnRateDegrees)),
@@ -391,9 +376,8 @@ public sealed class MobKindSettings
         foreach ((float value, string name) in new[]
         {
             (ShockDegrees, nameof(ShockDegrees)), (ShockArmDegrees, nameof(ShockArmDegrees)), (ShockRollDegrees, nameof(ShockRollDegrees)),
-            (ConfusedSpinDegrees, nameof(ConfusedSpinDegrees)),
             (SwayDegrees, nameof(SwayDegrees)), (LegSwingDegrees, nameof(LegSwingDegrees)), (ArmSwingDegrees, nameof(ArmSwingDegrees)),
-            (WobbleDegrees, nameof(WobbleDegrees)), (HugPitchDegrees, nameof(HugPitchDegrees)),
+            (WobbleDegrees, nameof(WobbleDegrees)),
             (NapPitchDegrees, nameof(NapPitchDegrees)), (BonkPitchDegrees, nameof(BonkPitchDegrees)),
             (DizzySpinDegrees, nameof(DizzySpinDegrees)), (ShatterSpinDegrees, nameof(ShatterSpinDegrees)),
         })
@@ -403,11 +387,10 @@ public sealed class MobKindSettings
         }
         InRange(errors, MimicSquash, 0f, MobPose.MaxSquash);
         InRange(errors, ShockSquash, 0f, MaxShockSquash);
-        InRange(errors, SightHalfAngleDegrees, 0f, 180f);
         // The echo must still hold the moment a copying skeleton plays.
-        float echoed = MathF.Max(EchoDelayMinSeconds, EchoDelayMaxSeconds) + AnticipationSeconds;
+        float echoed = MathF.Max(EchoDelayMinSeconds, EchoDelayMaxSeconds);
         if (!(echoed < PlayerEcho.Span))
-            errors.Add($"{Name}: the longest echo delay plus AnticipationSeconds must stay under {PlayerEcho.Span} s (is {echoed}).");
+            errors.Add($"{Name}: the longest echo delay must stay under {PlayerEcho.Span} s (is {echoed}).");
         if (!(StrideLength > 0f && float.IsFinite(StrideLength)))
             errors.Add($"{Name}: StrideLength must be above 0 (is {StrideLength}).");
         if (!(HeadSpringHz > 0f && float.IsFinite(HeadSpringHz)))
@@ -444,23 +427,29 @@ public sealed class MobKindSettings
         for (int k = 0; k < kinds.Length; k++)
             kinds[k] = new MobKindSettings((MobKind)k);
 
-        MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
-        float skeletonScale = MobMesh.Scale(MobKind.Skeleton);
-        skeleton.Radius = 0.3f * skeletonScale;
-        skeleton.Height = 1.432f * skeletonScale;
-        skeleton.Collides = true;
-        skeleton.Brain.WalkSpeed = 2.4f; // twice the wander brain's default
-        skeleton.StunSeconds = 2f; // only the skeleton is stunned by the player's attack
-        skeleton.KickReach = 10f; // only the skeleton kicks pumpkins
-        skeleton.SquashedSeconds = 2f; // only the skeleton is stomped (broken apart) by a landing on it
-        skeleton.HeadBobWeight = 1f; // only the skeleton acts in front of the player
-        skeleton.WaddleWeight = 1f;
-        skeleton.HeadSpinWeight = 1f;
+        // The skeleton and its clone, the zombie (MobKinds.IsSkeletal): the same settings to start with.
+        foreach (MobKind kind in new[] { MobKind.Skeleton, MobKind.Zombie })
+        {
+            MobKindSettings skeletal = kinds[(int)kind];
+            float skeletonScale = MobMesh.Scale(MobKind.Skeleton);
+            skeletal.Radius = 0.3f * skeletonScale;
+            skeletal.Height = 1.432f * skeletonScale; // the zombie is scaled to the same height
+            skeletal.Collides = true;
+            skeletal.Brain.WalkSpeed = 2.4f; // twice the wander brain's default
+            skeletal.StunSeconds = 2f; // only they are stunned by the player's attack
+            skeletal.KickReach = 10f; // only they kick pumpkins
+            skeletal.SquashedSeconds = 2f; // only they are stomped (broken apart) by a landing on them
+            skeletal.HeadBobWeight = 1f; // only they act in front of the player
+            skeletal.WaddleWeight = 1f;
+            skeletal.HeadSpinWeight = 1f;
+        }
 
+        // The zombie's own ways: it plays with the zombies, not at the player, and takes a ball from the player.
         MobKindSettings zombie = kinds[(int)MobKind.Zombie];
-        zombie.Radius = 0.3f;
-        zombie.Height = 1.439f;
-        zombie.Brain.WalkSpeed = 0.9f;
+        zombie.KickAtPlayer = false;
+        zombie.KickPassRandom = true;
+        zombie.StealRadius = 12f;
+        zombie.StealBallRadius = 4f;
 
         MobKindSettings mummy = kinds[(int)MobKind.Mummy];
         mummy.Radius = 0.3f;

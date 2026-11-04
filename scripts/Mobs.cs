@@ -53,6 +53,14 @@ public partial class Mobs : Node3D, IBodies
     [Export] public Node Ground { get; set; } = null!;
     /// <summary>What far mobs stand on: the <see cref="IGround"/> without the boulders (the terrain).</summary>
     [Export] public Node Terrain { get; set; } = null!;
+    /// <summary>
+    /// The goals, whose field (<see cref="Goals.Field"/>) the mobs live in: none spawn until it is placed, then
+    /// <see cref="SkeletonCount"/> skeletons and <see cref="ZombieCount"/> zombies fill it in teams
+    /// (<see cref="MobSpawning.FillField"/>). None: the disc around the player as before.
+    /// </summary>
+    [Export] public Goals? Goals { get; set; }
+    [Export(PropertyHint.Range, "0,500,1")] public int SkeletonCount { get => _spawn.FieldCounts[(int)MobKind.Skeleton]; set => Respawning(_spawn.FieldCounts[(int)MobKind.Skeleton], value, v => _spawn.FieldCounts[(int)MobKind.Skeleton] = Math.Max(0, v)); }
+    [Export(PropertyHint.Range, "0,500,1")] public int ZombieCount { get => _spawn.FieldCounts[(int)MobKind.Zombie]; set => Respawning(_spawn.FieldCounts[(int)MobKind.Zombie], value, v => _spawn.FieldCounts[(int)MobKind.Zombie] = Math.Max(0, v)); }
 
     /// <summary>How many mobs there are; a change fills the disc anew next frame.</summary>
     [Export(PropertyHint.Range, "0,20000,1")] public int Count { get => _spawn.Count; set => Respawning(_spawn.Count, value, v => _spawn.Count = v); }
@@ -90,9 +98,6 @@ public partial class Mobs : Node3D, IBodies
     /// <summary>Every kind's settings, indexed by <see cref="MobKind"/> (<see cref="KindSettings"/>): what the brain and the kick planner read.</summary>
     public MobKindSettings[] Kinds => _kinds;
 
-    /// <summary>How far (m) from the player mobs despawn (<see cref="MobSpawnSettings.DespawnRadius"/>).</summary>
-    public float Despawn => Mathf.Max(_spawn.DespawnRadius, Mathf.Max(_spawn.SpawnMinRadius, _spawn.SpawnMaxRadius));
-
     /// <summary>The spawn mix: <paramref name="kind"/>'s weight (<see cref="MobSpawnSettings.KindWeights"/>).</summary>
     public float KindWeight(MobKind kind) => _spawn.KindWeights[(int)kind];
 
@@ -120,11 +125,8 @@ public partial class Mobs : Node3D, IBodies
     /// </summary>
     public event Action<MobEvent>? Happened;
 
-    /// <summary>The disc was filled anew (start, teleport, a count or seed change): every mob is new. Told before this frame's <see cref="TeamSpawned"/>.</summary>
+    /// <summary>The disc (or the field) was filled anew (start, teleport, a count or seed change): every mob is new.</summary>
     public event Action? Refilled;
-
-    /// <summary>A team of mobs was added (<see cref="MobTeam"/>), told at the end of <c>_Process</c>: the pumpkins (<see cref="Pumpkins"/>).</summary>
-    public event Action<MobTeam>? TeamSpawned;
 
     /// <summary>Floats per instance in the MultiMesh buffer: a 3×4 transform, then the custom data.</summary>
     public const int InstanceFloats = 16;
@@ -176,11 +178,23 @@ public partial class Mobs : Node3D, IBodies
     public override void _ExitTree()
     {
         WorldOrigin.Shifted -= OnOriginShifted;
+        if (Goals != null)
+            Goals.FieldPlaced -= OnFieldPlaced;
         foreach (MobDraw? draw in _draws)
             draw?.Free();
         Array.Clear(_draws);
         _store = null;
     }
+
+    // The field is placed: the mobs fill it next frame.
+    private void OnFieldPlaced(PlayingField field)
+    {
+        _spawn.Field = field;
+        _refill = true;
+    }
+
+    /// <summary>Scene XZ to world XZ: what <see cref="WorldOrigin"/> adds.</summary>
+    private static Vector2 WorldOffset => new(WorldOrigin.Offset.X, WorldOrigin.Offset.Y);
 
     private void OnOriginShifted(Vector3 shift)
     {
@@ -226,6 +240,8 @@ public partial class Mobs : Node3D, IBodies
         MobSpawning.ApplyFlags(_spawn, OS.GetCmdlineUserArgs());
 
         _store = new MobStore(Math.Max(0, Count), Seed);
+        if (Goals != null)
+            Goals.FieldPlaced += OnFieldPlaced;
         StandardMaterial3D material = MobMesh.Material(); // one for all kinds
         Rid scenario = GetWorld3D().Scenario;
         for (int k = 0; k < MobKinds.Count; k++)
@@ -252,19 +268,20 @@ public partial class Mobs : Node3D, IBodies
 
     public override void _Process(double delta)
     {
-        if (_store == null)
-            return;
+        if (_store == null || (Goals != null && _spawn.Field == null))
+            return; // with goals, none until their field is placed
         using var _ = FrameProfiler.Measure("Mobs");
         Vector3 target = Target.GlobalPosition;
         var centre = new Vector2(target.X, target.Z);
 
         // The player's _Ready places it after ours, so the first fill waits for the first frame.
         Vector2 world = WorldOrigin.ToWorld(target);
-        bool teleported = world.DistanceSquaredTo(_lastTargetWorld) > TeleportDistance * TeleportDistance;
+        // In the field the mobs stay put wherever the player goes.
+        bool teleported = _spawn.Field == null && world.DistanceSquaredTo(_lastTargetWorld) > TeleportDistance * TeleportDistance;
         bool refilledNow = _refill || teleported;
         if (refilledNow)
         {
-            MobStore refilled = MobSpawning.Refill(_store, _spawn, centre, Seed);
+            MobStore refilled = MobSpawning.Refill(_store, _spawn, centre, Seed, WorldOffset);
             if (refilled != _store)
             {
                 _store = refilled;
@@ -298,7 +315,7 @@ public partial class Mobs : Node3D, IBodies
         }
         _lastTargetWorld = world;
 
-        int added = MobSpawning.Respawn(store, _spawn, centre);
+        int added = MobSpawning.Respawn(store, _spawn, centre, WorldOffset);
         if (added > 0)
             PlaceOnGround(store, store.Count - added, centre);
         KeepBodies(store, centre);
@@ -307,9 +324,6 @@ public partial class Mobs : Node3D, IBodies
             Happened?.Invoke(happened);
         if (refilledNow)
             Refilled?.Invoke();
-        foreach (MobTeam team in store.NewTeams)
-            TeamSpawned?.Invoke(team);
-        store.NewTeams.Clear();
     }
 
     /// <summary>
@@ -408,6 +422,8 @@ public partial class Mobs : Node3D, IBodies
         var senses = new MobSenses
         {
             Player = player,
+            Field = _spawn.Field,
+            WorldOffset = WorldOffset,
             Crouching = Target.Crouching,
             Jumped = Target.JumpedThisFrame,
             Speed = Target.Speed,

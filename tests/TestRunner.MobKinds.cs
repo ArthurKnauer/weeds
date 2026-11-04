@@ -33,7 +33,9 @@ public partial class TestRunner
         for (int k = 0; k < kinds.Length; k++)
         {
             Check(kinds[k].Kind == (MobKind)k, $"kind settings {k} are for {kinds[k].Kind}");
-            float radius = ((MobKind)k == MobKind.Tree ? 0.6f : 0.3f) * MobMesh.Scale((MobKind)k);
+            // The zombie is the skeleton's clone: its radius too.
+            MobKind sized = MobKinds.IsSkeletal((MobKind)k) ? MobKind.Skeleton : (MobKind)k;
+            float radius = ((MobKind)k == MobKind.Tree ? 0.6f : 0.3f) * MobMesh.Scale(sized);
             Check(kinds[k].Radius == radius, $"{(MobKind)k} radius {kinds[k].Radius} m, the plan says {radius} m");
             Check(kinds[k].Height > 1f, $"{(MobKind)k} height {kinds[k].Height} m");
             for (int other = 0; other < k; other++)

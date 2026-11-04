@@ -2,9 +2,9 @@
 
     blender -b ~/Documents/assets/spooky/ghost/ghost.blend --python tools/export_ghost.py [-- out.glb]
 
-Takes the mesh "Ghost" alone, turned so its face looks along Blender's front (-Y, Godot's +Z; in the blend
-it looks along +X), its centre moved to its bounds' centre (it flies, scripts/Ghosts.cs turns it about
-there), +Y up, without a material: the blend's image paths
+Takes the mesh "Ghost" alone, turned a quarter about Blender's Z: its face, originally -Y,
+ends up along -X in the exported mesh (scripts/Ghosts.cs accounts for that), with +Y up.
+Its centre moves to its bounds' centre (it flies and turns about there), without a material: the blend's image paths
 are missing, so the game builds the material from T_Ghost.png (copied beside the glb as ghost.png,
 scaled to TEXTURE_SIZE, grayscale), with its alpha.
 """
@@ -22,7 +22,7 @@ TEXTURE_SIZE = 1024
 
 def centre():
     obj = bpy.data.objects[MESH]
-    # Its face looks along +X in the blend: turned a quarter so it looks along -Y, the front (Godot's +Z).
+    # Keep the existing export orientation: Blender's -Y face becomes -X, also -X in Godot.
     obj.data.transform(Matrix.Rotation(-math.pi / 2, 4, "Z"))
     corners = [Vector(c) for c in obj.bound_box]
     middle = sum(corners, Vector()) / 8

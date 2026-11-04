@@ -4,64 +4,27 @@ using Godot;
 namespace Meadow.Tests;
 
 // Tests of the goals (scripts/GoalLayout.cs) and the player's hit direction (PumpkinKicks.HitDirection):
-// the goals stand the same for a seed, sparse, inside their cells; a ball scores through the mouth either
+// the field's two goals stand at its ends; a ball scores through the mouth either
 // way, not wide of the posts, over the bar or without crossing. Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
-    [Test("Goals: Poisson disk, the same goals for a seed whatever order the cells are asked in, each in its own cell, never closer than 110 m, evenly spread")]
-    private static void GoalsLayout()
+    [Test("Goals: the field's two goals stand half its length ahead and behind its middle, across its long side")]
+    private static void GoalsField()
     {
-        var goals = new System.Collections.Generic.List<Goal>();
-        var cache = new System.Collections.Generic.Dictionary<Vector2I, bool>();
-        var backwards = new System.Collections.Generic.Dictionary<Vector2I, bool>();
-        const int half = 20;
-        // Asked from the far corner first, the answers are the same (they depend on the ranks only).
-        for (int z = half - 1; z >= -half; z--)
-            for (int x = half - 1; x >= -half; x--)
-                GoalLayout.InCell(x, z, 977, out _, backwards);
-        for (int z = -half; z < half; z++)
+        // Heading +X (90°): the goals 50 m to either side along X, their lines along Z.
+        (Goal ahead, Goal behind) = GoalLayout.Field(new Vector2(10f, 20f), Mathf.Pi / 2f, 100f);
+        Check(ahead.Centre.DistanceTo(new Vector2(60f, 20f)) < 1e-3f && behind.Centre.DistanceTo(new Vector2(-40f, 20f)) < 1e-3f,
+            $"goals at {ahead.Centre} and {behind.Centre}, expected (60, 20) and (-40, 20)");
+        // A ball rolling along the field through either goal scores; one rolling across the field doesn't.
+        foreach (Goal goal in new[] { ahead, behind })
         {
-            for (int x = -half; x < half; x++)
-            {
-                bool here = GoalLayout.InCell(x, z, 977, out Goal goal, cache);
-                bool again = GoalLayout.InCell(x, z, 977, out Goal same);
-                Check(here == again && goal == same && here == backwards[new Vector2I(x, z)], $"cell ({x}, {z}) changed between looks");
-                if (!here)
-                    continue;
-                Check(GoalLayout.CellOf(goal.Centre) == new Vector2I(x, z), $"the goal of cell ({x}, {z}) stands in {GoalLayout.CellOf(goal.Centre)}");
-                goals.Add(goal);
-            }
+            var at = new Vector3(goal.Centre.X, 2f, goal.Centre.Y);
+            Check(GoalLayout.Crosses(goal.Centre, goal.Yaw, 0f, at - new Vector3(1f, 0f, 0f), at + new Vector3(1f, 0f, 0f)),
+                $"a ball along the field through the goal at {goal.Centre} didn't score");
+            var beside = at + new Vector3(0.5f, 0f, 0f); // half a metre off the line, rolling along it
+            Check(!GoalLayout.Crosses(goal.Centre, goal.Yaw, 0f, beside - new Vector3(0f, 0f, 1f), beside + new Vector3(0f, 0f, 1f)),
+                $"a ball across the field beside the goal at {goal.Centre} scored");
         }
-        float closest = float.PositiveInfinity;
-        for (int i = 0; i < goals.Count; i++)
-            for (int j = i + 1; j < goals.Count; j++)
-                closest = MathF.Min(closest, goals[i].Centre.DistanceTo(goals[j].Centre));
-        Check(closest >= GoalLayout.MinSpacing, $"two goals stand {closest:F1} m apart, closer than {GoalLayout.MinSpacing} m");
-        float area = (2 * half * GoalLayout.CellSize) * (2 * half * GoalLayout.CellSize);
-        float perGoal = area / goals.Count;
-        Check(perGoal > 14000f && perGoal < 26000f, $"one goal per {perGoal:F0} m², expected about 20 000");
-        // Evenly spread, the gaps filled: dart throwing leaves hardly a spot farther than the spacing from every
-        // goal (it would have taken a candidate there); plain random placement at this density leaves
-        // e^(−λπr²) ≈ 15 %. Sampled on a 10 m grid inside the area, away from its edges.
-        int far = 0, spots = 0;
-        for (float z = -800f; z < 800f; z += 10f)
-        {
-            for (float x = -800f; x < 800f; x += 10f)
-            {
-                spots++;
-                var spot = new Vector2(x, z);
-                if (!goals.Exists(g => g.Centre.DistanceSquaredTo(spot) < GoalLayout.MinSpacing * GoalLayout.MinSpacing))
-                    far++;
-            }
-        }
-        float gaps = (float)far / spots;
-        Check(gaps < 0.03f, $"{gaps:P1} of the ground lies farther than {GoalLayout.MinSpacing} m from every goal (random placement: about 15 %): gaps not filled");
-        GD.Print($"    goal layout: one goal per {perGoal:F0} m², closest {closest:F0} m, {gaps:P1} of the ground farther than {GoalLayout.MinSpacing} m from a goal");
-        int other = 0;
-        for (int x = 0; x < 100; x++)
-            if (GoalLayout.InCell(x, 0, 977, out _) != GoalLayout.InCell(x, 0, 978, out _))
-                other++;
-        Check(other > 5, "another seed puts the goals in the same cells");
     }
 
     [Test("Goals: a ball through the mouth scores either way; wide of the posts, over the bar, under the foot or not crossing it doesn't")]

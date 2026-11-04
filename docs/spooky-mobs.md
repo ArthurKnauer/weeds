@@ -206,15 +206,10 @@ Measured in Blender 5.2 on 2026-11-01:
     25 m/s cap until it lands.
     Pumpkins freeze beyond 60 m once they lie still (a moving one goes on
     until it rests) and go with the mobs' despawn radius.
-  - *Goals* (`scripts/Goals.cs`, `GoalLayout.cs`): random but evenly
-    spread, Poisson-disk samples by dart throwing: one candidate per 55 m
-    world cell with a random rank, thrown in rank order, each kept unless
-    a goal kept before it stands within 110 m. So goals are never closer
-    than 110 m and the gaps are filled (hardly a spot lies farther than
-    110 m from a goal), about one per 20 000 m² (a few within view). It is
-    worked out locally per cell (a cache), so it is
-    the same wherever the player comes from. They stand within 160 m of
-    the player, turned any way: two white posts 12 m apart and a crossbar
+  - *Goals* (`scripts/Goals.cs`, `GoalLayout.cs`): two goals, one field:
+    the player's spawn point is the field's middle, its long side along
+    the way the player first faces, the goals 100 m apart (`FieldLength`),
+    one ahead and one behind, placed on the second frame. Each is two white posts 12 m apart and a crossbar
     6 m up, cylinders 0.2 m thick that a pumpkin bounces off (no net), the
     bar level over the higher post's foot. A pumpkin whose centre crosses
     the mouth (either way, between the posts, under the

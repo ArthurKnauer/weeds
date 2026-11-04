@@ -31,8 +31,8 @@ public partial class PlayerController : Node3D
     [Export] public Node? Bodies { get; set; }
 
     [ExportGroup("Movement")]
-    [Export] public float WalkSpeed { get; set; } = 8.4f;
-    [Export] public float SprintSpeed { get; set; } = 9f;
+    [Export] public float WalkSpeed { get; set; } = 16.8f;
+    [Export] public float SprintSpeed { get; set; } = 18f;
     [Export] public float GroundAcceleration { get; set; } = 10f;
     /// <summary>
     /// Air control, platformer style: steering in the air eases toward the input as fast as this
@@ -78,6 +78,12 @@ public partial class PlayerController : Node3D
     /// <summary>The shortest time (s) between two hits; a click sooner is dropped.</summary>
     [Export] public float AttackCooldown { get; set; } = 0.4f;
 
+    [ExportGroup("Dash")]
+    /// <summary>The dash (right mouse button, <see cref="PlayerDash"/>): how fast (m/s) and how long (s) it flies forward, and the wait (s) after it.</summary>
+    [Export] public float DashSpeed { get; set; } = 30f;
+    [Export] public float DashSeconds { get; set; } = 1f;
+    [Export] public float DashCooldown { get; set; } = 0.5f;
+
     [ExportGroup("Fly")]
     [Export] public float FlySpeed { get; set; } = 24f;
     [Export] public float FlySprintSpeed { get; set; } = 120f;
@@ -119,6 +125,10 @@ public partial class PlayerController : Node3D
     private IBodies? _bodies;
     private PlayerAttack _attack;
     private readonly PlayerJump _jump = new();
+    private readonly PlayerDash _dash = new();
+
+    /// <summary>Dashing (<see cref="PlayerDash"/>): flying forward fast, where the view looks.</summary>
+    public bool Dashing => _dash.Active;
     /// <summary>The horizontal speed (m/s) the feet last left the ground with: the air keeps it.</summary>
     private float _takeoffSpeed;
     private PlayerAvatar? _avatar;
@@ -459,7 +469,16 @@ public partial class PlayerController : Node3D
         if (AttackedThisFrame)
             Attacked?.Invoke();
         bool sprinting = !Crouching && InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
-        Vector3 position = Flying ? Fly(dt, input) : Walk(dt, input, sprinting);
+        bool dashPressed = InputEnabled && Input.IsActionJustPressed(InputActions.Dash);
+        if (_dash.Step(dt, dashPressed, DashSeconds, DashCooldown))
+        {
+            // Out of the dash: on at no more than a sprint, falling from where it got to.
+            Vector2 carried = new Vector2(_velocity.X, _velocity.Z).LimitLength(SprintSpeed);
+            _velocity = new Vector3(carried.X, 0f, carried.Y);
+            _takeoffSpeed = carried.Length();
+        }
+        bool dashing = _dash.Active;
+        Vector3 position = dashing ? Dash(dt) : Flying ? Fly(dt, input) : Walk(dt, input, sprinting);
         // Round the mobs first, then the boulders, so neither puts the player inside a boulder.
         // The velocity keeps pointing into a mob (unlike a boulder's blocked axis): pressing on, the
         // player keeps its speed and slides round it as soon as it steps aside.
@@ -501,8 +520,8 @@ public partial class PlayerController : Node3D
         Speed = horizontal.Length();
         Fall = inAir ? startY - position.Y : 0f;
         GlobalPosition = position;
-        AdvanceGait(dt, horizontal.Length(), wasGrounded, fallSpeed);
-        UpdateCamera(dt, horizontal.Length(), sprinting);
+        AdvanceGait(dt, horizontal.Length(), wasGrounded && !dashing, fallSpeed); // no footsteps while dashing
+        UpdateCamera(dt, horizontal.Length(), sprinting || dashing);
         // Posed in first person too, hidden: its scythe cuts the grass either way (GrassCutting).
         if (AttackedThisFrame)
             _avatar?.Attack();
@@ -556,6 +575,14 @@ public partial class PlayerController : Node3D
             JumpedThisFrame = true;
             _canDoubleJump = true;
         }
+        return GlobalPosition + _velocity * dt;
+    }
+
+    // The dash: straight where the view looks at DashSpeed, no gravity, steered by looking.
+    private Vector3 Dash(float dt)
+    {
+        Vector3 forward = -(Head?.GlobalBasis ?? GlobalBasis).Z;
+        _velocity = forward.Normalized() * DashSpeed;
         return GlobalPosition + _velocity * dt;
     }
 

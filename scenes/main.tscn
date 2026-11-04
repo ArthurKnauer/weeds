@@ -48,6 +48,8 @@
 [ext_resource type="Texture2D" uid="uid://by4mqqueleqoy" path="res://assets/moon/moon.png" id="47_moon"]
 [ext_resource type="Script" path="res://scripts/Bloom.cs" id="48_bloom"]
 [ext_resource type="Script" path="res://scripts/GrassCutting.cs" id="49_grass_cutting"]
+[ext_resource type="Script" path="res://scripts/Pumpkins.cs" id="50_pumpkins"]
+[ext_resource type="Script" path="res://scripts/PumpkinAudio.cs" id="51_pumpkin_audio"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -392,6 +394,12 @@ Target = NodePath("../Player")
 Ground = NodePath("../Boulders")
 Terrain = NodePath("../Terrain")
 
+[node name="Pumpkins" type="Node3D" parent="Mobs" node_paths=PackedStringArray("Mobs", "Target", "Ground")]
+script = ExtResource("50_pumpkins")
+Mobs = NodePath("..")
+Target = NodePath("../../Player")
+Ground = NodePath("../../Boulders")
+
 [node name="GrassCutting" type="Node" parent="." node_paths=PackedStringArray("Player", "Grass", "Ground")]
 script = ExtResource("49_grass_cutting")
 Player = NodePath("../Player")
@@ -592,6 +600,10 @@ Player = NodePath("../Player")
 [node name="MobAudio" type="Node3D" parent="." node_paths=PackedStringArray("Mobs")]
 script = ExtResource("45_mob_audio")
 Mobs = NodePath("../Mobs")
+
+[node name="PumpkinAudio" type="Node3D" parent="." node_paths=PackedStringArray("Pumpkins")]
+script = ExtResource("51_pumpkin_audio")
+Pumpkins = NodePath("../Mobs/Pumpkins")
 
 [node name="ShadingRate" type="Node" parent="." unique_id=1627690919 node_paths=PackedStringArray("Camera")]
 script = ExtResource("32_shading_rate")

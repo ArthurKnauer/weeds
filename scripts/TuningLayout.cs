@@ -465,6 +465,16 @@ public static class TuningLayout
                     K(MobKind.Skeleton, nameof(MobKindSettings.ShatterLift), "pieces fly up (m/s)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.ShatterSpinDegrees), "pieces tumble (°/s)"),
                 }),
+                new("Pumpkin kick (at the player, from a team's pumpkin)", new TuningEntry[]
+                {
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickReach), "goes for a pumpkin within (m)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickPlayerMinMeters), "with the player from (m)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickPlayerMaxMeters), "with the player to (m)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickRunSpeed), "runs behind it at (m/s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickSeconds), "the kick takes (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickGiveUpSeconds), "gives up after (s)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickChaseReach), "chases a bouncing one within (m)"),
+                }),
                 new("Animation (procedural rig)", new TuningEntry[]
                 {
                     K(MobKind.Skeleton, nameof(MobKindSettings.StrideLength), "step length (m)"),

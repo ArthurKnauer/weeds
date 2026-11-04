@@ -109,6 +109,9 @@ public static class MobRig
     private const float ActEdgeSeconds = 0.2f;
     private const float HeadBobDegrees = 18f, HeadBobHz = 2f, HeadBobDip = 0.03f;
     private const float WaddleRollDegrees = 9f, WaddleHz = 1.25f, WaddleLegDegrees = 16f, WaddleArmDegrees = 12f;
+    // The kick (MobAct.Kick): the right leg back KickBackDegrees by shortly before the contact, through to
+    // KickThroughDegrees forward just after it, then down; the arms fling KickArmDegrees out, the body leans back.
+    private const float KickBackDegrees = 45f, KickThroughDegrees = 80f, KickArmDegrees = 30f, KickLeanDegrees = 10f;
 
     // Fixed shape of the motion; the amounts users tune are in MobKindSettings.
     private const float ArmHangDegrees = 72f; // T-pose arms down to hanging
@@ -302,7 +305,7 @@ public static class MobRig
         if (shocked)
             squash += kind.ShockSquash * state.Shock * MathF.Sin(ShockWave(state, kind, ShockSquashRate, ShockSquashPhase));
         // The act: how far it shows (blend × its own ease in and out at the edges) and its parts.
-        float act = 0f, nod = 0f, waddle = 0f, spin = 0f;
+        float act = 0f, nod = 0f, waddle = 0f, spin = 0f, kick = 0f, kickOut = 0f;
         if (state.Act != MobAct.None)
         {
             float t = state.ActTime, blend = Ease(state.ActBlend);
@@ -324,6 +327,12 @@ public static class MobRig
                     float turn = MathF.Tau * Ease(state.ActLength > 0f ? Math.Clamp(t / state.ActLength, 0f, 1f) : 1f);
                     spin = Mathf.Wrap(turn, -MathF.PI, MathF.PI) * blend;
                     break;
+                case MobAct.Kick:
+                    // Its own curve starts and ends at rest: the blend only, not the edges' ease.
+                    float u = state.ActLength > 0f ? Math.Clamp(t / state.ActLength, 0f, 1f) : 1f;
+                    kick = KickSwing(u) * blend;
+                    kickOut = Math.Clamp(kick / Mathf.DegToRad(KickThroughDegrees), 0f, 1f);
+                    break;
             }
         }
         float up = Math.Clamp(1f - squash, 0.4f, 1.6f), across = 1f / MathF.Sqrt(up);
@@ -331,7 +340,8 @@ public static class MobRig
 
         // Torso: the lean, and the shoulders twisting against the hips.
         float twist = g * Mathf.DegToRad(TwistDegrees) * sinPhase;
-        Basis torsoTurn = new Basis(Vector3.Right, state.Lean.X) * new Basis(Vector3.Back, state.Lean.Y) * new Basis(Vector3.Up, twist);
+        Basis torsoTurn = new Basis(Vector3.Right, state.Lean.X - Mathf.DegToRad(KickLeanDegrees) * kickOut)
+            * new Basis(Vector3.Back, state.Lean.Y) * new Basis(Vector3.Up, twist);
         if (shocked)
             torsoTurn *= Jitter(state, kind, RigBone.Torso);
         Transform3D torso = root * About(pivots[(int)RigBone.Torso], torsoTurn);
@@ -370,6 +380,12 @@ public static class MobRig
             armL *= new Basis(Vector3.Back, armsOut);
             armR *= new Basis(Vector3.Back, -armsOut);
         }
+        if (kickOut > 0f)
+        {
+            float armsOut = Mathf.DegToRad(KickArmDegrees) * kickOut;
+            armL *= new Basis(Vector3.Back, armsOut);
+            armR *= new Basis(Vector3.Back, -armsOut);
+        }
         bones[(int)RigBone.ArmL] = torso * About(pivots[(int)RigBone.ArmL], armL);
         bones[(int)RigBone.ArmR] = torso * About(pivots[(int)RigBone.ArmR], armR);
 
@@ -386,6 +402,8 @@ public static class MobRig
             legL *= new Basis(Vector3.Left, step * MathF.Max(0f, waddle));
             legR *= new Basis(Vector3.Left, step * MathF.Max(0f, -waddle));
         }
+        if (kick != 0f)
+            legR *= new Basis(Vector3.Left, kick); // + forward, as the waddle lifts it
         if (shocked)
         {
             legL *= Jitter(state, kind, RigBone.LegL);
@@ -472,4 +490,20 @@ public static class MobRig
 
     // Eases 0 … 1 in and out.
     private static float Ease(float t) => SmoothStep(0f, 1f, t);
+
+    /// <summary>
+    /// The kicking leg's swing (radians, + forward) at <paramref name="u"/> (0 … 1) of the kick: eased back
+    /// until 0.1 before the contact (<see cref="MobActs.KickContactShare"/>), whipped through to the
+    /// follow-through 0.05 after it, then eased down to rest at the end. Zero at both ends.
+    /// </summary>
+    public static float KickSwing(float u)
+    {
+        float back = -Mathf.DegToRad(KickBackDegrees), through = Mathf.DegToRad(KickThroughDegrees);
+        float wound = MobActs.KickContactShare - 0.1f, swung = MobActs.KickContactShare + 0.05f;
+        if (u < wound)
+            return back * Ease(u / wound);
+        if (u < swung)
+            return Mathf.Lerp(back, through, Ease((u - wound) / (swung - wound)));
+        return through * (1f - Ease((u - swung) / (1f - swung)));
+    }
 }

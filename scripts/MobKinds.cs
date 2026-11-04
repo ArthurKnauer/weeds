@@ -133,6 +133,23 @@ public sealed class MobKindSettings
     public float StunKnockPerSpeed { get; set; } = 1f;
     public float StunKnockLift { get; set; } = 3f;
     /// <summary>
+    /// The pumpkin kick (<see cref="PumpkinKicks"/>, <see cref="MobAction.Kick"/>): with the player
+    /// <see cref="KickPlayerMinMeters"/> … <see cref="KickPlayerMaxMeters"/> from a mob of the kind within
+    /// <see cref="KickReach"/> of a resting pumpkin, the one of them closest to it runs round behind it at
+    /// <see cref="KickRunSpeed"/> (m/s) and kicks it at the player, the kick taking <see cref="KickSeconds"/>
+    /// (the foot meets it at <see cref="MobActs.KickContactShare"/> of that). It gives up after
+    /// <see cref="KickGiveUpSeconds"/> without getting there. A bouncing or rolling pumpkin draws the free one
+    /// nearest it within <see cref="KickChaseReach"/>, wherever the player is: it runs to where the pumpkin
+    /// will be, gets behind it and kicks it at the player. <see cref="KickReach"/> 0: the kind doesn't kick.
+    /// </summary>
+    public float KickReach { get; set; }
+    public float KickPlayerMinMeters { get; set; } = 10f;
+    public float KickPlayerMaxMeters { get; set; } = 20f;
+    public float KickRunSpeed { get; set; } = 3f;
+    public float KickSeconds { get; set; } = 0.8f;
+    public float KickGiveUpSeconds { get; set; } = 8f;
+    public float KickChaseReach { get; set; } = 30f;
+    /// <summary>
     /// The stomp (docs/spooky-mobs.md, task 21): the player coming down on the mob's skull breaks it
     /// apart (<see cref="MobAction.Squashed"/>), and this long (s) later it is gone (the spawner puts a new
     /// one out of sight). 0: it can't be stomped (every kind but the skeleton).
@@ -330,6 +347,9 @@ public sealed class MobKindSettings
             (StompBounce, nameof(StompBounce)), (StunKnockLift, nameof(StunKnockLift)),
             (StunKnockMinMeters, nameof(StunKnockMinMeters)), (StunKnockMaxMeters, nameof(StunKnockMaxMeters)),
             (StunKnockPerSpeed, nameof(StunKnockPerSpeed)),
+            (KickReach, nameof(KickReach)), (KickPlayerMinMeters, nameof(KickPlayerMinMeters)), (KickPlayerMaxMeters, nameof(KickPlayerMaxMeters)),
+            (KickRunSpeed, nameof(KickRunSpeed)), (KickSeconds, nameof(KickSeconds)), (KickGiveUpSeconds, nameof(KickGiveUpSeconds)),
+            (KickChaseReach, nameof(KickChaseReach)),
             (EchoDelayMinSeconds, nameof(EchoDelayMinSeconds)), (EchoDelayMaxSeconds, nameof(EchoDelayMaxSeconds)),
             (AnticipationSeconds, nameof(AnticipationSeconds)), (BobHeight, nameof(BobHeight)),
             (MimicWalkSpeed, nameof(MimicWalkSpeed)), (MimicCrouchSpeed, nameof(MimicCrouchSpeed)),
@@ -422,7 +442,9 @@ public sealed class MobKindSettings
         skeleton.Radius = 0.3f * skeletonScale;
         skeleton.Height = 1.432f * skeletonScale;
         skeleton.Collides = true;
+        skeleton.Brain.WalkSpeed = 2.4f; // twice the wander brain's default
         skeleton.StunSeconds = 2f; // only the skeleton is stunned by the player's attack
+        skeleton.KickReach = 10f; // only the skeleton kicks pumpkins
         skeleton.SquashedSeconds = 2f; // only the skeleton is stomped (broken apart) by a landing on it
         skeleton.HeadBobWeight = 1f; // only the skeleton acts in front of the player
         skeleton.WaddleWeight = 1f;

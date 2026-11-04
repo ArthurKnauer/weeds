@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Meadow;
@@ -90,6 +91,17 @@ public enum MobAction : byte
     /// spawner removes it (<see cref="MobSpawning.Respawn"/>). It never draws another action.
     /// </summary>
     Squashed,
+    /// <summary>
+    /// The skeleton kicks a pumpkin at the player (<see cref="PumpkinKicks.Plan"/> picks it,
+    /// <see cref="MobBrain"/> runs it): it runs round to the far side of the pumpkin
+    /// (<see cref="MobStore.KickSpot"/>, kept up to date by the planner) at
+    /// <see cref="MobKindSettings.KickRunSpeed"/>, faces the player and plays the kick
+    /// (<see cref="MobAct.Kick"/>, <see cref="MobStore.ActLeft"/> counting down), telling the
+    /// contact (<see cref="MobEventKind.Kicked"/>). <see cref="MobStore.Cooldown"/> is the time left
+    /// (s) to get there before it gives up, <see cref="MobStore.Left"/> unused (0). A hit or a
+    /// stomp ends it as any other action; the player near doesn't turn it to copying.
+    /// </summary>
+    Kick,
 }
 
 /// <summary>
@@ -142,6 +154,8 @@ public sealed class MobStore
     public readonly float[] TargetHeading;
     /// <summary>Each mob's random state (<see cref="MobRandom"/>).</summary>
     public readonly uint[] Rng;
+    /// <summary>Who the mob is: its number among the mobs added since the last <see cref="Clear"/>, kept as the store reorders (a pumpkin's last kicker, <see cref="KickablePumpkin.LastHitter"/>).</summary>
+    public readonly int[] Id;
     /// <summary>
     /// The step (XZ, m) each mob wants this frame, written by
     /// <see cref="MobBrain.Decide"/>; zero for a mob that isn't walking.
@@ -190,6 +204,9 @@ public sealed class MobStore
     /// (<see cref="MobBrain"/>, a stunned skeleton's <see cref="Lift"/> follows it). Zero on the ground.
     /// </summary>
     public readonly Vector3[] Flight;
+    /// <summary>The pumpkin a kicking skeleton goes for (<see cref="MobAction.Kick"/>): its id (<see cref="Pumpkins"/>), and where it lies (scene XZ).</summary>
+    public readonly int[] KickPumpkin;
+    public readonly Vector2[] KickSpot;
     /// <summary>The rig's springs and walk cycle (<see cref="MobRig"/>); <see cref="Add"/> starts them at rest.</summary>
     public readonly RigState[] Rig;
     /// <summary>
@@ -215,6 +232,14 @@ public sealed class MobStore
     /// </summary>
     public uint SpawnRng;
 
+    /// <summary>
+    /// The teams the spawner added (<see cref="MobSpawning"/>) since the caller last emptied this:
+    /// <see cref="Mobs"/> tells them (<see cref="Mobs.TeamSpawned"/>) and empties it every frame. It holds
+    /// at most <see cref="Capacity"/> (a team has a mob at least), made that large at the start, so
+    /// spawning never allocates; teams past that, never emptied, aren't kept.
+    /// </summary>
+    public readonly List<MobTeam> NewTeams;
+
     /// <summary>The size of the team the spawner adds next (<see cref="MobSpawning"/>); 0: not drawn yet. Kept until it fits.</summary>
     public int NextTeam;
 
@@ -235,6 +260,7 @@ public sealed class MobStore
         Left = new float[capacity];
         TargetHeading = new float[capacity];
         Rng = new uint[capacity];
+        Id = new int[capacity];
         Desired = new Vector2[capacity];
         Cooldown = new float[capacity];
         Velocity = new Vector2[capacity];
@@ -244,6 +270,9 @@ public sealed class MobStore
         Lift = new float[capacity];
         Anticipation = new float[capacity];
         Flight = new Vector3[capacity];
+        NewTeams = new List<MobTeam>(capacity);
+        KickPumpkin = new int[capacity];
+        KickSpot = new Vector2[capacity];
         Rig = new RigState[capacity];
         Act = new MobAct[capacity];
         ActLeft = new float[capacity];
@@ -269,6 +298,7 @@ public sealed class MobStore
         Action[i] = MobAction.Wait;
         Left[i] = 0f;
         TargetHeading[i] = heading;
+        Id[i] = _spawned;
         Rng[i] = MobRandom.Seed(Seed, _spawned++);
         Desired[i] = Vector2.Zero;
         Cooldown[i] = 0f;
@@ -280,6 +310,8 @@ public sealed class MobStore
         Lift[i] = 0f;
         Anticipation[i] = 0f;
         Flight[i] = Vector3.Zero;
+        KickPumpkin[i] = -1;
+        KickSpot[i] = Vector2.Zero;
         Rig[i] = default;
         Act[i] = MobAct.None;
         ActLeft[i] = MobActs.NoGap;
@@ -303,6 +335,7 @@ public sealed class MobStore
         Left[i] = Left[last];
         TargetHeading[i] = TargetHeading[last];
         Rng[i] = Rng[last];
+        Id[i] = Id[last];
         Desired[i] = Desired[last];
         Cooldown[i] = Cooldown[last];
         Velocity[i] = Velocity[last];
@@ -312,6 +345,8 @@ public sealed class MobStore
         Lift[i] = Lift[last];
         Anticipation[i] = Anticipation[last];
         Flight[i] = Flight[last];
+        KickPumpkin[i] = KickPumpkin[last];
+        KickSpot[i] = KickSpot[last];
         Rig[i] = Rig[last];
         Act[i] = Act[last];
         ActLeft[i] = ActLeft[last];
@@ -325,9 +360,13 @@ public sealed class MobStore
         Seed = seed;
         _spawned = 0;
         NextTeam = 0;
+        NewTeams.Clear();
         SpawnRng = MobRandom.Seed(seed, SpawnStream);
     }
 }
+
+/// <summary>A team the spawner added: its kind, centre (scene XZ) and the radius (m) its mobs are spread over.</summary>
+public readonly record struct MobTeam(MobKind Kind, Vector2 Centre, float Spread);
 
 /// <summary>
 /// A small random generator on one <c>uint</c> of state, kept in an array per

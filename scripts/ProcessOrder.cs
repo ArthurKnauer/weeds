@@ -11,6 +11,8 @@ namespace Meadow;
 /// <c>WindAudio</c> samples.</item>
 /// <item><see cref="CanopySim"/>: <c>CanopySim</c> steps the canopy near the
 /// player with this frame's wind and player position.</item>
+/// <item><see cref="Pumpkins"/>: <c>Pumpkins</c> sends the skeletons to kick them, before the
+/// mobs' step (at the default 0) plays the kicks.</item>
 /// <item>Everything else at the default 0, in tree order: followers of the
 /// player or camera (terrain, world data, grass, flowers, clouds, wind audio,
 /// distance markers, shading rate) and the HUD.</item>
@@ -25,6 +27,7 @@ public static class ProcessOrder
     public const int FloatingOrigin = -200;
     public const int Wind = -100;
     public const int CanopySim = -50;
+    public const int Pumpkins = -10;
     public const int Plants = 900;
     public const int Last = 1000;
 }

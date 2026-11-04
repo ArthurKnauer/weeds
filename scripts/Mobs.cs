@@ -87,6 +87,12 @@ public partial class Mobs : Node3D, IBodies
     /// </summary>
     public MobKindSettings KindSettings(MobKind kind) => _kinds[(int)kind];
 
+    /// <summary>Every kind's settings, indexed by <see cref="MobKind"/> (<see cref="KindSettings"/>): what the brain and the kick planner read.</summary>
+    public MobKindSettings[] Kinds => _kinds;
+
+    /// <summary>How far (m) from the player mobs despawn (<see cref="MobSpawnSettings.DespawnRadius"/>).</summary>
+    public float Despawn => Mathf.Max(_spawn.DespawnRadius, Mathf.Max(_spawn.SpawnMinRadius, _spawn.SpawnMaxRadius));
+
     /// <summary>The spawn mix: <paramref name="kind"/>'s weight (<see cref="MobSpawnSettings.KindWeights"/>).</summary>
     public float KindWeight(MobKind kind) => _spawn.KindWeights[(int)kind];
 
@@ -114,6 +120,12 @@ public partial class Mobs : Node3D, IBodies
     /// </summary>
     public event Action<MobEvent>? Happened;
 
+    /// <summary>The disc was filled anew (start, teleport, a count or seed change): every mob is new. Told before this frame's <see cref="TeamSpawned"/>.</summary>
+    public event Action? Refilled;
+
+    /// <summary>A team of mobs was added (<see cref="MobTeam"/>), told at the end of <c>_Process</c>: the pumpkins (<see cref="Pumpkins"/>).</summary>
+    public event Action<MobTeam>? TeamSpawned;
+
     /// <summary>Floats per instance in the MultiMesh buffer: a 3×4 transform, then the custom data.</summary>
     public const int InstanceFloats = 16;
 
@@ -127,6 +139,8 @@ public partial class Mobs : Node3D, IBodies
     /// store indices, so the respawn reordering the store doesn't matter.
     /// </summary>
     private MobBody[] _bodies = [];
+    /// <summary>Whose each of <see cref="_bodies"/> is: the mob's <see cref="MobStore.Id"/>.</summary>
+    private int[] _bodyMobs = [];
     private int _bodyCount;
     /// <summary>Each kind's settings (brain, collision radius, height), indexed by <see cref="MobKind"/>.</summary>
     private readonly MobKindSettings[] _kinds = MobKindSettings.Defaults();
@@ -247,7 +261,8 @@ public partial class Mobs : Node3D, IBodies
         // The player's _Ready places it after ours, so the first fill waits for the first frame.
         Vector2 world = WorldOrigin.ToWorld(target);
         bool teleported = world.DistanceSquaredTo(_lastTargetWorld) > TeleportDistance * TeleportDistance;
-        if (_refill || teleported)
+        bool refilledNow = _refill || teleported;
+        if (refilledNow)
         {
             MobStore refilled = MobSpawning.Refill(_store, _spawn, centre, Seed);
             if (refilled != _store)
@@ -290,6 +305,11 @@ public partial class Mobs : Node3D, IBodies
         Draw(store, centre, dt);
         foreach (MobEvent happened in _events)
             Happened?.Invoke(happened);
+        if (refilledNow)
+            Refilled?.Invoke();
+        foreach (MobTeam team in store.NewTeams)
+            TeamSpawned?.Invoke(team);
+        store.NewTeams.Clear();
     }
 
     /// <summary>
@@ -307,8 +327,39 @@ public partial class Mobs : Node3D, IBodies
             if (!MobBody.Has(store, i, kind) || store.Position[i].DistanceSquaredTo(centre) >= nearSquared)
                 continue;
             if (_bodyCount == _bodies.Length)
+            {
                 Array.Resize(ref _bodies, Math.Max(16, 2 * _bodies.Length));
+                Array.Resize(ref _bodyMobs, _bodies.Length);
+            }
+            _bodyMobs[_bodyCount] = store.Id[i];
             _bodies[_bodyCount++] = MobBody.Of(store, i, kind, store.Position[i]);
+        }
+    }
+
+    /// <summary>
+    /// The bodies of the near mobs that collide, as they stood at the end of the last frame (the
+    /// pumpkins bounce off them, <see cref="Pumpkins"/>), and whose each is (<see cref="MobStore.Id"/>).
+    /// </summary>
+    public ReadOnlySpan<MobBody> NearBodies => _bodies.AsSpan(0, _bodyCount);
+    public ReadOnlySpan<int> NearBodyMobs => _bodyMobs.AsSpan(0, _bodyCount);
+
+    /// <summary>
+    /// A pumpkin flew into mob <paramref name="id"/> (<see cref="MobStore.Id"/>) at <paramref name="velocity"/>
+    /// (XZ, m/s) from <paramref name="from"/> (scene XZ) hard enough: it is stunned and knocked back
+    /// (<see cref="MobBrain.StunFrom"/>), told at once (<see cref="Happened"/>: the rattle). A mob gone
+    /// since, or one that can't be stunned, nothing.
+    /// </summary>
+    public void Stun(int id, Vector2 from, Vector2 velocity)
+    {
+        if (_store == null)
+            return;
+        for (int i = 0; i < _store.Count; i++)
+        {
+            if (_store.Id[i] != id)
+                continue;
+            if (MobBrain.StunFrom(_store, i, _kinds[(int)_store.Kind[i]], from, velocity))
+                Happened?.Invoke(MobEvent.Of(_store, i, MobEventKind.Stunned));
+            return;
         }
     }
 

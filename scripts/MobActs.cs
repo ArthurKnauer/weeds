@@ -18,6 +18,12 @@ public enum MobAct : byte
     Waddle,
     /// <summary>The skull turns a full turn about its neck, eased in and out, the body still.</summary>
     HeadSpin,
+    /// <summary>
+    /// The right leg swings back, then through the pumpkin and up, then down (<see cref="MobAction.Kick"/>):
+    /// the brain plays it, not <see cref="MobActs.Step"/>, and the foot meets the pumpkin at
+    /// <see cref="MobActs.KickContactShare"/> of its length.
+    /// </summary>
+    Kick,
 }
 
 /// <summary>
@@ -36,6 +42,9 @@ public static class MobActs
 {
     /// <summary><see cref="MobStore.ActLeft"/> of a mob that may not act now: no gap drawn yet (one is when it may).</summary>
     public const float NoGap = -1f;
+
+    /// <summary>The share of the kick (<see cref="MobAct.Kick"/>) at which the foot meets the pumpkin.</summary>
+    public const float KickContactShare = 0.55f;
 
     /// <summary>A copied step slower than this (m/s) still counts as standing.</summary>
     public const float StillSpeed = 0.05f;
@@ -115,6 +124,8 @@ public static class MobActs
         for (int i = 0; i < store.Count; i++)
         {
             MobKindSettings kind = kinds[(int)store.Kind[i]];
+            if (store.Action[i] == MobAction.Kick && act[i] == MobAct.Kick)
+                continue; // the brain plays the kick (MobBrain.Kick)
             if (!Acts(kind) || !CanAct(store, i, kind, senses, dt))
             {
                 // Cut off (the rig fades it out); the gap starts again once it may act.

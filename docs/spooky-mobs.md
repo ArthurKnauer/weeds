@@ -141,6 +141,47 @@ Measured in Blender 5.2 on 2026-11-01:
     *head bob* to a beat, a *waddle* on the spot, or a full *head spin*.
     A copied step, crouch or jump cuts the act off (it fades out) and the
     gap starts again; turned away from, it stops.
+  - *Pumpkin kick:* every skeleton team gets a pumpkin, lying 1.5–3 m
+    outside the team (`scripts/Pumpkins.cs`; the mesh is
+    `assets/pumpkin/pumpkin.glb` from `tools/export_pumpkin.py`, albedo and
+    emissive at 1024², the other maps left out). It is a rigid body, a
+    sphere 1.2 m across (the 0.3 m mesh drawn 4× larger), rolling on a 9 × 9 m height-field patch of the
+    ground under it (boulder tops included). It bounces like a soccer
+    ball (keeping 0.75 of its speed into the ground), rolls with a
+    resistance of 0.12 g (it stays put on slopes up to ~10°), and bounces
+    off the player's body (a capsule). With the player 10–20 m from a skeleton
+    within 10 m of a resting pumpkin, the free skeleton closest to the
+    pumpkin runs (3 m/s) round to its far side, faces the player and
+    kicks (0.8 s: the right leg back, through, down); the foot meets it
+    at 55 % and throws it in a ballistic arc at the player's chest (flight
+    time 0.5 s + 0.06 s/m). The player near doesn't turn the kicker to
+    copying; a hit stuns it and ends the kick; it gives up after 8 s. A
+    bouncing or rolling pumpkin (down at least once since its last throw;
+    in its first flight it draws nobody) draws the skeleton nearest it
+    within 30 m, wherever the player is, whatever that one does (copying,
+    wandering, going for a resting pumpkin; not stunned, in the air or
+    mid-swing, nor chasing another moving ball), but never the one that
+    hit it last; once a second it picks again, and a nearer skeleton takes
+    the chase over (the ranges, 10 m and the player 10–20 m, are only
+    for pumpkins lying still); one nobody has hit yet (rolled by the player walking into
+    it) draws nobody: it runs to where the ball
+    will be when its foot can meet it (rolling on, slowing by the rolling
+    resistance), gets behind it and kicks it at the player; the foot
+    misses a ball more than 1.2 m off the ground or out of reach. So the
+    skeletons keep a rally going round the player. The skeletons near a
+    pumpkin have bodies (capsules) it bounces off; one flying into a
+    skeleton at 6 m/s or more stuns it (the attack's stun, knocked back
+    away from the ball), but not the skeleton whose kick it was, for
+    0.5 s. Pumpkins fly at most 25 m/s. The
+    player's attack meeting a pumpkin (in the air or on the ground in
+    front) knocks it 12 m back the way the player faces, in the same arcs.
+    Pumpkins freeze beyond 60 m and go with the mobs' despawn radius.
+    *Sounds* (`scripts/PumpkinAudio.cs`): a kick plays `ball_kick_01` and
+    `_02` together, mixed by a random share (equal power); a bounce off
+    the ground plays one of the eight `ball_hit_NN` (split from
+    `ball_hit_grass.wav` with `tools/split_sounds.py`), at −4 dB for an
+    impact of 10 m/s or more and quieter with the speed in amplitude
+    (−20 dB at a tenth); bounces under 1 m/s are silent.
 - **Zombie, the brain-seeker who never gets anywhere.** When it sees the
   player (within 25 m and in its ±60° front cone, or within 6 m if the
   player is crouching), it *chases* at 0.8 × the player's walk speed

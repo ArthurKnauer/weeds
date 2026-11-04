@@ -105,7 +105,9 @@ public static class MobBrain
     /// meets: <see cref="MobAction.Stunned"/>, on a timer, no turn or copy and no hop at a jump, knocked
     /// back from the player and falling until it lands (<see cref="MobStore.Flight"/>,
     /// <see cref="MobKindSettings.StunKnockMinMeters"/>), then standing; a new hit starts the time again; then it draws
-    /// a wander action (and copies again if the player is near). A hit never harms it. Before the attack even, the player coming down on the skull of a mob of a
+    /// a wander action (and copies again if the player is near). A hit never harms it. A skeleton the pumpkin planner
+    /// sent (<see cref="MobAction.Kick"/>, <see cref="PumpkinKicks.Plan"/>) runs behind its pumpkin and kicks
+    /// it (<see cref="Kick"/>); the player near doesn't turn it to copying. Before the attack even, the player coming down on the skull of a mob of a
     /// kind with a <see cref="MobKindSettings.SquashedSeconds"/> (the skeleton; <see cref="Stomped"/>)
     /// squashes it, stunned or not: <see cref="MobAction.Squashed"/>, flat and deaf to everything until
     /// its time is up (<see cref="Gone"/>), when the spawner removes it. After the step, a mirroring
@@ -235,7 +237,7 @@ public static class MobBrain
                 // Stunned, whatever it did (a stun restarts), copying nothing, and knocked back from the
                 // player: from the ground, or in the air (a copied jump, or flying from a hit) from where it is.
                 Begin(store, i, MobAction.Stunned, kindSettings!.StunSeconds);
-                Knock(store, i, kindSettings, senses, lifted, dt);
+                Knock(store, i, kindSettings, senses.Player, senses.PlayerVelocity, lifted, dt);
                 events?.Add(MobEvent.Of(store, i, MobEventKind.Stunned));
                 continue;
             }
@@ -273,7 +275,7 @@ public static class MobBrain
                 Begin(store, i, MobAction.Startled, Mathf.Max(0f, kindSettings!.HopSeconds));
                 continue;
             }
-            if (kindSettings != null && kind[i] == MobKind.Skeleton && action[i] is not (MobAction.Mimic or MobAction.Startled or MobAction.Stunned)
+            if (kindSettings != null && kind[i] == MobKind.Skeleton && action[i] is not (MobAction.Mimic or MobAction.Startled or MobAction.Stunned or MobAction.Kick)
                 && toPlayer < kindSettings.MimicRadius * kindSettings.MimicRadius)
             {
                 Begin(store, i, MobAction.Mimic, 0f); // no squash yet
@@ -394,6 +396,9 @@ public static class MobBrain
                 case MobAction.Turn:
                     heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, settings.TurnRateDegrees)) * dt);
                     done = heading[i] == target[i];
+                    break;
+                case MobAction.Kick:
+                    done = kindSettings == null || Kick(store, i, kindSettings, senses, dt, events);
                     break;
                 case MobAction.Stunned:
                     // No turn or copy; knocked back it flies on until it lands, then it stands.
@@ -638,17 +643,35 @@ public static class MobBrain
     /// (drawn from its stream) plus <see cref="MobKindSettings.StunKnockPerSpeed"/> times the player's
     /// velocity towards it from where it was hit, at least where it stood. No lift and on the ground: it stands.
     /// </summary>
-    private static void Knock(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float lifted, float dt)
+    /// <summary>
+    /// Stuns mob <paramref name="i"/> of <paramref name="kind"/> from outside the step, as the player's
+    /// hit does (<see cref="MobAction.Stunned"/>, a stun restarts): a pumpkin flying into it at
+    /// <paramref name="velocity"/> (XZ, m/s) from <paramref name="from"/> (scene XZ) knocks it back away
+    /// from there, farther by its speed towards it (<see cref="MobKindSettings.StunKnockPerSpeed"/>).
+    /// The next <see cref="Decide(MobStore, MobKindSettings[], in MobSenses, float)"/> flies it. Not a
+    /// squashed one, nor a kind without a stun (<see cref="MobKindSettings.StunSeconds"/> 0): false.
+    /// </summary>
+    public static bool StunFrom(MobStore store, int i, MobKindSettings kind, Vector2 from, Vector2 velocity)
+    {
+        if (store.Action[i] == MobAction.Squashed || !(kind.StunSeconds > 0f))
+            return false;
+        Begin(store, i, MobAction.Stunned, kind.StunSeconds);
+        Knock(store, i, kind, from, velocity, store.Lift[i], 0f);
+        return true;
+    }
+
+    // Knocks mob i back from `origin` (scene XZ), farther by the pusher's `velocity` towards it.
+    private static void Knock(MobStore store, int i, MobKindSettings kind, Vector2 origin, Vector2 velocity, float lifted, float dt)
     {
         float up = Mathf.Max(0f, kind.StunKnockLift);
         // How long it flies: up at `up` from `lifted` m, falling at Gravity, until the feet are down.
         float airtime = (up + MathF.Sqrt(up * up + 2f * Gravity * Mathf.Max(0f, lifted))) / Gravity;
         if (!(airtime > 0f))
             return;
-        Vector2 away = store.Position[i] - senses.Player;
+        Vector2 away = store.Position[i] - origin;
         away = away.LengthSquared() > 1e-8f ? away.Normalized() : -Forward(store.Heading[i]);
         float distance = MobRandom.Range(ref store.Rng[i], kind.StunKnockMinMeters, kind.StunKnockMaxMeters)
-            + kind.StunKnockPerSpeed * senses.PlayerVelocity.Dot(away);
+            + kind.StunKnockPerSpeed * velocity.Dot(away);
         Vector2 back = away * (Mathf.Max(0f, distance) / airtime);
         store.Flight[i] = new Vector3(back.X, up, back.Y);
         store.Lift[i] = lifted;
@@ -716,6 +739,105 @@ public static class MobBrain
     {
         Begin(store, i, MobAction.Nap, 0f);
         store.Cooldown[i] = RangeOf(ref store.Rng[i], kind.NapMinSeconds, kind.NapMaxSeconds);
+    }
+
+    /// <summary>How close (m) a kicking skeleton gets to its spot behind the pumpkin before it turns to kick.</summary>
+    public const float KickArrive = 0.12f;
+
+    /// <summary>The gap (m) a kicking skeleton leaves between its body and the pumpkin.</summary>
+    public const float KickGap = 0.15f;
+
+    /// <summary>A kicking skeleton farther than this (m) from its pumpkin heads straight for its spot; nearer, it goes round.</summary>
+    public const float KickCircleRadius = 2.5f;
+
+    /// <summary>How fast (degrees per second) a kicking skeleton turns.</summary>
+    public const float KickTurnRateDegrees = 540f;
+
+    /// <summary>
+    /// Ends mob <paramref name="i"/>'s kick (<see cref="MobAction.Kick"/>), its pumpkin gone or taken:
+    /// it waits a moment, then draws its next action.
+    /// </summary>
+    public static void EndKick(MobStore store, int i) => Begin(store, i, MobAction.Wait, 0.3f);
+
+    /// <summary>
+    /// Starts mob <paramref name="i"/>'s kick of pumpkin <paramref name="pumpkin"/> (its id) lying at
+    /// <paramref name="spot"/> (scene XZ): it has <see cref="MobKindSettings.KickGiveUpSeconds"/> to get behind it.
+    /// </summary>
+    public static void BeginKick(MobStore store, int i, MobKindSettings kind, int pumpkin, Vector2 spot)
+    {
+        Begin(store, i, MobAction.Kick, 0f);
+        store.Cooldown[i] = Mathf.Max(0f, kind.KickGiveUpSeconds);
+        store.KickPumpkin[i] = pumpkin;
+        store.KickSpot[i] = spot;
+    }
+
+    /// <summary>
+    /// Where a skeleton of <paramref name="kind"/> stands to kick a pumpkin at <paramref name="pumpkin"/>
+    /// towards <paramref name="player"/> (scene XZ): on the far side, its body
+    /// <see cref="KickGap"/> off the pumpkin's. Also the kick's direction (<paramref name="forward"/>, unit).
+    /// </summary>
+    public static Vector2 KickStand(Vector2 pumpkin, Vector2 player, MobKindSettings kind, float heading, out Vector2 forward)
+    {
+        Vector2 toPlayer = player - pumpkin;
+        forward = toPlayer.LengthSquared() > 1e-8f ? toPlayer.Normalized() : Forward(heading);
+        return pumpkin - forward * (kind.Radius + PumpkinKicks.Radius + KickGap);
+    }
+
+    // One step of mob i's kick: round to the far side of its pumpkin (KickSpot) at the kind's run speed,
+    // going round it when near (so it doesn't walk through it), then facing the player it plays the kick
+    // act, telling the contact. True when it is over: played out, or given up (Cooldown run out first).
+    private static bool Kick(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float dt, List<MobEvent>? events)
+    {
+        Vector2 pumpkin = store.KickSpot[i], at = store.Position[i];
+        Vector2 stand = KickStand(pumpkin, senses.Player, kind, store.Heading[i], out Vector2 forward);
+        float turn = Mathf.DegToRad(KickTurnRateDegrees) * dt;
+        store.TargetHeading[i] = HeadingTo(forward, store.Heading[i]);
+        if (store.Act[i] == MobAct.Kick)
+        {
+            // Playing the kick: facing the player still, the foot meeting the pumpkin at the contact share.
+            store.Heading[i] = TurnToward(store.Heading[i], store.TargetHeading[i], turn);
+            float contact = MobActs.KickContactShare * store.ActLength[i];
+            bool before = MobActs.TimeIn(store, i) < contact;
+            store.ActLeft[i] -= dt;
+            if (before && MobActs.TimeIn(store, i) >= contact)
+                events?.Add(MobEvent.Of(store, i, MobEventKind.Kicked) with { Pumpkin = store.KickPumpkin[i], Mob = store.Id[i] });
+            return store.ActLeft[i] <= 0f;
+        }
+        if (store.Cooldown[i] <= 0f)
+            return true;
+        Vector2 to = KickWaypoint(at, pumpkin, stand, forward) - at;
+        float distance = to.Length();
+        if (distance > KickArrive)
+        {
+            store.Heading[i] = TurnToward(store.Heading[i], HeadingTo(to, store.Heading[i]), turn);
+            store.Desired[i] = to / distance * Mathf.Min(Mathf.Max(0f, kind.KickRunSpeed) * dt, distance);
+            return false;
+        }
+        // In place: turn to the player, then kick.
+        store.Heading[i] = TurnToward(store.Heading[i], store.TargetHeading[i], turn);
+        if (store.Heading[i] == store.TargetHeading[i])
+        {
+            store.Act[i] = MobAct.Kick;
+            store.ActLength[i] = Mathf.Max(0.1f, kind.KickSeconds);
+            store.ActLeft[i] = store.ActLength[i];
+        }
+        return false;
+    }
+
+    // Where a kicking skeleton at `at` heads next for its stand behind the pumpkin: straight there from afar
+    // or from behind; near and more than 45° round from behind, a point a step farther round the pumpkin.
+    private static Vector2 KickWaypoint(Vector2 at, Vector2 pumpkin, Vector2 stand, Vector2 forward)
+    {
+        Vector2 offset = at - pumpkin;
+        float distance = offset.Length();
+        if (distance > KickCircleRadius || distance < 1e-4f)
+            return stand;
+        Vector2 behind = -forward;
+        float angle = offset.AngleTo(behind); // signed, the short way round
+        if (Mathf.Abs(angle) <= Mathf.Pi / 4f)
+            return stand;
+        float round = Mathf.Max(distance, (stand - pumpkin).Length() + 0.3f);
+        return pumpkin + (offset / distance).Rotated(Mathf.Sign(angle) * Mathf.Min(Mathf.Abs(angle), Mathf.Pi / 3f)) * round;
     }
 
     // Uniform in [a, b] given either way round, one random number.

@@ -11,13 +11,17 @@ public enum MobEventKind : byte
     Stunned,
     /// <summary>The player landed on it (<see cref="MobAction.Squashed"/>).</summary>
     Squashed,
+    /// <summary>Its kick met the pumpkin (<see cref="MobAction.Kick"/>): <see cref="MobEvent.Pumpkin"/> says which.</summary>
+    Kicked,
 }
 
 /// <summary>
 /// One thing that happened to a mob of <paramref name="Kind"/> this frame, at its feet
-/// (<paramref name="Position"/>, scene space): <see cref="Mobs.Happened"/> tells them.
+/// (<paramref name="Position"/>, scene space): <see cref="Mobs.Happened"/> tells them. A kick
+/// names the pumpkin's id (<paramref name="Pumpkin"/>, <see cref="MobStore.KickPumpkin"/>; else −1)
+/// and the kicker's (<paramref name="Mob"/>, <see cref="MobStore.Id"/>; else −1).
 /// </summary>
-public readonly record struct MobEvent(MobEventKind What, MobKind Kind, Vector3 Position)
+public readonly record struct MobEvent(MobEventKind What, MobKind Kind, Vector3 Position, int Pumpkin = -1, int Mob = -1)
 {
     /// <summary>Mob <paramref name="i"/>'s event, at its feet as the store has them.</summary>
     public static MobEvent Of(MobStore store, int i, MobEventKind what) =>

@@ -261,6 +261,8 @@ public static class MobSpawning
                 kind = drawn;
             store.Kind[i] = kind;
         }
+        if (store.NewTeams.Count < store.Capacity)
+            store.NewTeams.Add(new MobTeam(kind, team, spread));
     }
 
     /// <summary>A team's size, <paramref name="smallest"/> … <paramref name="largest"/>; one size draws nothing.</summary>

@@ -79,10 +79,9 @@ public partial class PlayerController : Node3D
     [Export] public float AttackCooldown { get; set; } = 0.4f;
 
     [ExportGroup("Dash")]
-    /// <summary>The dash (right mouse button, <see cref="PlayerDash"/>): how fast (m/s) and how long (s) it flies forward, and the wait (s) after it.</summary>
+    /// <summary>The dash (right mouse button held, <see cref="PlayerDash"/>): how fast (m/s) and how long (s) at most it flies forward; the wait after it is as long as it lasted.</summary>
     [Export] public float DashSpeed { get; set; } = 30f;
     [Export] public float DashSeconds { get; set; } = 1f;
-    [Export] public float DashCooldown { get; set; } = 0.5f;
 
     [ExportGroup("Fly")]
     [Export] public float FlySpeed { get; set; } = 24f;
@@ -470,7 +469,8 @@ public partial class PlayerController : Node3D
             Attacked?.Invoke();
         bool sprinting = !Crouching && InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
         bool dashPressed = InputEnabled && Input.IsActionJustPressed(InputActions.Dash);
-        if (_dash.Step(dt, dashPressed, DashSeconds, DashCooldown))
+        bool dashHeld = InputEnabled && Input.IsActionPressed(InputActions.Dash);
+        if (_dash.Step(dt, dashPressed, dashHeld, DashSeconds))
         {
             // Out of the dash: on at no more than a sprint, falling from where it got to.
             Vector2 carried = new Vector2(_velocity.X, _velocity.Z).LimitLength(SprintSpeed);

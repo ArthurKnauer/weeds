@@ -163,7 +163,7 @@ Measured in Blender 5.2 on 2026-11-01:
     *head bob* to a beat, a *waddle* on the spot, or a full *head spin*.
     A copied step, crouch or jump cuts the act off (it fades out) and the
     gap starts again; turned away from, it stops.
-  - *Pumpkin kick:* 6 pumpkins lie in the field between the goals
+  - *Pumpkin kick:* 3 pumpkins (6 until 2026-11-04) lie in the field between the goals
     (`BallCount`), Poisson-disk scattered at least 15 m apart, 5 m inside
     its edges, once the field is placed (`scripts/Pumpkins.cs`; the mesh is
     `assets/pumpkin/pumpkin.glb` from `tools/export_pumpkin.py`, albedo and
@@ -269,34 +269,30 @@ Measured in Blender 5.2 on 2026-11-01:
     post or crossbar (1 m/s or faster) plays the same, and a goal plays
     `goal.wav` from the ball as it starts to glow (+6 dB, as the
     fireworks).
-- **Ghost, the goal's spirit** (`scripts/Ghosts.cs`, `GhostFlight.cs`;
+- **Ghost, the field's keeper** (`scripts/Ghosts.cs`, `GhostFlight.cs`;
   the mesh `assets/ghost/ghost.glb` from `tools/export_ghost.py`, turned
   so its face is its front, and `assets/ghost/ghost.png`, grayscale, with
-  its alpha).
-  A special mob: one appears where a pumpkin scores (at most 8 at once)
-  and fades in. Its flight is smooth throughout: the speed and the turn
-  rates never jump, each easing towards its target with limited
-  acceleration (`GhostFlight.SpeedJerk`, `TurnAcceleration`), so it speeds
-  up, slows down and turns fast or slow, all smoothly. It rises 5 m, then
-  wanders: a random course (heading, 3–8 m/s, 3–10 m above the ground)
-  held 2–5 s, then another. The player within 30 m draws a fast close
-  fly-by (11 m/s at a point 1.5 m beside the player's head); past the
-  player it climbs steeply into the sky and is gone 60 m above the
-  player. One that never meets the player leaves after 40 s. Its top
+  its alpha). One ghost, for good (2026-11-04; before, one appeared at
+  every goal and flew off): it appears on the field's placing, fading in,
+  and never leaves. Its flight is smooth throughout: the speed and the
+  turn rates never jump, each easing towards its target with limited
+  acceleration (`GhostFlight.SpeedJerk`, `TurnAcceleration`). It circles
+  the field at 12 m/s (`GhostFlight.Patrol`), steering for a point a
+  little ahead on an ellipse 6 m outside the field's edges (`PatrolLoop`),
+  that point weaving 6 m in and out (a 7 s swing) and 3 m up and down
+  (4.3 s) about 6 m over the ground. A ball outside the field it fetches:
+  a sweeping arc up and down to the ball, a 20 m climb with it, an arc to
+  the field centre, dropped just before it; then the nearest other
+  outside ball, and with none left it steers back onto its loop. Its top
   points along its flight and it turns about that to face the player; it
   bobs gently. Drawn at half the mesh's size (1.5 m), unshaded and
   additive: a pale glow of its grayscale texture, the alpha cutting the
   holes (the dark eyes add nothing, so the face shows only faintly),
   brightened 2.5× into HDR (`Ghosts.Glow`) so the bloom catches it.
-  A ball outside the field reserves the nearest free ghost, which fetches
-  it back toward the field centre; no ghost appears for it, so with none
-  free the ball waits for the next goal's.
-  It sings on a loop as legato "woo"s (`GhostSynth`, `GhostVoice`,
-  2026-11-04): a ghost that appears with no other ghost about sings the
-  five notes of *Close Encounters* (D E C, C an octave down, G, then a
-  rest), one that appears while another flies the *Jaws* theme (E–F,
-  closing in faster). Each starts at its first note as it appears; the
-  pitch bends with the Doppler shift of the camera distance's rate.
+  It sings the five notes of *Close Encounters* on a loop as legato
+  "woo"s (D E C, C an octave down, G, then a rest; `GhostSynth`,
+  `GhostVoice`); the pitch bends with the Doppler shift of the camera
+  distance's rate.
 - **Zombie, the skeleton's clone** (2026-11-05; the old chasing, hugging
   zombie is gone). `zoomie.blend` carries the skeleton's rig (six bones
   where the skeleton's are); `tools/export_spooky_mobs.py` writes it as

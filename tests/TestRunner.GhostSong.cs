@@ -4,20 +4,19 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the ghosts' songs (scripts/GhostSynth.cs): the two tunes' notes, the rendered loops bounded,
+// Tests of the ghost's song (scripts/GhostSynth.cs): the tune's notes, the rendered loops bounded,
 // seamless, silent in the rests and every note in tune, and the Doppler factor bending a fly-by.
 // Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     private const int GhostSongRate = 22050;
 
-    [Test("Ghost songs: Close Encounters is D E C, C an octave down, G; Jaws only E and F; the notes follow on")]
+    [Test("Ghost song: Close Encounters is D E C, C an octave down, G; the notes follow on")]
     private static void GhostSongTunes()
     {
         int[] sung = GhostSynth.CloseEncounters.Notes.Where(n => n.Midi != GhostSynth.Rest).Select(n => n.Midi).ToArray();
         Check(sung.SequenceEqual(new[] { 62, 64, 60, 48, 55 }), $"Close Encounters sings {string.Join(" ", sung)}");
-        Check(GhostSynth.Jaws.Notes.All(n => n.Midi is GhostSynth.Rest or 52 or 53), "Jaws sings more than E and F");
-        foreach (GhostSynth.Tune tune in new[] { GhostSynth.CloseEncounters, GhostSynth.Jaws })
+        foreach (GhostSynth.Tune tune in new[] { GhostSynth.CloseEncounters })
             for (int i = 1; i < tune.Notes.Length; i++)
                 Check(tune.Notes[i].Beat == tune.Notes[i - 1].Beat + tune.Notes[i - 1].Beats, $"note {i} does not follow on");
     }
@@ -25,7 +24,7 @@ public partial class TestRunner
     [Test("Ghost songs: deterministic, bounded, a seamless loop, silent in the rests")]
     private static void GhostSongLoops()
     {
-        foreach (GhostSynth.Tune tune in new[] { GhostSynth.CloseEncounters, GhostSynth.Jaws })
+        foreach (GhostSynth.Tune tune in new[] { GhostSynth.CloseEncounters })
         {
             float[] a = GhostSynth.Render(GhostSongRate, tune, 1);
             Check(a.SequenceEqual(GhostSynth.Render(GhostSongRate, tune, 1)), "same seed must give the same song");
@@ -49,7 +48,7 @@ public partial class TestRunner
     [Test("Ghost songs: every note sounds at its equal-tempered pitch (A4 = 440 Hz)")]
     private static void GhostSongInTune()
     {
-        foreach (GhostSynth.Tune tune in new[] { GhostSynth.CloseEncounters, GhostSynth.Jaws })
+        foreach (GhostSynth.Tune tune in new[] { GhostSynth.CloseEncounters })
         {
             float[] song = GhostSynth.Render(GhostSongRate, tune, 2);
             foreach (GhostSynth.Note note in tune.Notes)

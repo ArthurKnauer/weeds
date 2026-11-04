@@ -3,12 +3,11 @@ using System;
 namespace Meadow;
 
 /// <summary>
-/// Synthesises the ghosts' songs, sung as legato "woo"s, each a seamless loop of mono samples in [-1, 1]:
+/// Synthesises the ghost's song, sung as legato "woo"s, a seamless loop of mono samples in [-1, 1]:
 /// <list type="bullet">
-/// <item>The tunes (<see cref="Tune"/>): <see cref="CloseEncounters"/>, the five notes from
-/// <i>Close Encounters of the Third Kind</i>, for a ghost that appears alone, and <see cref="Jaws"/>,
-/// the shark's two notes, closing in faster and faster, for one that appears while another flies
-/// (<see cref="Ghosts"/>). Rests between the phrases leave the voice silent.</item>
+/// <item>The tune (<see cref="Tune"/>): <see cref="CloseEncounters"/>, the five notes from
+/// <i>Close Encounters of the Third Kind</i> (<see cref="Ghosts"/>). Rests between the phrases leave the
+/// voice silent.</item>
 /// <item>The voice: exact harmonics of the note (A4 = 440 Hz, equal temperament) gliding from the note
 /// before (portamento; not out of a rest), with a narrow vibrato that grows on held notes; weighted into
 /// an "oo" by two formant bells that open from a "w" at each note's start, plus a quiet, broad breath of
@@ -53,15 +52,6 @@ public static class GhostSynth
 
     /// <summary>D4 E4 C4, C3 an octave down, G3 held; then a rest.</summary>
     public static readonly Tune CloseEncounters = Tune.Of(60f, (1f, 62), (1f, 64), (1f, 60), (1f, 48), (2.5f, 55), (2.5f, Rest));
-
-    /// <summary>E3 F3, far apart, then closer, then racing; then a rest.</summary>
-    public static readonly Tune Jaws = Tune.Of(90f,
-        (0.75f, 52), (0.25f, 53), (2f, Rest),
-        (0.75f, 52), (0.25f, 53), (2f, Rest),
-        (0.5f, 52), (0.5f, 53), (1f, Rest),
-        (0.5f, 52), (0.5f, 53), (1f, Rest),
-        (0.5f, 52), (0.5f, 53), (0.5f, 52), (0.5f, 53), (0.5f, 52), (0.5f, 53), (0.5f, 52), (0.5f, 53),
-        (2f, Rest));
 
     /// <summary><paramref name="tune"/> sung at <paramref name="rate"/> Hz; <paramref name="seed"/> draws the vibrato's rate and the breath.</summary>
     public static float[] Render(int rate, Tune tune, int seed)

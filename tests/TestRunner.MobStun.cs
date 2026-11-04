@@ -252,41 +252,10 @@ public partial class TestRunner
         Check(Mathf.Abs(sideways - still) < 0.05f, $"walking sideways knocked it {sideways:F2} m, standing {still:F2} m");
     }
 
-    [Test("Skeleton health: the first hit stuns, the second breaks it apart as a stomp does (no bounce); the other kinds take none")]
-    private static void SkeletonHealthTwoHits()
-    {
-        var events = new System.Collections.Generic.List<MobEvent>();
-        MobKindSettings[] kinds = MobKindSettings.Defaults();
-        MobStore store = StandingMobs(MobKind.Skeleton, new Vector2(1.5f, 0f));
-        var senses = new MobSenses { Player = Vector2.Zero, Heading = Mathf.Pi / 2f, PlayerRadius = 0.3f, PlayerHeight = 1.73f, Attack = HitAlongX };
-        Check(store.Health[0] == 1f, $"a new skeleton has {store.Health[0]} health, expected 1");
-        KnockedBy(store, kinds, senses);
-        Check(store.Action[0] == MobAction.Stunned && store.Health[0] == 0.5f, $"after one hit: {store.Action[0]}, health {store.Health[0]}");
-        store.Position[0] = new Vector2(1.5f, 0f); // back in reach
-        int squashed = MobBrain.Decide(store, kinds, senses, StunDt, events);
-        Check(store.Action[0] == MobAction.Squashed && !MobBody.Has(store, 0, kinds[(int)MobKind.Skeleton]),
-            $"after two hits: {store.Action[0]}, expected broken apart (Squashed, no body)");
-        Check(squashed == 0, $"the breaking hit counted {squashed} stomps: the player would bounce");
-        Check(events.Count == 1 && events[0].What == MobEventKind.Squashed, $"the breaking hit told {string.Join(", ", events)}, expected one squash");
-        Check(store.Flight[0] == Vector3.Zero && store.Lift[0] == 0f, "broken apart it still flies");
-        DecideFrames(store, kinds, senses, (int)(kinds[(int)MobKind.Skeleton].SquashedSeconds / StunDt) + 2);
-        Check(MobBrain.Gone(store, 0), "broken by hits it isn't gone after its squashed time");
-
-        for (int k = 0; k < MobKinds.Count; k++)
-        {
-            if ((MobKind)k == MobKind.Skeleton)
-                continue;
-            MobStore other = StandingMobs((MobKind)k, new Vector2(1.5f, 0f));
-            DecideFrames(other, kinds, senses, 3);
-            Check(other.Health[0] == 1f && other.Action[0] != MobAction.Squashed, $"a hit {MobKinds.Name((MobKind)k)}: health {other.Health[0]}, {other.Action[0]}");
-        }
-    }
-
     [Test("Skeleton stun: a second hit restarts the 2 s; other kinds aren't stunned")]
     private static void SkeletonStunRestarts()
     {
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 1.5f);
-        kinds[(int)MobKind.Skeleton].HitDamage = 0f; // so the second hit stuns, not breaks it
         MobSenses senses = StrafingJumper();
         DecideFrames(store, kinds, senses, 5);
         MobBrain.Decide(store, kinds, senses with { Attack = HitAlongX }, StunDt);

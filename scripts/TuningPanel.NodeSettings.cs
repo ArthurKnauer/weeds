@@ -464,8 +464,6 @@ public partial class TuningPanel
             "odds of a head spin (the skull turns a full turn about its neck, 1.2–1.6 s), relative to the other acts"),
         KindFloat(nameof(MobKindSettings.StunSeconds), k => k.StunSeconds, (k, v) => k.StunSeconds = v, (0, 10, 0.1),
             "the player's attack (left click) stuns it this long: it stands, shaking, copying nothing; a new hit starts it again"),
-        KindFloat(nameof(MobKindSettings.HitDamage), k => k.HitDamage, (k, v) => k.HitDamage = v, (0, 1, 0.05),
-            "each hit takes this share of its health (never shown); the hit that takes the last breaks it apart, as a stomp does; 0: hits don't harm it"),
         KindFloat(nameof(MobKindSettings.StunKnockMinMeters), k => k.StunKnockMinMeters, (k, v) => k.StunKnockMinMeters = v, (0, 15, 0.1),
             "a hit knocks it back from the player: it lands a distance drawn between this and the next, plus the player's speed towards it times the share below"),
         KindFloat(nameof(MobKindSettings.StunKnockMaxMeters), k => k.StunKnockMaxMeters, (k, v) => k.StunKnockMaxMeters = v, (0, 15, 0.1),

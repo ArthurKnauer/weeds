@@ -126,9 +126,7 @@ Measured in Blender 5.2 on 2026-11-01:
     doesn't turn or wander, and shakes as if hit by electricity, strongest
     at once and dying away (the rig's shock layer, below). Then it copies
     the player again, or wanders if the player has gone.
-  - *Broken by hits:* it has a health, not shown; each hit takes half of
-    it, and the second breaks it apart as a stomp does (below), without
-    the player's bounce.
+  - Hits never harm it: however often it is hit, it is only stunned.
   - *Squashed by a stomp:* the player falling onto its skull (the feet
     crossing the top of its body within the two radii) squashes it flat at
     once, with a short jelly wobble; it loses its body (the player drops

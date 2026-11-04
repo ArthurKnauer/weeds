@@ -82,8 +82,7 @@ public enum MobAction : byte
     /// </summary>
     Stunned,
     /// <summary>
-    /// The skeleton the player landed on (<see cref="MobBrain.Stomped"/>) or whose last health a hit took
-    /// (<see cref="MobStore.Health"/>), "squashed" by name only: it
+    /// The skeleton the player landed on (<see cref="MobBrain.Stomped"/>), "squashed" by name only: it
     /// breaks apart, its head, torso, arms and legs flying off (<see cref="MobRig.Shatter"/>), no moves, no body for the collisions
     /// (<see cref="MobBody.Has"/>), deaf to everything (the stomp beats a stun; an attack, a jump or the
     /// player near do nothing). <see cref="MobStore.Left"/> is the time to go (s), from
@@ -191,11 +190,6 @@ public sealed class MobStore
     /// (<see cref="MobBrain"/>, a stunned skeleton's <see cref="Lift"/> follows it). Zero on the ground.
     /// </summary>
     public readonly Vector3[] Flight;
-    /// <summary>
-    /// What is left of its health (1 when added, never shown): each of the player's hits takes its
-    /// kind's <see cref="MobKindSettings.HitDamage"/>, and at 0 it breaks apart (<see cref="MobAction.Squashed"/>).
-    /// </summary>
-    public readonly float[] Health;
     /// <summary>The rig's springs and walk cycle (<see cref="MobRig"/>); <see cref="Add"/> starts them at rest.</summary>
     public readonly RigState[] Rig;
     /// <summary>
@@ -250,7 +244,6 @@ public sealed class MobStore
         Lift = new float[capacity];
         Anticipation = new float[capacity];
         Flight = new Vector3[capacity];
-        Health = new float[capacity];
         Rig = new RigState[capacity];
         Act = new MobAct[capacity];
         ActLeft = new float[capacity];
@@ -287,7 +280,6 @@ public sealed class MobStore
         Lift[i] = 0f;
         Anticipation[i] = 0f;
         Flight[i] = Vector3.Zero;
-        Health[i] = 1f;
         Rig[i] = default;
         Act[i] = MobAct.None;
         ActLeft[i] = MobActs.NoGap;
@@ -320,7 +312,6 @@ public sealed class MobStore
         Lift[i] = Lift[last];
         Anticipation[i] = Anticipation[last];
         Flight[i] = Flight[last];
-        Health[i] = Health[last];
         Rig[i] = Rig[last];
         Act[i] = Act[last];
         ActLeft[i] = ActLeft[last];

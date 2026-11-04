@@ -447,7 +447,6 @@ public static class TuningLayout
                 new("Stun (the player's left click hits it)", new TuningEntry[]
                 {
                     K(MobKind.Skeleton, nameof(MobKindSettings.StunSeconds), "stunned for (s)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.HitDamage), "each hit takes (of its health)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.StunKnockMinMeters), "knocked back: from (m)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.StunKnockMaxMeters), "knocked back: to (m)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.StunKnockPerSpeed), "knocked back: + per m/s towards it (s)"),

@@ -105,9 +105,7 @@ public static class MobBrain
     /// meets: <see cref="MobAction.Stunned"/>, on a timer, no turn or copy and no hop at a jump, knocked
     /// back from the player and falling until it lands (<see cref="MobStore.Flight"/>,
     /// <see cref="MobKindSettings.StunKnockMinMeters"/>), then standing; a new hit starts the time again; then it draws
-    /// a wander action (and copies again if the player is near). A hit that takes the last of its health
-    /// (<see cref="MobStore.Health"/>, <see cref="MobKindSettings.HitDamage"/>) squashes it instead, as a stomp
-    /// does. Before the attack even, the player coming down on the skull of a mob of a
+    /// a wander action (and copies again if the player is near). A hit never harms it. Before the attack even, the player coming down on the skull of a mob of a
     /// kind with a <see cref="MobKindSettings.SquashedSeconds"/> (the skeleton; <see cref="Stomped"/>)
     /// squashes it, stunned or not: <see cref="MobAction.Squashed"/>, flat and deaf to everything until
     /// its time is up (<see cref="Gone"/>), when the spawner removes it. After the step, a mirroring
@@ -234,18 +232,9 @@ public static class MobBrain
             float hopRadius = kindSettings?.StartleRadius ?? 0f;
             if (hit)
             {
-                store.Health[i] -= kindSettings!.HitDamage;
-                if (kindSettings.HitDamage > 0f && store.Health[i] < 1e-4f)
-                {
-                    // Its last health: broken apart where it is, as by a stomp (the player doesn't bounce).
-                    Begin(store, i, MobAction.Squashed, kindSettings.SquashedSeconds);
-                    store.Flight[i] = Vector3.Zero;
-                    events?.Add(MobEvent.Of(store, i, MobEventKind.Squashed));
-                    continue;
-                }
                 // Stunned, whatever it did (a stun restarts), copying nothing, and knocked back from the
                 // player: from the ground, or in the air (a copied jump, or flying from a hit) from where it is.
-                Begin(store, i, MobAction.Stunned, kindSettings.StunSeconds);
+                Begin(store, i, MobAction.Stunned, kindSettings!.StunSeconds);
                 Knock(store, i, kindSettings, senses, lifted, dt);
                 events?.Add(MobEvent.Of(store, i, MobEventKind.Stunned));
                 continue;

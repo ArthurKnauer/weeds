@@ -125,6 +125,9 @@ public partial class PlayerController : Node3D
     private PlayerAttack _attack;
     private readonly PlayerJump _jump = new();
     private readonly PlayerDash _dash = new();
+    /// <summary>A jump during the dash (one per dash): its rise (m/s, down negative) and how high above the dash's line it is (m).</summary>
+    private float _dashLift, _dashRise;
+    private bool _dashJumped;
 
     /// <summary>Dashing (<see cref="PlayerDash"/>): flying forward fast, where the view looks.</summary>
     public bool Dashing => _dash.Active;
@@ -449,7 +452,7 @@ public partial class PlayerController : Node3D
             : Vector2.Zero;
         // A second jump in the air takes off flying; a jump while flying lands (falls) again.
         bool jumpPressed = InputEnabled && Input.IsActionJustPressed(InputActions.Jump);
-        if (jumpPressed && (Flying || _canDoubleJump))
+        if (jumpPressed && !_dash.Active && (Flying || _canDoubleJump))
         {
             bool doubleJump = !Flying;
             SetFlying(!Flying);
@@ -470,15 +473,21 @@ public partial class PlayerController : Node3D
         bool sprinting = !Crouching && InputEnabled && Input.IsActionPressed(InputActions.Sprint) && input.Y < 0f;
         bool dashPressed = InputEnabled && Input.IsActionJustPressed(InputActions.Dash);
         bool dashHeld = InputEnabled && Input.IsActionPressed(InputActions.Dash);
+        bool wasDashing = _dash.Active;
         if (_dash.Step(dt, dashPressed, dashHeld, DashSeconds))
         {
-            // Out of the dash: on at no more than a sprint, falling from where it got to.
+            // Out of the dash: on at no more than a sprint, falling from where it got to (a dash jump's rise goes on).
             Vector2 carried = new Vector2(_velocity.X, _velocity.Z).LimitLength(SprintSpeed);
-            _velocity = new Vector3(carried.X, 0f, carried.Y);
+            _velocity = new Vector3(carried.X, _dashLift, carried.Y);
             _takeoffSpeed = carried.Length();
         }
         bool dashing = _dash.Active;
-        Vector3 position = dashing ? Dash(dt) : Flying ? Fly(dt, input) : Walk(dt, input, sprinting);
+        if (dashing && !wasDashing)
+        {
+            _dashLift = _dashRise = 0f;
+            _dashJumped = false;
+        }
+        Vector3 position = dashing ? Dash(dt, jumpPressed) : Flying ? Fly(dt, input) : Walk(dt, input, sprinting);
         // Round the mobs first, then the boulders, so neither puts the player inside a boulder.
         // The velocity keeps pointing into a mob (unlike a boulder's blocked axis): pressing on, the
         // player keeps its speed and slides round it as soon as it steps aside.
@@ -578,11 +587,28 @@ public partial class PlayerController : Node3D
         return GlobalPosition + _velocity * dt;
     }
 
-    // The dash: straight where the view looks at DashSpeed, no gravity, steered by looking.
-    private Vector3 Dash(float dt)
+    // The dash: straight where the view looks at DashSpeed, no gravity, steered by looking. One jump during
+    // it lifts it in a jump's arc above that line (rising as a jump does, falling back at its fall gravity),
+    // and the arc ends where it meets the line again.
+    private Vector3 Dash(float dt, bool jumpPressed)
     {
+        if (jumpPressed && !_dashJumped)
+        {
+            _dashJumped = true;
+            _dashLift = JumpVelocity;
+            _grounded = false;
+            JumpedThisFrame = true;
+        }
+        if (_dashLift != 0f || _dashRise > 0f)
+        {
+            float gravity = Jump.RiseGravity * (_dashLift < 0f ? Jump.FallGravityScale : 1f);
+            _dashLift -= gravity * dt;
+            _dashRise += _dashLift * dt;
+            if (_dashRise <= 0f)
+                _dashLift = _dashRise = 0f; // back on the dash's line
+        }
         Vector3 forward = -(Head?.GlobalBasis ?? GlobalBasis).Z;
-        _velocity = forward.Normalized() * DashSpeed;
+        _velocity = forward.Normalized() * DashSpeed + Vector3.Up * _dashLift;
         return GlobalPosition + _velocity * dt;
     }
 

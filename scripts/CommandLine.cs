@@ -24,6 +24,8 @@ namespace Meadow;
 /// <item>`--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode (<see cref="ShadingRate"/>).</item>
 /// <item>`--windowed`: stay in a 1600x900 window instead of going fullscreen; the engine's
 /// own `--windowed` does not reach the game (<see cref="AppCommands"/>).</item>
+/// <item>`--background`: minimised, never focused, muted, the mouse never captured: for launches
+/// that should stay out of the user's way (<see cref="BackgroundRun"/>).</item>
 /// <item>`--menu`: start with the pause menu open (<see cref="SettingsMenu"/>).</item>
 /// <item>`--no-focus-pause`: the pause menu does not open when the window loses focus
 /// (as in automated runs, <see cref="SettingsMenu"/>).</item>

@@ -32,7 +32,7 @@ public static class MouseCapture
         Apply();
     }
 
-    /// <summary>Captures the mouse unless an overlay needs the cursor.</summary>
+    /// <summary>Captures the mouse unless an overlay needs the cursor, or never in a <see cref="BackgroundRun"/>.</summary>
     public static void Apply() =>
-        Input.MouseMode = CursorWanted ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+        Input.MouseMode = CursorWanted || BackgroundRun.Active ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
 }

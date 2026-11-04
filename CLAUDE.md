@@ -15,7 +15,7 @@ same way both times:
 1. **Before** touching code, record the baseline:
    ```
    dotnet build
-   <godot> --path . --fixed-fps 60 --disable-vsync -- --windowed --bench=5
+   <godot> --path . --fixed-fps 60 --disable-vsync -- --windowed --background --bench=5
    ```
    Run it twice: the two runs show the noise (usually ~0.01 ms).
 2. Apply the change.
@@ -23,7 +23,7 @@ same way both times:
    shader that fails to compile draws nothing and looks like a huge speed-up
    (e.g. `return` is not allowed in `vertex()`).
 4. Take a before and an after screenshot with the old and the new code
-   (`<godot> --path . --fixed-fps 60 -- --windowed --screenshot=<path>`) and save them
+   (`<godot> --path . --fixed-fps 60 -- --windowed --background --screenshot=<path>`) and save them
    as `docs/perf/<yyyy-mm-dd>-<short-slug>/before.png` and `after.png`, with
    a short `notes.md` beside them: what changed, the bench numbers (setup,
    before/after table, noise) and the image diff. Diff
@@ -125,6 +125,15 @@ won over it on macOS). Screenshots are then 1600x900;
 compare only images taken the same way (older pairs in `docs/perf/` may be
 at another size).
 
+They also run out of the way, `-- --background` (`scripts/BackgroundRun.cs`):
+the window starts minimised and never takes focus, the sound is muted and
+the mouse is never captured, so a launch doesn't take the user's mouse or
+interrupt their work. A 1x1 helper window keeps Godot drawing while the main
+one is minimised; screenshots come out pixel for pixel as without the flag
+(checked on Linux; on macOS check once before relying on it). Leave it out
+only when the user is to watch or play the launch, and for the smoke test
+(it checks the mouse capture), which the user runs.
+
 A run of the normal game that measures something (not `--bench` or
 `--screenshot`, which do this themselves) also passes `--no-focus-pause`, or
 the pause menu opens the moment the user clicks elsewhere and the frames
@@ -151,7 +160,7 @@ using it is changed.
 Use judgement; skipping is often right. Say what was run and what was skipped.
 
 - **Build** (`dotnet build`) after every C# change.
-- **Unit tests** (`<godot> --path . res://tests/run_tests.tscn -- --windowed`, a few
+- **Unit tests** (`<godot> --path . res://tests/run_tests.tscn -- --windowed --background`, a few
   seconds, includes CPU/GPU parity shaders): when a change touches logic they
   cover (LOD plan, settings validation, world noise, wind, layouts) or a shader
   function with a parity test.

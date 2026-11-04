@@ -55,6 +55,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--screenshot=out.png`: captures a frame after 4 s and quits.
 - `--banner="Measuring grass performance"`: bold text at the top saying why the window is open; `--banner-seconds=60` adds a countdown to when it closes. Hidden in `--screenshot` captures.
 - `--windowed`: stays in a 1600x900 window instead of going to exclusive fullscreen.
+- `--background`: starts minimised, never takes focus, muted, the mouse never captured; for test, bench and screenshot runs that should stay out of the way (`scripts/BackgroundRun.cs`).
 - `--no-focus-pause`: the pause menu does not open when the window loses focus (automated runs never do).
 - `--perf-dump`: runs the per-feature GPU breakdown, prints the panel and quits.
 - `--bench=5`: the grass bench (see CLAUDE.md), prints the GPU medians and quits; exit code 1 over budget.

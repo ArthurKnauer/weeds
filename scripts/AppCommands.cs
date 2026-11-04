@@ -109,7 +109,7 @@ public partial class AppCommands : Node
         // The project starts windowed and goes fullscreen here, so `-- --windowed` can
         // keep the window: as a project setting, exclusive fullscreen won over the
         // engine's `--windowed` on macOS and runs came out at the display's size.
-        if (!CommandLine.Has("--windowed"))
+        if (!CommandLine.Has("--windowed") && !BackgroundRun.Active)
             DisplayServer.WindowSetMode(DisplayServer.WindowMode.ExclusiveFullscreen);
         if (CommandLine.Has("--wind-view") || CommandLine.Value("--wind-view") == "pattern")
             SetWindView(true, CommandLine.Value("--wind-view") == "pattern");

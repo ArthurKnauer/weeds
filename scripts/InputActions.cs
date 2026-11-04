@@ -55,6 +55,7 @@ public partial class InputActions : Node
 
     public override void _EnterTree()
     {
+        BackgroundRun.Apply(this); // the one autoload: before any scene
         Add(MoveForward, Key.W, Key.Up);
         Add(MoveBack, Key.S, Key.Down);
         Add(MoveLeft, Key.A, Key.Left);

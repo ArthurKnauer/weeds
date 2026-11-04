@@ -17,8 +17,8 @@ namespace Meadow;
 /// A ball outside the field (<see cref="Pumpkins.OutsideField"/>) it fetches: it grabs the ball, carries it
 /// at its face back toward the field centre and drops it just before arriving, then fetches the nearest other
 /// outside ball, and with none left goes back to circling.
-/// It sings (<see cref="GhostVoice"/>) the five notes of Close Encounters on a loop
-/// (<see cref="GhostSynth.CloseEncounters"/>), rendered in the background at start; it starts singing once
+/// It sings (<see cref="GhostVoice"/>) the refrain of "Schni Schna Schnappi" on a loop
+/// (<see cref="GhostSynth.Schnappi"/>), rendered in the background at start; it starts singing once
 /// they are ready.
 /// </summary>
 public partial class Ghosts : Node3D
@@ -102,7 +102,7 @@ public partial class Ghosts : Node3D
         _texture = GD.Load<Texture2D>("res://assets/ghost/ghost.png");
         _rng = MobRandom.Seed(Seed, -4);
         int songSeed = Seed;
-        _songRender = Task.Run(() => GhostSynth.Render(SongRate, GhostSynth.CloseEncounters, songSeed * 31));
+        _songRender = Task.Run(() => GhostSynth.Render(SongRate, GhostSynth.Schnappi, songSeed * 31));
         Pumpkins.OutsideField += OnOutsideField;
     }
 

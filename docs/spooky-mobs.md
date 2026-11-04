@@ -290,9 +290,9 @@ Measured in Blender 5.2 on 2026-11-01:
   additive: a pale glow of its grayscale texture, the alpha cutting the
   holes (the dark eyes add nothing, so the face shows only faintly),
   brightened 2.5× into HDR (`Ghosts.Glow`) so the bloom catches it.
-  It sings the five notes of *Close Encounters* on a loop as legato
-  "woo"s (D E C, C an octave down, G, then a rest; `GhostSynth`,
-  `GhostVoice`); the pitch bends with the Doppler shift of the camera
+  It sings the refrain of *Schni Schna Schnappi* on a loop as legato
+  "woo"s (`GhostSynth.Schnappi`, from the sheet: 4/4 at 105 BPM, the first
+  ending, each bar ending on a quarter rest; `GhostVoice`); the pitch bends with the Doppler shift of the camera
   distance's rate.
 - **Zombie, the skeleton's clone** (2026-11-05; the old chasing, hugging
   zombie is gone). `zoomie.blend` carries the skeleton's rig (six bones

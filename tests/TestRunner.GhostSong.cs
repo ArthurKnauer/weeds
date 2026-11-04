@@ -11,12 +11,12 @@ public partial class TestRunner
 {
     private const int GhostSongRate = 22050;
 
-    [Test("Ghost song: Close Encounters is D E C, C an octave down, G; the notes follow on")]
+    [Test("Ghost song: the Schnappi refrain's notes as on the sheet; the notes follow on")]
     private static void GhostSongTunes()
     {
-        int[] sung = GhostSynth.CloseEncounters.Notes.Where(n => n.Midi != GhostSynth.Rest).Select(n => n.Midi).ToArray();
-        Check(sung.SequenceEqual(new[] { 62, 64, 60, 48, 55 }), $"Close Encounters sings {string.Join(" ", sung)}");
-        foreach (GhostSynth.Tune tune in new[] { GhostSynth.CloseEncounters })
+        int[] sung = GhostSynth.Schnappi.Notes.Where(n => n.Midi != GhostSynth.Rest).Select(n => n.Midi).ToArray();
+        Check(sung.SequenceEqual(new[] { 69, 72, 67, 67, 65, 67, 65, 67, 67, 69, 72, 67, 67, 65, 65, 64, 62, 60 }), $"Schnappi sings {string.Join(" ", sung)}");
+        foreach (GhostSynth.Tune tune in new[] { GhostSynth.Schnappi })
             for (int i = 1; i < tune.Notes.Length; i++)
                 Check(tune.Notes[i].Beat == tune.Notes[i - 1].Beat + tune.Notes[i - 1].Beats, $"note {i} does not follow on");
     }
@@ -24,7 +24,7 @@ public partial class TestRunner
     [Test("Ghost songs: deterministic, bounded, a seamless loop, silent in the rests")]
     private static void GhostSongLoops()
     {
-        foreach (GhostSynth.Tune tune in new[] { GhostSynth.CloseEncounters })
+        foreach (GhostSynth.Tune tune in new[] { GhostSynth.Schnappi })
         {
             float[] a = GhostSynth.Render(GhostSongRate, tune, 1);
             Check(a.SequenceEqual(GhostSynth.Render(GhostSongRate, tune, 1)), "same seed must give the same song");
@@ -48,7 +48,7 @@ public partial class TestRunner
     [Test("Ghost songs: every note sounds at its equal-tempered pitch (A4 = 440 Hz)")]
     private static void GhostSongInTune()
     {
-        foreach (GhostSynth.Tune tune in new[] { GhostSynth.CloseEncounters })
+        foreach (GhostSynth.Tune tune in new[] { GhostSynth.Schnappi })
         {
             float[] song = GhostSynth.Render(GhostSongRate, tune, 2);
             foreach (GhostSynth.Note note in tune.Notes)

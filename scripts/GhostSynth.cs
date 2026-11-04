@@ -5,8 +5,8 @@ namespace Meadow;
 /// <summary>
 /// Synthesises the ghost's song, sung as legato "woo"s, a seamless loop of mono samples in [-1, 1]:
 /// <list type="bullet">
-/// <item>The tune (<see cref="Tune"/>): <see cref="CloseEncounters"/>, the five notes from
-/// <i>Close Encounters of the Third Kind</i> (<see cref="Ghosts"/>). Rests between the phrases leave the
+/// <item>The tune (<see cref="Tune"/>): <see cref="Schnappi"/>, the refrain of "Schni Schna Schnappi"
+/// (<see cref="Ghosts"/>). Rests between the phrases leave the
 /// voice silent.</item>
 /// <item>The voice: exact harmonics of the note (A4 = 440 Hz, equal temperament) gliding from the note
 /// before (portamento; not out of a rest), with a narrow vibrato that grows on held notes; weighted into
@@ -50,8 +50,16 @@ public static class GhostSynth
         }
     }
 
-    /// <summary>D4 E4 C4, C3 an octave down, G3 held; then a rest.</summary>
-    public static readonly Tune CloseEncounters = Tune.Of(60f, (1f, 62), (1f, 64), (1f, 60), (1f, 48), (2.5f, 55), (2.5f, Rest));
+    /// <summary>
+    /// The refrain of "Schni Schna Schnappi, das kleine Krokodil" in 4/4 (the sheet's first ending, so it
+    /// loops): F | A4 C5 G4 G4 | G7 | F4 G4 F4 G4 G4 | F | A4 C5 G4 G4 | G7 | F4 F4 E4 D4 C4 |, each bar
+    /// ending on a quarter rest.
+    /// </summary>
+    public static readonly Tune Schnappi = Tune.Of(105f,
+        (1f, 69), (1f, 72), (0.5f, 67), (0.5f, 67), (1f, Rest),
+        (0.5f, 65), (0.5f, 67), (0.5f, 65), (0.5f, 67), (1f, 67), (1f, Rest),
+        (1f, 69), (1f, 72), (0.5f, 67), (0.5f, 67), (1f, Rest),
+        (0.5f, 65), (0.5f, 65), (0.5f, 64), (0.5f, 62), (1f, 60), (1f, Rest));
 
     /// <summary><paramref name="tune"/> sung at <paramref name="rate"/> Hz; <paramref name="seed"/> draws the vibrato's rate and the breath.</summary>
     public static float[] Render(int rate, Tune tune, int seed)

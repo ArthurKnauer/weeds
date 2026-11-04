@@ -291,9 +291,11 @@ Measured in Blender 5.2 on 2026-11-01:
   A ball outside the field reserves the nearest free ghost, which fetches
   it back toward the field centre; no ghost appears for it, so with none
   free the ball waits for the next goal's.
-  It sings constantly (`GhostSynth`, `GhostVoice`, 2026-11-04): a random
-  soft-rock melody as legato "woo"s, 4 bars at 70 BPM over Am–F–C–G, one
-  of 4 per ghost, all in time on a shared clock so ghosts harmonise; the
+  It sings on a loop as legato "woo"s (`GhostSynth`, `GhostVoice`,
+  2026-11-04): a ghost that appears with no other ghost about sings the
+  five notes of *Close Encounters* (D E C, C an octave down, G, then a
+  rest), one that appears while another flies the *Jaws* theme (E–F,
+  closing in faster). Each starts at its first note as it appears; the
   pitch bends with the Doppler shift of the camera distance's rate.
 - **Zombie, the skeleton's clone** (2026-11-05; the old chasing, hugging
   zombie is gone). `zoomie.blend` carries the skeleton's rig (six bones

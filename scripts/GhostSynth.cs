@@ -1,112 +1,78 @@
 using System;
-using System.Collections.Generic;
 
 namespace Meadow;
 
 /// <summary>
-/// Synthesises the ghost's song: a slow soft-rock melody sung as legato "woo"s, a seamless loop of mono
-/// samples in [-1, 1].
+/// Synthesises the ghosts' songs, sung as legato "woo"s, each a seamless loop of mono samples in [-1, 1]:
 /// <list type="bullet">
-/// <item>The melody (<see cref="Melody"/>): <see cref="Bars"/> bars of 4/4 at <see cref="Bpm"/> over the
-/// ballad progression Am–F–C–G (vi–IV–I–V in C major). Each bar takes a ballad rhythm (long notes, the odd
-/// dotted pair); its downbeat, and often its third beat, sings a chord tone near the last note, the other
-/// notes step along the scale. The progression is the same for every seed and the loop the same length,
-/// so ghosts singing in time (<see cref="GhostVoice"/>) harmonise.</item>
-/// <item>The voice: exact harmonics of the note (A4 = 440 Hz, equal temperament) gliding between the
-/// notes (portamento), with a narrow vibrato that grows on held notes; weighted into an "oo" by two
-/// formant bells that open from a "w" at each note's start, plus a quiet, broad breath of noise. Its loudness swells into each note and dips
-/// before the next, but never falls silent: the ghost sings constantly.</item>
+/// <item>The tunes (<see cref="Tune"/>): <see cref="CloseEncounters"/>, the five notes from
+/// <i>Close Encounters of the Third Kind</i>, for a ghost that appears alone, and <see cref="Jaws"/>,
+/// the shark's two notes, closing in faster and faster, for one that appears while another flies
+/// (<see cref="Ghosts"/>). Rests between the phrases leave the voice silent.</item>
+/// <item>The voice: exact harmonics of the note (A4 = 440 Hz, equal temperament) gliding from the note
+/// before (portamento; not out of a rest), with a narrow vibrato that grows on held notes; weighted into
+/// an "oo" by two formant bells that open from a "w" at each note's start, plus a quiet, broad breath of
+/// noise. Its loudness swells into each note and dips before the next; it fades in out of a rest and
+/// out into one.</item>
 /// </list>
-/// The melody repeats past the loop's end, and that tail is crossfaded into the start (equal power), so
+/// The tune repeats past the loop's end, and that tail is crossfaded into the start (equal power), so
 /// the loop has no click or jump in pitch or filter state. Pure, so it is unit tested.
 /// </summary>
 public static class GhostSynth
 {
-    public const float Bpm = 70f;
-    public const int Bars = 4, BeatsPerBar = 4;
-    public const float LoopBeats = Bars * BeatsPerBar;
-    public const float Seconds = LoopBeats * 60f / Bpm;
     public const float CrossfadeSeconds = 0.3f;
     /// <summary>The voice's harmonics, at most (fewer where they would pass 0.45 of the sample rate).</summary>
     public const int Harmonics = 8;
     /// <summary>How long the voice glides into each note (s); after that it sings it exactly.</summary>
     public const float GlideSeconds = 0.09f;
-    /// <summary>The melody's range (MIDI notes): A3 to C5.</summary>
-    public const int Lowest = 57, Highest = 72;
+    /// <summary>A note's <see cref="Note.Midi"/> for a rest: the voice is silent.</summary>
+    public const int Rest = -1;
 
-    /// <summary>The scale's pitch classes (C major) and each bar's chord's (Am, F, C, G).</summary>
-    public static readonly int[] Scale = [0, 2, 4, 5, 7, 9, 11];
-    public static readonly int[][] Chords = [[9, 0, 4], [5, 9, 0], [0, 4, 7], [7, 11, 2]];
-
+    /// <summary>A note: from <see cref="Beat"/>, <see cref="Beats"/> long, MIDI note number <see cref="Midi"/> (<see cref="Rest"/>: silent).</summary>
     public readonly record struct Note(float Beat, float Beats, int Midi);
 
-    // Ballad rhythms (beats per note), and the ones a loop may end its last bar with: a long final note.
-    private static readonly float[][] Rhythms = [[4f], [2f, 2f], [3f, 1f], [1f, 1f, 2f], [2f, 1f, 1f], [1.5f, 0.5f, 2f], [1f, 2f, 1f]];
-    private static readonly float[][] Endings = [[4f], [2f, 2f], [1f, 3f]];
-
-    /// <summary>The loop's notes in order, filling <see cref="LoopBeats"/> exactly.</summary>
-    public static List<Note> Melody(int seed)
+    /// <summary>A tune: its notes at <see cref="Bpm"/>, back to back, the loop as long as they are together.</summary>
+    public sealed record Tune(float Bpm, Note[] Notes)
     {
-        var rng = new Random(seed);
-        var notes = new List<Note>();
-        int previous = 64 + rng.Next(-3, 4);
-        for (int bar = 0; bar < Bars; bar++)
+        public float LoopBeats => Notes[^1].Beat + Notes[^1].Beats;
+        public float Seconds => LoopBeats * 60f / Bpm;
+
+        /// <summary>A tune of (beats, MIDI) pairs played back to back.</summary>
+        public static Tune Of(float bpm, params (float Beats, int Midi)[] notes)
         {
-            float[][] choices = bar == Bars - 1 ? Endings : Rhythms;
-            float[] rhythm = choices[rng.Next(choices.Length)];
+            var placed = new Note[notes.Length];
             float beat = 0f;
-            foreach (float beats in rhythm)
+            for (int n = 0; n < notes.Length; n++)
             {
-                bool strong = beat == 0f || (beat == 2f && rng.NextDouble() < 0.6);
-                int midi = strong ? NearChordTone(Chords[bar], previous + rng.Next(-4, 5)) : ScaleStep(rng, previous);
-                notes.Add(new Note(bar * BeatsPerBar + beat, beats, midi));
-                previous = midi;
-                beat += beats;
+                placed[n] = new Note(beat, notes[n].Beats, notes[n].Midi);
+                beat += notes[n].Beats;
             }
+            return new Tune(bpm, placed);
         }
-        return notes;
     }
 
-    // The chord tone within the range closest to target.
-    private static int NearChordTone(int[] chord, int target)
-    {
-        int best = int.MinValue / 2;
-        for (int midi = Lowest; midi <= Highest; midi++)
-            if (Array.IndexOf(chord, midi % 12) >= 0 && Math.Abs(midi - target) < Math.Abs(best - target))
-                best = midi;
-        return best;
-    }
+    /// <summary>D4 E4 C4, C3 an octave down, G3 held; then a rest.</summary>
+    public static readonly Tune CloseEncounters = Tune.Of(60f, (1f, 62), (1f, 64), (1f, 60), (1f, 48), (2.5f, 55), (2.5f, Rest));
 
-    // One or two scale degrees up or down, turned back at the range's ends.
-    private static int ScaleStep(Random rng, int from)
-    {
-        int degrees = rng.NextDouble() < 0.7 ? 1 : 2;
-        int direction = rng.Next(2) == 0 ? -1 : 1;
-        int midi = from;
-        for (int pass = 0; pass < 2; pass++)
-        {
-            midi = from;
-            for (int d = 0; d < degrees; d++)
-            {
-                do
-                    midi += direction;
-                while (Array.IndexOf(Scale, ((midi % 12) + 12) % 12) < 0);
-            }
-            if (midi >= Lowest && midi <= Highest)
-                return midi;
-            direction = -direction;
-        }
-        return Math.Clamp(midi, Lowest, Highest);
-    }
+    /// <summary>E3 F3, far apart, then closer, then racing; then a rest.</summary>
+    public static readonly Tune Jaws = Tune.Of(90f,
+        (0.75f, 52), (0.25f, 53), (2f, Rest),
+        (0.75f, 52), (0.25f, 53), (2f, Rest),
+        (0.5f, 52), (0.5f, 53), (1f, Rest),
+        (0.5f, 52), (0.5f, 53), (1f, Rest),
+        (0.5f, 52), (0.5f, 53), (0.5f, 52), (0.5f, 53), (0.5f, 52), (0.5f, 53), (0.5f, 52), (0.5f, 53),
+        (2f, Rest));
 
-    public static float[] Render(int rate, int seed)
+    /// <summary><paramref name="tune"/> sung at <paramref name="rate"/> Hz; <paramref name="seed"/> draws the vibrato's rate and the breath.</summary>
+    public static float[] Render(int rate, Tune tune, int seed)
     {
         var rng = new Random(seed);
-        List<Note> melody = Melody(seed);
-        int n = (int)(Seconds * rate);
+        Note[] melody = tune.Notes;
+        float loopBeats = tune.LoopBeats;
+        int n = (int)(tune.Seconds * rate);
         int fade = (int)(CrossfadeSeconds * rate);
         var raw = new float[n + fade];
-        float secondsPerBeat = 60f / Bpm;
+        float secondsPerBeat = 60f / tune.Bpm;
         float vibratoHz = 4.8f + 0.8f * (float)rng.NextDouble();
 
         var breathBand = new BandPass(); // broad and quiet, so it hisses rather than whistles a pitch
@@ -116,17 +82,26 @@ public static class GhostSynth
         for (int i = 0; i < raw.Length; i++)
         {
             float t = (float)i / rate;
-            float beat = (t / secondsPerBeat) % LoopBeats;
+            float beat = (t / secondsPerBeat) % loopBeats;
             if (index > 0 && beat < melody[index].Beat)
                 index = 0; // wrapped into the next loop
-            while (index + 1 < melody.Count && beat >= melody[index + 1].Beat)
+            while (index + 1 < melody.Length && beat >= melody[index + 1].Beat)
                 index++;
             Note note = melody[index];
             float into = (beat - note.Beat) * secondsPerBeat;
             float left = (note.Beat + note.Beats - beat) * secondsPerBeat;
+            float noise = (float)rng.NextDouble() * 2f - 1f; // drawn every sample, so the breath runs on through rests
+            if (note.Midi == Rest)
+            {
+                raw[i] = 0f;
+                breathBand.Process(0f);
+                continue;
+            }
+            bool fromRest = melody[(index + melody.Length - 1) % melody.Length].Midi == Rest;
+            bool toRest = melody[(index + 1) % melody.Length].Midi == Rest;
 
-            // Portamento from the previous note (the loop's last for its first), then exactly on pitch.
-            int from = melody[(index + melody.Count - 1) % melody.Count].Midi;
+            // Portamento from the previous note (the loop's last for its first; none out of a rest), then exactly on pitch.
+            int from = fromRest ? note.Midi : melody[(index + melody.Length - 1) % melody.Length].Midi;
             float semis = from + (note.Midi - from) * SmoothStep(0f, GlideSeconds, into);
             float vibrato = 0.12f * SmoothStep(0.3f, 0.9f, into) * MathF.Sin(MathF.Tau * vibratoHz * t);
             float hz = 440f * MathF.Pow(2f, (semis + vibrato - 69f) / 12f);
@@ -144,15 +119,16 @@ public static class GhostSynth
                 float weight = Bump(h, formant1, 180f) + 0.3f * Bump(h, formant2, 250f) + 0.25f / (k * k);
                 voice += weight * MathF.Sin(MathF.Tau * (float)(k * phase % 1.0));
             }
-            float breath = breathBand.Process((float)rng.NextDouble() * 2f - 1f);
+            float breath = breathBand.Process(noise);
 
-            float swell = 0.6f + 0.4f * (1f - MathF.Exp(-into / 0.12f));
-            float dip = 1f - 0.35f * MathF.Exp(-left / 0.1f);
+            // Out of a rest it fades in (40 ms), into one it fades out (the last 120 ms); between notes it swells and dips.
+            float swell = fromRest ? 1f - MathF.Exp(-into / 0.04f) : 0.6f + 0.4f * (1f - MathF.Exp(-into / 0.12f));
+            float dip = toRest ? MathF.Min(1f, left / 0.12f) : 1f - 0.35f * MathF.Exp(-left / 0.1f);
             float sag = 1f - 0.15f * MathF.Min(1f, into / 2f);
             raw[i] = (voice + breath * 0.12f) * swell * dip * sag;
         }
 
-        // Fold the tail (the melody's next loop) onto the start: equal power, as the noise and vibrato
+        // Fold the tail (the tune's next loop) onto the start: equal power, as the noise and vibrato
         // phase differ across the seam.
         var output = new float[n];
         Array.Copy(raw, output, n);

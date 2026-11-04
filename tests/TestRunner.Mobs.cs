@@ -480,10 +480,12 @@ public partial class TestRunner
             Check(raised is { } r && r.Count == skeletons + 10 + zombies && r.Capacity == r.Count && Kinds(MobKind.Skeleton) == skeletons + 10,
                 $"raised to {skeletons + 10} skeletons: {raised?.Count} mobs in a store of {raised?.Capacity}");
 
-            Vector2 before = mobs.Store!.Position[0];
+            // The first field player: the goalies stand at their goals whatever the seed.
+            int Player(MobStore st) => Array.IndexOf(st.Goal, -1, 0, st.Count);
+            Vector2 before = mobs.Store!.Position[Player(mobs.Store)];
             mobs.Seed = seed + 1;
             await Frame();
-            Check(mobs.Store!.Seed == seed + 1 && mobs.Store.Position[0].DistanceTo(before) > 0.5f, "another seed must spawn the mobs elsewhere");
+            Check(mobs.Store!.Seed == seed + 1 && mobs.Store.Position[Player(mobs.Store)].DistanceTo(before) > 0.5f, "another seed must spawn the mobs elsewhere");
 
             mobs.SkeletonCount = 0;
             mobs.ZombieCount = 0;

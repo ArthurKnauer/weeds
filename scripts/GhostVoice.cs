@@ -4,13 +4,12 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// A ghost's song (<see cref="GhostSynth"/>), sung constantly from where the ghost flies, with a Doppler
+/// A ghost's song (<see cref="GhostSynth"/>), looped from where the ghost flies, with a Doppler
 /// shift: the pitch follows how fast the distance to the camera changes (<see cref="GhostSynth.DopplerPitch"/>,
 /// smoothed over <see cref="SmoothSeconds"/>), so a fly-by sings high coming and low going. Measuring the
 /// distance, not velocities, keeps it steady through floating-origin shifts, which move both ends; a
-/// jump faster than half the speed of sound (a teleport) is ignored. Every voice starts its loop at the
-/// shared clock's place in it, so ghosts sing their melodies over the same chords in time. Frozen time
-/// holds the pitch.
+/// jump faster than half the speed of sound (a teleport) is ignored. It starts at the tune's first note
+/// as the ghost appears. Frozen time holds the pitch.
 /// </summary>
 public partial class GhostVoice : AudioStreamPlayer3D
 {
@@ -23,11 +22,7 @@ public partial class GhostVoice : AudioStreamPlayer3D
 
     private float _distance = -1f, _closingRate;
 
-    public override void _Ready()
-    {
-        double clock = Time.GetTicksUsec() / 1e6;
-        Play((float)(clock % GhostSynth.Seconds));
-    }
+    public override void _Ready() => Play(); // from the tune's first note
 
     public override void _Process(double delta)
     {

@@ -19,9 +19,10 @@ namespace Meadow;
 /// toward the field centre and drops it just before arriving. Then it fetches the nearest outside ball no
 /// other ghost has, and only with none left climbs and leaves. No ghost appears for an outside ball: with
 /// none free, it waits for one done with its last ball or the next goal's.
-/// Each ghost sings constantly (<see cref="GhostVoice"/>): one of <see cref="SongVariants"/> melodies,
-/// rendered in the background at start (<see cref="GhostSynth"/>); a ghost appearing before they are
-/// ready starts singing once they are.
+/// Each ghost sings (<see cref="GhostVoice"/>) one of <see cref="Songs"/> on a loop: the five notes of
+/// Close Encounters when it appears with no other ghost about, the Jaws theme when it joins others.
+/// They are rendered in the background at start (<see cref="GhostSynth"/>); a ghost appearing before
+/// they are ready starts singing once they are.
 /// </summary>
 public partial class Ghosts : Node3D
 {
@@ -37,7 +38,9 @@ public partial class Ghosts : Node3D
     /// <summary>The song is silent farther away (m) than this.</summary>
     [Export(PropertyHint.Range, "1,200,0.5")] public float SongDistance { get; set; } = 55f;
 
-    public const int SongVariants = 4, SongRate = 22050;
+    public const int SongRate = 22050;
+    /// <summary>The songs (<see cref="Ghost.Song"/> indexes them): a ghost appearing alone sings the first, one joining others the second.</summary>
+    public static readonly GhostSynth.Tune[] Songs = [GhostSynth.CloseEncounters, GhostSynth.Jaws];
 
     public const int MaxGhosts = 8;
     public const float FadeInSeconds = 0.6f;
@@ -59,6 +62,7 @@ public partial class Ghosts : Node3D
         public Node3D Node = null!;
         public StandardMaterial3D Material = null!;
         public GhostVoice? Voice;
+        /// <summary>Which of <see cref="Songs"/> it sings.</summary>
         public int Song;
         /// <summary>The ball reserved for this retrieval, or -1 for a normal ghost.</summary>
         public int Ball = -1;
@@ -106,9 +110,9 @@ public partial class Ghosts : Node3D
         int songSeed = Seed;
         _songRender = Task.Run(() =>
         {
-            var songs = new float[SongVariants][];
+            var songs = new float[Songs.Length][];
             for (int v = 0; v < songs.Length; v++)
-                songs[v] = GhostSynth.Render(SongRate, songSeed * 31 + v);
+                songs[v] = GhostSynth.Render(SongRate, Songs[v], songSeed * 31 + v);
             return songs;
         });
         Pumpkins.Scored += OnScored;
@@ -184,7 +188,7 @@ public partial class Ghosts : Node3D
         var ghost = new Ghost
         {
             State = GhostFlight.Spawn(at, MobRandom.Range(ref _rng, -Mathf.Pi, Mathf.Pi), seed), Node = node, Material = material,
-            Song = (int)(MobRandom.Next(ref _rng) % SongVariants),
+            Song = _ghosts.Count == 0 ? 0 : 1, // alone: Close Encounters; joining others: Jaws
         };
         _ghosts.Add(ghost);
         Spawned++;

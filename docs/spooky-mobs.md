@@ -90,6 +90,27 @@ Measured in Blender 5.2 on 2026-11-01:
 - **Checks:** unit tests and screenshots. No smoke tests (memory). Motion
   is judged by the user in game, not by movies or frame diffs (memory): each
   behaviour task hands over with the flags to see it (below).
+- **Utility (the skeleton, 2026-11-04):** what a skeleton goes for is
+  chosen by a utility system (`scripts/MobUtility.cs`), run at the end of
+  each brain step; the brain only plays the chosen action. Each option
+  scores in a band by its priority, nearer scoring up to 0.5 more within
+  it: a moving ball 3, a still ball 2, copying the player 1, wandering 0
+  (the wander table runs). So skeletons play ball rather than copy the
+  player, and go for a moving ball before a still one. A ball takes one
+  skeleton: the pairs are settled best score first, and a skeleton only
+  moves up the bands (a moving ball doesn't take another's chaser, a
+  still one never takes a chaser of a moving one). A chased moving ball
+  picks again once a second. Reactions are no options: a stomp, a hit,
+  a hop, the air or a kick mid-swing keep a skeleton out of the choice.
+  The ranges (a still ball within 10 m, weighed once a second each, a
+  moving one within 30 m, copying within 15 m and let go beyond 16 m)
+  decide which options a skeleton has. They play all the time, wherever
+  the player is: a kick goes at the player when the player is within
+  100 m of the ball or hit it last, else as a pass to the nearest other
+  skeleton 6–30 m from the ball (kept as its opponent while in range;
+  the ball lands 1.5 m in front of it and doesn't stun it), else as a
+  punt 12 m on. The zombie,
+  mummy and tree keep their rules in `MobBrain.Decide`.
 - **Debug flags:** `--mob-kind=<kind>` spawns only that kind, and
   `--mob-near` puts the first fill within 5–30 m, so a screenshot or a look
   in game shows them up close.
@@ -149,12 +170,13 @@ Measured in Blender 5.2 on 2026-11-01:
     ground under it (boulder tops included). It bounces like a soccer
     ball (keeping 0.75 of its speed into the ground), rolls with a
     resistance of 0.12 g (it stays put on slopes up to ~10°), and bounces
-    off the player's body (a capsule). With the player 10–20 m from a skeleton
-    within 10 m of a resting pumpkin, the free skeleton closest to the
-    pumpkin runs (3 m/s) round to its far side, faces the player and
-    kicks (0.8 s: the right leg back, through, down); the foot meets it
-    at 55 % and throws it in a ballistic arc at the player's chest (flight
-    time 0.5 s + 0.06 s/m). The player near doesn't turn the kicker to
+    off the player's body (a capsule). The free skeleton closest to a
+    resting pumpkin within 10 m runs (9 m/s) round to its far side, faces
+    its opponent (the player, or a skeleton it passes to; *Utility*
+    above) and kicks (0.8 s: the right leg back, through, down); the foot
+    meets it at 55 % and throws it in a ballistic arc at the player's
+    chest, or to the ground in front of the skeleton (flight time
+    0.5 s + 0.06 s/m). The player near doesn't turn the kicker to
     copying; a hit stuns it and ends the kick; it gives up after 8 s. A
     bouncing or rolling pumpkin (down at least once since its last throw;
     in its first flight it draws nobody) draws the skeleton nearest it
@@ -162,12 +184,16 @@ Measured in Blender 5.2 on 2026-11-01:
     wandering, going for a resting pumpkin; not stunned, in the air or
     mid-swing, nor chasing another moving ball), but never the one that
     hit it last; once a second it picks again, and a nearer skeleton takes
-    the chase over (the ranges, 10 m and the player 10–20 m, are only
-    for pumpkins lying still); one nobody has hit yet (rolled by the player walking into
+    the chase over (the 10 m reach is only for pumpkins lying still);
+    one nobody has hit yet (rolled by the player walking into
     it) draws nobody: it runs to where the ball
     will be when its foot can meet it (rolling on, slowing by the rolling
-    resistance), gets behind it and kicks it at the player; the foot
-    misses a ball more than 1.2 m off the ground or out of reach. So the
+    resistance), gets behind it and kicks it on; the foot
+    misses a ball more than 1.2 m off the ground or out of reach, so
+    behind a bouncing ball it waits to swing until the ball will be low
+    enough when the foot meets it. A miss doesn't end the chase: it goes
+    after the ball again until somebody kicks it (it, another skeleton or
+    the player); it gives up (8 s) only on a still ball it can't reach. So the
     skeletons keep a rally going round the player. The skeletons near a
     pumpkin have bodies (capsules) it bounces off; one flying into a
     skeleton at 6 m/s or more stuns it (the attack's stun, knocked back
@@ -175,13 +201,16 @@ Measured in Blender 5.2 on 2026-11-01:
     0.5 s. Pumpkins fly at most 25 m/s. The
     player's attack meeting a pumpkin (in the air or on the ground in
     front) knocks it 12 m back the way the player faces, in the same arcs.
-    Pumpkins freeze beyond 60 m and go with the mobs' despawn radius.
-    *Sounds* (`scripts/PumpkinAudio.cs`): a kick plays `ball_kick_01` and
+    Pumpkins freeze beyond 60 m once they lie still (a moving one goes on
+    until it rests) and go with the mobs' despawn radius.
+    *Sounds* (`scripts/PumpkinAudio.cs`): a kick (or the player's hit) plays `ball_kick_01` and
     `_02` together, mixed by a random share (equal power); a bounce off
     the ground plays one of the eight `ball_hit_NN` (split from
-    `ball_hit_grass.wav` with `tools/split_sounds.py`), at −4 dB for an
+    `ball_hit_grass.wav` with `tools/split_sounds.py`), at +8 dB for an
     impact of 10 m/s or more and quieter with the speed in amplitude
-    (−20 dB at a tenth); bounces under 1 m/s are silent.
+    (−20 dB at a tenth); bounces under 1 m/s are silent. A pumpkin
+    stunning a skeleton adds one of three `hit_by_ball_NN` (split from
+    `hit_by_ball.wav`) to the stun's rattle.
 - **Zombie, the brain-seeker who never gets anywhere.** When it sees the
   player (within 25 m and in its ±60° front cone, or within 6 m if the
   player is crouching), it *chases* at 0.8 × the player's walk speed

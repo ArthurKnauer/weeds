@@ -468,8 +468,11 @@ public static class TuningLayout
                 new("Pumpkin kick (at the player, from a team's pumpkin)", new TuningEntry[]
                 {
                     K(MobKind.Skeleton, nameof(MobKindSettings.KickReach), "goes for a pumpkin within (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickPlayerMinMeters), "with the player from (m)"),
-                    K(MobKind.Skeleton, nameof(MobKindSettings.KickPlayerMaxMeters), "with the player to (m)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickPlayerPrecedence), "kicks at the player within (m)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickOpponentMinMeters), "else passes to a skeleton from (m)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickOpponentMaxMeters), "else passes to a skeleton to (m)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickPassShort), "a pass lands in front of it (m)"),
+                    K(MobKind.Skeleton, nameof(MobKindSettings.KickPuntMeters), "nobody to pass to: punts (m)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.KickRunSpeed), "runs behind it at (m/s)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.KickSeconds), "the kick takes (s)"),
                     K(MobKind.Skeleton, nameof(MobKindSettings.KickGiveUpSeconds), "gives up after (s)"),

@@ -346,22 +346,45 @@ public partial class Mobs : Node3D, IBodies
     /// <summary>
     /// A pumpkin flew into mob <paramref name="id"/> (<see cref="MobStore.Id"/>) at <paramref name="velocity"/>
     /// (XZ, m/s) from <paramref name="from"/> (scene XZ) hard enough: it is stunned and knocked back
-    /// (<see cref="MobBrain.StunFrom"/>), told at once (<see cref="Happened"/>: the rattle). A mob gone
-    /// since, or one that can't be stunned, nothing.
+    /// (<see cref="MobBrain.StunFrom"/>), told at once (<see cref="Happened"/>: the rattle). Returns whether
+    /// it was, and where its feet are (<paramref name="at"/>, scene space); a mob gone since, or one that
+    /// can't be stunned, false.
     /// </summary>
-    public void Stun(int id, Vector2 from, Vector2 velocity)
+    public bool Stun(int id, Vector2 from, Vector2 velocity, out Vector3 at)
     {
+        at = default;
         if (_store == null)
-            return;
+            return false;
         for (int i = 0; i < _store.Count; i++)
         {
             if (_store.Id[i] != id)
                 continue;
-            if (MobBrain.StunFrom(_store, i, _kinds[(int)_store.Kind[i]], from, velocity))
-                Happened?.Invoke(MobEvent.Of(_store, i, MobEventKind.Stunned));
-            return;
+            if (!MobBrain.StunFrom(_store, i, _kinds[(int)_store.Kind[i]], from, velocity))
+                return false;
+            MobEvent stunned = MobEvent.Of(_store, i, MobEventKind.Stunned);
+            at = stunned.Position;
+            Happened?.Invoke(stunned);
+            return true;
         }
+        return false;
     }
+
+    /// <summary>
+    /// The balls the skeletons may play this frame (<see cref="Pumpkins"/>, before our step): the first
+    /// <paramref name="count"/> of <paramref name="balls"/>, kept by reference, and how fast a rolling one
+    /// slows and gravity (m/s²). They go into the senses (<see cref="MobSenses.Balls"/>).
+    /// </summary>
+    public void SetBalls(KickablePumpkin[] balls, int count, float deceleration, float gravity)
+    {
+        _balls = balls;
+        _ballCount = count;
+        _ballDeceleration = deceleration;
+        _ballGravity = gravity;
+    }
+
+    private KickablePumpkin[]? _balls;
+    private int _ballCount;
+    private float _ballDeceleration, _ballGravity;
 
     /// <summary>
     /// The player's side of the collisions (<see cref="IBodies"/>): it slides round the near
@@ -397,6 +420,10 @@ public partial class Mobs : Node3D, IBodies
             Echo = _echo,
             Time = _clock,
             Attack = Target.AttackedThisFrame ? Target.AttackSphere : default,
+            Balls = _balls,
+            BallCount = _ballCount,
+            BallDeceleration = _ballDeceleration,
+            BallGravity = _ballGravity,
         };
         Viewport viewport = GetViewport();
         if (viewport.GetCamera3D() is not Camera3D camera)

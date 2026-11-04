@@ -4,22 +4,25 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// The pumpkins' sounds, where they happen (<see cref="Pumpkins"/>): a kick
+/// The pumpkins' sounds, where they happen (<see cref="Pumpkins"/>): a kick or the player's hit
 /// (<see cref="Pumpkins.Kicked"/>) plays <c>ball_kick_01.wav</c> and <c>ball_kick_02.wav</c> together
 /// from their start, mixed by a random share each time (<see cref="FlightAudio.Mix"/>, equal power) at
 /// one random pitch for both; a bounce off the ground (<see cref="Pumpkins.Bounced"/>) plays one of the
 /// <c>ball_hit_NN.wav</c> (split from ball_hit_grass.wav by tools/split_sounds.py, never the same twice
 /// running) as loud as its impact speed says (<see cref="HitVolumeDb"/>), and nothing under
-/// <see cref="MinHitSpeed"/>. They play on a pool of <see cref="Voices"/> positional players, a sound
+/// <see cref="MinHitSpeed"/>; a pumpkin stunning a skeleton (<see cref="Pumpkins.SkeletonHit"/>) plays one of
+/// the three <c>hit_by_ball_NN.wav</c> (split by tools/split_sounds.py), on top of the stun's rattle. They play on a pool of <see cref="Voices"/> positional players, a sound
 /// finding all busy taking the longest-playing one; farther from the camera than
 /// <see cref="Distance"/> they aren't played.
 /// </summary>
 public partial class PumpkinAudio : Node3D
 {
     [Export] public Pumpkins Pumpkins { get; set; } = null!;
-    [Export(PropertyHint.Range, "-40,12,0.5")] public float KickVolumeDb { get; set; } = -4f;
+    [Export(PropertyHint.Range, "-40,24,0.5")] public float KickVolumeDb { get; set; } = 8f;
     /// <summary>A bounce at <see cref="FullHitSpeed"/> or faster plays at this volume.</summary>
-    [Export(PropertyHint.Range, "-40,12,0.5")] public float HitVolumeDbMax { get; set; } = -4f;
+    [Export(PropertyHint.Range, "-40,24,0.5")] public float HitVolumeDbMax { get; set; } = 8f;
+    /// <summary>A pumpkin stunning a skeleton plays one of the <c>hit_by_ball_NN.wav</c> at this volume, on top of the stun's rattle (<see cref="MobAudio"/>).</summary>
+    [Export(PropertyHint.Range, "-40,24,0.5")] public float SkeletonHitVolumeDb { get; set; } = 0f;
     /// <summary>Bounces slower than this (m/s, into the ground) are silent.</summary>
     [Export(PropertyHint.Range, "0,10,0.1")] public float MinHitSpeed { get; set; } = 1f;
     /// <summary>A bounce this fast (m/s) or faster plays at full volume; slower ones by their share of it (in amplitude).</summary>
@@ -37,7 +40,9 @@ public partial class PumpkinAudio : Node3D
     /// <summary>The voice to try first: the one after the last started, so the busy one taken is the longest-playing.</summary>
     private int _next;
     private AudioStream _kickFirst = null!, _kickSecond = null!;
-    private AudioStreamRandomizer _hits = null!;
+    private AudioStreamRandomizer _hits = null!, _skeletonHits = null!;
+    /// <summary>The skeleton's hit sound plays this high (m) above its feet: the chest, where the rattle plays.</summary>
+    private const float SkeletonHitHeight = 1.2f;
 
     public int SoundsPlayed { get; private set; }
 
@@ -62,6 +67,7 @@ public partial class PumpkinAudio : Node3D
         _kickFirst = SoundFiles.Variants("ball_kick_01", 1f);
         _kickSecond = SoundFiles.Variants("ball_kick_02", 1f);
         _hits = SoundFiles.Variants("ball_hit", RandomPitch);
+        _skeletonHits = SoundFiles.Variants("hit_by_ball", RandomPitch);
         _voices = new AudioStreamPlayer3D[Math.Max(2, Voices)];
         for (int v = 0; v < _voices.Length; v++)
         {
@@ -70,6 +76,7 @@ public partial class PumpkinAudio : Node3D
         }
         Pumpkins.Kicked += OnKicked;
         Pumpkins.Bounced += OnBounced;
+        Pumpkins.SkeletonHit += OnSkeletonHit;
     }
 
     public override void _ExitTree()
@@ -78,6 +85,7 @@ public partial class PumpkinAudio : Node3D
             return;
         Pumpkins.Kicked -= OnKicked;
         Pumpkins.Bounced -= OnBounced;
+        Pumpkins.SkeletonHit -= OnSkeletonHit;
     }
 
     private void OnKicked(Vector3 at)
@@ -94,6 +102,13 @@ public partial class PumpkinAudio : Node3D
     {
         if (HitVolumeDb(speed, MinHitSpeed, FullHitSpeed, HitVolumeDbMax) is float volume && Audible(at))
             Play(_hits, at, volume, 1f); // the randomizer varies the pitch
+    }
+
+    private void OnSkeletonHit(Vector3 feet)
+    {
+        Vector3 at = feet + new Vector3(0f, SkeletonHitHeight, 0f);
+        if (Audible(at))
+            Play(_skeletonHits, at, SkeletonHitVolumeDb, 1f); // the randomizer varies the pitch
     }
 
     private bool Audible(Vector3 at)

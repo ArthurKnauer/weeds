@@ -92,7 +92,7 @@ public enum MobAction : byte
     /// </summary>
     Squashed,
     /// <summary>
-    /// The skeleton kicks a pumpkin at the player (<see cref="PumpkinKicks.Plan"/> picks it,
+    /// The skeleton kicks a pumpkin at the player (<see cref="MobUtility"/> picks it,
     /// <see cref="MobBrain"/> runs it): it runs round to the far side of the pumpkin
     /// (<see cref="MobStore.KickSpot"/>, kept up to date by the planner) at
     /// <see cref="MobKindSettings.KickRunSpeed"/>, faces the player and plays the kick
@@ -206,7 +206,20 @@ public sealed class MobStore
     public readonly Vector3[] Flight;
     /// <summary>The pumpkin a kicking skeleton goes for (<see cref="MobAction.Kick"/>): its id (<see cref="Pumpkins"/>), and where it lies (scene XZ).</summary>
     public readonly int[] KickPumpkin;
+    /// <summary>The utility's scratch per ball (<see cref="MobUtility.Choose(MobStore, MobKindSettings[], in MobSenses)"/>), grown as more balls come.</summary>
+    public int[] BallScratch = [];
     public readonly Vector2[] KickSpot;
+    /// <summary>Whether its ball will be low enough for the foot when it meets it (<see cref="PumpkinKicks.LowAt"/>): set by the utility, the kick swings only then.</summary>
+    public readonly bool[] KickReady;
+    /// <summary>
+    /// Where a kicking mob kicks its ball to (scene XZ, the utility's <see cref="MobUtility.Choose(MobStore, MobKindSettings[], in MobSenses)"/>):
+    /// the player, a pass landing in front of another mob, or a punt; who that is
+    /// (<see cref="KickAimMob"/>: <see cref="PumpkinKicks.PlayerHitter"/>, a mob's <see cref="Id"/>, or
+    /// <see cref="PumpkinKicks.NoHitter"/> for a punt), and that mob's index when last found (a cache).
+    /// </summary>
+    public readonly Vector2[] KickAim;
+    public readonly int[] KickAimMob;
+    public readonly int[] KickAimIndex;
     /// <summary>The rig's springs and walk cycle (<see cref="MobRig"/>); <see cref="Add"/> starts them at rest.</summary>
     public readonly RigState[] Rig;
     /// <summary>
@@ -273,6 +286,10 @@ public sealed class MobStore
         NewTeams = new List<MobTeam>(capacity);
         KickPumpkin = new int[capacity];
         KickSpot = new Vector2[capacity];
+        KickReady = new bool[capacity];
+        KickAim = new Vector2[capacity];
+        KickAimMob = new int[capacity];
+        KickAimIndex = new int[capacity];
         Rig = new RigState[capacity];
         Act = new MobAct[capacity];
         ActLeft = new float[capacity];
@@ -312,6 +329,10 @@ public sealed class MobStore
         Flight[i] = Vector3.Zero;
         KickPumpkin[i] = -1;
         KickSpot[i] = Vector2.Zero;
+        KickReady[i] = false;
+        KickAim[i] = Vector2.Zero;
+        KickAimMob[i] = PumpkinKicks.NoHitter;
+        KickAimIndex[i] = -1;
         Rig[i] = default;
         Act[i] = MobAct.None;
         ActLeft[i] = MobActs.NoGap;
@@ -347,6 +368,10 @@ public sealed class MobStore
         Flight[i] = Flight[last];
         KickPumpkin[i] = KickPumpkin[last];
         KickSpot[i] = KickSpot[last];
+        KickReady[i] = KickReady[last];
+        KickAim[i] = KickAim[last];
+        KickAimMob[i] = KickAimMob[last];
+        KickAimIndex[i] = KickAimIndex[last];
         Rig[i] = Rig[last];
         Act[i] = Act[last];
         ActLeft[i] = ActLeft[last];

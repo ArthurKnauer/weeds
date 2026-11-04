@@ -133,19 +133,24 @@ public sealed class MobKindSettings
     public float StunKnockPerSpeed { get; set; } = 1f;
     public float StunKnockLift { get; set; } = 3f;
     /// <summary>
-    /// The pumpkin kick (<see cref="PumpkinKicks"/>, <see cref="MobAction.Kick"/>): with the player
-    /// <see cref="KickPlayerMinMeters"/> … <see cref="KickPlayerMaxMeters"/> from a mob of the kind within
-    /// <see cref="KickReach"/> of a resting pumpkin, the one of them closest to it runs round behind it at
-    /// <see cref="KickRunSpeed"/> (m/s) and kicks it at the player, the kick taking <see cref="KickSeconds"/>
+    /// The pumpkin kick (<see cref="MobUtility"/>, <see cref="MobAction.Kick"/>): the mob of the kind closest
+    /// to a resting pumpkin within <see cref="KickReach"/> runs round behind it at <see cref="KickRunSpeed"/>
+    /// (m/s) and kicks it at its opponent: the player within <see cref="KickPlayerPrecedence"/> of the ball
+    /// or when the player hit it last, else the nearest other mob of a kicking kind
+    /// <see cref="KickOpponentMinMeters"/> … <see cref="KickOpponentMaxMeters"/> from the ball (a pass landing
+    /// <see cref="KickPassShort"/> m in front of it), else a punt <see cref="KickPuntMeters"/> m on. The kick takes <see cref="KickSeconds"/>
     /// (the foot meets it at <see cref="MobActs.KickContactShare"/> of that). It gives up after
     /// <see cref="KickGiveUpSeconds"/> without getting there. A bouncing or rolling pumpkin draws the free one
     /// nearest it within <see cref="KickChaseReach"/>, wherever the player is: it runs to where the pumpkin
     /// will be, gets behind it and kicks it at the player. <see cref="KickReach"/> 0: the kind doesn't kick.
     /// </summary>
     public float KickReach { get; set; }
-    public float KickPlayerMinMeters { get; set; } = 10f;
-    public float KickPlayerMaxMeters { get; set; } = 20f;
-    public float KickRunSpeed { get; set; } = 3f;
+    public float KickPlayerPrecedence { get; set; } = 100f;
+    public float KickOpponentMinMeters { get; set; } = 6f;
+    public float KickOpponentMaxMeters { get; set; } = 30f;
+    public float KickPassShort { get; set; } = 1.5f;
+    public float KickPuntMeters { get; set; } = 12f;
+    public float KickRunSpeed { get; set; } = 9f;
     public float KickSeconds { get; set; } = 0.8f;
     public float KickGiveUpSeconds { get; set; } = 8f;
     public float KickChaseReach { get; set; } = 30f;
@@ -347,7 +352,9 @@ public sealed class MobKindSettings
             (StompBounce, nameof(StompBounce)), (StunKnockLift, nameof(StunKnockLift)),
             (StunKnockMinMeters, nameof(StunKnockMinMeters)), (StunKnockMaxMeters, nameof(StunKnockMaxMeters)),
             (StunKnockPerSpeed, nameof(StunKnockPerSpeed)),
-            (KickReach, nameof(KickReach)), (KickPlayerMinMeters, nameof(KickPlayerMinMeters)), (KickPlayerMaxMeters, nameof(KickPlayerMaxMeters)),
+            (KickReach, nameof(KickReach)), (KickPlayerPrecedence, nameof(KickPlayerPrecedence)),
+            (KickOpponentMinMeters, nameof(KickOpponentMinMeters)), (KickOpponentMaxMeters, nameof(KickOpponentMaxMeters)),
+            (KickPassShort, nameof(KickPassShort)), (KickPuntMeters, nameof(KickPuntMeters)),
             (KickRunSpeed, nameof(KickRunSpeed)), (KickSeconds, nameof(KickSeconds)), (KickGiveUpSeconds, nameof(KickGiveUpSeconds)),
             (KickChaseReach, nameof(KickChaseReach)),
             (EchoDelayMinSeconds, nameof(EchoDelayMinSeconds)), (EchoDelayMaxSeconds, nameof(EchoDelayMaxSeconds)),

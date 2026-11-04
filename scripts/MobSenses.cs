@@ -55,6 +55,19 @@ public readonly record struct MobSenses
     public float PlayerFall { get; init; }
 
     /// <summary>
+    /// The balls the skeletons may play (<see cref="Pumpkins"/>), the first <see cref="BallCount"/> of
+    /// <see cref="Balls"/> (null: none), and how fast a rolling one slows (m/s²): what
+    /// <see cref="MobUtility.Choose(MobStore, MobKindSettings[], in MobSenses)"/> weighs.
+    /// </summary>
+    public KickablePumpkin[]? Balls { get; init; }
+    public int BallCount { get; init; }
+    public float BallDeceleration { get; init; }
+    /// <summary>The balls' gravity (m/s²): when a bouncing one comes down low enough to kick (<see cref="PumpkinKicks.LowAt"/>).</summary>
+    public float BallGravity { get; init; }
+    /// <summary><see cref="Balls"/> up to <see cref="BallCount"/>.</summary>
+    public ReadOnlySpan<KickablePumpkin> BallSpan => Balls.AsSpan(0, Balls == null ? 0 : Math.Min(BallCount, Balls.Length));
+
+    /// <summary>
     /// The player's body for the collisions (<see cref="MobCollision"/>): a circle of
     /// <see cref="PlayerRadius"/> about <see cref="Player"/> from <see cref="PlayerFeet"/> up <see cref="PlayerHeight"/>.
     /// </summary>

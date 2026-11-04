@@ -37,6 +37,10 @@ public partial class TestRunner
             uint layer = ball.CollisionLayer, mask = ball.CollisionMask;
             for (int frame = 0; frame < 10; frame++)
                 pumpkins._Process(GhostDt);
+            Check(ghosts.Count == 0, "an outside ball made a ghost appear");
+            AppearAtCentre(ghosts, field, ground);
+            for (int frame = 0; frame < 10; frame++)
+                pumpkins._Process(GhostDt);
             Check(ghosts.Count == 1 && ghosts.Spawned == 1, "the same ball summoned multiple ghosts");
 
             var ghost = (Node3D)ghosts.GetChild(0);
@@ -113,6 +117,53 @@ public partial class TestRunner
         }
     }
 
+    [Test("Ghost retrieval: after delivering a ball, the ghost fetches the next outside one instead of leaving")]
+    private async Task GhostCollectsTheNextOutsideBall()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            var pumpkins = main.GetNode<Pumpkins>("Mobs/Pumpkins");
+            var ghosts = main.GetNode<Ghosts>("Ghosts");
+            for (int frame = 0; frame < 8 && pumpkins.Count == 0; frame++)
+                await NextFrame();
+            Check(pumpkins.Count >= 2, "fewer than two balls spawned");
+            main.ProcessMode = ProcessModeEnum.Disabled;
+            PlayingField field = pumpkins.Goals!.Field!;
+            var ground = (IGround)pumpkins.Ground;
+            var balls = new[] { pumpkins.GetNode<RigidBody3D>("Pumpkin0"), pumpkins.GetNode<RigidBody3D>("Pumpkin1") };
+            for (int b = 0; b < balls.Length; b++)
+            {
+                Vector2 outside = field.At(0.3f + 0.4f * b, 1f) + field.Across * 12f;
+                Vector3 spot = WorldOrigin.ToScene(outside.X, 0f, outside.Y);
+                ground.TryGetHeight(spot + Vector3.Up * 1e6f, out float height);
+                balls[b].Freeze = true;
+                balls[b].GlobalPosition = spot + Vector3.Up * (height + PumpkinKicks.Radius);
+            }
+            AppearAtCentre(ghosts, field, ground);
+            int carries = 0;
+            bool wasCarrying = false;
+            for (int frame = 0; frame < 60 * 240 && carries < 2 && ghosts.Count > 0; frame++)
+            {
+                pumpkins._Process(GhostDt);
+                ghosts._Process(GhostDt);
+                bool carrying = balls[0].CollisionLayer == 0 || balls[1].CollisionLayer == 0;
+                if (carrying && !wasCarrying)
+                    carries++;
+                wasCarrying = carrying;
+            }
+            Check(ghosts.Spawned == 1, $"{ghosts.Spawned} ghosts appeared for one goal's");
+            Check(carries == 2, $"the ghost carried {carries} of the two outside balls before leaving");
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     private static void CheckGhostGround(Node3D ghost, IGround ground)
     {
         ground.TryGetHeight(ghost.GlobalPosition + Vector3.Up * 1e6f, out float height);
@@ -142,6 +193,14 @@ public partial class TestRunner
         Check(ghost.Position == paused, "a paused arc kept moving");
     }
 
+    // A ghost appears 1 m above the field centre's ground, as one freed by a goal there would.
+    private static void AppearAtCentre(Ghosts ghosts, PlayingField field, IGround ground)
+    {
+        Vector3 centre = WorldOrigin.ToScene(field.Centre.X, 0f, field.Centre.Y);
+        ground.TryGetHeight(centre + Vector3.Up * 1e6f, out float height);
+        ghosts.Appear(centre + Vector3.Up * (height + 1f));
+    }
+
     [Test("Ghost retrieval: a ball already back inside cancels the fetch, and removing a carrier releases its ball")]
     private async Task GhostRetrievalCancelsAndCleansUp()
     {
@@ -163,8 +222,9 @@ public partial class TestRunner
             spot.Y = height + PumpkinKicks.Radius;
             ball.Freeze = true;
             ball.GlobalPosition = spot;
+            AppearAtCentre(ghosts, field, (IGround)pumpkins.Ground);
             pumpkins._Process(GhostDt);
-            Check(ghosts.Count == 1, "an outside ball did not summon a ghost");
+            Check(ghosts.Count == 1, "an outside ball made a ghost appear");
             ball.GlobalPosition = inside;
             for (int frame = 0; frame < 60 * 30 && ghosts.Count > 0; frame++)
                 ghosts._Process(GhostDt);
@@ -172,6 +232,7 @@ public partial class TestRunner
                 "a ball back inside was grabbed or left a stranded ghost");
 
             ball.GlobalPosition = spot;
+            AppearAtCentre(ghosts, field, (IGround)pumpkins.Ground);
             pumpkins._Process(GhostDt);
             for (int frame = 0; frame < 60 * 90 && ball.CollisionLayer != 0; frame++)
                 ghosts._Process(GhostDt);

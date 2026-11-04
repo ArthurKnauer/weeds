@@ -262,7 +262,15 @@ Measured in Blender 5.2 on 2026-11-01:
   points along its flight and it turns about that to face the player; it
   bobs gently. Drawn at half the mesh's size (1.5 m), unshaded and
   additive: a pale glow of its grayscale texture, the alpha cutting the
-  holes (the dark eyes add nothing, so the face shows only faintly).
+  holes (the dark eyes add nothing, so the face shows only faintly),
+  brightened 2.5× into HDR (`Ghosts.Glow`) so the bloom catches it.
+  A ball outside the field reserves the nearest free ghost, which fetches
+  it back toward the field centre; no ghost appears for it, so with none
+  free the ball waits for the next goal's.
+  It sings constantly (`GhostSynth`, `GhostVoice`, 2026-11-04): a random
+  soft-rock melody as legato "woo"s, 4 bars at 70 BPM over Am–F–C–G, one
+  of 4 per ghost, all in time on a shared clock so ghosts harmonise; the
+  pitch bends with the Doppler shift of the camera distance's rate.
 - **Zombie, the skeleton's clone** (2026-11-05; the old chasing, hugging
   zombie is gone). `zoomie.blend` carries the skeleton's rig (six bones
   where the skeleton's are); `tools/export_spooky_mobs.py` writes it as

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Meadow;
@@ -9,12 +10,18 @@ namespace Meadow;
 /// by <see cref="GhostFlight"/> (up, a wander, a close fly-by past the player, off into the sky), drawn
 /// with the mesh of assets/ghost/ghost.glb (tools/export_ghost.py) at half its size (<see cref="Size"/>),
 /// unshaded and additive: a pale glow of its grayscale texture (assets/ghost/ghost.png), its alpha cutting
-/// the holes. Its top points along its flight, and it turns about that to face the player; it fades in
+/// the holes, brightened <see cref="Glow"/> times into HDR, so its bright parts pass the bloom's threshold
+/// (<see cref="Bloom"/>) and glow. Its top points along its flight, and it turns about that to face the player; it fades in
 /// over <see cref="FadeInSeconds"/> and bobs gently. At most <see cref="MaxGhosts"/>;
 /// gone once high above the player (<see cref="GhostFlight.Gone"/>). Time stop freezes them; positions
 /// are scene space and move with <see cref="WorldOrigin.Shifted"/>.
-/// Outside balls summon a free ghost (or a new one): it grabs the ball, carries it at its face back
-/// toward the field centre, drops it just before arriving, then climbs and leaves.
+/// Outside balls summon a free ghost, the nearest: it grabs the ball, carries it at its face back
+/// toward the field centre and drops it just before arriving. Then it fetches the nearest outside ball no
+/// other ghost has, and only with none left climbs and leaves. No ghost appears for an outside ball: with
+/// none free, it waits for one done with its last ball or the next goal's.
+/// Each ghost sings constantly (<see cref="GhostVoice"/>): one of <see cref="SongVariants"/> melodies,
+/// rendered in the background at start (<see cref="GhostSynth"/>); a ghost appearing before they are
+/// ready starts singing once they are.
 /// </summary>
 public partial class Ghosts : Node3D
 {
@@ -23,11 +30,21 @@ public partial class Ghosts : Node3D
     /// <summary>What the ghosts keep above: an <see cref="IGround"/> (the boulders' node).</summary>
     [Export] public Node Ground { get; set; } = null!;
     [Export] public int Seed { get; set; } = 1313;
+    /// <summary>The ghosts' song at full loudness (dB, at <see cref="SongUnitSize"/>).</summary>
+    [Export(PropertyHint.Range, "-40,24,0.5")] public float SongVolumeDb { get; set; } = -4f;
+    /// <summary>The distance (m) within which the song plays at its full volume; beyond, it falls off.</summary>
+    [Export(PropertyHint.Range, "0.1,50,0.1")] public float SongUnitSize { get; set; } = 4f;
+    /// <summary>The song is silent farther away (m) than this.</summary>
+    [Export(PropertyHint.Range, "1,200,0.5")] public float SongDistance { get; set; } = 55f;
+
+    public const int SongVariants = 4, SongRate = 22050;
 
     public const int MaxGhosts = 8;
     public const float FadeInSeconds = 0.6f;
     /// <summary>The additive material's maximum alpha, after fading in.</summary>
     public const float Opacity = 0.5f;
+    /// <summary>The texture's brightness factor: above 1 it is emissive, in HDR, so the bloom catches it.</summary>
+    [Export(PropertyHint.Range, "0,10,0.05")] public float Glow { get; set; } = 2.5f;
     /// <summary>The ghost is drawn this size of its mesh (about 3 m): 1.5 m.</summary>
     public const float Size = 0.5f;
     public const float BobMetres = 0.15f, BobHz = 0.7f;
@@ -41,6 +58,8 @@ public partial class Ghosts : Node3D
         public GhostState State;
         public Node3D Node = null!;
         public StandardMaterial3D Material = null!;
+        public GhostVoice? Voice;
+        public int Song;
         /// <summary>The ball reserved for this retrieval, or -1 for a normal ghost.</summary>
         public int Ball = -1;
         /// <summary>Which way its face last looked (unit, scene space).</summary>
@@ -52,6 +71,10 @@ public partial class Ghosts : Node3D
     private Texture2D? _texture;
     private IGround _ground = null!;
     private uint _rng;
+    /// <summary>Outside balls no ghost was free for this frame (<see cref="Pumpkins.OutsideField"/>), by id.</summary>
+    private readonly Dictionary<int, Vector3> _waiting = new();
+    private Task<float[][]>? _songRender;
+    private AudioStreamWav[]? _songs;
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
 
@@ -80,6 +103,14 @@ public partial class Ghosts : Node3D
         _mesh = GD.Load<PackedScene>("res://assets/ghost/ghost.glb");
         _texture = GD.Load<Texture2D>("res://assets/ghost/ghost.png");
         _rng = MobRandom.Seed(Seed, -4);
+        int songSeed = Seed;
+        _songRender = Task.Run(() =>
+        {
+            var songs = new float[SongVariants][];
+            for (int v = 0; v < songs.Length; v++)
+                songs[v] = GhostSynth.Render(SongRate, songSeed * 31 + v);
+            return songs;
+        });
         Pumpkins.Scored += OnScored;
         Pumpkins.OutsideField += OnOutsideField;
     }
@@ -98,9 +129,12 @@ public partial class Ghosts : Node3D
         }
     }
 
-    private void OnScored(Vector3 at) => Spawn(at);
+    private void OnScored(Vector3 at) => Appear(at);
 
-    // Reserve one ghost per outside ball, reusing a free one before spawning another at the field centre.
+    /// <summary>A ghost appears at <paramref name="at"/>, as where a pumpkin scores (none past <see cref="MaxGhosts"/>).</summary>
+    public void Appear(Vector3 at) => Spawn(at);
+
+    // Reserve the nearest free ghost for an outside ball, if there is one.
     private void OnOutsideField(int ball, Vector3 at)
     {
         Ghost? nearest = null;
@@ -118,14 +152,11 @@ public partial class Ghosts : Node3D
                 distance = squared;
             }
         }
-        if (nearest == null && Pumpkins.Goals?.Field is PlayingField field)
-        {
-            Vector3 centre = WorldOrigin.ToScene(field.Centre.X, 0f, field.Centre.Y);
-            centre.Y = GroundHeight(centre) + 1f;
-            nearest = Spawn(centre);
-        }
         if (nearest == null)
+        {
+            _waiting[ball] = at;
             return;
+        }
         nearest.Ball = ball;
         if (nearest.State.Phase != GhostPhase.Rise)
         {
@@ -140,7 +171,7 @@ public partial class Ghosts : Node3D
         var material = new StandardMaterial3D
         {
             AlbedoTexture = _texture,
-            AlbedoColor = new Color(1f, 1f, 1f, 0f),
+            AlbedoColor = Tint(0f),
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
             BlendMode = BaseMaterial3D.BlendModeEnum.Add,
@@ -150,7 +181,11 @@ public partial class Ghosts : Node3D
             ((GeometryInstance3D)child).MaterialOverride = material;
         AddChild(node);
         uint seed = MobRandom.Next(ref _rng);
-        var ghost = new Ghost { State = GhostFlight.Spawn(at, MobRandom.Range(ref _rng, -Mathf.Pi, Mathf.Pi), seed), Node = node, Material = material };
+        var ghost = new Ghost
+        {
+            State = GhostFlight.Spawn(at, MobRandom.Range(ref _rng, -Mathf.Pi, Mathf.Pi), seed), Node = node, Material = material,
+            Song = (int)(MobRandom.Next(ref _rng) % SongVariants),
+        };
         _ghosts.Add(ghost);
         Spawned++;
         Place(ghost);
@@ -161,7 +196,10 @@ public partial class Ghosts : Node3D
     {
         float dt = Mathf.Min((float)delta, 0.1f); // scaled: time stop freezes them
         if (_mesh == null || !(dt > 0f))
+        {
+            _waiting.Clear();
             return;
+        }
         Vector3 player = Target.GlobalPosition;
         for (int g = _ghosts.Count - 1; g >= 0; g--)
         {
@@ -179,9 +217,31 @@ public partial class Ghosts : Node3D
                 continue;
             }
             Place(ghost);
+            Sing(ghost);
             if (ghost.State.Carrying)
                 Pumpkins.MoveCarried(ghost.Ball, ghost.Node.GlobalPosition - ghost.Node.GlobalBasis.X.Normalized() * GhostFlight.CarryOffset);
         }
+        _waiting.Clear(); // the pumpkins report them again next frame
+    }
+
+    // Give the ghost its voice once the songs are rendered, and fade it in with the ghost.
+    private void Sing(Ghost ghost)
+    {
+        if (ghost.Voice == null)
+        {
+            if (_songs == null)
+            {
+                if (_songRender is not { IsCompletedSuccessfully: true })
+                    return;
+                _songs = Array.ConvertAll(_songRender.Result, samples => SoundFiles.FromSamples(samples, SongRate, loop: true));
+            }
+            ghost.Voice = new GhostVoice
+            {
+                Stream = _songs[ghost.Song], UnitSize = SongUnitSize, MaxDistance = SongDistance, SongVolumeDb = SongVolumeDb,
+            };
+            ghost.Node.AddChild(ghost.Voice);
+        }
+        ghost.Voice.Loudness = Mathf.Clamp(ghost.State.Age / FadeInSeconds, 0f, 1f);
     }
 
     // Sweep up and down to the ball, climb 20 m with it, then arc through the delivery and departure.
@@ -192,8 +252,7 @@ public partial class Ghosts : Node3D
             || (!state.Carrying && field.Contains(WorldOrigin.ToWorld(ball))))
         {
             Pumpkins.Drop(ghost.Ball, Vector3.Zero);
-            ghost.Ball = -1;
-            GhostFlight.Depart(ref state);
+            NextBallOrDepart(ghost);
             return;
         }
         if (state.Phase == GhostPhase.Rise)
@@ -235,8 +294,34 @@ public partial class Ghosts : Node3D
             return;
         Vector2 velocity = toCentre.Normalized() * GhostFlight.DropSpeed;
         Pumpkins.Drop(ghost.Ball, new Vector3(velocity.X, 0f, velocity.Y));
+        NextBallOrDepart(ghost);
+    }
+
+    // Done with its ball: fetch the nearest waiting one no other ghost has, else leave.
+    private void NextBallOrDepart(Ghost ghost)
+    {
         ghost.Ball = -1;
-        GhostFlight.Depart(ref state);
+        int next = -1;
+        Vector3 nextAt = default;
+        float distance = float.PositiveInfinity;
+        foreach ((int ball, Vector3 at) in _waiting)
+        {
+            float squared = ghost.State.Position.DistanceSquaredTo(at);
+            if (squared < distance && !_ghosts.Exists(other => other.Ball == ball))
+            {
+                next = ball;
+                nextAt = at;
+                distance = squared;
+            }
+        }
+        if (next < 0)
+        {
+            GhostFlight.Depart(ref ghost.State);
+            return;
+        }
+        _waiting.Remove(next);
+        ghost.Ball = next;
+        GhostFlight.FetchBall(ref ghost.State, nextAt);
     }
 
     // A geometric floor, including the visual bob and the attached ball's lowest possible point.
@@ -246,6 +331,13 @@ public partial class Ghosts : Node3D
         float clearance = ghost.State.Carrying ? GhostFlight.CarryOffset + PumpkinKicks.Radius : 1.25f;
         float floor = GroundHeight(ghost.State.Position) + clearance + BobMetres;
         ghost.State.Position.Y = MathF.Max(ghost.State.Position.Y, floor);
+    }
+
+    // The albedo colour is sRGB (converted to linear in the shader): encode Glow so it scales linearly.
+    private Color Tint(float alpha)
+    {
+        Color glow = new Color(Glow, Glow, Glow).LinearToSrgb();
+        return new Color(glow.R, glow.G, glow.B, alpha);
     }
 
     private float GroundHeight(Vector3 position) =>
@@ -274,6 +366,6 @@ public partial class Ghosts : Node3D
             s.Position.Y += lift;
         }
         ghost.Node.GlobalTransform = new Transform3D(basis, position);
-        ghost.Material.AlbedoColor = new Color(1f, 1f, 1f, Opacity * Mathf.Clamp(s.Age / FadeInSeconds, 0f, 1f));
+        ghost.Material.AlbedoColor = Tint(Opacity * Mathf.Clamp(s.Age / FadeInSeconds, 0f, 1f));
     }
 }

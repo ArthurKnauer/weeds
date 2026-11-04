@@ -1,8 +1,9 @@
+using System;
 using Godot;
 
 namespace Meadow;
 
-/// <summary>The recorded sounds in <see cref="Folder"/>, one file each or numbered variants.</summary>
+/// <summary>The recorded sounds in <see cref="Folder"/>, one file each or numbered variants; and synthesised ones as streams (<see cref="FromSamples"/>).</summary>
 public static class SoundFiles
 {
     public const string Folder = "res://assets/sounds/";
@@ -26,5 +27,21 @@ public static class SoundFiles
             ? AudioStreamRandomizer.PlaybackModeEnum.RandomNoRepeats
             : AudioStreamRandomizer.PlaybackModeEnum.Random;
         return variants;
+    }
+
+    /// <summary>Mono samples in [-1, 1] at <paramref name="rate"/> as a 16-bit stream; looped whole when <paramref name="loop"/>.</summary>
+    public static AudioStreamWav FromSamples(float[] samples, int rate, bool loop = false)
+    {
+        var pcm = new byte[samples.Length * 2];
+        for (int i = 0; i < samples.Length; i++)
+            BitConverter.TryWriteBytes(pcm.AsSpan(i * 2), (short)Mathf.Clamp(samples[i] * 32767f, -32768f, 32767f));
+        var wav = new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = rate, Data = pcm };
+        if (loop)
+        {
+            wav.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
+            wav.LoopBegin = 0;
+            wav.LoopEnd = samples.Length;
+        }
+        return wav;
     }
 }

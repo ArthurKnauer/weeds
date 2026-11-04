@@ -33,7 +33,7 @@ public partial class FootstepAudio : Node
             RandomPitch = 1.08f,
         };
         for (int i = 0; i < Math.Max(Variants, 1); i++)
-            steps.AddStream(i, ToWav(FootstepSynth.Render(Rate, 1000 + i)));
+            steps.AddStream(i, SoundFiles.FromSamples(FootstepSynth.Render(Rate, 1000 + i), Rate));
 
         // Steps overlap when sprinting; let a few play at once.
         _player = new AudioStreamPlayer { Stream = steps, MaxPolyphony = 3 };
@@ -54,13 +54,5 @@ public partial class FootstepAudio : Node
         _player.VolumeDb = VolumeDb + Mathf.LinearToDb(Mathf.Clamp(strength, 0.05f, 1.5f));
         _player.Play();
         StepsPlayed++;
-    }
-
-    private static AudioStreamWav ToWav(float[] samples)
-    {
-        var pcm = new byte[samples.Length * 2];
-        for (int i = 0; i < samples.Length; i++)
-            BitConverter.TryWriteBytes(pcm.AsSpan(i * 2), (short)Mathf.Clamp(samples[i] * 32767f, -32768f, 32767f));
-        return new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = Rate, Data = pcm };
     }
 }

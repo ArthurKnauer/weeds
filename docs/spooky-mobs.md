@@ -162,7 +162,7 @@ Measured in Blender 5.2 on 2026-11-01:
     *head bob* to a beat, a *waddle* on the spot, or a full *head spin*.
     A copied step, crouch or jump cuts the act off (it fades out) and the
     gap starts again; turned away from, it stops.
-  - *Pumpkin kick:* every skeleton team gets a pumpkin, lying 1.5–3 m
+  - *Pumpkin kick:* half the skeleton teams get a pumpkin (`TeamBallChance` 0.5), lying 1.5–3 m
     outside the team (`scripts/Pumpkins.cs`; the mesh is
     `assets/pumpkin/pumpkin.glb` from `tools/export_pumpkin.py`, albedo and
     emissive at 1024², the other maps left out). It is a rigid body, a
@@ -200,9 +200,35 @@ Measured in Blender 5.2 on 2026-11-01:
     away from the ball), but not the skeleton whose kick it was, for
     0.5 s. Pumpkins fly at most 25 m/s. The
     player's attack meeting a pumpkin (in the air or on the ground in
-    front) knocks it 12 m back the way the player faces, in the same arcs.
+    front) sends it the way the camera looks, tilted 30° up, at 17.25 m/s
+    (1.5 times the 12 m arc it flew before), 34.5 m/s with the player in the air
+    (jumping, falling or flying); such a throw may fly faster than the
+    25 m/s cap until it lands.
     Pumpkins freeze beyond 60 m once they lie still (a moving one goes on
     until it rests) and go with the mobs' despawn radius.
+  - *Goals* (`scripts/Goals.cs`, `GoalLayout.cs`): random but evenly
+    spread, Poisson-disk samples by dart throwing: one candidate per 55 m
+    world cell with a random rank, thrown in rank order, each kept unless
+    a goal kept before it stands within 110 m. So goals are never closer
+    than 110 m and the gaps are filled (hardly a spot lies farther than
+    110 m from a goal), about one per 20 000 m² (a few within view). It is
+    worked out locally per cell (a cache), so it is
+    the same wherever the player comes from. They stand within 160 m of
+    the player, turned any way: two white posts 12 m apart and a crossbar
+    6 m up, cylinders 0.2 m thick that a pumpkin bounces off (no net), the
+    bar level over the higher post's foot. A pumpkin whose centre crosses
+    the mouth (either way, between the posts, under the
+    bar) scores: it stops there and glows bright white (0.1 s, emission 8),
+    fades out over 0.2 s, and lies anew 30–80 m from the player, still,
+    nobody's hit (whoever chased it lets it go). A firework goes off
+    (`scripts/Firework.cs`), timed to the three bangs of `fireworks.wav`,
+    which plays from the ball: a small burst (60 sparks, 3.5–5.5 m/s,
+    emission 1.5) at the goal's top left corner at once, another at its
+    top right at 210 ms, and a big one right at the ball at 670 ms (340
+    sparks, 11–16 m/s, emission 4); soft sparks whose colour is their
+    emission, bright enough for the bloom.
+    Skeletons and the player walk through the posts; nobody aims at the
+    goals.
     *Sounds* (`scripts/PumpkinAudio.cs`): a kick (or the player's hit) plays `ball_kick_01` and
     `_02` together, mixed by a random share (equal power); a bounce off
     the ground plays one of the eight `ball_hit_NN` (split from
@@ -210,7 +236,10 @@ Measured in Blender 5.2 on 2026-11-01:
     impact of 10 m/s or more and quieter with the speed in amplitude
     (−20 dB at a tenth); bounces under 1 m/s are silent. A pumpkin
     stunning a skeleton adds one of three `hit_by_ball_NN` (split from
-    `hit_by_ball.wav`) to the stun's rattle.
+    `hit_by_ball.wav`) to the stun's rattle; a ball bouncing off a goal's
+    post or crossbar (1 m/s or faster) plays the same, and a goal plays
+    `goal.wav` from the ball as it starts to glow (+6 dB, as the
+    fireworks).
 - **Zombie, the brain-seeker who never gets anywhere.** When it sees the
   player (within 25 m and in its ±60° front cone, or within 6 m if the
   player is crouching), it *chases* at 0.8 × the player's walk speed

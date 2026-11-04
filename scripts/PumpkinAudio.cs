@@ -11,7 +11,9 @@ namespace Meadow;
 /// <c>ball_hit_NN.wav</c> (split from ball_hit_grass.wav by tools/split_sounds.py, never the same twice
 /// running) as loud as its impact speed says (<see cref="HitVolumeDb"/>), and nothing under
 /// <see cref="MinHitSpeed"/>; a pumpkin stunning a skeleton (<see cref="Pumpkins.SkeletonHit"/>) plays one of
-/// the three <c>hit_by_ball_NN.wav</c> (split by tools/split_sounds.py), on top of the stun's rattle. They play on a pool of <see cref="Voices"/> positional players, a sound
+/// the three <c>hit_by_ball_NN.wav</c> (split by tools/split_sounds.py), on top of the stun's rattle, and
+/// so does a ball bouncing off a goal's post or crossbar from <see cref="MinHitSpeed"/> on
+/// (<see cref="Pumpkins.PostHit"/>); a ball through a goal plays <c>goal.wav</c> (<see cref="Pumpkins.Scored"/>). They play on a pool of <see cref="Voices"/> positional players, a sound
 /// finding all busy taking the longest-playing one; farther from the camera than
 /// <see cref="Distance"/> they aren't played.
 /// </summary>
@@ -23,6 +25,8 @@ public partial class PumpkinAudio : Node3D
     [Export(PropertyHint.Range, "-40,24,0.5")] public float HitVolumeDbMax { get; set; } = 8f;
     /// <summary>A pumpkin stunning a skeleton plays one of the <c>hit_by_ball_NN.wav</c> at this volume, on top of the stun's rattle (<see cref="MobAudio"/>).</summary>
     [Export(PropertyHint.Range, "-40,24,0.5")] public float SkeletonHitVolumeDb { get; set; } = 0f;
+    /// <summary>A ball through a goal plays <c>goal.wav</c> at this volume, as it starts to glow.</summary>
+    [Export(PropertyHint.Range, "-40,24,0.5")] public float GoalVolumeDb { get; set; } = 6f;
     /// <summary>Bounces slower than this (m/s, into the ground) are silent.</summary>
     [Export(PropertyHint.Range, "0,10,0.1")] public float MinHitSpeed { get; set; } = 1f;
     /// <summary>A bounce this fast (m/s) or faster plays at full volume; slower ones by their share of it (in amplitude).</summary>
@@ -40,7 +44,7 @@ public partial class PumpkinAudio : Node3D
     /// <summary>The voice to try first: the one after the last started, so the busy one taken is the longest-playing.</summary>
     private int _next;
     private AudioStream _kickFirst = null!, _kickSecond = null!;
-    private AudioStreamRandomizer _hits = null!, _skeletonHits = null!;
+    private AudioStreamRandomizer _hits = null!, _skeletonHits = null!, _goal = null!;
     /// <summary>The skeleton's hit sound plays this high (m) above its feet: the chest, where the rattle plays.</summary>
     private const float SkeletonHitHeight = 1.2f;
 
@@ -68,6 +72,7 @@ public partial class PumpkinAudio : Node3D
         _kickSecond = SoundFiles.Variants("ball_kick_02", 1f);
         _hits = SoundFiles.Variants("ball_hit", RandomPitch);
         _skeletonHits = SoundFiles.Variants("hit_by_ball", RandomPitch);
+        _goal = SoundFiles.Variants("goal", 1f);
         _voices = new AudioStreamPlayer3D[Math.Max(2, Voices)];
         for (int v = 0; v < _voices.Length; v++)
         {
@@ -77,6 +82,8 @@ public partial class PumpkinAudio : Node3D
         Pumpkins.Kicked += OnKicked;
         Pumpkins.Bounced += OnBounced;
         Pumpkins.SkeletonHit += OnSkeletonHit;
+        Pumpkins.PostHit += OnPostHit;
+        Pumpkins.Scored += OnScored;
     }
 
     public override void _ExitTree()
@@ -86,6 +93,8 @@ public partial class PumpkinAudio : Node3D
         Pumpkins.Kicked -= OnKicked;
         Pumpkins.Bounced -= OnBounced;
         Pumpkins.SkeletonHit -= OnSkeletonHit;
+        Pumpkins.PostHit -= OnPostHit;
+        Pumpkins.Scored -= OnScored;
     }
 
     private void OnKicked(Vector3 at)
@@ -109,6 +118,19 @@ public partial class PumpkinAudio : Node3D
         Vector3 at = feet + new Vector3(0f, SkeletonHitHeight, 0f);
         if (Audible(at))
             Play(_skeletonHits, at, SkeletonHitVolumeDb, 1f); // the randomizer varies the pitch
+    }
+
+    // A ball off a goal's post or bar: the skeleton's boing, from MinHitSpeed on.
+    private void OnPostHit(Vector3 at, float speed)
+    {
+        if (speed >= MinHitSpeed && Audible(at))
+            Play(_skeletonHits, at, SkeletonHitVolumeDb, 1f);
+    }
+
+    private void OnScored(Vector3 at)
+    {
+        if (Audible(at))
+            Play(_goal, at, GoalVolumeDb, 1f);
     }
 
     private bool Audible(Vector3 at)

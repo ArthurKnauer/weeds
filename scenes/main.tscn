@@ -50,6 +50,7 @@
 [ext_resource type="Script" path="res://scripts/GrassCutting.cs" id="49_grass_cutting"]
 [ext_resource type="Script" path="res://scripts/Pumpkins.cs" id="50_pumpkins"]
 [ext_resource type="Script" path="res://scripts/PumpkinAudio.cs" id="51_pumpkin_audio"]
+[ext_resource type="Script" path="res://scripts/Goals.cs" id="52_goals"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -394,11 +395,17 @@ Target = NodePath("../Player")
 Ground = NodePath("../Boulders")
 Terrain = NodePath("../Terrain")
 
-[node name="Pumpkins" type="Node3D" parent="Mobs" node_paths=PackedStringArray("Mobs", "Target", "Ground")]
+[node name="Pumpkins" type="Node3D" parent="Mobs" node_paths=PackedStringArray("Mobs", "Target", "Ground", "Goals")]
 script = ExtResource("50_pumpkins")
 Mobs = NodePath("..")
 Target = NodePath("../../Player")
 Ground = NodePath("../../Boulders")
+Goals = NodePath("../../Goals")
+
+[node name="Goals" type="Node3D" parent="." node_paths=PackedStringArray("Target", "Ground")]
+script = ExtResource("52_goals")
+Target = NodePath("../Player")
+Ground = NodePath("../Boulders")
 
 [node name="GrassCutting" type="Node" parent="." node_paths=PackedStringArray("Player", "Grass", "Ground")]
 script = ExtResource("49_grass_cutting")

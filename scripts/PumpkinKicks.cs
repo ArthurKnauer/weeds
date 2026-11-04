@@ -95,6 +95,31 @@ public static class PumpkinKicks
     public const float RepickSeconds = 1f;
 
     /// <summary>
+    /// The way the player's hit sends a ball (a unit vector): <paramref name="look"/> (the camera's view,
+    /// pitch included) tilted <paramref name="upDegrees"/> further up, at most 85° above level. A view
+    /// straight up or down (or none) takes the level direction of <paramref name="heading"/>
+    /// (<see cref="MobBrain.Forward"/>).
+    /// </summary>
+    public static Vector3 HitDirection(Vector3 look, float heading, float upDegrees)
+    {
+        var level = new Vector2(look.X, look.Z);
+        float pitch;
+        if (level.LengthSquared() > 1e-6f)
+        {
+            pitch = MathF.Atan2(look.Y, level.Length());
+            level = level.Normalized();
+        }
+        else
+        {
+            pitch = 0f;
+            level = MobBrain.Forward(heading);
+        }
+        float up = MathF.Min(pitch + Mathf.DegToRad(upDegrees), Mathf.DegToRad(85f));
+        (float sin, float cos) = MathF.SinCos(up);
+        return new Vector3(level.X * cos, sin, level.Y * cos);
+    }
+
+    /// <summary>
     /// The velocity (m/s) that throws a body from <paramref name="from"/> to <paramref name="to"/> under
     /// <paramref name="gravity"/> (m/s², down), no drag, in <see cref="FlightSeconds"/> of the
     /// horizontal distance: a ballistic arc, higher the farther it goes.

@@ -167,7 +167,12 @@ Measured in Blender 5.2 on 2026-11-01:
     (`BallCount`), Poisson-disk scattered at least 15 m apart, 5 m inside
     its edges, once the field is placed (`scripts/Pumpkins.cs`; the mesh is
     `assets/pumpkin/pumpkin.glb` from `tools/export_pumpkin.py`, albedo and
-    emissive at 1024², the other maps left out). It is a rigid body, a
+    emissive at 1024², the other maps left out). Its whole skin glows
+    faintly in its own colour (`SkinGlow` 0.2, an additive overlay of the
+    albedo, off while a scored ball glows) and a yellow omni light without
+    shadows sits at its centre (`LightColor`, energy 1.5, 5 m range:
+    +0.008 ms on the grass, +0.015 ms on the frame without it, RX 6800).
+    It is a rigid body, a
     sphere 1.2 m across (the 0.3 m mesh drawn 4× larger), rolling on a 9 × 9 m height-field patch of the
     ground under it (boulder tops included). It bounces like a soccer
     ball (keeping 0.75 of its speed into the ground), rolls with a

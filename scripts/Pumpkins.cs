@@ -10,7 +10,8 @@ namespace Meadow;
 /// once the field is placed (<see cref="PlayingField.Scatter"/>). A pumpkin is a <see cref="RigidBody3D"/>
 /// with a sphere collider 1.2 m across (<see cref="PumpkinKicks.Radius"/>) and the mesh of
 /// assets/pumpkin/pumpkin.glb (tools/export_pumpkin.py: albedo and emissive) scaled by
-/// <see cref="PumpkinKicks.MeshScale"/>. It rolls on a
+/// <see cref="PumpkinKicks.MeshScale"/>; its whole skin glows faintly in its own colour (<see cref="SkinGlow"/>, an
+/// additive overlay) and a yellow omni light without shadows sits at its centre (<see cref="LightColor"/>). It rolls on a
 /// small height-field patch of the ground under it (<see cref="Ground"/>, boulders' tops
 /// included), rebuilt as it moves, and bounces off the player's body (a capsule following the
 /// player) and the skeletons' near it (<see cref="PlaceMobBodies"/>); flying into a skeleton at
@@ -72,6 +73,13 @@ public partial class Pumpkins : Node3D
     [Export(PropertyHint.Range, "0,1,0.01")] public float RollResistance { get; set; } = 0.12f;
     /// <summary>A pumpkin flying into a skeleton at this speed (m/s) or faster stuns it (<see cref="Mobs.Stun"/>), knocked back away from it.</summary>
     [Export(PropertyHint.Range, "0,30,0.5")] public float StunSpeed { get; set; } = 6f;
+    /// <summary>How brightly the whole skin glows in its own colour (an additive overlay of its albedo); read at start.</summary>
+    [Export(PropertyHint.Range, "0,2,0.01")] public float SkinGlow { get; set; } = 0.2f;
+    /// <summary>The omni light at each ball's centre (no shadows); read at start.</summary>
+    [Export] public Color LightColor { get; set; } = new(1f, 0.82f, 0.3f);
+    [Export(PropertyHint.Range, "0,16,0.05")] public float LightEnergy { get; set; } = 1.5f;
+    /// <summary>How far (m) the ball's light reaches.</summary>
+    [Export(PropertyHint.Range, "0.5,30,0.5")] public float LightRange { get; set; } = 5f;
 
     /// <summary>The pumpkin rests (may be kicked) once slower than this (m/s) for <see cref="RestSeconds"/>, and <see cref="KickCooldownSeconds"/> after its last flight began.</summary>
     public const float RestSpeed = 0.25f, RestSeconds = 0.5f, KickCooldownSeconds = 1.5f;
@@ -157,6 +165,8 @@ public partial class Pumpkins : Node3D
     private readonly List<Pumpkin> _pumpkins = new();
     private KickablePumpkin[] _kickable = [];
     private PackedScene? _mesh;
+    /// <summary>The skin glow, shared by all balls (made from the first ball's albedo).</summary>
+    private StandardMaterial3D? _skinGlow;
     private SphereShape3D? _sphere;
     private PhysicsMaterial? _material, _groundMaterial;
     private IGround _ground = null!;
@@ -347,6 +357,13 @@ public partial class Pumpkins : Node3D
             meshes.Add((GeometryInstance3D)node);
         if (mesh is GeometryInstance3D root)
             meshes.Add(root);
+        _skinGlow ??= SkinGlowMaterial(meshes);
+        foreach (GeometryInstance3D instance in meshes)
+            instance.MaterialOverlay = _skinGlow;
+        body.AddChild(new OmniLight3D
+        {
+            LightColor = LightColor, LightEnergy = LightEnergy, OmniRange = LightRange, ShadowEnabled = false,
+        });
         var map = new HeightMapShape3D { MapWidth = PatchSize, MapDepth = PatchSize };
         var patch = new StaticBody3D { Name = $"PumpkinGround{_nextId}", PhysicsMaterialOverride = _groundMaterial };
         patch.AddChild(new CollisionShape3D { Shape = map });
@@ -456,9 +473,32 @@ public partial class Pumpkins : Node3D
         };
         Glow(pumpkin);
         foreach (GeometryInstance3D mesh in pumpkin.Meshes)
+        {
             mesh.MaterialOverride = pumpkin.Glow;
+            mesh.MaterialOverlay = null; // or it stays as the glow fades out
+        }
         Goals?.Celebrate(at, left, right);
         Scored?.Invoke(at);
+    }
+
+    // The skin's albedo, unshaded and added on top at SkinGlow: the ball glows faintly in its own colour.
+    private StandardMaterial3D? SkinGlowMaterial(List<GeometryInstance3D> meshes)
+    {
+        if (!(SkinGlow > 0f))
+            return null;
+        Texture2D? albedo = null;
+        foreach (GeometryInstance3D instance in meshes)
+            if (instance is MeshInstance3D { Mesh: not null } meshInstance && meshInstance.GetActiveMaterial(0) is BaseMaterial3D skin)
+                albedo ??= skin.AlbedoTexture;
+        return new StandardMaterial3D
+        {
+            AlbedoTexture = albedo,
+            AlbedoColor = new Color(SkinGlow, SkinGlow, SkinGlow).LinearToSrgb(),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            CullMode = BaseMaterial3D.CullModeEnum.Back,
+        };
     }
 
     // The scored pumpkin's glow by its time since it scored: full for GlowSeconds, then fading out over FadeSeconds.
@@ -477,7 +517,10 @@ public partial class Pumpkins : Node3D
     private void Teleport(Pumpkin pumpkin, Vector3 player)
     {
         foreach (GeometryInstance3D mesh in pumpkin.Meshes)
+        {
             mesh.MaterialOverride = null;
+            mesh.MaterialOverlay = _skinGlow;
+        }
         pumpkin.Scoring = -1f;
         pumpkin.Body.Freeze = false;
         Vector2 at = Goals?.Field is PlayingField field ? FreeSpot(field, pumpkin)

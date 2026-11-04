@@ -39,7 +39,7 @@ public partial class Pumpkins : Node3D
     /// <summary>The goals a pumpkin scores through (<see cref="Goals.TryScore"/>); none: no scoring.</summary>
     [Export] public Goals? Goals { get; set; }
     /// <summary>How many balls lie in the field, at least this far (m) apart, this far (m) inside its edges.</summary>
-    [Export(PropertyHint.Range, "0,50,1")] public int BallCount { get; set; } = 6;
+    [Export(PropertyHint.Range, "0,50,1")] public int BallCount { get; set; } = 3;
     [Export(PropertyHint.Range, "0,50,0.5")] public float BallSpacing { get; set; } = 15f;
     [Export(PropertyHint.Range, "0,30,0.5")] public float BallMargin { get; set; } = 5f;
     /// <summary>Pumpkins farther than this (m) from the player freeze where they are, once they lie still.</summary>

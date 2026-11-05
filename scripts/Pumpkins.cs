@@ -142,6 +142,8 @@ public partial class Pumpkins : Node3D
         /// <summary>Its velocity after the last physics step (m/s), and the seconds since its last bounce (<see cref="Bounced"/>).</summary>
         public Vector3 Velocity;
         public float SinceBounce;
+        /// <summary>Seconds left of a catch's trap (<see cref="TrapSeconds"/>): its bounces off the ground are cut, so it settles at once.</summary>
+        public float Trapped;
         /// <summary>Down on the ground at least once since its last throw (a kick or a hit): loose, not flying.</summary>
         public bool Landed = true;
         /// <summary>Who hit it last (<see cref="KickablePumpkin.LastHitter"/>): a skeleton's id, the player, or nobody yet.</summary>
@@ -450,6 +452,14 @@ public partial class Pumpkins : Node3D
             TellBounce(pumpkin, p, (float)delta);
             AssistDribbler(pumpkin);
             Roll(pumpkin.Body, (float)delta);
+            if (pumpkin.Trapped > 0f)
+            {
+                // A caught ball: its bounce off the ground is cut, so it lies still at the catcher's feet at once.
+                pumpkin.Trapped -= (float)delta;
+                Vector3 lv = pumpkin.Body.LinearVelocity;
+                if (lv.Y > 0f && AboveGround(pumpkin.Body.GlobalPosition) < TrapHeight)
+                    pumpkin.Body.LinearVelocity = lv with { Y = 0f };
+            }
             pumpkin.Velocity = pumpkin.Body.LinearVelocity;
         }
     }
@@ -586,7 +596,10 @@ public partial class Pumpkins : Node3D
         if ((mob == pumpkin.LastHitter && pumpkin.SinceFlight < OwnKickSeconds) || mob == pumpkin.Receiver)
             return; // its own kick, or a pass meant for it
         Vector3 v = pumpkin.Velocity;
-        if (v.LengthSquared() < StunSpeed * StunSpeed || Catches(mob, pumpkin.Body.GlobalPosition, v))
+        bool caught = Catches(mob, pumpkin.Body.GlobalPosition, v, out bool trap);
+        if (trap)
+            pumpkin.Trapped = TrapSeconds; // cushioned: it settles at the catcher's feet and goes into its dribble
+        if (v.LengthSquared() < StunSpeed * StunSpeed || caught)
             return;
         Vector3 p = pumpkin.Body.GlobalPosition;
         _mobHits.Add((mob, new Vector2(p.X, p.Z), new Vector2(v.X, v.Z)));
@@ -599,8 +612,10 @@ public partial class Pumpkins : Node3D
     /// its toucher's, which takes it into its dribble once it controls it (<see cref="SoccerDribble.Update"/>): the spring
     /// pulls it in front, no snap.
     /// </summary>
-    private bool Catches(int mob, Vector3 at, Vector3 velocity)
+    // `trap`: caught standing (not a header), the ball's bounces are cut for a moment (Trapped).
+    private bool Catches(int mob, Vector3 at, Vector3 velocity, out bool trap)
     {
+        trap = false;
         if (Mobs.Store is not MobStore store)
             return false;
         int i = SoccerDribble.IndexOf(store, mob);
@@ -611,8 +626,12 @@ public partial class Pumpkins : Node3D
         Vector2 off = new Vector2(at.X, at.Z) - store.Position[i];
         Vector3 relative = velocity - new Vector3(store.Velocity[i].X, 0f, store.Velocity[i].Y);
         float control = store.Soccer.Settings.ControlSpeed;
-        return off.Dot(MobBrain.Forward(store.Heading[i])) > 0f && relative.LengthSquared() <= control * control;
+        trap = off.Dot(MobBrain.Forward(store.Heading[i])) > 0f && relative.LengthSquared() <= control * control;
+        return trap;
     }
+
+    /// <summary>How long (s) a caught ball's bounces are cut, and below what height of its bottom (m) a rise counts as a bounce.</summary>
+    public const float TrapSeconds = 1.5f, TrapHeight = 0.3f;
 
     /// <summary>
     /// Tells a bounce off the ground (<see cref="Bounced"/>): near the ground, the pumpkin's vertical
@@ -911,5 +930,6 @@ public partial class Pumpkins : Node3D
         body.AngularVelocity = level.LengthSquared() > 1e-6f ? Vector3.Up.Cross(level.Normalized()) * KickSpin : Vector3.Zero;
         pumpkin.SinceFlight = 0f;
         pumpkin.Still = 0f;
+        pumpkin.Trapped = 0f; // a kick out of a trap flies as kicked
     }
 }

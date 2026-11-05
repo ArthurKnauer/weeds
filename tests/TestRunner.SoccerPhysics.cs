@@ -217,7 +217,11 @@ public partial class TestRunner
                 Check(!stunned, $"{what} at {speed} m/s in front stunned the player");
                 Check(took >= 0, $"{what} never became the player's dribble");
                 if (chest)
+                {
                     Check(touchedFirst >= 0 && touchedFirst <= took, "the ball at the chest was taken without meeting the body: the catch was not tested");
+                    // The catch traps it (Pumpkins.Trapped): it settles and becomes the dribble within a second, not after bouncing on.
+                    Check(took - touchedFirst <= 60, $"the caught ball became the dribble {(took - touchedFirst) / 60f:F2} s after the catch");
+                }
                 Vector2 off = s.Ball - (s.Store.Position[i] + s.Offset);
                 Check(off.Length() < s.Settings.ControlReach * s.Store.Scale[i] && off.Dot(MobBrain.Forward(s.Store.Heading[i])) > 0f,
                     $"{what}: half a second into the dribble the ball is {off.Length():F2} m off, not in front within the control reach");

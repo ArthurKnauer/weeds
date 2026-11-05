@@ -473,3 +473,15 @@ test.
   - For the next tasks: task 7's overview can say a ball is taken into a dribble only once low **and done bouncing**
     (`SoccerDribble.Settled`). `PhysicsScene` (in the new test file) is the harness for any later test that needs the real
     ball against the players' bodies.
+
+- **Catch trap (inline, after task 6, 2026-11-05)**: task 6's fix (a ball is
+  taken into a dribble only once it is done bouncing, `SoccerDribble.Settled`)
+  left a ball caught at the chest bouncing for about 2.7 s before it became
+  the catcher's dribble, against the user's wish that a caught ball goes into
+  the dribble. A catch (`Pumpkins.Catches`: a field player, not jumping, the
+  ball in its front half, no faster against it than `ControlSpeed`) now traps
+  the ball for `Pumpkins.TrapSeconds` (1.5 s): rises off the ground (its
+  bottom under `TrapHeight` 0.3 m) are cut, so it settles at once; any launch
+  ends the trap. The chest-catch scene test now also requires the dribble
+  within 1 s of the catch (2.68 s without the trap: fails; with it: passes).
+  Full suite 299 pass, 0 fail.

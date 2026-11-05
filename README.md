@@ -182,3 +182,9 @@ without the alpha boost (`alpha_mip_boost`), so far flower heads melt away inste
 twinkling. To rebuild the atlas:
 
     python3 tools/build_plant_cards.py ~/Documents/assets/Tansy --name tansy
+
+Soccer diagnostics: run `res://tests/soccer_match.tscn` with
+`-- --soccer-match=75 --windowed --background --no-focus-pause --fly=60 --pitch=-89`
+for a real physics match that logs goals, accepted passes and possession changes.
+Add `--soccer-match-shot=/absolute/path.png` to capture the final view.
+Unit tests accept `-- --test-filter=Soccer` to select matching names/files.

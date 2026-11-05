@@ -32,8 +32,7 @@ public static class MobKinds
     /// <summary>
     /// Whether <paramref name="kind"/> is the skeleton or its clone, the zombie (zoomie.blend, the skeleton's
     /// rig): rigged, the same size, the same settings to start with (<see cref="MobKindSettings.Defaults"/>)
-    /// and the same rules (stun, ball play, back to the field), the zombie passing at random
-    /// (<see cref="MobKindSettings.KickPassRandom"/>). The two soccer teams (docs/soccer.md).
+    /// and the same rules (stun, ball play, back to the field). The two soccer teams (docs/soccer.md).
     /// </summary>
     public static bool IsSkeletal(MobKind kind) => kind is MobKind.Skeleton or MobKind.Zombie;
 
@@ -121,30 +120,8 @@ public sealed class MobKindSettings
     public float StunKnockMaxMeters { get; set; } = 3f;
     public float StunKnockPerSpeed { get; set; } = 1f;
     public float StunKnockLift { get; set; } = 3f;
-    /// <summary>
-    /// The pumpkin kick (<see cref="MobUtility"/>, <see cref="MobAction.Kick"/>; task 3 of docs/soccer.md replaces
-    /// it): the mob of the kind closest to a resting pumpkin within <see cref="KickReach"/> runs round behind it at
-    /// <see cref="KickRunSpeed"/> (m/s) and passes it to a team-mate (another mob of its kind)
-    /// <see cref="KickOpponentMinMeters"/> … <see cref="KickOpponentMaxMeters"/> from the ball (a pass landing
-    /// <see cref="KickPassShort"/> m in front of it), else punts it <see cref="KickPuntMeters"/> m on. The kick takes <see cref="KickSeconds"/>
-    /// (the foot meets it at <see cref="MobRig.KickContactShare"/> of that). It gives up after
-    /// <see cref="KickGiveUpSeconds"/> without getting there. A bouncing or rolling pumpkin draws the free one
-    /// nearest it within <see cref="KickChaseReach"/>: it runs to where the pumpkin will be, gets behind it and
-    /// kicks it on. <see cref="KickReach"/> 0: the kind doesn't kick.
-    /// </summary>
-    public float KickReach { get; set; }
-    public float KickOpponentMinMeters { get; set; } = 6f;
-    public float KickOpponentMaxMeters { get; set; } = 30f;
-    public float KickPassShort { get; set; } = 1.5f;
-    public float KickPuntMeters { get; set; } = 12f;
+    /// <summary>The goalie's run speed (m/s), used by its guard and clearance.</summary>
     public float KickRunSpeed { get; set; } = 9f;
-    public float KickSeconds { get; set; } = 0.8f;
-    public float KickGiveUpSeconds { get; set; } = 8f;
-    public float KickChaseReach { get; set; } = 30f;
-    /// <summary>
-    /// Whom a pass goes to among the team-mates in range: the nearest (the skeleton) or a random one (the zombie).
-    /// </summary>
-    public bool KickPassRandom { get; set; }
 
     // The skeleton's procedural rig (scripts/MobRig.cs); the unrigged kinds don't read these.
     /// <summary>Walk cycle: the length (m) of one step; the legs swing once per step.</summary>
@@ -228,11 +205,7 @@ public sealed class MobKindSettings
             (StunSeconds, nameof(StunSeconds)), (ShockHz, nameof(ShockHz)), (StunKnockLift, nameof(StunKnockLift)),
             (StunKnockMinMeters, nameof(StunKnockMinMeters)), (StunKnockMaxMeters, nameof(StunKnockMaxMeters)),
             (StunKnockPerSpeed, nameof(StunKnockPerSpeed)),
-            (KickReach, nameof(KickReach)),
-            (KickOpponentMinMeters, nameof(KickOpponentMinMeters)), (KickOpponentMaxMeters, nameof(KickOpponentMaxMeters)),
-            (KickPassShort, nameof(KickPassShort)), (KickPuntMeters, nameof(KickPuntMeters)),
-            (KickRunSpeed, nameof(KickRunSpeed)), (KickSeconds, nameof(KickSeconds)), (KickGiveUpSeconds, nameof(KickGiveUpSeconds)),
-            (KickChaseReach, nameof(KickChaseReach)), (BobHeight, nameof(BobHeight)),
+            (KickRunSpeed, nameof(KickRunSpeed)), (BobHeight, nameof(BobHeight)),
             (LeanDegreesPerSpeed, nameof(LeanDegreesPerSpeed)), (HeadDamping, nameof(HeadDamping)), (SquashStretch, nameof(SquashStretch)),
             (WobbleHz, nameof(WobbleHz)),
             (NapWeight, nameof(NapWeight)), (NapMinSeconds, nameof(NapMinSeconds)), (NapMaxSeconds, nameof(NapMaxSeconds)),
@@ -308,11 +281,7 @@ public sealed class MobKindSettings
             skeletal.Collides = true;
             skeletal.Brain.WalkSpeed = 2.4f; // twice the wander brain's default
             skeletal.StunSeconds = 2f; // only they are stunned by the player's attack
-            skeletal.KickReach = 10f; // only they kick pumpkins
         }
-
-        // The zombie's own way: it passes to a random zombie in range, not the nearest.
-        kinds[(int)MobKind.Zombie].KickPassRandom = true;
 
         MobKindSettings mummy = kinds[(int)MobKind.Mummy];
         mummy.Radius = 0.3f;

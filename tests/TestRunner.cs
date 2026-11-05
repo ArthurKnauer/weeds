@@ -42,6 +42,9 @@ public partial class TestRunner : Node
             .GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
             .Select(method => (test: method.GetCustomAttribute<TestAttribute>(), method))
             .Where(pair => pair.test != null)
+            .Where(pair => CommandLine.Value("--test-filter") is not string filter
+                || pair.test!.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || System.IO.Path.GetFileName(pair.test.File).Contains(filter, StringComparison.OrdinalIgnoreCase))
             .Select(pair => (test: pair.test!, pair.method))
             .OrderBy(pair => System.IO.Path.GetFileName(pair.test.File), StringComparer.Ordinal)
             .ThenBy(pair => pair.test.Line);

@@ -89,7 +89,7 @@ public static class CommandLine
 
     internal static bool IsAutomated(string[] userArgs, string[] engineArgs) =>
         Value(userArgs, "--screenshot") != null || Value(userArgs, "--bench") != null
-        || Value(userArgs, "--wind-wav") != null || Has(userArgs, "--perf-dump")
+        || Value(userArgs, "--soccer-match") != null || Value(userArgs, "--wind-wav") != null || Has(userArgs, "--perf-dump")
         || Has(engineArgs, "--write-movie");
 
     internal static double FixedFpsOf(string[] engineArgs)

@@ -82,35 +82,7 @@ public partial class TestRunner
         Check(TestField.Nearest(new Vector2(10f, 4f)).DistanceTo(new Vector2(10f, 4f)) < 1e-4f, "a point in the field isn't its own nearest");
     }
 
-    [Test("Zombie: passes only to another zombie 6–30 m from the ball, a random one")]
-    private static void ZombiePassesToZombies()
-    {
-        MobKindSettings[] kinds = MobKindSettings.Defaults();
-        var ball = new KickablePumpkin(1, new Vector2(1f, 0f), PumpkinState.Resting);
-        // The kicker at the origin; a skeleton 10 m off (not a teammate), zombies 15 m off on either side.
-        var store = new MobStore(4, 7);
-        store.Add(Vector2.Zero, 0f, MobKind.Zombie);
-        store.Add(new Vector2(1f, 10f), 0f, MobKind.Skeleton);
-        store.Add(new Vector2(1f, 15f), 0f, MobKind.Zombie);
-        store.Add(new Vector2(1f, -15f), 0f, MobKind.Zombie);
-        int left = 0, right = 0;
-        for (int n = 0; n < 200; n++)
-        {
-            store.KickAimMob[0] = PumpkinKicks.NoHitter; // a new kick each time: a new pick
-            MobUtility.Aim(store, kinds, 0, ball);
-            Check(store.KickAimMob[0] != PumpkinKicks.PlayerHitter && store.KickAimMob[0] != store.Id[1],
-                $"the zombie aims at {store.KickAimMob[0]}: the player or the skeleton");
-            left += store.KickAimMob[0] == store.Id[2] ? 1 : 0;
-            right += store.KickAimMob[0] == store.Id[3] ? 1 : 0;
-        }
-        Check(left + right == 200 && left > 60 && right > 60, $"picked the zombies {left} and {right} times in 200, expected each about half");
-        // Once picked it keeps its opponent while in range.
-        MobUtility.Aim(store, kinds, 0, ball);
-        int kept = store.KickAimMob[0];
-        for (int n = 0; n < 20; n++)
-            MobUtility.Aim(store, kinds, 0, ball);
-        Check(store.KickAimMob[0] == kept, "it changed its opponent while the first was still in range");
-    }
+
 
     [Test("Ball: one pumpkin, 1.2 m across, lies on the centre spot once the field is placed")]
     private async Task BallOnTheCentreSpot()

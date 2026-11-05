@@ -99,6 +99,19 @@ public sealed class SoccerMatch
     public int BallId = int.MinValue, ScoredBall = int.MinValue;
     /// <summary>Seconds until the team brain picks the chasers and spots anew (<see cref="SoccerSettings.ThinkSeconds"/>).</summary>
     public float Thinking;
+    /// <summary>
+    /// The dribbler (<see cref="SoccerDribble"/>; a mob id, <see cref="PumpkinKicks.NoHitter"/>: nobody), the ball it
+    /// dribbles (id), the ball's last hitter when it took it, the way it runs with the ball (<see cref="DribbleDir"/>, unit
+    /// XZ: its touches go that way and the assist pulls the ball in front of it that way), the way it wants to go
+    /// (<see cref="DribbleHeading"/>, its last decision), the seconds to its next touch and decision, and the ball's
+    /// body contacts seen (<see cref="KickablePumpkin.Touches"/>): a new one by someone else takes the ball off it.
+    /// </summary>
+    public int Dribbler = PumpkinKicks.NoHitter, DribbleBall = int.MinValue, DribbleHitter = PumpkinKicks.NoHitter, SeenTouches;
+    public Vector2 DribbleDir, DribbleHeading;
+    public float TouchClock, DecideClock;
+
+    /// <summary>Nobody dribbles any more.</summary>
+    public void EndDribble() => Dribbler = PumpkinKicks.NoHitter;
 
     public SoccerMatch() => Reset();
 
@@ -121,6 +134,7 @@ public sealed class SoccerMatch
         Chaser.AsSpan().Fill(PumpkinKicks.NoHitter);
         Presser.AsSpan().Fill(PumpkinKicks.NoHitter);
         Thinking = 0f;
+        EndDribble();
     }
 
     /// <summary>A goal into goal <paramref name="goal"/>: the team defending it (<see cref="SoccerTeams.Defends"/>) kicks off.</summary>
@@ -139,10 +153,10 @@ public sealed class SoccerMatch
 /// (<see cref="SoccerPossession"/>), the kick-off; every <see cref="SoccerSettings.ThinkSeconds"/> the home spots
 /// (<see cref="SoccerFormation.Home"/>, or the kick-off spots) and per team one chaser, the one that reaches the
 /// ball first (<see cref="ChooseChaser"/>, with hysteresis), and defending a presser; then each field player is
-/// set to its job: the chaser kicks the ball (<see cref="MobAction.Kick"/>, aimed by <see cref="Aim"/>; a goalie
-/// kicking it in its zone keeps it from its team's chaser), the others go to their spots (<see cref="MobAction.Play"/>,
+/// set to its job: the chaser dribbles, passes or shoots (<see cref="SoccerPlay.Decide"/>; a goalie
+/// clearing it in its zone keeps it from its team's chaser), the others go to their spots (<see cref="MobAction.Play"/>,
 /// <see cref="Move"/>), facing the ball. Plain static functions over the store; nothing allocated per step.
-/// Task 3 replaces the kick with dribbling and passing.
+/// The ball remains a rigid body; dribbling uses touches and a weak assist.
 /// </summary>
 public static class SoccerTeams
 {
@@ -246,6 +260,13 @@ public static class SoccerTeams
                 match.Phase = SoccerPhase.Play;
         }
 
+        SoccerDribble.Update(store, hasBall, ball, field, offset);
+        int dribbler = SoccerDribble.IndexOf(store, match.Dribbler);
+        if (dribbler >= 0)
+        {
+            match.Possession.Team = match.Possession.Toucher = TeamOf(store.Kind[dribbler]);
+            match.Possession.Since = match.Possession.Held = 0f;
+        }
         match.Thinking -= dt;
         if (match.Thinking <= 0f)
         {
@@ -262,16 +283,19 @@ public static class SoccerTeams
         for (int i = 0; i < store.Count; i++)
         {
             int team = store.Role[i] >= 0 ? TeamOf(store.Kind[i]) : -1;
-            if (team < 0 || !MobUtility.Overridable(store, i))
+            if (team < 0 || !MobBrain.Overridable(store, i))
                 continue; // stunned, in the air, back to the field, or swinging at the ball
-            MobKindSettings kind = kinds[(int)store.Kind[i]];
             bool chaser = store.Id[i] == match.Chaser[team];
-            if (chaser && hasBall && ball.State != PumpkinState.Flying)
+            if (store.Id[i] == match.Dribbler)
             {
-                if (store.Action[i] != MobAction.Kick || store.KickPumpkin[i] != ball.Id)
-                    MobBrain.BeginKick(store, i, kind, ball.Id, ball.Position);
-                Aim(store, i, kind, ball, field, offset, team, settings);
-                MobUtility.Follow(store, i, kind, ball, senses.BallDeceleration, senses.BallGravity);
+                store.Action[i] = MobAction.Dribble;
+                continue;
+            }
+            if (store.Action[i] == MobAction.Dribble)
+                SoccerKick.Cancel(store, i);
+            if (chaser && hasBall)
+            {
+                store.Action[i] = MobAction.Chase;
                 continue;
             }
             if (store.Action[i] != MobAction.Play)
@@ -288,7 +312,7 @@ public static class SoccerTeams
     private static bool InPlace(MobStore store, Vector2 offset, float arrive)
     {
         for (int i = 0; i < store.Count; i++)
-            if (store.Role[i] >= 0 && MobUtility.Overridable(store, i) && (store.Position[i] + offset).DistanceSquaredTo(store.Spot[i]) > arrive * arrive)
+            if (store.Role[i] >= 0 && MobBrain.Overridable(store, i) && (store.Position[i] + offset).DistanceSquaredTo(store.Spot[i]) > arrive * arrive)
                 return false;
         return true;
     }
@@ -330,13 +354,13 @@ public static class SoccerTeams
                     continue;
                 if (store.Id[i] == match.Chaser[team])
                     current = i;
-                if (store.Action[i] == MobAction.Kick && store.KickPumpkin[i] == ball.Id && MobBrain.Swinging(store, i))
+                if (store.Id[i] == match.Dribbler || (store.Action[i] == MobAction.Dribble && MobBrain.Swinging(store, i)))
                     swinging = i;
-                if (!MobUtility.Overridable(store, i) && i != swinging)
+                if (!MobBrain.Overridable(store, i) && i != swinging)
                     continue;
                 MobKindSettings kind = kinds[(int)store.Kind[i]];
-                Vector2 target = ball.State == PumpkinState.Flying ? Landing(ball, gravity) : PumpkinKicks.Lead(store.Position[i], ball, kind, rollDeceleration);
-                seconds[i] = store.Position[i].DistanceTo(target) / MathF.Max(0.1f, kind.KickRunSpeed);
+                SoccerPlay.Intercept(store.Position[i], MathF.Max(0.1f, settings.RunSpeed) * store.Stats[i].PaceFactor(settings),
+                    ball, rollDeceleration, gravity, settings.ControlReach * store.Scale[i], out seconds[i]);
             }
             float run = MathF.Max(0.1f, kinds[(int)MobGoalie.Keepers[team]].KickRunSpeed);
             int chaser = swinging >= 0 ? swinging : ChooseChaser(seconds, current, settings.ChaserShare, settings.ChaserMeters / run);
@@ -370,57 +394,9 @@ public static class SoccerTeams
     private static bool GoalieHas(MobStore store, int team, int ball)
     {
         for (int g = 0; g < store.Count; g++)
-            if (store.Goal[g] == Defends(team) && store.Action[g] == MobAction.Kick && store.KickPumpkin[g] == ball)
+            if (store.Goal[g] == Defends(team) && store.Action[g] == MobAction.Clear && store.KickPumpkin[g] == ball)
                 return true;
         return false;
-    }
-
-    /// <summary>
-    /// Where team <paramref name="team"/>'s chaser <paramref name="i"/> kicks <paramref name="ball"/>
-    /// (<see cref="MobStore.KickAim"/>, scene XZ; <see cref="MobStore.KickAimMob"/> whom): at the goal it attacks when the
-    /// ball is within <see cref="SoccerSettings.ShootRange"/> of its line's middle (<see cref="ShotBehind"/> behind it);
-    /// else to the nearest team-mate at least <see cref="AheadMeters"/> nearer that goal and
-    /// <see cref="MobKindSettings.KickOpponentMinMeters"/> … <see cref="MobKindSettings.KickOpponentMaxMeters"/> from
-    /// the ball, landing <see cref="MobKindSettings.KickPassShort"/> in front of it; else upfield,
-    /// <see cref="MobKindSettings.KickPuntMeters"/> toward that goal, inside the lines. (Task 3 replaces this.)
-    /// </summary>
-    public static void Aim(MobStore store, int i, MobKindSettings kind, in KickablePumpkin ball, PlayingField field, Vector2 offset,
-        int team, SoccerSettings settings)
-    {
-        (Vector2 line, Vector2 inward) = MobGoalie.GoalOf(field, Attacks(team));
-        Vector2 at = ball.Position + offset, forward = -inward;
-        store.KickAimMob[i] = PumpkinKicks.NoHitter;
-        store.KickAimIndex[i] = -1;
-        if (at.DistanceTo(line) <= settings.ShootRange)
-        {
-            store.KickAim[i] = line + forward * ShotBehind - offset;
-            return;
-        }
-        float near = MathF.Min(kind.KickOpponentMinMeters, kind.KickOpponentMaxMeters), far = MathF.Max(kind.KickOpponentMinMeters, kind.KickOpponentMaxMeters);
-        int mate = -1;
-        float best = float.PositiveInfinity;
-        for (int j = 0; j < store.Count; j++)
-        {
-            if (j == i || store.Role[j] < 0 || TeamOf(store.Kind[j]) != team)
-                continue;
-            Vector2 to = store.Position[j] - ball.Position;
-            float squared = to.LengthSquared();
-            if (to.Dot(forward) >= AheadMeters && squared >= near * near && squared <= far * far && squared < best)
-            {
-                best = squared;
-                mate = j;
-            }
-        }
-        if (mate >= 0)
-        {
-            Vector2 to = store.Position[mate] - ball.Position;
-            float distance = MathF.Sqrt(best);
-            store.KickAimMob[i] = store.Id[mate];
-            store.KickAimIndex[i] = mate;
-            store.KickAim[i] = ball.Position + to * (MathF.Max(0f, distance - MathF.Max(0f, kind.KickPassShort)) / MathF.Max(distance, 1e-4f));
-            return;
-        }
-        store.KickAim[i] = field.Nearest(at + forward * MathF.Max(0f, kind.KickPuntMeters), -PuntMargin) - offset;
     }
 
     /// <summary>
@@ -452,7 +428,7 @@ public static class SoccerTeams
         if (store.Left[i] == 0f && distance > 1e-4f)
         {
             far = distance > settings.FarMeters;
-            float speed = MathF.Max(0f, hurry || far ? settings.RunSpeed : settings.JogSpeed);
+            float speed = MathF.Max(0f, hurry || far ? settings.RunSpeed : settings.JogSpeed) * store.Stats[i].PaceFactor(settings);
             float slow = settings.SlowMeters > 0f ? Math.Clamp(distance / settings.SlowMeters, MinSlowShare, 1f) : 1f;
             step = to / distance * MathF.Min(speed * slow * dt, distance);
         }

@@ -108,6 +108,8 @@ public partial class Pumpkins : Node3D
 
     /// <summary>A skeleton's kick or the player's hit sent a pumpkin flying, from here (scene space): the sound (<see cref="PumpkinAudio"/>).</summary>
     public event Action<Vector3>? Kicked;
+    /// <summary>An accepted soccer kick, after the physics reach and cone checks (match diagnostics).</summary>
+    public event Action<MobEvent>? SoccerKicked;
 
     /// <summary>A pumpkin went through a goal (<see cref="Goals"/>) here (scene space), as it starts to glow: the goal sound.</summary>
     public event Action<Vector3>? Scored;
@@ -148,6 +150,7 @@ public partial class Pumpkins : Node3D
         public int LastHitter = PumpkinKicks.NoHitter;
         /// <summary>The skeleton the last pass went to (a mob id, else <see cref="PumpkinKicks.NoHitter"/>): the ball doesn't stun it.</summary>
         public int Receiver = PumpkinKicks.NoHitter;
+        public int Toucher = PumpkinKicks.NoHitter, Touches;
         /// <summary>The fastest it may fly now (m/s): <see cref="MaxSpeed"/>, or a faster throw's speed until it lands.</summary>
         public float SpeedCap = MaxSpeed;
         /// <summary>Where it was at the last physics step (scene), for the goals; <see cref="Tracked"/> once that is real (not across a teleport or an origin shift).</summary>
@@ -449,6 +452,7 @@ public partial class Pumpkins : Node3D
             }
             pumpkin.Tracked = true;
             TellBounce(pumpkin, p, (float)delta);
+            AssistDribbler(pumpkin);
             Roll(pumpkin.Body, (float)delta);
             pumpkin.Velocity = pumpkin.Body.LinearVelocity;
         }
@@ -619,6 +623,8 @@ public partial class Pumpkins : Node3D
         if (!_mobSlots.TryGetValue(other, out int slot) || slot >= _mobBodyCount)
             return;
         int mob = _mobBodyIds[slot];
+        pumpkin.Toucher = mob;
+        pumpkin.Touches++;
         if ((mob == pumpkin.LastHitter && pumpkin.SinceFlight < OwnKickSeconds) || mob == pumpkin.Receiver)
             return; // its own kick, or a pass meant for it
         Vector3 v = pumpkin.Velocity;
@@ -724,6 +730,7 @@ public partial class Pumpkins : Node3D
             {
                 Height = state == PumpkinState.Resting ? 0f : Mathf.Max(0f, AboveGround(at)),
                 RiseSpeed = state == PumpkinState.Resting ? 0f : v.Y,
+                Receiver = pumpkin.Receiver, Toucher = pumpkin.Toucher, Touches = pumpkin.Touches,
             };
         }
         // The mobs' step weighs them (MobUtility): who goes for which ball.
@@ -758,23 +765,60 @@ public partial class Pumpkins : Node3D
 
     private void OnHappened(MobEvent happened)
     {
-        if (happened.What != MobEventKind.Kicked)
+        if (happened.What is not (MobEventKind.Kicked or MobEventKind.Touched))
             return;
         Pumpkin? pumpkin = _pumpkins.Find(p => p.Id == happened.Pumpkin);
         if (pumpkin == null || pumpkin.Carried || pumpkin.Scoring >= 0f)
             return;
-        // The foot has to reach it: it may have rolled off since the kick began, or bounce too high.
         Vector3 p = pumpkin.Body.GlobalPosition;
-        float reach = Mobs.KindSettings(happened.Kind).Radius * happened.Scale + PumpkinKicks.Radius + 0.5f;
+        SoccerSettings settings = Mobs.Soccer;
+        float reach = settings.ControlReach * happened.Scale;
         if (new Vector2(p.X - happened.Position.X, p.Z - happened.Position.Z).LengthSquared() > reach * reach
             || AboveGround(p) > PumpkinKicks.KickHeight)
             return;
-        // A pass or a punt to the ground where it aims, so it bounces on.
+        if (happened.What == MobEventKind.Touched)
+        {
+            if (AboveGround(p) > settings.DribbleHeight)
+                return;
+            pumpkin.Body.Sleeping = false;
+            pumpkin.Body.LinearVelocity = new Vector3(happened.Velocity.X, pumpkin.Body.LinearVelocity.Y, happened.Velocity.Y);
+            pumpkin.LastHitter = pumpkin.Toucher = happened.Mob;
+            pumpkin.Touches++;
+            pumpkin.Still = 0f;
+            return;
+        }
+        MobStore? store = Mobs.Store;
+        int kicker = store != null ? SoccerDribble.IndexOf(store, happened.Mob) : -1;
+        if (kicker < 0 || !SoccerPlay.MayKick(new Vector2(happened.Position.X, happened.Position.Z), store!.Heading[kicker],
+            new Vector2(p.X, p.Z), happened.Aim, reach, settings.ConeDegrees))
+            return;
         var to = new Vector3(happened.Aim.X, GroundHeight(happened.Aim.X, happened.Aim.Y) + PumpkinKicks.Radius, happened.Aim.Y);
-        Throw(pumpkin, to);
-        pumpkin.LastHitter = happened.Mob;
+        float gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity");
+        Launch(pumpkin, SoccerKick.Velocity(p, to, happened.Kick, happened.Speed, gravity, settings));
+        pumpkin.LastHitter = pumpkin.Toucher = happened.Mob;
+        pumpkin.Touches++;
         pumpkin.Receiver = happened.Target;
+        SoccerKicked?.Invoke(happened);
         Kicked?.Invoke(p);
+    }
+
+    private void AssistDribbler(Pumpkin pumpkin)
+    {
+        MobStore? store = Mobs.Store;
+        if (store == null || store.Soccer.DribbleBall != pumpkin.Id || Engine.TimeScale <= 0.0)
+            return;
+        int i = SoccerDribble.IndexOf(store, store.Soccer.Dribbler);
+        if (i < 0 || store.Action[i] != MobAction.Dribble)
+            return;
+        RigidBody3D body = pumpkin.Body;
+        float gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity");
+        Vector3 force = SoccerDribble.Assist(body.GlobalPosition, body.LinearVelocity, AboveGround(body.GlobalPosition),
+            store.Position[i], store.Soccer.DribbleDir, store.Velocity[i], body.Mass, gravity, Mobs.Soccer);
+        if (force != Vector3.Zero)
+        {
+            body.Sleeping = false;
+            body.ApplyCentralForce(force);
+        }
     }
 
     // Throws the pumpkin in a ballistic arc to `to` (scene space), tumbling forward.

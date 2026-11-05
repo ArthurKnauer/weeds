@@ -71,7 +71,7 @@ public static class MobBrain
     /// each mob that <see cref="CanStartle"/> hop once (<see cref="MobAction.Startled"/>; the mummy),
     /// whatever it was doing; afterwards it draws its next action as usual.
     /// Kind rules (a <c>switch</c> on the kind): what a skeleton or zombie goes for (a ball, or
-    /// wandering) is chosen at the end of the step by the utility (<see cref="MobUtility"/>); one that
+    /// wandering) is chosen at the end of the step by the team brain (<see cref="SoccerTeams"/>); one that
     /// strayed beyond the field walks back first (<see cref="MobAction.Return"/>); a goalie keeps its box
     /// (<see cref="MobGoalie"/>); they never hop. The mummy
     /// walks long and turns little (its wander brain) and naps now and then (<see cref="MobAction.Nap"/>,
@@ -85,10 +85,9 @@ public static class MobBrain
     /// meets: <see cref="MobAction.Stunned"/>, on a timer, no turn or play, knocked
     /// back from the player and falling until it lands (<see cref="MobStore.Flight"/>,
     /// <see cref="MobKindSettings.StunKnockMinMeters"/>), then standing; a new hit starts the time again; then it draws
-    /// a wander action. A hit never harms it. A skeleton the pumpkin planner
-    /// sent (<see cref="MobAction.Kick"/>, <see cref="MobUtility.Choose(MobStore, MobKindSettings[], in MobSenses)"/>) runs behind its pumpkin and kicks
-    /// it (<see cref="Kick"/>). The skeletons' and zombies' field players (<see cref="MobStore.Role"/>) play as two teams:
-    /// their team brain (<see cref="SoccerTeams.Step"/>, after the utility) sends one per team after the ball and the
+    /// a wander action. A hit never harms it. The skeletons' and zombies' field players
+    /// (<see cref="MobStore.Role"/>) play as two teams: their team brain (<see cref="SoccerTeams.Step"/>)
+    /// sends one per team after the ball to dribble, pass or shoot, and the
     /// others to their spots (<see cref="MobAction.Play"/>).
     /// Turns happen here, at most the turn rate · dt per step.
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
@@ -176,7 +175,7 @@ public static class MobBrain
                         // A goalie keeps its box instead (MobGoalie), guarding whenever it isn't kicking or stunned.
                         if (store.Goal[i] >= 0)
                         {
-                            if (action[i] is not (MobAction.Kick or MobAction.Stunned or MobAction.Guard))
+                            if (action[i] is not (MobAction.Clear or MobAction.Stunned or MobAction.Guard))
                                 Begin(store, i, MobAction.Guard, 0f);
                         }
                         else if (ReturnToField(store, i, kindSettings, senses, lifted, dt))
@@ -242,10 +241,16 @@ public static class MobBrain
                     heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, settings.TurnRateDegrees)) * dt);
                     done = heading[i] == target[i];
                     break;
-                case MobAction.Kick:
-                    done = kindSettings == null || Kick(store, i, kindSettings, dt, events);
+                case MobAction.Clear:
+                    done = kindSettings == null || !MobGoalie.Clear(store, i, kindSettings, senses, dt, events);
                     if (store.Goal[i] >= 0 && senses.Field is PlayingField goalField)
                         MobGoalie.Keep(store, i, goalField, senses.WorldOffset, MobGoalie.ZoneMargin);
+                    break;
+                case MobAction.Chase:
+                    done = !SoccerDribble.Chase(store, i, senses, dt);
+                    break;
+                case MobAction.Dribble:
+                    done = !SoccerDribble.Dribble(store, i, senses, dt, events);
                     break;
                 case MobAction.Play:
                     // A field player in its team's shape (SoccerTeams): to its spot, facing the ball.
@@ -288,7 +293,7 @@ public static class MobBrain
         // then the teams' field players by their team brain (it sees what the goalies took).
         if (kinds != null)
         {
-            MobUtility.Choose(store, kinds, senses);
+            MobGoalie.ChooseClearances(store, senses);
             SoccerTeams.Step(store, kinds, senses, dt);
         }
     }
@@ -312,7 +317,7 @@ public static class MobBrain
                 DrawNext(store, i, kind);
             return false;
         }
-        if (!returning && (lifted > 0f || !MobUtility.Overridable(store, i)))
+        if (!returning && (lifted > 0f || !Overridable(store, i)))
             return false;
         if (!returning)
             Begin(store, i, MobAction.Return, 0f);
@@ -519,6 +524,7 @@ public static class MobBrain
         store.Left[i] = left;
         store.TargetHeading[i] = store.Heading[i];
         store.SwingLeft[i] = 0f;
+        SoccerKick.Cancel(store, i);
     }
 
     /// <summary>
@@ -531,18 +537,6 @@ public static class MobBrain
         Begin(store, i, MobAction.Nap, 0f);
         store.Cooldown[i] = RangeOf(ref store.Rng[i], kind.NapMinSeconds, kind.NapMaxSeconds);
     }
-
-    /// <summary>How close (m) a kicking skeleton gets to its spot behind the pumpkin before it turns to kick.</summary>
-    public const float KickArrive = 0.12f;
-
-    /// <summary>The gap (m) a kicking skeleton leaves between its body and the pumpkin.</summary>
-    public const float KickGap = 0.15f;
-
-    /// <summary>A kicking skeleton farther than this (m) from its pumpkin heads straight for its spot; nearer, it goes round.</summary>
-    public const float KickCircleRadius = 2.5f;
-
-    /// <summary>How fast (degrees per second) a kicking skeleton turns.</summary>
-    public const float KickTurnRateDegrees = 540f;
 
     /// <summary>Ends what mob <paramref name="i"/> of <paramref name="kind"/> does: it draws its next wander action (the table), as when an action runs out.</summary>
     public static void DrawNext(MobStore store, int i, MobKindSettings kind)
@@ -557,108 +551,16 @@ public static class MobBrain
     /// <summary>Starts field player <paramref name="i"/> going to its spot (<see cref="MobAction.Play"/>, <see cref="SoccerTeams.Move"/>), not settled yet.</summary>
     public static void BeginPlay(MobStore store, int i) => Begin(store, i, MobAction.Play, 0f);
 
-    /// <summary>
-    /// Ends mob <paramref name="i"/>'s kick (<see cref="MobAction.Kick"/>), its pumpkin gone or taken:
-    /// it waits a moment, then draws its next action.
-    /// </summary>
-    public static void EndKick(MobStore store, int i) => Begin(store, i, MobAction.Wait, 0.3f);
+    /// <summary>Free to take a new job: grounded, without a reaction or a swing in progress.</summary>
+    public static bool Overridable(MobStore store, int i) =>
+        store.Action[i] is not (MobAction.Stunned or MobAction.Startled or MobAction.Return)
+        && store.Lift[i] == 0f && store.Flight[i] == Vector3.Zero && !Swinging(store, i);
 
-    /// <summary>
-    /// Starts mob <paramref name="i"/>'s kick of pumpkin <paramref name="pumpkin"/> (its id) lying at
-    /// <paramref name="spot"/> (scene XZ): it has <see cref="MobKindSettings.KickGiveUpSeconds"/> to get behind it.
-    /// </summary>
-    public static void BeginKick(MobStore store, int i, MobKindSettings kind, int pumpkin, Vector2 spot)
-    {
-        Begin(store, i, MobAction.Kick, 0f);
-        store.Cooldown[i] = Mathf.Max(0f, kind.KickGiveUpSeconds);
-        store.KickPumpkin[i] = pumpkin;
-        store.KickSpot[i] = spot;
-        store.KickReady[i] = true; // the utility says otherwise for a ball up in the air
-        store.KickAimMob[i] = PumpkinKicks.NoHitter; // the utility picks whom it goes to
-        store.KickAimIndex[i] = -1;
-    }
-
-    /// <summary>
-    /// Where a skeleton of <paramref name="kind"/> stands to kick a pumpkin at <paramref name="pumpkin"/>
-    /// towards <paramref name="aim"/> (scene XZ: where the kick goes, <see cref="MobStore.KickAim"/>): on the
-    /// far side, its body <see cref="KickGap"/> off the pumpkin's. Also the kick's direction (<paramref name="forward"/>, unit).
-    /// </summary>
-    public static Vector2 KickStand(Vector2 pumpkin, Vector2 aim, MobKindSettings kind, float heading, out Vector2 forward, float size = 1f)
-    {
-        Vector2 toAim = aim - pumpkin;
-        forward = toAim.LengthSquared() > 1e-8f ? toAim.Normalized() : Forward(heading);
-        return pumpkin - forward * (kind.Radius * size + PumpkinKicks.Radius + KickGap);
-    }
-
-    /// <summary>Whether mob <paramref name="i"/> swings its leg at its ball now (<see cref="MobAction.Kick"/>, <see cref="MobStore.SwingLeft"/>).</summary>
+    /// <summary>Whether mob <paramref name="i"/> swings its leg at its ball now (<see cref="MobAction.Clear"/>, <see cref="MobStore.SwingLeft"/>).</summary>
     public static bool Swinging(MobStore store, int i) => store.SwingLeft[i] > 0f;
 
     /// <summary>Seconds into mob <paramref name="i"/>'s swing (its whole length once it is over).</summary>
     public static float SwingTime(MobStore store, int i) => store.SwingLength[i] - store.SwingLeft[i];
-
-    // One step of mob i's kick: round to the far side of its pumpkin (KickSpot) at the kind's run speed,
-    // going round it when near (so it doesn't walk through it), then facing where it aims it swings its
-    // leg, telling the contact, and goes after the ball again (a miss; the choice ends it once the ball is
-    // thrown). True when it gives up (Cooldown run out before it got into place; the choice keeps that
-    // from running out while the ball moves).
-    private static bool Kick(MobStore store, int i, MobKindSettings kind, float dt, List<MobEvent>? events)
-    {
-        Vector2 pumpkin = store.KickSpot[i], at = store.Position[i];
-        Vector2 stand = KickStand(pumpkin, store.KickAim[i], kind, store.Heading[i], out Vector2 forward, store.Scale[i]);
-        float turn = Mathf.DegToRad(KickTurnRateDegrees) * dt;
-        store.TargetHeading[i] = HeadingTo(forward, store.Heading[i]);
-        if (Swinging(store, i))
-        {
-            // Swinging: facing its aim still, the foot meeting the pumpkin at the contact share.
-            store.Heading[i] = TurnToward(store.Heading[i], store.TargetHeading[i], turn);
-            float contact = MobRig.KickContactShare * store.SwingLength[i];
-            bool before = SwingTime(store, i) < contact;
-            // Played out at 0: it goes after the ball again. A kick that met it threw it, and the choice
-            // ends this kick (MobUtility.Choose); a miss leaves it chasing until somebody kicks the ball.
-            store.SwingLeft[i] = Mathf.Max(0f, store.SwingLeft[i] - dt);
-            if (before && SwingTime(store, i) >= contact)
-                events?.Add(MobEvent.Of(store, i, MobEventKind.Kicked) with
-                {
-                    Pumpkin = store.KickPumpkin[i], Mob = store.Id[i], Target = store.KickAimMob[i], Aim = store.KickAim[i],
-                });
-            return false;
-        }
-        if (store.Cooldown[i] <= 0f)
-            return true;
-        Vector2 to = KickWaypoint(at, pumpkin, stand, forward) - at;
-        float distance = to.Length();
-        if (distance > KickArrive)
-        {
-            store.Heading[i] = TurnToward(store.Heading[i], HeadingTo(to, store.Heading[i]), turn);
-            float run = Mathf.Max(0f, kind.KickRunSpeed) * (store.Goal[i] >= 0 ? MobGoalie.SpeedFactor : 1f);
-            store.Desired[i] = to / distance * Mathf.Min(run * dt, distance);
-            return false;
-        }
-        // In place: turn to its aim, then kick, once the ball will be low enough when the foot meets it.
-        store.Heading[i] = TurnToward(store.Heading[i], store.TargetHeading[i], turn);
-        if (store.Heading[i] == store.TargetHeading[i] && store.KickReady[i])
-        {
-            store.SwingLength[i] = Mathf.Max(0.1f, kind.KickSeconds);
-            store.SwingLeft[i] = store.SwingLength[i];
-        }
-        return false;
-    }
-
-    // Where a kicking skeleton at `at` heads next for its stand behind the pumpkin: straight there from afar
-    // or from behind; near and more than 45° round from behind, a point a step farther round the pumpkin.
-    private static Vector2 KickWaypoint(Vector2 at, Vector2 pumpkin, Vector2 stand, Vector2 forward)
-    {
-        Vector2 offset = at - pumpkin;
-        float distance = offset.Length();
-        if (distance > KickCircleRadius || distance < 1e-4f)
-            return stand;
-        Vector2 behind = -forward;
-        float angle = offset.AngleTo(behind); // signed, the short way round
-        if (Mathf.Abs(angle) <= Mathf.Pi / 4f)
-            return stand;
-        float round = Mathf.Max(distance, (stand - pumpkin).Length() + 0.3f);
-        return pumpkin + (offset / distance).Rotated(Mathf.Sign(angle) * Mathf.Min(Mathf.Abs(angle), Mathf.Pi / 3f)) * round;
-    }
 
     // Uniform in [a, b] given either way round, one random number.
     private static float RangeOf(ref uint rng, float a, float b) => MobRandom.Range(ref rng, Mathf.Min(a, b), Mathf.Max(a, b));
@@ -671,6 +573,7 @@ public static class MobBrain
         store.Action[i] = next;
         store.TargetHeading[i] = heading;
         store.SwingLeft[i] = 0f;
+        SoccerKick.Cancel(store, i);
         switch (next)
         {
             case MobAction.Walk:

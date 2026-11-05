@@ -222,7 +222,7 @@ public partial class TestRunner
         {
             if (store.Role[i] < 0 || SoccerTeams.TeamOf(store.Kind[i]) != team)
                 continue;
-            kicking += store.Action[i] == MobAction.Kick ? 1 : 0;
+            kicking += store.Action[i] is MobAction.Chase or MobAction.Dribble ? 1 : 0;
             playing += store.Action[i] == MobAction.Play ? 1 : 0;
         }
         return (kicking, playing);
@@ -246,7 +246,7 @@ public partial class TestRunner
                 if (store.Role[i] >= 0 && SoccerTeams.TeamOf(store.Kind[i]) == team
                     && (nearest < 0 || store.Position[i].DistanceTo(ballAt) < store.Position[nearest].DistanceTo(ballAt)))
                     nearest = i;
-            Check(store.Action[nearest] == MobAction.Kick, $"team {team}'s chaser isn't the one nearest the ball");
+            Check(store.Action[nearest] == MobAction.Chase, $"team {team}'s chaser isn't the one nearest the ball");
         }
         // A few seconds on, the others stand near their home spots facing the ball (the ball held still).
         SoccerRun(store, kinds, senses, 8f);
@@ -397,38 +397,6 @@ public partial class TestRunner
         SoccerRun(pair, kinds, senses, 4f);
         float apart = pair.Position[0].DistanceTo(pair.Position[1]);
         Check(apart > 1.5f, $"team-mates on one spot stand {apart:F2} m apart");
-    }
-
-    [Test("Soccer: the chaser kicks at the goal it attacks within 30 m of it, else to the nearest team-mate ahead, else upfield")]
-    private static void SoccerChaserAims()
-    {
-        MobKindSettings[] kinds = MobKindSettings.Defaults();
-        MobKindSettings kind = kinds[(int)MobKind.Skeleton];
-        var settings = new SoccerSettings();
-        int team = SoccerTeams.TeamOf(MobKind.Skeleton), attacks = SoccerTeams.Attacks(team);
-        (Vector2 line, Vector2 inward) = MobGoalie.GoalOf(SoccerField, attacks);
-        Vector2 Own(float along, float across) => SoccerFormation.ToWorld(SoccerField, attacks, new Vector2(along, across)) - SoccerOffset;
-        var store = new MobStore(4, 1);
-        store.Add(Own(0.8f, 0.5f), 0f, MobKind.Skeleton);
-        store.Role[0] = (int)SoccerRole.LeftForward;
-        var ball = new KickablePumpkin(1, Own(0.8f, 0.5f) + -inward * 0.5f, PumpkinState.Resting);
-        SoccerTeams.Aim(store, 0, kind, ball, SoccerField, SoccerOffset, team, settings);
-        Check(Near(store.KickAim[0] + SoccerOffset, line - inward * SoccerTeams.ShotBehind) && store.KickAimMob[0] == PumpkinKicks.NoHitter,
-            "21 m from the goal it doesn't shoot");
-        // Midfield: a team-mate behind (not ahead) and one ahead; a zombie ahead and nearer.
-        ball = ball with { Position = Own(0.4f, 0.5f) };
-        store.Add(Own(0.3f, 0.5f), 0f, MobKind.Skeleton);
-        store.Add(Own(0.55f, 0.6f), 0f, MobKind.Skeleton);
-        store.Add(Own(0.45f, 0.5f), 0f, MobKind.Zombie);
-        for (int i = 1; i < 4; i++)
-            store.Role[i] = i;
-        SoccerTeams.Aim(store, 0, kind, ball, SoccerField, SoccerOffset, team, settings);
-        Check(store.KickAimMob[0] == store.Id[2], $"it passes to {store.KickAimMob[0]}, expected the team-mate ahead ({store.Id[2]})");
-        // Nobody ahead: upfield, toward the goal attacked.
-        store.Position[2] = Own(0.2f, 0.6f);
-        SoccerTeams.Aim(store, 0, kind, ball, SoccerField, SoccerOffset, team, settings);
-        Vector2 punt = store.KickAim[0] - ball.Position;
-        Check(store.KickAimMob[0] == PumpkinKicks.NoHitter && punt.Dot(-inward) > 0.9f * kind.KickPuntMeters, $"no pass ahead: it kicks {punt}");
     }
 
     [Test("Rig: a sideways step plays sideways and a backward one backwards (the walk in the rig's own frame), facing apart from the velocity")]

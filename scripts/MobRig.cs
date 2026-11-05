@@ -48,6 +48,7 @@ public struct RigState
     /// A cut kick (a stun) fades out over <see cref="MobRig.KickBlendSeconds"/>.
     /// </summary>
     public float KickBlend, KickTime, KickLength;
+    public float Charge, ChargeRate;
 }
 
 /// <summary>
@@ -58,7 +59,7 @@ public struct RigState
 /// kick's swing (<see cref="MobStore.SwingLeft"/>): its time in (s) and its length (s; 0: not swinging).
 /// </summary>
 public readonly record struct RigDrive(Vector2 Velocity, float Heading, float Lift, float Anticipation, float Shock = 0f, float ShockSeed = 0f,
-    float KickTime = 0f, float KickLength = 0f);
+    float KickTime = 0f, float KickLength = 0f, float Charge = 0f);
 
 /// <summary>
 /// The procedural animation of a rigged mob (the skeleton; docs/spooky-mobs.md,
@@ -190,6 +191,8 @@ public static class MobRig
         else
             state.Shock = 0f;
 
+        Spring(ref state.Charge, ref state.ChargeRate, Math.Clamp(drive.Charge, 0f, 1f), 3f, 0.5f, dt);
+
         // The kick (a layer read by Pose, like the shock): it blends in while the brain swings and fades
         // out once the swing ends or is cut, playing on as it fades.
         if (drive.KickLength > 0f)
@@ -266,7 +269,8 @@ public static class MobRig
 
         // Arms: hanging from the T-pose, swinging against the legs (forward and back when it walks
         // ahead, flapping out when it steps sideways), swung back before a jump, flung up in the air.
-        float hang = Mathf.DegToRad(ArmHangDegrees) * (1f - ArmsUpFactor * state.Arms);
+        float hang = Mathf.DegToRad(ArmHangDegrees) * (1f - ArmsUpFactor * state.Arms)
+            - Mathf.DegToRad(ArmHangDegrees + 45f) * state.Charge;
         float swing = g * Mathf.DegToRad(kind.ArmSwingDegrees) * sinPhase;
         float back = Mathf.DegToRad(AnticipationArmDegrees) * antic;
         float flap = 0.5f * swing * sideShare;

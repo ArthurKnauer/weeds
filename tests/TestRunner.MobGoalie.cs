@@ -114,18 +114,14 @@ public partial class TestRunner
         MobGoalie.Appoint(store, g, 0);
         int f = store.Add(Scene(8f, 0f), 0f, MobKind.Skeleton);
         var lying = new KickablePumpkin(3, Scene(6f, 2f), PumpkinState.Resting, Repick: true);
-        var scratch = new int[8];
-        MobUtility.Choose(store, kinds, [lying], scratch, 0f, 0f, null, GoalieOffset);
-        Check(store.Action[f] == MobAction.Kick, $"without the field the player took nothing: {store.Action[f]}");
-        MobUtility.Choose(store, kinds, [lying], scratch, 0f, 0f, GoalieField, GoalieOffset);
-        Check(store.Action[g] == MobAction.Kick && store.KickPumpkin[g] == 3 && store.Action[f] != MobAction.Kick,
-            $"the goalie ({store.Action[g]}) did not take the ball from the field player ({store.Action[f]})");
-        Check(store.KickAim[g].DistanceTo(GoalieField.Centre - GoalieOffset) < 1e-3f, $"aimed at {store.KickAim[g]}, not the field centre");
+        MobGoalie.ChooseClearances(store, senses with { Balls = [lying], BallCount = 1 });
+        Check(store.Action[g] == MobAction.Clear && store.KickPumpkin[g] == 3 && store.Action[f] != MobAction.Clear,
+            "the goalie did not take its zone's ball");
         // Outside its zone it leaves the ball alone.
         store = new MobStore(1, 3);
         g = store.Add(Scene(MobGoalie.GuardDepth, 0f), 0f, MobKind.Skeleton);
         MobGoalie.Appoint(store, g, 0);
-        MobUtility.Choose(store, kinds, [lying with { Position = Scene(15f, 0f) }], scratch, 0f, 0f, GoalieField, GoalieOffset);
+        MobGoalie.ChooseClearances(store, senses with { Balls = [lying with { Position = Scene(15f, 0f) }], BallCount = 1 });
         Check(store.Action[g] == MobAction.Guard, $"went for a ball 15 m out: {store.Action[g]}");
     }
 

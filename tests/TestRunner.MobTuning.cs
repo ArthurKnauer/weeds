@@ -26,7 +26,7 @@ public partial class TestRunner
             ("a negative stun", k => k.StunSeconds = -1f),
             ("a negative knock back", k => k.StunKnockMinMeters = -1f),
             ("an infinite shock roll", k => k.ShockRollDegrees = float.PositiveInfinity),
-            ("a negative punt", k => k.KickPuntMeters = -1f),
+            ("a negative goalie speed", k => k.KickRunSpeed = -1f),
             ("a NaN time", k => k.NapMinSeconds = float.NaN),
             ("an infinite pitch", k => k.NapPitchDegrees = float.PositiveInfinity),
         };
@@ -75,7 +75,7 @@ public partial class TestRunner
             var old = new ConfigFile();
             old.SetValue("Mobs", "WalkSpeed", 0.7f);
             old.SetValue("Mobs", "TurnBetaB", 9);
-            old.SetValue("Mobs.zombie", "KickPuntMeters", 2.5f);
+            old.SetValue("Mobs.zombie", "KickRunSpeed", 2.5f);
             old.SetValue("Mobs.zombie", "StealRadius", 2.5f); // removed with the steal
             old.SetValue("Mobs.mummy", TuningLayout.MobSpawnWeight, 0.9f);
             old.SetValue("Mobs.mummy", "NapMinSeconds", -1f); // out of range: kept out
@@ -91,7 +91,7 @@ public partial class TestRunner
             Check(skeleton.Brain.WalkSpeed == 0.7f, $"the old WalkSpeed key sets the skeleton's walk speed: {skeleton.Brain.WalkSpeed}");
             Check(skeleton.Brain.TurnBetaB == 9, $"the old TurnBetaB key (an int) sets the skeleton's: {skeleton.Brain.TurnBetaB}");
             Check(zombie.Brain.WalkSpeed == zombieWalk, "the old keys leave the other kinds alone");
-            Check(zombie.KickPuntMeters == 2.5f, $"the zombie's punt is the one the brain reads: {zombie.KickPuntMeters}");
+            Check(zombie.KickRunSpeed == 2.5f, $"the zombie's goalie speed is the one the brain reads: {zombie.KickRunSpeed}");
             Check(mobs.KindWeight(MobKind.Mummy) == 0.9f, $"the mummy's spawn weight: {mobs.KindWeight(MobKind.Mummy)}");
             Check(mummy.NapMinSeconds == nap, $"a negative nap is rejected, the mummy keeps {nap}: {mummy.NapMinSeconds}");
             Check(mummy.WakeRadius == 3f, "the mummy's wake radius is set");
@@ -100,7 +100,7 @@ public partial class TestRunner
             ConfigFile saved = panel.ChangedValues();
             Check(!saved.HasSectionKey("Mobs", "WalkSpeed"), "the old key is not saved again");
             Check(saved.HasSectionKey("Mobs.skeleton", "WalkSpeed") && saved.HasSectionKey("Mobs.skeleton", "TurnBetaB"), "the skeleton's keys are saved in its section");
-            Check(saved.HasSectionKey("Mobs.zombie", "KickPuntMeters") && saved.HasSectionKey("Mobs.mummy", TuningLayout.MobSpawnWeight)
+            Check(saved.HasSectionKey("Mobs.zombie", "KickRunSpeed") && saved.HasSectionKey("Mobs.mummy", TuningLayout.MobSpawnWeight)
                 && saved.HasSectionKey("Mobs.mummy", "WakeRadius"), "each kind's values are saved in its section");
             Check(!saved.HasSectionKey("Mobs.mummy", "NapMinSeconds"), "the rejected value is not saved");
             Check(!saved.HasSection("Mobs.tree") && !saved.HasSectionKey("Mobs.zombie", "StealRadius"), "the tree's or the steal's keys are saved again");
@@ -115,7 +115,7 @@ public partial class TestRunner
 
             panel.ResetAll();
             Check(panel.ChangedValues().GetSections().Length == 0, "reset all returns every kind's value and the mix to their defaults");
-            Check(skeleton.Brain.WalkSpeed != 0.7f && zombie.KickPuntMeters != 2.5f, "reset all reaches the kinds' settings");
+            Check(skeleton.Brain.WalkSpeed != 0.7f && zombie.KickRunSpeed != 2.5f, "reset all reaches the kinds' settings");
         }
         finally
         {

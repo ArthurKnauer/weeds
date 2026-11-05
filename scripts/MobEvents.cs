@@ -2,22 +2,27 @@ using Godot;
 
 namespace Meadow;
 
-/// <summary>What happened to a mob, for the sounds (<see cref="MobAudio"/>).</summary>
+/// <summary>What happened to a mob, for the sounds (<see cref="MobAudio"/>) and the ball (<see cref="Pumpkins"/>).</summary>
 public enum MobEventKind : byte
 {
     /// <summary>A foot landed (a rigged mob walking near the player, <see cref="MobRig.Stepped"/>).</summary>
     Step,
     /// <summary>The player's attack hit it (<see cref="MobAction.Stunned"/>, also a hit again).</summary>
     Stunned,
-    /// <summary>Its kick met the pumpkin (<see cref="MobAction.Kick"/>): <see cref="MobEvent.Pumpkin"/> says which.</summary>
+    /// <summary>
+    /// Its kick met the ball (<see cref="SoccerKick"/>, at the swing's contact): <see cref="MobEvent.Pumpkin"/> says
+    /// which, <see cref="MobEvent.Kick"/> how, <see cref="MobEvent.Speed"/> how fast and <see cref="MobEvent.Aim"/> where.
+    /// </summary>
     Kicked,
+    /// <summary>A dribbler's touch (<see cref="SoccerDribble"/>): the ball goes on at <see cref="MobEvent.Velocity"/> along the ground.</summary>
+    Touched,
 }
 
 /// <summary>
 /// One thing that happened to a mob of <paramref name="Kind"/> this frame, at its feet
-/// (<paramref name="Position"/>, scene space): <see cref="Mobs.Happened"/> tells them. A kick
-/// names the pumpkin's id (<paramref name="Pumpkin"/>, <see cref="MobStore.KickPumpkin"/>; else −1)
-/// and the kicker's (<paramref name="Mob"/>, <see cref="MobStore.Id"/>; else −1), and where it goes:
+/// (<paramref name="Position"/>, scene space): <see cref="Mobs.Happened"/> tells them. A kick or a touch
+/// names the ball's id (<paramref name="Pumpkin"/>, <see cref="MobStore.KickPumpkin"/>; else −1)
+/// and the kicker's (<paramref name="Mob"/>, <see cref="MobStore.Id"/>; else −1), and a kick where it goes:
 /// <paramref name="Aim"/> (scene XZ) and whom (<paramref name="Target"/>, <see cref="MobStore.KickAimMob"/>).
 /// </summary>
 public readonly record struct MobEvent(MobEventKind What, MobKind Kind, Vector3 Position, int Pumpkin = -1, int Mob = -1,
@@ -25,6 +30,11 @@ public readonly record struct MobEvent(MobEventKind What, MobKind Kind, Vector3 
 {
     /// <summary>The mob's size against its kind's (<see cref="MobStore.Scale"/>): a goalie's kick reaches farther.</summary>
     public float Scale { get; init; } = 1f;
+    /// <summary>A kick's kind (<see cref="SoccerKickKind"/>) and launch speed (m/s, its strength with its error).</summary>
+    public SoccerKickKind Kick { get; init; }
+    public float Speed { get; init; }
+    /// <summary>A touch's new velocity for the ball (scene XZ, m/s).</summary>
+    public Vector2 Velocity { get; init; }
 
     /// <summary>Mob <paramref name="i"/>'s event, at its feet as the store has them.</summary>
     public static MobEvent Of(MobStore store, int i, MobEventKind what) =>

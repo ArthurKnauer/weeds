@@ -156,7 +156,7 @@ public static class MobGoalie
         float speed = MathF.Max(0f, kind.KickRunSpeed) * SpeedFactor;
         Vector2 look = ball >= 0 ? balls[ball].Position - at : field.Centre - offset - at;
         store.TargetHeading[i] = MobBrain.HeadingTo(look, store.Heading[i]);
-        store.Heading[i] = MobBrain.TurnToward(store.Heading[i], store.TargetHeading[i], Mathf.DegToRad(MobBrain.KickTurnRateDegrees) * dt);
+        store.Heading[i] = MobBrain.TurnToward(store.Heading[i], store.TargetHeading[i], Mathf.DegToRad(SoccerKick.TurnRateDegrees) * dt);
         if (store.Flight[i] != Vector3.Zero)
         {
             MobBrain.Fly(store, i, lifted, dt);
@@ -196,6 +196,80 @@ public static class MobGoalie
         Vector2 to = kept - at;
         float length = MathF.Max(step.Length(), 1e-3f), distance = to.Length();
         store.Desired[i] = distance > length ? to / distance * length : to;
+    }
+
+    /// <summary>Goalies take a low ball in their own zone; nobody clears outside it.</summary>
+    public static void ChooseClearances(MobStore store, in MobSenses senses)
+    {
+        if (senses.Field is not PlayingField field)
+            return;
+        for (int i = 0; i < store.Count; i++)
+        {
+            if (store.Goal[i] < 0 || !MobBrain.Overridable(store, i))
+                continue;
+            KickablePumpkin? nearest = null;
+            float best = float.PositiveInfinity;
+            foreach (KickablePumpkin ball in senses.BallSpan)
+            {
+                float distance = ball.Position.DistanceSquaredTo(store.Position[i]);
+                if (ball.State != PumpkinState.Flying && InZone(field, store.Goal[i], ball.Position + senses.WorldOffset) && distance < best)
+                {
+                    nearest = ball;
+                    best = distance;
+                }
+            }
+            if (nearest is KickablePumpkin take)
+            {
+                if (store.Action[i] != MobAction.Clear || store.KickPumpkin[i] != take.Id)
+                {
+                    SoccerKick.Cancel(store, i);
+                    store.Action[i] = MobAction.Clear;
+                    store.KickPumpkin[i] = take.Id;
+                }
+            }
+            else if (store.Action[i] == MobAction.Clear)
+            {
+                SoccerKick.Cancel(store, i);
+                store.Action[i] = MobAction.Guard;
+            }
+        }
+    }
+
+    /// <summary>A clearance on the run: approach, charge a led pass or lob upfield, swing and resume guarding.</summary>
+    public static bool Clear(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float dt,
+        System.Collections.Generic.List<MobEvent>? events)
+    {
+        if (senses.Field is not PlayingField field)
+            return false;
+        KickablePumpkin? found = null;
+        foreach (KickablePumpkin b in senses.BallSpan)
+            if (b.Id == store.KickPumpkin[i])
+                found = b;
+        if (found is not KickablePumpkin ball)
+            return false;
+        SoccerSettings s = store.Soccer.Settings;
+        if (!MobBrain.Swinging(store, i) && (ball.State == PumpkinState.Flying || !InZone(field, store.Goal[i], ball.Position + senses.WorldOffset)))
+            return false;
+        Vector2 look = ball.Position - store.Position[i];
+        float distance = look.Length();
+        float reach = s.ControlReach * store.Scale[i];
+        store.Desired[i] = distance > 0.65f * reach ? look.Normalized() * MathF.Min(kind.KickRunSpeed * SpeedFactor * dt, distance - 0.65f * reach) : Vector2.Zero;
+        if (store.KickKind[i] == SoccerKickKind.None && !MobBrain.Swinging(store, i))
+        {
+            store.Heading[i] = MobBrain.TurnToward(store.Heading[i], MobBrain.HeadingTo(look, store.Heading[i]), Mathf.DegToRad(SoccerKick.TurnRateDegrees) * dt);
+            if (distance <= reach)
+            {
+                Span<SoccerPlayer> mates = stackalloc SoccerPlayer[store.Count], opponents = stackalloc SoccerPlayer[store.Count];
+                Span<int> ids = stackalloc int[store.Count];
+                SoccerSituation situation = SoccerDribble.Gather(store, i, senses, field, ball.Position,
+                    -GoalOf(field, SoccerTeams.Attacks(store.Goal[i])).Inward, store.Goal[i], true, mates, ids, opponents);
+                SoccerKickPlan plan = SoccerPlay.Clearance(situation, s, ref store.Rng[i]);
+                SoccerKick.Plan(store, i, plan, plan.Receiver >= 0 ? ids[plan.Receiver] : PumpkinKicks.NoHitter, ball.Position, senses.WorldOffset, s);
+            }
+        }
+        SoccerKickStep step = SoccerKick.Step(store, i, ball.Id, ball.Position, ball.Height <= PumpkinKicks.KickHeight, reach, s, dt, events);
+        Keep(store, i, field, senses.WorldOffset, ZoneMargin);
+        return step != SoccerKickStep.GaveUp && !(step == SoccerKickStep.Over && distance <= reach);
     }
 
     /// <summary>Makes mob <paramref name="i"/> the goalie of goal <paramref name="goal"/>: larger, guarding.</summary>

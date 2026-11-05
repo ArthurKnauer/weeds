@@ -206,17 +206,9 @@ public static class TuningLayout
                 K(kind, nameof(MobKindSettings.ShockArmDegrees), "shock: arms jerk out (°)"),
                 K(kind, nameof(MobKindSettings.ShockRollDegrees), "shock: body shakes (°)"),
             }),
-            new("Pumpkin kick (passes to a team-mate, else punts)", new TuningEntry[]
+            new("Goalie", new TuningEntry[]
             {
-                K(kind, nameof(MobKindSettings.KickReach), "goes for a pumpkin within (m)"),
-                K(kind, nameof(MobKindSettings.KickOpponentMinMeters), "passes to a team-mate from (m)"),
-                K(kind, nameof(MobKindSettings.KickOpponentMaxMeters), "passes to a team-mate to (m)"),
-                K(kind, nameof(MobKindSettings.KickPassShort), "a pass lands in front of it (m)"),
-                K(kind, nameof(MobKindSettings.KickPuntMeters), "nobody to pass to: punts (m)"),
-                K(kind, nameof(MobKindSettings.KickRunSpeed), "runs behind it at (m/s)"),
-                K(kind, nameof(MobKindSettings.KickSeconds), "the kick takes (s)"),
-                K(kind, nameof(MobKindSettings.KickGiveUpSeconds), "gives up after (s)"),
-                K(kind, nameof(MobKindSettings.KickChaseReach), "chases a bouncing one within (m)"),
+                K(kind, nameof(MobKindSettings.KickRunSpeed), "guard and clearance speed (m/s)"),
             }),
             new("Animation (procedural rig)", new TuningEntry[]
             {
@@ -529,6 +521,39 @@ public static class TuningLayout
                     S(nameof(SoccerSettings.PressureReach), "presses within (m)"),
                     S(nameof(SoccerSettings.PressureGap), "presses from (m off the ball)"),
                     S(nameof(SoccerSettings.ShootRange), "shoots within (m of the goal)"),
+                }),
+                new("Dribbling", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.DribbleSpeed), "dribble speed (m/s)"),
+                    S(nameof(SoccerSettings.TouchMinSeconds), "touch interval min (s)"),
+                    S(nameof(SoccerSettings.TouchMaxSeconds), "touch interval max (s)"),
+                    S(nameof(SoccerSettings.TouchExtraSpeed), "touch ahead extra speed (m/s)"),
+                    S(nameof(SoccerSettings.ControlReach), "control reach (m)"),
+                    S(nameof(SoccerSettings.LoseMeters), "loses control beyond (m)"),
+                    S(nameof(SoccerSettings.DribbleAhead), "ball ahead of the feet (m)"),
+                    S(nameof(SoccerSettings.AssistShare), "assist cap (share of gravity)"),
+                    S(nameof(SoccerSettings.AssistReach), "assist reach (m)"),
+                }),
+                new("Kicks and decisions", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.ChargeSeconds), "full charge time (s)"),
+                    S(nameof(SoccerSettings.ConeDegrees), "kick cone half angle (degrees)"),
+                    S(nameof(SoccerSettings.MinKickSpeed), "weakest kick (m/s)"),
+                    S(nameof(SoccerSettings.MaxKickSpeed), "strongest kick (m/s)"),
+                    S(nameof(SoccerSettings.SwingSeconds), "leg swing (s)"),
+                    S(nameof(SoccerSettings.ReactionSeconds), "reaction delay (s)"),
+                    S(nameof(SoccerSettings.ShootOpenShare), "goal mouth share open to shoot"),
+                    S(nameof(SoccerSettings.RegainSeconds), "delay after losing the ball (s)"),
+                }),
+                new("Player differences", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.AimErrorDegrees), "aim error (degrees sigma)"),
+                    S(nameof(SoccerSettings.StrengthError), "strength error (share)"),
+                    S(nameof(SoccerSettings.ScoreJitter), "decision jitter"),
+                    S(nameof(SoccerSettings.PaceSpread), "pace spread"),
+                    S(nameof(SoccerSettings.AccuracySpread), "accuracy spread"),
+                    S(nameof(SoccerSettings.VisionSpread), "vision spread"),
+                    S(nameof(SoccerSettings.AggressionSpread), "aggression spread"),
                 }),
                 new("Possession and kick-off", new TuningEntry[]
                 {

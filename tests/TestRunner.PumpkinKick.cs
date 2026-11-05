@@ -4,9 +4,7 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the pumpkin kick (scripts/PumpkinKicks.cs, MobBrain.Kick): the ballistic arc lands where
-// it aims, the planner sends the skeleton closest to a resting pumpkin and no other, the kicker goes
-// round to the far side and kicks it to a team-mate, a hit stops it, and the kicking leg's swing.
+// Tests of ball flight, rolling prediction, sound, stun and the kicking leg's swing.
 // Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
@@ -30,93 +28,6 @@ public partial class TestRunner
             Check(v.Y > 0f, $"from {from} to {to}: thrown {v}, expected upwards (an arc)");
         }
         Check(Mathf.IsEqualApprox(PumpkinKicks.FlightSeconds(15f, 0.5f, 0.06f), 1.4f), "15 m flies 1.4 s");
-    }
-
-    // The player at the origin; a resting pumpkin (id 7) at 15 m along +X, on its turn to be weighed.
-    private static readonly KickablePumpkin Resting15 = new(7, new Vector2(15f, 0f), PumpkinState.Resting, Repick: true);
-
-    [Test("Pumpkin planner: the skeleton closest to a resting pumpkin kicks it, one per pumpkin, on the ball's turn; not flying, not a mummy")]
-    private static void PumpkinPlannerPicksClosest()
-    {
-        MobKindSettings[] kinds = MobKindSettings.Defaults();
-        var claimed = new int[8];
-        MobStore store = StandingMobs(MobKind.Skeleton, new Vector2(20f, 0f), new Vector2(16f, 1f), new Vector2(40f, 0f));
-        int started = MobUtility.Choose(store, kinds, [Resting15], claimed);
-        Check(started == 1 && store.Action[1] == MobAction.Kick && store.KickPumpkin[1] == 7,
-            $"started {started}, actions {store.Action[0]}, {store.Action[1]}, {store.Action[2]}: expected the one 1.4 m from it to kick");
-        Check(store.Action[0] != MobAction.Kick && store.Action[2] != MobAction.Kick, "a second skeleton went for the same pumpkin");
-        Check(MobUtility.Choose(store, kinds, [Resting15], claimed) == 0 && store.Action[0] != MobAction.Kick,
-            "a second frame sent another skeleton to the taken pumpkin");
-        MobUtility.Choose(store, kinds, [], claimed);
-        Check(store.Action[1] != MobAction.Kick, "its pumpkin gone, the skeleton still goes for it");
-
-        MobStore near = StandingMobs(MobKind.Skeleton, new Vector2(16f, 0f));
-        Check(MobUtility.Choose(near, kinds, [Resting15 with { Repick = false }], claimed) == 0, "a still ball off its turn drew a skeleton");
-        Check(MobUtility.Choose(near, kinds, [Resting15 with { State = PumpkinState.Flying }], claimed) == 0, "a flying pumpkin drew a skeleton");
-        Check(MobUtility.Choose(near, kinds, [Resting15 with { Position = new Vector2(27f, 0f) }], claimed) == 0,
-            "a skeleton 11 m from the pumpkin went for it (within 10 m)");
-        MobStore zombies = StandingMobs(MobKind.Mummy, new Vector2(16f, 0f)); // a kind that doesn't kick
-        Check(MobUtility.Choose(zombies, kinds, [Resting15], claimed) == 0, "a mummy kicks");
-        near.Action[0] = MobAction.Stunned;
-        Check(MobUtility.Choose(near, kinds, [Resting15], claimed) == 0, "a stunned skeleton was sent");
-    }
-
-    /// <summary><paramref name="senses"/> with <paramref name="balls"/> to play.</summary>
-    private static MobSenses WithBalls(in MobSenses senses, params KickablePumpkin[] balls) =>
-        senses with { Balls = balls, BallCount = balls.Length };
-
-    // Steps the brain (its choice included) with the pumpkin in the senses, moving each mob by its wanted
-    // step (no world), until a kick meets the pumpkin or the frames run out. Returns the kick, or null.
-    private static MobEvent? RunKick(MobStore store, MobKindSettings[] kinds, in MobSenses senses, int frames, KickablePumpkin pumpkin)
-    {
-        var events = new List<MobEvent>();
-        MobSenses playing = WithBalls(senses, pumpkin);
-        for (int n = 0; n < frames; n++)
-        {
-            events.Clear();
-            MobBrain.Decide(store, kinds, playing, KickDt, events);
-            for (int i = 0; i < store.Count; i++)
-                store.Position[i] += store.Desired[i];
-            foreach (MobEvent happened in events)
-                if (happened.What == MobEventKind.Kicked)
-                    return happened;
-        }
-        return null;
-    }
-
-    [Test("Pumpkin kick: a skeleton between the pumpkin and its team-mate goes round to the far side, faces the team-mate and kicks it there")]
-    private static void SkeletonKicksFromBehind()
-    {
-        MobKindSettings[] kinds = MobKindSettings.Defaults();
-        // 1 m in front of the pumpkin; its team-mate 25 m beyond (−X), out of the pumpkin's reach; the player far off.
-        MobStore store = StandingMobs(MobKind.Skeleton, new Vector2(14f, 0f), new Vector2(-10f, 0f));
-        var senses = new MobSenses { Player = new Vector2(0f, 300f), PlayerRadius = 0.3f, PlayerHeight = 1.73f };
-        MobEvent? kick = RunKick(store, kinds, senses, 600, Resting15);
-        Check(kick != null, $"no kick within 10 s; it does {store.Action[0]} at {store.Position[0]}");
-        if (kick == null)
-            return;
-        Check(kick.Value.Pumpkin == 7, $"the kick names pumpkin {kick.Value.Pumpkin}, expected 7");
-        Vector2 at = store.Position[0];
-        float stand = kinds[(int)MobKind.Skeleton].Radius + PumpkinKicks.Radius + MobBrain.KickGap;
-        Check(Mathf.Abs(at.X - (15f + stand)) < 0.2f && Mathf.Abs(at.Y) < 0.2f, $"kicked from {at}, expected behind the pumpkin at ({15f + stand:F2}, 0)");
-        Check(Mathf.Abs(MobBrain.WrapAngle(store.Heading[0] + Mathf.Pi / 2f)) < 0.01f, $"kicked facing {Mathf.RadToDeg(store.Heading[0]):F0}°, expected the team-mate (-X, -90°)");
-        Check(kick.Value.Target == store.Id[1] && kick.Value.Aim.DistanceTo(new Vector2(-10f + kinds[0].KickPassShort, 0f)) < 1e-3f,
-            $"the kick goes to {kick.Value.Target} at {kick.Value.Aim}, expected the team-mate, landing in front of it");
-        Check(MobBrain.Swinging(store, 0), "no swing at the contact");
-        // The kick plays out, then the skeleton is free again (the ball didn't fly: it goes after it again).
-        DecideFrames(store, kinds, senses, 60);
-        Check(store.Action[0] != MobAction.Kick, "still kicking 1 s after the contact");
-    }
-
-    [Test("Pumpkin kick: a hit on the way stuns the kicker and ends its kick")]
-    private static void HitStopsKick()
-    {
-        MobKindSettings[] kinds = MobKindSettings.Defaults();
-        MobStore store = StandingMobs(MobKind.Skeleton, new Vector2(1.5f, 0f));
-        var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f, PlayerHeight = 1.73f };
-        MobBrain.BeginKick(store, 0, kinds[(int)MobKind.Skeleton], 7, new Vector2(5f, 0f));
-        MobBrain.Decide(store, kinds, senses with { Attack = HitAlongX }, KickDt);
-        Check(store.Action[0] == MobAction.Stunned, $"hit while kicking: {store.Action[0]}");
     }
 
     [Test("Kick swing: the leg rests at both ends, is back before the contact and through just after it")]
@@ -158,38 +69,7 @@ public partial class TestRunner
         Check(PumpkinKicks.Predict(Vector2.One, Vector2.Zero, 2f, 3f) == Vector2.One, "a still ball moved");
     }
 
-    [Test("Pumpkin chase: a bouncing ball draws the free skeleton nearest it within 30 m wherever the player is, aiming ahead of the ball, not its last kicker; one nobody hit or a flying one draws nobody")]
-    private static void LooseBallDrawsNearest()
-    {
-        MobKindSettings[] kinds = MobKindSettings.Defaults();
-        var claimed = new int[8];
-        // The player 3 m from the ball: too near for a resting one, not for a bouncing one.
-        var loose = new KickablePumpkin(3, new Vector2(3f, 0f), PumpkinState.Loose, new Vector2(2f, 0f), PumpkinKicks.PlayerHitter);
-        MobStore store = StandingMobs(MobKind.Skeleton, new Vector2(3f, 8f), new Vector2(3f, 5f), new Vector2(3f, -40f));
-        int started = MobUtility.Choose(store, kinds, [loose], claimed, 1.2f);
-        Check(started == 1 && store.Action[1] == MobAction.Kick && store.KickPumpkin[1] == 3,
-            $"started {started}, actions {store.Action[0]}, {store.Action[1]}, {store.Action[2]}: expected the one 5 m off to chase it");
-        Check(store.KickSpot[1].X > 3.5f && Mathf.Abs(store.KickSpot[1].Y) < 1e-4f, $"it aims at {store.KickSpot[1]}, expected ahead of the ball along +X");
-        Check(store.Action[0] != MobAction.Kick, "a second skeleton chased the same ball");
 
-        // The one that kicked it last stays put; the next nearest goes. Nobody hit it: nobody goes.
-        MobStore kicked = StandingMobs(MobKind.Skeleton, new Vector2(3f, 8f), new Vector2(3f, 5f));
-        MobUtility.Choose(kicked, kinds, [loose with { LastHitter = kicked.Id[1] }], claimed, 1.2f);
-        Check(kicked.Action[1] != MobAction.Kick && kicked.Action[0] == MobAction.Kick,
-            $"last kicked by the nearer one: {kicked.Action[0]}, {kicked.Action[1]}, expected the farther one to chase it");
-        MobStore untouched = StandingMobs(MobKind.Skeleton, new Vector2(3f, 5f));
-        Check(MobUtility.Choose(untouched, kinds, [loose with { LastHitter = PumpkinKicks.NoHitter }], claimed, 1.2f) == 0,
-            "a rolling ball nobody hit drew a skeleton");
-
-        MobStore far = StandingMobs(MobKind.Skeleton, new Vector2(3f, 31f));
-        Check(MobUtility.Choose(far, kinds, [loose], claimed, 1.2f) == 0, "a skeleton 31 m off chased it (within 30 m)");
-        MobStore near = StandingMobs(MobKind.Skeleton, new Vector2(3f, 2f));
-        Check(MobUtility.Choose(near, kinds, [loose with { State = PumpkinState.Flying }], claimed, 1.2f) == 0, "a ball in its first flight drew a skeleton");
-        // Hit away by the player (flying again) before the kick began: the chase ends.
-        MobUtility.Choose(near, kinds, [loose], claimed, 1.2f);
-        MobUtility.Choose(near, kinds, [loose with { State = PumpkinState.Flying }], claimed, 1.2f);
-        Check(near.Action[0] != MobAction.Kick, "the ball flew off and the skeleton still goes for it");
-    }
 
     [Test("Ball stun: a pumpkin flying into a skeleton stuns it and knocks it away from the pumpkin; a mummy not")]
     private static void BallStunsSkeleton()
@@ -209,79 +89,9 @@ public partial class TestRunner
         Check(!MobBrain.StunFrom(mummy, 0, kinds[(int)MobKind.Mummy], new Vector2(4f, 0f), new Vector2(10f, 0f)), "a mummy was stunned");
     }
 
-    [Test("Pumpkin chase: a moving ball draws a wandering skeleton; once a second the nearest takes the chase over, not mid-swing")]
-    private static void LooseBallOverridesAndRepicks()
-    {
-        MobKindSettings[] kinds = MobKindSettings.Defaults();
-        var chasers = new int[8];
-        var loose = new KickablePumpkin(3, new Vector2(3f, 0f), PumpkinState.Loose, Vector2.Zero, PumpkinKicks.PlayerHitter);
-        MobStore store = StandingMobs(MobKind.Skeleton, new Vector2(3f, 8f), new Vector2(3f, 20f));
-        MobUtility.Choose(store, kinds, [loose], chasers);
-        Check(store.Action[0] == MobAction.Kick, $"the waiting skeleton nearest it does {store.Action[0]}, expected it to go for the ball");
 
-        // The other one comes nearer: without a re-pick the chase stays, with one it changes hands.
-        store.Position[1] = new Vector2(3f, 2f);
-        MobUtility.Choose(store, kinds, [loose], chasers);
-        Check(store.Action[0] == MobAction.Kick && store.Action[1] != MobAction.Kick, "the chase changed hands between re-picks");
-        MobUtility.Choose(store, kinds, [loose with { Repick = true }], chasers);
-        Check(store.Action[1] == MobAction.Kick && store.Action[0] != MobAction.Kick,
-            $"after a re-pick: {store.Action[0]}, {store.Action[1]}, expected the nearer one to chase and the other to stop");
 
-        // Mid-swing the chaser keeps its kick, a nearer one or not.
-        (store.SwingLeft[1], store.SwingLength[1]) = (0.5f, 0.8f);
-        store.Position[0] = new Vector2(3f, 1f);
-        MobUtility.Choose(store, kinds, [loose with { Repick = true }], chasers);
-        Check(store.Action[1] == MobAction.Kick && store.Action[0] != MobAction.Kick, "a skeleton mid-swing lost its ball");
-        store.SwingLeft[1] = 0f;
 
-        // A stunned one isn't drawn.
-        MobStore stunned = StandingMobs(MobKind.Skeleton, new Vector2(3f, 2f));
-        stunned.Action[0] = MobAction.Stunned;
-        Check(MobUtility.Choose(stunned, kinds, [loose], chasers) == 0, "a stunned skeleton was drawn to the ball");
-    }
 
-    [Test("Kick timing: behind a ball up in the air the skeleton waits to swing until it will be low enough when the foot meets it")]
-    private static void KickWaitsForLowBall()
-    {
-        const float g = 9.8f;
-        var high = new KickablePumpkin(4, new Vector2(15f, 0f), PumpkinState.Loose, Vector2.Zero, PumpkinKicks.PlayerHitter) { Height = 3f, RiseSpeed = 2f };
-        Check(!PumpkinKicks.LowAt(high, 0.44f, g), "a ball 3 m up and rising counts as low in 0.44 s");
-        Check(PumpkinKicks.LowAt(high with { Height = 1.5f, RiseSpeed = -3f }, 0.44f, g), "a ball 1.5 m up falling at 3 m/s isn't low in 0.44 s");
-        Check(PumpkinKicks.LowAt(high with { Height = 0f, RiseSpeed = 0f }, 0.44f, g), "a ball on the ground isn't low");
 
-        MobKindSettings[] kinds = MobKindSettings.Defaults();
-        float stand = kinds[(int)MobKind.Skeleton].Radius + PumpkinKicks.Radius + MobBrain.KickGap;
-        MobStore store = StandingMobs(MobKind.Skeleton, new Vector2(15f + stand, 0f)); // in place behind it already
-        store.Heading[0] = -Mathf.Pi / 2f; // facing where it punts: away from itself, −X
-        var senses = WithBalls(new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f, PlayerHeight = 1.73f }, high) with { BallGravity = g };
-        for (int n = 0; n < 20; n++)
-            MobBrain.Decide(store, kinds, senses, KickDt);
-        Check(store.Action[0] == MobAction.Kick && !MobBrain.Swinging(store, 0) && !store.KickReady[0],
-            $"under a ball 3 m up: {store.Action[0]}, swinging {MobBrain.Swinging(store, 0)}, ready {store.KickReady[0]}: expected it to wait");
-        senses = WithBalls(senses, high with { Height = 0.3f, RiseSpeed = 0f }) with { BallGravity = g };
-        for (int n = 0; n < 3; n++)
-            MobBrain.Decide(store, kinds, senses, KickDt);
-        Check(MobBrain.Swinging(store, 0), "the ball down low: no swing");
-    }
-
-    [Test("Kick miss: a skeleton whose kick missed a moving ball goes after it again, never gives up, and stops once somebody kicked it")]
-    private static void MissKeepsChasing()
-    {
-        MobKindSettings[] kinds = MobKindSettings.Defaults();
-        var ball = new KickablePumpkin(5, new Vector2(15f, 0f), PumpkinState.Loose, Vector2.Zero, PumpkinKicks.PlayerHitter);
-        MobStore store = StandingMobs(MobKind.Skeleton, new Vector2(20f, 0f));
-        var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f, PlayerHeight = 1.73f };
-        // The kick swings and meets nothing: nobody throws the ball, it stays loose.
-        MobEvent? kick = RunKick(store, kinds, senses, 600, ball);
-        Check(kick != null, "no swing within 10 s");
-        MobSenses playing = WithBalls(senses, ball);
-        for (int n = 0; n < 60 * 10; n++) // 10 s, past the 8 s give-up
-            MobBrain.Decide(store, kinds, playing, KickDt);
-        Check(store.Action[0] == MobAction.Kick && store.KickPumpkin[0] == 5, $"10 s after a miss it does {store.Action[0]}, expected it still after the ball");
-        // Somebody kicked it (flying, a new last hitter): the chase ends once its own swing is over.
-        playing = WithBalls(senses, ball with { State = PumpkinState.Flying, LastHitter = 99 });
-        for (int n = 0; n < 60; n++)
-            MobBrain.Decide(store, kinds, playing, KickDt);
-        Check(store.Action[0] != MobAction.Kick, "the ball was kicked away and it still goes for it");
-    }
 }

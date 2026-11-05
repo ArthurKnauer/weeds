@@ -339,7 +339,7 @@ public partial class Mobs : Node3D, IBodies
         for (int i = 0; i < store.Count; i++)
         {
             MobKindSettings kind = _kinds[(int)store.Kind[i]];
-            if (!kind.Collides || (store.Goal[i] < 0 && store.Position[i].DistanceSquaredTo(centre) >= nearSquared))
+            if (!kind.Collides || (store.Goal[i] < 0 && store.Role[i] < 0 && store.Position[i].DistanceSquaredTo(centre) >= nearSquared))
                 continue;
             if (_bodyCount == _bodies.Length)
             {
@@ -484,7 +484,7 @@ public partial class Mobs : Node3D, IBodies
                     // No brain crouches before a jump now (anticipation 0: the copied jump went, 2026-11-05).
                     bool swinging = MobBrain.Swinging(store, i);
                     var drive = new RigDrive(store.Velocity[i], heading[i], pose.Hop, 0f, MobPose.ShockOf(store, i, _kinds[k]), store.ShockSeed[i],
-                        swinging ? MobBrain.SwingTime(store, i) : 0f, swinging ? store.SwingLength[i] : 0f);
+                        swinging ? MobBrain.SwingTime(store, i) : 0f, swinging ? store.SwingLength[i] : 0f, SoccerKick.Level(store, i, Soccer));
                     float phase = store.Rig[i].Phase;
                     MobRig.Animate(ref store.Rig[i], drive, _kinds[k], dt);
                     if (MobRig.Stepped(phase, store.Rig[i].Phase, store.Rig[i].Gait))

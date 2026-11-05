@@ -138,16 +138,16 @@ before the rest goes on.
 
 ### 3. Dribbling, passing and shooting (test first)
 
-- [ ] Dribbling: touches and the capped assist force on the ball
+- [x] Dribbling: touches and the capped assist force on the ball
   (`Pumpkins`), possession kept only while the ball is close.
-- [ ] Decisions (a pure static class): dribble on, pass (cone, lead,
+- [x] Decisions (a pure static class): dribble on, pass (cone, lead,
   safe-line test, low or lob), shoot (goal-mouth sampling), with the
   randomness above. The old kick planner (`MobUtility`, `MobAction.Kick`)
   goes.
-- [ ] The charge: the arms' snow-angel layer in `MobRig`, the strength by
+- [x] The charge: the arms' snow-angel layer in `MobRig`, the strength by
   the charge, the leg swing timed to the strike.
-- [ ] The goalie's clearance becomes a pass or a long ball upfield.
-- [ ] Tests: pass choice (low vs lob, cone, lead), shot choice, the
+- [x] The goalie's clearance becomes a pass or a long ball upfield.
+- [x] Tests: pass choice (low vs lob, cone, lead), shot choice, the
   assist's cap. Screenshot. **The user plays it.**
 
 ### 4. Slide tackles (test first)
@@ -432,3 +432,45 @@ before the rest goes on.
   new page). No perf bench (no shader or grass change); the team brain is
   a few O(n²) loops over 20 players a step, not measured.
 
+
+### Task 3: dribbling, passing and shooting (2026-11-05)
+
+- Resumed the interrupted, uncommitted task 3 with the user's approval. Its
+  `SoccerPlay`, `SoccerKick`, `SoccerDribble`, settings and store were present
+  but not wired up; the checkout did not compile. Integrated those with the
+  brain, rig, physical ball and goalies. Removed `MobUtility`, `MobAction.Kick`
+  and its obsolete per-kind planner settings; goalie speed remains per kind.
+- `SoccerPlay` holds pure pass/shot/dribble decisions, receiver leads,
+  interception, line safety and kick strength. `SoccerKick` charges and swings
+  on the run. Both ball and target must fit the 90-degree cone at contact.
+  `SoccerDribble` owns touches, control/loss and the mass-scaled capped force.
+  `Pumpkins` applies the force in physics; contacts carry toucher/count data.
+  Field players have physical ball bodies throughout the pitch, including
+  those farther than the viewer's near radius. The ball remains 1.2 m across.
+- `MobRig` has a damped charge spring: arms rise sideways to 45 degrees above
+  horizontal and drop at contact. A stun cancels the planned kick. Goalies
+  charge a led pass to a defender/midfielder or a long lob upfield.
+- Added F7 Soccer sections for dribbling, kicks/decisions and player
+  differences; removed the obsolete kick-planner controls from each kind.
+- Verification: build clean; 17 focused soccer tests and 2 mob-tuning tests
+  pass. Full suite before the last settings cleanup: 240 pass, 4 fail;
+  the two soccer failures were corrected and pass in the focused run.
+  Remaining known failures: gait cadence and grass-cut folded quad.
+  Headless editor refreshed new script imports but crashed at shutdown after
+  reaching editor-ready; subsequent game/tests ran normally.
+- Real physics match (`tests/soccer_match.tscn`, `--fixed-fps 60`,
+  `-- --soccer-match=75 --windowed --background --no-focus-pause --fly=60
+  --pitch=-89`): **75 seconds, 0 goals, 8 passes (all lobs), 44 team-to-team
+  possession changes**. Passes count accepted physical kicks with a named
+  receiver, not completed receptions. Possession changes omit loose intervals
+  and first possession. Play stayed active, but this run did not demonstrate
+  scoring or a balanced low/lob mix; the user should judge that in play.
+- Screenshots: `docs/visual/2026-11-05-soccer-play/default.png`,
+  `match-top.png`, `tuning-soccer.png` (local PNGs). Default still looks from
+  Death's centre-spot spawn and can be occluded by the large ball/forward;
+  task 5 moves the player. No grass/shader changes, so no perf bench.
+  No input smoke test; the user judges motion. The user explicitly requested
+  task 4 next, overriding the original pause to play after task 3.
+- Match diagnostics are reusable: `--soccer-match=SECONDS` with
+  `tests/soccer_match.tscn`; optional `--soccer-match-shot=/absolute/file.png`.
+  `--test-filter=TEXT` runs matching test names/files through the unit runner.

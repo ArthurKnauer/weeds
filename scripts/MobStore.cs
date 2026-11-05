@@ -49,16 +49,11 @@ public enum MobAction : byte
     /// </summary>
     Stunned,
     /// <summary>
-    /// The skeleton kicks a pumpkin to a team-mate or on (<see cref="MobUtility"/> picks it,
-    /// <see cref="MobBrain"/> runs it): it runs round to the far side of the pumpkin
-    /// (<see cref="MobStore.KickSpot"/>, kept up to date by the planner) at
-    /// <see cref="MobKindSettings.KickRunSpeed"/>, faces where it aims and swings its leg
-    /// (<see cref="MobStore.SwingLeft"/> counting down, the rig's kick layer), telling the
-    /// contact (<see cref="MobEventKind.Kicked"/>). <see cref="MobStore.Cooldown"/> is the time left
-    /// (s) to get there before it gives up, <see cref="MobStore.Left"/> unused (0). A hit ends it
-    /// as any other action.
+    /// A goalie clears the ball in its zone (<see cref="MobGoalie.Clear"/>): it runs at it (its run kept in the zone)
+    /// and, once near, plans a pass to a free defender or midfielder or a long lob upfield (<see cref="SoccerPlay.Clearance"/>)
+    /// and kicks it on the run (<see cref="SoccerKick"/>). <see cref="MobStore.KickPumpkin"/> is the ball, <see cref="MobStore.Left"/> unused (0).
     /// </summary>
-    Kick,
+    Clear,
     /// <summary>
     /// A skeleton or zombie strayed beyond the playing field: walk back until safely inside,
     /// before playing ball again. Hits still interrupt it.
@@ -67,7 +62,7 @@ public enum MobAction : byte
     /// <summary>
     /// A goalie (<see cref="MobStore.Goal"/>) keeps its box in front of its goal (<see cref="MobGoalie"/>):
     /// it steps into the way of the ball coming at the goal, and jumps at one coming in high. A ball in
-    /// its box it kicks toward the field centre (<see cref="Kick"/>, kept in the box). <see cref="MobStore.Left"/> unused (0).
+    /// its zone it clears (<see cref="Clear"/>). <see cref="MobStore.Left"/> unused (0).
     /// </summary>
     Guard,
     /// <summary>
@@ -77,6 +72,17 @@ public enum MobAction : byte
     /// while it stands settled on its spot, else 0.
     /// </summary>
     Play,
+    /// <summary>
+    /// Its team's chaser runs to meet the ball (<see cref="SoccerDribble.Chase"/>: where it gets to it first, a flying one
+    /// where it comes down), facing it; reaching it, low and in front, it becomes the dribbler (<see cref="SoccerTeams"/>).
+    /// <see cref="MobStore.Left"/> unused (0).
+    /// </summary>
+    Chase,
+    /// <summary>
+    /// The dribbler runs with the ball (<see cref="SoccerDribble.Dribble"/>): touches it on, decides (<see cref="SoccerPlay.Decide"/>),
+    /// passes and shoots on the run (<see cref="SoccerKick"/>). <see cref="MobStore.Left"/> unused (0).
+    /// </summary>
+    Dribble,
 }
 
 /// <summary>
@@ -137,8 +143,8 @@ public sealed class MobStore
     /// </summary>
     public readonly Vector2[] Desired;
     /// <summary>
-    /// A second timer (s) some actions keep (a kick's time to get into place, a nap's or a dizzy
-    /// spell's time to go). The brain counts it down to 0 in every step that advances time;
+    /// A second timer (s) some actions keep (a nap's or a dizzy spell's time to go; a field player that lost
+    /// the ball can't take it again until it runs out, <see cref="SoccerSettings.RegainSeconds"/>). The brain counts it down to 0 in every step that advances time;
     /// <see cref="Add"/> starts it at 0.
     /// </summary>
     public readonly float[] Cooldown;
@@ -161,25 +167,26 @@ public sealed class MobStore
     /// (<see cref="MobBrain"/>, a stunned skeleton's <see cref="Lift"/> follows it). Zero on the ground.
     /// </summary>
     public readonly Vector3[] Flight;
-    /// <summary>The pumpkin a kicking skeleton goes for (<see cref="MobAction.Kick"/>): its id (<see cref="Pumpkins"/>), and where it lies (scene XZ).</summary>
+    /// <summary>The ball a goalie clears (<see cref="MobAction.Clear"/>): its id (<see cref="Pumpkins"/>).</summary>
     public readonly int[] KickPumpkin;
-    /// <summary>The utility's scratch per ball (<see cref="MobUtility.Choose(MobStore, MobKindSettings[], in MobSenses)"/>), grown as more balls come.</summary>
-    public int[] BallScratch = [];
-    public readonly Vector2[] KickSpot;
-    /// <summary>Whether its ball will be low enough for the foot when it meets it (<see cref="PumpkinKicks.LowAt"/>): set by the utility, the kick swings only then.</summary>
-    public readonly bool[] KickReady;
     /// <summary>
-    /// Where a kicking mob kicks its ball to (scene XZ, the utility's <see cref="MobUtility.Choose(MobStore, MobKindSettings[], in MobSenses)"/>):
-    /// a pass landing in front of a team-mate, or a punt; who that is (<see cref="KickAimMob"/>: a mob's
-    /// <see cref="Id"/>, or <see cref="PumpkinKicks.NoHitter"/> for a punt), and that mob's index when last found (a cache).
+    /// A planned kick on the run (<see cref="SoccerKick"/>; <see cref="SoccerKickKind.None"/>: none): how, where to
+    /// (scene XZ, with the kicker's aim error), at what launch speed (m/s), to whom (<see cref="KickAimMob"/>: a mob's
+    /// <see cref="Id"/>, or <see cref="PumpkinKicks.NoHitter"/>), the seconds charged so far (<see cref="Charge"/>, from 0)
+    /// and the wind-up it needs (<see cref="ChargeLength"/>).
     /// </summary>
+    public readonly SoccerKickKind[] KickKind;
     public readonly Vector2[] KickAim;
+    public readonly float[] KickSpeed;
     public readonly int[] KickAimMob;
-    public readonly int[] KickAimIndex;
+    public readonly float[] Charge;
+    public readonly float[] ChargeLength;
+    /// <summary>Each mob's own ways as a field player (<see cref="SoccerStats"/>), drawn by <see cref="Add"/> from a copy of its stream.</summary>
+    public readonly SoccerStats[] Stats;
     /// <summary>The rig's springs and walk cycle (<see cref="MobRig"/>); <see cref="Add"/> starts them at rest.</summary>
     public readonly RigState[] Rig;
     /// <summary>
-    /// A kicking mob's leg swing (<see cref="MobAction.Kick"/>): the time (s) it has left, 0 while it doesn't
+    /// A kicking mob's leg swing (<see cref="SoccerKick"/>): the time (s) it has left, 0 while it doesn't
     /// swing (<see cref="MobBrain.Swinging"/>), and its whole length (s), set when it began: the rig plays it
     /// from <see cref="MobBrain.SwingTime"/>. Any action begun ends it.
     /// </summary>
@@ -237,11 +244,13 @@ public sealed class MobStore
         Lift = new float[capacity];
         Flight = new Vector3[capacity];
         KickPumpkin = new int[capacity];
-        KickSpot = new Vector2[capacity];
-        KickReady = new bool[capacity];
+        KickKind = new SoccerKickKind[capacity];
         KickAim = new Vector2[capacity];
+        KickSpeed = new float[capacity];
         KickAimMob = new int[capacity];
-        KickAimIndex = new int[capacity];
+        Charge = new float[capacity];
+        ChargeLength = new float[capacity];
+        Stats = new SoccerStats[capacity];
         Rig = new RigState[capacity];
         SwingLeft = new float[capacity];
         SwingLength = new float[capacity];
@@ -280,11 +289,13 @@ public sealed class MobStore
         Lift[i] = 0f;
         Flight[i] = Vector3.Zero;
         KickPumpkin[i] = -1;
-        KickSpot[i] = Vector2.Zero;
-        KickReady[i] = false;
+        KickKind[i] = SoccerKickKind.None;
         KickAim[i] = Vector2.Zero;
+        KickSpeed[i] = 0f;
         KickAimMob[i] = PumpkinKicks.NoHitter;
-        KickAimIndex[i] = -1;
+        Charge[i] = 0f;
+        ChargeLength[i] = 0f;
+        Stats[i] = SoccerStats.Draw(Rng[i]);
         Rig[i] = default;
         SwingLeft[i] = 0f;
         SwingLength[i] = 0f;
@@ -319,11 +330,13 @@ public sealed class MobStore
         Lift[i] = Lift[last];
         Flight[i] = Flight[last];
         KickPumpkin[i] = KickPumpkin[last];
-        KickSpot[i] = KickSpot[last];
-        KickReady[i] = KickReady[last];
+        KickKind[i] = KickKind[last];
         KickAim[i] = KickAim[last];
+        KickSpeed[i] = KickSpeed[last];
         KickAimMob[i] = KickAimMob[last];
-        KickAimIndex[i] = KickAimIndex[last];
+        Charge[i] = Charge[last];
+        ChargeLength[i] = ChargeLength[last];
+        Stats[i] = Stats[last];
         Rig[i] = Rig[last];
         SwingLeft[i] = SwingLeft[last];
         SwingLength[i] = SwingLength[last];

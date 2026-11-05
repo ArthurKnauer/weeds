@@ -3,7 +3,7 @@ using Godot;
 
 namespace Meadow;
 
-/// <summary>What a pumpkin is doing, for the kick planner (<see cref="PumpkinKicks.Plan"/>).</summary>
+/// <summary>What a pumpkin is doing, for the kick planner (<see cref="SoccerTeams"/>).</summary>
 public enum PumpkinState : byte
 {
     /// <summary>Thrown (kicked or hit) and not down yet: nobody goes for it.</summary>
@@ -26,14 +26,18 @@ public readonly record struct KickablePumpkin(int Id, Vector2 Position, PumpkinS
     /// <summary>How high its bottom is above the ground (m) and how fast it rises (m/s, down negative): when a kick can meet it (<see cref="PumpkinKicks.LowAt"/>).</summary>
     public float Height { get; init; }
     public float RiseSpeed { get; init; }
+    /// <summary>Whom the last pass went to (a mob id, <see cref="PumpkinKicks.NoHitter"/>: nobody, or it was touched since by someone else).</summary>
+    public int Receiver { get; init; } = PumpkinKicks.NoHitter;
+    /// <summary>The mob whose body touched it last (an id, or <see cref="PumpkinKicks.NoHitter"/>) and how many body contacts it has had: a new one changes the count.</summary>
+    public int Toucher { get; init; } = PumpkinKicks.NoHitter;
+    public int Touches { get; init; }
 
     public bool Resting => State == PumpkinState.Resting;
 }
 
 /// <summary>
-/// The pumpkins' ball maths: where a rolling one will be (<see cref="Predict"/>, <see cref="Lead"/>)
-/// and the arcs they fly (<see cref="Launch"/>). Which skeleton kicks which is the utility's
-/// (<see cref="MobUtility"/>), the kick the brain's (<see cref="MobAction.Kick"/>).
+/// The pumpkins' ball maths: where a rolling one will be (<see cref="Predict"/>)
+/// and the arcs they fly (<see cref="Launch"/>). Team play lives in <see cref="SoccerPlay"/>.
 /// </summary>
 public static class PumpkinKicks
 {
@@ -62,25 +66,6 @@ public static class PumpkinKicks
 
     /// <summary>The pumpkin mesh (0.3 m across as exported, tools/export_pumpkin.py) is drawn this many times larger: as large as the ball.</summary>
     public const float MeshScale = Radius / 0.15f;
-
-    /// <summary>
-    /// Where <paramref name="pumpkin"/> will be (scene XZ) when a mob of <paramref name="kind"/> at
-    /// <paramref name="mob"/> can meet it with its foot: after the run there at
-    /// <see cref="MobKindSettings.KickRunSpeed"/> and the kick up to its contact
-    /// (<see cref="MobRig.KickContactShare"/> of <see cref="MobKindSettings.KickSeconds"/>), rolling on
-    /// as <see cref="Predict"/> says. Two rounds: the run is measured to the first guess. A resting
-    /// pumpkin is where it lies.
-    /// </summary>
-    public static Vector2 Lead(Vector2 mob, in KickablePumpkin pumpkin, MobKindSettings kind, float rollDeceleration)
-    {
-        if (pumpkin.Velocity == Vector2.Zero)
-            return pumpkin.Position;
-        float run = MathF.Max(0.1f, kind.KickRunSpeed), windup = MobRig.KickContactShare * MathF.Max(0.1f, kind.KickSeconds);
-        Vector2 spot = pumpkin.Position;
-        for (int round = 0; round < 2; round++)
-            spot = Predict(pumpkin.Position, pumpkin.Velocity, rollDeceleration, mob.DistanceTo(spot) / run + windup);
-        return spot;
-    }
 
     /// <summary>
     /// Where a ball at <paramref name="position"/> moving at <paramref name="velocity"/> (XZ) is after

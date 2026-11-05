@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace Meadow;
+
+/// <summary>Where a kick on the run is (<see cref="SoccerKick.Step"/>): winding up or waiting, struck this step, played out, or given up.</summary>
+public enum SoccerKickStep : byte { Going, Struck, Over, GaveUp }
+
+/// <summary>
+/// The kick on the run (docs/soccer.md, *Kicks without stopping* and *The kick*), the same for a dribbler's pass or
+/// shot and a goalie's clearance (and, from task 5, the player's): <see cref="Plan"/> sets it up in the store
+/// (<see cref="MobStore.KickKind"/>, <see cref="MobStore.KickAim"/>, <see cref="MobStore.KickSpeed"/>, the wind-up
+/// <see cref="MobStore.ChargeLength"/>) with the kicker's aim error and strength error; <see cref="Step"/> runs it: the
+/// kicker turns its facing to the target and charges (the arms rising, <see cref="Level"/>) for strength ×
+/// <see cref="SoccerSettings.ChargeSeconds"/>, then swings its leg (<see cref="MobStore.SwingLeft"/>) as soon as the
+/// ball is within reach and the target within the cone (<see cref="SoccerPlay.MayKick"/>), never stopping; at the
+/// swing's contact share it tells the kick (<see cref="MobEventKind.Kicked"/>), which <see cref="Pumpkins"/> turns into
+/// the ball's flight (<see cref="Velocity"/>) if the foot still reaches the ball. Plain static functions over the store.
+/// </summary>
+public static class SoccerKick
+{
+    /// <summary>How fast (degrees per second) a kicker turns its facing to the target.</summary>
+    public const float TurnRateDegrees = 540f;
+    /// <summary>A charged kick whose ball doesn't come within reach and cone this long (s) after the wind-up is given up.</summary>
+    public const float GiveUpSeconds = 1.5f;
+
+    /// <summary>
+    /// Plans <paramref name="plan"/> (world XZ) for mob <paramref name="i"/>, the ball at <paramref name="ball"/> (scene XZ),
+    /// for receiver <paramref name="receiver"/> (a mob id, or <see cref="PumpkinKicks.NoHitter"/>): its aim turned about the
+    /// ball by a normal angle of its <see cref="SoccerStats.AimSigmaDegrees"/>, its speed off by up to
+    /// ±<see cref="SoccerSettings.StrengthError"/>, both from its own stream; its wind-up from the strength meant. Any
+    /// swing ends.
+    /// </summary>
+    public static void Plan(MobStore store, int i, in SoccerKickPlan plan, int receiver, Vector2 ball, Vector2 worldOffset, SoccerSettings s)
+    {
+        ref uint rng = ref store.Rng[i];
+        Vector2 off = plan.Aim - worldOffset - ball;
+        float error = Mathf.DegToRad(SoccerPlay.Normal(ref rng, store.Stats[i].AimSigmaDegrees(s)));
+        float strength = MobRandom.Range(ref rng, -1f, 1f) * MathF.Max(0f, s.StrengthError);
+        store.KickKind[i] = plan.Kind;
+        store.KickAim[i] = ball + off.Rotated(error);
+        store.KickAimMob[i] = receiver;
+        store.KickSpeed[i] = MathF.Max(0f, plan.Speed * (1f + strength));
+        store.Charge[i] = 0f;
+        store.ChargeLength[i] = SoccerPlay.ChargeFor(SoccerPlay.StrengthFor(plan.Speed, s), s);
+        store.SwingLeft[i] = 0f;
+    }
+
+    /// <summary>Drops mob <paramref name="i"/>'s planned kick (the arms drop; a swing under way plays on).</summary>
+    public static void Cancel(MobStore store, int i)
+    {
+        store.KickKind[i] = SoccerKickKind.None;
+        store.Charge[i] = 0f;
+        store.ChargeLength[i] = 0f;
+    }
+
+    /// <summary>
+    /// How far mob <paramref name="i"/>'s arms are raised by its charge (0 hanging … 1 the strongest kick,
+    /// <see cref="MobRig"/>'s snow angel): the strength charged so far, up to the one planned; 0 with no kick, and from
+    /// the contact on (they drop).
+    /// </summary>
+    public static float Level(MobStore store, int i, SoccerSettings s)
+    {
+        if (store.KickKind[i] == SoccerKickKind.None)
+            return 0f;
+        if (MobBrain.Swinging(store, i) && MobBrain.SwingTime(store, i) >= MobRig.KickContactShare * store.SwingLength[i])
+            return 0f;
+        return SoccerPlay.StrengthOf(MathF.Min(store.Charge[i], store.ChargeLength[i]), s);
+    }
+
+    /// <summary>
+    /// One step of mob <paramref name="i"/>'s planned kick of ball <paramref name="ballId"/> at <paramref name="ball"/>
+    /// (scene XZ; <paramref name="low"/>: low enough for the foot): it turns to the target, charges, swings once the
+    /// wind-up is done and <see cref="SoccerPlay.MayKick"/> allows (the ball within <paramref name="reach"/>), tells the
+    /// contact into <paramref name="events"/> (when given) and ends when the swing has played out. A swing under way
+    /// with no kick planned (cancelled after the wind-up) plays out too.
+    /// </summary>
+    public static SoccerKickStep Step(MobStore store, int i, int ballId, Vector2 ball, bool low, float reach, SoccerSettings s, float dt,
+        List<MobEvent>? events)
+    {
+        bool swinging = MobBrain.Swinging(store, i);
+        if (store.KickKind[i] == SoccerKickKind.None && !swinging)
+            return SoccerKickStep.Over;
+        Vector2 at = store.Position[i];
+        store.TargetHeading[i] = MobBrain.HeadingTo(store.KickAim[i] - at, store.Heading[i]);
+        store.Heading[i] = MobBrain.TurnToward(store.Heading[i], store.TargetHeading[i], Mathf.DegToRad(TurnRateDegrees) * dt);
+        if (swinging)
+        {
+            float contact = MobRig.KickContactShare * store.SwingLength[i];
+            bool before = MobBrain.SwingTime(store, i) < contact;
+            store.SwingLeft[i] = MathF.Max(0f, store.SwingLeft[i] - dt);
+            SoccerKickStep result = SoccerKickStep.Going;
+            if (before && MobBrain.SwingTime(store, i) >= contact && store.KickKind[i] != SoccerKickKind.None)
+            {
+                events?.Add(MobEvent.Of(store, i, MobEventKind.Kicked) with
+                {
+                    Pumpkin = ballId, Mob = store.Id[i], Target = store.KickAimMob[i], Aim = store.KickAim[i],
+                    Kick = store.KickKind[i], Speed = store.KickSpeed[i],
+                });
+                result = SoccerKickStep.Struck;
+            }
+            if (store.SwingLeft[i] <= 0f)
+            {
+                Cancel(store, i);
+                return SoccerKickStep.Over;
+            }
+            return result;
+        }
+        store.Charge[i] += dt;
+        if (store.Charge[i] >= store.ChargeLength[i] && low
+            && SoccerPlay.MayKick(at, store.Heading[i], ball, store.KickAim[i], reach, s.ConeDegrees))
+        {
+            store.SwingLength[i] = MathF.Max(0.1f, s.SwingSeconds);
+            store.SwingLeft[i] = store.SwingLength[i];
+            return SoccerKickStep.Going;
+        }
+        if (store.Charge[i] > store.ChargeLength[i] + GiveUpSeconds)
+        {
+            Cancel(store, i);
+            return SoccerKickStep.GaveUp;
+        }
+        return SoccerKickStep.Going;
+    }
+
+    /// <summary>
+    /// The ball's velocity (m/s) for a kick from <paramref name="from"/> (the ball's centre, scene) of
+    /// <paramref name="kind"/> at <paramref name="speed"/> toward <paramref name="to"/> (where it aims, the ball's centre
+    /// there): a low kick straight at it, <see cref="SoccerSettings.LowKickDegrees"/> up; a lob on the arc that lands
+    /// there (<see cref="PumpkinKicks.Launch"/> with the lob's timing), scaled to <paramref name="speed"/> (its strength error).
+    /// </summary>
+    public static Vector3 Velocity(Vector3 from, Vector3 to, SoccerKickKind kind, float speed, float gravity, SoccerSettings s)
+    {
+        if (kind == SoccerKickKind.Lob)
+        {
+            Vector3 arc = PumpkinKicks.Launch(from, to, gravity, s.LobBaseSeconds, s.LobSecondsPerMetre);
+            float length = arc.Length();
+            return length > 1e-4f ? arc * (speed / length) : arc;
+        }
+        var level = new Vector2(to.X - from.X, to.Z - from.Z);
+        level = level.LengthSquared() > 1e-8f ? level.Normalized() : Vector2.Zero;
+        (float sin, float cos) = MathF.SinCos(Mathf.DegToRad(Math.Clamp(s.LowKickDegrees, 0f, 89f)));
+        return new Vector3(level.X * cos, sin, level.Y * cos) * speed;
+    }
+}

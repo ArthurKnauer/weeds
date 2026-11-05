@@ -60,8 +60,8 @@ public partial class MobAudio : Node3D
 
     private void OnHappened(MobEvent happened)
     {
-        if (!MobKinds.IsSkeletal(happened.Kind) || happened.What == MobEventKind.Kicked)
-            return;
+        if (!MobKinds.IsSkeletal(happened.Kind) || happened.What is not (MobEventKind.Step or MobEventKind.Stunned))
+            return; // a kick or a dribbler's touch: the ball's sound (PumpkinAudio)
         bool step = happened.What == MobEventKind.Step;
         (AudioStream stream, float volume, float distance, float height) = step
             ? (_steps, StepVolumeDb, StepDistance, StepHeight)

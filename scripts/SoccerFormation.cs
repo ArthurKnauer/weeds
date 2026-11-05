@@ -92,8 +92,108 @@ public sealed class SoccerSettings
     public bool Pressure { get; set; } = true;
     public float PressureReach { get; set; } = 20f;
     public float PressureGap { get; set; } = 2f;
-    /// <summary>The chaser kicks at the goal it attacks when the ball is within this (m) of its line's middle (task 3 replaces the kick).</summary>
-    public float ShootRange { get; set; } = 30f;
+
+    /// <summary>
+    /// Dribbling (<see cref="SoccerDribble"/>): the dribbler runs at <see cref="DribbleSpeed"/> (m/s, a little slower
+    /// than the free run, times its pace) and every <see cref="TouchMinSeconds"/> … <see cref="TouchMaxSeconds"/> (drawn)
+    /// touches the ball on ahead, <see cref="TouchExtraSpeed"/> (m/s) faster than it runs, turning it at most
+    /// <see cref="TouchTurnDegrees"/> off where the ball lies from it. It controls a ball (the chaser becomes the
+    /// dribbler, a kick reaches it) whose centre is within <see cref="ControlReach"/> (m) of its feet, low, in front,
+    /// no faster against it than <see cref="ControlSpeed"/> (m/s); it loses it beyond <see cref="LoseMeters"/>, in the
+    /// air (its bottom above <see cref="DribbleHeight"/> m), or touched by someone else, and then can't take it again
+    /// for <see cref="RegainSeconds"/>.
+    /// </summary>
+    public float DribbleSpeed { get; set; } = 5.5f;
+    public float TouchMinSeconds { get; set; } = 0.4f;
+    public float TouchMaxSeconds { get; set; } = 0.6f;
+    public float TouchExtraSpeed { get; set; } = 1.5f;
+    public float TouchTurnDegrees { get; set; } = 50f;
+    public float ControlReach { get; set; } = 1.9f;
+    public float ControlSpeed { get; set; } = 10f;
+    public float LoseMeters { get; set; } = 4f;
+    public float DribbleHeight { get; set; } = 0.4f;
+    public float RegainSeconds { get; set; } = 0.8f;
+    /// <summary>
+    /// Between touches a force pulls the dribbled ball toward the point <see cref="DribbleAhead"/> (m) in front of the
+    /// dribbler's feet (the ball's centre there), capped at <see cref="AssistShare"/> × g × the ball's mass, only
+    /// while the ball is on the ground, within <see cref="AssistReach"/> (m) and in the dribbler's front half: so weak
+    /// that any body or kick meeting the ball takes it.
+    /// </summary>
+    public float DribbleAhead { get; set; } = 1.35f;
+    public float AssistShare { get; set; } = 0.4f;
+    public float AssistReach { get; set; } = 3f;
+    /// <summary>
+    /// The dribbler steers toward the goal it attacks: of <see cref="DribbleHeadings"/> headings within
+    /// ±<see cref="DribbleSpreadDegrees"/> of it, the one with the most room from opponents within
+    /// <see cref="DribbleLookMeters"/> ahead, its room jittered by up to <see cref="DribbleNoise"/> of that look.
+    /// </summary>
+    public int DribbleHeadings { get; set; } = 7;
+    public float DribbleSpreadDegrees { get; set; } = 60f;
+    public float DribbleLookMeters { get; set; } = 12f;
+    public float DribbleNoise { get; set; } = 0.25f;
+
+    /// <summary>
+    /// Decisions (<see cref="SoccerPlay.Decide"/>): the dribbler weighs shooting, passing and dribbling on every
+    /// <see cref="DecideSeconds"/>, the first time <see cref="ReactionSeconds"/> (± a third) after it took the ball.
+    /// It shoots within <see cref="ShootRange"/> (m) of the goal attacked when at least <see cref="ShootOpenShare"/> of
+    /// the points sampled across the mouth are open (a chip over a goalie more than <see cref="ChipDepth"/> m off its
+    /// line), and passes to a team-mate <see cref="PassMinMeters"/> … <see cref="PassMaxMeters"/> away when the pass
+    /// scores above dribbling on: <see cref="PassForwardWeight"/> per 30 m it gets the ball forward,
+    /// <see cref="PassLowBonus"/> for a low pass (open line), less <see cref="PassDistanceWeight"/> at the farthest;
+    /// never to one with an opponent within <see cref="MarkedMeters"/> of where the ball arrives. Dribbling on scores
+    /// <see cref="DribbleScore"/>, less <see cref="PressurePenalty"/> under pressure (an opponent within
+    /// <see cref="PressureMeters"/> in front).
+    /// </summary>
+    public float DecideSeconds { get; set; } = 0.25f;
+    public float ReactionSeconds { get; set; } = 0.3f;
+    public float ShootRange { get; set; } = 25f;
+    public float ShootOpenShare { get; set; } = 0.25f;
+    public float ChipDepth { get; set; } = 4f;
+    public float PassMinMeters { get; set; } = 6f;
+    public float PassMaxMeters { get; set; } = 40f;
+    public float PassForwardWeight { get; set; } = 1f;
+    public float PassLowBonus { get; set; } = 0.15f;
+    public float PassDistanceWeight { get; set; } = 0.3f;
+    public float MarkedMeters { get; set; } = 3f;
+    public float DribbleScore { get; set; } = 0.35f;
+    public float PressureMeters { get; set; } = 3f;
+    public float PressurePenalty { get; set; } = 0.6f;
+
+    /// <summary>
+    /// The kick on the run (<see cref="SoccerKick"/>): it may strike when the ball is within reach and the target within
+    /// ±<see cref="ConeDegrees"/> of its facing. Its strength (0 … 1) gives the ball <see cref="MinKickSpeed"/> …
+    /// <see cref="MaxKickSpeed"/> (m/s) and takes a wind-up of strength × <see cref="ChargeSeconds"/> (the arms rising),
+    /// then the leg swings for <see cref="SwingSeconds"/>. A low kick leaves at <see cref="LowKickDegrees"/> up, fast
+    /// enough to arrive with <see cref="PassArriveSpeed"/> left; a lob flies <see cref="LobBaseSeconds"/> plus
+    /// <see cref="LobSecondsPerMetre"/> a metre; a shot goes low at <see cref="ShotStrength"/>. A goalie's clearance
+    /// with nobody free to pass to is a lob <see cref="ClearanceMeters"/> upfield.
+    /// </summary>
+    public float ConeDegrees { get; set; } = 45f;
+    public float ChargeSeconds { get; set; } = 1f;
+    public float MinKickSpeed { get; set; } = 5f;
+    public float MaxKickSpeed { get; set; } = 24f;
+    public float SwingSeconds { get; set; } = 0.5f;
+    public float LowKickDegrees { get; set; } = 3f;
+    public float PassArriveSpeed { get; set; } = 4f;
+    public float LobBaseSeconds { get; set; } = 0.5f;
+    public float LobSecondsPerMetre { get; set; } = 0.06f;
+    public float ShotStrength { get; set; } = 0.9f;
+    public float ClearanceMeters { get; set; } = 45f;
+
+    /// <summary>
+    /// Nobody plays perfectly: a kick's direction is off by a normal angle of σ <see cref="AimErrorDegrees"/>, its
+    /// strength by up to ±<see cref="StrengthError"/>, each decision's scores by up to ±<see cref="ScoreJitter"/>. Each
+    /// player's stats (<see cref="SoccerStats"/>, drawn once in −1 … 1) scale its aim error by up to
+    /// ±<see cref="AccuracySpread"/>, its speed by ±<see cref="PaceSpread"/>, its weight on forward passes by
+    /// ±<see cref="VisionSpread"/>, and shift its will to shoot and dribble by ±<see cref="AggressionSpread"/>.
+    /// </summary>
+    public float AimErrorDegrees { get; set; } = 4f;
+    public float StrengthError { get; set; } = 0.1f;
+    public float ScoreJitter { get; set; } = 0.15f;
+    public float AccuracySpread { get; set; } = 0.5f;
+    public float PaceSpread { get; set; } = 0.1f;
+    public float VisionSpread { get; set; } = 0.3f;
+    public float AggressionSpread { get; set; } = 0.15f;
 
     /// <summary>
     /// Possession (<see cref="SoccerPossession"/>): a touch by the other team takes it after

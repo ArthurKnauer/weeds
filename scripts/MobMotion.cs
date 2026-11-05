@@ -147,6 +147,8 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
             store.Velocity[i] = (position[i] - from) / dt;
         }
         SoccerSlide.Hits(store, kinds, senses, _previous, dt, events);
+        SoccerKick.Hits(store, kinds, dt, events);
+        SoccerHeader.Step(store, kinds, senses, dt, events);
     }
 
     /// <summary>

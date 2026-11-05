@@ -5,26 +5,25 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// Dribbling (docs/soccer.md, *Dribbling*, task 3): touches plus a weak assist. A team's chaser runs to meet the ball
-/// (<see cref="Chase"/>, <see cref="MobAction.Chase"/>); reaching it (<see cref="Controls"/>: within
-/// <see cref="SoccerSettings.ControlReach"/>, low, in front, not too fast against it) it becomes the dribbler
-/// (<see cref="Update"/>, <see cref="SoccerMatch.Dribbler"/>), which runs with the ball (<see cref="Dribble"/>,
-/// <see cref="MobAction.Dribble"/>): every <see cref="SoccerSettings.TouchMinSeconds"/> …
-/// <see cref="SoccerSettings.TouchMaxSeconds"/> it touches the ball on (<see cref="MobEventKind.Touched"/>, a little
-/// faster than it runs), and between touches <see cref="Pumpkins"/> pulls the ball toward the point in front of its feet
-/// with a capped force (<see cref="Assist"/>), so any body or kick meeting the ball takes it. Every
-/// <see cref="SoccerSettings.DecideSeconds"/> it decides (<see cref="SoccerPlay.Decide"/>): dribble on, pass or shoot,
-/// the kicks on the run (<see cref="SoccerKick"/>). It loses the ball beyond <see cref="SoccerSettings.LoseMeters"/>, in
-/// the air, kicked or hit by someone else, or touched by anyone who may take it, and can't take it again for
-/// <see cref="SoccerSettings.RegainSeconds"/>. Plain static functions over the store; the physics are the
-/// <see cref="Pumpkins"/> node's.
+/// Dribbling (docs/soccer.md, *Dribbling*): the ball on a spring. A team's chaser runs to meet the ball
+/// (<see cref="Chase"/>, <see cref="MobAction.Chase"/>); a chaser or the human reaching it (<see cref="Controls"/>: within
+/// <see cref="SoccerSettings.ControlReach"/>, low, in front, not too fast against it) becomes the one dribbler
+/// (<see cref="Update"/>, <see cref="SoccerMatch.Dribbler"/>). While it dribbles, <see cref="Pumpkins"/> pulls the ball
+/// toward the point <see cref="SoccerSettings.DribbleAhead"/> in front of its feet along <see cref="SoccerMatch.DribbleDir"/>
+/// and matches its velocity (<see cref="Assist"/>, a damped spring with a capped force), so it stays at its feet as it runs
+/// and turns. An NPC dribbler runs on (<see cref="Dribble"/>, <see cref="MobAction.Dribble"/>), turning toward where it
+/// wants to go, and decides every <see cref="SoccerSettings.DecideSeconds"/> (<see cref="SoccerPlay.Decide"/>): dribble on,
+/// pass or shoot, the kicks on the run (<see cref="SoccerKick"/>); the human's facing is its run. It loses the ball (and the
+/// spring lets go) beyond <see cref="SoccerSettings.LoseMeters"/>, in the air, kicked, tackled or hit by someone else, or
+/// touched by anyone who may take it, and can't take it again for <see cref="SoccerSettings.RegainSeconds"/>. Plain
+/// static functions over the store; the physics are the <see cref="Pumpkins"/> node's.
 /// </summary>
 public static class SoccerDribble
 {
-    /// <summary>The assist: a spring toward the point in front of the feet (1/s²) and a damping of the ball's velocity against the dribbler's (1/s), capped.</summary>
-    public const float AssistStiffness = 12f, AssistDamping = 5f;
-    /// <summary>The dribbler runs to stand behind where the ball will be this soon (s), closing the gap at this rate (1/s) on top of the ball's speed.</summary>
-    public const float StandLead = 0.1f, CatchUp = 3f;
+    /// <summary>The spring toward the point in front of the feet (1/s²) and its damping of the ball's velocity against the dribbler's (1/s): critically damped.</summary>
+    public const float AssistStiffness = 80f, AssistDamping = 17.9f;
+    /// <summary>An NPC dribbler runs this much faster (m/s) per metre the ball lies beyond its spot in front, slower when it lags.</summary>
+    public const float CatchUp = 3f;
     /// <summary>Winding up a kick it turns its run toward the target at this rate (°/s), at this share of its dribbling speed.</summary>
     public const float KickTurnDegrees = 120f, KickPaceShare = 0.85f;
     /// <summary>A chaser makes for a point this share of the control reach short of the ball.</summary>
@@ -47,19 +46,19 @@ public static class SoccerDribble
     }
 
     /// <summary>
-    /// The assist's force (N, horizontal) on a ball of <paramref name="mass"/> (kg) at <paramref name="ball"/> (its centre)
+    /// The spring's force (N, horizontal) on a ball of <paramref name="mass"/> (kg) at <paramref name="ball"/> (its centre)
     /// moving at <paramref name="velocity"/>, its bottom <paramref name="height"/> m above the ground, for a dribbler at
-    /// <paramref name="feet"/> (XZ) running along <paramref name="dir"/> (unit) at <paramref name="feetVelocity"/>: a spring
-    /// toward <see cref="SoccerSettings.DribbleAhead"/> in front of the feet with a damping against the dribbler's
-    /// velocity, capped at <see cref="SoccerSettings.AssistShare"/> × <paramref name="gravity"/> × the mass. None in the
-    /// air (above <see cref="SoccerSettings.DribbleHeight"/>), behind the feet, or beyond <see cref="SoccerSettings.AssistReach"/>.
+    /// <paramref name="feet"/> (XZ) running along <paramref name="dir"/> (unit) at <paramref name="feetVelocity"/>: toward
+    /// <see cref="SoccerSettings.DribbleAhead"/> in front of the feet (<see cref="AssistStiffness"/>), damped toward the
+    /// dribbler's velocity (<see cref="AssistDamping"/>), capped at <see cref="SoccerSettings.AssistShare"/> ×
+    /// <paramref name="gravity"/> × the mass. A ball beside or behind the feet is pulled round to the front. None in the air
+    /// (above <see cref="SoccerSettings.DribbleHeight"/>) or beyond <see cref="SoccerSettings.AssistReach"/>.
     /// </summary>
     public static Vector3 Assist(Vector3 ball, Vector3 velocity, float height, Vector2 feet, Vector2 dir, Vector2 feetVelocity, float mass,
         float gravity, SoccerSettings s)
     {
         var at = new Vector2(ball.X, ball.Z);
-        Vector2 off = at - feet;
-        if (height > s.DribbleHeight || off.LengthSquared() > s.AssistReach * s.AssistReach || off.Dot(dir) <= 0f)
+        if (height > s.DribbleHeight || at.DistanceSquaredTo(feet) > s.AssistReach * s.AssistReach)
             return Vector3.Zero;
         Vector2 target = feet + dir * s.DribbleAhead;
         Vector2 pull = AssistStiffness * (target - at) + AssistDamping * (feetVelocity - new Vector2(velocity.X, velocity.Z));
@@ -72,8 +71,9 @@ public static class SoccerDribble
     /// <paramref name="ball"/> (scene; none without <paramref name="hasBall"/>) loses it (<see cref="SoccerTeams"/> sends it
     /// back to play, unable to take it again for <see cref="SoccerSettings.RegainSeconds"/>) when it is gone or
     /// stunned, the ball is farther than <see cref="SoccerSettings.LoseMeters"/> or in the air, someone else kicked or hit it,
-    /// or a body that may take it touched it; then, with nobody dribbling, a chaser that controls the ball
-    /// (<see cref="Controls"/>; the nearer, if both teams') becomes the dribbler, the goal it attacks in
+    /// or a body that may take it touched it; then, with nobody dribbling, the human, the field player the ball came to
+    /// (its toucher: a caught ball) or the chaser, the first per team that controls the ball (<see cref="Controls"/>; the
+    /// nearer, if both teams') becomes the dribbler, the goal it attacks in
     /// <paramref name="field"/> its first way.
     /// </summary>
     public static void Update(MobStore store, bool hasBall, in KickablePumpkin ball, PlayingField field, Vector2 offset)
@@ -101,12 +101,20 @@ public static class SoccerDribble
             return;
         int taker = -1;
         float nearest = float.PositiveInfinity;
+        int human = IndexOf(store, match.HumanId), toucher = IndexOf(store, ball.Toucher);
         for (int team = 0; team < SoccerTeams.Count; team++)
         {
-            int human = IndexOf(store, match.HumanId);
-            int c = human >= 0 && SoccerTeams.TeamOf(store.Kind[human]) == team && Controls(store, human, ball, s)
-                ? human : IndexOf(store, match.Chaser[team]);
-            if (c < 0 || store.Action[c] is not (MobAction.Chase or MobAction.Play or MobAction.Dribble) || !MayTake(store, c) || !Controls(store, c, ball, s))
+            // The human, else the field player the ball came to (it caught it), else the team's chaser: the first that controls it.
+            int c = -1;
+            foreach (int candidate in (ReadOnlySpan<int>)[human, toucher, IndexOf(store, match.Chaser[team])])
+                if (candidate >= 0 && store.Role[candidate] >= 0 && store.Goal[candidate] < 0 && SoccerTeams.TeamOf(store.Kind[candidate]) == team
+                    && store.Action[candidate] is MobAction.Chase or MobAction.Play or MobAction.Dribble
+                    && MayTake(store, candidate) && Controls(store, candidate, ball, s))
+                {
+                    c = candidate;
+                    break;
+                }
+            if (c < 0)
                 continue;
             float squared = store.Position[c].DistanceSquaredTo(ball.Position);
             if (squared < nearest)
@@ -133,9 +141,9 @@ public static class SoccerDribble
         int team = SoccerTeams.TeamOf(store.Kind[i]);
         Vector2 toGoal = MobGoalie.GoalOf(field, SoccerTeams.Attacks(Math.Max(0, team))).Line - (ball.Position + offset);
         match.DribbleHeading = toGoal.LengthSquared() > 1e-6f ? toGoal.Normalized() : match.DribbleDir;
-        match.TouchClock = 0f;
         match.DecideClock = MathF.Max(0f, s.ReactionSeconds) * MobRandom.Range(ref store.Rng[i], 2f / 3f, 4f / 3f);
-        SoccerKick.Cancel(store, i);
+        if (store.Id[i] != match.HumanId)
+            SoccerKick.Cancel(store, i); // the human's charge held while running onto the ball goes on
     }
 
     // Whether mob j (an index, -1 none) may take the ball now: there, free (not stunned, in the air or swinging) and not
@@ -166,7 +174,7 @@ public static class SoccerDribble
         SoccerSettings s = store.Soccer.Settings;
         KickablePumpkin ball = balls[0];
         Vector2 at = store.Position[i];
-        float speed = MathF.Max(0f, s.RunSpeed) * store.Stats[i].PaceFactor(s);
+        float speed = MathF.Max(0f, s.RunSpeed) * SoccerHuman.Pace(store, i);
         float reach = s.ControlReach * store.Scale[i];
         Vector2 meet = SoccerPlay.Intercept(at, speed, ball, senses.BallDeceleration, senses.BallGravity, ChaseShort * reach, out _);
         Vector2 to = meet - at;
@@ -178,10 +186,10 @@ public static class SoccerDribble
 
     /// <summary>
     /// One step of dribbler <paramref name="i"/> (<see cref="MobAction.Dribble"/>) with the first ball of
-    /// <paramref name="senses"/>: it runs to stand behind the ball along <see cref="SoccerMatch.DribbleDir"/> at up to
-    /// <see cref="SoccerSettings.DribbleSpeed"/> times its pace (faster only to keep up with the ball), facing that way;
-    /// touches the ball on when its touch is due and it controls it (the way it wants to go, at most
-    /// <see cref="SoccerSettings.TouchTurnDegrees"/> off where the ball lies from it); decides every
+    /// <paramref name="senses"/>: it runs along <see cref="SoccerMatch.DribbleDir"/>, turned toward
+    /// <see cref="SoccerMatch.DribbleHeading"/> at <see cref="SoccerSettings.DribbleTurnDegrees"/>, at
+    /// <see cref="SoccerSettings.DribbleSpeed"/> times its pace (faster while the ball on the spring lies beyond its spot in
+    /// front, slower while it lags: <see cref="CatchUp"/>), facing that way; decides every
     /// <see cref="SoccerSettings.DecideSeconds"/> while no kick is planned; and runs a planned kick (<see cref="SoccerKick.Step"/>),
     /// turning its run toward the target while it winds up. A kick's contact ends the dribble; a dribbler whose
     /// dribble ended mid-swing plays the swing out, coasting. False when it is done (back to play).
@@ -205,10 +213,10 @@ public static class SoccerDribble
             store.Desired[i] = store.Velocity[i] * (CoastShare * dt);
             return true;
         }
-        float pace = store.Stats[i].PaceFactor(s);
+        float pace = SoccerHuman.Pace(store, i);
         bool kicking = store.KickKind[i] != SoccerKickKind.None || MobBrain.Swinging(store, i);
         Vector2 dir = match.DribbleDir;
-        if (kicking && store.KickKind[i] != SoccerKickKind.None)
+        if (store.KickKind[i] != SoccerKickKind.None)
         {
             // Winding up: the run turns toward the target, so the ball comes into the cone.
             Vector2 toTarget = store.KickAim[i] - at;
@@ -216,19 +224,19 @@ public static class SoccerDribble
                 dir = TurnToward(dir, toTarget.Normalized(), Mathf.DegToRad(KickTurnDegrees) * dt);
             match.DribbleDir = dir;
         }
-        // Onto the ball: behind it along the run, as fast as needed to keep up, no slower than the ball rolls on.
-        Vector2 stand = ball.Position + ball.Velocity * StandLead - dir * s.DribbleAhead;
-        Vector2 to = stand - at;
-        float distance = to.Length();
+        else if (!kicking)
+        {
+            // Its run turns toward where it wants to go; the spring brings the ball round in front.
+            dir = TurnToward(dir, match.DribbleHeading, Mathf.DegToRad(MathF.Max(0f, s.DribbleTurnDegrees)) * dt);
+            match.DribbleDir = dir;
+        }
+        // It runs on with the ball on the spring: faster while the ball is beyond its spot in front, slower while it lags.
         float top = MathF.Max(0f, s.DribbleSpeed) * pace * (kicking ? KickPaceShare : 1f);
-        float ahead = MathF.Max(0f, ball.Velocity.Dot(dir));
-        float speed = MathF.Min(MathF.Max(top, ahead), MathF.Max(0f, s.RunSpeed) * pace);
-        speed = MathF.Min(speed, CatchUp * distance + ahead);
-        store.Desired[i] = distance > 1e-4f ? to / distance * MathF.Min(speed * dt, distance) : Vector2.Zero;
+        float along = (ball.Position - at).Dot(dir) - s.DribbleAhead;
+        float speed = Math.Clamp(top + CatchUp * along, 0f, MathF.Max(0f, s.RunSpeed) * pace);
+        store.Desired[i] = dir * (speed * dt);
         if (!kicking)
             Turn(store, i, dir, s, dt);
-
-        if (!kicking) Touch(store, i, ball, dt, events);
 
         // The decision.
         match.DecideClock -= dt;
@@ -262,29 +270,6 @@ public static class SoccerDribble
         return true;
     }
 
-    /// <summary>A shared dribble touch for input and NPC players.</summary>
-    public static void Touch(MobStore store, int i, in KickablePumpkin ball, float dt, List<MobEvent>? events)
-    {
-        SoccerMatch match = store.Soccer;
-        SoccerSettings s = match.Settings;
-        Vector2 at = store.Position[i];
-        match.TouchClock -= dt;
-        if (match.TouchClock <= 0f && Controls(store, i, ball, s))
-        {
-            Vector2 lies = ball.Position - at;
-            lies = lies.LengthSquared() > 1e-6f ? lies.Normalized() : match.DribbleDir;
-            Vector2 touch = TurnToward(lies, match.DribbleHeading, Mathf.DegToRad(MathF.Max(0f, s.TouchTurnDegrees)));
-            match.DribbleDir = touch;
-            events?.Add(MobEvent.Of(store, i, MobEventKind.Touched) with
-            {
-                Pumpkin = ball.Id, Mob = store.Id[i], Velocity = touch * (MathF.Max(0f, s.DribbleSpeed) * store.Stats[i].PaceFactor(s) + MathF.Max(0f, s.TouchExtraSpeed)),
-            });
-            float from = MathF.Min(s.TouchMinSeconds, s.TouchMaxSeconds), until = MathF.Max(s.TouchMinSeconds, s.TouchMaxSeconds);
-            match.TouchClock = MobRandom.Range(ref store.Rng[i], MathF.Max(0.05f, from), MathF.Max(0.05f, until));
-        }
-
-    }
-
     /// <summary>
     /// The situation (world XZ) mob <paramref name="i"/> of <paramref name="team"/> weighs with the ball at
     /// <paramref name="ball"/> (scene) running along <paramref name="facing"/>: its free team-mates (field players; only the
@@ -305,7 +290,7 @@ public static class SoccerDribble
             int other = SoccerTeams.TeamOf(store.Kind[j]);
             if (j == i || other < 0 || (store.Role[j] < 0 && store.Goal[j] < 0) || !MobBrain.Overridable(store, j))
                 continue;
-            float speed = MathF.Max(0.1f, s.RunSpeed) * store.Stats[j].PaceFactor(s);
+            float speed = MathF.Max(0.1f, s.RunSpeed) * SoccerHuman.Pace(store, j);
             var player = new SoccerPlayer(store.Position[j] + offset, store.Velocity[j], speed, SoccerPlay.OpponentReach);
             if (store.Goal[j] >= 0)
             {

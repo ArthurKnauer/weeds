@@ -48,7 +48,8 @@ before the rest goes on.
   pushes the ball a little ahead and runs onto it; between touches a
   capped force pulls it toward a point in front of the feet, only while
   it is on the ground, close and in front. The cap is low, so a body or a
-  slide meeting the ball takes it.
+  slide meeting the ball takes it. Replaced by a strong spring holding the
+  ball in front of the one dribbler, NPC or human (user revision 4 below).
 - **Kicks without stopping:** a pass or shot needs the ball within reach
   and within a 90° cone in front (±45°). Low kicks fast along or just
   over the ground (speed from the distance and the rolling resistance),
@@ -98,7 +99,9 @@ before the rest goes on.
   of throw-ins; defending touches over the goal line give corners, attacking
   touches goal kicks. The taker waits behind the ball (outside for kick-ins
   and corners); the ghost places the same ball in front, and only the taker
-  can kick it inward. Goals only count through the front. The scored ball
+  can kick it inward. Revised again (2026-11-05, see the notes at the end):
+  the ball rolls on out of play and the taker collects it when sooner than
+  the ghost. Goals only count through the front. The scored ball
   stays visible while the ghost carries it to centre for a conceding-team
   kick-off. Both teams return to their own halves. No offside, fouls or cards.
 - **Pitch**: level field and 5 m apron, blending into the meadow over 8 m;
@@ -600,3 +603,219 @@ before the rest goes on.
 - No emulated-input smoke test or motion recording: the user plays next.
   WASD + mouse, hold/release LMB, RMB slide, Esc → Match to change teams.
   Existing unrelated moon import, Death texture and `.claude/` edits remain.
+
+### User revision 2: out of play, the human's freedoms, the charge (2026-11-05)
+
+The user played the revision above and asked for these changes.
+
+- **The ball rolls on out of play** (it froze in mid-air). `Pumpkins.OutOfPlay`
+  no longer stops it; the restart ball keeps its physics (roll, speed cap,
+  patch) but skips the goal and line checks until it is set down. Only a
+  ball lying on its spot stays frozen for the taker.
+- **Who collects** (`SoccerRestart.TakerCollects`, decided at the restart by
+  `Pumpkins.DecideCollector`): the taker when it has the ball back at its
+  waiting spot (run to the ball, then to the spot) no later than the ghost
+  would set it down (fly to the ball, 2 × the 20 m climb, fly to the spot, at
+  22 m/s, plus 1.5 s), else the ghost as before. The ghost tells the balls
+  where it is while free (`Pumpkins.FetcherPosition`). The taker
+  (`SoccerRestart.DriveTaker`) runs to the ball, picks it up within its
+  control reach plus the ball's radius, carries it 1.1 m up in front
+  (`Pumpkins.CollectByTaker`, the ghost's `Carry`/`MoveCarried`) and sets it on
+  the spot once it waits behind it (`PlaceForRestart`). A stunned taker drops
+  it and the ghost takes over. State: `SoccerRestartState.ByTaker`, `Held`.
+  The carrier's arms are not posed (the ball floats in front of the chest).
+- **The ping-pong** (a kick-in from outside counted as out again at once):
+  `SoccerOutWatch` (one per ball, `Pumpkin.Out`). A ball is out only after
+  0.3 s wholly over a line (back in sooner: play on); the step it crossed in
+  sets the restart. A restart kick starts a 2 s grace in which it is never
+  out, ended early once the ball is wholly inside the field.
+- **Out of play anyone may kick or slide into the ball** (`Pumpkins.OnHappened`):
+  the contact moves it but restarts nothing and counts as nobody's touch; a
+  ball knocked off its spot is collected again (`MovedOutOfPlay` re-decides
+  the collector). Dribble touches out of play are ignored. NPCs still don't
+  go for an out ball (the team brain and the goalies ignore it as before).
+- **The human** (`SoccerHuman`): may charge, kick and slide while the ball is
+  out; no wall at the lines (nor within 0.5 m of the restart spot after
+  delivery); only the kick-off still keeps it in its half and out of the
+  circle. Never stunned (`MobBrain.StunFrom` and the attack hit skip
+  `HumanId`). Its slide's burst is `SoccerSettings.PlayerSlideSpeed`, 24 m/s
+  (the NPCs' 12; F7 → Mobs → Soccer → Slide tackles, *your slide burst
+  speed*), and isn't cut at the lines. NPCs keep their touchline rule.
+- **The charge animation**: taking the dribble (`SoccerDribble.Take`)
+  cancelled the kick, so the human's charge dropped to 0 whenever it reached
+  the ball while holding LMB (a short raise, then nothing). The human's
+  charge now survives that. The arms' layer itself was unchanged.
+- **Tests** (`tests/TestRunner.SoccerRules.cs`): the out watch and grace, who
+  collects, the human's freedoms (no stun, double slide, no wall, charge kept
+  on taking the ball), charging/kicking/sliding out of play, and the taker
+  carrying a real ball to the spot (scene test). The ghost delivery test now
+  checks that a ball 0.05 s over the line is not out yet, and pins the ghost
+  as collector. Soccer filter: 39 pass. Full suite: 258 pass, 4 fail: the two
+  known (grass-cut folded quad, gait cadence), *Trampled canopy* (flaky,
+  untouched), and the ghost test, since fixed (it stepped only 0.05 s out).
+- **Match** (`tests/soccer_match.tscn`, 90 s, fixed 60 FPS): a kick-in at 15 s
+  fetched by the ghost and restarted by 30 s, 1 goal, 7 passes, 5 slides, no
+  errors. No taker collection happened in that run (covered by the scene
+  test). Screenshot: `docs/visual/2026-11-05-soccer-out-of-play/tuning-slide.png`
+  (local). No shader or grass change, so no bench. Not smoke-tested; the
+  user plays it.
+
+### User revision 3: pace, the goal restart, the ghost, kick stuns (2026-11-05)
+
+- **The human runs 1.5× as fast** as an NPC of its stats: `SoccerSettings.PlayerSpeedFactor`
+  (F7 → Mobs → Soccer → Running to the spot, *your speed*). One helper,
+  `SoccerHuman.Pace`, replaces every `Stats.PaceFactor` use, so its dribble
+  touches, its restart run and the brain's estimates (chaser timing, pass
+  safety, who collects an out ball) all count the faster human.
+- **After a goal** nobody is placed: everyone runs to its kick-off spot while
+  the ghost brings the ball, and play starts the moment the ghost sets it on
+  the centre spot (`SoccerMatch.BallDropped`, from `PlaceForRestart`), without
+  waiting for the line-up or a kicking team's touch. The match's first
+  kick-off is unchanged. **The human's jump**: during a kick-off its next
+  position was clamped into its own half, so a human in the opponents' half
+  when a goal fell was moved to the halfway line in one step. The clamp now
+  only holds a step from where the human may stand (`KickOffAllows`) and is
+  off while the ghost carries the ball.
+- **The ghost** flies its arcs at 44 m/s (was 22) and speeds up to that at
+  16 m/s² (`GhostFlight.ArcSpeed`, `ArcAcceleration`; it sped up at the
+  patrol's 6 m/s²). `SoccerRestart.TakerCollects` counts the time lost while
+  speeding up from the patrol's 12 m/s, so the taker collects only when
+  really sooner.
+- **Kicks stun** (`SoccerKick.Hits`, after the slide's hits in `MobMotion`):
+  when a swing reaches its contact, every skeleton or zombie within 0.45 m
+  (times the kicker's size) plus its body radius of a point 0.9 m ahead is
+  stunned through `MobBrain.StunFrom` (so not goalies, the human, the stunned
+  or immune), team-mates too, as with slides. Counted in
+  `SoccerMatch.KickBodyHits`. Slides already stunned bodies; a test now
+  shows the human's slide does too.
+- **Tests**: the human's pace and no jump at a kick-off after a goal, the
+  drop starting play, a kick's contact stunning the body ahead, the human's
+  slide stunning; the ghost scene test now expects play on the drop. Full
+  suite 262 pass, 3 fail (the two known ones and the flaky *Trampled
+  canopy*). The match probe takes `--soccer-report=SECONDS` and prints the
+  collector state and `kick_stuns`.
+
+### User revision 4: restart distance, dribbling on a spring (2026-11-05)
+
+- **Nobody crowds a restart**: at a kick-in, corner or goal kick the
+  opponents keep `SoccerSettings.RestartDistance` (9.15 m, the laws'
+  distance; F7 → Mobs → Soccer → Possession, kick-off and restarts) from the
+  ball's spot, the taker's team-mates `SoccerRestart.MateDistance` (3 m).
+  The team brain pushes their spots out of that ring (`SoccerRestart.KeepAway`)
+  and one inside it hurries straight out first (`SoccerTeams.Move`). The
+  human is not held back.
+- **Who collects, revised**: the decision uses where the rolling ball will
+  come to rest (its speed over the roll resistance), and is re-checked every
+  physics step until the taker has the ball: once the ghost would be sooner
+  (the ball rolled on far, onto the meadow), the ghost takes over. In a
+  match before this, a taker chased a ball 40 m out for 9 s.
+- **Dribbling is a spring** (replacing the touches, whose settings
+  `TouchMinSeconds`, `TouchMaxSeconds`, `TouchExtraSpeed`, `TouchTurnDegrees`,
+  `MobEventKind.Touched` and `SoccerDribble.Touch` are gone; old saved keys
+  are ignored). `SoccerDribble.Assist` pulls the ball toward `DribbleAhead`
+  (1.35 m) in front of the dribbler's feet along `DribbleDir` and damps its
+  velocity toward the dribbler's: 80 /s², 17.9 /s (critically damped), the
+  force capped at `AssistShare` 10 g (was 0.4 g), within `AssistReach` 4 m,
+  beside or behind the feet too (pulled round to the front). One dribbler at
+  a time (`SoccerMatch.Dribbler`); a kick's contact, a tackle, a hit or any
+  other body touching the ball ends the dribble and the spring with it, as
+  before. The NPC dribbler runs on along its run (`DribbleTurnDegrees`
+  120 °/s toward the heading it wants) at `DribbleSpeed`, 3 m/s faster per
+  metre the ball lies beyond its spot and slower when it lags. **The human
+  dribbles the same way**: a low ball within its control reach in front of
+  it becomes its dribble, and the spring holds it in front of where the human
+  faces, also while it charges a kick. Simulated (test): a sprint from
+  standing at the human's 10.5 m/s, a 90° turn in 0.25 s and a stop keep the
+  ball within 0.3 m of its spot once settled and under 4 m away throughout
+  (about 1.5 m out in the sprinting turn).
+- **Tests**: the spring (cap, a ball beside the feet pulled round, the
+  sprint/turn/stop simulation), the NPC dribbler's pace, the restart ring
+  (function and 8 s of the brain with both teams round a kick-in). Full
+  suite 265 pass, 3 fail (the two known ones, the flaky *Trampled canopy*).
+  Match (90 s): no errors, the ghost collects far balls, restarts done within
+  about 6 s. Not smoke-tested; the dribble's feel is for the user to judge.
+- **Tuning**: Dribbling lost the touch rows and gained *dribbler's turn*;
+  *spring's pull cap* and *spring reach* renamed from the assist's; the
+  renamed section *Possession, kick-off and restarts* has *restart: opponents
+  keep*. Screenshots (local): `docs/visual/2026-11-05-soccer-out-of-play/`
+  `tuning-dribble-restarts.png`, `tuning-restarts.png`; the probe's
+  `--tuning-sections=A;B` opens just those sections.
+
+### User revision 5: sliding on the run, the dribbler's kick, a faster charge (2026-11-05)
+
+- **The slide refused presses**, not while moving as such: the 4 s cooldown
+  from a slide's start outlasts the slide and getting up (1.25 s), so for
+  2.75 s after standing up a press did nothing (a test confirmed that a
+  running or dribbling human starts a slide on the press). The human now has
+  its own cooldown, `PlayerSlideCooldownSeconds`, 0: it may slide again as
+  soon as it is up (F7 → Mobs → Soccer → Slide tackles, *your slide
+  cooldown*). The NPCs keep 4 s.
+- **The dribbler's kick**: a tap left at the weakest 5 m/s while the human
+  dribbled at up to 10.5 m/s, so it ran into its own kick; and the contact
+  only met a ball within the 1.9 m control reach, which a dribble's turn
+  swings the ball past. The human's kick now adds its own speed along the
+  kick (`SoccerHuman`), and every kick's contact meets the ball within
+  `KickReach`, 2.8 m (`Pumpkins.OnHappened`; kicks are still planned within
+  the control reach). The 45° cone is unchanged.
+- **The charge** takes 0.5 s (`ChargeSeconds`, was 1 s), NPCs' wind-ups too
+  (strength × the charge time).
+- **Tests**: a running/dribbling human slides on the press (passed before the
+  change too, which pointed at the cooldown), slides again once up, and a
+  running tap leaves faster than the run; the charge test follows
+  `ChargeSeconds`. Soccer filter 46 pass. Match (90 s): no errors, 1 goal,
+  10 passes. Screenshot (local): `docs/visual/2026-11-05-soccer-out-of-play/tuning-kicks-slides.png`.
+- **Not changed, maybe worth a look**: the human's kicks still get its
+  stats' random aim and strength error (the plan's shared stats), which can
+  feel like a miss.
+
+### User revision 6: jumps and headers, catching, Death, score cards, night sky (2026-11-05)
+
+- **Everyone jumps** (`SoccerHeader`): a jump is a layer on top of what a field
+  player does (`MobStore.Jump`, `JumpCooldown`, `JumpHeaded`), a parabola
+  `JumpHeight` 1 m high (times the size, 0.9 s), then `JumpCooldownSeconds`
+  0.4 s. Its lift joins `MobPose.Of`'s hop, so the figure, the rig's in-air
+  pose and the collision body rise. A jumping player can't slide, take a job
+  or keep a dribble (`Overridable`, `Begin` ends the dribble). The human
+  jumps on Space; an NPC jumps when a ball in the air will be within the
+  head's reach of where its head is at the jump's top (`WantsJump`, both
+  moving on as they do), in open play only.
+- **Headers cheat**: a jumping head meeting a ball in the air (its centre
+  within `HeaderReach` 0.7 m plus its radius of the point 0.2 m below the
+  top of the head) heads it, once a jump (`MobEventKind.Headed`). `Aim`:
+  within `HeaderShotMeters` 30 m of the goal attacked, a random point across
+  the middle 80 % of its mouth; else the freest team-mate (farthest from
+  its nearest opponent) 8–30 m away; else 20 m upfield; turned by up to
+  ±`HeaderSpreadDegrees` 8°. `Pumpkins` launches the ball on the arc that
+  lands there (the lob's timing), the team-mate as its receiver. F7 → Mobs
+  → Soccer → Jumps and headers. Counted in `SoccerMatch.Headers`.
+- **Catching**: a field player met by the ball in its front half no faster
+  against it than `ControlSpeed` (10 m/s), or jumping, is not stunned
+  (`Pumpkins.Catches`); it is the ball's toucher, and `SoccerDribble.Update`
+  now lets the toucher take the dribble once it controls the ball (the
+  human first, then the toucher, then the chaser), so a caught ball or a
+  received pass goes onto the spring, pulled in front without a snap.
+  Faster balls, or ones from behind or the side, still stun at 6 m/s.
+- **Death** twice the size: `PlayerAvatar.Size` (1 for the player), 2 for
+  `DeathWalker`.
+- **Score cards**: a black 4 × 3 m panel on a short white post 0.6 m above
+  each crossbar, with the goals of the team defending that goal as a white
+  number on both faces (`Goals.ShowScore`, from `SoccerMatch.Score`, which
+  counts a goal for the team attacking it; `Mobs.ShowScores` updates them
+  when the score changes). Unshaded, the panel out of the fog; at golden
+  hour the low sun's glare behind the far goal still tints it. Screenshots
+  (local): `docs/visual/2026-11-05-soccer-headers/scorecard.png` (golden
+  hour), `scorecard-noon.png`.
+- **Night sky** 1.5 times as bright: `NightSky.Brightness` on its sRGB
+  colours (also the ambient light the night sky gives). Before/after at
+  midnight (`--sun=0,6,52 --pitch=10`): `docs/visual/2026-11-05-night-sky/`
+  `night-before.png`, `night-after.png`; mean image brightness 0.064 → 0.106,
+  4.2 % of the pixels differ (the sky and what it lights; the scene is
+  otherwise identical).
+- **Tests** (`tests/TestRunner.SoccerHeader.cs`): the human's jump (height,
+  landing, no slide in the air), header meeting (once a jump, not standing,
+  not a ball on the ground), the NPC jump decision, the header's aim (goal
+  mouth, freest mate in range, upfield), a caught ball becoming the
+  catcher's dribble, the score. Full suite 273 pass, 3 fail (the two known
+  ones, the flaky *Trampled canopy*). Match (90 s): 7 headers, 1 goal, score
+  1:0, no errors. Not smoke-tested; the jumps and headers are for the user
+  to judge in play.

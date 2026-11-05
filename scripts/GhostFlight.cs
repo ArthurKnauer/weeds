@@ -97,8 +97,11 @@ public static class GhostFlight
     public const float WeaveSide = 6f, WeaveSideSeconds = 7f, WeaveUp = 3f, WeaveUpSeconds = 4.3f;
     /// <summary>How far ahead round the loop it steers (radians), and its fastest turn (deg/s).</summary>
     public const float PatrolLead = 0.35f, PatrolTurnDegrees = 60f;
-    /// <summary>How fast it flies its arcs (m/s): fetching, climbing and carrying.</summary>
-    public const float ArcSpeed = 22f;
+    /// <summary>
+    /// How fast it flies its arcs (m/s): fetching, climbing and carrying (doubled from 22, the user's call, 2026-11-05),
+    /// and how fast it speeds up to that (m/s²).
+    /// </summary>
+    public const float ArcSpeed = 44f, ArcAcceleration = 16f;
     /// <summary>
     /// The ball's offset in front of the face (its near side 0.6 m out, as with the 1.2 m ball), pickup reach,
     /// release distance from the centre, and carrying height (m).
@@ -243,7 +246,7 @@ public static class GhostFlight
         ghost.Age += dt;
         ghost.PhaseTime += dt;
         float before = ghost.Speed;
-        ghost.Speed = Mathf.MoveToward(before, ArcSpeed, MaxAcceleration * dt);
+        ghost.Speed = Mathf.MoveToward(before, ArcSpeed, ArcAcceleration * dt);
         ghost.SpeedRate = (ghost.Speed - before) / dt;
         // Small substeps keep distance uniform through the tightest part of a sweeping curve.
         const int substeps = 8;

@@ -14,10 +14,10 @@ public enum MobEventKind : byte
     /// which, <see cref="MobEvent.Kick"/> how, <see cref="MobEvent.Speed"/> how fast and <see cref="MobEvent.Aim"/> where.
     /// </summary>
     Kicked,
-    /// <summary>A dribbler's touch (<see cref="SoccerDribble"/>): the ball goes on at <see cref="MobEvent.Velocity"/> along the ground.</summary>
-    Touched,
     /// <summary>The extended foot swept through a ball; Aim is the start of that sweep.</summary>
     TackledBall,
+    /// <summary>A jumping head met the ball (<see cref="SoccerHeader"/>): it arcs to <see cref="MobEvent.Aim"/> (scene XZ), to <see cref="MobEvent.Target"/> if a team-mate.</summary>
+    Headed,
 }
 
 /// <summary>

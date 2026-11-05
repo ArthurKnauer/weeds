@@ -70,6 +70,8 @@ public sealed class SoccerSettings
     /// </summary>
     public float JogSpeed { get; set; } = 3.5f;
     public float RunSpeed { get; set; } = 7f;
+    /// <summary>The human runs (and dribbles) this many times as fast as the NPCs (the user's call, 2026-11-05).</summary>
+    public float PlayerSpeedFactor { get; set; } = 1.5f;
     public float FarMeters { get; set; } = 8f;
     public float SlowMeters { get; set; } = 3f;
     public float StopMeters { get; set; } = 1f;
@@ -94,34 +96,29 @@ public sealed class SoccerSettings
     public float PressureGap { get; set; } = 2f;
 
     /// <summary>
-    /// Dribbling (<see cref="SoccerDribble"/>): the dribbler runs at <see cref="DribbleSpeed"/> (m/s, a little slower
-    /// than the free run, times its pace) and every <see cref="TouchMinSeconds"/> … <see cref="TouchMaxSeconds"/> (drawn)
-    /// touches the ball on ahead, <see cref="TouchExtraSpeed"/> (m/s) faster than it runs, turning it at most
-    /// <see cref="TouchTurnDegrees"/> off where the ball lies from it. It controls a ball (the chaser becomes the
+    /// Dribbling (<see cref="SoccerDribble"/>): an NPC dribbler runs at <see cref="DribbleSpeed"/> (m/s, a little slower
+    /// than the free run, times its pace), turning its run at up to <see cref="DribbleTurnDegrees"/> (°/s). It controls a ball (the chaser becomes the
     /// dribbler, a kick reaches it) whose centre is within <see cref="ControlReach"/> (m) of its feet, low, in front,
     /// no faster against it than <see cref="ControlSpeed"/> (m/s); it loses it beyond <see cref="LoseMeters"/>, in the
     /// air (its bottom above <see cref="DribbleHeight"/> m), or touched by someone else, and then can't take it again
     /// for <see cref="RegainSeconds"/>.
     /// </summary>
     public float DribbleSpeed { get; set; } = 5.5f;
-    public float TouchMinSeconds { get; set; } = 0.4f;
-    public float TouchMaxSeconds { get; set; } = 0.6f;
-    public float TouchExtraSpeed { get; set; } = 1.5f;
-    public float TouchTurnDegrees { get; set; } = 50f;
+    public float DribbleTurnDegrees { get; set; } = 120f;
     public float ControlReach { get; set; } = 1.9f;
     public float ControlSpeed { get; set; } = 10f;
     public float LoseMeters { get; set; } = 4f;
     public float DribbleHeight { get; set; } = 0.4f;
     public float RegainSeconds { get; set; } = 0.8f;
     /// <summary>
-    /// Between touches a force pulls the dribbled ball toward the point <see cref="DribbleAhead"/> (m) in front of the
-    /// dribbler's feet (the ball's centre there), capped at <see cref="AssistShare"/> × g × the ball's mass, only
-    /// while the ball is on the ground, within <see cref="AssistReach"/> (m) and in the dribbler's front half: so weak
-    /// that any body or kick meeting the ball takes it.
+    /// The dribble's spring (<see cref="SoccerDribble.Assist"/>) pulls the ball toward the point <see cref="DribbleAhead"/> (m)
+    /// in front of the dribbler's feet (the ball's centre there) and matches its velocity, capped at
+    /// <see cref="AssistShare"/> × g × the ball's mass, only while the ball is on the ground and within
+    /// <see cref="AssistReach"/> (m). Any other body, kick or slide meeting the ball ends the dribble, and the spring with it.
     /// </summary>
     public float DribbleAhead { get; set; } = 1.35f;
-    public float AssistShare { get; set; } = 0.4f;
-    public float AssistReach { get; set; } = 3f;
+    public float AssistShare { get; set; } = 10f;
+    public float AssistReach { get; set; } = 4f;
     /// <summary>
     /// The dribbler steers toward the goal it attacks: of <see cref="DribbleHeadings"/> headings within
     /// ±<see cref="DribbleSpreadDegrees"/> of it, the one with the most room from opponents within
@@ -166,10 +163,14 @@ public sealed class SoccerSettings
     /// then the leg swings for <see cref="SwingSeconds"/>. A low kick leaves at <see cref="LowKickDegrees"/> up, fast
     /// enough to arrive with <see cref="PassArriveSpeed"/> left; a lob flies <see cref="LobBaseSeconds"/> plus
     /// <see cref="LobSecondsPerMetre"/> a metre; a shot goes low at <see cref="ShotStrength"/>. A goalie's clearance
-    /// with nobody free to pass to is a lob <see cref="ClearanceMeters"/> upfield.
+    /// with nobody free to pass to is a lob <see cref="ClearanceMeters"/> upfield. At the leg's contact the ball counts
+    /// as met within <see cref="KickReach"/> (m) of the feet, more than the reach a kick is planned in, so a ball a
+    /// dribble's turn swung out still meets the foot.
     /// </summary>
     public float ConeDegrees { get; set; } = 45f;
-    public float ChargeSeconds { get; set; } = 1f;
+    /// <summary>Halved from 1 s (the user's call, 2026-11-05).</summary>
+    public float ChargeSeconds { get; set; } = 0.5f;
+    public float KickReach { get; set; } = 2.8f;
     public float MinKickSpeed { get; set; } = 5f;
     public float MaxKickSpeed { get; set; } = 24f;
     public float SwingSeconds { get; set; } = 0.5f;
@@ -197,9 +198,27 @@ public sealed class SoccerSettings
 
     /// <summary>Slide tackle: burst, getting up, cooldown from the start and immunity after a stun.</summary>
     public float SlideSpeed { get; set; } = 12f;
+    /// <summary>The human's burst (m/s): twice the NPCs' (the user's call, 2026-11-05).</summary>
+    public float PlayerSlideSpeed { get; set; } = 24f;
     public float SlideSeconds { get; set; } = 0.6f;
     public float SlideGetUpSeconds { get; set; } = 0.65f;
     public float SlideCooldownSeconds { get; set; } = 4f;
+    /// <summary>
+    /// Jumps and headers (<see cref="SoccerHeader"/>): the jump's height (m, times the size) and the wait after landing (s);
+    /// a jumping head meets the ball within <see cref="HeaderReach"/> (m) plus its radius; a header goes at the goal within
+    /// <see cref="HeaderShotMeters"/> of it, else to the freest team-mate <see cref="HeaderPassMin"/> … <see cref="HeaderPassMax"/>
+    /// (m) away, turned by up to ±<see cref="HeaderSpreadDegrees"/>.
+    /// </summary>
+    public float JumpHeight { get; set; } = 1f;
+    public float JumpCooldownSeconds { get; set; } = 0.4f;
+    public float HeaderReach { get; set; } = 0.7f;
+    public float HeaderShotMeters { get; set; } = 30f;
+    public float HeaderPassMin { get; set; } = 8f;
+    public float HeaderPassMax { get; set; } = 30f;
+    public float HeaderSpreadDegrees { get; set; } = 8f;
+
+    /// <summary>The human's cooldown from a slide's start (s): 0, so it may slide again as soon as it is up.</summary>
+    public float PlayerSlideCooldownSeconds { get; set; } = 0f;
     public float SlideImmunitySeconds { get; set; } = 0.9f;
     /// <summary>Contact: the extended foot ahead of the hips, its sweep radius and height, and the ball's knock speed/spread.</summary>
     public float SlideFootAhead { get; set; } = 0.85f;
@@ -222,6 +241,8 @@ public sealed class SoccerSettings
     /// <summary>A kick-off is taken once everyone is within <see cref="KickOffArrive"/> m of its spot, or after <see cref="KickOffTimeout"/> s.</summary>
     public float KickOffTimeout { get; set; } = 6f;
     public float KickOffArrive { get; set; } = 2f;
+    /// <summary>At a kick-in, corner or goal kick the opponents keep this far (m) from the ball's spot (the laws' 9.15 m).</summary>
+    public float RestartDistance { get; set; } = 9.15f;
     /// <summary>How often (s) the team brain picks the chasers and the home spots anew.</summary>
     public float ThinkSeconds { get; set; } = 0.2f;
 

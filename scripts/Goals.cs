@@ -45,6 +45,8 @@ public partial class Goals : Node3D
         public StaticBody3D Body = null!;
         /// <summary>The goal's foot (scene Y, m): the higher post's ground.</summary>
         public float Base;
+        /// <summary>The score card above the crossbar: its number, front and back.</summary>
+        public Label3D[] Card = [];
     }
 
     private readonly List<Standing> _standing = new();
@@ -119,7 +121,53 @@ public partial class Goals : Node3D
         AddCylinder(body, new Vector3(half, 0.5f * (bar + r + leftGround) - foot, 0f), bar + r - leftGround, Basis.Identity);
         AddCylinder(body, new Vector3(-half, 0.5f * (bar + r + rightGround) - foot, 0f), bar + r - rightGround, Basis.Identity);
         AddCylinder(body, new Vector3(0f, bar - foot, 0f), 2f * half + 2f * r, new Basis(Vector3.Back, Mathf.Pi / 2f));
-        return new Standing { Goal = goal, Body = body, Base = foot };
+        return new Standing { Goal = goal, Body = body, Base = foot, Card = AddCard(body, bar - foot + CardGap + 0.5f * CardHeight) };
+    }
+
+    /// <summary>The score card: a black panel this wide, high and thick (m), this far above the crossbar, its number white.</summary>
+    public const float CardWidth = 4f, CardHeight = 3f, CardDepth = 0.2f, CardGap = 0.6f;
+
+    // A black panel on a white post above the crossbar's middle, at `up` m over the goal's foot, with a white number on each face.
+    private Label3D[] AddCard(StaticBody3D body, float up)
+    {
+        var black = new StandardMaterial3D { AlbedoColor = Colors.Black, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, DisableFog = true }; // black at any distance
+        body.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(CardWidth, CardHeight, CardDepth), Material = black },
+            Position = new Vector3(0f, up, 0f),
+        });
+        body.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = GoalLayout.PostRadius, BottomRadius = GoalLayout.PostRadius, Height = CardGap, RadialSegments = 12, Rings = 1, Material = _white },
+            Position = new Vector3(0f, up - 0.5f * CardHeight - 0.5f * CardGap, 0f),
+        });
+        var faces = new Label3D[2];
+        for (int side = 0; side < 2; side++)
+        {
+            faces[side] = new Label3D
+            {
+                Text = "0", FontSize = 256, PixelSize = 0.009f, OutlineSize = 0, Modulate = Colors.White,
+                DoubleSided = false, Shaded = false,
+                Position = new Vector3(0f, up, (0.5f * CardDepth + 0.01f) * (side == 0 ? 1f : -1f)),
+                Rotation = new Vector3(0f, side == 0 ? 0f : Mathf.Pi, 0f),
+            };
+            body.AddChild(faces[side]);
+        }
+        return faces;
+    }
+
+    /// <summary>Shows <paramref name="score"/> on the card of the goal whose line's middle is nearest <paramref name="line"/> (world XZ).</summary>
+    public void ShowScore(Vector2 line, int score)
+    {
+        Standing? nearest = null;
+        foreach (Standing standing in _standing)
+            if (nearest == null || standing.Goal.Centre.DistanceSquaredTo(line) < nearest.Goal.Centre.DistanceSquaredTo(line))
+                nearest = standing;
+        if (nearest == null)
+            return;
+        string text = score.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (Label3D face in nearest.Card)
+            face.Text = text;
     }
 
     private void AddCylinder(StaticBody3D body, Vector3 at, float length, Basis turn)

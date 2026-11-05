@@ -15,13 +15,19 @@ namespace Meadow;
 /// </summary>
 public static class NightSky
 {
-    /// <summary>The night sky (sRGB), by the day colour global it replaces: a moonlit blue.</summary>
+    /// <summary>
+    /// The night sky (sRGB), by the day colour global it replaces: a moonlit blue, made 1.5 times as bright
+    /// (each sRGB value, 2026-11-05, the user's call; was (0.05, 0.075, 0.16), (0.11, 0.14, 0.21), (0.13, 0.13, 0.18)).
+    /// </summary>
     public static readonly IReadOnlyDictionary<string, Vector3> Colors = new Dictionary<string, Vector3>
     {
-        ["sky_zenith_color"] = new(0.05f, 0.075f, 0.16f),
-        ["sky_horizon_color"] = new(0.11f, 0.14f, 0.21f),
-        ["sky_sunset_color"] = new(0.13f, 0.13f, 0.18f),
+        ["sky_zenith_color"] = new Vector3(0.05f, 0.075f, 0.16f) * Brightness,
+        ["sky_horizon_color"] = new Vector3(0.11f, 0.14f, 0.21f) * Brightness,
+        ["sky_sunset_color"] = new Vector3(0.13f, 0.13f, 0.18f) * Brightness,
     };
+
+    /// <summary>The night sky's brightness factor on its sRGB colours.</summary>
+    public const float Brightness = 1.5f;
 
     /// <summary>The haze's colour at night (the day's is the lighting preset's).</summary>
     public static readonly Color Fog = new(0.07f, 0.085f, 0.13f);

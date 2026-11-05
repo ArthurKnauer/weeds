@@ -149,7 +149,7 @@ public static class MobBrain
             MobKindSettings? kindSettings = kinds?[(int)kind[i]];
             MobBrainSettings settings = single ?? kindSettings!.Brain;
             // Hit by the player: its body as it stood (lifted in a flight), before this step resets the lift.
-            bool hit = attacked && kindSettings!.StunSeconds > 0f && senses.Attack.Hits(MobBody.Of(store, i, kindSettings, position[i]));
+            bool hit = attacked && kindSettings!.StunSeconds > 0f && store.Id[i] != store.Soccer.HumanId && senses.Attack.Hits(MobBody.Of(store, i, kindSettings, position[i]));
             float lifted = store.Lift[i]; // last step's: a struck one's flight, or a goalie's jump
             desired[i] = Vector2.Zero;
             store.Lift[i] = 0f;
@@ -486,7 +486,9 @@ public static class MobBrain
     /// </summary>
     public static bool StunFrom(MobStore store, int i, MobKindSettings kind, Vector2 from, Vector2 velocity)
     {
-        if (!(kind.StunSeconds > 0f) || store.Goal[i] >= 0 || store.Action[i] == MobAction.Stunned || store.SlideImmune[i] > 0f)
+        // The human's figure is never stunned (the user's call, 2026-11-05).
+        if (!(kind.StunSeconds > 0f) || store.Goal[i] >= 0 || store.Action[i] == MobAction.Stunned || store.SlideImmune[i] > 0f
+            || store.Id[i] == store.Soccer.HumanId)
             return false;
         Begin(store, i, MobAction.Stunned, kind.StunSeconds);
         store.SlideImmune[i] = MathF.Max(0f, store.Soccer.Settings.SlideImmunitySeconds);
@@ -575,7 +577,7 @@ public static class MobBrain
     /// <summary>Free to take a new job: grounded, without a reaction or a swing in progress.</summary>
     public static bool Overridable(MobStore store, int i) =>
         store.Action[i] is not (MobAction.Stunned or MobAction.Startled or MobAction.Return or MobAction.Slide)
-        && store.Lift[i] == 0f && store.Flight[i] == Vector3.Zero && !Swinging(store, i);
+        && store.Lift[i] == 0f && store.Flight[i] == Vector3.Zero && !Swinging(store, i) && store.Jump[i] <= 0f;
 
     /// <summary>Whether mob <paramref name="i"/> swings its leg at its ball now (<see cref="MobAction.Clear"/>, <see cref="MobStore.SwingLeft"/>).</summary>
     public static bool Swinging(MobStore store, int i) => store.SwingLeft[i] > 0f;

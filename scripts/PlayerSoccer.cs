@@ -19,9 +19,10 @@ public partial class PlayerController
     {
         int i = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
         if (i < 0) return;
-        GlobalPosition = new Vector3(store.Position[i].X, store.GroundHeight[i] + store.Lift[i], store.Position[i].Y);
+        float lift = store.Lift[i] + SoccerHeader.Lift(store, i);
+        GlobalPosition = new Vector3(store.Position[i].X, store.GroundHeight[i] + lift, store.Position[i].Y);
         Velocity = store.Velocity[i]; Speed = Velocity.Length();
-        _grounded = store.Lift[i] <= 0f;
+        _grounded = lift <= 0f;
         _bodyHeading = store.Heading[i];
         _velocity = new Vector3(Velocity.X, 0f, Velocity.Y);
         if (turnCamera) Rotation = Rotation with { Y = store.Heading[i] + Mathf.Pi };
@@ -40,7 +41,8 @@ public partial class PlayerController
         Vector3 wish = GlobalBasis.X * move.X + GlobalBasis.Z * move.Y;
         float angle = Math.Clamp(Mathf.RadToDeg(_pitch) + 20f, 0f, 50f);
         store.Soccer.HumanInput = new(new Vector2(wish.X, wish.Z), Heading, angle,
-            captured && Input.IsActionPressed(InputActions.Attack), captured && Input.IsActionJustPressed(InputActions.Dash));
+            captured && Input.IsActionPressed(InputActions.Attack), captured && Input.IsActionJustPressed(InputActions.Dash),
+            captured && Input.IsActionJustPressed(InputActions.Jump));
         AttackedThisFrame = JumpedThisFrame = JumpPressedThisFrame = false;
         Crouching = false;
         FollowSoccer(store);

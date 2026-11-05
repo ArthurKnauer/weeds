@@ -6,14 +6,57 @@ namespace Meadow;
 
 public enum SoccerRestartKind : byte { None, KickIn, Corner, GoalKick, Centre }
 
-/// <summary>The ball and taker retain their identities throughout a ghost delivery.</summary>
+/// <summary>
+/// The ball and taker retain their identities throughout a delivery. The ball rolls on out of play until it is
+/// collected: by the taker (<see cref="ByTaker"/>, carrying it, <see cref="Held"/>) when it gets it there first, else by
+/// the ghost; either sets it down at <see cref="Spot"/> (<see cref="Delivered"/>).
+/// </summary>
 public sealed class SoccerRestartState
 {
     public SoccerRestartKind Kind;
     public int Team, Taker = PumpkinKicks.NoHitter, Ball;
     public Vector2 Spot, Waiting, Inward;
-    public bool Delivered;
+    public bool Delivered, ByTaker, Held;
     public bool Active => Kind != SoccerRestartKind.None;
+}
+
+/// <summary>
+/// Whether a ball over a line is out of play yet: only once it has stayed wholly outside for
+/// <see cref="OutSeconds"/>, and after a restart kick not before it has been wholly inside the field or
+/// <see cref="RestartGraceSeconds"/> have passed (a kick-in from outside starts outside). <see cref="From"/>/<see cref="To"/>
+/// keep the step it crossed in, for <see cref="SoccerRestart.Plan"/>.
+/// </summary>
+public struct SoccerOutWatch
+{
+    public const float OutSeconds = 0.3f, RestartGraceSeconds = 2f;
+    public float Outside, Grace;
+    public Vector2 From, To;
+
+    /// <summary>Starts the grace of a restart kick.</summary>
+    public void Restarted()
+    {
+        Outside = 0f;
+        Grace = RestartGraceSeconds;
+    }
+
+    /// <summary>One step of the ball (world XZ centre) from <paramref name="from"/> to <paramref name="to"/>: true once it is out of play.</summary>
+    public bool Step(PlayingField field, Vector2 from, Vector2 to, float radius, float dt)
+    {
+        if (Grace > 0f)
+            Grace = field.Contains(to, radius) ? 0f : MathF.Max(0f, Grace - dt);
+        if (field.Contains(to, -radius))
+        {
+            Outside = 0f;
+            return false;
+        }
+        if (!(Outside > 0f))
+        {
+            From = from;
+            To = to;
+        }
+        Outside += MathF.Max(dt, 1e-6f);
+        return !(Grace > 0f) && Outside >= OutSeconds;
+    }
 }
 
 public static class SoccerRestart
@@ -98,6 +141,47 @@ public static class SoccerRestart
         store.Soccer.Thinking = 0f;
     }
 
+    /// <summary>The restarting team's other players keep this far (m) from the ball's spot; the opponents <see cref="SoccerSettings.RestartDistance"/>.</summary>
+    public const float MateDistance = 3f;
+
+    /// <summary>How far (m) a player of <paramref name="team"/> keeps from the spot of <paramref name="match"/>'s restart (none for the taker).</summary>
+    public static float Distance(SoccerMatch match, int team) =>
+        team == match.Restart.Team ? MateDistance : MathF.Max(0f, match.Settings.RestartDistance);
+
+    /// <summary>
+    /// <paramref name="spot"/>, pushed straight out of the ring of <paramref name="radius"/> round the restart's
+    /// <paramref name="centre"/> when inside it (along <paramref name="fallback"/> from the very centre). World XZ.
+    /// </summary>
+    public static Vector2 KeepAway(Vector2 spot, Vector2 centre, float radius, Vector2 fallback)
+    {
+        Vector2 off = spot - centre;
+        if (off.LengthSquared() >= radius * radius)
+            return spot;
+        return centre + (off.LengthSquared() > 1e-8f ? off.Normalized() : fallback) * radius;
+    }
+
+    /// <summary>The ghost's lead before it flies (the dive and pick-up) and its climb with the ball, for <see cref="TakerCollects"/>.</summary>
+    public const float GhostOverheadSeconds = 1.5f;
+
+    /// <summary>
+    /// Whether the taker (at <paramref name="taker"/>, running at <paramref name="runSpeed"/>) has the ball at
+    /// <paramref name="ball"/> back at its waiting spot <paramref name="waiting"/> no later than the ghost at
+    /// <paramref name="ghost"/> (null: none) would set it down at <paramref name="spot"/> while the taker walks there. World XZ.
+    /// </summary>
+    public static bool TakerCollects(Vector2 taker, Vector2 waiting, Vector2 spot, Vector2 ball, Vector2? ghost, float runSpeed)
+    {
+        if (ghost is not Vector2 g)
+            return true;
+        float run = MathF.Max(0.1f, runSpeed);
+        float byTaker = (taker.DistanceTo(ball) + ball.DistanceTo(waiting)) / run;
+        // At its arc speed, plus the time lost speeding up from the patrol to it.
+        float v = GhostFlight.ArcSpeed, v0 = MathF.Min(GhostFlight.PatrolSpeed, v);
+        float speedUp = (v - v0) / GhostFlight.ArcAcceleration - (v * v - v0 * v0) / (2f * GhostFlight.ArcAcceleration * v);
+        float flight = (g.DistanceTo(ball) + ball.DistanceTo(spot) + 2f * GhostFlight.BallClimb) / v + speedUp + GhostOverheadSeconds;
+        return byTaker <= MathF.Max(flight, taker.DistanceTo(waiting) / run);
+    }
+
+    /// <summary>Whether mob <paramref name="id"/> may restart play: always in play; in a restart only its taker, once the ball lies on the spot.</summary>
     public static bool MayPlay(SoccerMatch match, int id) => !match.Restart.Active || (match.Restart.Delivered && match.Restart.Taker == id);
     public static bool IsTaker(MobStore store, int i) => store.Soccer.Restart.Active && store.Soccer.Restart.Taker == store.Id[i];
     public static bool Ready(MobStore store, Vector2 offset)
@@ -125,10 +209,14 @@ public static class SoccerRestart
     {
         SoccerRestartState r = store.Soccer.Restart;
         SoccerSettings s = store.Soccer.Settings;
-        Vector2 to = r.Waiting - (store.Position[i] + senses.WorldOffset);
+        Vector2 goal = r.Waiting;
+        if (r.ByTaker && !r.Held && !r.Delivered)
+            foreach (KickablePumpkin b in senses.BallSpan)
+                if (b.Id == r.Ball) goal = b.Position + senses.WorldOffset; // run to the ball to pick it up
+        Vector2 to = goal - (store.Position[i] + senses.WorldOffset);
         float distance = to.Length();
-        store.Desired[i] = distance > 0.15f ? to.Normalized() * MathF.Min(s.RunSpeed * dt, distance) : Vector2.Zero;
-        Vector2 look = distance > 2f ? to : r.Inward;
+        store.Desired[i] = distance > 0.15f ? to.Normalized() * MathF.Min(s.RunSpeed * SoccerHuman.Pace(store, i) * dt, distance) : Vector2.Zero;
+        Vector2 look = distance > 2f || goal != r.Waiting ? to : r.Inward;
         store.Heading[i] = MobBrain.TurnToward(store.Heading[i], MobBrain.HeadingTo(look, store.Heading[i]), Mathf.DegToRad(s.TurnRateDegrees) * dt);
         if (!r.Delivered || distance > 0.65f || store.Id[i] == store.Soccer.HumanId) return;
         KickablePumpkin? found = null;

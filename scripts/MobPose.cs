@@ -46,7 +46,14 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     /// (<see cref="ShockAt"/>; its rig shakes too), lifted while it flies from the hit; a guarding goalie
     /// lifts by its jump. The other actions stand upright.
     /// </summary>
-    public static MobPose Of(MobStore store, int i, MobKindSettings kind) => store.Action[i] switch
+    public static MobPose Of(MobStore store, int i, MobKindSettings kind)
+    {
+        MobPose pose = Acting(store, i, kind);
+        float jump = SoccerHeader.Lift(store, i); // a field player's jump, on top of whatever it does
+        return jump > 0f ? pose with { Hop = pose.Hop + jump } : pose;
+    }
+
+    private static MobPose Acting(MobStore store, int i, MobKindSettings kind) => store.Action[i] switch
     {
         MobAction.Startled => new MobPose(Hop: HopAt(store.Left[i], kind.HopSeconds, kind.HopHeight)),
         MobAction.Dizzy => DizzyAt(store.Left[i], store.Cooldown[i], kind),

@@ -17,14 +17,68 @@ public partial class TestRunner
         Check(!SoccerPlay.MayKick(Vector2.Zero, 0f, new(0f, 3f), new(0f, 10f), 2f, 45f), "distant ball accepted");
     }
 
-    [Test("Soccer dribble: assist is capped by mass and gravity; never pulls an airborne, distant or rear ball")]
+    [Test("Soccer dribble: the spring is capped by mass and gravity; never pulls an airborne or distant ball")]
     private static void SoccerAssistCap()
     {
         var s = ExactSoccer();
         Vector3 force = SoccerDribble.Assist(new(0f, 0.6f, 2f), new(100f, 0f, 0f), 0f, Vector2.Zero, Vector2.Down, Vector2.Zero, 3f, 9.8f, s);
         Check(MathF.Abs(force.Length() - 3f * 9.8f * s.AssistShare) < 1e-4f && force.Y == 0f, "wrong assist cap");
-        foreach (var sample in new[] { (new Vector3(0f, 0.6f, -1f), 0f), (new Vector3(0f, 2f, 1f), 1.4f), (new Vector3(0f, 0.6f, 10f), 0f) })
+        foreach (var sample in new[] { (new Vector3(0f, 2f, 1f), 1.4f), (new Vector3(0f, 0.6f, 10f), 0f) })
             Check(SoccerDribble.Assist(sample.Item1, Vector3.Zero, sample.Item2, Vector2.Zero, Vector2.Down, Vector2.Zero, 3f, 9.8f, s) == Vector3.Zero, "invalid assist");
+        Check(SoccerDribble.Assist(new(0f, 0.6f, -1f), Vector3.Zero, 0f, Vector2.Zero, Vector2.Down, Vector2.Zero, 3f, 9.8f, s) != Vector3.Zero,
+            "a ball beside or behind the feet is not pulled round to the front");
+    }
+
+    [Test("Soccer dribble: the spring keeps the ball in front of the feet through a sprint from standing, a turn and a stop")]
+    private static void SoccerDribbleSpring()
+    {
+        var s = ExactSoccer();
+        const float dt = 1f / 60f, mass = 3f, g = 9.8f, roll = 1.2f;
+        Vector2 feet = Vector2.Zero, dir = Vector2.Down;
+        Vector2 ball = feet + dir * s.DribbleAhead, v = Vector2.Zero;
+        float worst = 0f;
+        // 2 s sprinting at the human's 10.5 m/s along dir, then a 90° turn at 360°/s, then 1 s standing.
+        for (int n = 0; n < 240; n++)
+        {
+            float t = n * dt;
+            if (t >= 2f && t < 2.25f) dir = dir.Rotated(Mathf.DegToRad(360f) * dt);
+            Vector2 feetVelocity = t < 3f ? dir * 10.5f : Vector2.Zero;
+            feet += feetVelocity * dt;
+            Vector3 f = SoccerDribble.Assist(new Vector3(ball.X, 0.6f, ball.Y), new Vector3(v.X, 0f, v.Y), 0f, feet, dir, feetVelocity, mass, g, s);
+            v += new Vector2(f.X, f.Z) / mass * dt;
+            if (v.LengthSquared() > 1e-6f) v -= v.Normalized() * MathF.Min(v.Length(), roll * dt);
+            ball += v * dt;
+            float off = ball.DistanceTo(feet + dir * s.DribbleAhead);
+            Check(ball.DistanceTo(feet) < s.LoseMeters, $"the ball got {ball.DistanceTo(feet)} m from the feet at {t} s");
+            if ((t > 0.6f && t < 2f) || (t > 2.8f && t < 3f) || t > 3.6f) worst = MathF.Max(worst, off); // settled after the start, the turn and the stop
+        }
+        Check(worst < 0.3f, $"the ball strayed {worst} m from its spot in front of the feet once settled");
+    }
+
+    [Test("Soccer dribble: an NPC dribbler runs on with the ball in front, speeding up when it is ahead and waiting when it lags")]
+    private static void SoccerDribblerPace()
+    {
+        MobStore store = SoccerTeamsStore();
+        store.Soccer.Phase = SoccerPhase.Play;
+        int i = 0;
+        while (store.Role[i] < 0 || store.Goal[i] >= 0) i++;
+        store.Heading[i] = 0f;
+        Vector2 forward = MobBrain.Forward(0f);
+        store.Soccer.Dribbler = store.Id[i];
+        store.Soccer.DribbleDir = store.Soccer.DribbleHeading = forward;
+        store.Soccer.DecideClock = 10f;
+        store.Action[i] = MobAction.Dribble;
+        SoccerSettings s = store.Soccer.Settings;
+        float Step(float ahead)
+        {
+            var ball = new KickablePumpkin(7, store.Position[i] + forward * ahead, PumpkinState.Loose);
+            Check(SoccerDribble.Dribble(store, i, SoccerSenses(ball), 0.1f, null), "dribble ended");
+            return store.Desired[i].Dot(forward) / 0.1f;
+        }
+        float atSpot = Step(s.DribbleAhead), ahead = Step(s.DribbleAhead + 0.5f), lagging = Step(s.DribbleAhead - 0.5f);
+        float top = s.DribbleSpeed * SoccerHuman.Pace(store, i);
+        Check(MathF.Abs(atSpot - top) < 0.05f, $"ran {atSpot} m/s with the ball on its spot, expected {top}");
+        Check(ahead > atSpot && lagging < atSpot && lagging >= 0f, $"no catch-up: {lagging} / {atSpot} / {ahead} m/s");
     }
 
     [Test("Soccer pass: leads a moving receiver, stays low on a clear line and lobs a blocked line")]

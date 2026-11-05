@@ -124,6 +124,44 @@ public static class SoccerKick
         return SoccerKickStep.Going;
     }
 
+    /// <summary>The kicking foot at the contact: this far ahead of the kicker's feet, reaching this far round (m, times its size).</summary>
+    public const float HitAhead = 0.9f, HitRadius = 0.45f;
+
+    /// <summary>
+    /// After the step's movement: a kick whose swing reached its contact this step (<see cref="MobRig.KickContactShare"/>)
+    /// stuns the skeletons and zombies its foot meets (<see cref="MobBrain.StunFrom"/>: not the goalies, the human, the
+    /// airborne, the stunned or immune), as a slide does (<see cref="SoccerSlide.Hits"/>).
+    /// </summary>
+    public static void Hits(MobStore store, MobKindSettings[] kinds, float dt, List<MobEvent>? events)
+    {
+        if (!(dt > 0f))
+            return;
+        for (int i = 0; i < store.Count; i++)
+        {
+            if (!MobBrain.Swinging(store, i))
+                continue;
+            float contact = MobRig.KickContactShare * store.SwingLength[i], time = MobBrain.SwingTime(store, i);
+            if (time < contact || time - dt >= contact)
+                continue;
+            Vector2 forward = MobBrain.Forward(store.Heading[i]);
+            Vector2 foot = store.Position[i] + forward * (HitAhead * store.Scale[i]);
+            for (int j = 0; j < store.Count; j++)
+            {
+                if (j == i || !MobKinds.IsSkeletal(store.Kind[j]) || store.Lift[j] > 0f)
+                    continue;
+                MobKindSettings kind = kinds[(int)store.Kind[j]];
+                float reach = HitRadius * store.Scale[i] + MobBody.Of(store, j, kind, store.Position[j]).Radius;
+                if (store.Position[j].DistanceSquaredTo(foot) > reach * reach)
+                    continue;
+                if (MobBrain.StunFrom(store, j, kind, store.Position[i], forward * 2f))
+                {
+                    store.Soccer.KickBodyHits++;
+                    events?.Add(MobEvent.Of(store, j, MobEventKind.Stunned) with { Mob = store.Id[i], Target = store.Id[j] });
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// The ball's velocity (m/s) for a kick from <paramref name="from"/> (the ball's centre, scene) of
     /// <paramref name="kind"/> at <paramref name="speed"/> toward <paramref name="to"/> (where it aims, the ball's centre

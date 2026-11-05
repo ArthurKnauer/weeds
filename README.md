@@ -13,15 +13,20 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 ## Controls
 You join a random team at launch as its left central midfielder. **Esc → Match →
 Your team** selects Skeletons or Zombies. WASD moves, mouse aims, **hold LMB to
-charge and release to kick**, and **RMB slides**. Look down for a low drive or up
-for a lob. The third-person body shares the NPCs' collisions, stats, stuns and
-kick animation. There are still 11 players per team, including you.
+charge and release to kick**, **RMB slides** and **Space jumps** (a jump into a ball in the air heads it: toward the goal when near it, else to a free team-mate). Look down for a low drive or up
+for a lob. The third-person body shares the NPCs' collisions, stats and kick
+animation, but runs 1.5 times as fast (F7 → Mobs → Soccer → Running to the spot), is never stunned, slides twice as fast (F7 → Mobs → Soccer →
+Slide tackles) and can walk off the pitch. There are still 11 players per team,
+including you.
 
-The pitch is level, with 20–30 cm grass. When a ball goes out, the last touch
-awards a kick-in, corner or goal kick. The taker waits behind the ball while the
-silent ghost retrieves it; only that taker can restart play. A kick-in must point
-into the field. Goals count from the front; the ghost carries the scored ball
-to centre for the conceding team's kick-off. Death walks outside the pitch.
+The pitch is level, with 20–30 cm grass. A ball wholly over a line for 0.3 s is
+out; the last touch awards a kick-in, corner or goal kick. The ball rolls on, and
+anyone may still kick or slide into it; the taker picks it up and carries it
+behind the spot when it gets there before the silent ghost, else waits there
+while the ghost brings it. Only that taker's inward kick from the spot restarts
+play, and that kick can't go out again until the ball has entered the field (or
+2 s pass). A ball coming at you gently from the front is caught rather than stunning you. A low ball in front of you sticks to your feet on an invisible spring while you dribble; a kick, a tackle or anyone else touching it ends that. At a kick-in, corner or goal kick the opponents keep 9.15 m from the ball. Kicking or sliding into a skeleton or zombie stuns it. Goals count from the front; the ghost carries the scored ball
+to centre for the conceding team's kick-off. Death, twice your size, walks outside the pitch. A black card above each goal shows the score of the team defending it.
 
 The old meadow controls remain available with `-- --spectator`:
 
@@ -94,7 +99,7 @@ they neither load nor save the player's settings and ignore player input.
 | `shaders/world.gdshaderinc`, `scripts/WorldNoise.cs` | Shared noise and terrain height (the C# file mirrors it on the CPU), in world coordinates; `world_tile_uv` for tiling textures that stay exact far from the start |
 | `scripts/PitchSurface.cs` | Shared level pitch/apron and smooth join into the meadow for CPU ground, physics and baked rendering |
 | `scripts/SoccerHuman.cs`, `PlayerSoccer.cs`, `SoccerGame.cs` | Human team slot, shared soccer movement/kicks/slides, third-person camera and team selection |
-| `scripts/SoccerRestart.cs`, `PumpkinsSoccer.cs` | Last-touch restart awards, taker positioning, protected ghost delivery and same-ball return after a goal |
+| `scripts/SoccerRestart.cs`, `PumpkinsSoccer.cs` | Last-touch restart awards, the out-of-play delay and restart grace, collection by the taker or the ghost, and same-ball return after a goal |
 | `scripts/DeathWalker.cs` | Grounded Death NPC patrolling outside the field |
 | `scripts/WorldData.cs`, `shaders/world_data.gdshaderinc` | Terrain heights, slope, dryness and clumps baked around the player for the plants (and the terrain's node heights), which fetch them instead of evaluating the noise; roots follow the terrain mesh's triangles |
 | `shaders/meadow.gdshaderinc` | Meadow palette (root, two lush greens, dry gold: sRGB globals with colour pickers in the F7 Colour tab) and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |

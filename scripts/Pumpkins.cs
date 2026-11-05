@@ -152,6 +152,8 @@ public partial class Pumpkins : Node3D
         /// <summary>Where it was at the last physics step (scene), for the goals; <see cref="Tracked"/> once that is real (not across a teleport or an origin shift).</summary>
         public Vector3 LastPosition;
         public bool Tracked;
+        /// <summary>How long it has been over a line, and a restart kick's grace (<see cref="SoccerOutWatch"/>).</summary>
+        public SoccerOutWatch Out;
         /// <summary>Its meshes (the glow overrides their material), and the seconds since it scored (−1: it didn't).</summary>
         public GeometryInstance3D[] Meshes = [];
         public StandardMaterial3D? Glow;
@@ -395,8 +397,11 @@ public partial class Pumpkins : Node3D
         PlaceMobBodies();
         foreach (Pumpkin pumpkin in _pumpkins)
         {
-            if (pumpkin.Scoring >= 0f || pumpkin.Carried || (Mobs.Store?.Soccer.Restart is { Active: true } restart && restart.Ball == pumpkin.Id))
-                continue; // hanging in the goal, glowing (Glow)
+            SoccerRestartState? restart = Mobs.Store?.Soccer.Restart is { Active: true } r && r.Ball == pumpkin.Id ? r : null;
+            if (restart != null && Mobs.Store is MobStore collecting)
+                CollectByTaker(collecting, pumpkin);
+            if (pumpkin.Scoring >= 0f || pumpkin.Carried || restart is { Delivered: true })
+                continue; // hanging in the goal, glowing (Glow), carried, or lying on its restart spot
             Vector3 p = pumpkin.Body.GlobalPosition;
             // Far off it freezes, but only lying still: one in flight or rolling goes on until it rests
             // (frozen in mid-air, it would hang there and count as still).
@@ -415,17 +420,17 @@ public partial class Pumpkins : Node3D
             // A front-entry goal stops the same ball for ghost collection.
             Vector3 last = pumpkin.LastPosition;
             pumpkin.LastPosition = p;
-            if (Goals != null && pumpkin.Tracked && Goals.TryScore(last, p, out Vector3 left, out Vector3 right))
+            // Out of play it rolls on (no goals, no lines) until it is collected.
+            if (restart == null && Goals != null && pumpkin.Tracked && Goals.TryScore(last, p, out Vector3 left, out Vector3 right))
             {
                 Score(pumpkin, p, left, right);
                 continue;
             }
-            if (Goals?.Field is PlayingField pitch && pumpkin.Tracked
-                && !pitch.Contains(WorldOrigin.ToWorld(p), -PumpkinKicks.Radius))
-            {
-                OutOfPlay(pumpkin, last, p);
-                continue;
-            }
+            if (!pumpkin.Tracked)
+                pumpkin.Out.Outside = 0f;
+            else if (restart == null && Goals?.Field is PlayingField pitch
+                && pumpkin.Out.Step(pitch, WorldOrigin.ToWorld(last), WorldOrigin.ToWorld(p), PumpkinKicks.Radius, (float)delta))
+                OutOfPlay(pumpkin, pumpkin.Out.From, pumpkin.Out.To);
             pumpkin.Tracked = true;
             TellBounce(pumpkin, p, (float)delta);
             AssistDribbler(pumpkin);
@@ -566,10 +571,32 @@ public partial class Pumpkins : Node3D
         if ((mob == pumpkin.LastHitter && pumpkin.SinceFlight < OwnKickSeconds) || mob == pumpkin.Receiver)
             return; // its own kick, or a pass meant for it
         Vector3 v = pumpkin.Velocity;
-        if (v.LengthSquared() < StunSpeed * StunSpeed)
+        if (v.LengthSquared() < StunSpeed * StunSpeed || Catches(mob, pumpkin.Body.GlobalPosition, v))
             return;
         Vector3 p = pumpkin.Body.GlobalPosition;
         _mobHits.Add((mob, new Vector2(p.X, p.Z), new Vector2(v.X, v.Z)));
+    }
+
+    /// <summary>
+    /// Whether field player <paramref name="mob"/> (an id) meets a ball at <paramref name="at"/> moving at
+    /// <paramref name="velocity"/> (scene) unharmed: in a jump (a header, <see cref="SoccerHeader"/>), or catching it, the
+    /// ball in its front half and no faster against it than <see cref="SoccerSettings.ControlSpeed"/>. A caught ball is
+    /// its toucher's, which takes it into its dribble once it controls it (<see cref="SoccerDribble.Update"/>): the spring
+    /// pulls it in front, no snap.
+    /// </summary>
+    private bool Catches(int mob, Vector3 at, Vector3 velocity)
+    {
+        if (Mobs.Store is not MobStore store)
+            return false;
+        int i = SoccerDribble.IndexOf(store, mob);
+        if (i < 0 || store.Role[i] < 0 || store.Goal[i] >= 0)
+            return false;
+        if (SoccerHeader.Jumping(store, i))
+            return true;
+        Vector2 off = new Vector2(at.X, at.Z) - store.Position[i];
+        Vector3 relative = velocity - new Vector3(store.Velocity[i].X, 0f, store.Velocity[i].Y);
+        float control = store.Soccer.Settings.ControlSpeed;
+        return off.Dot(MobBrain.Forward(store.Heading[i])) > 0f && relative.LengthSquared() <= control * control;
     }
 
     /// <summary>
@@ -640,11 +667,9 @@ public partial class Pumpkins : Node3D
             if (pumpkin.Carried)
                 continue;
             RigidBody3D body = pumpkin.Body;
-            if (store.Soccer.Restart is { Active: true, Delivered: false } pending && pending.Ball == pumpkin.Id)
-            {
+            // Out of play the ball stays kickable; the ghost fetches it unless its taker collects it.
+            if (store.Soccer.Restart is { Active: true, Delivered: false, ByTaker: false } pending && pending.Ball == pumpkin.Id)
                 OutsideField?.Invoke(pumpkin.Id, body.GlobalPosition);
-                continue;
-            }
             pumpkin.SinceFlight += dt;
             bool slow = body.Freeze || body.Sleeping || body.LinearVelocity.LengthSquared() < RestSpeed * RestSpeed;
             pumpkin.Still = slow ? pumpkin.Still + dt : 0f;
@@ -700,14 +725,34 @@ public partial class Pumpkins : Node3D
 
     private void OnHappened(MobEvent happened)
     {
-        if (happened.What is not (MobEventKind.Kicked or MobEventKind.Touched or MobEventKind.TackledBall))
+        if (happened.What is not (MobEventKind.Kicked or MobEventKind.TackledBall or MobEventKind.Headed))
             return;
         Pumpkin? pumpkin = _pumpkins.Find(p => p.Id == happened.Pumpkin);
         if (pumpkin == null || pumpkin.Carried || pumpkin.Scoring >= 0f)
             return;
         Vector3 p = pumpkin.Body.GlobalPosition;
         SoccerSettings settings = Mobs.Soccer;
-        if (Mobs.Store is not MobStore matchStore || !SoccerRestart.MayPlay(matchStore.Soccer, happened.Mob)) return;
+        if (Mobs.Store is not MobStore matchStore) return;
+        // Out of play anyone may kick or tackle the ball; only its taker's inward kick from the spot restarts play.
+        bool outOfPlay = matchStore.Soccer.Restart.Active && !SoccerRestart.MayPlay(matchStore.Soccer, happened.Mob);
+        if (happened.What == MobEventKind.Headed)
+        {
+            // The header cheats: the ball arcs to its aim (SoccerHeader.Aim), however the head met it.
+            var target = new Vector3(happened.Aim.X, GroundHeight(happened.Aim.X, happened.Aim.Y) + PumpkinKicks.Radius, happened.Aim.Y);
+            Launch(pumpkin, PumpkinKicks.Launch(p, target, (float)ProjectSettings.GetSetting("physics/3d/default_gravity"),
+                settings.LobBaseSeconds, settings.LobSecondsPerMetre));
+            if (outOfPlay)
+            {
+                MovedOutOfPlay(matchStore, pumpkin);
+                Kicked?.Invoke(p);
+                return;
+            }
+            pumpkin.LastHitter = pumpkin.Toucher = happened.Mob;
+            pumpkin.Touches++;
+            pumpkin.Receiver = happened.Target;
+            Kicked?.Invoke(p);
+            return;
+        }
         if (happened.What == MobEventKind.TackledBall)
         {
             Vector2 at = new(p.X, p.Z), end = new(happened.Position.X, happened.Position.Z);
@@ -717,27 +762,22 @@ public partial class Pumpkins : Node3D
                 return;
             Launch(pumpkin, new Vector3(happened.Velocity.X, 0.6f, happened.Velocity.Y));
             pumpkin.Landed = true;
+            if (outOfPlay)
+            {
+                MovedOutOfPlay(matchStore, pumpkin);
+                return;
+            }
             pumpkin.LastHitter = pumpkin.Toucher = happened.Mob;
             pumpkin.Touches++;
             Mobs.Store!.Soccer.SlideBallHits++;
             Kicked?.Invoke(p);
             return;
         }
-        float reach = settings.ControlReach * happened.Scale;
+        // The leg's contact meets the ball a little farther out than a kick is planned in (KickReach).
+        float reach = MathF.Max(settings.ControlReach, settings.KickReach) * happened.Scale;
         if (new Vector2(p.X - happened.Position.X, p.Z - happened.Position.Z).LengthSquared() > reach * reach
             || AboveGround(p) > PumpkinKicks.KickHeight)
             return;
-        if (happened.What == MobEventKind.Touched)
-        {
-            if (AboveGround(p) > settings.DribbleHeight)
-                return;
-            pumpkin.Body.Sleeping = false;
-            pumpkin.Body.LinearVelocity = new Vector3(happened.Velocity.X, pumpkin.Body.LinearVelocity.Y, happened.Velocity.Y);
-            pumpkin.LastHitter = pumpkin.Toucher = happened.Mob;
-            pumpkin.Touches++;
-            pumpkin.Still = 0f;
-            return;
-        }
         MobStore? store = Mobs.Store;
         int kicker = store != null ? SoccerDribble.IndexOf(store, happened.Mob) : -1;
         if (kicker < 0 || !SoccerPlay.MayKick(new Vector2(happened.Position.X, happened.Position.Z), store!.Heading[kicker],
@@ -752,14 +792,36 @@ public partial class Pumpkins : Node3D
             float angle = Mathf.DegToRad(Mathf.Clamp(happened.LoftDegrees, 0f, 50f));
             launch = new Vector3(direction.X * Mathf.Cos(angle), Mathf.Sin(angle), direction.Y * Mathf.Cos(angle)) * happened.Speed;
         }
+        if (outOfPlay)
+        {
+            Launch(pumpkin, launch);
+            MovedOutOfPlay(matchStore, pumpkin);
+            Kicked?.Invoke(p);
+            return;
+        }
         if (matchStore.Soccer.Restart.Active && new Vector2(launch.X, launch.Z).Dot(matchStore.Soccer.Restart.Inward) <= 0f) return;
         Launch(pumpkin, launch);
-        if (matchStore.Soccer.Restart.Active) SoccerRestart.Played(matchStore);
+        if (matchStore.Soccer.Restart.Active)
+        {
+            SoccerRestart.Played(matchStore);
+            pumpkin.Out.Restarted();
+        }
         pumpkin.LastHitter = pumpkin.Toucher = happened.Mob;
         pumpkin.Touches++;
         pumpkin.Receiver = happened.Target;
         SoccerKicked?.Invoke(happened);
         Kicked?.Invoke(p);
+    }
+
+    // A ball kicked out of play by someone other than its taker on the spot: if it lay on the spot, it has to be
+    // collected again. Nobody's touch counts.
+    private void MovedOutOfPlay(MobStore store, Pumpkin pumpkin)
+    {
+        SoccerRestartState restart = store.Soccer.Restart;
+        if (restart.Ball != pumpkin.Id || !restart.Delivered)
+            return;
+        restart.Delivered = false;
+        DecideCollector(store, pumpkin);
     }
 
     private void AssistDribbler(Pumpkin pumpkin)

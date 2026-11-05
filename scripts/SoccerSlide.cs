@@ -24,7 +24,8 @@ public static class SoccerSlide
         store.SwingLeft[i] = 0f;
         SoccerKick.Cancel(store, i);
         store.SlideBall[i] = int.MinValue;
-        store.SlideCooldown[i] = MathF.Max(Duration(s) + MathF.Max(0f, s.SlideGetUpSeconds), s.SlideCooldownSeconds);
+        float cooldown = store.Id[i] == store.Soccer.HumanId ? s.PlayerSlideCooldownSeconds : s.SlideCooldownSeconds;
+        store.SlideCooldown[i] = MathF.Max(Duration(s) + MathF.Max(0f, s.SlideGetUpSeconds), cooldown);
         if (store.Soccer.Dribbler == store.Id[i])
             store.Soccer.EndDribble();
         store.Soccer.Slides++;
@@ -33,19 +34,26 @@ public static class SoccerSlide
 
     private static float Duration(SoccerSettings s) => MathF.Max(0.05f, s.SlideSeconds);
 
+    /// <summary>Mob <paramref name="i"/>'s burst speed (m/s): <see cref="SoccerSettings.PlayerSlideSpeed"/> for the human, else <see cref="SoccerSettings.SlideSpeed"/>.</summary>
+    public static float Speed(MobStore store, int i)
+    {
+        SoccerSettings s = store.Soccer.Settings;
+        return MathF.Max(0f, store.Id[i] == store.Soccer.HumanId ? s.PlayerSlideSpeed : s.SlideSpeed);
+    }
+
     /// <summary>Integrates the linear slowdown exactly, including a step crossing into recovery. Heading stays fixed.</summary>
     public static bool Move(MobStore store, int i, float dt, PlayingField? field = null, Vector2 worldOffset = default)
     {
         SoccerSettings s = store.Soccer.Settings;
         float duration = Duration(s), before = store.Left[i], after = before + MathF.Max(0f, dt);
         float a = Math.Clamp(before, 0f, duration), b = Math.Clamp(after, 0f, duration);
-        float metres = MathF.Max(0f, s.SlideSpeed) * ((b - a) - (b * b - a * a) / (2f * duration));
+        float metres = Speed(store, i) * ((b - a) - (b * b - a * a) / (2f * duration));
         store.Desired[i] = MobBrain.Forward(store.Heading[i]) * MathF.Max(0f, metres);
         if (field != null)
         {
             int team = SoccerTeams.TeamOf(store.Kind[i]);
             Vector2 at = store.Position[i] + worldOffset;
-            bool chaser = team >= 0 && store.Id[i] == store.Soccer.Chaser[team];
+            bool chaser = (team >= 0 && store.Id[i] == store.Soccer.Chaser[team]) || store.Id[i] == store.Soccer.HumanId;
             if (!chaser && field.Contains(at) && !field.Contains(at + store.Desired[i]))
                 store.Desired[i] = field.Nearest(at + store.Desired[i]) - at;
         }

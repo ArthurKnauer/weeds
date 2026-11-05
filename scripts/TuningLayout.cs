@@ -506,6 +506,7 @@ public static class TuningLayout
                 new("Running to the spot", new TuningEntry[]
                 {
                     S(nameof(SoccerSettings.JogSpeed), "jog (m/s)"), S(nameof(SoccerSettings.RunSpeed), "run (m/s)"),
+                    S(nameof(SoccerSettings.PlayerSpeedFactor), "your speed (× the run)"),
                     S(nameof(SoccerSettings.FarMeters), "runs, facing ahead, beyond (m)"),
                     S(nameof(SoccerSettings.SlowMeters), "slows within (m)"),
                     S(nameof(SoccerSettings.StopMeters), "stops within (m)"), S(nameof(SoccerSettings.StartMeters), "starts again beyond (m)"),
@@ -525,18 +526,17 @@ public static class TuningLayout
                 new("Dribbling", new TuningEntry[]
                 {
                     S(nameof(SoccerSettings.DribbleSpeed), "dribble speed (m/s)"),
-                    S(nameof(SoccerSettings.TouchMinSeconds), "touch interval min (s)"),
-                    S(nameof(SoccerSettings.TouchMaxSeconds), "touch interval max (s)"),
-                    S(nameof(SoccerSettings.TouchExtraSpeed), "touch ahead extra speed (m/s)"),
+                    S(nameof(SoccerSettings.DribbleTurnDegrees), "dribbler's turn (°/s)"),
                     S(nameof(SoccerSettings.ControlReach), "control reach (m)"),
                     S(nameof(SoccerSettings.LoseMeters), "loses control beyond (m)"),
                     S(nameof(SoccerSettings.DribbleAhead), "ball ahead of the feet (m)"),
-                    S(nameof(SoccerSettings.AssistShare), "assist cap (share of gravity)"),
-                    S(nameof(SoccerSettings.AssistReach), "assist reach (m)"),
+                    S(nameof(SoccerSettings.AssistShare), "spring's pull cap (share of gravity)"),
+                    S(nameof(SoccerSettings.AssistReach), "spring reach (m)"),
                 }),
                 new("Kicks and decisions", new TuningEntry[]
                 {
                     S(nameof(SoccerSettings.ChargeSeconds), "full charge time (s)"),
+                    S(nameof(SoccerSettings.KickReach), "the foot meets the ball within (m)"),
                     S(nameof(SoccerSettings.ConeDegrees), "kick cone half angle (degrees)"),
                     S(nameof(SoccerSettings.MinKickSpeed), "weakest kick (m/s)"),
                     S(nameof(SoccerSettings.MaxKickSpeed), "strongest kick (m/s)"),
@@ -558,9 +558,11 @@ public static class TuningLayout
                 new("Slide tackles", new TuningEntry[]
                 {
                     S(nameof(SoccerSettings.SlideSpeed), "slide burst speed (m/s)"),
+                    S(nameof(SoccerSettings.PlayerSlideSpeed), "your slide burst speed (m/s)"),
                     S(nameof(SoccerSettings.SlideSeconds), "slide slowdown time (s)"),
                     S(nameof(SoccerSettings.SlideGetUpSeconds), "getting up (s)"),
                     S(nameof(SoccerSettings.SlideCooldownSeconds), "tackle cooldown from start (s)"),
+                    S(nameof(SoccerSettings.PlayerSlideCooldownSeconds), "your slide cooldown from start (s)"),
                     S(nameof(SoccerSettings.SlideImmunitySeconds), "immunity after stun (s)"),
                     S(nameof(SoccerSettings.SlideBallSpeed), "tackled ball speed (m/s)"),
                     S(nameof(SoccerSettings.SlideSpreadDegrees), "ball deflection spread (degrees)"),
@@ -569,12 +571,23 @@ public static class TuningLayout
                     S(nameof(SoccerSettings.SlideConeDegrees), "NPC facing half angle (degrees)"),
                     S(nameof(SoccerSettings.SlideChance), "NPC chance per decision"),
                 }),
-                new("Possession and kick-off", new TuningEntry[]
+                new("Jumps and headers", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.JumpHeight), "jump height (m)"),
+                    S(nameof(SoccerSettings.JumpCooldownSeconds), "wait after landing (s)"),
+                    S(nameof(SoccerSettings.HeaderReach), "head meets the ball within (m)"),
+                    S(nameof(SoccerSettings.HeaderShotMeters), "heads at the goal within (m)"),
+                    S(nameof(SoccerSettings.HeaderPassMin), "heads to a team-mate from (m)"),
+                    S(nameof(SoccerSettings.HeaderPassMax), "heads to a team-mate up to (m)"),
+                    S(nameof(SoccerSettings.HeaderSpreadDegrees), "header spread (± degrees)"),
+                }),
+                new("Possession, kick-off and restarts", new TuningEntry[]
                 {
                     S(nameof(SoccerSettings.PossessionGrace), "a touch takes the ball after (s)"),
                     S(nameof(SoccerSettings.LooseSeconds), "untouched, nobody's after (s)"),
                     S(nameof(SoccerSettings.KickOffArrive), "kick-off: everyone within (m)"),
                     S(nameof(SoccerSettings.KickOffTimeout), "kick-off: or after (s)"),
+                    S(nameof(SoccerSettings.RestartDistance), "restart: opponents keep (m)"),
                     S(nameof(SoccerSettings.ThinkSeconds), "team brain: thinks every (s)"),
                 }),
             }),

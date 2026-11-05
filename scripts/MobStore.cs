@@ -154,6 +154,9 @@ public sealed class MobStore
     public readonly float[] SlideCooldown, SlideImmune;
     /// <summary>The ball already struck by this slide; prevents repeated hits.</summary>
     public readonly int[] SlideBall;
+    /// <summary>Seconds into a jump (0 on the ground), until it may jump again, and whether this jump headed the ball (<see cref="SoccerHeader"/>).</summary>
+    public readonly float[] Jump, JumpCooldown;
+    public readonly bool[] JumpHeaded;
     /// <summary>
     /// The XZ velocity (m/s) each mob moved at in the last step, written by the
     /// node after the world had its say (boulders, the step's length); the rig
@@ -250,6 +253,9 @@ public sealed class MobStore
         SlideCooldown = new float[capacity];
         SlideImmune = new float[capacity];
         SlideBall = new int[capacity];
+        Jump = new float[capacity];
+        JumpCooldown = new float[capacity];
+        JumpHeaded = new bool[capacity];
         Velocity = new Vector2[capacity];
         ShockSeed = new float[capacity];
         Lift = new float[capacity];
@@ -297,6 +303,8 @@ public sealed class MobStore
         Cooldown[i] = 0f;
         SlideCooldown[i] = SlideImmune[i] = 0f;
         SlideBall[i] = int.MinValue;
+        Jump[i] = JumpCooldown[i] = 0f;
+        JumpHeaded[i] = false;
         Velocity[i] = Vector2.Zero;
         uint seedRng = Rng[i] ^ 0x9e3779b9u;
         ShockSeed[i] = MobRandom.Next01(ref seedRng);
@@ -343,6 +351,9 @@ public sealed class MobStore
         SlideCooldown[i] = SlideCooldown[last];
         SlideImmune[i] = SlideImmune[last];
         SlideBall[i] = SlideBall[last];
+        Jump[i] = Jump[last];
+        JumpCooldown[i] = JumpCooldown[last];
+        JumpHeaded[i] = JumpHeaded[last];
         Velocity[i] = Velocity[last];
         ShockSeed[i] = ShockSeed[last];
         Lift[i] = Lift[last];

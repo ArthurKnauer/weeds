@@ -92,7 +92,9 @@ public sealed class SoccerMatch
     public int HumanId = PumpkinKicks.NoHitter;
     public SoccerHumanInput HumanInput;
     /// <summary>Match diagnostics: slide attempts and contacts, reset with the match.</summary>
-    public int Slides, SlideBodyHits, SlideBallHits;
+    public int Slides, SlideBodyHits, SlideBallHits, KickBodyHits, Headers;
+    /// <summary>Goals scored by each team (index <see cref="SoccerTeams.TeamOf"/>), own goals counting for the other.</summary>
+    public readonly int[] Score = new int[SoccerTeams.Count];
     /// <summary>The team taking the kick-off, the seconds since it was called, and whether it may be taken (everyone in place, or the timeout).</summary>
     public int KickingTeam;
     public float KickOffClock;
@@ -114,7 +116,7 @@ public sealed class SoccerMatch
     /// </summary>
     public int Dribbler = PumpkinKicks.NoHitter, DribbleBall = int.MinValue, DribbleHitter = PumpkinKicks.NoHitter, SeenTouches;
     public Vector2 DribbleDir, DribbleHeading;
-    public float TouchClock, DecideClock;
+    public float DecideClock;
 
     /// <summary>Nobody dribbles any more.</summary>
     public void EndDribble() => Dribbler = PumpkinKicks.NoHitter;
@@ -127,7 +129,8 @@ public sealed class SoccerMatch
         Restart.Kind = SoccerRestartKind.None;
         Restart.Delivered = false;
         HumanId = PumpkinKicks.NoHitter;
-        Slides = SlideBodyHits = SlideBallHits = 0;
+        Slides = SlideBodyHits = SlideBallHits = KickBodyHits = Headers = 0;
+        Array.Clear(Score);
         Possession = SoccerPossession.None;
         Ball = Vector2.Zero;
         BallId = ScoredBall = int.MinValue;
@@ -147,11 +150,25 @@ public sealed class SoccerMatch
         EndDribble();
     }
 
-    /// <summary>A goal into goal <paramref name="goal"/>: the team defending it (<see cref="SoccerTeams.Defends"/>) kicks off.</summary>
+    /// <summary>
+    /// A goal into goal <paramref name="goal"/>: the team defending it (<see cref="SoccerTeams.Defends"/>) kicks off. Everyone
+    /// runs to its kick-off spot while the ghost brings the ball; play starts once it is down (<see cref="BallDropped"/>).
+    /// </summary>
     public void Scored(int goal)
     {
+        Score[1 - goal]++; // team t defends goal t: the other team scored
         ScoredBall = BallId;
         KickOff(goal);
+    }
+
+    /// <summary>The ghost set the scored ball down on the centre spot: play on at once, whoever gets there.</summary>
+    public void BallDropped()
+    {
+        if (Phase != SoccerPhase.KickOff)
+            return;
+        Phase = SoccerPhase.Play;
+        KickOffReady = true;
+        Thinking = 0f;
     }
 }
 
@@ -300,6 +317,8 @@ public static class SoccerTeams
             {
                 if (store.Action[i] != MobAction.Play) MobBrain.BeginPlay(store, i);
                 if (SoccerRestart.IsTaker(store, i)) store.Spot[i] = match.Restart.Waiting;
+                else if (match.Restart.Kind != SoccerRestartKind.Centre) // nobody crowds the taker
+                    store.Spot[i] = SoccerRestart.KeepAway(store.Spot[i], match.Restart.Spot, SoccerRestart.Distance(match, team), match.Restart.Inward);
                 continue;
             }
             bool chaser = store.Id[i] == match.Chaser[team];
@@ -378,7 +397,7 @@ public static class SoccerTeams
                 if (!MobBrain.Overridable(store, i) && i != swinging)
                     continue;
                 MobKindSettings kind = kinds[(int)store.Kind[i]];
-                SoccerPlay.Intercept(store.Position[i], MathF.Max(0.1f, settings.RunSpeed) * store.Stats[i].PaceFactor(settings),
+                SoccerPlay.Intercept(store.Position[i], MathF.Max(0.1f, settings.RunSpeed) * SoccerHuman.Pace(store, i),
                     ball, rollDeceleration, gravity, settings.ControlReach * store.Scale[i], out seconds[i]);
             }
             float run = MathF.Max(0.1f, kinds[(int)MobGoalie.Keepers[team]].KickRunSpeed);
@@ -436,10 +455,21 @@ public static class SoccerTeams
         SoccerMatch match = store.Soccer;
         SoccerSettings settings = match.Settings;
         Vector2 offset = senses.WorldOffset, at = store.Position[i] + offset;
-        Vector2 to = store.Spot[i] - at;
-        float distance = to.Length();
         int team = TeamOf(store.Kind[i]);
         bool hurry = team >= 0 && (store.Id[i] == match.Chaser[team] || store.Id[i] == match.Presser[team]);
+        Vector2 target = store.Spot[i];
+        // At a restart one inside the ring round the ball's spot hurries straight out first.
+        if (team >= 0 && match.Restart.Active && match.Restart.Kind != SoccerRestartKind.Centre && !SoccerRestart.IsTaker(store, i))
+        {
+            float keep = SoccerRestart.Distance(match, team);
+            if (at.DistanceSquaredTo(match.Restart.Spot) < keep * keep)
+            {
+                target = SoccerRestart.KeepAway(at, match.Restart.Spot, keep + 0.5f, match.Restart.Inward);
+                hurry = true;
+            }
+        }
+        Vector2 to = target - at;
+        float distance = to.Length();
         if (store.Left[i] > 0f ? distance > settings.StartMeters : distance < settings.StopMeters)
             store.Left[i] = store.Left[i] > 0f ? 0f : 1f;
         Vector2 step = Vector2.Zero;
@@ -447,7 +477,7 @@ public static class SoccerTeams
         if (store.Left[i] == 0f && distance > 1e-4f)
         {
             far = distance > settings.FarMeters;
-            float speed = MathF.Max(0f, hurry || far ? settings.RunSpeed : settings.JogSpeed) * store.Stats[i].PaceFactor(settings);
+            float speed = MathF.Max(0f, hurry || far ? settings.RunSpeed : settings.JogSpeed) * SoccerHuman.Pace(store, i);
             float slow = settings.SlowMeters > 0f ? Math.Clamp(distance / settings.SlowMeters, MinSlowShare, 1f) : 1f;
             step = to / distance * MathF.Min(speed * slow * dt, distance);
         }

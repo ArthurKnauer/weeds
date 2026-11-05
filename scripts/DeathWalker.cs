@@ -14,7 +14,7 @@ public partial class DeathWalker : Node3D
     public override void _EnterTree() => WorldOrigin.Shifted += Shift;
     public override void _ExitTree() { WorldOrigin.Shifted -= Shift; _avatar?.Dispose(); }
     private void Shift(Vector3 shift) => GlobalPosition -= shift;
-    public override void _Ready() => _avatar = new PlayerAvatar(this, true) { GroundedStyle = true };
+    public override void _Ready() => _avatar = new PlayerAvatar(this, true) { GroundedStyle = true, Size = 2f }; // twice the player's Death (2026-11-05)
     public override void _Process(double delta)
     {
         if (Goals.Field is not PlayingField field || Ground is not IGround ground || _avatar == null) return;

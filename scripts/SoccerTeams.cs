@@ -95,6 +95,8 @@ public sealed class SoccerMatch
     public float HumanHeld;
     /// <summary>Match diagnostics: slide attempts and contacts, reset with the match.</summary>
     public int Slides, SlideBodyHits, SlideBallHits, KickBodyHits, Headers, KeeperCatches;
+    /// <summary>Match diagnostics: passes and completed passes per team (<see cref="SoccerPassCount"/>), reset with the match.</summary>
+    public readonly SoccerPassCount Passes = new();
     /// <summary>Goals scored by each team (index <see cref="SoccerTeams.TeamOf"/>), own goals counting for the other.</summary>
     public readonly int[] Score = new int[SoccerTeams.Count];
     /// <summary>The team taking the kick-off, the seconds since it was called, and whether it may be taken (everyone in place, or the timeout).</summary>
@@ -161,6 +163,7 @@ public sealed class SoccerMatch
         Restart.Delivered = false;
         HumanId = PumpkinKicks.NoHitter;
         Slides = SlideBodyHits = SlideBallHits = KickBodyHits = Headers = KeeperCatches = 0;
+        Passes.Reset();
         EndHold();
         Array.Clear(Score);
         Possession = SoccerPossession.None;
@@ -214,7 +217,8 @@ public sealed class SoccerMatch
 /// ball first (<see cref="ChooseChaser"/>, with hysteresis), and defending a presser; then each field player is
 /// set to its job: the chaser dribbles, passes or shoots (<see cref="SoccerPlay.Decide"/>; a goalie
 /// clearing it in its zone keeps it from its team's chaser), the others go to their spots (<see cref="MobAction.Play"/>,
-/// <see cref="Move"/>), facing the ball. Plain static functions over the store; nothing allocated per step.
+/// <see cref="Move"/>), facing the ball: home spots, but with the ball its midfielders and forwards go to support spots
+/// offering a pass (<see cref="SoccerSupport"/>). Plain static functions over the store; nothing allocated per step.
 /// The ball remains a rigid body; dribbling uses touches and a weak assist.
 /// </summary>
 public static class SoccerTeams
@@ -322,6 +326,16 @@ public static class SoccerTeams
 
         if (!match.Restart.Active) SoccerDribble.Update(store, hasBall, ball, field, offset);
         int dribbler = SoccerDribble.IndexOf(store, match.Dribbler);
+        // Diagnostics: is the pass under way completed (a goalie holding the ball is unseen: it took it)?
+        if (match.Passes.Pending)
+        {
+            int holder = SoccerDribble.IndexOf(store, match.Keeper);
+            if (holder >= 0)
+                match.Passes.Took(match.Keeper, TeamOf(store.Kind[holder]));
+            else if (balls.Length > 0)
+                match.Passes.Watch(balls[0], TeamOfMob(store, balls[0].Toucher), match.Dribbler,
+                    dribbler >= 0 ? TeamOf(store.Kind[dribbler]) : -1, match.Restart.Active);
+        }
         if (dribbler >= 0)
         {
             match.Possession.Team = match.Possession.Toucher = TeamOf(store.Kind[dribbler]);
@@ -394,7 +408,7 @@ public static class SoccerTeams
         return true;
     }
 
-    // The home (or kick-off) spots, and per team its chaser and presser.
+    // The home (or kick-off) spots, per team its chaser and presser, and the support spots of the team with the ball.
     private static void Think(MobStore store, MobKindSettings[] kinds, PlayingField field, Vector2 offset, SoccerMatch match,
         bool hasBall, in KickablePumpkin ball, float rollDeceleration, float gravity)
     {
@@ -404,6 +418,8 @@ public static class SoccerTeams
             ballAt = match.Ball; // carried off by the ghost: where it was last
         if (match.Restart.Active && match.Restart.Kind != SoccerRestartKind.Centre)
             ballAt = match.Restart.Spot; // out of play: everyone takes up its place for the restart
+        Span<Vector2> previous = stackalloc Vector2[store.Count];
+        store.Spot.AsSpan(0, store.Count).CopyTo(previous);
         for (int i = 0; i < store.Count; i++)
         {
             int team = store.Role[i] >= 0 ? TeamOf(store.Kind[i]) : -1;
@@ -463,6 +479,53 @@ public static class SoccerTeams
             if (presser >= 0 && store.Position[presser].DistanceTo(ball.Position) <= settings.PressureReach)
                 match.Presser[team] = store.Id[presser];
         }
+        // The team with the ball (in play, held by its goalie, or its restart): its midfielders and forwards offer passes.
+        int attacking = match.Possession.Team;
+        if (settings.SupportSpots && match.Phase != SoccerPhase.KickOff && attacking >= 0
+            && (hasBall || match.Keeper != PumpkinKicks.NoHitter || match.Restart.Active))
+            Support(store, field, offset, match, attacking, ballAt, previous, rollDeceleration);
+    }
+
+    // Team `team`'s support spots (SoccerSupport) round the ball at `ball` (world XZ): forwards first, then midfielders, each
+    // kept apart from the spots taken before it (the defenders' home spots, the human where it stands); not the chaser, the
+    // dribbler or the human.
+    private static void Support(MobStore store, PlayingField field, Vector2 offset, SoccerMatch match, int team, Vector2 ball,
+        ReadOnlySpan<Vector2> previous, float rollDeceleration)
+    {
+        int attacks = Attacks(team);
+        Span<Vector2> opponents = stackalloc Vector2[store.Count], defenders = stackalloc Vector2[store.Count], taken = stackalloc Vector2[store.Count];
+        int o = 0, d = 0, n = 0;
+        for (int i = 0; i < store.Count; i++)
+        {
+            int t = TeamOf(store.Kind[i]);
+            if (t < 0 || (store.Role[i] < 0 && store.Goal[i] < 0))
+                continue;
+            Vector2 at = store.Position[i] + offset;
+            if (t != team)
+            {
+                opponents[o++] = at;
+                if (store.Role[i] >= 0)
+                    defenders[d++] = at;
+            }
+            else if (store.Id[i] == match.HumanId)
+                taken[n++] = at;
+            else if (store.Role[i] >= 0 && !SoccerSupport.Supports((SoccerRole)(store.Role[i] % SoccerFormation.Roles)))
+                taken[n++] = store.Spot[i];
+        }
+        float last = SoccerSupport.LastDefender(field, attacks, defenders[..d]);
+        foreach (SoccerLine line in (ReadOnlySpan<SoccerLine>)[SoccerLine.Attack, SoccerLine.Midfield])
+            for (int i = 0; i < store.Count; i++)
+            {
+                if (store.Role[i] < 0 || TeamOf(store.Kind[i]) != team || store.Id[i] == match.HumanId
+                    || store.Id[i] == match.Chaser[team] || store.Id[i] == match.Dribbler)
+                    continue;
+                var role = (SoccerRole)(store.Role[i] % SoccerFormation.Roles);
+                if (SoccerFormation.LineOf(role) != line)
+                    continue;
+                store.Spot[i] = SoccerSupport.Spot(field, attacks, role, ball, store.Spot[i], previous[i], opponents[..o], last,
+                    taken[..n], match.Settings, rollDeceleration, out _);
+                taken[n++] = store.Spot[i];
+            }
     }
 
     /// <summary>

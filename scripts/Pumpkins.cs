@@ -851,6 +851,8 @@ public partial class Pumpkins : Node3D
         pumpkin.LastHitter = pumpkin.Toucher = happened.Mob;
         pumpkin.Touches++;
         pumpkin.Receiver = happened.Target;
+        if (happened.Target >= 0)
+            matchStore.Soccer.Passes.Kicked(happened.Mob, SoccerTeams.TeamOfMob(matchStore, happened.Mob), pumpkin.Touches);
         SoccerKicked?.Invoke(happened);
         Kicked?.Invoke(p);
     }

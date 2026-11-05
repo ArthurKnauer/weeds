@@ -271,6 +271,22 @@ public sealed class SoccerSettings
     public float RestartDistance { get; set; } = 9.15f;
     /// <summary>After this long out of play (s) the ball and its restart's taker vanish in a puff and appear on the spot (the user's call, 2026-11-05).</summary>
     public float RestartTeleportSeconds { get; set; } = 2f;
+    /// <summary>
+    /// Support spots (<see cref="SoccerSupport"/>): while its team has the ball, a midfielder or forward that doesn't go for it
+    /// takes the best spot up to <see cref="SupportReachMeters"/> from its home spot, <see cref="SupportMinMeters"/> …
+    /// <see cref="SupportMaxMeters"/> from the ball, whose line from the ball a low pass beats every opponent along by
+    /// <see cref="SupportMarginSeconds"/> (s) (or a lob landing there), <see cref="SupportSpacingMeters"/> from the team-mates' spots, weighing <see cref="SupportAheadWeight"/>
+    /// per 10 m ahead of the ball; a forward also looks <see cref="SupportBehindMeters"/> behind the opponents' last defender.
+    /// </summary>
+    public bool SupportSpots { get; set; } = true;
+    public float SupportMinMeters { get; set; } = 10f;
+    public float SupportMaxMeters { get; set; } = 30f;
+    public float SupportReachMeters { get; set; } = 12f;
+    public float SupportMarginSeconds { get; set; } = 0.1f;
+    public float SupportSpacingMeters { get; set; } = 8f;
+    public float SupportAheadWeight { get; set; } = 1f;
+    public float SupportBehindMeters { get; set; } = 4f;
+
     /// <summary>How often (s) the team brain picks the chasers and the home spots anew.</summary>
     public float ThinkSeconds { get; set; } = 0.2f;
 
@@ -397,8 +413,8 @@ public static class SoccerFormation
         return world;
     }
 
-    // A point of the team's frame kept `margin` m inside the lines.
-    private static Vector2 Inside(PlayingField field, Vector2 team, float margin)
+    /// <summary>A point of the team's frame kept <paramref name="margin"/> m inside the lines.</summary>
+    public static Vector2 Inside(PlayingField field, Vector2 team, float margin)
     {
         float ma = MathF.Min(0.5f, margin / field.Length), mc = MathF.Min(0.5f, margin / field.Width);
         return new Vector2(Math.Clamp(team.X, ma, 1f - ma), Math.Clamp(team.Y, mc, 1f - mc));

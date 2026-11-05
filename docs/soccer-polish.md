@@ -118,21 +118,21 @@ test.
 
 ### 5. Attacking support and pass completion
 
-- [ ] Measure first: the match probe counts **completed passes** (the
+- [x] Measure first: the match probe counts **completed passes** (the
   receiver or a team-mate of the passer takes the ball next, before an
   opponent or an out) and their share, per team. Baseline: three 90 s runs
   with different seeds (`--mob-seed` or the fixture's seed option, whatever
   exists; add one if needed), goals, passes, completed share.
-- [ ] Support spots when a team has the ball (`SoccerTeams.Think`): the
+- [x] Support spots when a team has the ball (`SoccerTeams.Think`): the
   non-chasing midfielders and forwards move to spots that offer an open
   passing line from the ball (no opponent near the line), 10–30 m away,
   ahead of the ball where possible, spread out (not two in one spot), inside
   the field, within their role's band; forwards run into space behind the
   opponents' last defender (no offside). Defenders hold their shape.
   Tunables in a new F7 section.
-- [ ] Tests: support spots have open lines and stay in their bands; two
+- [x] Tests: support spots have open lines and stay in their bands; two
   players don't share a spot.
-- [ ] Measure again the same way; report the before/after table. More
+- [x] Measure again the same way; report the before/after table. More
   completed passes and goals are the aim; if they don't improve, say so.
 
 ### 6. Physics-side tests
@@ -358,4 +358,69 @@ test.
   ghost stays on patrol, the NPC kicks in, the scored ball returns) and the
   human taker tests (not driven before its teleport, put behind the spot,
   its kick restarts play). Full suite 289 pass, 0 fail.
+
+- **Task 5 (attacking support and pass completion)**:
+  - **Pass count** (`scripts/SoccerPassCount.cs`, `SoccerMatch.Passes`, reset with the match): `Pumpkins.Happen` reports
+    every accepted kick with a receiver (`Target >= 0`, as the probe's `passes`) as a pass of the kicker's team;
+    `SoccerTeams.Step` watches it every step: the next one to take the ball other than the passer decides it (a new
+    `KickablePumpkin.Touches` with its `Toucher`: kicks, headers, tackles, catches and body contacts all set it; a new
+    dribbler; the goalie holding it, which hides the ball): completed when of the passer's team, lost when an
+    opponent's or the player's hit; out of play or a goal (`Restart.Active`) loses it, and so does the passer's next
+    kick before anyone else touched it. The probe prints `completed=` in its lines and a `MATCH PASSES` line (per
+    team and overall, completed/passes and the share), and takes `--soccer-support=off` (the before, for A/B runs).
+  - **Support spots** (`scripts/SoccerSupport.cs`, called from `SoccerTeams.Think` → `Support` after the chasers):
+    while a team has the ball (`Possession.Team`; in play, its goalie holding it, or its restart; not in a kick-off),
+    its midfielders and forwards other than the chaser, the dribbler and the human pick a spot (forwards first, then
+    midfielders, each spaced from the spots taken before it: the defenders' home spots, the human where it stands).
+    Candidates: the home spot, 3 rings of 8 points up to `SupportReachMeters` round it, the last spot, and for a forward
+    three points `SupportBehindMeters` behind the opponents' last field player (`LastDefender`, up to twice the reach);
+    each kept in the role's band and the field margin (`Keep`). A candidate must lie `SupportMinMeters`–`SupportMaxMeters`
+    from the ball, `SupportSpacingMeters` from the spots taken, not marked (`MarkedMeters`), and be **open by the
+    passer's own test** (`SoccerSupport.Open`): a low pass there beats every opponent (goalie too, at the run speed)
+    by `SupportMarginSeconds` (`SoccerPlay.LineMargin`), else a lob landing there does by that plus `LobPenalty` 0.5 s.
+    Score: `SupportAheadWeight` per 10 m ahead of the ball, −0.5 per 10 m from home, up to +1 for an open margin,
+    +1 for a forward behind the last defender, +0.3 near the last spot (no flicker). **None open**: the least cut
+    candidate when it beats the home spot's margin by `FallbackGain` 0.25 s, else the home spot. Defenders, the other
+    team and a team without the ball keep their home spots; room for the human, the restart rings and the kick-off
+    spots still apply on top (they act on `Spot` later, in `Step`/`Move`).
+  - Why the fallback and the lob: a first version used a plain 3 m lane round the line; with the pass model (a low
+    pass slows to arrive at 4 m/s, so 20 m take about 3 s, and opponents run 7 m/s after 0.35 s) nearly every line is
+    cut by someone standing still in a compact shape, so almost no spot was found (seen in the scene test). The spot
+    now uses the same margin as `ChoosePass`, so what it offers is what the passer will take.
+  - **Bug fixed on the way**: `SoccerPlay.Lead`, `SoccerPlay.Clearance` and `MobGoalie.Punt` kept their aim with
+    `field.Nearest(at, FieldInset)`, which is the field *widened* by 2 m: a lead or clearance near a line could be
+    aimed 2 m outside. Now `-FieldInset` (inside, as the comments said). It did not change any of the measured matches.
+  - Tunables: F7 → Mobs → Soccer → **Support spots: offering a pass with the ball** (on/off, from the ball 10–30 m,
+    from home 12 m, margin 0.1 s, spacing 8 m, ahead weight 1, forwards past the last defender 4 m). Screenshot
+    (local): `docs/visual/2026-11-05-soccer-support/tuning-support.png`.
+  - Tests (`tests/TestRunner.SoccerSupport.cs`): a midfielder whose home line is blocked takes an open spot 10–30 m
+    from the ball, ahead of it, in its band and the field, within its reach; a defender keeps its home spot; two
+    players round one home spot are 8 m apart; a forward's spot lies behind the last defender, open; in the team brain
+    (one step after a think) the team with the ball moves at least three supporters, at least one to an open spot,
+    the others less cut than at home, all in their bands, 10–30 m from the ball and spaced, while its defenders and
+    the other team stay on their home spots, and with nobody's ball everyone (but the chasers) stays home; the pass
+    count's rules. The brain test failed with the support off (0 spots moved). Soccer filter 69 pass; full suite
+    **293 pass, 0 fail** (the new baseline). Build 0 warnings.
+  - **Matches** (90 s, fixed 60 FPS, `--spectator`, `--mob-seed=1/2/3`, the rest as in the plan's command). Before =
+    the old code; `--soccer-support=off` on the new code reproduced it exactly (deterministic, the count changes
+    nothing):
+
+    | seed | before: goals, completed/passes | after: goals, completed/passes |
+    |------|---------------------------------|--------------------------------|
+    | 1    | 0, 1/1                          | 0, 0/3                         |
+    | 2    | 0, 3/6                          | 0, 8/8                         |
+    | 3    | 0, 1/3                          | 0, 6/7                         |
+    | all  | **0, 5/10 (50 %)**              | **0, 14/18 (78 %)**            |
+
+    Also 300 s with seeds 4 and 5 (off / on, both with the inset fix): passes 14+17 = 31 / 23+30 = 53, completed
+    10+11 = 21 / 12+15 = 27 (68 % / 51 %), goals 1+0 = 1 / 1+1 = 2. So: clearly more passes and more completed
+    passes; the share went up in the 90 s runs and down in the long ones (many more passes tried, more of them lobs to
+    spots only a lob reaches); **goals did not measurably improve** (0 → 0 in the 90 s runs, 1 → 2 in 600 s, too few
+    to tell). Adjustments tried: (a) the inset fix: no change in any run; (b) `SupportAheadWeight` 2: 13/22 completed
+    (59 %), no goals, worse than 1, so 1 stays. No script errors in any run.
+  - For the next tasks: goals stay rare (a few per 10 minutes); what limits them looks like the shooting and the
+    dribbling against a compact defence rather than the support. Low passes are slow (`PassArriveSpeed` 4 m/s), so
+    most lines count as cut, which keeps passes few; `PassArriveSpeed`, `LobPenalty` or a low-only support test are the
+    next knobs if the user wants more passing. Not smoke-tested; how the support runs look is for the user to judge
+    in play (F7 → Soccer → Support spots toggles them).
 

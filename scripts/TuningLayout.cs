@@ -503,6 +503,17 @@ public static class TuningLayout
                     S(nameof(SoccerSettings.MidfieldFrom), "midfield from"), S(nameof(SoccerSettings.MidfieldTo), "midfield to"),
                     S(nameof(SoccerSettings.AttackFrom), "attack from"), S(nameof(SoccerSettings.AttackTo), "attack to"),
                 }),
+                new("Support spots: offering a pass with the ball", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.SupportSpots), "midfielders and forwards offer passes"),
+                    S(nameof(SoccerSettings.SupportMinMeters), "from the ball at least (m)"),
+                    S(nameof(SoccerSettings.SupportMaxMeters), "from the ball at most (m)"),
+                    S(nameof(SoccerSettings.SupportReachMeters), "from the home spot at most (m)"),
+                    S(nameof(SoccerSettings.SupportMarginSeconds), "the pass beats every opponent by (s)"),
+                    S(nameof(SoccerSettings.SupportSpacingMeters), "apart from team-mates' spots (m)"),
+                    S(nameof(SoccerSettings.SupportAheadWeight), "weight of being ahead of the ball"),
+                    S(nameof(SoccerSettings.SupportBehindMeters), "forwards: past the last defender (m)"),
+                }),
                 new("Running to the spot", new TuningEntry[]
                 {
                     S(nameof(SoccerSettings.JogSpeed), "jog (m/s)"), S(nameof(SoccerSettings.RunSpeed), "run (m/s)"),

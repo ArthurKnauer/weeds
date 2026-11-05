@@ -350,7 +350,7 @@ public static class MobGoalie
         SoccerSettings s = store.Soccer.Settings;
         Vector2 forward = GoalOf(field, store.Goal[i]).Inward, side = new(-forward.Y, forward.X);
         float spread = MobRandom.Range(ref store.Rng[i], -SoccerPlay.ClearanceSpread, SoccerPlay.ClearanceSpread);
-        Vector2 aim = field.Nearest(ball + forward * MathF.Max(0f, s.ClearanceMeters) + side * spread, SoccerPlay.FieldInset);
+        Vector2 aim = field.Nearest(ball + forward * MathF.Max(0f, s.ClearanceMeters) + side * spread, -SoccerPlay.FieldInset);
         return new SoccerKickPlan(SoccerKickKind.Lob, aim, SoccerPlay.LobSpeed(ball.DistanceTo(aim), gravity, s));
     }
 

@@ -252,7 +252,7 @@ public static class SoccerPlay
             }
             at = receiver.At + receiver.Velocity * seconds;
             if (field != null)
-                at = field.Nearest(at, FieldInset);
+                at = field.Nearest(at, -FieldInset);
         }
         return at;
     }
@@ -457,7 +457,7 @@ public static class SoccerPlay
         (_, Vector2 inward) = MobGoalie.GoalOf(s.Field, s.Attacks);
         Vector2 forward = -inward, side = new(-forward.Y, forward.X);
         Vector2 aim = s.Field.Nearest(s.Ball + forward * MathF.Max(0f, settings.ClearanceMeters)
-            + side * MobRandom.Range(ref rng, -ClearanceSpread, ClearanceSpread), FieldInset);
+            + side * MobRandom.Range(ref rng, -ClearanceSpread, ClearanceSpread), -FieldInset);
         return new SoccerKickPlan(SoccerKickKind.Lob, aim, LobSpeed(s.Ball.DistanceTo(aim), s.Gravity, settings));
     }
 

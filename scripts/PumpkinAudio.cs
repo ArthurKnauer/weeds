@@ -29,6 +29,8 @@ public partial class PumpkinAudio : Node3D
     [Export(PropertyHint.Range, "-40,24,0.5")] public float GoalVolumeDb { get; set; } = 6f;
     /// <summary>A kick that met no ball: one of the eight whooshes (kick_air_NN.wav, from kick_air_8.wav by tools/split_sounds.py --floor -48), at the kicker's knee.</summary>
     [Export(PropertyHint.Range, "-40,24,0.5")] public float AirKickVolumeDb { get; set; } = 0f;
+    /// <summary>A puff of smoke at a restart (<see cref="Pumpkins.Poofed"/>): poof.wav as the ball or the taker vanishes, poof_reversed.wav as it appears.</summary>
+    [Export(PropertyHint.Range, "-40,24,0.5")] public float PoofVolumeDb { get; set; } = 0f;
     /// <summary>Bounces slower than this (m/s, into the ground) are silent.</summary>
     [Export(PropertyHint.Range, "0,10,0.1")] public float MinHitSpeed { get; set; } = 1f;
     /// <summary>A bounce this fast (m/s) or faster plays at full volume; slower ones by their share of it (in amplitude).</summary>
@@ -46,7 +48,7 @@ public partial class PumpkinAudio : Node3D
     /// <summary>The voice to try first: the one after the last started, so the busy one taken is the longest-playing.</summary>
     private int _next;
     private AudioStream _kickFirst = null!, _kickSecond = null!;
-    private AudioStreamRandomizer _hits = null!, _skeletonHits = null!, _goal = null!, _airKicks = null!;
+    private AudioStreamRandomizer _hits = null!, _skeletonHits = null!, _goal = null!, _airKicks = null!, _poof = null!, _poofReversed = null!;
     /// <summary>The skeleton's hit sound plays this high (m) above its feet: the chest, where the rattle plays.</summary>
     private const float SkeletonHitHeight = 1.2f;
 
@@ -76,6 +78,8 @@ public partial class PumpkinAudio : Node3D
         _skeletonHits = SoundFiles.Variants("hit_by_ball", RandomPitch);
         _goal = SoundFiles.Variants("goal", 1f);
         _airKicks = SoundFiles.Variants("kick_air", RandomPitch);
+        _poof = SoundFiles.Variants("poof", 1f);
+        _poofReversed = SoundFiles.Variants("poof_reversed", 1f);
         _voices = new AudioStreamPlayer3D[Math.Max(2, Voices)];
         for (int v = 0; v < _voices.Length; v++)
         {
@@ -88,6 +92,7 @@ public partial class PumpkinAudio : Node3D
         Pumpkins.PostHit += OnPostHit;
         Pumpkins.Scored += OnScored;
         Pumpkins.AirKicked += OnAirKicked;
+        Pumpkins.Poofed += OnPoofed;
     }
 
     public override void _ExitTree()
@@ -100,6 +105,13 @@ public partial class PumpkinAudio : Node3D
         Pumpkins.PostHit -= OnPostHit;
         Pumpkins.Scored -= OnScored;
         Pumpkins.AirKicked -= OnAirKicked;
+        Pumpkins.Poofed -= OnPoofed;
+    }
+
+    private void OnPoofed(Vector3 at, bool appearing)
+    {
+        if (Audible(at))
+            Play(appearing ? _poofReversed : _poof, at, PoofVolumeDb, 1f);
     }
 
     private void OnAirKicked(Vector3 feet)

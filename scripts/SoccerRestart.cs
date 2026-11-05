@@ -7,16 +7,19 @@ namespace Meadow;
 public enum SoccerRestartKind : byte { None, KickIn, Corner, GoalKick, Centre }
 
 /// <summary>
-/// The ball and taker retain their identities throughout a delivery. The ball rolls on out of play until it is
-/// collected: by the taker (<see cref="ByTaker"/>, carrying it, <see cref="Held"/>) when it gets it there first, else by
-/// the ghost; either sets it down at <see cref="Spot"/> (<see cref="Delivered"/>).
+/// A restart: its ball rolls on out of play while everyone takes up its place, and after
+/// <see cref="SoccerSettings.RestartTeleportSeconds"/> (<see cref="Waited"/>) the ball and its taker vanish in a puff of
+/// smoke and appear on <see cref="Spot"/> and behind it at <see cref="Waiting"/> (<see cref="Pumpkins"/>,
+/// <see cref="Delivered"/>). After a goal (<see cref="SoccerRestartKind.Centre"/>) the ghost carries the ball to the centre.
 /// </summary>
 public sealed class SoccerRestartState
 {
     public SoccerRestartKind Kind;
     public int Team, Taker = PumpkinKicks.NoHitter, Ball;
     public Vector2 Spot, Waiting, Inward;
-    public bool Delivered, ByTaker, Held;
+    public bool Delivered;
+    /// <summary>Seconds the ball has been out of play, waiting to be teleported (from 0 again when knocked off its spot).</summary>
+    public float Waited;
     public bool Active => Kind != SoccerRestartKind.None;
 }
 
@@ -171,43 +174,15 @@ public static class SoccerRestart
         return centre + (off.LengthSquared() > 1e-8f ? off.Normalized() : fallback) * radius;
     }
 
-    /// <summary>The ghost's lead before it flies (the dive and pick-up) and its climb with the ball, for <see cref="TakerCollects"/>.</summary>
-    public const float GhostOverheadSeconds = 1.5f;
-
-    /// <summary>
-    /// Whether the taker (at <paramref name="taker"/>, running at <paramref name="runSpeed"/>) has the ball at
-    /// <paramref name="ball"/> back at its waiting spot <paramref name="waiting"/> no later than the ghost at
-    /// <paramref name="ghost"/> (null: none) would set it down at <paramref name="spot"/> while the taker walks there. World XZ.
-    /// </summary>
-    public static bool TakerCollects(Vector2 taker, Vector2 waiting, Vector2 spot, Vector2 ball, Vector2? ghost, float runSpeed)
-    {
-        if (ghost is not Vector2 g)
-            return true;
-        float run = MathF.Max(0.1f, runSpeed);
-        float byTaker = (taker.DistanceTo(ball) + ball.DistanceTo(waiting)) / run;
-        // At its arc speed, plus the time lost speeding up from the patrol to it.
-        float v = GhostFlight.ArcSpeed, v0 = MathF.Min(GhostFlight.PatrolSpeed, v);
-        float speedUp = (v - v0) / GhostFlight.ArcAcceleration - (v * v - v0 * v0) / (2f * GhostFlight.ArcAcceleration * v);
-        float flight = (g.DistanceTo(ball) + ball.DistanceTo(spot) + 2f * GhostFlight.BallClimb) / v + speedUp + GhostOverheadSeconds;
-        return byTaker <= MathF.Max(flight, taker.DistanceTo(waiting) / run);
-    }
-
     /// <summary>Whether mob <paramref name="id"/> may restart play: always in play; in a restart only its taker, once the ball lies on the spot.</summary>
     public static bool MayPlay(SoccerMatch match, int id) => !match.Restart.Active || (match.Restart.Delivered && match.Restart.Taker == id);
     public static bool IsTaker(MobStore store, int i) => store.Soccer.Restart.Active && store.Soccer.Restart.Taker == store.Id[i];
 
-    /// <summary>Whether the restart's taker is the human: it is never driven, the ghost fetches the ball for it and sets it down without waiting.</summary>
-    public static bool HumanTakes(MobStore store) =>
-        store.Soccer.Restart.Active && store.Soccer.HumanId != PumpkinKicks.NoHitter && store.Soccer.Restart.Taker == store.Soccer.HumanId;
-
-    /// <summary>Whether the restart's taker may collect the ball itself (when sooner than the ghost): an NPC taker, never the human.</summary>
-    public static bool TakerMayCollect(MobStore store) => store.Soccer.Restart.Active && !HumanTakes(store);
-
-    /// <summary>Whether the ball may be set down on the spot: after a goal, for the human taker (it walks there itself) or once an NPC taker waits behind the spot.</summary>
+    /// <summary>Whether the ball may be set down on the spot: after a goal at once, else once the taker stands behind the spot.</summary>
     public static bool Ready(MobStore store, Vector2 offset)
     {
         SoccerRestartState r = store.Soccer.Restart;
-        if (r.Kind == SoccerRestartKind.Centre || HumanTakes(store)) return true;
+        if (r.Kind == SoccerRestartKind.Centre) return true;
         int i = SoccerDribble.IndexOf(store, r.Taker);
         return i >= 0 && store.Action[i] != MobAction.Stunned && (store.Position[i] + offset).DistanceTo(r.Waiting) < 0.65f;
     }
@@ -224,19 +199,18 @@ public static class SoccerRestart
         store.Soccer.Thinking = 0f;
     }
 
-    /// <summary>The NPC taker collects the ball or waits outside for it, then kicks in (the human taker moves under its input instead).</summary>
+    /// <summary>
+    /// The NPC taker heads for its place behind the spot (the teleport may get there first), then kicks in once the ball
+    /// lies there (the human taker moves under its input instead).
+    /// </summary>
     public static void DriveTaker(MobStore store, int i, in MobSenses senses, float dt, List<MobEvent>? events)
     {
         SoccerRestartState r = store.Soccer.Restart;
         SoccerSettings s = store.Soccer.Settings;
-        Vector2 goal = r.Waiting;
-        if (r.ByTaker && !r.Held && !r.Delivered)
-            foreach (KickablePumpkin b in senses.BallSpan)
-                if (b.Id == r.Ball) goal = b.Position + senses.WorldOffset; // run to the ball to pick it up
-        Vector2 to = goal - (store.Position[i] + senses.WorldOffset);
+        Vector2 to = r.Waiting - (store.Position[i] + senses.WorldOffset);
         float distance = to.Length();
         store.Desired[i] = distance > 0.15f ? to.Normalized() * MathF.Min(s.RunSpeed * SoccerHuman.Pace(store, i) * dt, distance) : Vector2.Zero;
-        Vector2 look = distance > 2f || goal != r.Waiting ? to : r.Inward;
+        Vector2 look = distance > 2f ? to : r.Inward;
         store.Heading[i] = MobBrain.TurnToward(store.Heading[i], MobBrain.HeadingTo(look, store.Heading[i]), Mathf.DegToRad(s.TurnRateDegrees) * dt);
         if (!r.Delivered || distance > 0.65f || store.Id[i] == store.Soccer.HumanId) return;
         KickablePumpkin? found = null;

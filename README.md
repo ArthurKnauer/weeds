@@ -24,11 +24,10 @@ including you.
 
 The pitch is level, with 20–30 cm grass. A ball wholly over a line for 0.3 s is
 out; the last touch awards a kick-in, corner or goal kick. The ball rolls on, and
-anyone may still kick or slide into it; an NPC taker picks it up and carries it
-behind the spot when it gets there before the silent ghost, else waits there
-while the ghost brings it. When the restart is yours, the ghost always brings the
-ball and sets it down without waiting for you: walk up and kick it in when you
-like. Only that taker's inward kick from the spot restarts
+anyone may still kick or slide into it, while everyone takes up their places;
+after 2 s the ball and its taker vanish in a puff of smoke and appear on the
+spot, the taker behind the ball facing in (you too, when the restart is yours:
+then kick it in when you like). Only that taker's inward kick from the spot restarts
 play, and that kick can't go out again until the ball has entered the field (or
 2 s pass). A ball coming at you gently from the front is caught rather than stunning you. A low ball in front of you sticks to your feet on an invisible spring while you dribble; a kick, a tackle or anyone else touching it ends that. At a kick-in, corner or goal kick the opponents keep 9.15 m from the ball. A goalie catches a ball reaching its hands in its area when it is slow enough (sure below 8 m/s, less often up to 16 m/s, never faster: hard shots beat it; F7 → Mobs → Soccer → Goalies), holds it 1.5 s while its team moves up (nobody can take it meanwhile; stunned, it drops it), then punts it long upfield. Sliding into a skeleton or zombie stuns it; a kick's foot stuns only opponents. Goals count from the front; the ghost carries the scored ball
 to centre for the conceding team's kick-off. Death, twice your size, walks outside the pitch. A black card above each goal shows the score of the team defending it.
@@ -104,7 +103,7 @@ they neither load nor save the player's settings and ignore player input.
 | `shaders/world.gdshaderinc`, `scripts/WorldNoise.cs` | Shared noise and terrain height (the C# file mirrors it on the CPU), in world coordinates; `world_tile_uv` for tiling textures that stay exact far from the start |
 | `scripts/PitchSurface.cs` | Shared level pitch/apron and smooth join into the meadow for CPU ground, physics and baked rendering |
 | `scripts/SoccerHuman.cs`, `PlayerSoccer.cs`, `SoccerGame.cs` | Human team slot, shared soccer movement/kicks/slides, third-person camera and team selection |
-| `scripts/SoccerRestart.cs`, `PumpkinsSoccer.cs` | Last-touch restart awards, the out-of-play delay and restart grace, collection by the taker or the ghost, and same-ball return after a goal |
+| `scripts/SoccerRestart.cs`, `PumpkinsSoccer.cs` | Last-touch restart awards, the out-of-play delay and restart grace, the ball and taker's teleport to the spot (`Puff.cs`: the smoke), and the ghost's return of the scored ball |
 | `scripts/DeathWalker.cs` | Grounded Death NPC patrolling outside the field |
 | `scripts/WorldData.cs`, `shaders/world_data.gdshaderinc` | Terrain heights, slope, dryness and clumps baked around the player for the plants (and the terrain's node heights), which fetch them instead of evaluating the noise; roots follow the terrain mesh's triangles |
 | `shaders/meadow.gdshaderinc` | Meadow palette (root, two lush greens, dry gold: sRGB globals with colour pickers in the F7 Colour tab) and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |

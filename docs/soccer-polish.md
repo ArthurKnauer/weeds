@@ -41,6 +41,10 @@ test.
   taker (never the taker); the human is not driven anywhere: it walks to the
   spot itself, the ghost sets the ball down when it arrives (no waiting for
   the human), and the human kicks it inward when it likes. NPC takers as now.
+  **Superseded after task 4** (the user, 2026-11-05): every kick-in, corner
+  and goal kick now teleports the ball and its taker (the human too) to the
+  spot after 2 s with a puff of smoke; the ghost only returns the scored ball
+  (see the note "Restart teleport" below).
 - **The goalie holds the ball, then always punts**: it catches a ball coming
   at it (in its zone, within its reach, slow enough: sure below a speed,
   less likely up to a faster one, so hard shots still beat it), holds it
@@ -338,3 +342,20 @@ test.
   - Soccer filter 67 pass; full suite **291 pass, 0 fail** (the new baseline; the `--mob-kind=ghost` error is a
     test's expected one). Build 0 warnings. Not smoke-tested; the catch's feel is for the user to judge (B shows the
     hands).
+
+- **Restart teleport (inline, after task 4, 2026-11-05)**: out of play the
+  ball rolls on and everyone takes up its place; after
+  `RestartTeleportSeconds` (2 s, F7 → Possession, kick-off and restarts) the
+  ball and the taker vanish in a puff of smoke (`Puff.cs`, the user's 4 × 4
+  sheet in `assets/puff/puff.png`, 0.8 s) with `poof.wav` and appear, the
+  ball on the spot and the taker behind it facing in (the human too), with
+  the poof reversed (`poof_reversed.wav`; `Pumpkins.Poofed`, `PumpkinAudio`).
+  A stunned taker is waited for; a ball knocked off its spot is teleported
+  back after the delay again. Gone: the taker's carry, the taker-or-ghost
+  choice (`TakerCollects`, `ByTaker`, `Held`, `FetcherPosition`) and their two
+  tests; the ghost fetches only the scored ball. Tests rewritten: the ghost
+  restart scene test (now: the teleport after about 2 s, four puffs, the
+  ghost stays on patrol, the NPC kicks in, the scored ball returns) and the
+  human taker tests (not driven before its teleport, put behind the spot,
+  its kick restarts play). Full suite 289 pass, 0 fail.
+

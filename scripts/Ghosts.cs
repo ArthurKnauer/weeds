@@ -14,10 +14,9 @@ namespace Meadow;
 /// bloom's threshold (<see cref="Bloom"/>) and glow. Its top points along its flight, and it turns about that
 /// to face the player; it fades in over <see cref="FadeInSeconds"/> and bobs gently. Time stop freezes it;
 /// positions are scene space and move with <see cref="WorldOrigin.Shifted"/>.
-/// A ball out of play (<see cref="Pumpkins.OutsideField"/>, unless the restart's taker gets it there first and carries
-/// it itself) it fetches: it grabs the ball, carries it at its face to the restart spot and sets it down there, then
-/// fetches the nearest other outside ball, and with none left goes back to circling. While it is free it tells the
-/// balls where it is (<see cref="Pumpkins.FetcherPosition"/>), so a restart can weigh who is sooner.
+/// A scored ball (<see cref="Pumpkins.OutsideField"/>, raised only after a goal: balls out of play are teleported to
+/// their restart spot instead, 2026-11-05) it fetches: it grabs the ball, carries it at its face to the centre spot and
+/// sets it down there, then fetches the nearest other waiting ball, and with none left goes back to circling.
 /// It sings (<see cref="GhostVoice"/>) the refrain of "Schni Schna Schnappi" on a loop
 /// (<see cref="GhostSynth.Schnappi"/>), rendered in the background at start; it starts singing once
 /// they are ready.
@@ -175,7 +174,6 @@ public partial class Ghosts : Node3D
             GhostFlight.Patrol(ref ghost.State, PatrolLoop.Around(field, (Vector2)WorldOrigin.Offset), GroundHeight(ghost.State.Position), dt);
         KeepAboveGround(ghost);
         Place(ghost);
-        Pumpkins.FetcherPosition = ghost.Ball < 0 ? ghost.Node.GlobalPosition : null;
         // Sing(ghost); // song disabled at the user's request
         if (ghost.State.Carrying)
             Pumpkins.MoveCarried(ghost.Ball, ghost.Node.GlobalPosition - ghost.Node.GlobalBasis.X.Normalized() * GhostFlight.CarryOffset);

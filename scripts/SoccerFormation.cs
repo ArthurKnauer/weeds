@@ -269,6 +269,8 @@ public sealed class SoccerSettings
 
     /// <summary>At a kick-in, corner or goal kick the opponents keep this far (m) from the ball's spot (the laws' 9.15 m).</summary>
     public float RestartDistance { get; set; } = 9.15f;
+    /// <summary>After this long out of play (s) the ball and its restart's taker vanish in a puff and appear on the spot (the user's call, 2026-11-05).</summary>
+    public float RestartTeleportSeconds { get; set; } = 2f;
     /// <summary>How often (s) the team brain picks the chasers and the home spots anew.</summary>
     public float ThinkSeconds { get; set; } = 0.2f;
 

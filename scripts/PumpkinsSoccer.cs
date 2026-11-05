@@ -5,13 +5,15 @@ namespace Meadow;
 
 public partial class Pumpkins
 {
-    /// <summary>Where the ghost is (scene) while it is free to fetch a ball, else null: set by <see cref="Ghosts"/>.</summary>
-    public Vector3? FetcherPosition { get; set; }
-
-    /// <summary>The carried ball's centre this far in front of its taker's feet and this high above the ground (m).</summary>
+    /// <summary>A held ball's centre this far in front of its holder's feet and this high above the ground (m): the goalie's hands.</summary>
     public const float HoldAhead = 0.5f + PumpkinKicks.Radius, HoldHeight = 1.1f;
+    /// <summary>The puffs of smoke (<see cref="Puff"/>) round the ball and round the taker (m across, times its size), the taker's this high up.</summary>
+    public const float BallPuffSize = 3f, TakerPuffSize = 3.2f, TakerPuffHeight = 0.9f;
 
-    // The ball rolls on out of play; the restart's taker or the ghost collects it (DecideCollector).
+    /// <summary>A puff of smoke as the ball or a restart's taker vanishes (false) or appears (true), at <c>at</c> (scene): <see cref="PumpkinAudio"/>'s poof.</summary>
+    public event Action<Vector3, bool>? Poofed;
+
+    // The ball rolls on out of play while everyone takes up its place; TeleportForRestart brings it and its taker back.
     private void OutOfPlay(Pumpkin pumpkin, Vector2 from, Vector2 to)
     {
         if (Mobs.Store is not MobStore store || Goals?.Field is null || store.Soccer.Restart.Active) return;
@@ -19,72 +21,48 @@ public partial class Pumpkins
         int team = SoccerTeams.TeamOfMob(store, toucher);
         SoccerRestartState restart = SoccerRestart.Plan(Goals.Field, from, to, team, pumpkin.Id);
         SoccerRestart.Start(store, restart, (Vector2)WorldOrigin.Offset);
-        DecideCollector(store, pumpkin);
-    }
-
-    // An NPC taker collects when it has the ball at its waiting spot no later than the ghost would; for the human the
-    // ghost always does.
-    private void DecideCollector(MobStore store, Pumpkin pumpkin)
-    {
-        store.Soccer.Restart.Held = false;
-        store.Soccer.Restart.ByTaker = SoccerRestart.TakerMayCollect(store) && TakerSooner(store, pumpkin);
-    }
-
-    // Whether the restart's taker (not stunned) has the ball, where it will come to rest, back at its waiting spot
-    // no later than the ghost would.
-    private bool TakerSooner(MobStore store, Pumpkin pumpkin)
-    {
-        SoccerRestartState restart = store.Soccer.Restart;
-        int i = SoccerDribble.IndexOf(store, restart.Taker);
-        if (i < 0 || store.Action[i] == MobAction.Stunned)
-            return false;
-        Vector2 offset = (Vector2)WorldOrigin.Offset;
-        Vector3 p = pumpkin.Body.GlobalPosition, v = pumpkin.Body.LinearVelocity;
-        float deceleration = MathF.Max(0.1f, RollResistance * (float)ProjectSettings.GetSetting("physics/3d/default_gravity"));
-        var level = new Vector2(v.X, v.Z);
-        Vector2 rest = new Vector2(p.X, p.Z) + level * (level.Length() / (2f * deceleration)) + offset;
-        Vector2? ghost = FetcherPosition is Vector3 g ? new Vector2(g.X, g.Z) + offset : null;
-        return SoccerRestart.TakerCollects(store.Position[i] + offset, restart.Waiting, restart.Spot, rest, ghost,
-            Mobs.Soccer.RunSpeed * SoccerHuman.Pace(store, i));
     }
 
     /// <summary>
-    /// Every physics step of a restart the taker collects: it picks the ball up within reach, carries it in front at
-    /// <see cref="HoldHeight"/> and sets it on the spot once it waits behind it. A stunned taker drops it for the ghost, and
-    /// one that hasn't got it yet leaves it to the ghost once the ghost would be sooner (the ball rolled on far).
+    /// Every physics step of a kick-in, corner or goal kick whose ball isn't on its spot yet: once it has been out of play
+    /// <see cref="SoccerSettings.RestartTeleportSeconds"/>, the ball and the taker vanish in a puff of smoke (and a poof)
+    /// and appear, with the poof reversed, the ball on the spot and the taker behind it facing in, the human taker too.
+    /// A stunned taker is waited for.
     /// </summary>
-    private void CollectByTaker(MobStore store, Pumpkin pumpkin)
+    private void TeleportForRestart(MobStore store, Pumpkin pumpkin, float dt)
     {
         SoccerRestartState restart = store.Soccer.Restart;
-        if (!restart.Active || !restart.ByTaker || restart.Delivered || restart.Ball != pumpkin.Id || pumpkin.Scoring >= 0f)
+        if (!restart.Active || restart.Kind == SoccerRestartKind.Centre || restart.Delivered || restart.Ball != pumpkin.Id
+            || pumpkin.Carried || pumpkin.Scoring >= 0f)
             return;
+        restart.Waited += dt;
         int i = SoccerDribble.IndexOf(store, restart.Taker);
-        if (i < 0 || store.Action[i] == MobAction.Stunned)
-        {
-            if (restart.Held)
-                Drop(pumpkin.Id, Vector3.Zero);
-            restart.ByTaker = restart.Held = false; // the ghost fetches it now (OutsideField)
+        if (restart.Waited < MathF.Max(0f, store.Soccer.Settings.RestartTeleportSeconds) || i < 0 || store.Action[i] == MobAction.Stunned)
             return;
-        }
-        Vector2 feet = store.Position[i];
-        if (!restart.Held && !TakerSooner(store, pumpkin))
-        {
-            restart.ByTaker = false; // the ghost fetches it now (OutsideField)
-            return;
-        }
-        if (!restart.Held)
-        {
-            Vector3 p = pumpkin.Body.GlobalPosition;
-            float reach = Mobs.Soccer.ControlReach * store.Scale[i] + PumpkinKicks.Radius;
-            if (pumpkin.Carried || AboveGround(p) > PumpkinKicks.KickHeight
-                || new Vector2(p.X, p.Z).DistanceSquaredTo(feet) > reach * reach || !Carry(pumpkin.Id))
-                return;
-            restart.Held = true;
-        }
-        Vector2 ahead = feet + MobBrain.Forward(store.Heading[i]) * HoldAhead;
-        MoveCarried(pumpkin.Id, new Vector3(ahead.X, GroundHeight(ahead.X, ahead.Y) + HoldHeight, ahead.Y));
-        if (SoccerRestart.Ready(store, (Vector2)WorldOrigin.Offset))
-            PlaceForRestart(pumpkin.Id);
+        Vector2 offset = (Vector2)WorldOrigin.Offset;
+        float scale = store.Scale[i];
+        PuffAt(pumpkin.Body.GlobalPosition, BallPuffSize, false);
+        PuffAt(new Vector3(store.Position[i].X, store.GroundHeight[i] + TakerPuffHeight * scale, store.Position[i].Y), TakerPuffSize * scale, false);
+        PlaceForRestart(pumpkin.Id);
+        // The taker: behind the spot, facing in, standing, its kick and swing dropped.
+        Vector2 at = restart.Waiting - offset;
+        store.Position[i] = at;
+        store.GroundHeight[i] = GroundHeight(at.X, at.Y);
+        store.Heading[i] = store.TargetHeading[i] = MobBrain.HeadingTo(restart.Inward, store.Heading[i]);
+        store.Velocity[i] = store.Desired[i] = Vector2.Zero;
+        SoccerKick.Cancel(store, i);
+        store.SwingLeft[i] = 0f;
+        if (store.Action[i] == MobAction.Slide)
+            MobBrain.BeginPlay(store, i);
+        if (RestartDestination(pumpkin.Id) is Vector3 spot)
+            PuffAt(spot, BallPuffSize, true);
+        PuffAt(new Vector3(at.X, store.GroundHeight[i] + TakerPuffHeight * scale, at.Y), TakerPuffSize * scale, true);
+    }
+
+    private void PuffAt(Vector3 at, float size, bool appearing)
+    {
+        Puff.Spawn(this, at, size);
+        Poofed?.Invoke(at, appearing);
     }
 
     /// <summary>
@@ -217,7 +195,6 @@ public partial class Pumpkins
         pumpkin.Still = RestSeconds;
         pumpkin.SinceFlight = KickCooldownSeconds;
         pumpkin.Out = default;
-        store.Soccer.Restart.Held = false;
         SoccerRestart.Delivered(store);
         if (store.Soccer.Restart.Kind == SoccerRestartKind.Centre)
         {

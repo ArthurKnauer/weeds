@@ -600,6 +600,8 @@ public partial class TuningPanel
             "the kick-off is taken once every field player is this near its kick-off spot"),
         SoccerFloat(nameof(SoccerSettings.KickOffTimeout), s => s.KickOffTimeout, (s, v) => s.KickOffTimeout = v, (0, 30, 0.5),
             "or after this long"),
+        SoccerFloat(nameof(SoccerSettings.RestartTeleportSeconds), s => s.RestartTeleportSeconds, (s, v) => s.RestartTeleportSeconds = v, (0, 10, 0.1),
+            "out of play this long, the ball and its restart's taker vanish in a puff and appear on the spot"),
         SoccerFloat(nameof(SoccerSettings.RestartDistance), s => s.RestartDistance, (s, v) => s.RestartDistance = v, (0, 20, 0.05),
             "at a kick-in, corner or goal kick the opponents keep this far from the ball's spot"),
         SoccerFloat(nameof(SoccerSettings.ThinkSeconds), s => s.ThinkSeconds, (s, v) => s.ThinkSeconds = v, (0.02, 2, 0.02),

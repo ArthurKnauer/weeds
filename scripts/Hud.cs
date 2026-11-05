@@ -51,7 +51,7 @@ public partial class Hud : CanvasLayer
             if (_matchStatus.GetParent() == null) AddChild(_matchStatus);
             string team = player.SoccerMobs.HumanTeam == 0 ? "Skeletons" : "Zombies";
             SoccerRestartState restart = store.Soccer.Restart;
-            string instruction = restart.Active ? $" · {restart.Kind}: {(restart.Delivered ? "ready to kick" : restart.ByTaker ? "taker fetching the ball" : "ghost returning the ball")}" : "";
+            string instruction = restart.Active ? $" · {restart.Kind}: {(restart.Delivered ? "ready to kick" : restart.Kind == SoccerRestartKind.Centre ? "ghost returning the ball" : "the ball returns shortly")}" : "";
             if (restart.Active && restart.Taker == store.Soccer.HumanId) instruction += " · your restart";
             _matchStatus.Text = $"Your team: {team}{instruction}";
         }

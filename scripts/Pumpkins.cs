@@ -411,8 +411,8 @@ public partial class Pumpkins : Node3D
         foreach (Pumpkin pumpkin in _pumpkins)
         {
             SoccerRestartState? restart = Mobs.Store?.Soccer.Restart is { Active: true } r && r.Ball == pumpkin.Id ? r : null;
-            if (restart != null && Mobs.Store is MobStore collecting)
-                CollectByTaker(collecting, pumpkin);
+            if (restart != null && Mobs.Store is MobStore restarting)
+                TeleportForRestart(restarting, pumpkin, (float)delta);
             if (Mobs.Store is MobStore keeping)
                 KeeperCatch(keeping, pumpkin);
             if (pumpkin.Scoring >= 0f || pumpkin.Carried || restart is { Delivered: true })
@@ -683,9 +683,7 @@ public partial class Pumpkins : Node3D
             if (pumpkin.Carried)
                 continue;
             RigidBody3D body = pumpkin.Body;
-            // Out of play the ball stays kickable; the ghost fetches it unless its taker collects it.
-            if (store.Soccer.Restart is { Active: true, Delivered: false, ByTaker: false } pending && pending.Ball == pumpkin.Id)
-                OutsideField?.Invoke(pumpkin.Id, body.GlobalPosition);
+            // Out of play the ball stays kickable until it is teleported to its spot (TeleportForRestart).
             pumpkin.SinceFlight += dt;
             bool slow = body.Freeze || body.Sleeping || body.LinearVelocity.LengthSquared() < RestSpeed * RestSpeed;
             pumpkin.Still = slow ? pumpkin.Still + dt : 0f;
@@ -857,15 +855,15 @@ public partial class Pumpkins : Node3D
         Kicked?.Invoke(p);
     }
 
-    // A ball kicked out of play by someone other than its taker on the spot: if it lay on the spot, it has to be
-    // collected again. Nobody's touch counts.
+    // A ball kicked out of play by someone other than its taker on the spot: if it lay on the spot, it is teleported
+    // back again after the delay. Nobody's touch counts.
     private void MovedOutOfPlay(MobStore store, Pumpkin pumpkin)
     {
         SoccerRestartState restart = store.Soccer.Restart;
         if (restart.Ball != pumpkin.Id || !restart.Delivered)
             return;
         restart.Delivered = false;
-        DecideCollector(store, pumpkin);
+        restart.Waited = 0f;
     }
 
     private void AssistDribbler(Pumpkin pumpkin)

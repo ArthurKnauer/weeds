@@ -88,14 +88,14 @@ test.
 
 ### 3. Tap to pass
 
-- [ ] A tap of LMB (`SoccerSettings.TapPassSeconds`, about 0.15 s) passes:
+- [x] A tap of LMB (`SoccerSettings.TapPassSeconds`, about 0.15 s) passes:
   the team-mate chosen by `SoccerPlay.ChoosePass` with the situation's facing
   the camera's direction (a cone of about ±35°, tunable), led, low or lob;
   no one there: the weakest kick. Hold beyond the tap charges as now. The
   pass goes through the same swing and contact as every kick (reach, cone).
-- [ ] Tests: a tap passes to the team-mate in front, not one behind; a tap
+- [x] Tests: a tap passes to the team-mate in front, not one behind; a tap
   with nobody in the cone kicks weakly; a hold still charges.
-- [ ] README controls and the HUD hint mention the tap.
+- [x] README controls and the HUD hint mention the tap.
 
 ### 4. The goalie holds and punts
 
@@ -238,3 +238,54 @@ test.
     ghost always brings the human's restart ball, and kicks stun only
     opponents. The HUD still says "ghost returning the ball" / "ready to
     kick" for the human's restarts, which fits.
+- **Task 3 (tap to pass)**:
+  - `SoccerHuman.Step`: `SoccerMatch.HumanHeld` counts how long LMB has been
+    held for the charge (reset on release, at a kick-off hold and on
+    `Select`); a release within `SoccerSettings.TapPassSeconds` (0.15 s) is a
+    tap. A separate timer, not `Charge`, because the charge is capped at
+    `ChargeSeconds`, which may be tuned below the tap.
+  - A tap calls `SoccerHuman.PlanPass`: with the ball within the kick's
+    reach (`max(ControlReach, KickReach)` × size) it gathers the situation
+    (`SoccerDribble.Gather`, facing the camera's way) and takes
+    `SoccerPlay.ChoosePass` with a new optional `turnDegrees` (default
+    `PassTurnDegrees` 110°, so the NPCs are unchanged) set to
+    `TapPassConeDegrees` (35°). Vision 1 (the human's stats don't steer its
+    choice); the score jitter is drawn from the human's stream as for NPCs.
+    The plan goes through `SoccerKick.Plan` with the mate's id as receiver
+    (`KickAimMob` → `Pumpkin.Receiver`, so the ball doesn't stun it), loft
+    −1 (the plan's low or lob, not the camera's loft); a low pass gets the
+    human's run along it on top (as its other kicks; a lob doesn't, it
+    would overshoot its landing). The swing starts at once as for a release,
+    and the contact is the same (`Pumpkins.OnHappened`: reach, height, ±45°
+    cone; `SoccerKick.Step` turns the human to the mate, so a mate at 35°
+    is within the cone at the contact, tested).
+  - No ball in reach, no field, or nobody in the cone (marked mates,
+    under 6 m or over 40 m away are left out by `ChoosePass` as for NPCs):
+    the weakest kick (`MinKickSpeed` plus the run) where the camera looks,
+    at the camera's loft. A hold kicks by its charge as before.
+  - Tests (`tests/TestRunner.SoccerRules.cs`, last block): *a tap passes to
+    the team-mate in front, not the one behind, led and low, its receiver
+    set* (aim, speed `LowSpeed`, cone at the contact, a running mate led);
+    *with nobody in the cone a tap is the weakest kick ...; a hold charges
+    and kicks by the charge* (a mate at 50° and one behind; a 0.3 s hold
+    with a mate in front kicks by the charge, not a pass). Both failed on
+    the old code. Changed: *the human slides again ... running kick*'s tap
+    is now a low pass in its kick-off layout; it checks the tap leaves at
+    least the weakest kick plus the run (no error any more).
+  - Tunables in F7 → Mobs → Soccer → Kicks and decisions, under *full charge
+    time*: *your tap passes when shorter than (s)*, *your tap's pass cone
+    (± degrees)*. Screenshot (local):
+    `docs/visual/2026-11-05-soccer-tap-pass/tuning-kicks.png`. The probe run
+    with `--tune` prints 18 `RenderingServer::get_singleton() is null` / RID
+    leak errors at exit, also without the screenshot: the tuning panel's
+    teardown, not this task (the match run without `--tune` has none).
+  - README's controls and the HUD hint mention the tap.
+  - Soccer filter 62 pass; full suite **286 pass, 0 fail** (the new
+    baseline; the `--mob-kind=ghost` error is a test's expected one). Build
+    0 warnings.
+  - Match (90 s, fixed 60 FPS): goals 2, passes 3, kicks 7, lobs 2,
+    possession changes 30, slides 3, ball tackles 3, body tackles 0, kick
+    stuns 1, headers 7, score 1:1, no script errors: the same as after task
+    2, as the NPCs are unchanged and the human gets no input in the probe.
+    The tap's feel (0.15 s, 35°) is for the user to judge in play. Not
+    smoke-tested.

@@ -31,6 +31,7 @@ public static class SoccerHuman
             {
                 store.Soccer.HumanId = store.Id[i];
                 store.Soccer.HumanInput = new(Vector2.Zero, store.Heading[i], 3f, false, false);
+                store.Soccer.HumanHeld = 0f;
                 return i;
             }
         return -1;
@@ -41,6 +42,34 @@ public static class SoccerHuman
         Vector2 own = SoccerFormation.ToTeam(field, SoccerTeams.Attacks(SoccerTeams.TeamOf(store.Kind[i])), at);
         float circle = SoccerFormation.CentreCircleRadius + 0.5f;
         return own.X <= 0.5f && at.DistanceSquaredTo(field.Centre) >= circle * circle - 1e-3f;
+    }
+
+    /// <summary>
+    /// The human's tap pass (docs/soccer-polish.md, task 3): with ball <paramref name="ball"/> (scene) within its kick's
+    /// reach, plans mob <paramref name="i"/>'s pass to the team-mate <see cref="SoccerPlay.ChoosePass"/> picks with
+    /// <paramref name="forward"/> (the camera's way, unit) as the facing, within ±<see cref="SoccerSettings.TapPassConeDegrees"/>
+    /// of it: led to where the mate runs, low or a lob as the NPCs choose, that mate the receiver (the ball doesn't stun
+    /// it); a low pass gets the human's run along it on top, as its kicks do. False (nothing planned) with no ball in
+    /// reach, no field or nobody in the cone.
+    /// </summary>
+    public static bool PlanPass(MobStore store, int i, in MobSenses senses, KickablePumpkin? ball, Vector2 forward)
+    {
+        SoccerSettings s = store.Soccer.Settings;
+        if (ball is not KickablePumpkin b || senses.Field is not PlayingField field)
+            return false;
+        float reach = MathF.Max(s.ControlReach, s.KickReach) * store.Scale[i];
+        if (b.Position.DistanceSquaredTo(store.Position[i]) > reach * reach)
+            return false;
+        int team = SoccerTeams.TeamOf(store.Kind[i]);
+        Span<SoccerPlayer> mates = stackalloc SoccerPlayer[store.Count], opponents = stackalloc SoccerPlayer[store.Count];
+        Span<int> ids = stackalloc int[store.Count];
+        SoccerSituation situation = SoccerDribble.Gather(store, i, senses, field, b.Position, forward, team, false, mates, ids, opponents);
+        if (SoccerPlay.ChoosePass(situation, s, 1f, ref store.Rng[i], out SoccerKickPlan plan, s.TapPassConeDegrees) == float.NegativeInfinity)
+            return false;
+        if (plan.Kind == SoccerKickKind.Low)
+            plan = plan with { Speed = plan.Speed + MathF.Max(0f, store.Velocity[i].Dot((plan.Aim - situation.Ball).Normalized())) };
+        SoccerKick.Plan(store, i, plan, ids[plan.Receiver], b.Position, senses.WorldOffset, s);
+        return true;
     }
 
     public static void Step(MobStore store, int i, in MobSenses senses, float dt, List<MobEvent>? events)
@@ -82,13 +111,14 @@ public static class SoccerHuman
                 store.Desired[i] = end - at;
             }
         }
-        if (!mayKick) { SoccerKick.Cancel(store, i); return; }
+        if (!mayKick) { SoccerKick.Cancel(store, i); match.HumanHeld = 0f; return; }
         KickablePumpkin? found = senses.BallSpan.Length > 0 ? senses.BallSpan[0] : null;
         // Dribbling, the spring holds the ball in front of where the human faces (Pumpkins.AssistDribbler), charging too.
         if (match.Dribbler == store.Id[i])
             match.DribbleDir = match.DribbleHeading = MobBrain.Forward(store.Heading[i]);
         if (input.KickHeld && !MobBrain.Swinging(store, i))
         {
+            match.HumanHeld += dt;
             store.KickKind[i] = SoccerKickKind.Low;
             store.ChargeLength[i] = MathF.Max(0.01f, s.ChargeSeconds);
             store.Charge[i] = MathF.Min(store.ChargeLength[i], store.Charge[i] + dt);
@@ -98,18 +128,25 @@ public static class SoccerHuman
         else if (!input.KickHeld && store.KickKind[i] != SoccerKickKind.None && !MobBrain.Swinging(store, i))
         {
             float charge = store.Charge[i];
-            // The foot swings from the run: the ball leaves at the kick's speed plus the human's own along it.
-            float speed = SoccerPlay.KickSpeed(SoccerPlay.StrengthOf(charge, s), s)
-                + MathF.Max(0f, store.Velocity[i].Dot(MobBrain.Forward(input.Heading)));
-            Vector2 ballAt = found?.Position ?? store.Position[i] + MobBrain.Forward(input.Heading);
-            Vector2 aim = store.Position[i] + MobBrain.Forward(input.Heading) * 40f + senses.WorldOffset;
-            SoccerKick.Plan(store, i, new SoccerKickPlan(SoccerKickKind.Low, aim, speed), PumpkinKicks.NoHitter,
-                ballAt, senses.WorldOffset, s);
+            // A tap passes (to the mate in the camera's cone, else the weakest kick that way); a hold kicks by its charge.
+            bool tap = match.HumanHeld < s.TapPassSeconds;
+            if (!(tap && PlanPass(store, i, senses, found, MobBrain.Forward(input.Heading))))
+            {
+                // The foot swings from the run: the ball leaves at the kick's speed plus the human's own along it.
+                float speed = SoccerPlay.KickSpeed(tap ? 0f : SoccerPlay.StrengthOf(charge, s), s)
+                    + MathF.Max(0f, store.Velocity[i].Dot(MobBrain.Forward(input.Heading)));
+                Vector2 ballAt = found?.Position ?? store.Position[i] + MobBrain.Forward(input.Heading);
+                Vector2 aim = store.Position[i] + MobBrain.Forward(input.Heading) * 40f + senses.WorldOffset;
+                SoccerKick.Plan(store, i, new SoccerKickPlan(SoccerKickKind.Low, aim, speed), PumpkinKicks.NoHitter,
+                    ballAt, senses.WorldOffset, s);
+                store.KickAngle[i] = input.LoftDegrees;
+            }
             store.Charge[i] = store.ChargeLength[i] = charge;
-            store.KickAngle[i] = input.LoftDegrees;
             store.SwingLength[i] = MathF.Max(0.1f, s.SwingSeconds);
             store.SwingLeft[i] = store.SwingLength[i];
         }
+        if (!input.KickHeld)
+            match.HumanHeld = 0f;
         if (MobBrain.Swinging(store, i))
         {
             KickablePumpkin ball = found ?? new KickablePumpkin(-1, store.Position[i] + Vector2.One * 50f, PumpkinState.Flying);

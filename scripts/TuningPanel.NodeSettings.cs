@@ -498,6 +498,8 @@ public partial class TuningPanel
         SoccerFloat(nameof(SoccerSettings.AssistShare), s => s.AssistShare, (s, v) => s.AssistShare = v, (0, 20, 0.5), "spring's pull cap (share of gravity)"),
         SoccerFloat(nameof(SoccerSettings.AssistReach), s => s.AssistReach, (s, v) => s.AssistReach = v, (0, 6, 0.1), "spring reach (m)"),
         SoccerFloat(nameof(SoccerSettings.ChargeSeconds), s => s.ChargeSeconds, (s, v) => s.ChargeSeconds = v, (0, 3, 0.05), "full charge time (s)"),
+        SoccerFloat(nameof(SoccerSettings.TapPassSeconds), s => s.TapPassSeconds, (s, v) => s.TapPassSeconds = v, (0, 1, 0.01), "your tap passes when shorter than (s)"),
+        SoccerFloat(nameof(SoccerSettings.TapPassConeDegrees), s => s.TapPassConeDegrees, (s, v) => s.TapPassConeDegrees = v, (0, 90, 1), "your tap's pass cone (± degrees)"),
         SoccerFloat(nameof(SoccerSettings.ConeDegrees), s => s.ConeDegrees, (s, v) => s.ConeDegrees = v, (0, 90, 1), "kick cone half angle (degrees)"),
         SoccerFloat(nameof(SoccerSettings.MinKickSpeed), s => s.MinKickSpeed, (s, v) => s.MinKickSpeed = v, (0, 30, 0.5), "weakest kick (m/s)"),
         SoccerFloat(nameof(SoccerSettings.MaxKickSpeed), s => s.MaxKickSpeed, (s, v) => s.MaxKickSpeed = v, (0, 50, 0.5), "strongest kick (m/s)"),

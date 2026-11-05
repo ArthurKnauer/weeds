@@ -274,20 +274,22 @@ public static class SoccerPlay
     /// The best pass of <paramref name="s"/> (<paramref name="plan"/>) and its score, or −infinity when there is none:
     /// to each team-mate <see cref="SoccerSettings.PassMinMeters"/> … <see cref="SoccerSettings.PassMaxMeters"/> away,
     /// led to where it will be (<see cref="Lead"/>), not marked there (<see cref="SoccerSettings.MarkedMeters"/>), not
-    /// more than <see cref="PassTurnDegrees"/> off the way the kicker runs; low when no opponent can cut the line
+    /// more than <paramref name="turnDegrees"/> (<see cref="PassTurnDegrees"/>, the human's tap its cone) off the way the
+    /// kicker runs (<see cref="SoccerSituation.Facing"/>); low when no opponent can cut the line
     /// (<see cref="LineMargin"/>), else a lob when the landing is free, else none. Scored by the gain toward the goal
     /// attacked (<see cref="SoccerSettings.PassForwardWeight"/> per <see cref="GainMeters"/>, times
     /// <paramref name="vision"/>), <see cref="SoccerSettings.PassLowBonus"/> for a low pass, less
     /// <see cref="SoccerSettings.PassDistanceWeight"/> at the farthest, plus a jitter of up to
     /// ±<see cref="SoccerSettings.ScoreJitter"/> from <paramref name="rng"/>.
     /// </summary>
-    public static float ChoosePass(in SoccerSituation s, SoccerSettings settings, float vision, ref uint rng, out SoccerKickPlan plan)
+    public static float ChoosePass(in SoccerSituation s, SoccerSettings settings, float vision, ref uint rng, out SoccerKickPlan plan,
+        float turnDegrees = PassTurnDegrees)
     {
         plan = default;
         float best = float.NegativeInfinity;
         Vector2 forward = -MobGoalie.GoalOf(s.Field, s.Attacks).Inward;
         float near = MathF.Min(settings.PassMinMeters, settings.PassMaxMeters), far = MathF.Max(settings.PassMinMeters, settings.PassMaxMeters);
-        float turn = Mathf.DegToRad(PassTurnDegrees);
+        float turn = Mathf.DegToRad(Math.Clamp(turnDegrees, 0f, 180f));
         for (int m = 0; m < s.Mates.Length; m++)
         {
             SoccerPlayer mate = s.Mates[m];

@@ -504,8 +504,9 @@ public partial class TestRunner
         SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
         store.Soccer.HumanInput = store.Soccer.HumanInput with { KickHeld = false };
         for (int n = 0; n < 60 && events.Count == 0; n++) SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
-        float strength = SoccerPlay.StrengthOf(1f / 60f, s);
-        Check(events.Count == 1 && events[0].Speed >= (SoccerPlay.KickSpeed(strength, s) + 10f) * (1f - s.StrengthError) - 1e-3f, $"the run did not add to the kick: {(events.Count > 0 ? events[0].Speed : -1f)} m/s");
+        // A tap is a low pass here (a team-mate in front) or else the weakest kick (docs/soccer-polish.md, task 3): either
+        // leaves at least that fast plus the run, with no error (task 2).
+        Check(events.Count == 1 && events[0].Speed >= SoccerPlay.KickSpeed(0f, s) + 10f - 1e-3f, $"the run did not add to the kick: {(events.Count > 0 ? events[0].Speed : -1f)} m/s");
     }
 }
 
@@ -666,5 +667,120 @@ public partial class TestRunner
             Check(!store.Soccer.Restart.Active && store.Soccer.Phase == SoccerPhase.Play, "the human's inward kick did not restart play");
         }
         finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
+    }
+}
+
+// Tap to pass (docs/soccer-polish.md, task 3).
+public partial class TestRunner
+{
+    // A store with the human (team 0) at the centre spot facing `facing`, the ball just in front, and everyone else
+    // out of the way: its team-mates by their own goal line and the opponents by theirs, over 40 m off (no pass, no cut).
+    private static (MobStore Store, int Human, KickablePumpkin Ball) SoccerTapStore(Vector2 facing)
+    {
+        MobStore store = SoccerTeamsStore();
+        int human = SoccerHuman.Select(store, 0);
+        store.Soccer.Phase = SoccerPhase.Play;
+        int k = 0;
+        for (int j = 0; j < store.Count; j++)
+        {
+            if (j == human || SoccerTeams.TeamOf(store.Kind[j]) < 0)
+                continue;
+            int attacks = SoccerTeams.Attacks(SoccerTeams.TeamOf(store.Kind[j]));
+            store.Position[j] = SoccerFormation.ToWorld(SoccerField, attacks, new Vector2(0.03f, 0.1f + 0.035f * (k++ % 20))) - SoccerOffset;
+            store.Velocity[j] = Vector2.Zero;
+        }
+        store.Position[human] = SoccerField.Centre - SoccerOffset;
+        store.Velocity[human] = Vector2.Zero;
+        store.Heading[human] = MobBrain.HeadingTo(facing, 0f);
+        var ball = new KickablePumpkin(7, store.Position[human] + facing * 1.2f, PumpkinState.Resting);
+        return (store, human, ball);
+    }
+
+    // The human holds LMB `held` seconds, lets go, and steps until its kick's contact (at most a second): that kick.
+    private static MobEvent? SoccerHumanPress(MobStore store, int i, KickablePumpkin ball, Vector2 facing, float held)
+    {
+        const float dt = 1f / 60f;
+        var events = new List<MobEvent>();
+        float heading = MobBrain.HeadingTo(facing, 0f);
+        store.Soccer.HumanInput = new(Vector2.Zero, heading, 12f, true, false);
+        for (float t = 0f; t < held - 1e-4f; t += dt) SoccerHuman.Step(store, i, SoccerSenses(ball), dt, events);
+        store.Soccer.HumanInput = store.Soccer.HumanInput with { KickHeld = false };
+        for (int n = 0; n < 60 && events.Count == 0; n++) SoccerHuman.Step(store, i, SoccerSenses(ball), dt, events);
+        return events.Find(e => e.What == MobEventKind.Kicked) is { What: MobEventKind.Kicked } kick ? kick : null;
+    }
+
+    // Puts the first free team-mate of mob i (one by its own goal line) at world `at`; its id.
+    private static int SoccerPlaceMate(MobStore store, int i, Vector2 at)
+    {
+        int team = SoccerTeams.TeamOf(store.Kind[i]);
+        for (int j = 0; j < store.Count; j++)
+            if (j != i && store.Role[j] >= 0 && store.Goal[j] < 0 && SoccerTeams.TeamOf(store.Kind[j]) == team
+                && (store.Position[j] + SoccerOffset).DistanceTo(SoccerField.Centre) > 45f)
+            {
+                store.Position[j] = at - SoccerOffset;
+                return store.Id[j];
+            }
+        return PumpkinKicks.NoHitter;
+    }
+
+    [Test("Soccer tap pass: a tap passes to the team-mate in front, not the one behind, led and low, its receiver set")]
+    private static void SoccerTapPassesInFront()
+    {
+        Vector2 facing = SoccerField.Across;
+        (MobStore store, int i, KickablePumpkin ball) = SoccerTapStore(facing);
+        SoccerSettings s = store.Soccer.Settings;
+        Vector2 side = new(-facing.Y, facing.X);
+        Vector2 ahead = SoccerField.Centre + facing * 16f + side * 4f, behind = SoccerField.Centre - facing * 12f;
+        int front = SoccerPlaceMate(store, i, ahead), back = SoccerPlaceMate(store, i, behind);
+        Check(front != PumpkinKicks.NoHitter && back != PumpkinKicks.NoHitter, "no team-mates to place");
+        MobEvent? kick = SoccerHumanPress(store, i, ball, facing, 1f / 60f);
+        Check(kick is not null, "the tap never kicked");
+        MobEvent k = kick!.Value;
+        Check(k.Target == front && store.KickAimMob[i] == front, $"the tap passed to {k.Target}, not the mate in front ({front}; behind {back})");
+        Check(k.Kick == SoccerKickKind.Low && k.LoftDegrees < 0f, $"an open line's pass should go low as planned ({k.Kick}, loft {k.LoftDegrees})");
+        Check(k.Aim.DistanceTo(ahead - SoccerOffset) < 0.5f, $"the pass aims at {k.Aim}, the mate stands at {ahead - SoccerOffset}");
+        float meant = SoccerPlay.LowSpeed(ball.Position.DistanceTo(ahead - SoccerOffset), s.PassArriveSpeed, 1.2f);
+        Check(MathF.Abs(k.Speed - meant) < 0.5f, $"the pass leaves at {k.Speed} m/s, {meant} meant");
+        Check(SoccerPlay.MayKick(store.Position[i], store.Heading[i], ball.Position, k.Aim, s.KickReach, s.ConeDegrees),
+            "at the contact the pass's ball or target is outside the kick's cone");
+
+        // A running mate is led: the pass goes to where it will be.
+        (store, i, ball) = SoccerTapStore(facing);
+        front = SoccerPlaceMate(store, i, ahead);
+        int frontIndex = SoccerDribble.IndexOf(store, front);
+        store.Velocity[frontIndex] = facing * 4f;
+        kick = SoccerHumanPress(store, i, ball, facing, 1f / 60f);
+        Check(kick is { Target: var led } && led == front && (kick.Value.Aim - (ahead - SoccerOffset)).Dot(facing) > 3f,
+            $"the running mate was not led: aim {kick?.Aim} for {ahead - SoccerOffset}");
+    }
+
+    [Test("Soccer tap pass: with nobody in the cone a tap is the weakest kick where the camera looks; a hold charges and kicks by the charge")]
+    private static void SoccerTapWeakAndHoldCharges()
+    {
+        Vector2 facing = SoccerField.Across;
+        (MobStore store, int i, KickablePumpkin ball) = SoccerTapStore(facing);
+        SoccerSettings s = store.Soccer.Settings;
+        Check(s.TapPassConeDegrees < 50f, "the test's mate at 50° should be outside the cone");
+        // One mate behind, one 50° off: neither is in the cone.
+        SoccerPlaceMate(store, i, SoccerField.Centre - facing * 12f);
+        SoccerPlaceMate(store, i, SoccerField.Centre + facing.Rotated(Mathf.DegToRad(50f)) * 15f);
+        MobEvent? kick = SoccerHumanPress(store, i, ball, facing, 1f / 60f);
+        Check(kick is not null, "the tap never kicked");
+        MobEvent k = kick!.Value;
+        Check(k.Target == PumpkinKicks.NoHitter && MathF.Abs(k.Speed - SoccerPlay.KickSpeed(0f, s)) < 1e-3f && k.LoftDegrees == 12f,
+            $"not the weakest camera kick: target {k.Target}, {k.Speed} m/s (weakest {SoccerPlay.KickSpeed(0f, s)}), loft {k.LoftDegrees}");
+        Check((k.Aim - store.Position[i]).Normalized().Dot(facing) > 0.999f, "the weak tap did not go where the camera looks");
+
+        // A hold past the tap charges and kicks by the charge, even with a mate in front.
+        (store, i, ball) = SoccerTapStore(facing);
+        SoccerPlaceMate(store, i, SoccerField.Centre + facing * 16f);
+        float held = 0.3f;
+        Check(held > s.TapPassSeconds && held < s.ChargeSeconds, "the hold should be past the tap and short of the full charge");
+        kick = SoccerHumanPress(store, i, ball, facing, held);
+        Check(kick is not null, "the hold never kicked");
+        k = kick!.Value;
+        float speed = SoccerPlay.KickSpeed(SoccerPlay.StrengthOf(held, s), s);
+        Check(k.Target == PumpkinKicks.NoHitter && MathF.Abs(k.Speed - speed) < 0.05f && k.LoftDegrees == 12f,
+            $"the hold did not kick by its charge: target {k.Target}, {k.Speed} m/s ({speed} meant), loft {k.LoftDegrees}");
     }
 }

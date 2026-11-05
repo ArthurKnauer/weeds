@@ -536,6 +536,8 @@ public static class TuningLayout
                 new("Kicks and decisions", new TuningEntry[]
                 {
                     S(nameof(SoccerSettings.ChargeSeconds), "full charge time (s)"),
+                    S(nameof(SoccerSettings.TapPassSeconds), "your tap passes when shorter than (s)"),
+                    S(nameof(SoccerSettings.TapPassConeDegrees), "your tap's pass cone (± degrees)"),
                     S(nameof(SoccerSettings.KickReach), "the foot meets the ball within (m)"),
                     S(nameof(SoccerSettings.ConeDegrees), "kick cone half angle (degrees)"),
                     S(nameof(SoccerSettings.MinKickSpeed), "weakest kick (m/s)"),

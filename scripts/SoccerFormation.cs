@@ -180,6 +180,13 @@ public sealed class SoccerSettings
     public float LobSecondsPerMetre { get; set; } = 0.06f;
     public float ShotStrength { get; set; } = 0.9f;
     public float ClearanceMeters { get; set; } = 45f;
+    /// <summary>
+    /// The human's tap (<see cref="SoccerHuman"/>): LMB let go within <see cref="TapPassSeconds"/> passes to the team-mate
+    /// <see cref="SoccerPlay.ChoosePass"/> picks within ±<see cref="TapPassConeDegrees"/> of where the camera looks (the
+    /// weakest kick that way when there is none); held longer, it charges the kick.
+    /// </summary>
+    public float TapPassSeconds { get; set; } = 0.15f;
+    public float TapPassConeDegrees { get; set; } = 35f;
 
     /// <summary>
     /// Nobody plays perfectly: a kick's direction is off by a normal angle of σ <see cref="AimErrorDegrees"/>, its

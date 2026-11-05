@@ -91,6 +91,8 @@ public sealed class SoccerMatch
     public SoccerRestartState Restart = new();
     public int HumanId = PumpkinKicks.NoHitter;
     public SoccerHumanInput HumanInput;
+    /// <summary>How long (s) the human has held LMB for the kick it charges: let go within <see cref="SoccerSettings.TapPassSeconds"/>, it passes.</summary>
+    public float HumanHeld;
     /// <summary>Match diagnostics: slide attempts and contacts, reset with the match.</summary>
     public int Slides, SlideBodyHits, SlideBallHits, KickBodyHits, Headers;
     /// <summary>Goals scored by each team (index <see cref="SoccerTeams.TeamOf"/>), own goals counting for the other.</summary>

@@ -45,7 +45,7 @@ public partial class Hud : CanvasLayer
             if (!_soccerHint)
             {
                 _soccerHint = true;
-                Hint.Text = "WASD move · hold LMB to charge, release to kick · RMB slide · mouse aim · Esc team & settings\nF7 tuning · T stop time · F3 stats · F12 screenshot";
+                Hint.Text = "WASD move · hold LMB to charge, release to kick · RMB slide · mouse aim · Esc team & settings\nSpace jump/header · B ball debug view · F7 tuning · T stop time · F3 stats · F12 screenshot";
             }
             _matchStatus ??= new Label { Position = new Vector2(20f, 20f), Theme = UiTheme.Menu };
             if (_matchStatus.GetParent() == null) AddChild(_matchStatus);

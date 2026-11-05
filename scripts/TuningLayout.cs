@@ -571,6 +571,13 @@ public static class TuningLayout
                     S(nameof(SoccerSettings.SlideConeDegrees), "NPC facing half angle (degrees)"),
                     S(nameof(SoccerSettings.SlideChance), "NPC chance per decision"),
                 }),
+                new("Room for you", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.HumanRoomMates), "team-mates keep from you (m)"),
+                    S(nameof(SoccerSettings.HumanRoomOpponents), "opponents but your attacker keep (m)"),
+                    S(nameof(SoccerSettings.HumanLaneMeters), "team-mates clear your run ahead (m)"),
+                    S(nameof(SoccerSettings.HumanLaneHalfWidth), "… to each side of it (m)"),
+                }),
                 new("Jumps and headers", new TuningEntry[]
                 {
                     S(nameof(SoccerSettings.JumpHeight), "jump height (m)"),

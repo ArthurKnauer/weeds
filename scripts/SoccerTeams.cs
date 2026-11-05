@@ -361,6 +361,8 @@ public static class SoccerTeams
         Vector2 ballAt = hasBall ? ball.Position + offset : field.Centre;
         if (!hasBall && match.BallId != int.MinValue)
             ballAt = match.Ball; // carried off by the ghost: where it was last
+        if (match.Restart.Active && match.Restart.Kind != SoccerRestartKind.Centre)
+            ballAt = match.Restart.Spot; // out of play: everyone takes up its place for the restart
         for (int i = 0; i < store.Count; i++)
         {
             int team = store.Role[i] >= 0 ? TeamOf(store.Kind[i]) : -1;
@@ -393,7 +395,7 @@ public static class SoccerTeams
                 if (store.Id[i] == match.Dribbler || (store.Action[i] == MobAction.Dribble && MobBrain.Swinging(store, i))
                     || (store.Id[i] == match.Chaser[team] && store.Action[i] == MobAction.Slide))
                     swinging = i;
-                if (store.Id[i] == match.HumanId && i != swinging) continue;
+                // The human counts too: when it is the soonest, its team-mates leave the ball to it.
                 if (!MobBrain.Overridable(store, i) && i != swinging)
                     continue;
                 MobKindSettings kind = kinds[(int)store.Kind[i]];
@@ -403,6 +405,13 @@ public static class SoccerTeams
             float run = MathF.Max(0.1f, kinds[(int)MobGoalie.Keepers[team]].KickRunSpeed);
             int chaser = swinging >= 0 ? swinging : ChooseChaser(seconds, current, settings.ChaserShare, settings.ChaserMeters / run);
             match.Chaser[team] = chaser >= 0 ? store.Id[chaser] : PumpkinKicks.NoHitter;
+            // The human dribbling: only the opponent nearest in front of it attacks; nobody presses.
+            if (HumanDribbles(store, out int human) && TeamOf(store.Kind[human]) != team)
+            {
+                if (swinging < 0)
+                    match.Chaser[team] = AttackerOf(store, human, team);
+                continue;
+            }
             // Defending: the next sooner one closes in on the ball, when near enough.
             if (!settings.Pressure || match.Phase != SoccerPhase.Play || match.Possession.Team != 1 - team)
                 continue;
@@ -426,6 +435,75 @@ public static class SoccerTeams
         Vector2 spot = SoccerFormation.KickOff(field, attacks, (SoccerRole)(role % SoccerFormation.Roles), kicking);
         int layer = role / SoccerFormation.Roles;
         return layer == 0 ? spot : spot + MobGoalie.GoalOf(field, attacks).Inward * (2f * layer);
+    }
+
+    // Whether the human dribbles the ball, and its index.
+    private static bool HumanDribbles(MobStore store, out int human)
+    {
+        human = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
+        return human >= 0 && store.Soccer.Dribbler == store.Soccer.HumanId;
+    }
+
+    /// <summary>
+    /// The one field player of <paramref name="team"/> that attacks the dribbling human <paramref name="human"/> (an index):
+    /// the nearest one in front of it (in the half-plane its facing points into), free to take a job; none (its id
+    /// <see cref="PumpkinKicks.NoHitter"/>) with nobody in front.
+    /// </summary>
+    public static int AttackerOf(MobStore store, int human, int team)
+    {
+        Vector2 at = store.Position[human], facing = MobBrain.Forward(store.Heading[human]);
+        int best = -1;
+        float nearest = float.PositiveInfinity;
+        for (int i = 0; i < store.Count; i++)
+        {
+            if (store.Role[i] < 0 || store.Goal[i] >= 0 || TeamOf(store.Kind[i]) != team || !MobBrain.Overridable(store, i))
+                continue;
+            Vector2 off = store.Position[i] - at;
+            float squared = off.LengthSquared();
+            if (off.Dot(facing) > 0f && squared < nearest)
+            {
+                nearest = squared;
+                best = i;
+            }
+        }
+        return best >= 0 ? store.Id[best] : PumpkinKicks.NoHitter;
+    }
+
+    /// <summary>
+    /// Where field player <paramref name="i"/> heads instead of <paramref name="target"/> (world XZ) to leave the human
+    /// <paramref name="human"/> room: out of the ring of <see cref="SoccerSettings.HumanRoomMates"/> (team-mates) or
+    /// <see cref="SoccerSettings.HumanRoomOpponents"/> (opponents) round it, and a team-mate out of the lane
+    /// <see cref="SoccerSettings.HumanLaneMeters"/> long and twice <see cref="SoccerSettings.HumanLaneHalfWidth"/> wide
+    /// ahead of its run, sideways. Its own team's chaser, and the opponents' chaser (the one attacking it), keep their way.
+    /// </summary>
+    public static Vector2 MakeRoom(MobStore store, int i, int human, Vector2 at, Vector2 target, Vector2 offset, out bool moved)
+    {
+        moved = false;
+        SoccerMatch match = store.Soccer;
+        SoccerSettings s = match.Settings;
+        int team = TeamOf(store.Kind[i]);
+        if (i == human || team < 0 || store.Id[i] == match.Chaser[team])
+            return target;
+        bool mate = TeamOf(store.Kind[human]) == team;
+        Vector2 h = store.Position[human] + offset;
+        float room = MathF.Max(0f, mate ? s.HumanRoomMates : s.HumanRoomOpponents);
+        Vector2 away = at - h;
+        Vector2 fallback = away.LengthSquared() > 1e-8f ? away.Normalized() : MobBrain.Forward(store.Id[i] * 2.39996f);
+        if (away.LengthSquared() < room * room)
+        {
+            moved = true;
+            return SoccerRestart.KeepAway(at, h, room + 0.5f, fallback);
+        }
+        target = SoccerRestart.KeepAway(target, h, room, fallback);
+        Vector2 run = store.Velocity[human];
+        if (!mate || run.LengthSquared() < 1f)
+            return target;
+        Vector2 dir = run.Normalized(), side = new(-dir.Y, dir.X);
+        float along = away.Dot(dir), across = away.Dot(side), half = MathF.Max(0f, s.HumanLaneHalfWidth);
+        if (along <= 0f || along > s.HumanLaneMeters || MathF.Abs(across) >= half)
+            return target;
+        moved = true;
+        return at + side * ((across >= 0f ? 1f : -1f) * (half + 0.5f - MathF.Abs(across)));
     }
 
     // Whether team's goalie is kicking the ball (it took it in its zone, MobUtility): its chaser holds off.
@@ -458,6 +536,13 @@ public static class SoccerTeams
         int team = TeamOf(store.Kind[i]);
         bool hurry = team >= 0 && (store.Id[i] == match.Chaser[team] || store.Id[i] == match.Presser[team]);
         Vector2 target = store.Spot[i];
+        // Room for the human: out of its ring, team-mates out of the lane ahead of its run.
+        int human = SoccerDribble.IndexOf(store, match.HumanId);
+        if (human >= 0 && human != i)
+        {
+            target = MakeRoom(store, i, human, at, target, offset, out bool clearing);
+            hurry |= clearing;
+        }
         // At a restart one inside the ring round the ball's spot hurries straight out first.
         if (team >= 0 && match.Restart.Active && match.Restart.Kind != SoccerRestartKind.Centre && !SoccerRestart.IsTaker(store, i))
         {

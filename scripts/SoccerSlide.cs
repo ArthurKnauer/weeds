@@ -101,9 +101,12 @@ public static class SoccerSlide
             Vector2 foot = dir * (MathF.Max(0f, s.SlideFootAhead) * store.Scale[i]);
             Vector2 from = previous[i] + foot, to = store.Position[i] + foot;
             float bottom = store.GroundHeight[i], top = bottom + MathF.Max(0f, s.SlideHeight) * store.Scale[i];
+            // A dribbler in a jump takes its ball over the slide with it.
+            int dribbler = SoccerDribble.IndexOf(store, store.Soccer.Dribbler);
+            bool hopped = dribbler >= 0 && SoccerHeader.Jumping(store, dribbler);
             foreach (KickablePumpkin ball in senses.BallSpan)
             {
-                if (ball.Id == store.SlideBall[i] || ball.Height > s.SlideHeight)
+                if (ball.Id == store.SlideBall[i] || ball.Height > s.SlideHeight || (hopped && ball.Id == store.Soccer.DribbleBall))
                     continue;
                 if (!SweptHit(from, to, ball.Position, ball.Position, radius + PumpkinKicks.Radius))
                     continue;
@@ -117,7 +120,7 @@ public static class SoccerSlide
             }
             for (int j = 0; j < store.Count; j++)
             {
-                if (j == i || !MobKinds.IsSkeletal(store.Kind[j]) || store.Goal[j] >= 0
+                if (j == i || !MobKinds.IsSkeletal(store.Kind[j]) || store.Goal[j] >= 0 || SoccerHeader.Jumping(store, j)
                     || store.Action[j] == MobAction.Stunned || store.SlideImmune[j] > 0f || store.Lift[j] >= s.SlideHeight)
                     continue;
                 MobBody body = MobBody.Of(store, j, kinds[(int)store.Kind[j]], store.Position[j]);

@@ -241,6 +241,16 @@ public sealed class SoccerSettings
     /// <summary>A kick-off is taken once everyone is within <see cref="KickOffArrive"/> m of its spot, or after <see cref="KickOffTimeout"/> s.</summary>
     public float KickOffTimeout { get; set; } = 6f;
     public float KickOffArrive { get; set; } = 2f;
+    /// <summary>
+    /// Room for the human (<see cref="SoccerTeams.MakeRoom"/>): team-mates keep <see cref="HumanRoomMates"/> (m) from it and
+    /// step out of the lane <see cref="HumanLaneMeters"/> long, <see cref="HumanLaneHalfWidth"/> to each side, ahead of its
+    /// run; opponents other than the one attacking it keep <see cref="HumanRoomOpponents"/>.
+    /// </summary>
+    public float HumanRoomMates { get; set; } = 4f;
+    public float HumanRoomOpponents { get; set; } = 6f;
+    public float HumanLaneMeters { get; set; } = 10f;
+    public float HumanLaneHalfWidth { get; set; } = 2.5f;
+
     /// <summary>At a kick-in, corner or goal kick the opponents keep this far (m) from the ball's spot (the laws' 9.15 m).</summary>
     public float RestartDistance { get; set; } = 9.15f;
     /// <summary>How often (s) the team brain picks the chasers and the home spots anew.</summary>

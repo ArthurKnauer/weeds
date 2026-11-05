@@ -256,6 +256,7 @@ public partial class Pumpkins : Node3D
     public override void _Ready()
     {
         ProcessPriority = ProcessOrder.Pumpkins;
+        DebugView = CommandLine.Has("--ball-debug");
         if (!NodeRefs.Validate(this))
             return;
         if (Ground is not IGround ground)
@@ -280,6 +281,7 @@ public partial class Pumpkins : Node3D
 
     private void OnOriginShifted(Vector3 shift)
     {
+        ShiftDebug(shift);
         foreach (Pumpkin pumpkin in _pumpkins)
         {
             pumpkin.Body.GlobalPosition -= shift;
@@ -643,6 +645,7 @@ public partial class Pumpkins : Node3D
         MobStore? store = Mobs.Store;
         if (_playerBody == null || store == null)
             return;
+        DrawDebug(); // the ball debug view (B), also with time stopped
         float dt = (float)delta;
         Vector3 player = Target.GlobalPosition;
         var centre = new Vector2(player.X, player.Z);
@@ -740,7 +743,7 @@ public partial class Pumpkins : Node3D
             // The header cheats: the ball arcs to its aim (SoccerHeader.Aim), however the head met it.
             var target = new Vector3(happened.Aim.X, GroundHeight(happened.Aim.X, happened.Aim.Y) + PumpkinKicks.Radius, happened.Aim.Y);
             Launch(pumpkin, PumpkinKicks.Launch(p, target, (float)ProjectSettings.GetSetting("physics/3d/default_gravity"),
-                settings.LobBaseSeconds, settings.LobSecondsPerMetre));
+                settings.LobBaseSeconds, settings.LobSecondsPerMetre), LaunchKind.Header, target);
             if (outOfPlay)
             {
                 MovedOutOfPlay(matchStore, pumpkin);
@@ -760,7 +763,7 @@ public partial class Pumpkins : Node3D
             if (AboveGround(p) > settings.SlideHeight
                 || !SoccerSlide.SweptHit(happened.Aim, end, at, at, radius))
                 return;
-            Launch(pumpkin, new Vector3(happened.Velocity.X, 0.6f, happened.Velocity.Y));
+            Launch(pumpkin, new Vector3(happened.Velocity.X, 0.6f, happened.Velocity.Y), LaunchKind.Tackle);
             pumpkin.Landed = true;
             if (outOfPlay)
             {
@@ -775,14 +778,22 @@ public partial class Pumpkins : Node3D
         }
         // The leg's contact meets the ball a little farther out than a kick is planned in (KickReach).
         float reach = MathF.Max(settings.ControlReach, settings.KickReach) * happened.Scale;
-        if (new Vector2(p.X - happened.Position.X, p.Z - happened.Position.Z).LengthSquared() > reach * reach
-            || AboveGround(p) > PumpkinKicks.KickHeight)
+        float distance = new Vector2(p.X - happened.Position.X, p.Z - happened.Position.Z).Length();
+        if (distance > reach || AboveGround(p) > PumpkinKicks.KickHeight)
+        {
+            if (happened.What == MobEventKind.Kicked)
+                RecordMiss(happened.Position, distance > reach ? $"miss: ball {distance:0.0} m away, reach {reach:0.0} m"
+                    : $"miss: ball {AboveGround(p):0.0} m up, kick height {PumpkinKicks.KickHeight:0.0} m");
             return;
+        }
         MobStore? store = Mobs.Store;
         int kicker = store != null ? SoccerDribble.IndexOf(store, happened.Mob) : -1;
         if (kicker < 0 || !SoccerPlay.MayKick(new Vector2(happened.Position.X, happened.Position.Z), store!.Heading[kicker],
             new Vector2(p.X, p.Z), happened.Aim, reach, settings.ConeDegrees))
+        {
+            RecordMiss(happened.Position, $"miss: ball or target outside the ±{settings.ConeDegrees:0}° cone");
             return;
+        }
         var to = new Vector3(happened.Aim.X, GroundHeight(happened.Aim.X, happened.Aim.Y) + PumpkinKicks.Radius, happened.Aim.Y);
         float gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity");
         Vector3 launch = SoccerKick.Velocity(p, to, happened.Kick, happened.Speed, gravity, settings);
@@ -794,13 +805,17 @@ public partial class Pumpkins : Node3D
         }
         if (outOfPlay)
         {
-            Launch(pumpkin, launch);
+            Launch(pumpkin, launch, LaunchKind.Kick, to);
             MovedOutOfPlay(matchStore, pumpkin);
             Kicked?.Invoke(p);
             return;
         }
-        if (matchStore.Soccer.Restart.Active && new Vector2(launch.X, launch.Z).Dot(matchStore.Soccer.Restart.Inward) <= 0f) return;
-        Launch(pumpkin, launch);
+        if (matchStore.Soccer.Restart.Active && new Vector2(launch.X, launch.Z).Dot(matchStore.Soccer.Restart.Inward) <= 0f)
+        {
+            RecordMiss(happened.Position, "miss: a restart kick must go into the field");
+            return;
+        }
+        Launch(pumpkin, launch, LaunchKind.Kick, to);
         if (matchStore.Soccer.Restart.Active)
         {
             SoccerRestart.Played(matchStore);
@@ -851,8 +866,10 @@ public partial class Pumpkins : Node3D
     }
 
     // Sends the pumpkin off at `velocity`, tumbling forward; until it lands it may fly that fast (SpeedCap).
-    private void Launch(Pumpkin pumpkin, Vector3 velocity)
+    // `kind` and `aim` (scene, where it was meant to go) only label it in the debug view (RecordLaunch).
+    private void Launch(Pumpkin pumpkin, Vector3 velocity, LaunchKind kind = LaunchKind.Other, Vector3? aim = null)
     {
+        RecordLaunch(pumpkin.Body.GlobalPosition, velocity, kind, aim);
         RigidBody3D body = pumpkin.Body;
         pumpkin.SpeedCap = Mathf.Max(MaxSpeed, 1.05f * velocity.Length());
         body.Freeze = false;

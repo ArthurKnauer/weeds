@@ -131,9 +131,9 @@ public partial class TestRunner
         var buffer = new float[Mobs.InstanceFloats];
         Mobs.PackInstance(buffer, 0, 0f, 0f, 0f, 0.4f, default, MobGoalie.Scale);
         Check(Mathf.Abs(new Vector3(buffer[0], buffer[4], buffer[8]).Length() - MobGoalie.Scale) < 1e-5f
-            && Mathf.Abs(buffer[5] - MobGoalie.Scale) < 1e-5f, "the upright instance is not 1.5x");
+            && Mathf.Abs(buffer[5] - MobGoalie.Scale) < 1e-5f, "the upright instance is not the goalie scale");
         Mobs.PackInstance(buffer, 0, 0f, 0f, 0f, 0.4f, new MobPose(Hop: 0.3f, Pitch: 0.2f), MobGoalie.Scale);
-        Check(Mathf.Abs(new Vector3(buffer[1], buffer[5], buffer[9]).Length() - MobGoalie.Scale) < 1e-4f, "the posed instance is not 1.5x");
+        Check(Mathf.Abs(new Vector3(buffer[1], buffer[5], buffer[9]).Length() - MobGoalie.Scale) < 1e-4f, "the posed instance is not the goalie scale");
 
         MobKindSettings[] kinds = MobKindSettings.Defaults();
         MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];

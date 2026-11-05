@@ -819,3 +819,75 @@ The user played the revision above and asked for these changes.
   ones, the flaky *Trampled canopy*). Match (90 s): 7 headers, 1 goal, score
   1:0, no errors. Not smoke-tested; the jumps and headers are for the user
   to judge in play.
+
+### User revision 7: goalie goal kicks, room for the human, the ball debug view (2026-11-05)
+
+- **Goal kicks are the goalie's** (`SoccerRestart.Start`: the goalie of the
+  goal, team t keeping goal t; other restarts the nearest field player). It
+  collects or waits like any taker and kicks its clearance
+  (`SoccerPlay.Clearance`), kept within 35° of inward like the field
+  takers' passes, else a lob straight upfield: a pass out wide turned the
+  ball out of its 45° cone, and it charged for good (seen in a match, now
+  tested).
+- **A taker's swing plays out** after the restart ends at the contact
+  (`MobBrain`: a swinging player in Play or Guard steps its swing). Before,
+  the swing stopped mid-way and the taker stayed unable to take any job.
+- **Positions while the ball is out**: the team brain places everyone round
+  the restart's spot (as if the ball lay there) with the restarting team in
+  possession (`SoccerRestart.Start`, `SoccerTeams.Think`), so one side moves
+  up and the other drops back while the ghost or taker fetches the ball;
+  before, the spots followed where the ball had gone out, with nobody's
+  possession, and most stood still.
+- **A jump keeps the dribble** (the spring holds the ball) and, in the air,
+  neither the dribbler nor its ball can be tackled (`SoccerSlide.Hits`):
+  jumping over a slide nullifies it.
+- **Room for the human** (F7 → Mobs → Soccer → Room for you): the human now
+  counts as a chaser candidate, so team-mates leave a ball it is soonest to;
+  team-mates keep `HumanRoomMates` 4 m and step sideways out of the lane
+  `HumanLaneMeters` 10 m ahead of its run, `HumanLaneHalfWidth` 2.5 m to each
+  side; while it dribbles, only the opponent nearest in front of it
+  attacks it (`SoccerTeams.AttackerOf`, the opponents' chaser; nobody
+  presses), and every other opponent keeps `HumanRoomOpponents` 6 m
+  (`SoccerTeams.MakeRoom`, in `Move`).
+- **Ball debug view** (B, or `--ball-debug`; `PumpkinsDebugView.cs`): every
+  frame, semi-transparent and unshaded, as the zone the ball must touch:
+  the players' physical capsules near the ball (cyan), the ball's collider
+  (white), the kick's reach sector (orange: `KickReach` less the radius,
+  ±45°, up to the kick height) and the take/catch sector (green:
+  `ControlReach` less the radius, the front half, up to the dribble height)
+  for the human, the dribbler, kickers and chasers, a jumping head (magenta),
+  a sliding foot and a kicking foot at its contact (red), and the dribble's
+  spring (a yellow line from the ball to its target, drawn over everything).
+  Players within 30 m of the ball, and the human always. Screenshot (local):
+  `docs/visual/2026-11-05-ball-debug/ball-debug.png`.
+- **Tests** (`tests/TestRunner.SoccerRoom.cs`): the goalie takes and strikes
+  its goal kick inward, the leftover swing ends, a jumping dribbler is not
+  tackled, room for the human (no team-mate chasing its ball, only the
+  nearest opponent in front attacking, others and the team-mate keeping
+  their distance, a team-mate leaving its lane), the corner-taking team
+  moving up while the ball is out. Soccer filter 56 pass; full suite 277
+  pass, 3 fail (the two known, the flaky *Trampled canopy*). Match (90 s):
+  goal kick taken by the goalie in about 3 s, 1 goal, 8 headers, no errors.
+  Not smoke-tested.
+
+### User revision 8: smaller goalies, the kick's launch in the debug view (2026-11-05)
+
+- **Goalies** are 1.125 times a field player (`MobGoalie.Scale`, was 1.5),
+  which scales their drawing, body, reach and jump.
+- **How a kick works**, for reference: a kick is planned (`SoccerKick.Plan`:
+  low or lob, the aim with the kicker's random aim error, the speed with its
+  strength error), charged (the arms), then swung; at the swing's contact
+  (55 %) a `Kicked` event goes to `Pumpkins.OnHappened`, which checks the
+  ball against the foot (within `KickReach` of the feet, its bottom at most
+  `KickHeight` up, ball and target within the ±45° cone), works out the
+  velocity (low: straight at the aim, 3° up; lob: the arc that lands on the
+  aim, scaled to the speed; the human's: the camera's loft, 0–50°) and
+  sets it on the ball outright (`Launch`, with a spin): no impulse or force.
+- **Debug view, launches** (B): every launch (kick, header, tackle, other)
+  shows for 3 s as an arrow of its velocity (0.15 s of flight), its flight
+  under gravity alone, the aim (a cross and a post) and a label with the
+  speed and the angle up; a kick whose contact found no ball shows a red
+  cross at the kicker's feet with the reason (`RecordMiss`). Screenshot
+  (local): `docs/visual/2026-11-05-ball-debug/kick-launch.png` ("Kick: 9.8
+  m/s, 31° up", a lob pass). Lines are 1 px (Godot's lines).
+- Full suite 277 pass, 3 fail (the two known, the flaky *Trampled canopy*).

@@ -42,7 +42,8 @@ public static class SoccerHeader
 
     /// <summary>
     /// Starts a jump for field player <paramref name="i"/> (not a goalie): on the ground, not sliding or stunned, its jump
-    /// cooldown over. A dribbler leaves the ball. False when it can't.
+    /// cooldown over. A dribbler keeps the ball on its spring and, in the air, can't be tackled (<see cref="SoccerSlide.Hits"/>).
+    /// False when it can't.
     /// </summary>
     public static bool Begin(MobStore store, int i)
     {
@@ -53,8 +54,6 @@ public static class SoccerHeader
         store.Jump[i] = 1e-4f;
         store.JumpHeaded[i] = false;
         store.JumpCooldown[i] = Seconds(s, store.Scale[i]) + MathF.Max(0f, s.JumpCooldownSeconds);
-        if (store.Soccer.Dribbler == store.Id[i])
-            store.Soccer.EndDribble();
         return true;
     }
 

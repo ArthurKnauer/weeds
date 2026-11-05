@@ -31,6 +31,8 @@ public partial class InputActions : Node
     public static readonly StringName ToggleGrass = "toggle_grass";
     public static readonly StringName ToggleWindView = "toggle_wind_view";
     public static readonly StringName ToggleTrampleView = "toggle_trample_view";
+    /// <summary>B: the ball debug view (<see cref="Pumpkins.DebugView"/>): what touches the ball, and the dribble's spring.</summary>
+    public static readonly StringName ToggleBallDebug = "toggle_ball_debug";
     public static readonly StringName ToggleCanopySim = "toggle_canopy_sim";
     public static readonly StringName ToggleFadeBall = "toggle_fade_ball";
     public static readonly StringName ToggleDistanceMarkers = "toggle_distance_markers";
@@ -81,6 +83,7 @@ public partial class InputActions : Node
         Add(ToggleBlurTaming, Key.Key8);
         Add(ToggleTufts, Key.Key9);
         Add(ToggleTrampleView, Key.Key0);
+        Add(ToggleBallDebug, Key.B);
         Add(ToggleFly, Key.F);
         Add(ToggleView, Key.V);
         Add(TeleportSide, Key.G);

@@ -19,7 +19,7 @@ namespace Meadow;
 public static class MobGoalie
 {
     /// <summary>A goalie's size against a field player's, and its run speed against theirs (<see cref="MobKindSettings.KickRunSpeed"/>; 1.5 was too fast).</summary>
-    public const float Scale = 1.5f, SpeedFactor = 1f;
+    public const float Scale = 1.125f, SpeedFactor = 1f; // 0.75 times the 1.5 it was (the user's call, 2026-11-05)
     /// <summary>The box (m): from the goal line out, and across from its middle (the goal's half-width and 1 m).</summary>
     public const float DepthMin = 1f, DepthMax = 5f, BoxHalfWidth = 0.5f * GoalLayout.Width + 1f;
     /// <summary>Where it stands to block (m out from the goal line).</summary>

@@ -13,7 +13,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 ## Controls
 You join a random team at launch as its left central midfielder. **Esc → Match →
 Your team** selects Skeletons or Zombies. WASD moves, mouse aims, **hold LMB to
-charge and release to kick**, **RMB slides** and **Space jumps** (a jump into a ball in the air heads it: toward the goal when near it, else to a free team-mate). Look down for a low drive or up
+charge and release to kick**, **RMB slides** and **Space jumps**; **B** shows what touches the ball (debug view: bodies, kick and take-the-ball zones, header and tackle spheres, the dribble's spring) (a jump into a ball in the air heads it: toward the goal when near it, else to a free team-mate). Look down for a low drive or up
 for a lob. The third-person body shares the NPCs' collisions, stats and kick
 animation, but runs 1.5 times as fast (F7 → Mobs → Soccer → Running to the spot), is never stunned, slides twice as fast (F7 → Mobs → Soccer →
 Slide tackles) and can walk off the pitch. There are still 11 players per team,

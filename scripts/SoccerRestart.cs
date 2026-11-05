@@ -121,6 +121,8 @@ public static class SoccerRestart
         store.Soccer.Restart = restart;
         store.Soccer.EndDribble();
         store.Soccer.Possession = SoccerPossession.None;
+        if (restart.Kind != SoccerRestartKind.Centre)
+            store.Soccer.Possession.Team = restart.Team; // the restarting team pushes up, the other drops back
         store.Soccer.Chaser.AsSpan().Fill(PumpkinKicks.NoHitter);
         store.Soccer.Presser.AsSpan().Fill(PumpkinKicks.NoHitter);
         if (restart.Kind != SoccerRestartKind.Centre)
@@ -128,6 +130,15 @@ public static class SoccerRestart
         float nearest = float.PositiveInfinity;
         for (int i = 0; i < store.Count; i++)
         {
+            // A goal kick is its goalie's (team t keeps goal t); everything else the nearest field player's.
+            if (restart.Kind == SoccerRestartKind.GoalKick && store.Goal[i] == restart.Team && store.Action[i] != MobAction.Stunned)
+            {
+                SoccerKick.Cancel(store, i);
+                store.SwingLeft[i] = 0f;
+                restart.Taker = store.Id[i];
+                nearest = float.NegativeInfinity;
+                continue;
+            }
             if (store.Role[i] < 0) continue;
             SoccerKick.Cancel(store, i);
             store.SwingLeft[i] = 0f;
@@ -229,7 +240,24 @@ public static class SoccerRestart
             SoccerSituation situation = SoccerDribble.Gather(store, i, senses, field, ball.Position, r.Inward, r.Team, false, mates, ids, opponents);
             SoccerKickPlan plan;
             int receiver = PumpkinKicks.NoHitter;
-            if (float.IsFinite(SoccerPlay.ChoosePass(situation, s, 1f, ref store.Rng[i], out plan))
+            if (store.Goal[i] >= 0)
+            {
+                // The goalie's goal kick: its clearance (a led pass to a back, or a long ball upfield).
+                situation = SoccerDribble.Gather(store, i, senses, field, ball.Position, r.Inward, r.Team, true, mates, ids, opponents);
+                plan = SoccerPlay.Clearance(situation, s, ref store.Rng[i]);
+                if (r.Inward.Dot((plan.Aim - r.Spot).Normalized()) >= Mathf.Cos(Mathf.DegToRad(35f)))
+                {
+                    if (plan.Receiver >= 0)
+                        receiver = ids[plan.Receiver];
+                }
+                else
+                {
+                    // Out wide, the ball would leave its kick cone as it turned: a long ball straight upfield instead.
+                    Vector2 upfield = field.Nearest(r.Spot + r.Inward * MathF.Max(10f, s.ClearanceMeters), -3f);
+                    plan = new(SoccerKickKind.Lob, upfield, SoccerPlay.LobSpeed(r.Spot.DistanceTo(upfield), situation.Gravity, s));
+                }
+            }
+            else if (float.IsFinite(SoccerPlay.ChoosePass(situation, s, 1f, ref store.Rng[i], out plan))
                 && r.Inward.Dot((plan.Aim - r.Spot).Normalized()) >= Mathf.Cos(Mathf.DegToRad(35f)))
                 receiver = ids[plan.Receiver];
             else

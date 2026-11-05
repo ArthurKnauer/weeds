@@ -214,6 +214,10 @@ public static class MobBrain
                 Begin(store, i, MobAction.Startled, Mathf.Max(0f, kindSettings!.HopSeconds));
                 continue;
             }
+            // A swing whose job ended before it played out (a restart's kick: the restart ends at the contact) plays out
+            // here, or the player would stay mid-swing, unable to take a job, for good.
+            if (Swinging(store, i) && action[i] is MobAction.Play or MobAction.Guard)
+                SoccerKick.Step(store, i, -1, position[i], false, 0f, store.Soccer.Settings, dt, null);
             bool done;
             switch (action[i])
             {

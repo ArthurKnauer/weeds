@@ -147,12 +147,12 @@ test.
 
 ### 7. Docs
 
-- [ ] `docs/soccer.md`: a "How it works now" overview at the top (a page or
+- [x] `docs/soccer.md`: a "How it works now" overview at the top (a page or
   two: the match flow, the team brain, dribbling, kicks, passes, headers,
   slides, restarts, the human's controls and rules, the debug view, where
   the code lives), so a reader needn't go through the revision notes; the
   notes stay below as history. Task 7 of its plan ticked.
-- [ ] `docs/spooky-mobs.md` and `docs/done.md` brought up to date with soccer.
+- [x] `docs/spooky-mobs.md` and `docs/done.md` brought up to date with soccer.
 
 ### 8. Smoke test
 
@@ -485,3 +485,41 @@ test.
   ends the trap. The chest-catch scene test now also requires the dribble
   within 1 s of the catch (2.68 s without the trap: fails; with it: passes).
   Full suite 299 pass, 0 fail.
+
+- **Task 7 (docs)**:
+  - `docs/soccer.md`: *How it works now* at the top (after the intro, before *Decisions*): the match (sides, kick-off,
+    goals and the ghost's return, out of play, the teleport, possession), the team brain, dribbling (the spring,
+    taking and losing, `Settled`, the catch's trap), kicks (plan, charge, swing, contact, launch, misses, NPC
+    decisions, the goalie), headers, slides and stuns, the human (controls and rules), sounds, the debug view and a
+    table of where the code lives; every tunable by its `SoccerSettings` name and F7 section, the ones without a
+    panel row said to be so. *Decisions* says it is the plan as agreed; the task and revision notes sit under
+    *History: notes from the tasks and the user's revisions*, left as written. Its task 7 box is ticked for the docs;
+    the smoke-test half is a separate open box pointing at task 8 here.
+  - `docs/spooky-mobs.md`: a *Now* section at the top (field players in two teams, goalies, mummies round the pitch,
+    the tree gone, Death walking round the field, the ghost returning only scored balls, the old planner gone);
+    the stale *Behaviours* bullets rewritten (the ball, the goals, the goalies, the ghost's fetch and song, the
+    zombie's passing, the stun's sources), *Decisions* bullets on the utility planner, "watched", the senses and the
+    spawn mix marked as history, the rig section updated (both skeletal kinds rigged, the charge, slide and jump
+    layers), *Phase 2* marked as superseded. Task notes untouched.
+  - `docs/done.md`: the soccer blurb that sat above the file's intro moved into *Gameplay* as a `[X]` item in the
+    file's style.
+  - `README.md`: fixed against the code: the human is never stunned (the catch sentence now speaks of players),
+    play goes on the moment the ghost sets the scored ball down (not a kick-off by the conceding team), the Mobs tab
+    has no skeleton "ball play" any more (a Soccer page instead), and the match probe's output and flags
+    (`--mob-seed`, `--soccer-report`).
+  - **Found in the code, not changed** (for the user; task 8 may take the first):
+    - The pause menu's Match tab text (`SettingsMenu.cs`, the label under *Your team*) is out of date: "hold/release
+      LMB to kick" (no tap, Space or B) and "Wait for the ghost to place restart balls." (restart balls are
+      teleported now; the ghost only brings scored balls).
+    - Stale code comments: `SoccerTeams`' class summary ("dribbling uses touches and a weak assist"); `MobUtility`
+      (gone) named in `SoccerTeams.GoalieHas`, `Pumpkins._Process`, `MobSenses` and `MobGoalie`'s class summary, which
+      also says the goalie kicks toward the field centre; `Ghosts`' summary says it sings; `SoccerMatch.Ball`'s note
+      says a scored ball "lies anew as a new ball" (the ghost returns the same ball); `SoccerPossession`'s summary has
+      "Death, in no team until task 5"; `SoccerHuman.Step`'s comment says the ghost brings the restart ball.
+    - Dead code: in `SoccerTeams.Step`'s job loop the branch `if (chaser && hasBall) store.Spot[i] = Landing(...)`
+      can't run (the same condition `continue`s just above; `MobAction.Chase` handles a flying ball through
+      `SoccerPlay.Intercept`); `Pumpkins.Throw` has no caller.
+    - `SoccerRestart.Plan` gives a kick-in to team 0 when the last touch was nobody's team (only Death's hit in
+      `--spectator` can do that).
+  - Checked: `dotnet build` (docs only, no code touched); no launches, no tests run (nothing to break).
+

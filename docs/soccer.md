@@ -17,7 +17,354 @@ finds that the plan is wrong, it says so in the notes and stops; it does
 not redesign later tasks on its own. **After task 3 the user plays it**
 before the rest goes on.
 
+## How it works now
+
+Written 2026-11-05 from the code, after the eight user revisions and the
+polish plan's tasks 1–6 (`docs/soccer-polish.md`). Read this instead of the
+history below; where the history says otherwise, this (and the code) wins.
+Tunables are named by their `SoccerSettings` property and, where the panel
+has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
+`[Mobs.soccer]`); the rest are constants or settings without a panel row.
+
+### The match
+
+- **Sides.** 11 skeletons (team 0) against 11 zombies (team 1): ten field
+  players in a 4-4-2 and a goalie each. Team *t* is the kind keeping goal
+  *t* (`MobGoalie.Keepers`): the skeletons keep the goal ahead of the spawn
+  and attack the one behind. The 105 × 68 m pitch is level with a 5 m apron
+  (`PitchSurface`), its grass 20–30 cm. One ball: the pumpkin, a rigid body
+  1.2 m across (`PumpkinKicks.Radius` 0.6), bouncing back 0.75 of its speed,
+  rolling against 0.12 g, never faster than 25 m/s (`Pumpkins`). There is
+  no clock, no halves, no offside, no fouls.
+- **Kick-off.** At the start everyone stands on its kick-off spot
+  (`SoccerFormation.KickOff`: the formation pressed into the own half, out
+  of the centre circle; the kicking team's two forwards 3 m either side of
+  the ball). The skeletons kick off (`SoccerMatch.FirstKickOff`). Once
+  everyone is within `KickOffArrive` (2 m) of its spot, or after
+  `KickOffTimeout` (6 s) (*Possession, kick-off and restarts*), only the
+  kicking team's chaser (or the human, when it is that team's) goes for the
+  ball; the other team stays out of the circle; the first touch starts play.
+- **Goals** count only through the front of the mouth (`Goals.TryScore`).
+  The ball stops in the goal and glows white (`Pumpkins.Score`), fireworks
+  go off with `goal.wav`, the score card above the goal (a black panel per
+  goal showing the goals of the team defending it, `Goals.ShowScore`)
+  counts up. The ghost then flies the **same ball**, still glowing, to the
+  centre spot (a `Centre` restart, `Pumpkins.RetrieveGoal`, `Ghosts`); the
+  team that conceded is the kicking team, so everyone runs to its kick-off
+  spot meanwhile (nobody is placed). **Play starts the moment the ghost
+  sets the ball down** (`SoccerMatch.BallDropped`), whoever gets there
+  first: no line-up, no waiting for the kicking team's touch.
+- **Out of play** (`SoccerOutWatch`, `SoccerRestart`). A ball wholly over
+  a line for `OutSeconds` 0.3 s is out (back in sooner: play on). The line
+  it crossed first and the last toucher decide: over a touchline a
+  **kick-in** for the other team, at the crossing; over a goal line a
+  **corner** (the defenders touched it last, from the corner) or a **goal
+  kick** (otherwise, 5.5 m out in front of the goal, taken by that goal's
+  goalie). The taker of a kick-in or corner is the restarting team's field
+  player nearest the spot. The ball **rolls on**; anyone may still kick,
+  slide or head it, which moves it but counts as nobody's touch. Everyone
+  takes up its place round the spot as if the ball lay there, the
+  restarting team in possession (pushed up, the others dropped back);
+  opponents keep `RestartDistance` (9.15 m), the taker's team-mates
+  `SoccerRestart.MateDistance` (3 m), and anyone inside that ring hurries
+  out first. NPCs don't chase an out ball.
+- **The teleport.** After `RestartTeleportSeconds` (2 s, *Possession,
+  kick-off and restarts*) out of play, the ball and its taker vanish in a
+  puff of smoke (`Puff`, the 4 × 4 sheet `assets/puff/puff.png`, 0.8 s) with
+  `poof.wav` and reappear with puffs and the reversed poof: the ball lying
+  still on the spot, the taker 1.55 m behind it facing in, the human taker too
+  (`Pumpkins.TeleportForRestart`). A stunned taker is waited for. A ball
+  knocked off its spot by someone else is teleported back after the delay
+  again. Only the taker's **inward** kick from the spot restarts play (an
+  outward one is an air kick); after it the ball has a grace of
+  `RestartGraceSeconds` 2 s in which it can't go out, ended early once it
+  is wholly inside. An NPC taker passes (only a pass within 35° of inward)
+  or kicks 18 m straight in; the goalie's goal kick is its clearance (a pass
+  within 35° of inward, else a lob `ClearanceMeters` straight upfield).
+- **The ghost** only returns scored balls now; out-of-play balls are
+  teleported. It patrols an ellipse 6 m outside the field, flies its
+  fetching arcs at 44 m/s (`GhostFlight.ArcSpeed`) and sets the ball on the
+  centre spot. Its song is switched off (commented out in `Ghosts`).
+- **Possession** (`SoccerPossession`, every physics step): the team of the
+  last touch once it has stood `PossessionGrace` (0.5 s); nobody's after
+  `LooseSeconds` (4 s) untouched or with a new ball. The dribbler's team,
+  a goalie holding the ball and a restart's team have it at once.
+
+### The team brain (`SoccerTeams`, every `ThinkSeconds` 0.2 s)
+
+- **Home spots** (`SoccerFormation.Home`): each field player keeps its role
+  for good (`MobStore.Role`, a `SoccerRole`). Its formation spot moves with
+  the ball by `BallShiftAlong` 0.55 along the pitch and `BallShiftAcross`
+  0.3 across (`WideShiftAcross` 0.15 for full-backs and wide mids), the
+  team `PushUpMeters` 10 m up with the ball and `DropBackMeters` 5 m back
+  without (*Home spots: the formation follows the ball*), kept in its
+  line's band along the pitch (`DefenceFrom`/`To` 0–0.45, `MidfieldFrom`/`To`
+  0.25–0.75, `AttackFrom`/`To` 0.5–1, *Role bands*) and `FieldMarginMeters`
+  3 m inside the lines.
+- **Moving** (`SoccerTeams.Move`, *Running to the spot*): a jog at
+  `JogSpeed` 3.5 m/s facing the ball (stepping sideways and backwards, the
+  rig plays the real velocity), a run at `RunSpeed` 7 m/s facing ahead when
+  farther than `FarMeters` 8 m (or chasing, pressing, clearing room), slowing
+  within `SlowMeters` 3 m, stopping within `StopMeters` 1 m and starting
+  again beyond `StartMeters` 2 m; heading turns at `TurnRateDegrees`
+  360 °/s; team-mates within `SeparationMeters` 2.5 m push off at
+  `SeparationSpeed` 1.5 m/s. Each player's pace stat scales its speeds.
+  Only a team's chaser (and a restart's taker) leaves the field: anyone
+  else's step is cut at the lines, and one outside walks straight back.
+- **The chaser**: per team the one that reaches the ball soonest
+  (`SoccerPlay.Intercept`: a rolling ball where it can be met, a flying one
+  where it lands), changed only for one sooner by both `ChaserShare` 20 %
+  and `ChaserMeters` 2 m (*The chaser and the pressure*). A dribbler, a
+  swinging kicker or a sliding chaser keeps the job. The human counts too:
+  its team-mates leave a ball it is soonest to. None while the team's
+  goalie clears the ball in its zone, and before a kick-off may be taken
+  only the kicking team has one. The chaser runs to meet the ball
+  (`MobAction.Chase`, `SoccerDribble.Chase`) and takes it into its dribble.
+- **The presser**: defending in play (`Pressure` on), the next soonest
+  within `PressureReach` 20 m closes to `PressureGap` 2 m off the ball on
+  its own goal's side.
+- **Support spots** (`SoccerSupport`, *Support spots: offering a pass with
+  the ball*): while its team has the ball (in play, its goalie holding it,
+  or its restart), each midfielder and forward that isn't the chaser,
+  dribbler or human takes a spot up to `SupportReachMeters` 12 m from its
+  home, `SupportMinMeters`–`SupportMaxMeters` (10–30 m) from the ball,
+  `SupportSpacingMeters` 8 m from team-mates' spots, open by the passer's
+  own test (a low pass there, or a lob, beats every opponent by
+  `SupportMarginSeconds` 0.1 s), weighing `SupportAheadWeight` per 10 m
+  ahead of the ball; forwards also look `SupportBehindMeters` 4 m behind
+  the opponents' last defender. With none open, the least cut spot if it
+  clearly beats home, else home. Defenders hold their shape. `SupportSpots`
+  switches it off.
+- **Room for the human** (`SoccerTeams.MakeRoom`, *Room for you*): team-mates
+  keep `HumanRoomMates` 4 m from it and step out of the lane
+  `HumanLaneMeters` 10 m ahead of its run, `HumanLaneHalfWidth` 2.5 m to
+  each side; while it dribbles only the nearest opponent in front of it
+  attacks (`SoccerTeams.AttackerOf`, nobody presses) and the other opponents
+  keep `HumanRoomOpponents` 6 m.
+- **Restart ring**: see *Out of play* above (`SoccerRestart.KeepAway`).
+
+### Dribbling (`SoccerDribble`, *Dribbling*)
+
+- **Taking the ball**: a player controls it when its centre is within
+  `ControlReach` 1.9 m (times the size) of the feet, in its front half, its
+  bottom at most `DribbleHeight` 0.4 m up and **done bouncing**
+  (`SoccerDribble.Settled`: moving up or down slower than √(g · 0.4) ≈ 2 m/s),
+  no faster against it than `ControlSpeed` 10 m/s. Per team the human, else
+  the player the ball came to (its last toucher: a catch or a received
+  pass), else the chaser takes it; the nearer if both teams could. One
+  dribbler at a time (`SoccerMatch.Dribbler`).
+- **The spring** (`SoccerDribble.Assist`, applied in `Pumpkins`): pulls the
+  ball toward `DribbleAhead` 1.35 m in front of the dribbler's feet along
+  its run and damps it to the dribbler's velocity (80 /s², 17.9 /s,
+  critically damped), the force capped at `AssistShare` 10 g, only on the
+  ground and within `AssistReach` 4 m; a ball beside or behind is pulled
+  round to the front. The human's run is where it faces, so the ball stays
+  in front of it, also while it charges.
+- **Losing it**: beyond `LoseMeters` 4 m, in the air, someone else's kick,
+  tackle or header, any other body that may take it touching it, or the
+  dribbler no longer dribbling (stunned, sliding). Then it can't take the ball
+  again for `RegainSeconds` 0.8 s (*Kicks and decisions*). A jump keeps the
+  dribble (the spring holds the ball).
+- **The NPC dribbler** runs at `DribbleSpeed` 5.5 m/s (times its pace;
+  3 m/s faster per metre the ball lies beyond its spot, slower when it
+  lags, never above the run), its run turning at `DribbleTurnDegrees`
+  120 °/s toward the heading it chose, and decides every `DecideSeconds`
+  0.25 s, the first time `ReactionSeconds` 0.3 s (± a third) after taking
+  the ball.
+- **Catching and the trap** (`Pumpkins.Catches`): a field player met by the
+  ball in its front half, no faster against it than `ControlSpeed`, or met
+  while jumping, isn't stunned. A standing catch traps the ball for
+  `Pumpkins.TrapSeconds` 1.5 s: its rises off the ground (bottom under
+  `TrapHeight` 0.3 m) are cut, so it settles at once and goes into the
+  catcher's dribble (within a second of a catch at the chest). Any launch
+  ends the trap.
+
+### Kicks (`SoccerKick`, `SoccerPlay`, *Kicks and decisions*)
+
+- **One kick for everyone.** `SoccerKick.Plan` sets kind (low or lob), aim
+  and speed, with the kicker's random aim error (normal, σ
+  `AimErrorDegrees` 4°, less for accurate players) and strength error
+  (±`StrengthError` 10 %) (*Player differences*); none for the human. The
+  **charge** winds up for strength × `ChargeSeconds` (0.5 s): the arms rise
+  sideways like a snow angel (`MobRig`, a spring, so they overshoot). The
+  **swing** (`SwingSeconds` 0.5 s) starts once the wind-up is done and the
+  ball is within the control reach, low, and ball and target within
+  ±`ConeDegrees` 45° of the facing (`SoccerPlay.MayKick`); the kicker turns
+  to the target at 540 °/s and keeps running. A kick whose ball never comes
+  right is given up 1.5 s after the wind-up.
+- **Contact** at 55 % of the swing (`MobRig.KickContactShare`): a `Kicked`
+  event goes to `Pumpkins.Happen`, which checks the ball again: within
+  `KickReach` 2.8 m of the feet (more than the planning reach, so a ball a
+  dribbler's turn swung out still meets the foot), its bottom at most
+  `PumpkinKicks.KickHeight` 1.2 m up, ball and target in the ±45° cone.
+- **Launch**: the velocity is set outright, no impulse. Low: straight at
+  the aim, `LowKickDegrees` 3° up; lob: the arc that lands on the aim
+  (flight `LobBaseSeconds` 0.5 s + `LobSecondsPerMetre` 0.06 s/m), scaled to
+  the speed; the human's free kick: the camera's loft. Speeds run from
+  `MinKickSpeed` 5 to `MaxKickSpeed` 24 m/s.
+- **Misses**: a contact that finds no ball (out of reach, too high, outside
+  the cone, a restart kick outward) launches nothing and raises
+  `Pumpkins.AirKicked`, a whoosh. The kicking foot (0.9 m ahead, 0.45 m
+  round, times the size) stuns opponents it meets at the contact
+  (`SoccerKick.Hits`); team-mates are spared.
+- **NPC decisions** (`SoccerPlay.Decide`): a **shot** within `ShootRange`
+  25 m of the goal attacked (*The chaser and the pressure*) when at least
+  `ShootOpenShare` 25 % (less its aggression) of 8 points across the mouth
+  have a line no opponent or goalie cuts, a low hard shot (`ShotStrength`
+  0.9) at the most open one; else a chip over a goalie more than
+  `ChipDepth` 4 m off its line, from 10 m or more. Else a **pass** to a
+  team-mate `PassMinMeters`–`PassMaxMeters` (6–40 m) away, led to where it
+  will be (`SoccerPlay.Lead`), not marked within `MarkedMeters` 3 m, within
+  110° of the run: low (arriving at `PassArriveSpeed` 4 m/s) when nobody
+  can cut the line (`LineMargin`: opponents reach 1.2 m and react 0.35 s
+  late), else a lob landing 2 m short if the landing is free; scored by the
+  gain forward (`PassForwardWeight` × vision per 30 m), `PassLowBonus` for a
+  low one, less `PassDistanceWeight` at the farthest. It passes when that
+  beats **dribbling on** (`DribbleScore` 0.35 + aggression, less
+  `PressurePenalty` 0.6 with an opponent within `PressureMeters` 3 m in
+  front), all jittered by `ScoreJitter` 0.15; dribbling on picks the
+  roomiest of 7 headings within ±60° of the goal.
+- **The goalie** (`MobGoalie`, *Goalies*): guards a box 1–5 m out and 7 m
+  to either side, standing 2 m out where a ball coming at the goal will
+  cross, jumping (8 m/s up) at one too high to block. It **catches** a free
+  ball in open play reaching its hands (`HandsReach` 0.8 m round its body
+  and above its head) in its zone: always below `KeeperCatchSure` 8 m/s,
+  less often up to `KeeperCatchMax` 16 m/s, never faster (one draw per
+  approach). It **holds** the ball at its chest for `KeeperHoldSeconds`
+  1.5 s, facing upfield, while its team has possession and moves up;
+  nobody can kick, tackle, head or dribble a held ball, it can't go out or
+  score, and a stunned goalie drops it. Then it always **punts**: a lob
+  `ClearanceMeters` 45 m upfield, up to 15 m to either side, inside the
+  field, through the normal wind-up and swing. A low ball lying in its zone
+  it runs out and **clears** (`MobAction.Clear`): a led pass to a defender
+  or midfielder when one is free, else the same long lob; its team's
+  chaser holds off meanwhile. It takes **goal kicks** the same way. Goalies
+  are 1.125 times a field player (`MobGoalie.Scale`), run at the kind's
+  `KickRunSpeed` 9 m/s (F7 → Mobs → Skeleton/Zombie → Goalie), and nothing
+  in a match stuns them (only Death's hit in `--spectator`).
+
+### Headers and jumps (`SoccerHeader`, *Jumps and headers*)
+
+- Any field player can jump: a parabola `JumpHeight` 1 m high (times its
+  size, 0.9 s), then `JumpCooldownSeconds` 0.4 s; it is a layer on top of
+  what it does, so it runs on. The human jumps on Space; an NPC jumps in
+  open play when a ball in the air will be within its head's reach at the
+  jump's top. A jumping player can't slide or take a job; a jumping
+  dribbler keeps its ball and neither can be tackled.
+- A jumping head meets a ball in the air (its bottom at least 0.5 m up, its
+  centre within `HeaderReach` 0.7 m plus its radius of a point 0.2 m below
+  the top of the head) once a jump, and the header **cheats**: the ball
+  goes on the lob's arc to its aim, whatever the contact. Within
+  `HeaderShotMeters` 30 m of the goal attacked a random point across the
+  middle 80 % of the mouth; else the freest team-mate (farthest from its
+  nearest opponent) `HeaderPassMin`–`HeaderPassMax` (8–30 m) away, its
+  receiver; else 20 m upfield; turned by up to ±`HeaderSpreadDegrees` 8°.
+
+### Slides and stuns (`SoccerSlide`, *Slide tackles*)
+
+- **A slide** is a straight burst at `SlideSpeed` 12 m/s (the human's
+  `PlayerSlideSpeed` 24), slowing to nothing over `SlideSeconds` 0.6 s,
+  lying back with one leg out, then `SlideGetUpSeconds` 0.65 s getting up.
+  Cooldown `SlideCooldownSeconds` 4 s from the start (the human's
+  `PlayerSlideCooldownSeconds` 0: it may slide again once up). The foot
+  (0.85 m ahead, 0.4 m round, up to 0.65 m high) is swept against the ball
+  and the bodies after the actual movement, so a blocked slide hits
+  nothing far: the ball is knocked on along the slide at `SlideBallSpeed`
+  12 m/s ±`SlideSpreadDegrees` 15°, once a slide; a body is stunned.
+  Non-chasers' slides stop at the lines.
+- **NPCs slide** once per think, with `SlideChance` 0.35, when they are
+  their team's chaser or presser, an opposing dribbler is
+  `SlideMinMeters`–`SlideMaxMeters` (3–4 m) ahead within
+  `SlideConeDegrees` 55° of their facing, the ball reachable, the runner not
+  pulling away; never in a kick-off, at a team-mate or on cooldown.
+- **Stuns** (`MobBrain.StunFrom`): a slide, an opponent's kicking foot, or
+  the ball at `Pumpkins.StunSpeed` 6 m/s or faster that isn't caught (from
+  behind or the side, or faster than `ControlSpeed` against it; not the
+  kicker's own ball for 0.5 s, not a pass at its receiver). A stunned
+  player is knocked back and shakes for `StunSeconds` 2 s (F7 → Mobs →
+  Skeleton/Zombie → Stun), drops its kick, and is immune for the stun and
+  `SlideImmunitySeconds` 0.9 s after it, so stuns don't chain. Goalies and
+  the human are never stunned.
+
+### The human (`SoccerHuman`, `PlayerSoccer`, `SoccerGame`)
+
+- **Its slot**: the left central midfielder (`SoccerRole.LeftCentreMid`) of
+  a random team each launch (team 0 in automated runs; `--team=skeleton|zombie`);
+  Esc → Match → *Your team* switches. The team counts on it like on any
+  NPC. `--spectator` keeps the old free Death camera instead.
+- **Controls**: WASD moves (camera-relative), the mouse aims (the figure
+  turns to the camera's way at 360 °/s; third person only). **LMB tap**
+  (released within `TapPassSeconds` 0.15 s) passes to the team-mate
+  `SoccerPlay.ChoosePass` picks within ±`TapPassConeDegrees` 35° of where
+  the camera looks, led, low or lob as the NPCs choose, its run added to a
+  low pass; with nobody there (or the ball out of reach) it is the weakest
+  kick that way. **LMB held** charges (`ChargeSeconds`), **released** kicks
+  where the camera looks at the charge's speed plus the human's run along
+  it, lofted at the camera's pitch + 20°, clamped to 0–50°
+  (`PlayerSoccer.SoccerProcess`): look down for a low drive, up for a lob.
+  The swing starts at the release; a ball out of reach is an air kick.
+  **RMB** slides (along the move input, else the facing), **Space** jumps
+  and heads, **B** the ball debug view, **Esc** the menu (Match → team).
+- **Its rules**: runs `PlayerSpeedFactor` 1.5 times an NPC of its stats
+  (*Running to the spot*); never stunned; no random aim or strength error;
+  no wall at the lines (only a kick-off holds it in its half, out of the
+  circle, and not while the ghost carries the ball); may kick and slide out
+  of play (moving the ball, restarting nothing); its restarts teleport it
+  behind the spot like an NPC taker, and it kicks in when it likes; it
+  is never driven by the brain. In a kick-off it may kick only once the
+  kick-off may be taken and its team takes it.
+
+### Sounds
+
+`PumpkinAudio`: a kick (`ball_kick_01`/`_02` mixed), ground bounces (one
+of eight `ball_hit_NN`, by impact speed), a stun by the ball and a post or
+bar hit (`hit_by_ball_NN`), a goal (`goal.wav`, with the fireworks' bangs),
+an air kick (one of eight `kick_air_NN` whooshes, `AirKickVolumeDb`), the
+restart puffs (`poof.wav`, `poof_reversed.wav`). `MobAudio`: footsteps, the
+stun's rattle (a zombie growls), a slide tackle's start (`slide.wav`,
+`SlideVolumeDb`). The ghost is silent; there are no crowd sounds.
+
+### The ball debug view (B, `--ball-debug`, `PumpkinsDebugView`)
+
+Semi-transparent and unshaded, every frame, as the zone the ball's surface
+must touch: the players' physical capsules near the ball (cyan), the ball's
+collider (white), the kick's reach sector (orange, `KickReach`, ±45°, up to
+the kick height) and the take/catch sector (green, `ControlReach`, the
+front half, up to the dribble height) for the human, dribbler, kickers and
+chasers, jumping heads (magenta), sliding and kicking feet at contact
+(red), the goalies' hands (pale blue), the dribble's spring (a yellow line).
+Players within 30 m of the ball, the human always. Every launch shows for
+3 s as an arrow, its gravity-only flight, the aim and a label (speed, angle
+up); a kick that met nothing a red cross with the reason.
+
+### Where the code lives
+
+| File | What |
+| --- | --- |
+| `scripts/SoccerFormation.cs` | `SoccerSettings` (every tunable), roles, the 4-4-2 table, home and kick-off spots |
+| `scripts/SoccerTeams.cs` | `SoccerMatch` (phase, possession, chasers, dribbler, keeper, score), `SoccerPossession`, the team brain (`Step`, `Think`, `Move`, `MakeRoom`) |
+| `scripts/SoccerSupport.cs` | Support spots with the ball |
+| `scripts/SoccerDribble.cs` | Taking and losing the ball, the spring, the chaser's and dribbler's steps, `Gather` |
+| `scripts/SoccerPlay.cs` | Pure decisions and ball maths: shot, pass, dribble heading, clearance, lead, line margin, intercept; `SoccerStats` |
+| `scripts/SoccerKick.cs` | Plan, charge, swing, contact event, the kicking foot's stun, launch velocity |
+| `scripts/SoccerHeader.cs`, `SoccerSlide.cs` | Jumps and headers; slide tackles |
+| `scripts/SoccerRestart.cs` | Out-of-play watch, restart awards and takers, the restart ring, the NPC taker |
+| `scripts/SoccerHuman.cs`, `PlayerSoccer.cs`, `SoccerGame.cs` | The human's slot, input, tap and charged kicks; its camera and input; team choice |
+| `scripts/SoccerPassCount.cs` | Completed-pass count (diagnostics) |
+| `scripts/MobGoalie.cs` | Guarding, clearances, catch, hold and punt |
+| `scripts/Pumpkins.cs`, `PumpkinsSoccer.cs` | The ball's physics, contacts, catches and trap, kick/tackle/header launches, goals, out of play, the teleport, the goalie's hands, the ghost's drop |
+| `scripts/PumpkinsDebugView.cs` | The ball debug view |
+| `scripts/Ghosts.cs`, `GhostFlight.cs` | The ghost's patrol and the scored ball's return |
+| `scripts/Puff.cs`, `PumpkinAudio.cs`, `MobAudio.cs` | Smoke puffs; ball and player sounds |
+| `scripts/DeathWalker.cs` | Death walking an ellipse round the pitch (twice the size, no collisions) |
+| `scripts/Goals.cs`, `PitchSurface.cs`, `PitchMarkings` | Goals, score cards and fireworks; the level pitch; its lines |
+| `scripts/MobBrain.cs`, `MobMotion.cs`, `MobRig.cs` | The per-mob step (stuns, the human, takers, goalies), movement and walls, the rig's charge, kick, slide and jump layers |
+| `tests/TestRunner.Soccer*.cs`, `tests/soccer_match.tscn` | Unit and scene tests (`-- --test-filter=Soccer`); the match probe (`--soccer-match=SECONDS`, `--mob-seed`, `--soccer-support=off`, `--soccer-report`) |
+
 ## Decisions (agreed with the user, 2026-11-05)
+
+The plan as agreed; several points were revised later (*How it works now*
+above is the current state).
 
 - **One ball**, the pumpkin at its old 1.2 m (the user found 0.55 m too
   small, 2026-11-05; 0.5–0.6 m was planned, for dribbling at a 1.4 m
@@ -182,10 +529,19 @@ before the rest goes on.
 
 ### 7. Wrap up
 
-- [ ] `docs/spooky-mobs.md` and `docs/done.md` brought up to date; the
-  smoke test's steps that no longer apply changed (the user runs it).
+- [x] `docs/spooky-mobs.md` and `docs/done.md` brought up to date, and the
+  overview *How it works now* at the top of this file (soccer polish task 7,
+  2026-11-05).
+- [ ] The smoke test's steps that no longer apply changed (the user runs
+  it): soccer polish task 8 (`docs/soccer-polish.md`).
 
-## Notes from earlier tasks
+## History: notes from the tasks and the user's revisions
+
+Written as each task or revision was done and left as written: they
+describe the code at that time, and later notes often replace earlier ones
+(the touches gave way to the spring, the taker's carry and the ghost's
+fetch to the teleport, …). For the current state read *How it works now*
+at the top; for the polish tasks after revision 8, `docs/soccer-polish.md`.
 
 ### Task 1: clearing up (2026-11-05)
 

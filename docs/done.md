@@ -1,20 +1,41 @@
 # Done
 
-- Soccer: skeletons and zombies play 11 a side, with dribbling, led passes,
-  shooting, shared charged kicks, stats and slide tackles. The human occupies
-  a normal midfielder slot; a random team at launch is selectable in Esc →
-  Match. Level pitch and 5 m apron, 20–30 cm pitch grass, front-entry goals,
-  last-touch kick-ins/corners/goal kicks delivered by the silent ghost,
-  same scored ball carried to centre, and Death walking outside the field.
-  Implementation and verification: [soccer.md](soccer.md).
-
-
 Finished items moved from `docs/todo.md`, under the same headings. The
 numbers are as measured at the time; the details are in the `docs/perf/`
 and `docs/visual/` notes they name.
 
 ## Gameplay
 
+- [X] **Soccer: skeletons against zombies.** Done 2026-11-05 (commits from
+  `575b7e1`, the plan, to the docs of soccer polish task 7; the smoke test
+  is polish task 8). The mobs play an 11-a-side match on a level 105 × 68 m
+  pitch with 20–30 cm grass (`PitchSurface`): skeletons against zombies,
+  each ten field players in a 4-4-2 and a goalie, with one 1.2 m pumpkin.
+  The tree, the copying, acts, stomp and steal went. A team brain
+  (`SoccerTeams`) moves home spots with the ball, picks one chaser and a
+  presser per team, offers support spots with the ball and leaves the
+  human room. The ball sits on a spring in front of the dribbler; NPCs
+  shoot (8 points across the mouth), pass (led, low or lobbed over a cut
+  line) or dribble on, with stats and random errors. Kicks are shared by
+  NPCs and the human: planned, charged (the arms rise like a snow angel),
+  swung, checked at the contact, launched outright. Jumps and cheating
+  headers, slide tackles, stuns with immunity, catches that trap the ball.
+  Goalies guard, catch slow balls, hold them 1.5 s and punt upfield, and
+  take goal kicks. Out of play after 0.3 s over a line; last-touch
+  kick-ins, corners and goal kicks; after 2 s the ball and its taker
+  teleport to the spot in a puff of smoke; goals only from the front, the
+  ghost carries the scored ball to the centre spot and play goes on as it
+  lands; score cards above the goals. The human is the left central
+  midfielder of a random team (Esc → Match): WASD, tap LMB to pass, hold
+  to charge, RMB slide, Space jump, B the ball debug view; 1.5× pace, never
+  stunned, no kick error. Death walks round the pitch; six mummies wander
+  outside it. F7 → Mobs → Soccer has thirteen sections. Polish
+  (`docs/soccer-polish.md`): the three old test failures fixed, tap to
+  pass, the goalie's hold, support spots (passes 5/10 → 14/18 completed
+  over three 90 s matches; goals still rare) and physics-side tests; full
+  suite 299 pass. The pitch took the grass from 0.192 to 0.211 ms on the
+  RX 6800 (`docs/perf/2026-11-05-soccer-pitch/notes.md`). Plan,
+  overview (*How it works now*) and notes: `docs/soccer.md`.
 - [X] **Skeleton: rig, echo, collisions, attack, stomp, acts.** Done
   2026-11-02 (commits from `b2a996f`, "Skeletons only, 1.5x larger", to
   "Skeleton wrap-up (spooky task 23)"). The skeleton is the only kind

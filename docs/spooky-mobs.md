@@ -1,12 +1,51 @@
 # Spooky mobs: skeleton, zombie, mummy and tree
 
-Current game (2026-11-05): see [soccer.md](soccer.md). Skeletons and zombies
-are soccer teams; the tree and the old mimic/steal/stomp behavior are gone.
-The human controls a team midfielder (random team per launch, Esc → Match to
-choose), LMB charges/releases a kick and RMB slides. Death is a walking NPC
-outside the level, short-grass pitch. The silent ghost delivers last-touch
-restarts and returns scored balls to centre. The old Death controls below
-apply only to `--spectator`. This file retains the earlier implementation history.
+## Now: the mobs in the soccer game (2026-11-05)
+
+The mobs are a soccer match now; `docs/soccer.md` (*How it works now* at its
+top) describes it, and this file is mostly the history of how the mobs got
+here. What each kind is today:
+
+- **Skeletons and zombies are field players in two teams**, 11 each on the
+  105 × 68 m pitch: ten field players in a 4-4-2 (`MobStore.Role`, a
+  `SoccerRole` held for good) and a goalie. The skeletons are team 0, the
+  zombies team 1 (`MobGoalie.Keepers`); the zombie is the skeleton's clone
+  (the same rig, settings and play, `MobKinds.IsSkeletal`), only growling
+  instead of rattling when stunned. The team brain (`SoccerTeams`) gives
+  each a home spot, a chaser and a presser per team and support spots with
+  the ball; they dribble, pass, shoot, head, slide and stun each other.
+  They spawn on their kick-off spots (no more random teams of 1–4), never
+  respawn, and are kept on the pitch (only a team's chaser leaves it; one
+  more than 10 m out walks back, `MobAction.Return`). Nobody copies the
+  player, acts, startles, is stomped or steals any more. The human plays
+  one of them: the left central midfielder of a random team (Esc → Match).
+- **The goalies** (`MobGoalie`): one skeleton and one zombie, 1.125 times a
+  field player's size (it was 1.5), guard the box in front of their goal,
+  jump at high balls, catch slow ones, hold them for 1.5 s and punt them
+  upfield, clear a low ball in their zone with a pass or a long lob, and
+  take goal kicks. Always NPCs; nothing in a match stuns them.
+- **Mummies**: six (`Mobs.MummyCount`) wander round the pitch, spawned 5–25 m
+  outside it; the field widened by 2 m and by 40 m are walls they bonk at,
+  so they never step onto it or drift off. Otherwise as before: long
+  straight walks, bonks and dizziness, naps, startled awake.
+- **The tree** is gone (the kind and all its code).
+- **Death**, the player's body until soccer, walks an ellipse round the
+  outside of the pitch at twice the player's size (`DeathWalker`), on the
+  ground, colliding with nothing. With `--spectator` the player is Death
+  again with the old meadow controls (its LMB hit still stuns field
+  players, also the goalies).
+- **The ghost** (`Ghosts`) patrols round the field and only carries a
+  scored ball back to the centre spot; balls out of play are teleported to
+  their restart spot with a puff of smoke instead. Its song is switched
+  off.
+- **The ball**: one pumpkin, 1.2 m across, on the centre spot at the start;
+  the old per-skeleton kick planner (`MobUtility`, `MobAction.Kick`) is gone,
+  replaced by the soccer kick (`SoccerKick`) shared by NPCs and the human.
+
+Below, the plan of 2026-11-01 and the task notes are history: descriptions
+of removed features are marked as such, the task notes are left as written.
+
+## The plan (2026-11-01)
 
 Plan of 2026-11-01. The wandering mobs (`docs/mobs.md`) become four kinds
 from `/home/ak/Documents/assets/spooky/spooky.blend`: skeleton, zombie,
@@ -76,8 +115,10 @@ Measured in Blender 5.2 on 2026-11-01:
   height. The loops stay plain loops over arrays; a kind's behaviour is a
   `switch` on `Kind[i]` inside `MobBrain.Decide`, with no virtual call per
   mob.
-- **Spawn mix:** a weight per kind, by default skeleton 0.35, zombie 0.3,
-  mummy 0.2, tree 0.15. A respawned mob draws its kind from the weights, so
+- **Spawn mix** (history: with the field placed, the counts are fixed
+  instead, 11 skeletons, 11 zombies, 6 mummies, `Mobs.SkeletonCount`,
+  `ZombieCount`, `MummyCount`): a weight per kind, by default skeleton 0.35,
+  zombie 0.3, mummy 0.2, tree 0.15. A respawned mob draws its kind from the weights, so
   the mix stays roughly the same as mobs come and go.
 - **Rendering:** one MultiMesh per kind (four draws, one material). The
   custom-AABB logic in `Mobs.Draw` runs per kind. A kind with no mobs
@@ -88,14 +129,16 @@ Measured in Blender 5.2 on 2026-11-01:
   roll, extra yaw, squash) comes from each mob's action and timer.
   `PackInstance` writes basis × pose instead of only the yaw. The custom
   data `x` stays the animation phase.
-- **Senses:** a pure `MobSenses` value, made once per frame by `Mobs` from
+- **Senses** (2026-11-05: the camera's view, crouching, speed and heading
+  went; the attack sphere, the balls and the field came in later tasks): a pure `MobSenses` value, made once per frame by `Mobs` from
   the player and the camera and passed to `MobBrain.Decide`: the player's
   position (scene XZ), the camera's position and horizontal view direction,
   the cosine of the half view angle (horizontal, from `Camera.Fov` and the
   aspect ratio), and the player's crouching, jumped-this-frame and speed.
   `PlayerController` exposes what's missing as read-only properties. The
   brain stays testable without nodes.
-- **"Watched"** (the tree) means: within `MaxDistance` of the camera and
+- **"Watched"** (history: the tree and the camera's view in `MobSenses`
+  went on 2026-11-05) meant: within `MaxDistance` of the camera and
   inside the horizontal view cone, widened by the mob's angular radius.
   Terrain and grass occlusion don't count; a hidden tree counts as watched,
   which errs on the safe side (it doesn't move).
@@ -105,7 +148,9 @@ Measured in Blender 5.2 on 2026-11-01:
 - **Checks:** unit tests and screenshots. No smoke tests (memory). Motion
   is judged by the user in game, not by movies or frame diffs (memory): each
   behaviour task hands over with the flags to see it (below).
-- **Utility (the skeleton, 2026-11-04):** what a skeleton goes for is
+- **Utility (the skeleton, 2026-11-04; history: soccer task 3 removed
+  `MobUtility` and its kick planner, replaced by the team brain,
+  `docs/soccer.md`):** what a skeleton went for was
   chosen by a utility system (`scripts/MobUtility.cs`), run at the end of
   each brain step; the brain only plays the chosen action. Each option
   scores in a band by its priority, nearer scoring up to 0.5 more within
@@ -130,13 +175,12 @@ Measured in Blender 5.2 on 2026-11-01:
   `--mob-near` puts the first fill within 5–30 m, so a screenshot or a look
   in game shows them up close.
 
-## Behaviours (phase 1)
+## Behaviours (phase 1, brought up to date for soccer)
 
-- **Skeleton** (the copycat until 2026-11-05: within 15 m of the player it
+- **Skeleton** (a soccer field player or goalie since 2026-11-05,
+  `docs/soccer.md`; the copycat until then: within 15 m of the player it
   copied the player's inputs late, mirrored sideways steps, crouches, a
-  jump, and faced it; removed for the soccer plan, `docs/soccer.md`; it
-  wanders when it has no ball to play). Since the skeleton tasks (18–22,
-  2026-11-02):
+  jump, and faced it). Since the skeleton tasks (18–22, 2026-11-02):
   - *Solid:* each skeleton is a body, its `Radius` (0.45 m) over its
     `Height` (2.15 m) from its feet, lifted with its hop. Skeletons within
     40 m of the player push each other apart (half each, never into a
@@ -147,123 +191,79 @@ Measured in Blender 5.2 on 2026-11-01:
   - *No collapse:* touching it does nothing more. (Until task 19 the
     moving player running into it made it *collapse*, flat and rattling
     for 2 s.)
-  - *Stunned by a hit:* the left mouse button (`attack`, at most one per
+  - *Stunned by a hit:* in soccer a slide, an opponent's kicking foot or a
+    fast ball it doesn't catch stun it the same way (`MobBrain.StunFrom`,
+    the human and the goalies excepted), with 0.9 s of immunity after the
+    stun. The player's own hit is `--spectator` only now: the left mouse
+    button (`attack`, at most one per
     0.4 s, again every 0.4 s while held) hits a sphere 0.9 m across, 1.1 m
     ahead at chest height. Every skeleton it meets is *stunned* for 2 s (a
     new hit restarts it): it is knocked back from the player in a low hop,
     landing 2–3 m away plus 1 m per m/s the player moves towards it (less
     moving away, never behind where it stood), then stands, plays nothing,
     doesn't turn or wander, and shakes as if hit by electricity, strongest
-    at once and dying away (the rig's shock layer, below). Then it wanders
-    or plays ball again.
+    at once and dying away (the rig's shock layer, below). Then it plays
+    on.
   - Hits never harm it: however often it is hit, it is only stunned.
   - *Squashed by a stomp* and *acts* in front of the player: removed on
     2026-11-05 for the soccer plan (`docs/soccer.md`). (The player landing
     on its skull broke it apart, gone 2 s later and respawned; standing
     still in view while mirroring it played a head bob, a waddle or a head
     spin.)
-  - *Pumpkin kick:* one ball (2026-11-05; 3 until then, 6 until 2026-11-04)
-    lies on the centre spot once the field is placed, and again after a
-    goal (`BallCount`; more would be Poisson-disk scattered at least 15 m
-    apart, 5 m inside its edges; `scripts/Pumpkins.cs`; the mesh is
+  - *The ball* (since 2026-11-05 the soccer ball, `docs/soccer.md`): one
+    pumpkin (`BallCount` 1; 3 until 2026-11-05, 6 until 2026-11-04), on the
+    centre spot once the field is placed (`scripts/Pumpkins.cs`; the mesh is
     `assets/pumpkin/pumpkin.glb` from `tools/export_pumpkin.py`, albedo and
     emissive at 1024², the other maps left out). Its whole skin glows
     faintly in its own colour (`SkinGlow` 0.2, an additive overlay of the
     albedo, off while a scored ball glows) and a yellow omni light without
     shadows sits at its centre (`LightColor`, energy 1.5, 5 m range:
     +0.008 ms on the grass, +0.015 ms on the frame without it, RX 6800).
-    It is a rigid body, a
-    sphere 0.55 m across (2026-11-05, 1.2 m before; the 0.3 m mesh drawn 1.83× larger, `PumpkinKicks.Radius`), rolling on a 9 × 9 m height-field patch of the
-    ground under it (boulder tops included). It bounces like a soccer
-    ball (keeping 0.75 of its speed into the ground), rolls with a
-    resistance of 0.12 g (it stays put on slopes up to ~10°), and bounces
-    off the player's body (a capsule). The free skeleton closest to a
-    resting pumpkin within 10 m runs (9 m/s) round to its far side, faces
-    the skeleton it passes to (or on, a punt; *Utility* above) and kicks
-    (0.8 s: the right leg back, through, down); the foot meets it at 55 %
-    and throws it in a ballistic arc to the ground in front of that
-    skeleton (flight time 0.5 s + 0.06 s/m; at the player's chest until
-    2026-11-05). A hit stuns it and ends the kick; it gives up after 8 s. A
-    bouncing or rolling pumpkin (down at least once since its last throw;
-    in its first flight it draws nobody) draws the skeleton nearest it
-    within 30 m, wherever the player is, whatever that one does
-    (wandering, going for a resting pumpkin; not stunned, in the air or
-    mid-swing, nor chasing another moving ball), but never the one that
-    hit it last; once a second it picks again, and a nearer skeleton takes
-    the chase over (the 10 m reach is only for pumpkins lying still);
-    one nobody has hit yet (rolled by the player walking into
-    it) draws nobody: it runs to where the ball
-    will be when its foot can meet it (rolling on, slowing by the rolling
-    resistance), gets behind it and kicks it on; the foot
-    misses a ball more than 1.2 m off the ground or out of reach, so
-    behind a bouncing ball it waits to swing until the ball will be low
-    enough when the foot meets it. A miss doesn't end the chase: it goes
-    after the ball again until somebody kicks it (it, another skeleton or
-    the player); it gives up (8 s) only on a still ball it can't reach. The skeletons near a
-    pumpkin have bodies (capsules) it bounces off; one flying into a
-    skeleton at 6 m/s or more stuns it (the attack's stun, knocked back
-    away from the ball), but not the skeleton whose kick it was, for
-    0.5 s. Pumpkins fly at most 25 m/s. The
-    player's attack meeting a pumpkin (in the air or on the ground in
-    front) sends it the way the camera looks (2026-11-04; before tilted
-    30° up), at 17.25 m/s
-    (1.5 times the 12 m arc it flew before), 34.5 m/s with the player in the air
-    (jumping, falling or flying); such a throw may fly faster than the
-    25 m/s cap until it lands.
-    Pumpkins freeze beyond 60 m once they lie still (a moving one goes on
-    until it rests) and go with the mobs' despawn radius.
+    It is a rigid body, a sphere 1.2 m across (the 0.3 m mesh drawn 4×
+    larger, `PumpkinKicks.Radius`; 0.55 m for a day on 2026-11-05), rolling
+    on a 9 × 9 m height-field patch of the ground under it (boulder tops
+    included). It bounces like a soccer ball (keeping 0.75 of its speed into
+    the ground), rolls with a resistance of 0.12 g, flies at most 25 m/s,
+    and bounces off the field players near it (capsules); one it flies into
+    at 6 m/s or more is stunned unless it catches the ball (front half,
+    slow enough) or the ball was its own kick or a pass to it. How the
+    players kick, dribble, head and tackle it is `docs/soccer.md`.
+    (History: until soccer task 3 a free skeleton ran round a resting
+    pumpkin within 10 m, kicked it in a 0.8 s swing as a pass to the
+    nearest skeleton 6–30 m away or a 12 m punt, and the nearest skeleton
+    within 30 m chased a moving one, chosen by `MobUtility`.) With
+    `--spectator` the player's attack meeting the ball sends it the way the
+    camera looks at 17.25 m/s, 34.5 m/s in the air. Balls freeze beyond
+    60 m once they lie still.
   - *Goals* (`scripts/Goals.cs`, `GoalLayout.cs`): two goals, one field:
     the player's spawn point is the field's middle, its long side along
     the way the player first faces, the goals 105 m apart (`FieldLength`),
     one ahead and one behind, placed on the second frame; the field is
     68 m wide (`FieldWidth`, `scripts/PlayingField.cs`): a real pitch
-    (2026-11-04, before 100 × 64 m). Its usual markings show as white
-    grass and ground 0.5 m wide (`PitchMarkings`, `shaders/pitch.gdshaderinc`):
-    touch and goal lines, halfway line, centre circle and spot, goal and
-    penalty areas, penalty spots and arcs, corner arcs, at their real
-    sizes (the goal areas and penalty areas measured from a real 7.32 m
-    goal, though the goals stand 12 m wide). The mobs live in
-    it: a soccer team of each, 11 skeletons and 11 zombies
-    (`Mobs.SkeletonCount`, `ZombieCount`; 2026-11-04, before 20 each), of
-    which one each is a goalie (below); the field players in teams of 1–4
-    around Poisson-disk centres at least 10 m apart, 3 m
-    inside its edges (`MobSpawning.FillField`); they may wander out (and
-    walk back, `MobAction.Return`). None despawn for distance, and the
-    player's teleport doesn't move them; nobody respawns (until 2026-11-05
-    a squashed one was replaced). Six mummies wander round the pitch
-    (`Mobs.MummyCount`, 2026-11-05, below).
-  - *Goalies* (`scripts/MobGoalie.cs`, `MobAction.Guard`; 2026-11-04): the
-    skeletons' keeps the goal ahead, the zombies' the one behind, each 1.5×
-    a field player's size (drawn and as a body: `MobStore.Scale`) and
-    running as fast as they do (`KickRunSpeed`, 9 m/s; 1.5× was too fast). It keeps a box in front of its
-    goal, 1–5 m out from the line and 7 m to either side of its middle. It
-    stands 2 m out where the ball coming at the goal will cross (a ball
-    closing faster than 1 m/s whose line passes within 3 m of the mouth,
-    the soonest), else between the goal's middle and the nearest ball
-    within 30 m, else in the middle. A ball that will reach it within
-    0.4 s, at most 3 m to the side and above its middle but within its
-    jump's reach, makes it jump (8 m/s up), diving sideways toward where
-    the ball crosses. A ball not in the air within 2 m of its box it takes
-    before any field player (`MobUtility.Choose`) and kicks toward the
-    field centre, its run kept within that zone. Shots bounce off it (its
-    body is kept wherever it is, not only near the player) and don't stun
-    it; the player's hit does. Nobody passes to it. A scored ball lies
-    anew on the centre spot. Each goal is two white posts 12 m apart and a crossbar
-    6 m up, cylinders 0.2 m thick that a pumpkin bounces off (no net), the
-    bar level over the higher post's foot. A pumpkin whose centre crosses
-    the mouth (either way, between the posts, under the
-    bar) scores: it stops there and glows bright white (0.1 s, emission 8),
-    fades out over 0.2 s, and lies anew on the centre spot (2026-11-05;
-    before somewhere in the field), still, nobody's hit (whoever chased it
-    lets it go). A firework goes off
-    (`scripts/Firework.cs`), timed to the three bangs of `fireworks.wav`,
-    which plays from the ball: a small burst (60 sparks, 3.5–5.5 m/s,
-    emission 1.5) at the goal's top left corner at once, another at its
-    top right at 210 ms, and a big one right at the ball at 670 ms (340
-    sparks, 11–16 m/s, emission 4); soft sparks whose colour is their
-    emission, bright enough for the bloom.
-    Skeletons and the player walk through the posts; nobody aims at the
-    goals.
+    (2026-11-04, before 100 × 64 m), level since 2026-11-05
+    (`PitchSurface`). Its usual markings show as white grass and ground
+    0.5 m wide (`PitchMarkings`, `shaders/pitch.gdshaderinc`): touch and
+    goal lines, halfway line, centre circle and spot, goal and penalty
+    areas, penalty spots and arcs, corner arcs, at their real sizes (the
+    goal areas and penalty areas measured from a real 7.32 m goal, though
+    the goals stand 12 m wide). The mobs live in it: two soccer teams of
+    11 skeletons and 11 zombies (`Mobs.SkeletonCount`, `ZombieCount`), one
+    of each a goalie, the field players spawned on their kick-off spots
+    (until 2026-11-05 in random teams of 1–4); six mummies round it. None
+    despawn for distance, the player's teleport doesn't move them, nobody
+    respawns. Each goal is two white posts 12 m apart and a crossbar 6 m
+    up, cylinders 0.2 m thick that the ball bounces off (no net), with a
+    score card above it. A ball whose centre crosses the mouth **from the
+    front** scores (either way until 2026-11-05): it stops there and glows
+    bright white until the ghost has carried it to the centre spot (until
+    2026-11-05 it faded out and lay anew on the centre spot). A firework
+    goes off (`scripts/Firework.cs`), timed to the three bangs of
+    `fireworks.wav`, which plays from the ball: a small burst (60 sparks,
+    3.5–5.5 m/s, emission 1.5) at the goal's top left corner at once,
+    another at its top right at 210 ms, and a big one right at the ball at
+    670 ms (340 sparks, 11–16 m/s, emission 4); soft sparks whose colour is
+    their emission, bright enough for the bloom. Players walk through the
+    posts.
     *Sounds* (`scripts/PumpkinAudio.cs`): a kick (or the player's hit) plays `ball_kick_01` and
     `_02` together, mixed by a random share (equal power); a bounce off
     the ground plays one of the eight `ball_hit_NN` (split from
@@ -274,7 +274,24 @@ Measured in Blender 5.2 on 2026-11-01:
     `hit_by_ball.wav`) to the stun's rattle; a ball bouncing off a goal's
     post or crossbar (1 m/s or faster) plays the same, and a goal plays
     `goal.wav` from the ball as it starts to glow (+6 dB, as the
-    fireworks).
+    fireworks). Soccer added an air kick's whoosh, the slide and the
+    restart's poofs (`docs/soccer.md`, *Sounds*).
+  - *Goalies* (`scripts/MobGoalie.cs`, `MobAction.Guard`; 2026-11-04): the
+    skeletons' keeps the goal ahead, the zombies' the one behind, 1.125×
+    a field player's size (1.5× until 2026-11-05; drawn and as a body:
+    `MobStore.Scale`) and running at the kind's `KickRunSpeed` (9 m/s). It
+    keeps a box in front of its goal, 1–5 m out from the line and 7 m to
+    either side of its middle. It stands 2 m out where the ball coming at
+    the goal will cross (a ball closing faster than 1 m/s whose line passes
+    within 3 m of the mouth, the soonest), else between the goal's middle
+    and the ball within 30 m, else in the middle. A ball that will reach it
+    within 0.4 s, at most 3 m to the side and above its middle but within
+    its jump's reach, makes it jump (8 m/s up), diving sideways toward
+    where the ball crosses. Since soccer it catches, holds and punts, and
+    clears a low ball in its zone with a pass or a long lob
+    (`docs/soccer.md`); until then it kicked such a ball toward the field
+    centre. Shots it doesn't catch bounce off it; only the player's hit in
+    `--spectator` stuns it.
 - **Ghost, the field's keeper** (`scripts/Ghosts.cs`, `GhostFlight.cs`;
   the mesh `assets/ghost/ghost.glb` from `tools/export_ghost.py`, turned
   so its face is its front, and `assets/ghost/ghost.png`, grayscale, with
@@ -286,16 +303,20 @@ Measured in Blender 5.2 on 2026-11-01:
   the field at 12 m/s (`GhostFlight.Patrol`), steering for a point a
   little ahead on an ellipse 6 m outside the field's edges (`PatrolLoop`),
   that point weaving 6 m in and out (a 7 s swing) and 3 m up and down
-  (4.3 s) about 6 m over the ground. A ball outside the field it fetches:
-  a sweeping arc up and down to the ball, a 20 m climb with it, an arc to
-  the field centre, dropped just before it; then the nearest other
-  outside ball, and with none left it steers back onto its loop. Its top
+  (4.3 s) about 6 m over the ground. A **scored** ball it fetches: a
+  sweeping arc (at 44 m/s since 2026-11-05) up and down to the ball in the
+  goal, a 20 m climb with it, an arc to the centre spot, where it sets the
+  ball down for play to go on; then back onto its loop. (Until
+  2026-11-05 it fetched every ball outside the field and dropped it near
+  the centre; for a few hours of soccer it also delivered the restart
+  balls, which are teleported to their spot now.) Its top
   points along its flight and it turns about that to face the player; it
   bobs gently. Drawn at half the mesh's size (1.5 m), unshaded and
   additive: a pale glow of its grayscale texture, the alpha cutting the
   holes (the dark eyes add nothing, so the face shows only faintly),
   brightened 2.5× into HDR (`Ghosts.Glow`) so the bloom catches it.
-  It sings the refrain of *Schni Schna Schnappi* on a loop as legato
+  (History: its song is switched off for soccer, commented out in
+  `Ghosts`.) It sang the refrain of *Schni Schna Schnappi* on a loop as legato
   "woo"s (`GhostSynth.Schnappi`, from the sheet: 4/4 at 105 BPM, the first
   ending, each bar ending on a quarter rest; `GhostVoice`); the pitch bends with the Doppler shift of the camera
   distance's rate.
@@ -307,9 +328,9 @@ Measured in Blender 5.2 on 2026-11-01:
   the same settings, rig animation, sounds, stun, collisions and ball
   play; until 2026-11-05 also the copying, acts and stomp), with its own
   ways:
-  - It passes only to zombies: a random one 6–30 m from the ball, kept
-    while in range (`KickPassRandom`); the skeleton passes to the nearest
-    skeleton.
+  - Since soccer it is team 1 and plays exactly as the skeletons do
+    (`docs/soccer.md`). (Until then it passed only to zombies, a random one
+    6–30 m from the ball, `KickPassRandom`, gone with the old planner.)
   - Its steal (within 12 m of the player, taking a ball within 4 m of the
     player before anything else) went on 2026-11-05.
   - Hit (stunned by the player or a ball), it growls instead of the
@@ -332,12 +353,18 @@ Measured in Blender 5.2 on 2026-11-01:
 - **Tree:** removed on 2026-11-05 for the soccer plan (`docs/soccer.md`).
   (It crept towards the player while nobody watched it.)
 - **Startle.** A player jump within 6 m makes a mummy hop once; the
-  skeleton and the zombie never hop.
+  skeleton and the zombie never startle (they jump for headers in soccer,
+  `SoccerHeader`).
 
 ## Rig and echo (2026-11-02; the echo went on 2026-11-05)
 
-Only the skeleton for now (`MobMesh.IsRigged`), 1.5× its OBJ and the only
-kind spawned (`MobSpawnSettings.KindWeights`; `PlanWeights` is the old mix).
+Written for the skeleton alone; since 2026-11-05 the zombie has the same
+rig (`MobMesh.IsRigged` is `MobKinds.IsSkeletal`), both 1.5× their model
+(the zombie scaled to the skeleton's height); the mummy is not rigged.
+Soccer added layers on top of the springs: the kick's charge (the arms
+rising sideways like a snow angel, `SoccerKick.Level`), the slide's pose
+(hips down, torso back 68°, one leg out) and the header's jump
+(`SoccerHeader.Lift` through `MobPose`).
 
 - **Rig.** `tools/export_spooky_mobs.py` rigs the skeleton in Blender and
   writes `assets/mobs/skeleton.glb` beside the OBJ: six bones (torso, head,
@@ -394,7 +421,10 @@ kind spawned (`MobSpawnSettings.KindWeights`; `PlanWeights` is the old mix).
   stronger air control): the skeleton still jumps as high, on the old even
   arc, and doesn't copy a cut jump's height.
 
-## Phase 2 (sketch, not scheduled)
+## Phase 2 (sketch, not scheduled; superseded by soccer)
+
+Never done; soccer (`docs/soccer.md`) took the mobs another way, and the
+tree is gone. Kept as the old sketch.
 
 - **Neighbour grid:** a spatial hash of the mobs, rebuilt each frame, for
   neighbour queries within a few metres (deferred in `docs/mobs.md`, needed

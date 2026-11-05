@@ -29,15 +29,19 @@ public static class SoccerKick
     /// Plans <paramref name="plan"/> (world XZ) for mob <paramref name="i"/>, the ball at <paramref name="ball"/> (scene XZ),
     /// for receiver <paramref name="receiver"/> (a mob id, or <see cref="PumpkinKicks.NoHitter"/>): its aim turned about the
     /// ball by a normal angle of its <see cref="SoccerStats.AimSigmaDegrees"/>, its speed off by up to
-    /// ±<see cref="SoccerSettings.StrengthError"/>, both from its own stream; its wind-up from the strength meant. Any
-    /// swing ends.
+    /// ±<see cref="SoccerSettings.StrengthError"/>, both from its own stream (none for the human, whose kick goes where
+    /// it aims); its wind-up from the strength meant. Any swing ends.
     /// </summary>
     public static void Plan(MobStore store, int i, in SoccerKickPlan plan, int receiver, Vector2 ball, Vector2 worldOffset, SoccerSettings s)
     {
         ref uint rng = ref store.Rng[i];
         Vector2 off = plan.Aim - worldOffset - ball;
-        float error = Mathf.DegToRad(SoccerPlay.Normal(ref rng, store.Stats[i].AimSigmaDegrees(s)));
-        float strength = MobRandom.Range(ref rng, -1f, 1f) * MathF.Max(0f, s.StrengthError);
+        float error = 0f, strength = 0f;
+        if (store.Id[i] != store.Soccer.HumanId)
+        {
+            error = Mathf.DegToRad(SoccerPlay.Normal(ref rng, store.Stats[i].AimSigmaDegrees(s)));
+            strength = MobRandom.Range(ref rng, -1f, 1f) * MathF.Max(0f, s.StrengthError);
+        }
         store.KickAngle[i] = -1f;
         store.KickKind[i] = plan.Kind;
         store.KickAim[i] = ball + off.Rotated(error);
@@ -129,8 +133,8 @@ public static class SoccerKick
 
     /// <summary>
     /// After the step's movement: a kick whose swing reached its contact this step (<see cref="MobRig.KickContactShare"/>)
-    /// stuns the skeletons and zombies its foot meets (<see cref="MobBrain.StunFrom"/>: not the goalies, the human, the
-    /// airborne, the stunned or immune), as a slide does (<see cref="SoccerSlide.Hits"/>).
+    /// stuns the kicker's opponents its foot meets (<see cref="MobBrain.StunFrom"/>: not the goalies, the human, the
+    /// airborne, the stunned or immune), as a slide does (<see cref="SoccerSlide.Hits"/>); team-mates are spared.
     /// </summary>
     public static void Hits(MobStore store, MobKindSettings[] kinds, float dt, List<MobEvent>? events)
     {
@@ -145,9 +149,10 @@ public static class SoccerKick
                 continue;
             Vector2 forward = MobBrain.Forward(store.Heading[i]);
             Vector2 foot = store.Position[i] + forward * (HitAhead * store.Scale[i]);
+            int team = SoccerTeams.TeamOf(store.Kind[i]);
             for (int j = 0; j < store.Count; j++)
             {
-                if (j == i || !MobKinds.IsSkeletal(store.Kind[j]) || store.Lift[j] > 0f)
+                if (j == i || !MobKinds.IsSkeletal(store.Kind[j]) || store.Lift[j] > 0f || SoccerTeams.TeamOf(store.Kind[j]) == team)
                     continue;
                 MobKindSettings kind = kinds[(int)store.Kind[j]];
                 float reach = HitRadius * store.Scale[i] + MobBody.Of(store, j, kind, store.Position[j]).Radius;

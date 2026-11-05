@@ -195,10 +195,19 @@ public static class SoccerRestart
     /// <summary>Whether mob <paramref name="id"/> may restart play: always in play; in a restart only its taker, once the ball lies on the spot.</summary>
     public static bool MayPlay(SoccerMatch match, int id) => !match.Restart.Active || (match.Restart.Delivered && match.Restart.Taker == id);
     public static bool IsTaker(MobStore store, int i) => store.Soccer.Restart.Active && store.Soccer.Restart.Taker == store.Id[i];
+
+    /// <summary>Whether the restart's taker is the human: it is never driven, the ghost fetches the ball for it and sets it down without waiting.</summary>
+    public static bool HumanTakes(MobStore store) =>
+        store.Soccer.Restart.Active && store.Soccer.HumanId != PumpkinKicks.NoHitter && store.Soccer.Restart.Taker == store.Soccer.HumanId;
+
+    /// <summary>Whether the restart's taker may collect the ball itself (when sooner than the ghost): an NPC taker, never the human.</summary>
+    public static bool TakerMayCollect(MobStore store) => store.Soccer.Restart.Active && !HumanTakes(store);
+
+    /// <summary>Whether the ball may be set down on the spot: after a goal, for the human taker (it walks there itself) or once an NPC taker waits behind the spot.</summary>
     public static bool Ready(MobStore store, Vector2 offset)
     {
         SoccerRestartState r = store.Soccer.Restart;
-        if (r.Kind == SoccerRestartKind.Centre) return true;
+        if (r.Kind == SoccerRestartKind.Centre || HumanTakes(store)) return true;
         int i = SoccerDribble.IndexOf(store, r.Taker);
         return i >= 0 && store.Action[i] != MobAction.Stunned && (store.Position[i] + offset).DistanceTo(r.Waiting) < 0.65f;
     }
@@ -215,7 +224,7 @@ public static class SoccerRestart
         store.Soccer.Thinking = 0f;
     }
 
-    /// <summary>The NPC waits outside with the ball in front, then kicks in; a human takes the same position before gaining control.</summary>
+    /// <summary>The NPC taker collects the ball or waits outside for it, then kicks in (the human taker moves under its input instead).</summary>
     public static void DriveTaker(MobStore store, int i, in MobSenses senses, float dt, List<MobEvent>? events)
     {
         SoccerRestartState r = store.Soccer.Restart;

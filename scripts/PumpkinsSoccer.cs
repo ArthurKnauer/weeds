@@ -22,11 +22,12 @@ public partial class Pumpkins
         DecideCollector(store, pumpkin);
     }
 
-    // The taker collects when it has the ball at its waiting spot no later than the ghost would.
+    // An NPC taker collects when it has the ball at its waiting spot no later than the ghost would; for the human the
+    // ghost always does.
     private void DecideCollector(MobStore store, Pumpkin pumpkin)
     {
         store.Soccer.Restart.Held = false;
-        store.Soccer.Restart.ByTaker = TakerSooner(store, pumpkin);
+        store.Soccer.Restart.ByTaker = SoccerRestart.TakerMayCollect(store) && TakerSooner(store, pumpkin);
     }
 
     // Whether the restart's taker (not stunned) has the ball, where it will come to rest, back at its waiting spot

@@ -508,3 +508,163 @@ public partial class TestRunner
         Check(events.Count == 1 && events[0].Speed >= (SoccerPlay.KickSpeed(strength, s) + 10f) * (1f - s.StrengthError) - 1e-3f, $"the run did not add to the kick: {(events.Count > 0 ? events[0].Speed : -1f)} m/s");
     }
 }
+
+// The human's kicks and restarts, opponent-only kick stuns (docs/soccer-polish.md, task 2).
+public partial class TestRunner
+{
+    [Test("Soccer rules: the human's planned kick goes exactly where and as fast as meant; an NPC's carries its error")]
+    private static void SoccerHumanKickNoError()
+    {
+        MobStore store = SoccerTeamsStore();
+        int human = SoccerHuman.Select(store, 0);
+        int npc = -1;
+        for (int k = 0; k < store.Count && npc < 0; k++)
+            if (k != human && store.Role[k] >= 0) npc = k;
+        SoccerSettings s = store.Soccer.Settings;
+        Check(s.StrengthError > 0f && store.Stats[npc].AimSigmaDegrees(s) > 0f, "no error to leave out");
+        bool npcErred = false;
+        for (int n = 0; n < 8; n++)
+        {
+            foreach (int i in new[] { human, npc })
+            {
+                Vector2 ball = store.Position[i] + MobBrain.Forward(store.Heading[i]);
+                Vector2 aim = ball + new Vector2(n - 4f, 25f) + SoccerOffset; // world
+                SoccerKick.Plan(store, i, new SoccerKickPlan(SoccerKickKind.Low, aim, 15f), PumpkinKicks.NoHitter, ball, SoccerOffset, s);
+                bool exact = store.KickAim[i].DistanceTo(aim - SoccerOffset) < 1e-3f && MathF.Abs(store.KickSpeed[i] - 15f) < 1e-4f;
+                if (i == human)
+                    Check(exact, $"the human's kick erred: aim {store.KickAim[i]} for {aim - SoccerOffset}, speed {store.KickSpeed[i]}");
+                else
+                    npcErred |= !exact;
+            }
+        }
+        Check(npcErred, "the NPC's kicks lost their error too");
+    }
+
+    [Test("Soccer rules: a kick's foot stuns an opponent at the contact but spares a team-mate")]
+    private static void SoccerKickStunsOnlyOpponents()
+    {
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        foreach (MobKind other in new[] { MobKind.Zombie, MobKind.Skeleton })
+        {
+            MobStore store = SlidePair(); // 0 a skeleton at the origin facing +Y, 1 ahead
+            store.Kind[1] = other;
+            store.Soccer.Dribbler = PumpkinKicks.NoHitter;
+            store.Position[1] = MobBrain.Forward(store.Heading[0]) * 1.2f;
+            store.SwingLength[0] = 0.4f;
+            store.SwingLeft[0] = 0.4f - (MobRig.KickContactShare * 0.4f + 0.01f); // the step that reached the contact
+            var events = new List<MobEvent>();
+            SoccerKick.Hits(store, kinds, 0.02f, events);
+            bool stunned = store.Action[1] == MobAction.Stunned;
+            if (other == MobKind.Zombie)
+                Check(stunned && events.Count == 1 && store.Soccer.KickBodyHits == 1, "the kick's foot did not stun the opponent ahead");
+            else
+                Check(!stunned && events.Count == 0 && store.Soccer.KickBodyHits == 0, "the kick's foot stunned a team-mate");
+        }
+    }
+
+    // A kick-in for the skeletons (team 0) with the human, a skeleton, standing nearest its waiting spot (its taker).
+    private static (MobStore Store, int Human, SoccerRestartState Restart) HumanKickIn()
+    {
+        MobStore store = SoccerTeamsStore();
+        int human = SoccerHuman.Select(store, 0);
+        store.Soccer.Phase = SoccerPhase.Play;
+        var r = SoccerRestart.Plan(SoccerField, SoccerField.Centre, SoccerField.At(0.5f, 1.1f), 1, 7);
+        store.Position[human] = r.Waiting + SoccerField.Across * -12f - SoccerOffset; // 12 m inside, nearest of its team
+        SoccerRestart.Start(store, r, SoccerOffset);
+        return (store, human, r);
+    }
+
+    [Test("Soccer rules: the human taker is never driven, the ghost needn't wait for it, and an NPC taker still is driven and waited for")]
+    private static void SoccerHumanTakerFree()
+    {
+        (MobStore store, int i, SoccerRestartState r) = HumanKickIn();
+        Check(r.Team == 0 && SoccerRestart.IsTaker(store, i), "the human is not the kick-in's taker");
+        Check(!SoccerRestart.TakerMayCollect(store), "the human taker may collect the ball (the ghost always does)");
+        Check(SoccerRestart.Ready(store, SoccerOffset), "the ghost waits for the human taker to stand behind the spot");
+        // Standing still, nothing moves it; walking, it goes where the input says.
+        var ball = new KickablePumpkin(7, r.Spot + SoccerField.Across * 20f - SoccerOffset, PumpkinState.Loose);
+        var events = new List<MobEvent>();
+        store.Soccer.HumanInput = new(Vector2.Zero, store.Heading[i], 3f, false, false);
+        SoccerHuman.Step(store, i, SoccerSenses(ball), 0.1f, events);
+        Check(store.Desired[i].LengthSquared() < 1e-8f, $"the idle human taker was driven {store.Desired[i]}");
+        store.Soccer.HumanInput = store.Soccer.HumanInput with { Move = -SoccerField.Across };
+        SoccerHuman.Step(store, i, SoccerSenses(ball), 0.1f, events);
+        Check(store.Desired[i].Normalized().Dot(-SoccerField.Across) > 0.999f, $"the human taker did not walk where the input says: {store.Desired[i]}");
+
+        // The same kick-in with an NPC taker: it collects when sooner, the ghost waits for it, and it is driven to its spot.
+        store = SoccerTeamsStore();
+        store.Soccer.Phase = SoccerPhase.Play;
+        r = SoccerRestart.Plan(SoccerField, SoccerField.Centre, SoccerField.At(0.5f, 1.1f), 1, 7);
+        SoccerRestart.Start(store, r, SoccerOffset);
+        int taker = SoccerDribble.IndexOf(store, r.Taker);
+        Check(taker >= 0 && store.Id[taker] != store.Soccer.HumanId && SoccerRestart.TakerMayCollect(store), "an NPC taker may not collect");
+        store.Position[taker] = r.Waiting + SoccerField.Across * -12f - SoccerOffset;
+        Check(!SoccerRestart.Ready(store, SoccerOffset), "the ghost does not wait for an NPC taker away from its spot");
+        SoccerRestart.DriveTaker(store, taker, SoccerSenses(default), 0.1f, events);
+        Check(store.Desired[taker].Normalized().Dot((r.Waiting - SoccerOffset - store.Position[taker]).Normalized()) > 0.99f, "the NPC taker is not driven to its spot");
+    }
+
+    [Test("Soccer rules: for the human taker the ghost fetches the out ball, sets it down without it, and its inward kick restarts play")]
+    private async Task SoccerHumanTakerRestart()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            var mobs = main.GetNode<Mobs>("Mobs");
+            var pumpkins = main.GetNode<Pumpkins>("Mobs/Pumpkins");
+            var ghosts = main.GetNode<Ghosts>("Ghosts");
+            var goals = main.GetNode<Goals>("Goals");
+            for (int n = 0; n < 12 && (pumpkins.Count == 0 || mobs.Store?.Count == 0); n++) await NextFrame();
+            mobs.SelectHumanTeam(0);
+            main.ProcessMode = ProcessModeEnum.Disabled;
+            PlayingField f = goals.Field!;
+            var body = pumpkins.GetNode<RigidBody3D>("Pumpkin0");
+            MobStore store = mobs.Store!;
+            Vector2 offset = (Vector2)WorldOrigin.Offset;
+            int human = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
+            store.Soccer.Phase = SoccerPhase.Play;
+            // The ball goes out over the touchline right beside the human (an NPC there would collect it itself).
+            Vector2 outAt = f.At(0.5f, 1.1f);
+            store.Position[human] = f.At(0.5f, 1f) - f.Across * 1f - offset;
+            body.GlobalPosition = WorldOrigin.ToScene(outAt.X, PitchSurface.Current!.Level + PumpkinKicks.Radius, outAt.Y);
+            body.LinearVelocity = Vector3.Zero;
+            for (int n = 0; n < 30 && !store.Soccer.Restart.Active; n++) pumpkins._PhysicsProcess(1f / 60f);
+            SoccerRestartState r = store.Soccer.Restart;
+            Check(r.Active && r.Team == 0 && r.Taker == store.Soccer.HumanId, $"the human is not the taker ({r.Kind}, team {r.Team}, taker {r.Taker})");
+            Check(!r.ByTaker, "the human taker was left to collect the ball");
+
+            // The human walks away and stands; the ghost sets the ball down meanwhile, and nothing drives the human.
+            store.Position[human] = r.Spot - r.Inward * 15f - offset;
+            store.Soccer.HumanInput = new(Vector2.Zero, store.Heading[human], 3f, false, false);
+            Vector2 stood = store.Position[human];
+            for (int n = 0; n < 60 * 60 && !r.Delivered; n++)
+            {
+                mobs._Process(1f / 60f);
+                pumpkins._Process(1f / 60f);
+                pumpkins._PhysicsProcess(1f / 60f);
+                ghosts._Process(1f / 60f);
+                Check(!r.Held, "the human carried the ball");
+            }
+            Check(r.Delivered && pumpkins.RestartDestination(r.Ball) is Vector3 spot && body.GlobalPosition.DistanceTo(spot) < 0.01f,
+                $"the ghost did not set the ball down without the human: {ghosts.Phase}");
+            Check(store.Position[human].DistanceTo(stood) < 0.5f, $"the human taker was moved {store.Position[human].DistanceTo(stood):F2} m");
+
+            // It walks up behind the ball itself and kicks it inward: play restarts.
+            store.Position[human] = r.Waiting - offset;
+            float inward = MobBrain.HeadingTo(r.Inward, store.Heading[human]);
+            store.Heading[human] = inward;
+            store.Soccer.HumanInput = new(Vector2.Zero, inward, 3f, true, false);
+            for (int n = 0; n < 10; n++) mobs._Process(1f / 60f);
+            store.Soccer.HumanInput = store.Soccer.HumanInput with { KickHeld = false };
+            for (int n = 0; n < 120 && store.Soccer.Restart.Active; n++)
+            {
+                mobs._Process(1f / 60f);
+                pumpkins._Process(1f / 60f);
+                pumpkins._PhysicsProcess(1f / 60f);
+            }
+            Check(!store.Soccer.Restart.Active && store.Soccer.Phase == SoccerPhase.Play, "the human's inward kick did not restart play");
+        }
+        finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
+    }
+}

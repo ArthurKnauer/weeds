@@ -77,10 +77,10 @@ test.
 
 ### 2. The human's kicks and restarts, opponent-only kick stuns
 
-- [ ] No random aim or strength error on the human's kicks (it shares
+- [x] No random aim or strength error on the human's kicks (it shares
   `SoccerKick.Plan` with the NPCs: skip the error for `HumanId`).
-- [ ] `SoccerKick.Hits` stuns only the kicker's opponents.
-- [ ] The human taker: the ghost always collects (`ByTaker` false for the
+- [x] `SoccerKick.Hits` stuns only the kicker's opponents.
+- [x] The human taker: the ghost always collects (`ByTaker` false for the
   human), `SoccerHuman` no longer calls `DriveTaker` for it, the ghost places
   the ball without waiting for the human to be ready, and the human's inward
   kick restarts play as now. Tests: the human taker is never driven, the
@@ -197,3 +197,44 @@ test.
     events) when it is committed. Without it the suite should be 280 pass,
     0 fail (not run: that session's files were left alone). The `--mob-kind=ghost: not a mob kind` error in the log is a
     test's expected error, there before task 1 too.
+- **Task 2 (the human's kicks and restarts, opponent-only kick stuns)**:
+  - `SoccerKick.Plan` draws no aim or strength error for `HumanId` (it
+    draws nothing from the human's stream then); the human's pace and its
+    run added to the kick's speed stay. NPCs unchanged.
+  - `SoccerKick.Hits` skips bodies of the kicker's team
+    (`SoccerTeams.TeamOf`); slides (`SoccerSlide.Hits`) still stun anyone.
+  - The human taker: new `SoccerRestart.HumanTakes` and `TakerMayCollect`.
+    `Pumpkins.DecideCollector` sets `ByTaker` only when the taker may
+    collect, so the ghost always fetches for the human (also when the ball
+    is knocked off its spot and the collector is re-decided);
+    `SoccerRestart.Ready` is true for the human taker, so the ghost sets the
+    ball down on arrival (`Ghosts` asks `Pumpkins.RestartTakerReady`);
+    `SoccerHuman.Step` no longer calls `DriveTaker` (it moves under input,
+    also as the centre restart's nearest player after a goal). The inward
+    kick still restarts play through `Pumpkins.OnHappened` (`MayPlay`).
+    `DriveTaker` keeps its early return for the human, now unused.
+  - Tests added (`tests/TestRunner.SoccerRules.cs`, last block): the
+    human's planned kick has no error while an NPC's has; a kick's contact
+    stuns an opponent but not a team-mate; the human taker is never driven
+    (idle: no step; walking: the input's way), the ghost needn't wait for it,
+    while an NPC taker may collect, is waited for and is driven (unit); a
+    scene test: an out ball beside the human taker is left to the ghost,
+    set down with the human 15 m away and not moved, then its inward kick
+    restarts play. All four failed on the old code. No existing test
+    needed changing (the kick-stun test's team-mate case was not covered;
+    *the human slides again ... running kick*'s `1 − StrengthError`
+    tolerance still holds, now loosely).
+  - Soccer filter 60 pass; full suite **284 pass, 0 fail** (the new
+    baseline; the `--mob-kind=ghost` error in the log is a test's expected
+    one). Build 0 warnings.
+  - Match (90 s, fixed 60 FPS): goals 2, passes 3, kicks 7, lobs 2,
+    possession changes 30, slides 3, ball tackles 3, body tackles 0, kick
+    stuns 1, headers 7, score 1:1; a corner and two centre restarts done;
+    no script errors (Godot's "resources still in use at exit" line is
+    there on the old code too). The human (team 0 in automated runs) was not
+    a taker in this run: its restarts are covered by the scene test. No new
+    tunables, so no tuning screenshot. Not smoke-tested.
+  - README's soccer paragraph says the human's kicks have no error, the
+    ghost always brings the human's restart ball, and kicks stun only
+    opponents. The HUD still says "ghost returning the ball" / "ready to
+    kick" for the human's restarts, which fits.

@@ -72,6 +72,8 @@ public enum MobAction : byte
     /// while it stands settled on its spot, else 0.
     /// </summary>
     Play,
+    /// <summary>A ground burst followed by getting up; Left is elapsed seconds.</summary>
+    Slide,
     /// <summary>
     /// Its team's chaser runs to meet the ball (<see cref="SoccerDribble.Chase"/>: where it gets to it first, a flying one
     /// where it comes down), facing it; reaching it, low and in front, it becomes the dribbler (<see cref="SoccerTeams"/>).
@@ -148,6 +150,10 @@ public sealed class MobStore
     /// <see cref="Add"/> starts it at 0.
     /// </summary>
     public readonly float[] Cooldown;
+    /// <summary>Tackle cooldown and post-stun immunity (seconds), independent of ball-control cooldown.</summary>
+    public readonly float[] SlideCooldown, SlideImmune;
+    /// <summary>The ball already struck by this slide; prevents repeated hits.</summary>
+    public readonly int[] SlideBall;
     /// <summary>
     /// The XZ velocity (m/s) each mob moved at in the last step, written by the
     /// node after the world had its say (boulders, the step's length); the rig
@@ -239,6 +245,9 @@ public sealed class MobStore
         Id = new int[capacity];
         Desired = new Vector2[capacity];
         Cooldown = new float[capacity];
+        SlideCooldown = new float[capacity];
+        SlideImmune = new float[capacity];
+        SlideBall = new int[capacity];
         Velocity = new Vector2[capacity];
         ShockSeed = new float[capacity];
         Lift = new float[capacity];
@@ -283,6 +292,8 @@ public sealed class MobStore
         Rng[i] = MobRandom.Seed(Seed, _spawned++);
         Desired[i] = Vector2.Zero;
         Cooldown[i] = 0f;
+        SlideCooldown[i] = SlideImmune[i] = 0f;
+        SlideBall[i] = int.MinValue;
         Velocity[i] = Vector2.Zero;
         uint seedRng = Rng[i] ^ 0x9e3779b9u;
         ShockSeed[i] = MobRandom.Next01(ref seedRng);
@@ -325,6 +336,9 @@ public sealed class MobStore
         Id[i] = Id[last];
         Desired[i] = Desired[last];
         Cooldown[i] = Cooldown[last];
+        SlideCooldown[i] = SlideCooldown[last];
+        SlideImmune[i] = SlideImmune[last];
+        SlideBall[i] = SlideBall[last];
         Velocity[i] = Velocity[last];
         ShockSeed[i] = ShockSeed[last];
         Lift[i] = Lift[last];

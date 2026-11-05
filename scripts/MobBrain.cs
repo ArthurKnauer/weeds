@@ -155,6 +155,9 @@ public static class MobBrain
             store.Lift[i] = 0f;
             if (cooldown[i] > 0f)
                 cooldown[i] = Mathf.Max(0f, cooldown[i] - dt);
+            store.SlideCooldown[i] = MathF.Max(0f, store.SlideCooldown[i] - dt);
+            if (action[i] != MobAction.Stunned)
+                store.SlideImmune[i] = MathF.Max(0f, store.SlideImmune[i] - dt);
             // An action begun here starts now and advances from the next step, like any action that begins.
             float toPlayer = kindSettings != null ? position[i].DistanceSquaredTo(player) : float.PositiveInfinity;
             float hopRadius = kindSettings?.StartleRadius ?? 0f;
@@ -163,6 +166,7 @@ public static class MobBrain
                 // Stunned, whatever it did (a stun restarts), and knocked back from the player: from the
                 // ground, or in the air (flying from a hit, a goalie's jump) from where it is.
                 Begin(store, i, MobAction.Stunned, kindSettings!.StunSeconds);
+                store.SlideImmune[i] = MathF.Max(0f, store.Soccer.Settings.SlideImmunitySeconds);
                 Knock(store, i, kindSettings, senses.Player, senses.PlayerVelocity, lifted, dt);
                 events?.Add(MobEvent.Of(store, i, MobEventKind.Stunned));
                 continue;
@@ -245,6 +249,9 @@ public static class MobBrain
                     done = kindSettings == null || !MobGoalie.Clear(store, i, kindSettings, senses, dt, events);
                     if (store.Goal[i] >= 0 && senses.Field is PlayingField goalField)
                         MobGoalie.Keep(store, i, goalField, senses.WorldOffset, MobGoalie.ZoneMargin);
+                    break;
+                case MobAction.Slide:
+                    done = !SoccerSlide.Move(store, i, dt, senses.Field, senses.WorldOffset);
                     break;
                 case MobAction.Chase:
                     done = !SoccerDribble.Chase(store, i, senses, dt);
@@ -457,18 +464,20 @@ public static class MobBrain
 
     /// <summary>
     /// Stuns mob <paramref name="i"/> of <paramref name="kind"/> from outside the step, as the player's
-    /// hit does (<see cref="MobAction.Stunned"/>, a stun restarts): a pumpkin flying into it at
+    /// hit does (<see cref="MobAction.Stunned"/>): a pumpkin flying into it at
     /// <paramref name="velocity"/> (XZ, m/s) from <paramref name="from"/> (scene XZ) knocks it back away
     /// from there, farther by its speed towards it (<see cref="MobKindSettings.StunKnockPerSpeed"/>).
     /// The next <see cref="Decide(MobStore, MobKindSettings[], in MobSenses, float)"/> flies it. Not a kind
-    /// without a stun (<see cref="MobKindSettings.StunSeconds"/> 0), nor a goalie (it blocks shots,
+    /// without a stun (<see cref="MobKindSettings.StunSeconds"/> 0), already stunned or protected during
+    /// recovery, nor a goalie (it blocks shots,
     /// <see cref="MobGoalie"/>): false.
     /// </summary>
     public static bool StunFrom(MobStore store, int i, MobKindSettings kind, Vector2 from, Vector2 velocity)
     {
-        if (!(kind.StunSeconds > 0f) || store.Goal[i] >= 0)
+        if (!(kind.StunSeconds > 0f) || store.Goal[i] >= 0 || store.Action[i] == MobAction.Stunned || store.SlideImmune[i] > 0f)
             return false;
         Begin(store, i, MobAction.Stunned, kind.StunSeconds);
+        store.SlideImmune[i] = MathF.Max(0f, store.Soccer.Settings.SlideImmunitySeconds);
         Knock(store, i, kind, from, velocity, store.Lift[i], 0f);
         return true;
     }
@@ -553,7 +562,7 @@ public static class MobBrain
 
     /// <summary>Free to take a new job: grounded, without a reaction or a swing in progress.</summary>
     public static bool Overridable(MobStore store, int i) =>
-        store.Action[i] is not (MobAction.Stunned or MobAction.Startled or MobAction.Return)
+        store.Action[i] is not (MobAction.Stunned or MobAction.Startled or MobAction.Return or MobAction.Slide)
         && store.Lift[i] == 0f && store.Flight[i] == Vector3.Zero && !Swinging(store, i);
 
     /// <summary>Whether mob <paramref name="i"/> swings its leg at its ball now (<see cref="MobAction.Clear"/>, <see cref="MobStore.SwingLeft"/>).</summary>

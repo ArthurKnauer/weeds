@@ -87,6 +87,8 @@ public sealed class SoccerMatch
     /// <summary>The tunables, read every step (<see cref="Mobs.Soccer"/> sets the node's).</summary>
     public SoccerSettings Settings { get; set; } = new();
     public SoccerPhase Phase;
+    /// <summary>Match diagnostics: slide attempts and contacts, reset with the match.</summary>
+    public int Slides, SlideBodyHits, SlideBallHits;
     /// <summary>The team taking the kick-off, the seconds since it was called, and whether it may be taken (everyone in place, or the timeout).</summary>
     public int KickingTeam;
     public float KickOffClock;
@@ -118,6 +120,7 @@ public sealed class SoccerMatch
     /// <summary>A new match: the first kick-off, nobody's ball.</summary>
     public void Reset()
     {
+        Slides = SlideBodyHits = SlideBallHits = 0;
         Possession = SoccerPossession.None;
         Ball = Vector2.Zero;
         BallId = ScoredBall = int.MinValue;
@@ -272,6 +275,7 @@ public static class SoccerTeams
         {
             match.Thinking = MathF.Max(0.02f, settings.ThinkSeconds);
             Think(store, kinds, field, offset, match, hasBall, ball, senses.BallDeceleration, senses.BallGravity);
+            SoccerSlide.Choose(store, senses);
         }
         if (match.Phase == SoccerPhase.KickOff && !match.KickOffReady && fresh && ball.State != PumpkinState.Flying
             && (match.KickOffClock >= settings.KickOffTimeout || InPlace(store, offset, settings.KickOffArrive)))
@@ -354,7 +358,8 @@ public static class SoccerTeams
                     continue;
                 if (store.Id[i] == match.Chaser[team])
                     current = i;
-                if (store.Id[i] == match.Dribbler || (store.Action[i] == MobAction.Dribble && MobBrain.Swinging(store, i)))
+                if (store.Id[i] == match.Dribbler || (store.Action[i] == MobAction.Dribble && MobBrain.Swinging(store, i))
+                    || (store.Id[i] == match.Chaser[team] && store.Action[i] == MobAction.Slide))
                     swinging = i;
                 if (!MobBrain.Overridable(store, i) && i != swinging)
                     continue;

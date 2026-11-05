@@ -555,6 +555,20 @@ public static class TuningLayout
                     S(nameof(SoccerSettings.VisionSpread), "vision spread"),
                     S(nameof(SoccerSettings.AggressionSpread), "aggression spread"),
                 }),
+                new("Slide tackles", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.SlideSpeed), "slide burst speed (m/s)"),
+                    S(nameof(SoccerSettings.SlideSeconds), "slide slowdown time (s)"),
+                    S(nameof(SoccerSettings.SlideGetUpSeconds), "getting up (s)"),
+                    S(nameof(SoccerSettings.SlideCooldownSeconds), "tackle cooldown from start (s)"),
+                    S(nameof(SoccerSettings.SlideImmunitySeconds), "immunity after stun (s)"),
+                    S(nameof(SoccerSettings.SlideBallSpeed), "tackled ball speed (m/s)"),
+                    S(nameof(SoccerSettings.SlideSpreadDegrees), "ball deflection spread (degrees)"),
+                    S(nameof(SoccerSettings.SlideMinMeters), "NPC dribbler distance min (m)"),
+                    S(nameof(SoccerSettings.SlideMaxMeters), "NPC dribbler distance max (m)"),
+                    S(nameof(SoccerSettings.SlideConeDegrees), "NPC facing half angle (degrees)"),
+                    S(nameof(SoccerSettings.SlideChance), "NPC chance per decision"),
+                }),
                 new("Possession and kick-off", new TuningEntry[]
                 {
                     S(nameof(SoccerSettings.PossessionGrace), "a touch takes the ball after (s)"),

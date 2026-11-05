@@ -479,15 +479,15 @@ public partial class Mobs : Node3D, IBodies
             {
                 // Near ones animate their rig; farther ones stand at rest.
                 Span<float> rig = draw.Bones.Slice(slots[k] * MobRig.Floats, MobRig.Floats);
-                if (position[i].DistanceSquaredTo(centre) < rigSquared)
+                if (position[i].DistanceSquaredTo(centre) < rigSquared || store.Action[i] == MobAction.Slide)
                 {
                     // No brain crouches before a jump now (anticipation 0: the copied jump went, 2026-11-05).
                     bool swinging = MobBrain.Swinging(store, i);
                     var drive = new RigDrive(store.Velocity[i], heading[i], pose.Hop, 0f, MobPose.ShockOf(store, i, _kinds[k]), store.ShockSeed[i],
-                        swinging ? MobBrain.SwingTime(store, i) : 0f, swinging ? store.SwingLength[i] : 0f, SoccerKick.Level(store, i, Soccer));
+                        swinging ? MobBrain.SwingTime(store, i) : 0f, swinging ? store.SwingLength[i] : 0f, SoccerKick.Level(store, i, Soccer), SoccerSlide.Pose(store, i));
                     float phase = store.Rig[i].Phase;
                     MobRig.Animate(ref store.Rig[i], drive, _kinds[k], dt);
-                    if (MobRig.Stepped(phase, store.Rig[i].Phase, store.Rig[i].Gait))
+                    if (store.Action[i] != MobAction.Slide && MobRig.Stepped(phase, store.Rig[i].Phase, store.Rig[i].Gait))
                         _events.Add(MobEvent.Of(store, i, MobEventKind.Step));
                     MobRig.Pose(store.Rig[i], 0f, _kinds[k], draw.Pivots, bones);
                     MobRig.Pack(bones, rig, 0);

@@ -23,7 +23,9 @@ public readonly record struct MobBody(Vector2 Centre, float Radius, float Bottom
     {
         float bottom = store.GroundHeight[i] + MobPose.Of(store, i, kind).Hop;
         float size = store.Scale[i];
-        return new MobBody(position, kind.Radius * size, bottom, bottom + kind.Height * size);
+        float height = store.Action[i] == MobAction.Slide
+            ? Mathf.Lerp(kind.Height, MathF.Max(0.1f, store.Soccer.Settings.SlideHeight), SoccerSlide.Pose(store, i)) : kind.Height;
+        return new MobBody(position, kind.Radius * size, bottom, bottom + height * size);
     }
 
     /// <summary>True when the two height spans overlap (touching ends don't).</summary>

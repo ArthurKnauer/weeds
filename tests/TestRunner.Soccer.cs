@@ -348,7 +348,7 @@ public partial class TestRunner
             {
                 if (store.Role[i] < 0 || i == outside || store.Id[i] == store.Soccer.Chaser[SoccerTeams.TeamOf(store.Kind[i])])
                     continue;
-                Check(SoccerField.Contains(store.Position[i] + SoccerOffset, -1e-3f), $"{store.Kind[i]} {(SoccerRole)store.Role[i]} stepped out of the field");
+                Check(SoccerField.Contains(store.Position[i] + SoccerOffset, -1e-3f), $"{store.Kind[i]} {(SoccerRole)store.Role[i]} stepped out of the field: id={store.Id[i]}, action={store.Action[i]}, chaser={store.Soccer.Chaser[SoccerTeams.TeamOf(store.Kind[i])]}");
             }
         }
         Check(SoccerField.Contains(store.Position[outside] + SoccerOffset), "the one outside didn't walk back in");

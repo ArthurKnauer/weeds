@@ -16,6 +16,8 @@ public enum MobEventKind : byte
     Kicked,
     /// <summary>A dribbler's touch (<see cref="SoccerDribble"/>): the ball goes on at <see cref="MobEvent.Velocity"/> along the ground.</summary>
     Touched,
+    /// <summary>The extended foot swept through a ball; Aim is the start of that sweep.</summary>
+    TackledBall,
 }
 
 /// <summary>

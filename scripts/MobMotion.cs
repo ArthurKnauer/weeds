@@ -42,7 +42,7 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
 
     private ulong _frame;
     /// <summary>Where each near mob got to, then where the collisions pushed it (by store index; this frame's only).</summary>
-    private Vector2[] _moved = [];
+    private Vector2[] _moved = [], _previous = [];
 
     /// <summary>
     /// Advances every mob by <paramref name="dt"/> (above 0): decides, moves, collides and
@@ -53,6 +53,14 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
     /// </summary>
     public void Step(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt, List<MobEvent>? events = null)
     {
+        if (!(dt > 0f))
+        {
+            MobBrain.Decide(store, kinds, senses, dt, events);
+            return;
+        }
+        if (_previous.Length < store.Count)
+            _previous = new Vector2[store.Capacity];
+        Array.Copy(store.Position, _previous, store.Count);
         MobBrain.Decide(store, kinds, senses, dt, events);
         Vector2 centre = senses.Player;
         float nearSquared = Settings.NearRadius * Settings.NearRadius;
@@ -138,6 +146,7 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
                 MobBrain.Resolve(store, i, moved[i], kinds[(int)kind[i]]);
             store.Velocity[i] = (position[i] - from) / dt;
         }
+        SoccerSlide.Hits(store, kinds, senses, _previous, dt, events);
     }
 
     /// <summary>

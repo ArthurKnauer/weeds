@@ -49,6 +49,7 @@ public struct RigState
     /// </summary>
     public float KickBlend, KickTime, KickLength;
     public float Charge, ChargeRate;
+    public float Slide;
 }
 
 /// <summary>
@@ -59,7 +60,7 @@ public struct RigState
 /// kick's swing (<see cref="MobStore.SwingLeft"/>): its time in (s) and its length (s; 0: not swinging).
 /// </summary>
 public readonly record struct RigDrive(Vector2 Velocity, float Heading, float Lift, float Anticipation, float Shock = 0f, float ShockSeed = 0f,
-    float KickTime = 0f, float KickLength = 0f, float Charge = 0f);
+    float KickTime = 0f, float KickLength = 0f, float Charge = 0f, float Slide = 0f);
 
 /// <summary>
 /// The procedural animation of a rigged mob (the skeleton; docs/spooky-mobs.md,
@@ -145,6 +146,7 @@ public static class MobRig
         Spring(ref state.Velocity, ref state.VelocityRate, drive.Velocity, 4f, 1f, dt);
         (float sin, float cos) = MathF.SinCos(drive.Heading);
         state.Local = new Vector2(state.Velocity.X * cos - state.Velocity.Y * sin, state.Velocity.X * sin + state.Velocity.Y * cos);
+        state.Slide = Math.Clamp(drive.Slide, 0f, 1f);
         float speed = state.Velocity.Length();
         bool airborne = drive.Lift > 0f;
         float walking = airborne ? 0f : SmoothStep(0.05f, 0.5f, speed);
@@ -225,7 +227,8 @@ public static class MobRig
     /// </summary>
     public static void Pose(in RigState state, float anticipation, MobKindSettings kind, ReadOnlySpan<Vector3> pivots, Span<Transform3D> bones)
     {
-        float g = state.Gait, sinPhase = MathF.Sin(state.Phase);
+        float slide = state.Slide;
+        float g = state.Gait * (1f - slide), sinPhase = MathF.Sin(state.Phase);
         float antic = Ease(anticipation), stretchy = kind.SquashStretch;
 
         // Root: the bob and the roll left and right over the feet, then squash and stretch.
@@ -246,17 +249,17 @@ public static class MobRig
             kickOut = Math.Clamp(kick / Mathf.DegToRad(KickThroughDegrees), 0f, 1f);
         }
         float up = Math.Clamp(1f - squash, 0.4f, 1.6f), across = 1f / MathF.Sqrt(up);
-        var root = new Transform3D(new Basis(Vector3.Back, sway) * Basis.FromScale(new Vector3(across, up, across)), new Vector3(0f, bob, 0f));
+        var root = new Transform3D(new Basis(Vector3.Back, sway) * Basis.FromScale(new Vector3(across, up, across)), new Vector3(0f, bob - 0.48f * slide, 0f));
 
         // Torso: the lean, and the shoulders twisting against the hips.
         float twist = g * Mathf.DegToRad(TwistDegrees) * sinPhase;
-        Basis torsoTurn = new Basis(Vector3.Right, state.Lean.X - Mathf.DegToRad(KickLeanDegrees) * kickOut)
-            * new Basis(Vector3.Back, state.Lean.Y) * new Basis(Vector3.Up, twist);
+        Basis torsoTurn = new Basis(Vector3.Right, state.Lean.X * (1f - slide) - Mathf.DegToRad(KickLeanDegrees) * kickOut - Mathf.DegToRad(68f) * slide)
+            * new Basis(Vector3.Back, state.Lean.Y * (1f - slide)) * new Basis(Vector3.Up, twist);
         if (shocked)
             torsoTurn *= Jitter(state, kind, RigBone.Torso);
         Transform3D torso = root * About(pivots[(int)RigBone.Torso], torsoTurn);
         bones[(int)RigBone.Torso] = torso;
-        Basis headTurn = new Basis(Vector3.Right, state.Head.X) * new Basis(Vector3.Back, state.Head.Y);
+        Basis headTurn = new Basis(Vector3.Right, state.Head.X * (1f - slide) + Mathf.DegToRad(15f) * slide) * new Basis(Vector3.Back, state.Head.Y);
         if (shocked)
             headTurn *= Jitter(state, kind, RigBone.Head);
         bones[(int)RigBone.Head] = torso * About(pivots[(int)RigBone.Head], headTurn);
@@ -288,6 +291,11 @@ public static class MobRig
             armL *= new Basis(Vector3.Back, armsOut);
             armR *= new Basis(Vector3.Back, -armsOut);
         }
+        if (slide > 0f)
+        {
+            armL = armL.Slerp(new Basis(Vector3.Back, -0.45f) * new Basis(Vector3.Right, -0.4f), slide);
+            armR = armR.Slerp(new Basis(Vector3.Back, 0.45f) * new Basis(Vector3.Right, -0.4f), slide);
+        }
         bones[(int)RigBone.ArmL] = torso * About(pivots[(int)RigBone.ArmL], armL);
         bones[(int)RigBone.ArmR] = torso * About(pivots[(int)RigBone.ArmR], armR);
 
@@ -296,6 +304,11 @@ public static class MobRig
         float legSwing = g * Mathf.DegToRad(kind.LegSwingDegrees) * sinPhase;
         Basis tuck = new(Vector3.Right, -Mathf.DegToRad(LegTuckDegrees) * state.Arms);
         Basis legL = tuck * new Basis(axis, legSwing), legR = tuck * new Basis(axis, -legSwing);
+        if (slide > 0f)
+        {
+            legL = legL.Slerp(new Basis(Vector3.Left, Mathf.DegToRad(55f)) * new Basis(Vector3.Back, 0.3f), slide);
+            legR = legR.Slerp(new Basis(Vector3.Left, Mathf.DegToRad(85f)), slide);
+        }
         if (kick != 0f)
             legR *= new Basis(Vector3.Left, kick); // + forward
         if (shocked)

@@ -152,10 +152,10 @@ before the rest goes on.
 
 ### 4. Slide tackles (test first)
 
-- [ ] `MobAction.Slide`: burst, slow down, pose (rig: lying back, one
+- [x] `MobAction.Slide`: burst, slow down, pose (rig: lying back, one
   leg out), getting up. Hits on the ball and on bodies (stun).
-- [ ] The NPCs' choice to slide; cooldown; no stun chains.
-- [ ] Tests: hit tests, cooldown.
+- [x] The NPCs' choice to slide; cooldown; no stun chains.
+- [x] Tests: hit tests, cooldown.
 
 ### 5. The player as a field player
 
@@ -474,3 +474,59 @@ before the rest goes on.
 - Match diagnostics are reusable: `--soccer-match=SECONDS` with
   `tests/soccer_match.tscn`; optional `--soccer-match-shot=/absolute/file.png`.
   `--test-filter=TEXT` runs matching test names/files through the unit runner.
+
+### Task 4: slide tackles (2026-11-05)
+
+- `SoccerSlide.Begin` is the shared entry point for a grounded skeleton or
+  zombie (task 5 can call it from RMB). The burst keeps its starting direction,
+  starts at 12 m/s and slows linearly over 0.6 s (3.6 m total); it then spends
+  0.65 s getting up. Formation/chase jobs cannot interrupt either phase.
+  Cooldown is 4 s from the start, at least as long as burst plus recovery.
+- `MobAction.Slide` keeps elapsed time in `Left`. `SlideCooldown`,
+  `SlideImmune` and `SlideBall` have their own store arrays, initialized and
+  copied during compaction. Time stop freezes them. `MobRig` lowers the hips,
+  leans the torso back 68 degrees, extends the right leg and braces the other
+  limbs; gait and step sounds are suppressed. The pose eases upright during
+  recovery. Sliding rigs animate even outside the usual rig radius, and their
+  collision capsule lowers with the pose.
+- `MobMotion` keeps the previous positions and resolves swept contacts after
+  actual movement, so a blocked intended burst does not hit distant targets.
+  The foot sweeps against the low ball, hips/foot against moving bodies.
+  `TackledBall` carries the sweep and a 12 m/s knock with +/-15-degree spread;
+  `Pumpkins` validates physical reach and applies the velocity. One hit per
+  slide/ball. Body contact calls `MobBrain.StunFrom`, cancels a charged kick
+  and knocks the victim back. Mummies, goalies and airborne targets are spared.
+- NPCs attempt tackles once per team think, with probability 0.35: a chaser or
+  presser facing an opposing dribbler 3–4 m ahead, within 55 degrees, with a
+  reachable ball. No tackles during kick-off, at a teammate, or on cooldown.
+  A sliding chaser keeps its job through recovery; non-chaser slide movement
+  is cut at the field boundary, preserving task 2's touchline rule.
+- NPC tackle/ball hits cannot restart an existing stun. Immunity lasts
+  throughout it and for 0.9 s after recovery, preventing stun chains. Death's
+  explicit attack retains its earlier ability to restart a stun.
+- F7 -> Mobs -> Soccer -> Slide tackles exposes speed, durations, cooldown,
+  immunity, ball speed/spread, NPC distances, angle and probability.
+- Tests written first: the initial seven all failed with stub implementations;
+  after implementation they passed. Added coverage for actual blocked travel,
+  protected bodies, immunity expiry and touchline behavior (10 tackle tests).
+  Final build: clean, no warnings. Full suite: **252 pass, 2 known failures**
+  (gait cadence, grass-cut folded quad); all soccer/tackle tests pass.
+- Final real physics match, fixed 60 FPS, 75 s, default NPC choices:
+  **0 goals, 8 accepted passes (all lobs), 37 possession changes,
+  4 slide attempts, 4 physical ball knockaways, 2 body stuns**. The probe
+  counts accepted passes with a receiver, not completed receptions. Matches
+  stayed active; this run still did not demonstrate scoring or a low/lob
+  balance. Earlier 75 s task-4 run: the same counts.
+- Headless editor import reached ready and generated the new script UIDs,
+  then segfaulted at shutdown as in task 3. Tests/game launches completed.
+  A few diagnostic exits printed ObjectDB/resource cleanup warnings; no
+  gameplay exception or shader compilation error occurred.
+- Local screenshots: `docs/visual/2026-11-05-soccer-slide/slide-pose.png`,
+  `tuning-slide.png`, `match-top.png`. The fixture in `tests/soccer_match.tscn`
+  accepts `--slide-demo` (starts one field player's slide at 3.8 s) and
+  `--slide-tuning` (isolates that tuning section); normal play never uses them.
+- No shader/grass change, so no perf bench. No input smoke test or recording;
+  the user judges motion in play. **RMB still dashes as Death: wiring the
+  player into the field-player store and changing its controls is task 5.**
+  No task 5 work was started. Existing unrelated moon import, Death texture
+  and `.claude/` changes were left alone.

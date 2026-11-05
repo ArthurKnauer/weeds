@@ -195,6 +195,24 @@ public sealed class SoccerSettings
     public float VisionSpread { get; set; } = 0.3f;
     public float AggressionSpread { get; set; } = 0.15f;
 
+    /// <summary>Slide tackle: burst, getting up, cooldown from the start and immunity after a stun.</summary>
+    public float SlideSpeed { get; set; } = 12f;
+    public float SlideSeconds { get; set; } = 0.6f;
+    public float SlideGetUpSeconds { get; set; } = 0.65f;
+    public float SlideCooldownSeconds { get; set; } = 4f;
+    public float SlideImmunitySeconds { get; set; } = 0.9f;
+    /// <summary>Contact: the extended foot ahead of the hips, its sweep radius and height, and the ball's knock speed/spread.</summary>
+    public float SlideFootAhead { get; set; } = 0.85f;
+    public float SlideRadius { get; set; } = 0.4f;
+    public float SlideHeight { get; set; } = 0.65f;
+    public float SlideBallSpeed { get; set; } = 12f;
+    public float SlideSpreadDegrees { get; set; } = 15f;
+    /// <summary>NPC tackle attempt per team think: an opposing dribbler this far ahead, within this facing angle.</summary>
+    public float SlideMinMeters { get; set; } = 3f;
+    public float SlideMaxMeters { get; set; } = 4f;
+    public float SlideConeDegrees { get; set; } = 55f;
+    public float SlideChance { get; set; } = 0.35f;
+
     /// <summary>
     /// Possession (<see cref="SoccerPossession"/>): a touch by the other team takes it after
     /// <see cref="PossessionGrace"/> (s); a ball nobody touched for <see cref="LooseSeconds"/> is nobody's.

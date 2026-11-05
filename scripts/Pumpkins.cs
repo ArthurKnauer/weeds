@@ -765,13 +765,28 @@ public partial class Pumpkins : Node3D
 
     private void OnHappened(MobEvent happened)
     {
-        if (happened.What is not (MobEventKind.Kicked or MobEventKind.Touched))
+        if (happened.What is not (MobEventKind.Kicked or MobEventKind.Touched or MobEventKind.TackledBall))
             return;
         Pumpkin? pumpkin = _pumpkins.Find(p => p.Id == happened.Pumpkin);
         if (pumpkin == null || pumpkin.Carried || pumpkin.Scoring >= 0f)
             return;
         Vector3 p = pumpkin.Body.GlobalPosition;
         SoccerSettings settings = Mobs.Soccer;
+        if (happened.What == MobEventKind.TackledBall)
+        {
+            Vector2 at = new(p.X, p.Z), end = new(happened.Position.X, happened.Position.Z);
+            float radius = MathF.Max(0f, settings.SlideRadius) * happened.Scale + PumpkinKicks.Radius;
+            if (AboveGround(p) > settings.SlideHeight
+                || !SoccerSlide.SweptHit(happened.Aim, end, at, at, radius))
+                return;
+            Launch(pumpkin, new Vector3(happened.Velocity.X, 0.6f, happened.Velocity.Y));
+            pumpkin.Landed = true;
+            pumpkin.LastHitter = pumpkin.Toucher = happened.Mob;
+            pumpkin.Touches++;
+            Mobs.Store!.Soccer.SlideBallHits++;
+            Kicked?.Invoke(p);
+            return;
+        }
         float reach = settings.ControlReach * happened.Scale;
         if (new Vector2(p.X - happened.Position.X, p.Z - happened.Position.Z).LengthSquared() > reach * reach
             || AboveGround(p) > PumpkinKicks.KickHeight)

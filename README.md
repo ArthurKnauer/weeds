@@ -188,3 +188,7 @@ Soccer diagnostics: run `res://tests/soccer_match.tscn` with
 for a real physics match that logs goals, accepted passes and possession changes.
 Add `--soccer-match-shot=/absolute/path.png` to capture the final view.
 Unit tests accept `-- --test-filter=Soccer` to select matching names/files.
+
+NPC field players now slide tackle opposing dribblers. Tune the burst, recovery,
+cooldown, stun immunity and attempt probability in **F7 -> Mobs -> Soccer ->
+Slide tackles**. Player RMB remains Death's dash until soccer task 5.

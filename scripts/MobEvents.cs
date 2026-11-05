@@ -18,6 +18,8 @@ public enum MobEventKind : byte
     TackledBall,
     /// <summary>A jumping head met the ball (<see cref="SoccerHeader"/>): it arcs to <see cref="MobEvent.Aim"/> (scene XZ), to <see cref="MobEvent.Target"/> if a team-mate.</summary>
     Headed,
+    /// <summary>A slide tackle began (<see cref="SoccerSlide"/>): <see cref="MobAudio"/>'s slide.</summary>
+    Slid,
 }
 
 /// <summary>

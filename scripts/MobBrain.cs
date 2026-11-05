@@ -267,6 +267,8 @@ public static class MobBrain
                         MobGoalie.Keep(store, i, goalField, senses.WorldOffset, MobGoalie.ZoneMargin);
                     break;
                 case MobAction.Slide:
+                    if (store.Left[i] == 0f)
+                        events?.Add(MobEvent.Of(store, i, MobEventKind.Slid)); // its first step: the slide's sound
                     done = !SoccerSlide.Move(store, i, dt, senses.Field, senses.WorldOffset);
                     break;
                 case MobAction.Chase:

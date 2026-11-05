@@ -163,7 +163,8 @@ public partial class TestRunner
             var events = new List<MobEvent>();
             var senses = FarPlayer with { Balls = [new KickablePumpkin(7, new(2.8f, 0f), PumpkinState.Loose)], BallCount = 1 };
             motion.Step(store, MobKindSettings.Defaults(), senses, 0.2f, events);
-            Check(events.Count == (blocked ? 0 : 1), $"blocked={blocked}: {events.Count} contacts");
+            int contacts = events.FindAll(e => e.What == MobEventKind.TackledBall).Count; // not the slide's sound (Slid)
+            Check(contacts == (blocked ? 0 : 1), $"blocked={blocked}: {contacts} contacts");
         }
     }
 

@@ -104,6 +104,8 @@ public partial class Pumpkins : Node3D
 
     /// <summary>A skeleton's kick or the player's hit sent a pumpkin flying, from here (scene space): the sound (<see cref="PumpkinAudio"/>).</summary>
     public event Action<Vector3>? Kicked;
+    /// <summary>A kick's swing reached its contact and met no ball (the kicker's feet, scene): <see cref="PumpkinAudio"/>'s whoosh.</summary>
+    public event Action<Vector3>? AirKicked;
     /// <summary>An accepted soccer kick, after the physics reach and cone checks (match diagnostics).</summary>
     public event Action<MobEvent>? SoccerKicked;
 
@@ -726,7 +728,18 @@ public partial class Pumpkins : Node3D
         }
     }
 
+    // Set by the two launches of a kick: whether the kick being handled met the ball.
+    private bool _kickLanded;
+
     private void OnHappened(MobEvent happened)
+    {
+        _kickLanded = false;
+        Happen(happened);
+        if (happened.What == MobEventKind.Kicked && !_kickLanded)
+            AirKicked?.Invoke(happened.Position);
+    }
+
+    private void Happen(MobEvent happened)
     {
         if (happened.What is not (MobEventKind.Kicked or MobEventKind.TackledBall or MobEventKind.Headed))
             return;
@@ -806,6 +819,7 @@ public partial class Pumpkins : Node3D
         if (outOfPlay)
         {
             Launch(pumpkin, launch, LaunchKind.Kick, to);
+            _kickLanded = true;
             MovedOutOfPlay(matchStore, pumpkin);
             Kicked?.Invoke(p);
             return;
@@ -816,6 +830,7 @@ public partial class Pumpkins : Node3D
             return;
         }
         Launch(pumpkin, launch, LaunchKind.Kick, to);
+        _kickLanded = true;
         if (matchStore.Soccer.Restart.Active)
         {
             SoccerRestart.Played(matchStore);

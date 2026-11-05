@@ -891,3 +891,18 @@ The user played the revision above and asked for these changes.
   (local): `docs/visual/2026-11-05-ball-debug/kick-launch.png` ("Kick: 9.8
   m/s, 31° up", a lob pass). Lines are 1 px (Godot's lines).
 - Full suite 277 pass, 3 fail (the two known, the flaky *Trampled canopy*).
+
+### Sounds: air kicks and slides (2026-11-05)
+
+- A kick whose swing reaches its contact without launching the ball (out of
+  reach, too high, outside the cone, a restart kick outward, or no ball at
+  all) raises `Pumpkins.AirKicked` at the kicker's feet; `PumpkinAudio`
+  plays one of eight whooshes (`assets/sounds/kick_air_01…08.wav`, split
+  from the user's `kick_air_8.wav` by `tools/split_sounds.py --floor -48`:
+  the recording's hiss rises to about −50 dB, so the default −60 dB floor
+  merged six of them), `AirKickVolumeDb` 0 dB.
+- A slide tackle's first step raises `MobEventKind.Slid`; `MobAudio` plays
+  `slide.wav` (the user's recording, trimmed to 0.76 s by the same tool),
+  `SlideVolumeDb` −2 dB, as far as a hit is heard.
+- Checked: build, a 40 s match with no errors; not heard (test runs are
+  muted), the volumes are guesses for the user to judge.

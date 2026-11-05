@@ -83,21 +83,26 @@ public sealed class GrassCutMap
         return count;
     }
 
+    /// <summary>Twice the area (m²) below which a quad counts as folded to a line: a thousandth of a cell.</summary>
+    private const float FoldedArea = 2e-3f * CellSize * CellSize;
+
     /// <summary>The distance from <paramref name="p"/> to a quad (0 inside it; a folded quad counts by its edges).</summary>
     public static float DistanceToQuad(Vector2 p, ReadOnlySpan<Vector2> quad)
     {
-        // Inside a convex quad, either winding: p on the same side of every edge.
+        // Inside a convex quad, either winding: p on the same side of every edge. A folded quad
+        // has no inside (every point on its line's extension lies "on" every edge).
         bool left = true, right = true;
-        float nearest = float.MaxValue;
+        float nearest = float.MaxValue, area = 0f;
         for (int i = 0; i < quad.Length; i++)
         {
             Vector2 from = quad[i], to = quad[(i + 1) % quad.Length];
             float side = (to - from).Cross(p - from);
             left &= side >= 0f;
             right &= side <= 0f;
+            area += (from - quad[0]).Cross(to - quad[0]); // twice the area, relative to a corner for precision
             nearest = MathF.Min(nearest, DistanceToSegment(p, from, to));
         }
-        return left || right ? 0f : nearest;
+        return (left || right) && MathF.Abs(area) > FoldedArea ? 0f : nearest;
     }
 
     private static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)

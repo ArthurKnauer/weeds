@@ -343,6 +343,12 @@ public partial class TestRunner
             float Step() => Mathf.Min((float)GetProcessDeltaTime(), CanopySim.MaxStep);
             sim.TrampleRecovery = 60f; // hardly any recovery while pressing
             sim.Enabled = true;
+            // The test moves the player itself: as the soccer game's human it would follow its
+            // figure (FollowSoccer) and never walk the path. Let go of the figure once it is bound
+            // (when the field is placed).
+            for (int n = 0; n < 60 && !player.SoccerActive; n++)
+                await NextFrame();
+            player.SoccerMobs = null;
             // Standing for a second: ten press times.
             for (float pressedFor = 0f; pressedFor < 1f || !player.Grounded; pressedFor += Step())
                 await NextFrame();
@@ -391,11 +397,14 @@ public partial class TestRunner
             float pathZ = WorldOrigin.ToWorld(scene).Y;
             scene.Z += Mathf.Round(pathZ / CanopySim.CellSize) * CanopySim.CellSize - pathZ;
             Vector2 path = WorldOrigin.ToWorld(scene);
+            float longestStep = 0f;
             for (float walked = 0f; walked < 4f;)
             {
                 player.GlobalPosition = scene + new Vector3(walked, 0f, 0f);
                 await NextFrame();
-                walked += 1.5f * Step();
+                float step = 1.5f * Step();
+                longestStep = Mathf.Max(longestStep, step);
+                walked += step;
             }
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             image = sim.LatestOutput!.GetTexture().GetImage();
@@ -416,7 +425,10 @@ public partial class TestRunner
                         Check(bend.Length() < 0.02f, $"beyond the radius ({offset:0.00} m) nothing is pressed: {bend}");
                         continue;
                     }
-                    Check(bend.Y * Mathf.Sign(offset) > 0f && Mathf.Abs(bend.X) < 0.1f * Mathf.Abs(bend.Y),
+                    // The closest point seen lies up to half a frame's step along the path from
+                    // the true one (a frame of 1/56 s at 1.5 m/s tips 0.13 m to the side past 0.1).
+                    float along = 0.5f * longestStep / Mathf.Abs(offset) + 0.02f;
+                    Check(bend.Y * Mathf.Sign(offset) > 0f && Mathf.Abs(bend.X) < along * Mathf.Abs(bend.Y),
                         $"walking, the plants {offset:0.00} m to the side bend to that side: {bend}");
                     ref float previous = ref (offset < 0f ? ref previousLeft : ref previousRight);
                     Check(bend.Length() < previous, $"further from the path the plants bend less: {bend.Length():0.000} at {offset:0.00} m");

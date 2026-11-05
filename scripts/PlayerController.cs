@@ -261,8 +261,10 @@ public partial class PlayerController : Node3D
     /// <summary>The player hit (<see cref="AttackedThisFrame"/>), told in that frame, hit or miss.</summary>
     public event Action? Attacked;
 
-    /// <summary>Metres covered per footfall at a speed: longer strides when running.</summary>
-    public static float StrideLength(float speed) => 0.9f + 0.2f * speed;
+    /// <summary>Metres covered per footfall at a speed: longer strides when running. The strides grow
+    /// with the player's fast walk (16.8 m/s) so its cadence stays natural: about 2.7 steps/s walking
+    /// and sprinting, 1.3 crouching.</summary>
+    public static float StrideLength(float speed) => 0.9f + 0.32f * speed;
 
     /// <summary>Footfalls the gait passes moving from phase <paramref name="from"/> to <paramref name="to"/>
     /// (a footfall lands on every whole phase).</summary>

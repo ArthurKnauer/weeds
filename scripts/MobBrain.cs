@@ -193,6 +193,12 @@ public static class MobBrain
                         {
                             if (action[i] is not (MobAction.Clear or MobAction.Stunned or MobAction.Guard))
                                 Begin(store, i, MobAction.Guard, 0f);
+                            // Holding the ball it caught: it stands, then punts (a stunned one drops it, Pumpkins).
+                            if (action[i] != MobAction.Stunned && MobGoalie.Holds(store, i))
+                            {
+                                MobGoalie.Hold(store, i, senses, lifted, dt, events);
+                                continue;
+                            }
                         }
                         else if (ReturnToField(store, i, kindSettings, senses, lifted, dt))
                             continue;

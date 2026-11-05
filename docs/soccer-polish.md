@@ -99,17 +99,17 @@ test.
 
 ### 4. The goalie holds and punts
 
-- [ ] A goalie (`MobGoalie`) catches a ball reaching its hands in its zone
+- [x] A goalie (`MobGoalie`) catches a ball reaching its hands in its zone
   when slow enough (sure below `KeeperCatchSure`, chance falling to 0 at
   `KeeperCatchMax`, drawn from its stream), carries it (`Pumpkins.Carry`,
   held in front at chest height), holds it `KeeperHoldSeconds` (1–2 s) with
   its team in possession, then punts upfield (a lob `ClearanceMeters` on,
   within the field). Nobody can kick, tackle, head or dribble a held ball;
   it can't go out or score while held; a stunned goalie drops it.
-- [ ] Tests (scene tests where physics matters): a slow ball is caught and
+- [x] Tests (scene tests where physics matters): a slow ball is caught and
   punted upfield after the hold; a fast shot is not caught; the held ball
   can't be taken.
-- [ ] Note the match numbers: goals must not drop to none over a few runs
+- [x] Note the match numbers: goals must not drop to none over a few runs
   (if they do, the catch speeds are too generous: tune them down).
 
 ### 5. Attacking support and pass completion
@@ -289,3 +289,52 @@ test.
     2, as the NPCs are unchanged and the human gets no input in the probe.
     The tap's feel (0.15 s, 35°) is for the user to judge in play. Not
     smoke-tested.
+- **Task 4 (the goalie holds and punts)**:
+  - The catch (`Pumpkins.KeeperCatch`, `PumpkinsSoccer.cs`, every physics step): a free ball in open play
+    (Play phase, no restart, nobody holding one) touching a goalie's hands' zone (`MobGoalie.Hands`/`Reaches`: an
+    upright capsule `HandsReach` 0.8 m × size wider than its body and reaching that far above its head) inside its
+    zone (`InZone`) is caught with `MobGoalie.CatchChance` (1 up to `KeeperCatchSure` 8 m/s, linear to 0 at
+    `KeeperCatchMax` 16 m/s, on the ball's speed), drawn once per approach from the goalie's stream
+    (`Pumpkin.KeeperTried` until the ball leaves its hands). Not a goalie that is stunned or swinging, nor its own
+    punt/clearance within `KickCooldownSeconds`. A caught ball is `Carry`'d (no body), its last hitter the goalie;
+    `SoccerMatch.Hold` sets `Keeper`/`KeeperBall`/`KeeperHeld`, ends any dribble and clears chasers and pressers.
+  - The hold: `MobBrain` hands a holding goalie (`MobGoalie.Holds`) to `MobGoalie.Hold`: it lands a jump it caught
+    in, stands, turns upfield; after `KeeperHoldSeconds` (1.5 s) it plans `MobGoalie.Punt` (a lob `ClearanceMeters`
+    upfield ± `SoccerPlay.ClearanceSpread`, `FieldInset` inside the field; no pass, the user's "always punts") through
+    `SoccerKick.Plan`/`Step` (its aim and strength error, wind-up, swing). The ball sits at `HoldPoint` (as the restart
+    taker's carry: `Pumpkins.HoldAhead` in front) at `HoldHeight` (`Pumpkins.HoldHeight` × size, the chest), lowered
+    onto the foot as the swing nears its contact. At the contact `Pumpkins.Happen` lets the ball go on the foot
+    (`ReleaseForPunt`) and the normal kick path launches it (reach, cone, `SoccerKicked`, sounds, the debug view's
+    launch arrow).
+  - While held: the ball is carried, so it is not in the players' senses (nobody chases, kicks, slides, heads or
+    dribbles it), `Happen` ignores every event on it but its goalie's kick, and the physics step skips it (no out, no
+    goal). `SoccerTeams.Step` also treats `KeeperBall` as no ball (the senses can be a frame old at the catch: the
+    human took it into its dribble once), gives the goalie's team possession and sets `match.Ball` to the hands, so
+    its team pushes up. A stunned goalie (only Death's hit in `--spectator` can stun one), a match reset, or a hold
+    `PuntGiveUpSeconds` (4 s) past the hold drops the ball (`Drop`). `Pumpkins.Uncarry` is shared by `Drop` and the
+    release.
+  - Debug view (B): pale blue capsules, the goalies' hands (`MobGoalie.Hands`); not checked in a screenshot.
+  - Tunables in a new F7 → Mobs → Soccer → **Goalies** section: catch sure / none-from speeds, hold time, and
+    `ClearanceMeters` (now tunable: the punt, clearances and goal kicks). Screenshot (local):
+    `docs/visual/2026-11-05-soccer-goalie/tuning-goalies.png`.
+  - Tests (`tests/TestRunner.SoccerKeeper.cs`, filter `Soccer goalie`): the catch chance; scene tests on the real
+    match scene (the ball moved by hand, the brain and `Pumpkins` stepped): a ball rolled at 5 m/s is caught, held at
+    the chest in front for the hold with no wind-up, then punted as the goalie's lob upfield landing 27–60 m out
+    inside the field; a 20 m/s shot is not caught; the held ball isn't taken by the human kicking and sliding at it,
+    nobody dribbles or chases it, its team has possession, and held over the goal line it neither scores nor goes
+    out; a stunned goalie drops it. Changed: *the ghost delivers ... returns the same scored ball* forced a goal by
+    teleporting a still ball through the mouth 2 m from the line, which the goalie now caught: the ball is given a
+    25 m/s shot's speed.
+  - The match probe takes `--mob-seed=N` (the mobs' seed, for different matches; task 5 can use it) and prints
+    `keeper_catches`.
+  - Goals, 90 s at fixed 60 FPS, old code (90d35bf) / new: default (team 0) 2 / 0, `--team=zombie` 0 / 0,
+    `--mob-seed` 1–5: 1/0/0/0/0 before, 0/1/0/0/0 after: **3 goals in 7 runs before, 1 in 7 after**, catches 0–3 a
+    run. Seed 4 had no catch and played exactly as before (same numbers). The default run's lost goal: a 16.4 m/s shot
+    rebounded off the goalie (not caught) and it then caught the 5.3 m/s rebound, which before was scrambled in.
+    Most catches are loose balls at 4.5–9 m/s; shots reach it at 16–22 m/s and are never caught. Goals did not drop to
+    none, so the speeds stay; the sample is small (goals were rare before too), worth a look after task 5. Other
+    numbers of the default run after: passes 6, kicks 8, lobs 7, possession changes 42, slides 3, headers 18. No
+    script errors (only Godot's "resources still in use at exit", there before too).
+  - Soccer filter 67 pass; full suite **291 pass, 0 fail** (the new baseline; the `--mob-kind=ghost` error is a
+    test's expected one). Build 0 warnings. Not smoke-tested; the catch's feel is for the user to judge (B shows the
+    hands).

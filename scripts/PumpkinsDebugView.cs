@@ -15,7 +15,8 @@ namespace Meadow;
 /// <see cref="SoccerSettings.DribbleHeight"/>) for the human, the dribbler and the chasers; magenta spheres, a jumping
 /// head (<see cref="SoccerHeader"/>); red spheres, a sliding foot (<see cref="SoccerSlide.Hits"/>) and a kicking foot at
 /// its contact (<see cref="SoccerKick.Hits"/>), which knock the ball or stun a body; yellow, the dribble's spring (a line
-/// from the ball to the point it is pulled to, <see cref="SoccerDribble.Assist"/>, and a marker there).
+/// from the ball to the point it is pulled to, <see cref="SoccerDribble.Assist"/>, and a marker there); pale blue capsules,
+/// the goalies' hands (<see cref="MobGoalie.Hands"/>), where a ball in their zone may be caught.
 /// Only players within <see cref="DebugRadius"/> of the ball are drawn, and the human always.
 /// Each launch of the ball (<see cref="Launch"/>: a kick sets the ball's velocity outright, no impulse) shows for
 /// <see cref="LaunchSeconds"/>: an arrow of that velocity (<see cref="ArrowSecondsPerMetre"/>: the metres it covers in that
@@ -37,7 +38,7 @@ public partial class Pumpkins
 
     private static readonly Color DebugBody = new(0.2f, 0.85f, 1f, 0.3f), DebugBall = new(1f, 1f, 1f, 0.25f),
         DebugKick = new(1f, 0.55f, 0.1f, 0.22f), DebugControl = new(0.3f, 1f, 0.3f, 0.18f), DebugHead = new(1f, 0.2f, 1f, 0.35f),
-        DebugHit = new(1f, 0.15f, 0.1f, 0.4f), DebugSpring = new(1f, 0.95f, 0.1f, 1f);
+        DebugHit = new(1f, 0.15f, 0.1f, 0.4f), DebugSpring = new(1f, 0.95f, 0.1f, 1f), DebugHands = new(0.55f, 0.6f, 1f, 0.15f);
 
     /// <summary>How long (s, real time) a launch or a miss stays in the debug view, and the arrow's length per m/s.</summary>
     public const float LaunchSeconds = 3f, ArrowSecondsPerMetre = 0.15f;
@@ -159,6 +160,13 @@ public partial class Pumpkins
                 if (human || dribbler || chaser)
                     DebugSector(mesh, at, ground, facing, MathF.Max(0f, s.ControlReach * scale - PumpkinKicks.Radius),
                         MathF.PI / 2f, s.DribbleHeight, DebugControl);
+                if (store.Goal[i] >= 0)
+                {
+                    // The goalie's hands: a ball touching this capsule in its zone may be caught.
+                    MobBody body = MobBody.Of(store, i, Mobs.KindSettings(store.Kind[i]), at);
+                    (float radius, float bottom, float top) = MobGoalie.Hands(body, scale);
+                    DebugCapsule(mesh, new Vector3(at.X, 0.5f * (bottom + top), at.Y), radius, top - bottom + 2f * radius, DebugHands);
+                }
                 if (SoccerHeader.Jumping(store, i) && Mobs.KindSettings((MobKind)store.Kind[i]) is MobKindSettings kind)
                 {
                     float head = MobBody.Of(store, i, kind, at).Top - SoccerHeader.HeadBelowTop * scale;

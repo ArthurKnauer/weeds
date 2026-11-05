@@ -272,6 +272,120 @@ public static class MobGoalie
         return step != SoccerKickStep.GaveUp && !(step == SoccerKickStep.Over && distance <= reach);
     }
 
+    /// <summary>How far (m, times its size) the goalie's hands reach round its body and above its head.</summary>
+    public const float HandsReach = 0.8f;
+    /// <summary>A goalie that hasn't punted this long (s) after its hold ends drops the ball (a safety net: the punt always lands).</summary>
+    public const float PuntGiveUpSeconds = 4f;
+
+    /// <summary>
+    /// The chance (0 … 1) a goalie catches a ball reaching its hands at <paramref name="speed"/> (m/s): sure up to
+    /// <see cref="SoccerSettings.KeeperCatchSure"/>, falling linearly to none at <see cref="SoccerSettings.KeeperCatchMax"/>.
+    /// </summary>
+    public static float CatchChance(float speed, SoccerSettings s)
+    {
+        float sure = MathF.Max(0f, s.KeeperCatchSure), max = MathF.Max(sure, s.KeeperCatchMax);
+        if (speed <= sure)
+            return 1f;
+        return speed >= max ? 0f : (max - speed) / (max - sure);
+    }
+
+    /// <summary>
+    /// The goalie's hands' zone round <paramref name="body"/> (its size <paramref name="scale"/>): an upright capsule
+    /// <see cref="HandsReach"/> wider than the body and reaching that far above its head, from its feet. Its radius, and
+    /// the bottom and top of the capsule's axis (scene heights).
+    /// </summary>
+    public static (float Radius, float AxisBottom, float AxisTop) Hands(in MobBody body, float scale)
+    {
+        float radius = body.Radius + HandsReach * scale, top = body.Top + HandsReach * scale;
+        float axisBottom = body.Bottom + radius;
+        return (radius, axisBottom, MathF.Max(axisBottom, top - radius));
+    }
+
+    /// <summary>Whether a ball (its centre <paramref name="ball"/>, scene) touches the hands' zone round <paramref name="body"/> (<see cref="Hands"/>).</summary>
+    public static bool Reaches(in MobBody body, float scale, Vector3 ball)
+    {
+        (float radius, float bottom, float top) = Hands(body, scale);
+        float dy = ball.Y < bottom ? ball.Y - bottom : ball.Y > top ? ball.Y - top : 0f;
+        float reach = radius + PumpkinKicks.Radius;
+        return new Vector2(ball.X, ball.Z).DistanceSquaredTo(body.Centre) + dy * dy <= reach * reach;
+    }
+
+    /// <summary>
+    /// Whether goalie <paramref name="i"/> may catch now: in open play (no restart, not a kick-off), no goalie holding a
+    /// ball, and it not stunned or swinging its leg.
+    /// </summary>
+    public static bool MayCatch(MobStore store, int i)
+    {
+        SoccerMatch match = store.Soccer;
+        return store.Goal[i] >= 0 && match.Phase == SoccerPhase.Play && !match.Restart.Active && match.Keeper == PumpkinKicks.NoHitter
+            && store.Action[i] != MobAction.Stunned && !MobBrain.Swinging(store, i);
+    }
+
+    /// <summary>Whether goalie <paramref name="i"/> holds the ball (<see cref="SoccerMatch.Keeper"/>).</summary>
+    public static bool Holds(MobStore store, int i) => store.Soccer.Keeper != PumpkinKicks.NoHitter && store.Id[i] == store.Soccer.Keeper;
+
+    /// <summary>Where goalie <paramref name="i"/> holds the ball (scene XZ): <see cref="Pumpkins.HoldAhead"/> in front of its feet, as a restart taker carries it.</summary>
+    public static Vector2 HoldPoint(MobStore store, int i) => store.Position[i] + MobBrain.Forward(store.Heading[i]) * Pumpkins.HoldAhead;
+
+    /// <summary>
+    /// How high (m above the ground) goalie <paramref name="i"/> holds the ball's centre: at its chest
+    /// (<see cref="Pumpkins.HoldHeight"/>, times its size), lowered onto its foot as its punt's swing comes to the contact.
+    /// </summary>
+    public static float HoldHeight(MobStore store, int i)
+    {
+        float chest = Pumpkins.HoldHeight * store.Scale[i];
+        if (!MobBrain.Swinging(store, i))
+            return chest;
+        float share = Math.Clamp(MobBrain.SwingTime(store, i) / MathF.Max(1e-3f, MobRig.KickContactShare * store.SwingLength[i]), 0f, 1f);
+        return Mathf.Lerp(chest, PumpkinKicks.Radius, share);
+    }
+
+    /// <summary>
+    /// The punt of goalie <paramref name="i"/>'s held ball at <paramref name="ball"/> (world XZ): a lob
+    /// <see cref="SoccerSettings.ClearanceMeters"/> straight upfield, up to <see cref="SoccerPlay.ClearanceSpread"/> to either
+    /// side (drawn from its stream), landing <see cref="SoccerPlay.FieldInset"/> inside the field.
+    /// </summary>
+    public static SoccerKickPlan Punt(MobStore store, int i, PlayingField field, Vector2 ball, float gravity)
+    {
+        SoccerSettings s = store.Soccer.Settings;
+        Vector2 forward = GoalOf(field, store.Goal[i]).Inward, side = new(-forward.Y, forward.X);
+        float spread = MobRandom.Range(ref store.Rng[i], -SoccerPlay.ClearanceSpread, SoccerPlay.ClearanceSpread);
+        Vector2 aim = field.Nearest(ball + forward * MathF.Max(0f, s.ClearanceMeters) + side * spread, SoccerPlay.FieldInset);
+        return new SoccerKickPlan(SoccerKickKind.Lob, aim, SoccerPlay.LobSpeed(ball.DistanceTo(aim), gravity, s));
+    }
+
+    /// <summary>
+    /// One step of goalie <paramref name="i"/> holding the ball (<see cref="Holds"/>): it stands (landing first from a
+    /// jump it caught the ball in), turning upfield; after <see cref="SoccerSettings.KeeperHoldSeconds"/> it plans its
+    /// punt (<see cref="Punt"/>) and kicks it as every kick goes (<see cref="SoccerKick.Step"/>: the wind-up, the swing,
+    /// the contact's <see cref="MobEventKind.Kicked"/>, which <see cref="Pumpkins"/> turns into the ball's flight).
+    /// </summary>
+    public static void Hold(MobStore store, int i, in MobSenses senses, float lifted, float dt, System.Collections.Generic.List<MobEvent>? events)
+    {
+        SoccerMatch match = store.Soccer;
+        SoccerSettings s = match.Settings;
+        match.KeeperHeld += dt;
+        if (senses.Field is not PlayingField field)
+            return;
+        if (store.Flight[i] != Vector3.Zero)
+            MobBrain.Fly(store, i, lifted, dt);
+        Keep(store, i, field, senses.WorldOffset, ZoneMargin);
+        Vector2 ball = HoldPoint(store, i);
+        if (match.KeeperHeld < MathF.Max(0f, s.KeeperHoldSeconds))
+        {
+            Vector2 upfield = GoalOf(field, store.Goal[i]).Inward;
+            store.TargetHeading[i] = MobBrain.HeadingTo(upfield, store.Heading[i]);
+            store.Heading[i] = MobBrain.TurnToward(store.Heading[i], store.TargetHeading[i], Mathf.DegToRad(SoccerKick.TurnRateDegrees) * dt);
+            return;
+        }
+        if (store.KickKind[i] == SoccerKickKind.None && !MobBrain.Swinging(store, i))
+        {
+            SoccerKickPlan plan = Punt(store, i, field, ball + senses.WorldOffset, senses.BallGravity > 0f ? senses.BallGravity : 9.8f);
+            SoccerKick.Plan(store, i, plan, PumpkinKicks.NoHitter, ball, senses.WorldOffset, s);
+        }
+        SoccerKick.Step(store, i, match.KeeperBall, ball, true, s.ControlReach * store.Scale[i], s, dt, events);
+    }
+
     /// <summary>Makes mob <paramref name="i"/> the goalie of goal <paramref name="goal"/>: larger, guarding.</summary>
     public static void Appoint(MobStore store, int i, int goal)
     {

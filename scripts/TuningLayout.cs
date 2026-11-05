@@ -573,6 +573,13 @@ public static class TuningLayout
                     S(nameof(SoccerSettings.SlideConeDegrees), "NPC facing half angle (degrees)"),
                     S(nameof(SoccerSettings.SlideChance), "NPC chance per decision"),
                 }),
+                new("Goalies", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.KeeperCatchSure), "catches every ball slower than (m/s)"),
+                    S(nameof(SoccerSettings.KeeperCatchMax), "catches none from (m/s)"),
+                    S(nameof(SoccerSettings.KeeperHoldSeconds), "holds the ball before punting (s)"),
+                    S(nameof(SoccerSettings.ClearanceMeters), "punts and clears upfield (m)"),
+                }),
                 new("Room for you", new TuningEntry[]
                 {
                     S(nameof(SoccerSettings.HumanRoomMates), "team-mates keep from you (m)"),

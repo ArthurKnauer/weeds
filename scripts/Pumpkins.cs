@@ -161,6 +161,8 @@ public partial class Pumpkins : Node3D
         public StandardMaterial3D? Glow;
         public float Scoring = -1f;
         public bool Carried;
+        /// <summary>The goalie holding it (a mob id, <see cref="PumpkinKicks.NoHitter"/>: none), and the goalie whose catch missed it while it is still within its hands (it tries once a ball).</summary>
+        public int Keeper = PumpkinKicks.NoHitter, KeeperTried = PumpkinKicks.NoHitter;
         public uint CollisionLayer, CollisionMask;
         /// <summary>Seconds until a loose pumpkin picks its chaser again (<see cref="KickablePumpkin.Repick"/>).</summary>
         public float ToRepick;
@@ -233,13 +235,20 @@ public partial class Pumpkins : Node3D
         Pumpkin? pumpkin = _pumpkins.Find(p => p.Id == id);
         if (pumpkin is not { Carried: true })
             return;
+        Uncarry(pumpkin);
+        pumpkin.LastHitter = PumpkinKicks.NoHitter;
+        Launch(pumpkin, velocity);
+    }
+
+    // A carried ball gets its collisions back where it is (still frozen until launched).
+    private static void Uncarry(Pumpkin pumpkin)
+    {
         pumpkin.Carried = false;
+        pumpkin.Keeper = PumpkinKicks.NoHitter;
         pumpkin.Body.CollisionLayer = pumpkin.CollisionLayer;
         pumpkin.Body.CollisionMask = pumpkin.CollisionMask;
         pumpkin.Tracked = false;
         pumpkin.PatchBuilt = false;
-        pumpkin.LastHitter = PumpkinKicks.NoHitter;
-        Launch(pumpkin, velocity);
     }
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
@@ -404,6 +413,8 @@ public partial class Pumpkins : Node3D
             SoccerRestartState? restart = Mobs.Store?.Soccer.Restart is { Active: true } r && r.Ball == pumpkin.Id ? r : null;
             if (restart != null && Mobs.Store is MobStore collecting)
                 CollectByTaker(collecting, pumpkin);
+            if (Mobs.Store is MobStore keeping)
+                KeeperCatch(keeping, pumpkin);
             if (pumpkin.Scoring >= 0f || pumpkin.Carried || restart is { Delivered: true })
                 continue; // hanging in the goal, glowing (Glow), carried, or lying on its restart spot
             Vector3 p = pumpkin.Body.GlobalPosition;
@@ -744,7 +755,10 @@ public partial class Pumpkins : Node3D
         if (happened.What is not (MobEventKind.Kicked or MobEventKind.TackledBall or MobEventKind.Headed))
             return;
         Pumpkin? pumpkin = _pumpkins.Find(p => p.Id == happened.Pumpkin);
-        if (pumpkin == null || pumpkin.Carried || pumpkin.Scoring >= 0f)
+        if (pumpkin == null || pumpkin.Scoring >= 0f)
+            return;
+        // A held ball is nobody's to kick, tackle or head but its goalie's punt, which lets go of it on the foot.
+        if (pumpkin.Carried && !(happened.What == MobEventKind.Kicked && pumpkin.Keeper == happened.Mob && ReleaseForPunt(pumpkin)))
             return;
         Vector3 p = pumpkin.Body.GlobalPosition;
         SoccerSettings settings = Mobs.Soccer;

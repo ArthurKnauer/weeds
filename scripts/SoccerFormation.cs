@@ -181,6 +181,15 @@ public sealed class SoccerSettings
     public float ShotStrength { get; set; } = 0.9f;
     public float ClearanceMeters { get; set; } = 45f;
     /// <summary>
+    /// The goalie's catch (<see cref="MobGoalie.CatchChance"/>, docs/soccer-polish.md task 4): a ball reaching its hands
+    /// in its zone slower than <see cref="KeeperCatchSure"/> (m/s) is caught, a faster one less often, none from
+    /// <see cref="KeeperCatchMax"/> on (hard shots beat it). It holds the ball <see cref="KeeperHoldSeconds"/> (s) while its
+    /// team moves up, then punts it <see cref="ClearanceMeters"/> upfield.
+    /// </summary>
+    public float KeeperCatchSure { get; set; } = 8f;
+    public float KeeperCatchMax { get; set; } = 16f;
+    public float KeeperHoldSeconds { get; set; } = 1.5f;
+    /// <summary>
     /// The human's tap (<see cref="SoccerHuman"/>): LMB let go within <see cref="TapPassSeconds"/> passes to the team-mate
     /// <see cref="SoccerPlay.ChoosePass"/> picks within ±<see cref="TapPassConeDegrees"/> of where the camera looks (the
     /// weakest kick that way when there is none); held longer, it charges the kick.

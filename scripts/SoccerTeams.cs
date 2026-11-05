@@ -94,7 +94,7 @@ public sealed class SoccerMatch
     /// <summary>How long (s) the human has held LMB for the kick it charges: let go within <see cref="SoccerSettings.TapPassSeconds"/>, it passes.</summary>
     public float HumanHeld;
     /// <summary>Match diagnostics: slide attempts and contacts, reset with the match.</summary>
-    public int Slides, SlideBodyHits, SlideBallHits, KickBodyHits, Headers;
+    public int Slides, SlideBodyHits, SlideBallHits, KickBodyHits, Headers, KeeperCatches;
     /// <summary>Goals scored by each team (index <see cref="SoccerTeams.TeamOf"/>), own goals counting for the other.</summary>
     public readonly int[] Score = new int[SoccerTeams.Count];
     /// <summary>The team taking the kick-off, the seconds since it was called, and whether it may be taken (everyone in place, or the timeout).</summary>
@@ -120,8 +120,37 @@ public sealed class SoccerMatch
     public Vector2 DribbleDir, DribbleHeading;
     public float DecideClock;
 
+    /// <summary>
+    /// The goalie holding the ball in its hands (<see cref="MobGoalie"/>, a mob id; <see cref="PumpkinKicks.NoHitter"/>:
+    /// nobody), the ball it holds (id) and the seconds it has held it. While held the ball is carried (<see cref="Pumpkins"/>):
+    /// no body, unseen by the players, so nobody can kick, tackle, head or dribble it, and it can't go out or score.
+    /// </summary>
+    public int Keeper = PumpkinKicks.NoHitter, KeeperBall = int.MinValue;
+    public float KeeperHeld;
+
     /// <summary>Nobody dribbles any more.</summary>
     public void EndDribble() => Dribbler = PumpkinKicks.NoHitter;
+
+    /// <summary>Goalie <paramref name="keeper"/> (a mob id) caught ball <paramref name="ball"/>: it holds it from now; nobody chases or dribbles it.</summary>
+    public void Hold(int keeper, int ball)
+    {
+        Keeper = keeper;
+        KeeperBall = ball;
+        KeeperHeld = 0f;
+        KeeperCatches++;
+        EndDribble();
+        Chaser.AsSpan().Fill(PumpkinKicks.NoHitter);
+        Presser.AsSpan().Fill(PumpkinKicks.NoHitter);
+        Thinking = 0f; // the shape moves up at once
+    }
+
+    /// <summary>No goalie holds the ball any more (punted or dropped).</summary>
+    public void EndHold()
+    {
+        Keeper = PumpkinKicks.NoHitter;
+        KeeperBall = int.MinValue;
+        KeeperHeld = 0f;
+    }
 
     public SoccerMatch() => Reset();
 
@@ -131,7 +160,8 @@ public sealed class SoccerMatch
         Restart.Kind = SoccerRestartKind.None;
         Restart.Delivered = false;
         HumanId = PumpkinKicks.NoHitter;
-        Slides = SlideBodyHits = SlideBallHits = KickBodyHits = Headers = 0;
+        Slides = SlideBodyHits = SlideBallHits = KickBodyHits = Headers = KeeperCatches = 0;
+        EndHold();
         Array.Clear(Score);
         Possession = SoccerPossession.None;
         Ball = Vector2.Zero;
@@ -271,7 +301,8 @@ public static class SoccerTeams
         SoccerSettings settings = match.Settings;
         Vector2 offset = senses.WorldOffset;
         ReadOnlySpan<KickablePumpkin> balls = senses.BallSpan;
-        bool hasBall = balls.Length > 0 && (!match.Restart.Active || match.Restart.Delivered);
+        // A ball a goalie holds is out of the players' reach (also as last seen, before the catch hid it).
+        bool hasBall = balls.Length > 0 && (!match.Restart.Active || match.Restart.Delivered) && balls[0].Id != match.KeeperBall;
         KickablePumpkin ball = hasBall ? balls[0] : default;
         if (hasBall)
         {
@@ -294,6 +325,14 @@ public static class SoccerTeams
         if (dribbler >= 0)
         {
             match.Possession.Team = match.Possession.Toucher = TeamOf(store.Kind[dribbler]);
+            match.Possession.Since = match.Possession.Held = 0f;
+        }
+        // A goalie holding the ball (it is unseen, so nobody chases it): its team has it, and the shape follows it there.
+        int keeper = SoccerDribble.IndexOf(store, match.Keeper);
+        if (keeper >= 0)
+        {
+            match.Ball = MobGoalie.HoldPoint(store, keeper) + offset;
+            match.Possession.Team = match.Possession.Toucher = TeamOf(store.Kind[keeper]);
             match.Possession.Since = match.Possession.Held = 0f;
         }
         match.Thinking -= dt;

@@ -87,6 +87,92 @@ public partial class Pumpkins
             PlaceForRestart(pumpkin.Id);
     }
 
+    /// <summary>
+    /// Every physics step, the goalies' hands (docs/soccer-polish.md, task 4). A held ball follows its goalie's hands
+    /// (<see cref="MobGoalie.HoldPoint"/>, <see cref="MobGoalie.HoldHeight"/>); a stunned goalie, one no longer holding it
+    /// (the match was reset) or one that never punts drops it. A free ball in open play first touching a goalie's hands'
+    /// zone (<see cref="MobGoalie.Reaches"/>) within its zone (<see cref="MobGoalie.InZone"/>) is caught by the chance its
+    /// speed gives (<see cref="MobGoalie.CatchChance"/>, drawn once from the goalie's stream while the ball stays within
+    /// reach): carried, its body off, so nobody else can touch it and it can't go out or score.
+    /// </summary>
+    private void KeeperCatch(MobStore store, Pumpkin pumpkin)
+    {
+        SoccerMatch match = store.Soccer;
+        if (pumpkin.Keeper != PumpkinKicks.NoHitter)
+        {
+            int k = SoccerDribble.IndexOf(store, pumpkin.Keeper);
+            if (k < 0 || match.Keeper != pumpkin.Keeper || match.KeeperBall != pumpkin.Id || store.Action[k] == MobAction.Stunned
+                || match.KeeperHeld > MathF.Max(0f, match.Settings.KeeperHoldSeconds) + MobGoalie.PuntGiveUpSeconds)
+            {
+                if (match.Keeper == pumpkin.Keeper)
+                    match.EndHold();
+                Drop(pumpkin.Id, Vector3.Zero);
+                return;
+            }
+            MoveCarried(pumpkin.Id, HeldAt(store, k));
+            return;
+        }
+        if (pumpkin.Carried || pumpkin.Scoring >= 0f || Goals?.Field is not PlayingField field)
+            return;
+        Vector3 p = pumpkin.Body.GlobalPosition;
+        Vector2 world = WorldOrigin.ToWorld(p);
+        for (int g = 0; g < store.Count; g++)
+        {
+            if (store.Goal[g] < 0)
+                continue;
+            int id = store.Id[g];
+            MobBody body = MobBody.Of(store, g, Mobs.KindSettings(store.Kind[g]), store.Position[g]);
+            if (!MobGoalie.Reaches(body, store.Scale[g], p))
+            {
+                if (pumpkin.KeeperTried == id)
+                    pumpkin.KeeperTried = PumpkinKicks.NoHitter;
+                continue;
+            }
+            if (pumpkin.KeeperTried == id || !MobGoalie.MayCatch(store, g) || !MobGoalie.InZone(field, store.Goal[g], world)
+                || (pumpkin.LastHitter == id && pumpkin.SinceFlight < KickCooldownSeconds))
+                continue; // its own punt or clearance leaving its hands
+            pumpkin.KeeperTried = id;
+            float speed = pumpkin.Body.LinearVelocity.Length();
+            if (MobRandom.Next01(ref store.Rng[g]) >= MobGoalie.CatchChance(speed, match.Settings) || !Carry(pumpkin.Id))
+                continue;
+            pumpkin.Keeper = id;
+            pumpkin.LastHitter = pumpkin.Toucher = id;
+            pumpkin.Receiver = PumpkinKicks.NoHitter;
+            pumpkin.Touches++;
+            match.Hold(id, pumpkin.Id);
+            SoccerKick.Cancel(store, g);
+            store.Action[g] = MobAction.Guard;
+            store.Left[g] = 0f;
+            MoveCarried(pumpkin.Id, HeldAt(store, g));
+            return;
+        }
+    }
+
+    // Where goalie k holds the ball's centre (scene).
+    private Vector3 HeldAt(MobStore store, int k)
+    {
+        Vector2 at = MobGoalie.HoldPoint(store, k);
+        return new Vector3(at.X, GroundHeight(at.X, at.Y) + MobGoalie.HoldHeight(store, k), at.Y);
+    }
+
+    // The goalie's punt reached its contact: the held ball lets go on its foot, its body back, for the kick to launch it.
+    private bool ReleaseForPunt(Pumpkin pumpkin)
+    {
+        if (Mobs.Store is not MobStore store)
+            return false;
+        int k = SoccerDribble.IndexOf(store, pumpkin.Keeper);
+        if (k < 0)
+            return false;
+        Vector2 at = MobGoalie.HoldPoint(store, k);
+        Uncarry(pumpkin);
+        store.Soccer.EndHold();
+        pumpkin.Body.GlobalPosition = new Vector3(at.X, GroundHeight(at.X, at.Y) + PumpkinKicks.Radius, at.Y);
+        pumpkin.LastPosition = pumpkin.Body.GlobalPosition;
+        pumpkin.Body.Freeze = false;
+        pumpkin.Body.Sleeping = false;
+        return true;
+    }
+
     private void RetrieveGoal(Pumpkin pumpkin)
     {
         if (Mobs.Store is not MobStore store || Goals?.Field is not PlayingField field) return;

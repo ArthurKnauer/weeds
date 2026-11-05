@@ -187,6 +187,7 @@ public partial class TestRunner
             (Vector2 line, Vector2 inward) = MobGoalie.GoalOf(f, 0);
             Vector3 before = WorldOrigin.ToScene(line.X + inward.X * 2f, PitchSurface.Current.Level + 1f, line.Y + inward.Y * 2f);
             body.GlobalPosition = before;
+            body.LinearVelocity = new Vector3(-inward.X, 0f, -inward.Y) * 25f; // a hard shot: the goalie can't catch it
             pumpkins._PhysicsProcess(1f / 60f);
             body.GlobalPosition = before - new Vector3(inward.X, 0f, inward.Y) * 4f;
             pumpkins._PhysicsProcess(1f / 60f);

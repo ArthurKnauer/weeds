@@ -16,7 +16,7 @@ Your team** selects Skeletons or Zombies. WASD moves, mouse aims, **tap LMB to
 pass** (shorter than 0.15 s: to the best team-mate within 35° of where you look, led
 to where it runs, low or lobbed over opponents in the way as the NPCs pass; with
 nobody there, the weakest kick that way; F7 → Mobs → Soccer → Kicks and decisions),
-**hold LMB to charge and release to kick**, **RMB slides** and **Space jumps**; **B** shows what touches the ball (debug view: bodies, kick and take-the-ball zones, header and tackle spheres, the dribble's spring) (a jump into a ball in the air heads it: toward the goal when near it, else to a free team-mate). Look down for a low drive or up
+**hold LMB to charge and release to kick**, **RMB slides** and **Space jumps**; **B** shows what touches the ball (debug view: bodies, kick and take-the-ball zones, header and tackle spheres, the dribble's spring, the goalies' hands) (a jump into a ball in the air heads it: toward the goal when near it, else to a free team-mate). Look down for a low drive or up
 for a lob. The third-person body shares the NPCs' collisions, stats and kick
 animation, but kicks exactly where you aim (no random aim or strength error), runs 1.5 times as fast (F7 → Mobs → Soccer → Running to the spot), is never stunned, slides twice as fast (F7 → Mobs → Soccer →
 Slide tackles) and can walk off the pitch. There are still 11 players per team,
@@ -30,7 +30,7 @@ while the ghost brings it. When the restart is yours, the ghost always brings th
 ball and sets it down without waiting for you: walk up and kick it in when you
 like. Only that taker's inward kick from the spot restarts
 play, and that kick can't go out again until the ball has entered the field (or
-2 s pass). A ball coming at you gently from the front is caught rather than stunning you. A low ball in front of you sticks to your feet on an invisible spring while you dribble; a kick, a tackle or anyone else touching it ends that. At a kick-in, corner or goal kick the opponents keep 9.15 m from the ball. Sliding into a skeleton or zombie stuns it; a kick's foot stuns only opponents. Goals count from the front; the ghost carries the scored ball
+2 s pass). A ball coming at you gently from the front is caught rather than stunning you. A low ball in front of you sticks to your feet on an invisible spring while you dribble; a kick, a tackle or anyone else touching it ends that. At a kick-in, corner or goal kick the opponents keep 9.15 m from the ball. A goalie catches a ball reaching its hands in its area when it is slow enough (sure below 8 m/s, less often up to 16 m/s, never faster: hard shots beat it; F7 → Mobs → Soccer → Goalies), holds it 1.5 s while its team moves up (nobody can take it meanwhile; stunned, it drops it), then punts it long upfield. Sliding into a skeleton or zombie stuns it; a kick's foot stuns only opponents. Goals count from the front; the ghost carries the scored ball
 to centre for the conceding team's kick-off. Death, twice your size, walks outside the pitch. A black card above each goal shows the score of the team defending it.
 
 The old meadow controls remain available with `-- --spectator`:

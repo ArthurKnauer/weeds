@@ -74,11 +74,4 @@ public sealed class PlayerJump
         vy = Math.Max(vy - gravity * dt, -tuning.MaxFallSpeed);
         return tookOff;
     }
-
-    /// <summary>Thrown up by something else (a stomp's bounce): letting go of jump doesn't cut it, and it isn't a ledge to coyote-jump from.</summary>
-    public void Launched()
-    {
-        _cuttable = false;
-        _sinceGround = float.PositiveInfinity;
-    }
 }

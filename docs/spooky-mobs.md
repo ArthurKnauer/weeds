@@ -17,6 +17,13 @@ notes and stops; it does not redesign later tasks on its own.
 Phase 1 (tasks 1–11) is the plan. Phase 2 (tasks 12–17) is sketched and
 gets planned in detail once phase 1 has been seen in game.
 
+**2026-11-05:** the skeletons and zombies now play soccer (`docs/soccer.md`).
+For that the tree went (the kind and all its code), and so did what the
+skeletons and zombies did round the player: copying it (mimic, the echo),
+the acts, the stomp and squash, and the zombie's steal. The descriptions
+below say so where they describe those; the task notes are left as they
+were written.
+
 ## The models
 
 Measured in Blender 5.2 on 2026-11-01:
@@ -94,78 +101,63 @@ Measured in Blender 5.2 on 2026-11-01:
   chosen by a utility system (`scripts/MobUtility.cs`), run at the end of
   each brain step; the brain only plays the chosen action. Each option
   scores in a band by its priority, nearer scoring up to 0.5 more within
-  it: taking a ball from the player 4 (the zombie), a moving ball 3, a
-  still ball 2, copying the player 1, wandering 0
-  (the wander table runs). So skeletons play ball rather than copy the
-  player, and go for a moving ball before a still one. A ball takes one
+  it: a moving ball 3, a still ball 2, wandering 0 (the wander table
+  runs); taking a ball from the player (the zombie, 4) and copying the
+  player (1) went on 2026-11-05. So skeletons go for a moving ball
+  before a still one. A ball takes one
   skeleton: the pairs are settled best score first, and a skeleton only
   moves up the bands (a moving ball doesn't take another's chaser, a
   still one never takes a chaser of a moving one). A chased moving ball
   picks again once a second. Reactions are no options: a stomp, a hit,
   a hop, the air or a kick mid-swing keep a skeleton out of the choice.
   The ranges (a still ball within 10 m, weighed once a second each, a
-  moving one within 30 m, copying within 15 m and let go beyond 16 m)
-  decide which options a skeleton has. They play all the time, wherever
-  the player is: a kick goes at the player when the player is within
-  100 m of the ball or hit it last, else as a pass to the nearest other
-  skeleton 6–30 m from the ball (kept as its opponent while in range;
-  the ball lands 1.5 m in front of it and doesn't stun it), else as a
-  punt 12 m on. The mummy
-  and tree keep their rules in `MobBrain.Decide`.
+  moving one within 30 m) decide which options a skeleton has. They play
+  all the time, wherever the player is: a kick goes as a pass to the
+  nearest other skeleton 6–30 m from the ball (kept as its opponent while
+  in range; the ball lands 1.5 m in front of it and doesn't stun it), else
+  as a punt 12 m on (until 2026-11-05 it went at the player when the
+  player was within 100 m of the ball or hit it last). The mummy keeps its
+  rules in `MobBrain.Decide`. (Soccer task 3 replaces this planner.)
 - **Debug flags:** `--mob-kind=<kind>` spawns only that kind, and
   `--mob-near` puts the first fill within 5–30 m, so a screenshot or a look
   in game shows them up close.
 
 ## Behaviours (phase 1)
 
-- **Skeleton, the copycat.** Within `MimicRadius` (15 m) of the player it
-  copies the player, each skeleton 10–200 ms late (its own delay, see
-  *Rig and echo*). It copies the player's inputs, not its moves (since
-  2026-11-03; before, it copied the player's lift and velocity, so a bounce
-  or a fall lifted it too): a jump press makes it jump on its own (after a
-  short crouch), holding crouch gives a squash to ~0.6, a strafe input a
-  mirrored sideways step (the player presses right, the skeleton steps to
-  its own left), and it turns to
-  face the player (until 2026-11-02 it turned to the player's heading, which
-  mostly showed its back, and a jump gave the startle hop). Since the
-  skeleton tasks (18–22, 2026-11-02):
+- **Skeleton** (the copycat until 2026-11-05: within 15 m of the player it
+  copied the player's inputs late, mirrored sideways steps, crouches, a
+  jump, and faced it; removed for the soccer plan, `docs/soccer.md`; it
+  wanders when it has no ball to play). Since the skeleton tasks (18–22,
+  2026-11-02):
   - *Solid:* each skeleton is a body, its `Radius` (0.45 m) over its
     `Height` (2.15 m) from its feet, lifted with its hop. Skeletons within
     40 m of the player push each other apart (half each, never into a
     boulder); the player stops at one and slides round it, and one stepping
     into the player is pushed back out. A player above a skull passes over
-    it (the height spans don't meet). Zombies, mummies and trees still pass
-    through everything (`MobKindSettings.Collides`).
-  - *No collapse:* touching it does nothing more; it keeps copying. (Until
-    task 19 the moving player running into it made it *collapse*, flat and
-    rattling for 2 s.)
+    it (the height spans don't meet). The zombies collide the same way;
+    mummies pass through everything (`MobKindSettings.Collides`).
+  - *No collapse:* touching it does nothing more. (Until task 19 the
+    moving player running into it made it *collapse*, flat and rattling
+    for 2 s.)
   - *Stunned by a hit:* the left mouse button (`attack`, at most one per
     0.4 s, again every 0.4 s while held) hits a sphere 0.9 m across, 1.1 m
     ahead at chest height. Every skeleton it meets is *stunned* for 2 s (a
     new hit restarts it): it is knocked back from the player in a low hop,
     landing 2–3 m away plus 1 m per m/s the player moves towards it (less
-    moving away, never behind where it stood), then stands, copies nothing,
+    moving away, never behind where it stood), then stands, plays nothing,
     doesn't turn or wander, and shakes as if hit by electricity, strongest
-    at once and dying away (the rig's shock layer, below). Then it copies
-    the player again, or wanders if the player has gone.
+    at once and dying away (the rig's shock layer, below). Then it wanders
+    or plays ball again.
   - Hits never harm it: however often it is hit, it is only stunned.
-  - *Squashed by a stomp:* the player falling onto its skull (the feet
-    crossing the top of its body within the two radii) squashes it flat at
-    once, with a short jelly wobble; it loses its body (the player drops
-    through it to the ground, after a bounce of half a jump), does nothing
-    more, and is gone after 2 s, replaced out of sight by the spawner.
-    Several under the feet are all squashed; a stunned one too. **From
-    level ground a jump can't reach a skull** (the feet rise 0.83 m, the
-    skull is 2.15 m up): it works from above, out of flight or off a
-    boulder (`docs/todo.md`).
-  - *Acts:* a mirroring skeleton standing still inside the camera's view
-    plays a short act every 1–4 s (its own gap, from its own stream): a
-    *head bob* to a beat, a *waddle* on the spot, or a full *head spin*.
-    A copied step, crouch or jump cuts the act off (it fades out) and the
-    gap starts again; turned away from, it stops.
-  - *Pumpkin kick:* 3 pumpkins (6 until 2026-11-04) lie in the field between the goals
-    (`BallCount`), Poisson-disk scattered at least 15 m apart, 5 m inside
-    its edges, once the field is placed (`scripts/Pumpkins.cs`; the mesh is
+  - *Squashed by a stomp* and *acts* in front of the player: removed on
+    2026-11-05 for the soccer plan (`docs/soccer.md`). (The player landing
+    on its skull broke it apart, gone 2 s later and respawned; standing
+    still in view while mirroring it played a head bob, a waddle or a head
+    spin.)
+  - *Pumpkin kick:* one ball (2026-11-05; 3 until then, 6 until 2026-11-04)
+    lies on the centre spot once the field is placed, and again after a
+    goal (`BallCount`; more would be Poisson-disk scattered at least 15 m
+    apart, 5 m inside its edges; `scripts/Pumpkins.cs`; the mesh is
     `assets/pumpkin/pumpkin.glb` from `tools/export_pumpkin.py`, albedo and
     emissive at 1024², the other maps left out). Its whole skin glows
     faintly in its own colour (`SkinGlow` 0.2, an additive overlay of the
@@ -173,22 +165,21 @@ Measured in Blender 5.2 on 2026-11-01:
     shadows sits at its centre (`LightColor`, energy 1.5, 5 m range:
     +0.008 ms on the grass, +0.015 ms on the frame without it, RX 6800).
     It is a rigid body, a
-    sphere 1.2 m across (the 0.3 m mesh drawn 4× larger), rolling on a 9 × 9 m height-field patch of the
+    sphere 0.55 m across (2026-11-05, 1.2 m before; the 0.3 m mesh drawn 1.83× larger, `PumpkinKicks.Radius`), rolling on a 9 × 9 m height-field patch of the
     ground under it (boulder tops included). It bounces like a soccer
     ball (keeping 0.75 of its speed into the ground), rolls with a
     resistance of 0.12 g (it stays put on slopes up to ~10°), and bounces
     off the player's body (a capsule). The free skeleton closest to a
     resting pumpkin within 10 m runs (9 m/s) round to its far side, faces
-    its opponent (the player, or a skeleton it passes to; *Utility*
-    above) and kicks (0.8 s: the right leg back, through, down); the foot
-    meets it at 55 % and throws it in a ballistic arc at the player's
-    chest, or to the ground in front of the skeleton (flight time
-    0.5 s + 0.06 s/m). The player near doesn't turn the kicker to
-    copying; a hit stuns it and ends the kick; it gives up after 8 s. A
+    the skeleton it passes to (or on, a punt; *Utility* above) and kicks
+    (0.8 s: the right leg back, through, down); the foot meets it at 55 %
+    and throws it in a ballistic arc to the ground in front of that
+    skeleton (flight time 0.5 s + 0.06 s/m; at the player's chest until
+    2026-11-05). A hit stuns it and ends the kick; it gives up after 8 s. A
     bouncing or rolling pumpkin (down at least once since its last throw;
     in its first flight it draws nobody) draws the skeleton nearest it
-    within 30 m, wherever the player is, whatever that one does (copying,
-    wandering, going for a resting pumpkin; not stunned, in the air or
+    within 30 m, wherever the player is, whatever that one does
+    (wandering, going for a resting pumpkin; not stunned, in the air or
     mid-swing, nor chasing another moving ball), but never the one that
     hit it last; once a second it picks again, and a nearer skeleton takes
     the chase over (the 10 m reach is only for pumpkins lying still);
@@ -200,8 +191,7 @@ Measured in Blender 5.2 on 2026-11-01:
     behind a bouncing ball it waits to swing until the ball will be low
     enough when the foot meets it. A miss doesn't end the chase: it goes
     after the ball again until somebody kicks it (it, another skeleton or
-    the player); it gives up (8 s) only on a still ball it can't reach. So the
-    skeletons keep a rally going round the player. The skeletons near a
+    the player); it gives up (8 s) only on a still ball it can't reach. The skeletons near a
     pumpkin have bodies (capsules) it bounces off; one flying into a
     skeleton at 6 m/s or more stuns it (the attack's stun, knocked back
     away from the ball), but not the skeleton whose kick it was, for
@@ -229,10 +219,11 @@ Measured in Blender 5.2 on 2026-11-01:
     (`Mobs.SkeletonCount`, `ZombieCount`; 2026-11-04, before 20 each), of
     which one each is a goalie (below); the field players in teams of 1–4
     around Poisson-disk centres at least 10 m apart, 3 m
-    inside its edges (`MobSpawning.FillField`); they may wander out. None
-    despawn for distance, and the player's teleport doesn't move them; a
-    squashed one is replaced by one of its kind somewhere in the field,
-    at least 15 m from the player, a goalie at its goal.
+    inside its edges (`MobSpawning.FillField`); they may wander out (and
+    walk back, `MobAction.Return`). None despawn for distance, and the
+    player's teleport doesn't move them; nobody respawns (until 2026-11-05
+    a squashed one was replaced). Six mummies wander round the pitch
+    (`Mobs.MummyCount`, 2026-11-05, below).
   - *Goalies* (`scripts/MobGoalie.cs`, `MobAction.Guard`; 2026-11-04): the
     skeletons' keeps the goal ahead, the zombies' the one behind, each 1.5×
     a field player's size (drawn and as a body: `MobStore.Scale`) and
@@ -248,15 +239,15 @@ Measured in Blender 5.2 on 2026-11-01:
     before any field player (`MobUtility.Choose`) and kicks toward the
     field centre, its run kept within that zone. Shots bounce off it (its
     body is kept wherever it is, not only near the player) and don't stun
-    it; the player's hit does. It never copies the player and nobody
-    passes to it. A scored ball lies anew in the field,
-    away from the other balls. Each goal is two white posts 12 m apart and a crossbar
+    it; the player's hit does. Nobody passes to it. A scored ball lies
+    anew on the centre spot. Each goal is two white posts 12 m apart and a crossbar
     6 m up, cylinders 0.2 m thick that a pumpkin bounces off (no net), the
     bar level over the higher post's foot. A pumpkin whose centre crosses
     the mouth (either way, between the posts, under the
     bar) scores: it stops there and glows bright white (0.1 s, emission 8),
-    fades out over 0.2 s, and lies anew 30–80 m from the player, still,
-    nobody's hit (whoever chased it lets it go). A firework goes off
+    fades out over 0.2 s, and lies anew on the centre spot (2026-11-05;
+    before somewhere in the field), still, nobody's hit (whoever chased it
+    lets it go). A firework goes off
     (`scripts/Firework.cs`), timed to the three bangs of `fireworks.wav`,
     which plays from the ball: a small burst (60 sparks, 3.5–5.5 m/s,
     emission 1.5) at the goal's top left corner at once, another at its
@@ -305,16 +296,14 @@ Measured in Blender 5.2 on 2026-11-01:
   where the skeleton's are); `tools/export_spooky_mobs.py` writes it as
   `assets/mobs/zombie.glb`, its feet lowered to the ground, and it is drawn
   as tall as the skeleton. It starts as the skeleton (`MobKinds.IsSkeletal`:
-  the same settings, rig animation, sounds, copying, acts, stun, stomp and
-  ball play), with its own ways:
+  the same settings, rig animation, sounds, stun, collisions and ball
+  play; until 2026-11-05 also the copying, acts and stomp), with its own
+  ways:
   - It passes only to zombies: a random one 6–30 m from the ball, kept
-    while in range (`KickPassRandom`), and never kicks at the player
-    (`KickAtPlayer` off); the skeleton passes to the nearest skeleton.
-  - Within 12 m of the player, with a ball within 4 m of the player
-    (`StealRadius`, `StealBallRadius`), it runs straight at the ball and
-    kicks it the way it runs, before anything else: the utility's top
-    band (`MobUtility.StealScore`, 4), taking the ball over a skeleton's
-    chase.
+    while in range (`KickPassRandom`); the skeleton passes to the nearest
+    skeleton.
+  - Its steal (within 12 m of the player, taking a ball within 4 m of the
+    player before anything else) went on 2026-11-05.
   - Hit (stunned by the player or a ball), it growls instead of the
     skeleton's rattle: one of four `zombie_growl_NN.wav`, split from
     `growl.wav` (`tools/split_sounds.py --gap 0.1 --floor -50`: the
@@ -324,17 +313,20 @@ Measured in Blender 5.2 on 2026-11-01:
   backward tilt, then 2–3 s of *dizzy* spinning, then a new heading. It
   takes long *naps* lying flat (pitched 90°, 8–20 s). When the player comes
   within 4 m of a napping mummy, it is *startled*: it jumps up with a hop
-  and walks away from the player.
-- **Tree, it only moves when you're not looking.** While watched it stands
-  perfectly still (no wobble, no turning). While unwatched it *creeps*
-  towards the player at 2 m/s, facing the player, and stops 6 m away. Turn
-  around and it is closer than before. Far trees (beyond 60 m) wander as
-  usual, very slowly.
-- **Everyone: startle.** A player jump within 6 m makes every awake mob
-  hop once, but the tree and (since 2026-11-02) the skeleton, which copies
-  the jump instead.
+  and walks away from the player. Since 2026-11-05 six of them wander
+  round the pitch (`Mobs.MummyCount`), spawned in the band 5–25 m outside
+  its edges (`MobSpawnSettings.FieldOutsideFrom`/`To`), and never onto it:
+  the field widened by 2 m and widened by 40 m are walls to them
+  (`MobMotion.PitchWall`, `PitchOuterWall`, near the player or far); a
+  walk into one is blocked and bonks it like a boulder (the dizziness,
+  then a heading away from the wall). They are never sent back onto the
+  field (`MobAction.Return` is the skeletons' and zombies').
+- **Tree:** removed on 2026-11-05 for the soccer plan (`docs/soccer.md`).
+  (It crept towards the player while nobody watched it.)
+- **Startle.** A player jump within 6 m makes a mummy hop once; the
+  skeleton and the zombie never hop.
 
-## Rig and echo (2026-11-02)
+## Rig and echo (2026-11-02; the echo went on 2026-11-05)
 
 Only the skeleton for now (`MobMesh.IsRigged`), 1.5× its OBJ and the only
 kind spawned (`MobSpawnSettings.KindWeights`; `PlanWeights` is the old mix).
@@ -366,18 +358,17 @@ kind spawned (`MobSpawnSettings.KindWeights`; `PlanWeights` is the old mix).
   none active the pose is the calm one bit for bit. The *shock* of a stun
   (task 20): every bone jitters a few degrees at its own rates around
   25 Hz, the body flickers between small squashes and stretches, the arms
-  jerk out; all × (time left / 2 s)². The *acts* (task 22): head bob (the
-  head nods 18° at 2 beats/s with a knee dip), waddle (the body rolls ±9°,
-  the leg off the ground lifts, arms a little out), head spin (the skull
-  turns once about its neck); each blends in and out over 0.25 s, so a cut
-  one fades and a cut spin finishes the short way. A squashed skeleton
-  (task 21) has no layer: it stands at rest under `MobPose`'s flat squash
-  and wobble. Amounts on F7 → Mobs → Skeleton → *Acts*, *Stun*, *Stomp*.
+  jerk out; all × (time left / 2 s)². The *kick* (`MobRig.KickSwing`, the
+  brain's `MobStore.SwingLeft`): the right leg back, through and down, the
+  arms out, a lean back, blended in and out over 0.25 s. (The *acts*, head
+  bob, waddle and head spin, and the stomp's shatter went on 2026-11-05.)
+  Amounts on F7 → Mobs → Skeleton → *Stun*.
 - **Collisions** (task 18): the near skeletons' bodies go into a uniform
   grid (`MobGrid`, cells of 2 × the radius) each frame, and overlapping
   pairs are pushed apart through the boulders' `Slide` (`MobCollision`,
   in `MobMotion.Step`). The player slides round them through `IBodies`.
-- **Echo.** `PlayerEcho` keeps the player's last second of inputs on the
+- **Echo** (removed on 2026-11-05 with the copying, `docs/soccer.md`).
+  `PlayerEcho` kept the player's last second of inputs on the
   mobs' clock (strafe input, jump pressed this frame, crouch held; nothing
   while flying), recorded each frame by `Mobs`. A copying skeleton reads it
   at now − its delay (`MobStore.EchoDelay`, drawn once per mob, 10–200 ms)

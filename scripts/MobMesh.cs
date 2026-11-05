@@ -18,7 +18,7 @@ public sealed record RigModel(ArrayMesh Mesh, Vector3[] Pivots);
 /// in a T-pose, UV-mapped to the one shared atlas (<see cref="AtlasPath"/>). The
 /// OBJs keep the models' native scale, which <see cref="Scale"/> enlarges per kind
 /// (the scaled heights are <see cref="MobKindSettings.Height"/>); each origin sits at the feet with the
-/// hips (the tree's trunk) centred on the Y axis, and the front (face, toes) is
+/// hips centred on the Y axis, and the front (face, toes) is
 /// +Z, the mob's walking direction (heading h is <c>new Basis(Vector3.Up, h)</c>
 /// applied to +Z, see <see cref="MobBrain.Forward"/>). One surface each, so a
 /// kind is one MultiMesh draw, and all kinds share <see cref="Material"/>.

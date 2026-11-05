@@ -42,8 +42,10 @@ public sealed class MobBrainSettings
 /// it calls <see cref="Decide"/>, moves every mob by its wanted step
 /// (<see cref="MobStore.Desired"/>) as far as the world lets it, and hands the
 /// result to <see cref="Resolve"/>. A walk the world cuts short ends there,
-/// and the mob turns next (a mummy bonks and gets dizzy first); a chase goes on (the boulders slide it along). What the mobs know of the player comes in as
-/// <see cref="MobSenses"/>, made by the caller (docs/spooky-mobs.md).
+/// and the mob turns next (a mummy bonks and gets dizzy first); a kick's run goes on (the boulders slide it along).
+/// What the mobs know of the player, the field and the balls comes in as <see cref="MobSenses"/>, made by the
+/// caller (docs/spooky-mobs.md). What the skeletons and zombies did round the player (copying it, acts, the
+/// stomp, the zombie's steal) and the tree went on 2026-11-05 for the soccer plan (docs/soccer.md).
 ///
 /// Plain static functions over the <see cref="MobStore"/> arrays: no object
 /// or delegate per mob and no allocation, so the loop scales to herds.
@@ -56,18 +58,6 @@ public static class MobBrain
     /// <summary>A walk ends when the mob gets less than this far (m) of its wanted step (<see cref="Resolve"/>).</summary>
     public const float BlockTolerance = 1e-3f;
 
-    /// <summary>
-    /// A mimicking skeleton lets go this far (m) beyond its <see cref="MobKindSettings.MimicRadius"/>,
-    /// so a player on the rim doesn't flip it between copying and wandering every frame.
-    /// </summary>
-    public const float MimicLetGo = 1f;
-
-    /// <summary>
-    /// A creeping tree lets go this far (m) beyond its <see cref="MobKindSettings.CreepRadius"/>,
-    /// so a player on the rim doesn't flip it between creeping and wandering every frame.
-    /// </summary>
-    public const float CreepLetGo = 1f;
-
     /// <summary>Skeletons and zombies return beyond this distance outside the field, until this far inside.</summary>
     public const float FieldReturnDistance = 10f, FieldReturnInset = 3f;
 
@@ -76,76 +66,44 @@ public static class MobBrain
     /// each one's wanted step into <see cref="MobStore.Desired"/> (zero unless
     /// it walks), each mob by its kind's settings (<paramref name="kinds"/>,
     /// indexed by <see cref="MobKind"/>, e.g. <see cref="MobKindSettings.Defaults"/>)
-    /// and what it senses of the player (<paramref name="senses"/>): a player
+    /// and what it senses (<paramref name="senses"/>): a player
     /// jump within a kind's <see cref="MobKindSettings.StartleRadius"/> makes
-    /// each mob that <see cref="CanStartle"/> hop once (<see cref="MobAction.Startled"/>),
+    /// each mob that <see cref="CanStartle"/> hop once (<see cref="MobAction.Startled"/>; the mummy),
     /// whatever it was doing; afterwards it draws its next action as usual.
-    /// Kind rules (a <c>switch</c> on the kind): what the skeleton goes for (a ball, copying the
-    /// player within its <see cref="MobKindSettings.MimicRadius"/>, wandering) is chosen at the end of
-    /// the step by its utility (<see cref="MobUtility"/>); copying (<see cref="MobAction.Mimic"/>), it
-    /// plays the player's sideways steps and crouches late, ignoring jumps; the zombie is the skeleton's
-    /// clone in all this (<see cref="MobKinds.IsSkeletal"/>). The mummy
+    /// Kind rules (a <c>switch</c> on the kind): what a skeleton or zombie goes for (a ball, or
+    /// wandering) is chosen at the end of the step by the utility (<see cref="MobUtility"/>); one that
+    /// strayed beyond the field walks back first (<see cref="MobAction.Return"/>); a goalie keeps its box
+    /// (<see cref="MobGoalie"/>); they never hop. The mummy
     /// walks long and turns little (its wander brain) and naps now and then (<see cref="MobAction.Nap"/>,
     /// <see cref="MobKindSettings.NapWeight"/>); the player within its <see cref="MobKindSettings.WakeRadius"/>
     /// wakes a napping mummy (<see cref="MobAction.Woken"/>: it jumps up and walks away from the
     /// player), which goes before the startle: a jump farther off doesn't stir it. Its bonk on a
-    /// boulder comes from <see cref="Resolve(MobStore, int, Vector2, MobKindSettings)"/>. The tree
-    /// freezes exactly while <see cref="Watched"/> (first, so no rule moves it, at any distance), and
-    /// unwatched within its <see cref="MobKindSettings.CreepRadius"/> creeps towards the player
-    /// (<see cref="MobAction.Creep"/>), stopping <see cref="MobKindSettings.CreepStopDistance"/> away;
-    /// farther off it wanders. It never hops. Before all of these, the player's attack
+    /// boulder or a wall round the pitch comes from <see cref="Resolve(MobStore, int, Vector2, MobKindSettings)"/>
+    /// and <see cref="HitWall"/>. Before all of these, the player's attack
     /// (<see cref="MobSenses.Attack"/>) stuns every mob of a kind with a
-    /// <see cref="MobKindSettings.StunSeconds"/> (the skeleton) whose body (<see cref="MobBody.Of"/>) it
-    /// meets: <see cref="MobAction.Stunned"/>, on a timer, no turn or copy and no hop at a jump, knocked
+    /// <see cref="MobKindSettings.StunSeconds"/> (the skeleton and the zombie) whose body (<see cref="MobBody.Of"/>) it
+    /// meets: <see cref="MobAction.Stunned"/>, on a timer, no turn or play, knocked
     /// back from the player and falling until it lands (<see cref="MobStore.Flight"/>,
     /// <see cref="MobKindSettings.StunKnockMinMeters"/>), then standing; a new hit starts the time again; then it draws
-    /// a wander action (and copies again if the player is near). A hit never harms it. A skeleton the pumpkin planner
+    /// a wander action. A hit never harms it. A skeleton the pumpkin planner
     /// sent (<see cref="MobAction.Kick"/>, <see cref="MobUtility.Choose(MobStore, MobKindSettings[], in MobSenses)"/>) runs behind its pumpkin and kicks
-    /// it (<see cref="Kick"/>); the player near doesn't turn it to copying. Before the attack even, the player coming down on the skull of a mob of a
-    /// kind with a <see cref="MobKindSettings.SquashedSeconds"/> (the skeleton; <see cref="Stomped"/>)
-    /// squashes it, stunned or not: <see cref="MobAction.Squashed"/>, flat and deaf to everything until
-    /// its time is up (<see cref="Gone"/>), when the spawner removes it. After the step, a mirroring
-    /// skeleton standing still in front of the player plays short acts (<see cref="MobActs.Step"/>).
+    /// it (<see cref="Kick"/>).
     /// Turns happen here, at most the turn rate · dt per step.
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
-    /// Returns how many mobs the player squashed in this step (the player bounces off them).
     /// </summary>
-    public static int Decide(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt) => Decide(store, kinds, senses, dt, null);
+    public static void Decide(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt) => Decide(store, kinds, senses, dt, null);
 
     /// <summary>
     /// <see cref="Decide(MobStore, MobKindSettings[], in MobSenses, float)"/>, adding to
-    /// <paramref name="events"/> (when given) each stun and squash it began
-    /// (<see cref="MobEventKind.Stunned"/>, <see cref="MobEventKind.Squashed"/>).
+    /// <paramref name="events"/> (when given) each stun it began and each kick's contact
+    /// (<see cref="MobEventKind.Stunned"/>, <see cref="MobEventKind.Kicked"/>).
     /// </summary>
-    public static int Decide(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt, List<MobEvent>? events)
+    public static void Decide(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt, List<MobEvent>? events)
     {
         if (kinds.Length < MobKinds.Count)
             throw new ArgumentException($"{kinds.Length} kind settings for {MobKinds.Count} kinds", nameof(kinds));
-        return Decide(store, null, kinds, senses, dt, events);
+        Decide(store, null, kinds, senses, dt, events);
     }
-
-    /// <summary>
-    /// Whether the player's landing squashes a mob with <paramref name="body"/> (<see cref="MobBody.Of"/>):
-    /// its feet came down (<see cref="MobSenses.PlayerFall"/> above 0, in the air) from the body's top or
-    /// above to below it, within the two radii (XZ, closer than <see cref="MobBody.Radius"/> +
-    /// <see cref="MobSenses.PlayerRadius"/>). Walking into it, rising past its head or a jump that
-    /// peaks below its top never crosses the top coming down.
-    /// </summary>
-    public static bool Stomped(in MobBody body, in MobSenses senses)
-    {
-        float fall = senses.PlayerFall, feet = senses.PlayerFeet;
-        if (!(fall > 0f) || !(feet < body.Top) || feet + fall < body.Top)
-            return false;
-        float reach = body.Radius + senses.PlayerRadius;
-        return senses.Player.DistanceSquaredTo(body.Centre) < reach * reach;
-    }
-
-    /// <summary>
-    /// Whether mob <paramref name="i"/>'s time is up: squashed (<see cref="MobAction.Squashed"/>) for its
-    /// kind's <see cref="MobKindSettings.SquashedSeconds"/>. The spawner removes it
-    /// (<see cref="MobSpawning.Respawn"/>) and puts a new one out of sight.
-    /// </summary>
-    public static bool Gone(MobStore store, int i) => store.Action[i] == MobAction.Squashed && store.Left[i] <= 0f;
 
     /// <summary>
     /// <see cref="Decide(MobStore, MobKindSettings[], in MobSenses, float)"/> with one wander
@@ -162,13 +120,13 @@ public static class MobBrain
     /// </summary>
     public static bool CanStartle(MobStore store, int i) => store.Action[i] switch
     {
-        MobAction.Startled or MobAction.Nap or MobAction.Woken or MobAction.Stunned or MobAction.Squashed => false,
+        MobAction.Startled or MobAction.Nap or MobAction.Woken or MobAction.Stunned => false,
         _ => true,
     };
 
     // Each mob by `single`, or when that is null by its kind's settings in `kinds` (and only then with
-    // senses). Returns how many mobs the player squashed; adds the stuns and squashes to `events` (when given).
-    private static int Decide(MobStore store, MobBrainSettings? single, MobKindSettings[]? kinds, in MobSenses senses, float dt,
+    // senses). Adds the stuns and the kicks' contacts to `events` (when given).
+    private static void Decide(MobStore store, MobBrainSettings? single, MobKindSettings[]? kinds, in MobSenses senses, float dt,
         List<MobEvent>? events)
     {
         int count = store.Count;
@@ -176,7 +134,7 @@ public static class MobBrain
         if (dt <= 0f)
         {
             Array.Clear(desired, 0, count);
-            return 0;
+            return;
         }
         float[] heading = store.Heading, left = store.Left, target = store.TargetHeading, cooldown = store.Cooldown;
         Vector2[] position = store.Position;
@@ -184,51 +142,25 @@ public static class MobBrain
         MobKind[] kind = store.Kind;
         bool jumped = kinds != null && senses.Jumped;
         bool attacked = kinds != null && senses.Attack.Radius > 0f;
-        bool falling = kinds != null && senses.PlayerFall > 0f;
         Vector2 player = senses.Player;
-        int squashed = 0;
         for (int i = 0; i < count; i++)
         {
             MobKindSettings? kindSettings = kinds?[(int)kind[i]];
             MobBrainSettings settings = single ?? kindSettings!.Brain;
-            // Landed on or hit by the player: its body as it stood (lifted by a copied jump), before this
-            // step resets the lift. A squashed one has no body and nothing reaches it.
-            bool flat = action[i] == MobAction.Squashed;
-            // (The XZ test first, so a jump doesn't build a body for every far skeleton.)
-            bool squashable = !flat && falling && kindSettings!.SquashedSeconds > 0f
-                && position[i].DistanceSquaredTo(player) < (kindSettings.Radius + senses.PlayerRadius) * (kindSettings.Radius + senses.PlayerRadius);
-            bool stunnable = !flat && attacked && kindSettings!.StunSeconds > 0f;
-            MobBody body = squashable || stunnable ? MobBody.Of(store, i, kindSettings!, position[i]) : default;
-            bool stomped = squashable && Stomped(body, senses);
-            bool hit = stunnable && senses.Attack.Hits(body);
-            float lifted = store.Lift[i]; // last step's: a copied jump's, or a struck one's flight
+            // Hit by the player: its body as it stood (lifted in a flight), before this step resets the lift.
+            bool hit = attacked && kindSettings!.StunSeconds > 0f && senses.Attack.Hits(MobBody.Of(store, i, kindSettings, position[i]));
+            float lifted = store.Lift[i]; // last step's: a struck one's flight, or a goalie's jump
             desired[i] = Vector2.Zero;
             store.Lift[i] = 0f;
-            store.Anticipation[i] = 0f;
             if (cooldown[i] > 0f)
                 cooldown[i] = Mathf.Max(0f, cooldown[i] - dt);
-            if (flat)
-            {
-                // Flat on the ground until its time is up (Gone): no step, turn, lift or copy; never another action.
-                left[i] = Mathf.Max(0f, left[i] - dt);
-                continue;
-            }
             // An action begun here starts now and advances from the next step, like any action that begins.
-            if (stomped)
-            {
-                // Squashed, whatever it did (a stun too, in flight too): broken apart at once, from the ground.
-                Begin(store, i, MobAction.Squashed, kindSettings!.SquashedSeconds);
-                store.Flight[i] = Vector3.Zero;
-                events?.Add(MobEvent.Of(store, i, MobEventKind.Squashed));
-                squashed++;
-                continue;
-            }
             float toPlayer = kindSettings != null ? position[i].DistanceSquaredTo(player) : float.PositiveInfinity;
             float hopRadius = kindSettings?.StartleRadius ?? 0f;
             if (hit)
             {
-                // Stunned, whatever it did (a stun restarts), copying nothing, and knocked back from the
-                // player: from the ground, or in the air (a copied jump, or flying from a hit) from where it is.
+                // Stunned, whatever it did (a stun restarts), and knocked back from the player: from the
+                // ground, or in the air (flying from a hit, a goalie's jump) from where it is.
                 Begin(store, i, MobAction.Stunned, kindSettings!.StunSeconds);
                 Knock(store, i, kindSettings, senses.Player, senses.PlayerVelocity, lifted, dt);
                 events?.Add(MobEvent.Of(store, i, MobEventKind.Stunned));
@@ -247,8 +179,7 @@ public static class MobBrain
                         }
                         else if (ReturnToField(store, i, kindSettings, senses, lifted, dt))
                             continue;
-                        // Mirroring copies sideways steps and crouches, never jump presses.
-                        hopRadius = 0f;
+                        hopRadius = 0f; // they never hop
                         break;
                     case MobKind.Mummy:
                         // Woken by the player close by, jumping or not: up, and away from the player.
@@ -256,16 +187,6 @@ public static class MobBrain
                         {
                             Begin(store, i, MobAction.Woken, Mathf.Max(0f, kindSettings.WakeSeconds));
                             target[i] = HeadingTo(position[i] - player, heading[i]);
-                            continue;
-                        }
-                        break;
-                    case MobKind.Tree:
-                        // Watched, it freezes exactly: whatever it does (a walk too) waits, and nothing changes.
-                        if (Watched(store, i, kindSettings, senses))
-                            continue;
-                        if (action[i] != MobAction.Creep && toPlayer < kindSettings.CreepRadius * kindSettings.CreepRadius)
-                        {
-                            Begin(store, i, MobAction.Creep, 0f);
                             continue;
                         }
                         break;
@@ -279,36 +200,6 @@ public static class MobBrain
             bool done;
             switch (action[i])
             {
-                case MobAction.Mimic:
-                    // Faces the player (turning at the mimic turn rate) and plays its inputs late with its own
-                    // body: a crouch as an eased squash (Left), sideways steps mirrored, jumps (Echo). Begun and
-                    // ended by the choice (MobUtility.Choose), not here.
-                    done = kindSettings == null;
-                    if (done)
-                        break;
-                    target[i] = HeadingTo(player - position[i], heading[i]);
-                    heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, kindSettings!.MimicTurnRateDegrees)) * dt);
-                    bool crouching = senses.Crouching;
-                    if (senses.Echo != null)
-                        crouching = Echo(store, i, kindSettings, senses, lifted, dt);
-                    float squash = crouching ? kindSettings.MimicSquash : 0f;
-                    left[i] = Mathf.MoveToward(left[i], squash, Mathf.Max(0f, kindSettings.MimicSquashRate) * dt);
-                    break;
-                case MobAction.Creep:
-                    // Unwatched (watched trees don't get here): face the player and move straight at it, up to the stop distance.
-                    float creepLetGo = kindSettings == null ? -1f : kindSettings.CreepRadius + CreepLetGo;
-                    done = toPlayer > creepLetGo * creepLetGo || kindSettings == null;
-                    if (done)
-                        break;
-                    Vector2 toPlayerStep = player - position[i];
-                    target[i] = HeadingTo(toPlayerStep, heading[i]);
-                    heading[i] = TurnToward(heading[i], target[i], Mathf.DegToRad(Mathf.Max(0f, kindSettings!.CreepTurnRateDegrees)) * dt);
-                    float distance = Mathf.Sqrt(toPlayer);
-                    float gap = distance - Mathf.Max(0f, kindSettings.CreepStopDistance);
-                    // Straight along the line to the player, so it never gets closer than the stop distance.
-                    if (gap > 0f)
-                        desired[i] = toPlayerStep / distance * Mathf.Min(Mathf.Max(0f, kindSettings.CreepSpeed) * dt, gap);
-                    break;
                 case MobAction.Dizzy:
                     // The bonk (standing, tilted back), then the spin; Left counts up, Cooldown down to the end.
                     done = kindSettings == null;
@@ -319,7 +210,7 @@ public static class MobBrain
                         heading[i] = WrapAngle(heading[i] + Mathf.DegToRad(kindSettings.DizzySpinDegrees) * dt);
                     if (cooldown[i] <= 0f)
                     {
-                        // A new heading away from the boulder: the half-plane behind the heading it bonked on.
+                        // A new heading away from what stopped it: the half-plane behind the heading it bonked on.
                         float away = WrapAngle(target[i] + Mathf.Pi + MobRandom.Range(ref store.Rng[i], -Mathf.Pi / 2f, Mathf.Pi / 2f));
                         Begin(store, i, MobAction.Turn, 0f);
                         target[i] = away;
@@ -350,7 +241,7 @@ public static class MobBrain
                     done = heading[i] == target[i];
                     break;
                 case MobAction.Kick:
-                    done = kindSettings == null || Kick(store, i, kindSettings, senses, dt, events);
+                    done = kindSettings == null || Kick(store, i, kindSettings, dt, events);
                     if (store.Goal[i] >= 0 && senses.Field is PlayingField goalField)
                         MobGoalie.Keep(store, i, goalField, senses.WorldOffset, MobGoalie.ZoneMargin);
                     break;
@@ -360,7 +251,7 @@ public static class MobBrain
                         MobGoalie.Guard(store, i, kindSettings!, senses, lifted, dt);
                     break;
                 case MobAction.Stunned:
-                    // No turn or copy; knocked back it flies on until it lands, then it stands.
+                    // No turn or play; knocked back it flies on until it lands, then it stands.
                     if (store.Flight[i] != Vector3.Zero)
                         Fly(store, i, lifted, dt);
                     left[i] -= dt;
@@ -384,19 +275,14 @@ public static class MobBrain
                     Begin(store, i, next, settings);
             }
         }
-        // What each skeleton goes for next (a ball, the player, a wander), on what this step did: it
-        // begins now and advances from the next step. Then the acts, on that (a copied move or a stun
-        // cuts one off).
+        // What each skeleton and zombie goes for next (a ball, or a wander), on what this step did: it
+        // begins now and advances from the next step.
         if (kinds != null)
-        {
             MobUtility.Choose(store, kinds, senses);
-            MobActs.Step(store, kinds, senses, dt);
-        }
-        return squashed;
     }
 
     // Keep the field's teams near their pitch. Reactions and kicks already mid-swing finish first;
-    // returning takes priority over the player and balls until the mob is safely back inside.
+    // returning takes priority over the balls until the mob is safely back inside.
     private static bool ReturnToField(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float lifted, float dt)
     {
         bool returning = store.Action[i] == MobAction.Return;
@@ -417,10 +303,7 @@ public static class MobBrain
         if (!returning && (lifted > 0f || !MobUtility.Overridable(store, i)))
             return false;
         if (!returning)
-        {
             Begin(store, i, MobAction.Return, 0f);
-            store.MimicVelocity[i] = Vector2.Zero;
-        }
         Vector2 home = field.Centre - world;
         store.TargetHeading[i] = HeadingTo(home, store.Heading[i]);
         store.Heading[i] = TurnToward(store.Heading[i], store.TargetHeading[i], Mathf.DegToRad(kind.Brain.TurnRateDegrees) * dt);
@@ -453,12 +336,40 @@ public static class MobBrain
     {
         if (kind.Kind == MobKind.Mummy && WalkBlocked(store, i, actual))
         {
-            Begin(store, i, MobAction.Dizzy, 0f); // keeps the heading it bonked on as the target
-            store.Cooldown[i] = Mathf.Max(0f, kind.BonkSeconds) + RangeOf(ref store.Rng[i], kind.DizzyMinSeconds, kind.DizzyMaxSeconds);
+            Bonk(store, i, kind, store.Heading[i]);
             store.Position[i] = actual;
             return;
         }
         Resolve(store, i, actual, kind.Brain);
+    }
+
+    /// <summary>
+    /// Mob <paramref name="i"/> of <paramref name="kind"/> walked into a wall round the pitch
+    /// (<see cref="MobMotion.PitchWall"/>): it stays where it is (<paramref name="at"/>, scene XZ), and its walk
+    /// ends turning away from the wall, whose way in is <paramref name="into"/> (XZ): a mummy bonks and gets
+    /// dizzy first (<see cref="MobAction.Dizzy"/>, as at a boulder), then turns to a new heading in the
+    /// half-plane away from the wall; any other kind turns there at once. Either way the heading it ends
+    /// up on leads away from the wall, so it never walks into it again from there.
+    /// </summary>
+    public static void HitWall(MobStore store, int i, MobKindSettings kind, Vector2 at, Vector2 into)
+    {
+        float wall = HeadingTo(into, store.Heading[i]);
+        if (kind.Kind == MobKind.Mummy)
+            Bonk(store, i, kind, wall);
+        else
+        {
+            Begin(store, i, MobAction.Turn, 0f);
+            store.TargetHeading[i] = WrapAngle(wall + Mathf.Pi + MobRandom.Range(ref store.Rng[i], -Mathf.Pi / 2f, Mathf.Pi / 2f));
+        }
+        store.Position[i] = at;
+    }
+
+    // A mummy's bonk: dizzy for its drawn time, then a turn away from `into` (a heading: what it bonked on).
+    private static void Bonk(MobStore store, int i, MobKindSettings kind, float into)
+    {
+        Begin(store, i, MobAction.Dizzy, 0f);
+        store.TargetHeading[i] = into; // the Dizzy step turns away from it at the end
+        store.Cooldown[i] = Mathf.Max(0f, kind.BonkSeconds) + RangeOf(ref store.Rng[i], kind.DizzyMinSeconds, kind.DizzyMaxSeconds);
     }
 
     // Whether mob i walks and got more than BlockTolerance short of its wanted step, measured along it.
@@ -518,107 +429,36 @@ public static class MobBrain
     /// <summary><paramref name="angle"/> wrapped into (−π, π].</summary>
     public static float WrapAngle(float angle) => angle - Mathf.Tau * Mathf.Ceil((angle - Mathf.Pi) / Mathf.Tau);
 
-    /// <summary>
-    /// Whether mob <paramref name="i"/> may be in view by <paramref name="kind"/>'s visual size, not its
-    /// collision radius: the sphere of <see cref="MobKindSettings.WatchRadius"/> about the middle of its
-    /// height above its ground (<see cref="MobStore.GroundHeight"/>), within
-    /// <see cref="MobKindSettings.WatchDistance"/> of the camera
-    /// (<see cref="MobSenses.IsWatched(in MobSenses, Vector3, float, float)"/>, pitch included).
-    /// </summary>
-    public static bool Watched(MobStore store, int i, MobKindSettings kind, in MobSenses senses)
-    {
-        Vector2 p = store.Position[i];
-        var centre = new Vector3(p.X, store.GroundHeight[i] + kind.Height / 2f, p.Y);
-        return MobSenses.IsWatched(senses, centre, kind.WatchRadius, kind.WatchDistance);
-    }
-
     /// <summary>The heading that faces <paramref name="to"/> (XZ), or <paramref name="fallback"/> for a zero vector.</summary>
     public static float HeadingTo(Vector2 to, float fallback) => to == Vector2.Zero ? fallback : Mathf.Atan2(to.X, to.Y);
 
     /// <summary>The XZ direction heading <paramref name="heading"/> faces: (sin h, cos h).</summary>
     public static Vector2 Forward(float heading) => new(Mathf.Sin(heading), Mathf.Cos(heading));
 
-    /// <summary>
-    /// A copying skeleton plays the player's inputs (<see cref="MobSenses.Echo"/>) its own delay late
-    /// (<see cref="MobStore.EchoDelay"/>) with its own body, as the player's inputs drive the player:
-    /// the strafe input mirrored (the player's right is its left, so facing the player it moves like
-    /// a mirror image), plus its own walk to keep its distance (<see cref="Approach"/>), eases its velocity (<see cref="MobStore.MimicVelocity"/>) toward a sideways step
-    /// at <see cref="MobKindSettings.MimicWalkSpeed"/> (<see cref="MobKindSettings.MimicCrouchSpeed"/>
-    /// while the player crouches), more slowly in the air. Jump presses are ignored. An existing
-    /// flight (<paramref name="lifted"/>, last step's lift) continues until it lands.
-    /// Writes its wanted step
-    /// and lift; returns whether the player held crouch at the delayed moment.
-    /// </summary>
-    public static bool Echo(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float lifted, float dt)
-    {
-        PlayerEcho echo = senses.Echo!;
-        double then = senses.Time - Mathf.Lerp(kind.EchoDelayMinSeconds, kind.EchoDelayMaxSeconds, store.EchoDelay[i]);
-        EchoSample input = echo.At(then);
-        bool airborne = lifted > 0f;
-
-        float speed = Mathf.Max(0f, input.Crouching ? kind.MimicCrouchSpeed : kind.MimicWalkSpeed);
-        Vector2 wish = Right(store.Heading[i]) * (-input.Strafe * speed) + Approach(store, i, kind, senses.Player);
-        float acceleration = Mathf.Max(0f, airborne ? kind.MimicAirAcceleration : kind.MimicAcceleration);
-        Vector2 velocity = store.MimicVelocity[i].Lerp(wish, 1f - Mathf.Exp(-acceleration * dt));
-        store.MimicVelocity[i] = velocity;
-
-        if (airborne)
-            Fly(store, i, lifted, dt);
-        store.Desired[i] = velocity * dt; // its own step, not the flight's (which has none sideways)
-        return input.Crouching;
-    }
-
-    /// <summary>
-    /// A copying skeleton's own walk toward or away from the player (XZ, m/s), to keep between its
-    /// nearest and farthest distance (<see cref="MobStore.MimicSpacing"/> in its kind's ranges): at
-    /// <see cref="MobKindSettings.MimicWalkSpeed"/> a metre or more outside them, slowing to nothing
-    /// at their edge; nothing between them.
-    /// </summary>
-    public static Vector2 Approach(MobStore store, int i, MobKindSettings kind, Vector2 player)
-    {
-        Vector2 to = player - store.Position[i];
-        float distance = to.Length();
-        if (distance < 1e-4f)
-            return Vector2.Zero;
-        Vector2 spacing = store.MimicSpacing[i];
-        float near = Mathf.Lerp(kind.MimicNearMinMeters, kind.MimicNearMaxMeters, spacing.X);
-        float far = Mathf.Max(near, Mathf.Lerp(kind.MimicFarMinMeters, kind.MimicFarMaxMeters, spacing.Y));
-        float toward = Mathf.Clamp(distance - far, 0f, 1f) - Mathf.Clamp(near - distance, 0f, 1f);
-        return to / distance * (toward * Mathf.Max(0f, kind.MimicWalkSpeed));
-    }
-
-    /// <summary>The XZ direction to the right of a body facing heading <paramref name="heading"/>: (−cos h, sin h).</summary>
-    public static Vector2 Right(float heading) => new(-Mathf.Cos(heading), Mathf.Sin(heading));
-
     /// <summary>How fast (m/s²) a mob struck in the air falls: as the player did until its platformer jump (<see cref="PlayerJump"/>, 2026-11-03).</summary>
     public const float Gravity = 15f;
 
-    /// <summary>
-    /// Knocks struck mob <paramref name="i"/> back from the player (<see cref="MobStore.Flight"/>), from
-    /// <paramref name="lifted"/> m up: up at <see cref="MobKindSettings.StunKnockLift"/>, and away fast
-    /// enough to land <see cref="MobKindSettings.StunKnockMinMeters"/> … <see cref="MobKindSettings.StunKnockMaxMeters"/>
-    /// (drawn from its stream) plus <see cref="MobKindSettings.StunKnockPerSpeed"/> times the player's
-    /// velocity towards it from where it was hit, at least where it stood. No lift and on the ground: it stands.
-    /// </summary>
     /// <summary>
     /// Stuns mob <paramref name="i"/> of <paramref name="kind"/> from outside the step, as the player's
     /// hit does (<see cref="MobAction.Stunned"/>, a stun restarts): a pumpkin flying into it at
     /// <paramref name="velocity"/> (XZ, m/s) from <paramref name="from"/> (scene XZ) knocks it back away
     /// from there, farther by its speed towards it (<see cref="MobKindSettings.StunKnockPerSpeed"/>).
-    /// The next <see cref="Decide(MobStore, MobKindSettings[], in MobSenses, float)"/> flies it. Not a
-    /// squashed one, nor a kind without a stun (<see cref="MobKindSettings.StunSeconds"/> 0), nor a goalie
-    /// (it blocks shots, <see cref="MobGoalie"/>): false.
+    /// The next <see cref="Decide(MobStore, MobKindSettings[], in MobSenses, float)"/> flies it. Not a kind
+    /// without a stun (<see cref="MobKindSettings.StunSeconds"/> 0), nor a goalie (it blocks shots,
+    /// <see cref="MobGoalie"/>): false.
     /// </summary>
     public static bool StunFrom(MobStore store, int i, MobKindSettings kind, Vector2 from, Vector2 velocity)
     {
-        if (store.Action[i] == MobAction.Squashed || !(kind.StunSeconds > 0f) || store.Goal[i] >= 0)
+        if (!(kind.StunSeconds > 0f) || store.Goal[i] >= 0)
             return false;
         Begin(store, i, MobAction.Stunned, kind.StunSeconds);
         Knock(store, i, kind, from, velocity, store.Lift[i], 0f);
         return true;
     }
 
-    // Knocks mob i back from `origin` (scene XZ), farther by the pusher's `velocity` towards it.
+    // Knocks struck mob i back from `origin` (scene XZ; the player, or a ball), from `lifted` m up: up at
+    // StunKnockLift, and away fast enough to land StunKnockMin … MaxMeters (drawn from its stream) plus
+    // StunKnockPerSpeed times the pusher's `velocity` towards it, at least where it stood.
     private static void Knock(MobStore store, int i, MobKindSettings kind, Vector2 origin, Vector2 velocity, float lifted, float dt)
     {
         float up = Mathf.Max(0f, kind.StunKnockLift);
@@ -659,13 +499,14 @@ public static class MobBrain
     /// <summary>
     /// Starts <paramref name="next"/>, an action the senses set off (not drawn from the table),
     /// for mob <paramref name="i"/> with <paramref name="left"/> (its time, or what the action keeps
-    /// there): standing on its heading.
+    /// there): standing on its heading. A kick's swing ends (the rig fades it out).
     /// </summary>
     private static void Begin(MobStore store, int i, MobAction next, float left)
     {
         store.Action[i] = next;
         store.Left[i] = left;
         store.TargetHeading[i] = store.Heading[i];
+        store.SwingLeft[i] = 0f;
     }
 
     /// <summary>
@@ -690,17 +531,6 @@ public static class MobBrain
 
     /// <summary>How fast (degrees per second) a kicking skeleton turns.</summary>
     public const float KickTurnRateDegrees = 540f;
-
-    /// <summary>
-    /// Starts mob <paramref name="i"/> copying the player at <paramref name="player"/> (scene XZ,
-    /// <see cref="MobAction.Mimic"/>): no squash yet, its own sideways step at rest, turning to face it.
-    /// </summary>
-    public static void BeginMimic(MobStore store, int i, Vector2 player)
-    {
-        Begin(store, i, MobAction.Mimic, 0f);
-        store.MimicVelocity[i] = Vector2.Zero;
-        store.TargetHeading[i] = HeadingTo(player - store.Position[i], store.Heading[i]);
-    }
 
     /// <summary>Ends what mob <paramref name="i"/> of <paramref name="kind"/> does: it draws its next wander action (the table), as when an action runs out.</summary>
     public static void DrawNext(MobStore store, int i, MobKindSettings kind)
@@ -745,36 +575,37 @@ public static class MobBrain
         return pumpkin - forward * (kind.Radius * size + PumpkinKicks.Radius + KickGap);
     }
 
+    /// <summary>Whether mob <paramref name="i"/> swings its leg at its ball now (<see cref="MobAction.Kick"/>, <see cref="MobStore.SwingLeft"/>).</summary>
+    public static bool Swinging(MobStore store, int i) => store.SwingLeft[i] > 0f;
+
+    /// <summary>Seconds into mob <paramref name="i"/>'s swing (its whole length once it is over).</summary>
+    public static float SwingTime(MobStore store, int i) => store.SwingLength[i] - store.SwingLeft[i];
+
     // One step of mob i's kick: round to the far side of its pumpkin (KickSpot) at the kind's run speed,
-    // going round it when near (so it doesn't walk through it), then facing the player it plays the kick
-    // act, telling the contact, and goes after the ball again (a miss; the choice ends it once the ball is
+    // going round it when near (so it doesn't walk through it), then facing where it aims it swings its
+    // leg, telling the contact, and goes after the ball again (a miss; the choice ends it once the ball is
     // thrown). True when it gives up (Cooldown run out before it got into place; the choice keeps that
     // from running out while the ball moves).
-    private static bool Kick(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float dt, List<MobEvent>? events)
+    private static bool Kick(MobStore store, int i, MobKindSettings kind, float dt, List<MobEvent>? events)
     {
         Vector2 pumpkin = store.KickSpot[i], at = store.Position[i];
         Vector2 stand = KickStand(pumpkin, store.KickAim[i], kind, store.Heading[i], out Vector2 forward, store.Scale[i]);
         float turn = Mathf.DegToRad(KickTurnRateDegrees) * dt;
         store.TargetHeading[i] = HeadingTo(forward, store.Heading[i]);
-        if (store.Act[i] == MobAct.Kick)
+        if (Swinging(store, i))
         {
-            // Playing the kick: facing the player still, the foot meeting the pumpkin at the contact share.
+            // Swinging: facing its aim still, the foot meeting the pumpkin at the contact share.
             store.Heading[i] = TurnToward(store.Heading[i], store.TargetHeading[i], turn);
-            float contact = MobActs.KickContactShare * store.ActLength[i];
-            bool before = MobActs.TimeIn(store, i) < contact;
-            store.ActLeft[i] -= dt;
-            if (before && MobActs.TimeIn(store, i) >= contact)
+            float contact = MobRig.KickContactShare * store.SwingLength[i];
+            bool before = SwingTime(store, i) < contact;
+            // Played out at 0: it goes after the ball again. A kick that met it threw it, and the choice
+            // ends this kick (MobUtility.Choose); a miss leaves it chasing until somebody kicks the ball.
+            store.SwingLeft[i] = Mathf.Max(0f, store.SwingLeft[i] - dt);
+            if (before && SwingTime(store, i) >= contact)
                 events?.Add(MobEvent.Of(store, i, MobEventKind.Kicked) with
                 {
                     Pumpkin = store.KickPumpkin[i], Mob = store.Id[i], Target = store.KickAimMob[i], Aim = store.KickAim[i],
                 });
-            if (store.ActLeft[i] <= 0f)
-            {
-                // Played out: it goes after the ball again. A kick that met it threw it, and the choice
-                // ends this kick (MobUtility.Choose); a miss leaves it chasing until somebody kicks the ball.
-                store.Act[i] = MobAct.None;
-                store.ActLeft[i] = MobActs.NoGap;
-            }
             return false;
         }
         if (store.Cooldown[i] <= 0f)
@@ -788,13 +619,12 @@ public static class MobBrain
             store.Desired[i] = to / distance * Mathf.Min(run * dt, distance);
             return false;
         }
-        // In place: turn to the player, then kick, once the ball will be low enough when the foot meets it.
+        // In place: turn to its aim, then kick, once the ball will be low enough when the foot meets it.
         store.Heading[i] = TurnToward(store.Heading[i], store.TargetHeading[i], turn);
         if (store.Heading[i] == store.TargetHeading[i] && store.KickReady[i])
         {
-            store.Act[i] = MobAct.Kick;
-            store.ActLength[i] = Mathf.Max(0.1f, kind.KickSeconds);
-            store.ActLeft[i] = store.ActLength[i];
+            store.SwingLength[i] = Mathf.Max(0.1f, kind.KickSeconds);
+            store.SwingLeft[i] = store.SwingLength[i];
         }
         return false;
     }
@@ -818,13 +648,14 @@ public static class MobBrain
     // Uniform in [a, b] given either way round, one random number.
     private static float RangeOf(ref uint rng, float a, float b) => MobRandom.Range(ref rng, Mathf.Min(a, b), Mathf.Max(a, b));
 
-    /// <summary>Starts <paramref name="next"/> for mob <paramref name="i"/>, drawing its distance, time or angle.</summary>
+    /// <summary>Starts <paramref name="next"/> for mob <paramref name="i"/>, drawing its distance, time or angle (a kick's swing ends).</summary>
     private static void Begin(MobStore store, int i, MobAction next, MobBrainSettings settings)
     {
         ref uint rng = ref store.Rng[i];
         float heading = store.Heading[i];
         store.Action[i] = next;
         store.TargetHeading[i] = heading;
+        store.SwingLeft[i] = 0f;
         switch (next)
         {
             case MobAction.Walk:

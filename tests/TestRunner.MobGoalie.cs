@@ -3,8 +3,8 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the goalies (scripts/MobGoalie.cs): a soccer team of each kind with its goalie at its goal,
-// replaced there; the goalie steps into the ball's way, keeps its box at the field players' speed, jumps at a high
+// Tests of the goalies (scripts/MobGoalie.cs): a soccer team of each kind with its goalie at its goal;
+// the goalie steps into the ball's way, keeps its box at the field players' speed, jumps at a high
 // ball, takes a ball in its zone from a field player and kicks it toward the field centre; drawn larger.
 // Marked [Test], run by TestRunner.
 public partial class TestRunner
@@ -13,8 +13,8 @@ public partial class TestRunner
     private static readonly PlayingField GoalieField = new(new Vector2(300f, -200f), 0.6f, 100f, 64f);
     private static readonly Vector2 GoalieOffset = new(250f, -150f);
 
-    [Test("Goalies: each team is 10 field players and a goalie, the skeleton's at the goal ahead, the zombie's behind, 1.5x large; a lost goalie comes back at its goal")]
-    private static void GoaliesFillAndRespawn()
+    [Test("Goalies: each team is 10 field players and a goalie, the skeleton's at the goal ahead, the zombie's behind, 1.5x large")]
+    private static void GoaliesFill()
     {
         var settings = new MobSpawnSettings { Field = GoalieField };
         MobStore store = MobSpawning.Refill(null, settings, Vector2.Zero, 5, GoalieOffset);
@@ -23,6 +23,8 @@ public partial class TestRunner
         {
             skeletons += store.Kind[i] == MobKind.Skeleton ? 1 : 0;
             zombies += store.Kind[i] == MobKind.Zombie ? 1 : 0;
+            if (store.Goal[i] >= 0)
+                Check(MobKinds.IsSkeletal(store.Kind[i]), $"a {store.Kind[i]} keeps a goal");
             if (store.Goal[i] < 0)
             {
                 Check(store.Scale[i] == 1f, $"field player {i} drawn at {store.Scale[i]}");
@@ -34,14 +36,6 @@ public partial class TestRunner
             Check(store.Position[i].DistanceTo(MobGoalie.Home(GoalieField, store.Goal[i]) - GoalieOffset) < 1e-3f, $"goalie {i} not at home");
         }
         Check(skeletons == 11 && zombies == 11 && goalies == 2, $"{skeletons} skeletons, {zombies} zombies, {goalies} goalies");
-
-        int keeper = Array.IndexOf(store.Goal, 1, 0, store.Count);
-        store.Action[keeper] = MobAction.Squashed;
-        store.Left[keeper] = 0f;
-        Check(MobSpawning.Respawn(store, settings, Vector2.Zero, GoalieOffset) == 1, "the goalie was not replaced");
-        int back = Array.IndexOf(store.Goal, 1, 0, store.Count);
-        Check(back >= 0 && store.Kind[back] == MobKind.Zombie && store.Scale[back] == MobGoalie.Scale
-            && store.Position[back].DistanceTo(MobGoalie.Home(GoalieField, 1) - GoalieOffset) < 1e-3f, "the new goalie is not the zombie at its goal");
     }
 
     [Test("Goalies: stand where a ball coming at the goal crosses, between the goal and a ball nearby, else at home; the box's edge caps it")]
@@ -121,9 +115,9 @@ public partial class TestRunner
         int f = store.Add(Scene(8f, 0f), 0f, MobKind.Skeleton);
         var lying = new KickablePumpkin(3, Scene(6f, 2f), PumpkinState.Resting, Repick: true);
         var scratch = new int[8];
-        MobUtility.Choose(store, kinds, [lying], new Vector2(1e4f, 0f), scratch, 0f, 0f, null, GoalieOffset);
+        MobUtility.Choose(store, kinds, [lying], scratch, 0f, 0f, null, GoalieOffset);
         Check(store.Action[f] == MobAction.Kick, $"without the field the player took nothing: {store.Action[f]}");
-        MobUtility.Choose(store, kinds, [lying], new Vector2(1e4f, 0f), scratch, 0f, 0f, GoalieField, GoalieOffset);
+        MobUtility.Choose(store, kinds, [lying], scratch, 0f, 0f, GoalieField, GoalieOffset);
         Check(store.Action[g] == MobAction.Kick && store.KickPumpkin[g] == 3 && store.Action[f] != MobAction.Kick,
             $"the goalie ({store.Action[g]}) did not take the ball from the field player ({store.Action[f]})");
         Check(store.KickAim[g].DistanceTo(GoalieField.Centre - GoalieOffset) < 1e-3f, $"aimed at {store.KickAim[g]}, not the field centre");
@@ -131,7 +125,7 @@ public partial class TestRunner
         store = new MobStore(1, 3);
         g = store.Add(Scene(MobGoalie.GuardDepth, 0f), 0f, MobKind.Skeleton);
         MobGoalie.Appoint(store, g, 0);
-        MobUtility.Choose(store, kinds, [lying with { Position = Scene(15f, 0f) }], new Vector2(1e4f, 0f), scratch, 0f, 0f, GoalieField, GoalieOffset);
+        MobUtility.Choose(store, kinds, [lying with { Position = Scene(15f, 0f) }], scratch, 0f, 0f, GoalieField, GoalieOffset);
         Check(store.Action[g] == MobAction.Guard, $"went for a ball 15 m out: {store.Action[g]}");
     }
 
@@ -139,10 +133,10 @@ public partial class TestRunner
     private static void GoalieSizeAndShots()
     {
         var buffer = new float[Mobs.InstanceFloats];
-        Mobs.PackInstance(buffer, 0, 0f, 0f, 0f, 0.4f, default, 0f, MobGoalie.Scale);
+        Mobs.PackInstance(buffer, 0, 0f, 0f, 0f, 0.4f, default, MobGoalie.Scale);
         Check(Mathf.Abs(new Vector3(buffer[0], buffer[4], buffer[8]).Length() - MobGoalie.Scale) < 1e-5f
             && Mathf.Abs(buffer[5] - MobGoalie.Scale) < 1e-5f, "the upright instance is not 1.5x");
-        Mobs.PackInstance(buffer, 0, 0f, 0f, 0f, 0.4f, new MobPose(Hop: 0.3f, Pitch: 0.2f), 0f, MobGoalie.Scale);
+        Mobs.PackInstance(buffer, 0, 0f, 0f, 0f, 0.4f, new MobPose(Hop: 0.3f, Pitch: 0.2f), MobGoalie.Scale);
         Check(Mathf.Abs(new Vector3(buffer[1], buffer[5], buffer[9]).Length() - MobGoalie.Scale) < 1e-4f, "the posed instance is not 1.5x");
 
         MobKindSettings[] kinds = MobKindSettings.Defaults();

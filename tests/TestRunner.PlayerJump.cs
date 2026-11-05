@@ -93,22 +93,12 @@ public partial class TestRunner
         Check(!jump.Step(tuning, JumpDt, false, true, true, ref vy), "a second press right after took off again");
     }
 
-    [Test("Jump: a bounce isn't cut by letting go, and the fall is capped")]
-    private static void JumpBounceAndFall()
+    [Test("Jump: the fall is capped")]
+    private static void JumpFallCapped()
     {
         var tuning = new JumpTuning();
         var jump = new PlayerJump();
-        float vy = tuning.TakeoffSpeed, y = 0f, peak = 0f;
-        jump.Launched();
-        for (int n = 0; n < 300 && (n == 0 || y > 0f); n++)
-        {
-            jump.Step(tuning, JumpDt, false, false, false, ref vy);
-            y += vy * JumpDt;
-            peak = Math.Max(peak, y);
-        }
-        Check(peak > 0.95f * tuning.Height, $"a bounce at the take-off speed, jump not held, rose {peak:F2} m of {tuning.Height}");
-
-        vy = 0f;
+        float vy = 0f;
         for (int n = 0; n < 600; n++)
             jump.Step(tuning, JumpDt, false, false, false, ref vy);
         Check(vy == -tuning.MaxFallSpeed, $"falling for 10 s reached {vy:F1} m/s, expected the cap {-tuning.MaxFallSpeed}");

@@ -1,11 +1,11 @@
-"""Export the four spooky mob models from spooky.blend as OBJs for Godot.
+"""Export the three spooky mob models from spooky.blend as OBJs for Godot.
 
 Run from the project root (Blender 5.2):
 
     blender -b /home/ak/Documents/assets/spooky/spooky.blend \
         -P tools/export_spooky_mobs.py -- [out_dir]
 
-out_dir defaults to assets/mobs. Writes {skeleton,zombie,mummy,tree}.obj,
+out_dir defaults to assets/mobs. Writes {skeleton,zombie,mummy}.obj,
 skeleton.glb (the skeleton rigged) and unpacks the shared atlas to
 halloween_atlas.png. The .blend is not saved.
 
@@ -18,7 +18,7 @@ tools/make_skeleton_rig_blend.py writes that computed rig as skeleton_rig.blend,
 the file to paint.
 
 Each mesh is the evaluated one (its Decimate modifier applied), moved so the
-lowest vertex sits at height 0 and the hips (the tree: the trunk), the
+lowest vertex sits at height 0 and the hips, the
 bounding-box centre of the 10-30 % height band, sit on the vertical axis.
 Exported triangulated with normals and UVs, no materials, forward -Z and up Y:
 Blender's front (-Y) becomes +Z in Godot, the mob's walking direction.
@@ -39,7 +39,6 @@ OBJECTS = [
     ("WBA_Skeleton_Body_GEO", "skeleton"),
     ("WBA_Zombie_Body_GEO", "zombie"),
     ("WBA_Mummy_Body_GEO", "mummy"),
-    ("WBA_MonsterPlant_Body_GEO", "tree"),
 ]
 ATLAS = "WBA_GradientAtlas_Halloween_v1.png"
 ATLAS_OUT = "halloween_atlas.png"

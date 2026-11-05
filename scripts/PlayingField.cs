@@ -26,6 +26,46 @@ public sealed record PlayingField(Vector2 Centre, float Heading, float Length, f
         return MathF.Abs(d.Dot(Along)) <= 0.5f * Length - margin && MathF.Abs(d.Dot(Across)) <= 0.5f * Width - margin;
     }
 
+    /// <summary>
+    /// The point of the field widened by <paramref name="margin"/> m on every side (a rectangle, square corners)
+    /// nearest <paramref name="world"/> (XZ): <paramref name="world"/> itself when it lies in it.
+    /// </summary>
+    public Vector2 Nearest(Vector2 world, float margin = 0f)
+    {
+        Vector2 d = world - Centre;
+        float along = Math.Clamp(d.Dot(Along), -0.5f * Length - margin, 0.5f * Length + margin);
+        float across = Math.Clamp(d.Dot(Across), -0.5f * Width - margin, 0.5f * Width + margin);
+        return Centre + Along * along + Across * across;
+    }
+
+    /// <summary>
+    /// A uniform random point (per area) in the band round the field from <paramref name="from"/> to
+    /// <paramref name="to"/> m outside its edges: in the field widened by <paramref name="to"/>, not in it widened
+    /// by <paramref name="from"/> (rectangles with square corners). Picks one of the band's four strips by area,
+    /// then a point in it: three random numbers.
+    /// </summary>
+    public Vector2 RandomPointAround(ref uint rng, float from, float to)
+    {
+        float inner = MathF.Max(0f, MathF.Min(from, to)), outer = MathF.Max(0f, MathF.Max(from, to));
+        float a1 = 0.5f * Length + inner, b1 = 0.5f * Width + inner, a2 = 0.5f * Length + outer, b2 = 0.5f * Width + outer;
+        // Two strips along the long sides (the whole outer length) and two across the ends (between them).
+        float sides = 2f * a2 * (b2 - b1), ends = 2f * b1 * (a2 - a1);
+        float pick = MobRandom.Next01(ref rng) * 2f * (sides + ends);
+        float u = MobRandom.Next01(ref rng), v = MobRandom.Next01(ref rng);
+        float along, across;
+        if (pick < 2f * sides)
+        {
+            along = (2f * u - 1f) * a2;
+            across = (b1 + v * (b2 - b1)) * (pick < sides ? 1f : -1f);
+        }
+        else
+        {
+            along = (a1 + u * (a2 - a1)) * (pick < 2f * sides + ends ? 1f : -1f);
+            across = (2f * v - 1f) * b1;
+        }
+        return Centre + Along * along + Across * across;
+    }
+
     /// <summary>A uniform random point in the field, <paramref name="margin"/> m inside its edges.</summary>
     public Vector2 RandomPoint(ref uint rng, float margin = 0f)
     {

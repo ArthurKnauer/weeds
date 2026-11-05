@@ -5,10 +5,10 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// The balls the skeletons and zombies play: <see cref="BallCount"/> pumpkins lying in the field between
-/// the goals (<see cref="Goals.Field"/>), Poisson-disk scattered at least <see cref="BallSpacing"/> m apart
-/// once the field is placed (<see cref="PlayingField.Scatter"/>). A pumpkin is a <see cref="RigidBody3D"/>
-/// with a sphere collider 1.2 m across (<see cref="PumpkinKicks.Radius"/>) and the mesh of
+/// The ball the skeletons and zombies play: <see cref="BallCount"/> pumpkins (one, docs/soccer.md) lying in the
+/// field between the goals (<see cref="Goals.Field"/>) once it is placed, the first on the centre spot, any more
+/// Poisson-disk scattered at least <see cref="BallSpacing"/> m apart (<see cref="PlayingField.Scatter"/>). A
+/// pumpkin is a <see cref="RigidBody3D"/> with a sphere collider 0.55 m across (<see cref="PumpkinKicks.Radius"/>) and the mesh of
 /// assets/pumpkin/pumpkin.glb (tools/export_pumpkin.py: albedo and emissive) scaled by
 /// <see cref="PumpkinKicks.MeshScale"/>; its whole skin glows faintly in its own colour (<see cref="SkinGlow"/>, an
 /// additive overlay) and a yellow omni light without shadows sits at its centre (<see cref="LightColor"/>). It rolls on a
@@ -16,7 +16,7 @@ namespace Meadow;
 /// included), rebuilt as it moves, and bounces off the player's body (a capsule following the
 /// player) and the skeletons' near it (<see cref="PlaceMobBodies"/>); flying into a skeleton at
 /// <see cref="StunSpeed"/> or faster stuns it. Pumpkins farther than <see cref="ActiveRadius"/> freeze once they lie still.
-/// A scored one lies anew somewhere in the field (<see cref="Teleport"/>).
+/// A scored one lies anew on the centre spot (<see cref="Teleport"/>).
 /// Outside balls summon <see cref="Ghosts"/> through <see cref="OutsideField"/>; while carried they have
 /// no collisions and are excluded from hits, scoring, kicks and ordinary physics until <see cref="Drop"/>.
 ///
@@ -24,8 +24,8 @@ namespace Meadow;
 /// mobs (<see cref="Mobs.SetBalls"/>), whose utility (<see cref="MobUtility"/>) sends the skeleton closest to a resting pumpkin round
 /// behind it (and the nearest one to a bouncing or rolling pumpkin, to where it will be, but never the
 /// one that hit it last, and nobody to one nobody hit), and its kick (<see cref="MobEventKind.Kicked"/>) throws the pumpkin in a
-/// ballistic arc at its opponent: the player's chest, or the ground in front of a skeleton it passes to (which
-/// that ball then doesn't stun), or a punt on. The player's attack (<see cref="PlayerController.AttackSphere"/>)
+/// ballistic arc to the ground in front of a team-mate it passes to (which that ball then doesn't stun), or a
+/// punt on. The player's attack (<see cref="PlayerController.AttackSphere"/>)
 /// meeting a pumpkin, in the air or on the ground, sends it the way the camera looks
 /// (<see cref="HitSpeed"/>, faster with the player in the air). Positions are scene space and move with
 /// <see cref="WorldOrigin.Shifted"/>. Nothing happens with <c>--no-mobs</c> (no store).
@@ -38,13 +38,16 @@ public partial class Pumpkins : Node3D
     [Export] public Node Ground { get; set; } = null!;
     /// <summary>The goals a pumpkin scores through (<see cref="Goals.TryScore"/>); none: no scoring.</summary>
     [Export] public Goals? Goals { get; set; }
-    /// <summary>How many balls lie in the field, at least this far (m) apart, this far (m) inside its edges.</summary>
-    [Export(PropertyHint.Range, "0,50,1")] public int BallCount { get; set; } = 3;
+    /// <summary>
+    /// How many balls lie in the field: the first on the centre spot, the others at least this far (m) apart, this
+    /// far (m) inside its edges. One (2026-11-05; three before): soccer has one ball.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,50,1")] public int BallCount { get; set; } = 1;
     [Export(PropertyHint.Range, "0,50,0.5")] public float BallSpacing { get; set; } = 15f;
     [Export(PropertyHint.Range, "0,30,0.5")] public float BallMargin { get; set; } = 5f;
     /// <summary>Pumpkins farther than this (m) from the player freeze where they are, once they lie still.</summary>
     [Export(PropertyHint.Range, "10,500,1")] public float ActiveRadius { get; set; } = 60f;
-    /// <summary>A kicked pumpkin flies this long (s) plus <see cref="KickSecondsPerMetre"/> per metre to the player (<see cref="PumpkinKicks.FlightSeconds"/>).</summary>
+    /// <summary>A kicked pumpkin flies this long (s) plus <see cref="KickSecondsPerMetre"/> per metre to where it aims (<see cref="PumpkinKicks.FlightSeconds"/>).</summary>
     [Export(PropertyHint.Range, "0,3,0.05")] public float KickBaseSeconds { get; set; } = 0.5f;
     [Export(PropertyHint.Range, "0,0.3,0.005")] public float KickSecondsPerMetre { get; set; } = 0.06f;
     /// <summary>
@@ -78,15 +81,13 @@ public partial class Pumpkins : Node3D
     /// <summary>The omni light at each ball's centre (no shadows); read at start.</summary>
     [Export] public Color LightColor { get; set; } = new(1f, 0.82f, 0.3f);
     [Export(PropertyHint.Range, "0,16,0.05")] public float LightEnergy { get; set; } = 1.5f;
-    /// <summary>How far (m) the ball's light reaches.</summary>
+    /// <summary>How far (m) the ball's light reaches (set for the 1.2 m ball; kept for the 0.55 m one, whose centre is lower).</summary>
     [Export(PropertyHint.Range, "0.5,30,0.5")] public float LightRange { get; set; } = 5f;
 
     /// <summary>The pumpkin rests (may be kicked) once slower than this (m/s) for <see cref="RestSeconds"/>, and <see cref="KickCooldownSeconds"/> after its last flight began.</summary>
     public const float RestSpeed = 0.25f, RestSeconds = 0.5f, KickCooldownSeconds = 1.5f;
     /// <summary>The ground patch under a pumpkin: <see cref="PatchSize"/> × <see cref="PatchSize"/> heights, 1 m apart, on whole metres of the scene.</summary>
     public const int PatchSize = 9;
-    /// <summary>Where a kick aims: this high (m) above the player's feet, at most its eye height.</summary>
-    public const float ChestHeight = 0.9f;
 
     /// <summary>A scored pumpkin glows this long (s) at full brightness, then fades out over <see cref="FadeSeconds"/>, its emission this strong.</summary>
     public const float GlowSeconds = 0.1f, FadeSeconds = 0.2f, GlowEnergy = 8f;
@@ -289,13 +290,14 @@ public partial class Pumpkins : Node3D
             _playerBody.GlobalPosition -= shift;
     }
 
-    // The field is placed: BallCount balls Poisson-disk scattered in it, each turned any way.
+    // The field is placed: the first ball on the centre spot, any more Poisson-disk scattered in it, each turned any way.
     private void OnFieldPlaced(PlayingField field)
     {
-        if (_mesh == null)
+        if (_mesh == null || BallCount <= 0)
             return;
-        Span<Vector2> spots = stackalloc Vector2[Math.Max(0, BallCount)];
-        field.Scatter(ref _rng, spots, BallSpacing, BallMargin);
+        Span<Vector2> spots = stackalloc Vector2[BallCount];
+        field.Scatter(ref _rng, spots[1..], BallSpacing, BallMargin);
+        spots[0] = field.Centre;
         Vector2 offset = new(WorldOrigin.Offset.X, WorldOrigin.Offset.Y);
         foreach (Vector2 world in spots)
         {
@@ -305,14 +307,15 @@ public partial class Pumpkins : Node3D
     }
 
     /// <summary>
-    /// Where a scored ball lies anew (scene XZ): a random spot in the field, <see cref="BallMargin"/> inside its
-    /// edges, away from the other balls (<see cref="BallSpacing"/>, a few tries, then wherever the last fell).
+    /// Where a scored ball lies anew (scene XZ): the centre spot, unless another ball lies within
+    /// <see cref="BallSpacing"/> of it; then a random spot in the field, <see cref="BallMargin"/> inside its
+    /// edges, away from the other balls (a few tries, then wherever the last fell).
     /// </summary>
     private Vector2 FreeSpot(PlayingField field, Pumpkin moving)
     {
         Vector2 offset = new(WorldOrigin.Offset.X, WorldOrigin.Offset.Y);
-        Vector2 at = field.RandomPoint(ref _rng, BallMargin) - offset;
-        for (int tries = 0; tries < 30; tries++)
+        Vector2 at = field.Centre - offset;
+        for (int tries = 0; tries < 31; tries++)
         {
             bool clear = true;
             foreach (Pumpkin other in _pumpkins)
@@ -324,7 +327,7 @@ public partial class Pumpkins : Node3D
                     break;
                 }
             }
-            if (clear)
+            if (clear || tries == 30)
                 break;
             at = field.RandomPoint(ref _rng, BallMargin) - offset;
         }
@@ -510,11 +513,10 @@ public partial class Pumpkins : Node3D
     }
 
     /// <summary>
-    /// A scored pumpkin lies anew somewhere in the field away from the other balls (<see cref="FreeSpot"/>;
-    /// without a field 30–80 m from the player), still on the ground: a fresh ball, nobody's hit (its kicker
-    /// lets it go).
+    /// A scored pumpkin lies anew on the centre spot (<see cref="FreeSpot"/>; without a field, where it is),
+    /// still on the ground: a fresh ball, nobody's hit (its kicker lets it go).
     /// </summary>
-    private void Teleport(Pumpkin pumpkin, Vector3 player)
+    private void Teleport(Pumpkin pumpkin)
     {
         foreach (GeometryInstance3D mesh in pumpkin.Meshes)
         {
@@ -523,9 +525,8 @@ public partial class Pumpkins : Node3D
         }
         pumpkin.Scoring = -1f;
         pumpkin.Body.Freeze = false;
-        Vector2 at = Goals?.Field is PlayingField field ? FreeSpot(field, pumpkin)
-            : new Vector2(player.X, player.Z) + MobBrain.Forward(MobRandom.Range(ref _rng, -Mathf.Pi, Mathf.Pi)) * MobRandom.Range(ref _rng, 30f, 80f);
         RigidBody3D body = pumpkin.Body;
+        Vector2 at = Goals?.Field is PlayingField field ? FreeSpot(field, pumpkin) : new Vector2(body.GlobalPosition.X, body.GlobalPosition.Z);
         body.GlobalPosition = new Vector3(at.X, GroundHeight(at.X, at.Y) + PumpkinKicks.Radius, at.Y);
         body.LinearVelocity = Vector3.Zero;
         body.AngularVelocity = Vector3.Zero;
@@ -699,7 +700,7 @@ public partial class Pumpkins : Node3D
                 pumpkin.Scoring += dt;
                 Glow(pumpkin);
                 if (pumpkin.Scoring >= GlowSeconds + FadeSeconds)
-                    Teleport(pumpkin, player);
+                    Teleport(pumpkin);
             }
             pumpkin.SinceFlight += dt;
             bool slow = body.Freeze || body.Sleeping || body.LinearVelocity.LengthSquared() < RestSpeed * RestSpeed;
@@ -767,10 +768,8 @@ public partial class Pumpkins : Node3D
         if (new Vector2(p.X - happened.Position.X, p.Z - happened.Position.Z).LengthSquared() > reach * reach
             || AboveGround(p) > PumpkinKicks.KickHeight)
             return;
-        // At the player's chest; a pass or a punt to the ground where it aims, so it bounces on.
-        Vector3 to = happened.Target == PumpkinKicks.PlayerHitter
-            ? Target.GlobalPosition + new Vector3(0f, Mathf.Min(ChestHeight, Target.CurrentEyeHeight), 0f)
-            : new Vector3(happened.Aim.X, GroundHeight(happened.Aim.X, happened.Aim.Y) + PumpkinKicks.Radius, happened.Aim.Y);
+        // A pass or a punt to the ground where it aims, so it bounces on.
+        var to = new Vector3(happened.Aim.X, GroundHeight(happened.Aim.X, happened.Aim.Y) + PumpkinKicks.Radius, happened.Aim.Y);
         Throw(pumpkin, to);
         pumpkin.LastHitter = happened.Mob;
         pumpkin.Receiver = happened.Target;

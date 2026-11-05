@@ -35,7 +35,7 @@ public partial class TestRunner
             Check(kinds[k].Kind == (MobKind)k, $"kind settings {k} are for {kinds[k].Kind}");
             // The zombie is the skeleton's clone: its radius too.
             MobKind sized = MobKinds.IsSkeletal((MobKind)k) ? MobKind.Skeleton : (MobKind)k;
-            float radius = ((MobKind)k == MobKind.Tree ? 0.6f : 0.3f) * MobMesh.Scale(sized);
+            float radius = 0.3f * MobMesh.Scale(sized);
             Check(kinds[k].Radius == radius, $"{(MobKind)k} radius {kinds[k].Radius} m, the plan says {radius} m");
             Check(kinds[k].Height > 1f, $"{(MobKind)k} height {kinds[k].Height} m");
             for (int other = 0; other < k; other++)
@@ -44,9 +44,9 @@ public partial class TestRunner
         // Each call makes new objects, so one node's tuning doesn't leak into another's.
         Check(MobKindSettings.Defaults()[0] != kinds[0], "Defaults() returned the same settings twice");
 
-        foreach ((string name, MobKind kind) in new[] { ("skeleton", MobKind.Skeleton), ("Zombie", MobKind.Zombie), ("MUMMY", MobKind.Mummy), ("tree", MobKind.Tree) })
+        foreach ((string name, MobKind kind) in new[] { ("skeleton", MobKind.Skeleton), ("Zombie", MobKind.Zombie), ("MUMMY", MobKind.Mummy) })
             Check(MobKinds.TryParse(name, out MobKind parsed) && parsed == kind, $"\"{name}\" doesn't parse as {kind}");
-        foreach (string bad in new[] { "", "ghost", "3", "skeletons" })
+        foreach (string bad in new[] { "", "ghost", "3", "skeletons", "tree" })
             Check(!MobKinds.TryParse(bad, out _), $"\"{bad}\" parses as a kind");
         Check(MobKinds.Name(MobKind.Mummy) == "mummy", $"Name(Mummy) is \"{MobKinds.Name(MobKind.Mummy)}\"");
     }
@@ -58,10 +58,14 @@ public partial class TestRunner
         var settings = new MobSpawnSettings { Count = 20000, KindWeights = MobSpawnSettings.PlanWeights, TeamSizeMax = 1 };
         MobStore store = FilledMobs(settings, Vector2.Zero, 31);
         int[] counts = KindCounts(store);
+        // The plan's weights sum to 0.85 since the tree's share went: each kind's share is its weight over that.
+        float total = 0f;
+        foreach (float weight in settings.KindWeights)
+            total += weight;
         for (int k = 0; k < MobKinds.Count; k++)
         {
-            float share = counts[k] / (float)store.Count;
-            Check(Mathf.Abs(share - settings.KindWeights[k]) < 0.01f, $"first fill: {share:P1} {(MobKind)k}, the weight says {settings.KindWeights[k]:P0}");
+            float share = counts[k] / (float)store.Count, expected = settings.KindWeights[k] / total;
+            Check(Mathf.Abs(share - expected) < 0.01f, $"first fill: {share:P1} {(MobKind)k}, the weight says {expected:P0}");
         }
 
         // Respawns draw from the same mix: teleport far each pass, so every mob respawns.
@@ -76,16 +80,19 @@ public partial class TestRunner
         }
         for (int k = 0; k < MobKinds.Count; k++)
         {
-            float share = respawned[k] / (5f * store.Count);
-            Check(Mathf.Abs(share - settings.KindWeights[k]) < 0.01f, $"respawns: {share:P1} {(MobKind)k}, the weight says {settings.KindWeights[k]:P0}");
+            float share = respawned[k] / (5f * store.Count), expected = settings.KindWeights[k] / total;
+            Check(Mathf.Abs(share - expected) < 0.01f, $"respawns: {share:P1} {(MobKind)k}, the weight says {expected:P0}");
         }
 
         // Weights need not sum to 1; a zero weight never comes up, negative counts as 0, all zero spawns skeletons.
-        var odd = new MobSpawnSettings { Count = 20000, KindWeights = [0f, 3f, -1f, 1f], TeamSizeMax = 1 };
+        var odd = new MobSpawnSettings { Count = 20000, KindWeights = [-1f, 3f, 1f], TeamSizeMax = 1 };
         counts = KindCounts(FilledMobs(odd, Vector2.Zero, 32));
-        Check(counts[(int)MobKind.Skeleton] == 0 && counts[(int)MobKind.Mummy] == 0, $"{counts[0]} skeletons and {counts[2]} mummies at weight 0 and −1");
+        Check(counts[(int)MobKind.Skeleton] == 0, $"{counts[0]} skeletons at weight −1");
         Check(Mathf.Abs(counts[(int)MobKind.Zombie] / 20000f - 0.75f) < 0.01f, $"{counts[1] / 20000f:P1} zombies at 3:1, expected 75 %");
-        counts = KindCounts(FilledMobs(new MobSpawnSettings { Count = 100, KindWeights = [0f, 0f, 0f, 0f] }, Vector2.Zero, 33));
+        odd.KindWeights = [0f, 3f, 0f];
+        counts = KindCounts(FilledMobs(odd, Vector2.Zero, 32));
+        Check(counts[(int)MobKind.Zombie] == 20000, $"{counts[1]} zombies of 20000 with every other weight 0");
+        counts = KindCounts(FilledMobs(new MobSpawnSettings { Count = 100, KindWeights = [0f, 0f, 0f] }, Vector2.Zero, 33));
         Check(counts[(int)MobKind.Skeleton] == 100, $"all weights 0: {counts[0]} of 100 skeletons");
     }
 
@@ -110,7 +117,7 @@ public partial class TestRunner
             }
         }
         Check(respawns > settings.Count, $"only {respawns} respawns: the test doesn't cover them");
-        // Two independent draws from the mix differ with odds 1 − Σ w² ≈ 0.72.
+        // Two independent draws from the mix differ with odds 1 − Σ w² ≈ 0.65 (the weights over their sum).
         Check(differ > 0.5f * 20 * settings.Count, $"only {differ} of {20 * settings.Count} kinds differ with another seed");
 
         // The kind doesn't depend on what the store held before a first fill.
@@ -129,15 +136,15 @@ public partial class TestRunner
         for (int i = 0; i < 8; i++)
             Check(store.Kind[i] == (MobKind)(i % MobKinds.Count), $"mob {i} is a {store.Kind[i]}, added as a {(MobKind)(i % MobKinds.Count)}");
 
-        store.RemoveAt(2); // mob 7 (a tree) moves into slot 2
-        Check(store.Kind[2] == MobKind.Tree && store.Position[2] == new Vector2(7f, 0f), $"slot 2 holds a {store.Kind[2]} at {store.Position[2]}, expected mob 7's tree");
-        store.RemoveAt(store.Count - 1); // the last one (mob 6, a mummy): nothing moves
-        MobKind[] left = [MobKind.Skeleton, MobKind.Zombie, MobKind.Tree, MobKind.Tree, MobKind.Skeleton, MobKind.Zombie];
+        store.RemoveAt(2); // mob 7 (a zombie) moves into slot 2
+        Check(store.Kind[2] == MobKind.Zombie && store.Position[2] == new Vector2(7f, 0f), $"slot 2 holds a {store.Kind[2]} at {store.Position[2]}, expected mob 7's zombie");
+        store.RemoveAt(store.Count - 1); // the last one (mob 6, a skeleton): nothing moves
+        MobKind[] left = [MobKind.Skeleton, MobKind.Zombie, MobKind.Zombie, MobKind.Skeleton, MobKind.Zombie, MobKind.Mummy];
         Check(store.Count == left.Length, $"{store.Count} mobs after two removals of 8");
         for (int i = 0; i < left.Length; i++)
             Check(store.Kind[i] == left[i], $"slot {i} is a {store.Kind[i]}, expected a {left[i]}");
 
-        // Add without a kind adds a skeleton, also in a slot a tree had; Clear empties the store and kinds start anew.
+        // Add without a kind adds a skeleton, also in a slot a zombie had; Clear empties the store and kinds start anew.
         store.Clear(3);
         int added = store.Add(Vector2.Zero, 0f);
         Check(store.Count == 1 && store.Kind[added] == MobKind.Skeleton, $"after Clear, Add made a {store.Kind[added]}, expected the default skeleton");
@@ -168,11 +175,11 @@ public partial class TestRunner
         // The kind doesn't change which mobs' streams the brain sees: OnlyKind draws from the stream like the mix.
         var mix = new MobSpawnSettings { Count = 50 };
         MobStore mixed = FilledMobs(mix, Vector2.Zero, 42);
-        mix.OnlyKind = MobKind.Tree;
-        MobStore trees = FilledMobs(mix, Vector2.Zero, 42);
+        mix.OnlyKind = MobKind.Mummy;
+        MobStore mummies = FilledMobs(mix, Vector2.Zero, 42);
         for (int i = 0; i < mixed.Count; i++)
-            Check(trees.Kind[i] == MobKind.Tree && trees.Rng[i] == mixed.Rng[i] && trees.Position[i] == mixed.Position[i],
-                $"mob {i}: OnlyKind changed its place or stream, or isn't a tree");
+            Check(mummies.Kind[i] == MobKind.Mummy && mummies.Rng[i] == mixed.Rng[i] && mummies.Position[i] == mixed.Position[i],
+                $"mob {i}: OnlyKind changed its place or stream, or isn't a mummy");
 
         // Without the flags nothing changes; a bad kind is ignored (the error goes to the log).
         var plain = new MobSpawnSettings();

@@ -9,7 +9,7 @@ namespace Meadow;
 /// data lives in a <see cref="MobStore"/>, <see cref="MobBrain"/> decides what
 /// each mob does, <see cref="MobSpawning"/> keeps <see cref="Count"/> of them
 /// within the despawn radius, and one MultiMesh per <see cref="MobKind"/> of
-/// that kind's <see cref="MobMesh"/> draws them (four draws, one material). <c>-- --no-mobs</c> leaves them out; <c>-- --mob-count=N</c>
+/// that kind's <see cref="MobMesh"/> draws them (three draws). <c>-- --no-mobs</c> leaves them out; <c>-- --mob-count=N</c>
 /// overrides <see cref="Count"/> (e.g. 5000 to profile the step);
 /// <c>-- --mob-kind=NAME</c> spawns only that <see cref="MobKind"/> and
 /// <c>-- --mob-near</c> puts the first fill within 5–30 m
@@ -24,15 +24,13 @@ namespace Meadow;
 /// world space fills the disc anew (<see cref="MobSpawning.FirstFill"/>), so
 /// it isn't empty after a teleport; floating-origin shifts don't count.</item>
 /// <item><see cref="Sense"/> makes this frame's <see cref="MobSenses"/> from the
-/// target and the viewport's camera, and <see cref="MobBrain.Decide"/> gives
-/// every mob its action and wanted step from them. The target coming down on a
-/// skeleton's skull squashes it (gone 2 s later, <see cref="MobSpawning.Respawn"/>),
-/// and the target bounces off (<see cref="PlayerController.Bounce"/>).</item>
+/// target, the field and the balls, and <see cref="MobBrain.Decide"/> gives
+/// every mob its action and wanted step from them.</item>
 /// <item><see cref="MobMotion"/> moves them (*Near/far movement*): within
 /// <see cref="NearRadius"/> a mob slides along the boulders (<see cref="IObstacles"/>)
 /// and stands on <see cref="Ground"/> (the boulders' node, so it can climb low ones),
-/// and the kinds that collide (the skeleton) push each other apart and out of the
-/// player (<see cref="MobCollision"/>). Farther away a mob moves freely and looks up
+/// and the kinds that collide (the skeleton and the zombie) push each other apart and out of the
+/// player (<see cref="MobCollision"/>); the mummies keep off the pitch (<see cref="MobMotion.PitchWall"/>). Farther away a mob moves freely and looks up
 /// the <see cref="Terrain"/> height only, every <see cref="FarUpdateInterval"/> frames
 /// in staggered groups. <see cref="MobBrain.Resolve"/> takes where each one ended up.</item>
 /// <item><see cref="MobSpawning.Respawn"/> replaces the mobs that left the
@@ -56,11 +54,16 @@ public partial class Mobs : Node3D, IBodies
     /// <summary>
     /// The goals, whose field (<see cref="Goals.Field"/>) the mobs live in: none spawn until it is placed, then
     /// <see cref="SkeletonCount"/> skeletons and <see cref="ZombieCount"/> zombies fill it in teams
-    /// (<see cref="MobSpawning.FillField"/>), one of each a goalie (<see cref="MobGoalie"/>). None: the disc around the player as before.
+    /// (<see cref="MobSpawning.FillField"/>), one of each a goalie (<see cref="MobGoalie"/>), and
+    /// <see cref="MummyCount"/> mummies wander round it. None: the disc around the player as before.
     /// </summary>
     [Export] public Goals? Goals { get; set; }
-    [Export(PropertyHint.Range, "0,500,1")] public int SkeletonCount { get => _spawn.FieldCounts[(int)MobKind.Skeleton]; set => Respawning(_spawn.FieldCounts[(int)MobKind.Skeleton], value, v => _spawn.FieldCounts[(int)MobKind.Skeleton] = Math.Max(0, v)); }
-    [Export(PropertyHint.Range, "0,500,1")] public int ZombieCount { get => _spawn.FieldCounts[(int)MobKind.Zombie]; set => Respawning(_spawn.FieldCounts[(int)MobKind.Zombie], value, v => _spawn.FieldCounts[(int)MobKind.Zombie] = Math.Max(0, v)); }
+    [Export(PropertyHint.Range, "0,500,1")] public int SkeletonCount { get => FieldCount(MobKind.Skeleton); set => SetFieldCount(MobKind.Skeleton, value); }
+    [Export(PropertyHint.Range, "0,500,1")] public int ZombieCount { get => FieldCount(MobKind.Zombie); set => SetFieldCount(MobKind.Zombie, value); }
+    [Export(PropertyHint.Range, "0,500,1")] public int MummyCount { get => FieldCount(MobKind.Mummy); set => SetFieldCount(MobKind.Mummy, value); }
+
+    private int FieldCount(MobKind kind) => _spawn.FieldCounts[(int)kind];
+    private void SetFieldCount(MobKind kind, int value) => Respawning(_spawn.FieldCounts[(int)kind], value, v => _spawn.FieldCounts[(int)kind] = Math.Max(0, v));
 
     /// <summary>How many mobs there are; a change fills the disc anew next frame.</summary>
     [Export(PropertyHint.Range, "0,20000,1")] public int Count { get => _spawn.Count; set => Respawning(_spawn.Count, value, v => _spawn.Count = v); }
@@ -119,9 +122,9 @@ public partial class Mobs : Node3D, IBodies
     public MobStore? Store => _store;
 
     /// <summary>
-    /// What happened to the mobs this frame (<see cref="MobEvent"/>: stuns, squashes, and the
+    /// What happened to the mobs this frame (<see cref="MobEvent"/>: stuns, kicks, and the
     /// footfalls of the rigged mobs within <see cref="RigRadius"/>), told one by one at the end of
-    /// <c>_Process</c>: the sounds (<see cref="MobAudio"/>).
+    /// <c>_Process</c>: the sounds (<see cref="MobAudio"/>) and the balls (<see cref="Pumpkins"/>).
     /// </summary>
     public event Action<MobEvent>? Happened;
 
@@ -153,10 +156,6 @@ public partial class Mobs : Node3D, IBodies
     private readonly MobDraw[] _draws = new MobDraw[MobKinds.Count];
     private int _seed = 4211;
     private Vector2 _lastTargetWorld;
-    /// <summary>The player's recent inputs, which the copying skeletons play late, on the mobs' clock (<see cref="_clock"/>).</summary>
-    private readonly PlayerEcho _echo = new();
-    /// <summary>Seconds the mobs have lived through: the scaled steps, so time stop freezes it too.</summary>
-    private double _clock;
     /// <summary>Mobs within this distance (m) of the player animate their rig; farther ones stand at rest (CPU, at thousands of mobs).</summary>
     public const float RigRadius = 60f;
     /// <summary>This frame's events (<see cref="Happened"/>), kept so they don't allocate.</summary>
@@ -289,7 +288,6 @@ public partial class Mobs : Node3D, IBodies
             }
             PlaceOnGround(refilled, 0, centre);
             _refill = false;
-            _echo.Clear();
         }
         MobStore store = _store;
 
@@ -297,25 +295,10 @@ public partial class Mobs : Node3D, IBodies
         float dt = Mathf.Min((float)delta, 0.1f);
         _events.Clear();
         if (dt > 0f)
-        {
-            _clock += dt;
-            _echo.Record(_clock, new EchoSample(Target.MoveInput.X, Target.JumpPressedThisFrame, Target.Crouching));
-            // Landed on a skeleton (or several): broken apart, and the player bounces off on its next
-            // frame, as high as the bounciest one stomped says.
-            if (_motion!.Step(store, _kinds, Sense(centre), dt, _events) > 0)
-            {
-                float bounce = 0f;
-                foreach (MobEvent happened in _events)
-                {
-                    if (happened.What == MobEventKind.Squashed)
-                        bounce = MathF.Max(bounce, _kinds[(int)happened.Kind].StompBounce);
-                }
-                Target.Bounce(bounce);
-            }
-        }
+            _motion!.Step(store, _kinds, Sense(centre), dt, _events);
         _lastTargetWorld = world;
 
-        int added = MobSpawning.Respawn(store, _spawn, centre, WorldOffset);
+        int added = MobSpawning.Respawn(store, _spawn, centre);
         if (added > 0)
             PlaceOnGround(store, store.Count - added, centre);
         KeepBodies(store, centre);
@@ -327,8 +310,8 @@ public partial class Mobs : Node3D, IBodies
     }
 
     /// <summary>
-    /// Keeps the bodies of the mobs within <see cref="NearRadius"/> that have one
-    /// (<see cref="MobBody.Has"/>: their kind collides and they aren't squashed), as
+    /// Keeps the bodies of the mobs within <see cref="NearRadius"/> whose kind collides
+    /// (<see cref="MobKindSettings.Collides"/>), as
     /// <see cref="MobMotion"/> collides them (<see cref="MobBody.Of"/>), and the goalies' wherever they
     /// are, so a shot bounces off a goalie however far from the player.
     /// </summary>
@@ -339,7 +322,7 @@ public partial class Mobs : Node3D, IBodies
         for (int i = 0; i < store.Count; i++)
         {
             MobKindSettings kind = _kinds[(int)store.Kind[i]];
-            if (!MobBody.Has(store, i, kind) || (store.Goal[i] < 0 && store.Position[i].DistanceSquaredTo(centre) >= nearSquared))
+            if (!kind.Collides || (store.Goal[i] < 0 && store.Position[i].DistanceSquaredTo(centre) >= nearSquared))
                 continue;
             if (_bodyCount == _bodies.Length)
             {
@@ -410,59 +393,26 @@ public partial class Mobs : Node3D, IBodies
         MobCollision.SlideAround(_bodies.AsSpan(0, _bodyCount), from, to, radius, height);
 
     /// <summary>
-    /// What the mobs know of the player this frame: its feet (<paramref name="player"/>,
-    /// scene XZ, and their height and how far they came down in the air), crouch, jump, attack, speed, heading and body (radius, eye
-    /// height; <see cref="MobSenses.PlayerBody"/>) (the player processes before
-    /// us, so this frame's), and the camera that draws the frame: its place,
-    /// level view direction and horizontal half view angle, and in 3D its place, view
-    /// direction and half view angle to the corners. Without a camera
-    /// the senses have no view, so nothing is watched.
+    /// What the mobs know of the player this frame: its feet (<paramref name="player"/>, scene XZ, and
+    /// their height), jump, attack, velocity and body (radius, eye height; <see cref="MobSenses.PlayerBody"/>)
+    /// (the player processes before us, so this frame's), the field and the balls.
     /// </summary>
-    private MobSenses Sense(Vector2 player)
+    private MobSenses Sense(Vector2 player) => new()
     {
-        var senses = new MobSenses
-        {
-            Player = player,
-            Field = _spawn.Field,
-            WorldOffset = WorldOffset,
-            Crouching = Target.Crouching,
-            Jumped = Target.JumpedThisFrame,
-            Speed = Target.Speed,
-            PlayerVelocity = Target.Velocity,
-            Heading = Target.Heading,
-            PlayerRadius = Target.BodyRadius,
-            PlayerFeet = Target.GlobalPosition.Y,
-            PlayerHeight = Target.CurrentEyeHeight,
-            PlayerFall = Target.Fall,
-            Echo = _echo,
-            Time = _clock,
-            Attack = Target.AttackedThisFrame ? Target.AttackSphere : default,
-            Balls = _balls,
-            BallCount = _ballCount,
-            BallDeceleration = _ballDeceleration,
-            BallGravity = _ballGravity,
-        };
-        Viewport viewport = GetViewport();
-        if (viewport.GetCamera3D() is not Camera3D camera)
-            return senses;
-        Transform3D view = camera.GlobalTransform;
-        var look = new Vector2(-view.Basis.Z.X, -view.Basis.Z.Z);
-        // Straight down (flying) the level direction vanishes: fall back to the body's heading.
-        look = look.LengthSquared() > 1e-8f ? look.Normalized() : MobBrain.Forward(senses.Heading);
-        Vector2 size = viewport.GetVisibleRect().Size;
-        float aspect = size.Y > 0f ? size.X / size.Y : 1f;
-        bool fovIsHorizontal = camera.KeepAspect == Camera3D.KeepAspectEnum.Width;
-        float half = MobSenses.HorizontalHalfView(camera.Fov, aspect, fovIsHorizontal);
-        return senses with
-        {
-            Camera = new Vector2(view.Origin.X, view.Origin.Z),
-            View = look,
-            CosHalfView = MathF.Cos(half),
-            Eye = view.Origin,
-            Look = (-view.Basis.Z).Normalized(),
-            CosHalfDiagonal = MathF.Cos(MobSenses.DiagonalHalfView(camera.Fov, aspect, fovIsHorizontal)),
-        };
-    }
+        Player = player,
+        Field = _spawn.Field,
+        WorldOffset = WorldOffset,
+        Jumped = Target.JumpedThisFrame,
+        PlayerVelocity = Target.Velocity,
+        PlayerRadius = Target.BodyRadius,
+        PlayerFeet = Target.GlobalPosition.Y,
+        PlayerHeight = Target.CurrentEyeHeight,
+        Attack = Target.AttackedThisFrame ? Target.AttackSphere : default,
+        Balls = _balls,
+        BallCount = _ballCount,
+        BallDeceleration = _ballDeceleration,
+        BallGravity = _ballGravity,
+    };
 
     /// <summary>Sets the ground height of mobs <paramref name="start"/> … Count − 1, just spawned.</summary>
     private void PlaceOnGround(MobStore store, int start, Vector2 centre)
@@ -493,7 +443,7 @@ public partial class Mobs : Node3D, IBodies
         for (int i = 0; i < count; i++)
             slots[(int)kind[i]]++;
         Span<Vector3> low = stackalloc Vector3[MobKinds.Count], high = stackalloc Vector3[MobKinds.Count];
-        Span<Transform3D> bones = stackalloc Transform3D[MobRig.BoneCount], standing = stackalloc Transform3D[MobRig.BoneCount];
+        Span<Transform3D> bones = stackalloc Transform3D[MobRig.BoneCount];
         float rigSquared = RigRadius * RigRadius;
         for (int k = 0; k < MobKinds.Count; k++)
         {
@@ -508,48 +458,30 @@ public partial class Mobs : Node3D, IBodies
             MobDraw draw = _draws[k];
             float x = position[i].X, y = groundHeight[i], z = position[i].Y;
             MobPose pose = MobPose.Of(store, i, _kinds[k]);
-            bool broken = store.Action[i] == MobAction.Squashed;
             if (draw.Pivots != null)
             {
                 // Near ones animate their rig; farther ones stand at rest.
                 Span<float> rig = draw.Bones.Slice(slots[k] * MobRig.Floats, MobRig.Floats);
-                if (broken && position[i].DistanceSquaredTo(centre) < rigSquared)
+                if (position[i].DistanceSquaredTo(centre) < rigSquared)
                 {
-                    // Stomped: its pieces fly from the pose it had (its rig no longer animates), seeded by
-                    // its echo draw, a fixed number per mob.
-                    MobRig.Pose(store.Rig[i], 0f, _kinds[k], draw.Pivots, standing);
-                    float left = store.Left[i];
-                    MobRig.Shatter(standing, draw.Pivots, _kinds[k].SquashedSeconds - left, left, store.EchoDelay[i], _kinds[k], bones);
-                    MobRig.Pack(bones, rig, 0);
-                }
-                else if (position[i].DistanceSquaredTo(centre) < rigSquared)
-                {
-                    // The shock's clock starts at the mob's echo draw: any fixed number per mob does.
-                    var drive = new RigDrive(store.Velocity[i], heading[i], pose.Hop, store.Anticipation[i],
-                        MobPose.ShockOf(store, i, _kinds[k]), store.EchoDelay[i], store.Act[i], MobActs.TimeIn(store, i), store.ActLength[i]);
+                    // No brain crouches before a jump now (anticipation 0: the copied jump went, 2026-11-05).
+                    bool swinging = MobBrain.Swinging(store, i);
+                    var drive = new RigDrive(store.Velocity[i], heading[i], pose.Hop, 0f, MobPose.ShockOf(store, i, _kinds[k]), store.ShockSeed[i],
+                        swinging ? MobBrain.SwingTime(store, i) : 0f, swinging ? store.SwingLength[i] : 0f);
                     float phase = store.Rig[i].Phase;
                     MobRig.Animate(ref store.Rig[i], drive, _kinds[k], dt);
                     if (MobRig.Stepped(phase, store.Rig[i].Phase, store.Rig[i].Gait))
                         _events.Add(MobEvent.Of(store, i, MobEventKind.Step));
-                    MobRig.Pose(store.Rig[i], store.Anticipation[i], _kinds[k], draw.Pivots, bones);
+                    MobRig.Pose(store.Rig[i], 0f, _kinds[k], draw.Pivots, bones);
                     MobRig.Pack(bones, rig, 0);
                 }
                 else
                     draw.RestBones.CopyTo(rig);
             }
-            // Custom data x: 1 broken apart (the rig shader moves each vertex with its main bone only, so
-            // the pieces come apart whole), else 0.
             float size = store.Scale[i];
-            PackInstance(draw.Buffer, slots[k]++ * InstanceFloats, x, y, z, heading[i], pose, broken ? 1f : 0f, size);
+            PackInstance(draw.Buffer, slots[k]++ * InstanceFloats, x, y, z, heading[i], pose, size);
             Vector3 lo, hi;
-            if (broken)
-            {
-                // The pieces land up to ShatterReach beyond the mesh's own reach.
-                float r = draw.Sphere * size + MobRig.ShatterReach(_kinds[k]);
-                lo = new Vector3(x - r, y + draw.Bottom * size, z - r);
-                hi = new Vector3(x + r, y + r, z + r);
-            }
-            else if (pose.IsZero)
+            if (pose.IsZero)
             {
                 float reach = draw.Reach * size;
                 lo = new Vector3(x - reach, y + draw.Bottom * size, z - reach);
@@ -573,11 +505,11 @@ public partial class Mobs : Node3D, IBodies
 
     /// <summary>
     /// The entries of an instance that <see cref="PackInstance"/> leaves alone:
-    /// the unused custom data (y, z, w). Zero, as in a new buffer; for a reused one.
+    /// the unused custom data. Zero, as in a new buffer; for a reused one.
     /// </summary>
     public static void InitInstance(float[] buffer, int offset)
     {
-        buffer[offset + 13] = 0f; buffer[offset + 14] = 0f; buffer[offset + 15] = 0f;
+        buffer[offset + 12] = 0f; buffer[offset + 13] = 0f; buffer[offset + 14] = 0f; buffer[offset + 15] = 0f;
     }
 
     /// <summary>
@@ -589,11 +521,10 @@ public partial class Mobs : Node3D, IBodies
     /// the mesh's front (+Z) to <see cref="MobBrain.Forward"/>. The upright pose
     /// writes the plain yaw, the same floats bit for bit as before poses (the
     /// general product would leave −0 in some zero entries), and is the cheap path.
-    /// <paramref name="custom"/> goes to the custom data's x (the rig shader: 1 broken apart). The whole
-    /// basis is scaled by <paramref name="size"/> (<see cref="MobStore.Scale"/>: a goalie is larger).
+    /// The custom data stays as <see cref="InitInstance"/> left it (unused since the stomp's shatter went, 2026-11-05).
+    /// The whole basis is scaled by <paramref name="size"/> (<see cref="MobStore.Scale"/>: a goalie is larger).
     /// </summary>
-    public static void PackInstance(float[] buffer, int offset, float x, float y, float z, float heading, in MobPose pose, float custom,
-        float size = 1f)
+    public static void PackInstance(float[] buffer, int offset, float x, float y, float z, float heading, in MobPose pose, float size = 1f)
     {
         if (pose.IsZero)
         {
@@ -603,7 +534,6 @@ public partial class Mobs : Node3D, IBodies
             buffer[offset] = cos; buffer[offset + 1] = 0f; buffer[offset + 2] = sin; buffer[offset + 3] = x;
             buffer[offset + 4] = 0f; buffer[offset + 5] = size; buffer[offset + 6] = 0f; buffer[offset + 7] = y;
             buffer[offset + 8] = -sin; buffer[offset + 9] = 0f; buffer[offset + 10] = cos; buffer[offset + 11] = z;
-            buffer[offset + 12] = custom;
             return;
         }
         (float sy, float cy) = MathF.SinCos(heading + pose.Yaw);
@@ -628,6 +558,5 @@ public partial class Mobs : Node3D, IBodies
         buffer[offset + 9] = (cy * a21 - sy * a01) * up;
         buffer[offset + 10] = cy * a22 * across;
         buffer[offset + 11] = z;
-        buffer[offset + 12] = custom;
     }
 }

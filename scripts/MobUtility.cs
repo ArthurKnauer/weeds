@@ -4,43 +4,39 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// What each skeleton goes for (docs/spooky-mobs.md, *Utility*): a utility system over its options,
-/// each scored in a band by its priority, nearer scoring higher within the band
-/// (<see cref="NearBonus"/>):
+/// What each skeleton and zombie goes for (docs/spooky-mobs.md, *Utility*; task 3 of docs/soccer.md
+/// replaces it): a utility system over its options, each scored in a band by its priority, nearer scoring
+/// higher within the band (<see cref="NearBonus"/>):
 /// <list type="number">
-/// <item><see cref="StealScore"/>: a ball near the player, the player near (the zombie, <see cref="Steals"/>):
-/// run at it and kick it the way it runs.</item>
 /// <item><see cref="MovingBallScore"/>: a moving ball (<see cref="PumpkinState.Loose"/>, bouncing or
 /// rolling, hit by someone else; <see cref="MobKindSettings.KickChaseReach"/>): intercept it and kick it on.</item>
 /// <item><see cref="StillBallScore"/>: a ball lying still within <see cref="MobKindSettings.KickReach"/>: kick it.</item>
-/// <item><see cref="MimicScore"/>: the player within <see cref="MobKindSettings.MimicRadius"/>
-/// (+ <see cref="MobBrain.MimicLetGo"/> while it already copies): copy it.</item>
 /// <item><see cref="WanderScore"/>: none of these; the wander table (<see cref="MobBrain.NextAction"/>) runs.</item>
 /// </list>
-/// So a skeleton plays ball rather than copy the player, and a moving ball before a still one. It kicks
-/// at its opponent (<see cref="Aim"/>): the player when near the ball or its last hitter, else a skeleton
-/// near the ball, else on. A ball
+/// So a skeleton goes for a moving ball before a still one. It kicks to a team-mate (<see cref="Aim"/>: a mob
+/// of its kind near the ball), else on. A ball
 /// takes one skeleton: the pairs are settled best score first, each ball to the skeleton scoring it
 /// highest, a skeleton only for an option in a band above what it does now (a moving ball doesn't
 /// take another's chaser). A moving ball somebody chases picks again once a second
 /// (<see cref="KickablePumpkin.Repick"/>), and a nearer skeleton takes it over; a still one keeps its
-/// kicker. Reactions are no options: a stomp, a hit, a hop or being in the air keep a skeleton out
-/// (<see cref="Overridable"/>), and so does a kick mid-swing. The brain plays what is chosen
-/// (<see cref="MobBrain"/>: <see cref="MobAction.Kick"/>, <see cref="MobAction.Mimic"/>, the wander
-/// actions). Plain static functions over the store; scratch in the store, so no allocation once it
-/// holds as many balls as it has seen.
+/// kicker. Reactions are no options: a hit or being in the air keep a skeleton out
+/// (<see cref="Overridable"/>), and so does a kick mid-swing. The goalies take the balls in their zone
+/// first (<see cref="MobGoalie"/>). The brain plays what is chosen (<see cref="MobBrain"/>:
+/// <see cref="MobAction.Kick"/>, the wander actions). Copying the player and the zombie's steal went on
+/// 2026-11-05 (docs/soccer.md). Plain static functions over the store; scratch in the store, so no
+/// allocation once it holds as many balls as it has seen.
 /// </summary>
 public static class MobUtility
 {
     /// <summary>The options' bands: each scores its band plus up to <see cref="NearBonus"/> for nearness.</summary>
-    public const float WanderScore = 0f, MimicScore = 1f, StillBallScore = 2f, MovingBallScore = 3f, StealScore = 4f;
+    public const float WanderScore = 0f, StillBallScore = 2f, MovingBallScore = 3f;
 
     /// <summary>Within a band, an option at no distance scores this much more than one at the edge of its reach.</summary>
     public const float NearBonus = 0.5f;
 
     /// <summary>
     /// Once per step, after the brain's (<see cref="MobBrain.Decide(MobStore, MobKindSettings[], in MobSenses, float)"/>
-    /// calls it): the choice by the balls and the player in <paramref name="senses"/>. What it starts
+    /// calls it): the choice by the balls and the field in <paramref name="senses"/>. What it starts
     /// advances from the next step. Returns how many kicks it started.
     /// </summary>
     public static int Choose(MobStore store, MobKindSettings[] kinds, in MobSenses senses)
@@ -48,21 +44,22 @@ public static class MobUtility
         ReadOnlySpan<KickablePumpkin> balls = senses.BallSpan;
         if (store.BallScratch.Length < 2 * balls.Length)
             store.BallScratch = new int[Math.Max(32, 4 * balls.Length)];
-        return Choose(store, kinds, balls, senses.Player, store.BallScratch, senses.BallDeceleration, senses.BallGravity,
-            senses.Field, senses.WorldOffset);
+        return Choose(store, kinds, balls, store.BallScratch, senses.BallDeceleration, senses.BallGravity, senses.Field, senses.WorldOffset);
     }
 
     /// <summary>
-    /// The choice for <paramref name="balls"/> and the player at <paramref name="player"/> (scene XZ):
+    /// The choice for <paramref name="balls"/> (scene XZ):
     /// first each kicking skeleton's ball is checked (gone, taken, thrown before its foot swung: its kick
     /// ends, <see cref="MobBrain.EndKick"/>), whom it kicks to chosen (<see cref="Aim"/>) and its
     /// <see cref="MobStore.KickSpot"/> led to where the ball will be (<see cref="PumpkinKicks.Lead"/>, a rolling one slowing by <paramref name="rollDeceleration"/>
     /// m/s²) and whether its swing may start (<see cref="MobStore.KickReady"/>: a bouncing ball low enough
-    /// for the foot when it meets it, under <paramref name="gravity"/> m/s²; 0: always); then the balls go to skeletons best score first (<see cref="MobBrain.BeginKick"/>); then
-    /// every other skeleton copies the player or wanders. <paramref name="scratch"/> holds at least twice
-    /// as many entries as there are balls. Returns how many kicks it started.
+    /// for the foot when it meets it, under <paramref name="gravity"/> m/s²; 0: always); then the goalies take
+    /// the balls in their zone (with a <paramref name="field"/>, in world XZ: scene plus <paramref name="worldOffset"/>);
+    /// then the balls go to skeletons best score first (<see cref="MobBrain.BeginKick"/>). The others go on
+    /// as they are (wandering). <paramref name="scratch"/> holds at least twice as many entries as there are
+    /// balls. Returns how many kicks it started.
     /// </summary>
-    public static int Choose(MobStore store, MobKindSettings[] kinds, ReadOnlySpan<KickablePumpkin> balls, Vector2 player,
+    public static int Choose(MobStore store, MobKindSettings[] kinds, ReadOnlySpan<KickablePumpkin> balls,
         Span<int> scratch, float rollDeceleration = 0f, float gravity = 0f, PlayingField? field = null, Vector2 worldOffset = default)
     {
         // Each ball's chaser (a store index, -1 nobody), and whether it is settled this step (1).
@@ -75,7 +72,7 @@ public static class MobUtility
             if (store.Action[i] != MobAction.Kick)
                 continue;
             int p = IndexOf(balls, store.KickPumpkin[i]);
-            bool swinging = store.Act[i] == MobAct.Kick;
+            bool swinging = MobBrain.Swinging(store, i);
             bool strayed = p >= 0 && store.Goal[i] >= 0 && !swinging
                 && (field == null || !MobGoalie.InZone(field, store.Goal[i], balls[p].Position + worldOffset));
             if (p < 0 || chasers[p] >= 0 || (balls[p].State == PumpkinState.Flying && !swinging) || strayed)
@@ -86,7 +83,7 @@ public static class MobUtility
             chasers[p] = i;
             if (swinging) // once the foot swings, the spot it aims for stays
                 continue;
-            Track(store, kinds, i, balls[p], player, rollDeceleration, gravity);
+            Track(store, kinds, i, balls[p], rollDeceleration, gravity);
         }
 
         // The goalies first: each takes the nearest ball on the ground in its zone, from whoever chases it.
@@ -116,7 +113,7 @@ public static class MobUtility
                 MobKindSettings keeper = kinds[(int)store.Kind[g]];
                 MobBrain.BeginKick(store, g, keeper, balls[take].Id, balls[take].Position);
                 Centre(store, g, field, worldOffset);
-                Track(store, kinds, g, balls[take], player, rollDeceleration, gravity);
+                Track(store, kinds, g, balls[take], rollDeceleration, gravity);
                 chasers[take] = g;
                 settled[take] = 1;
                 started++;
@@ -130,13 +127,13 @@ public static class MobUtility
             float bestScore = float.NegativeInfinity;
             for (int p = 0; p < balls.Length; p++)
             {
-                if (settled[p] != 0 || !Open(store, kinds, balls, p, chasers[p], player))
+                if (settled[p] != 0 || !Open(store, balls, p, chasers[p]))
                     continue;
                 int mob = -1;
                 float score = float.NegativeInfinity;
                 for (int i = 0; i < count; i++)
                 {
-                    float s = BallScore(store, kinds, balls, p, i, chasers[p], player);
+                    float s = BallScore(store, kinds, balls, p, i, chasers[p]);
                     if (s > score)
                     {
                         score = s;
@@ -171,24 +168,9 @@ public static class MobUtility
             }
             MobKindSettings kind = kinds[(int)store.Kind[bestMob]];
             MobBrain.BeginKick(store, bestMob, kind, balls[bestBall].Id, balls[bestBall].Position);
-            Track(store, kinds, bestMob, balls[bestBall], player, rollDeceleration, gravity);
+            Track(store, kinds, bestMob, balls[bestBall], rollDeceleration, gravity);
             chasers[bestBall] = bestMob;
             started++;
-        }
-
-        // The rest: copy the player, or wander.
-        for (int i = 0; i < count; i++)
-        {
-            MobKindSettings kind = kinds[(int)store.Kind[i]];
-            if (!MobKinds.IsSkeletal(kind.Kind) || store.Goal[i] >= 0 || store.Action[i] == MobAction.Kick || !Overridable(store, i))
-                continue;
-            bool copying = store.Action[i] == MobAction.Mimic;
-            if (MimicApplies(store, i, kind, player, copying) == copying)
-                continue;
-            if (copying)
-                MobBrain.DrawNext(store, i, kind);
-            else
-                MobBrain.BeginMimic(store, i, player);
         }
         return started;
     }
@@ -196,83 +178,50 @@ public static class MobUtility
     // Where kicking mob i aims (its ball led to where the foot can meet it), whom it kicks to (Aim), and
     // whether it may swing: the ball low enough then (gravity 0: always). Its give-up time only runs while
     // the ball lies still.
-    private static void Track(MobStore store, MobKindSettings[] kinds, int i, in KickablePumpkin ball, Vector2 player,
-        float rollDeceleration, float gravity)
+    private static void Track(MobStore store, MobKindSettings[] kinds, int i, in KickablePumpkin ball, float rollDeceleration, float gravity)
     {
         MobKindSettings kind = kinds[(int)store.Kind[i]];
-        Aim(store, kinds, i, ball, player);
+        Aim(store, kinds, i, ball);
         store.KickSpot[i] = PumpkinKicks.Lead(store.Position[i], ball, kind, rollDeceleration);
         if (ball.State == PumpkinState.Loose)
             store.Cooldown[i] = Mathf.Max(0f, kind.KickGiveUpSeconds); // no giving up on a moving ball
         store.KickReady[i] = gravity <= 0f
-            || PumpkinKicks.LowAt(ball, MobActs.KickContactShare * Mathf.Max(0.1f, kind.KickSeconds), gravity);
+            || PumpkinKicks.LowAt(ball, MobRig.KickContactShare * Mathf.Max(0.1f, kind.KickSeconds), gravity);
     }
 
     /// <summary>
-    /// Whether the player at <paramref name="player"/> is near enough for mob <paramref name="i"/> of
-    /// <paramref name="kind"/> to copy it: within <see cref="MobKindSettings.MimicRadius"/>, or, while it
-    /// copies already (<paramref name="copying"/>), within <see cref="MobBrain.MimicLetGo"/> beyond.
+    /// The band mob <paramref name="i"/>'s current option scores in: its ball's (moving or still, a ball it
+    /// is kicking away counting as moving), or wandering.
     /// </summary>
-    public static bool MimicApplies(MobStore store, int i, MobKindSettings kind, Vector2 player, bool copying)
+    public static float Band(MobStore store, int i, ReadOnlySpan<KickablePumpkin> balls)
     {
-        float radius = kind.MimicRadius + (copying ? MobBrain.MimicLetGo : 0f);
-        float squared = store.Position[i].DistanceSquaredTo(player);
-        return copying ? squared <= radius * radius : squared < radius * radius;
-    }
-
-    /// <summary>
-    /// The band mob <paramref name="i"/>'s current option scores in: its ball's (taking it from the player
-    /// near, <see cref="Steals"/>; else moving or still, a ball it is kicking away counting as moving),
-    /// copying, or wandering.
-    /// </summary>
-    public static float Band(MobStore store, MobKindSettings[] kinds, int i, ReadOnlySpan<KickablePumpkin> balls, Vector2 player)
-    {
-        if (store.Action[i] == MobAction.Mimic)
-            return MimicScore;
         if (store.Action[i] != MobAction.Kick)
             return WanderScore;
         int p = IndexOf(balls, store.KickPumpkin[i]);
-        if (p >= 0 && Steals(store, kinds[(int)store.Kind[i]], i, balls[p], player))
-            return StealScore;
         return p >= 0 && balls[p].Resting ? StillBallScore : MovingBallScore;
     }
 
     /// <summary>
-    /// Whether mob <paramref name="i"/> of <paramref name="kind"/> would take <paramref name="ball"/> from the
-    /// player at <paramref name="player"/>: its kind does (<see cref="MobKindSettings.StealRadius"/> above
-    /// 0), it is within that of the player, and the ball, not in the air, within
-    /// <see cref="MobKindSettings.StealBallRadius"/> of the player.
-    /// </summary>
-    public static bool Steals(MobStore store, MobKindSettings kind, int i, in KickablePumpkin ball, Vector2 player) =>
-        kind.StealRadius > 0f && ball.State != PumpkinState.Flying
-        && ball.Position.DistanceSquaredTo(player) <= kind.StealBallRadius * kind.StealBallRadius
-        && store.Position[i].DistanceSquaredTo(player) <= kind.StealRadius * kind.StealRadius;
-
-    /// <summary>
-    /// Whether mob <paramref name="i"/> may be given another option: not stunned, squashed, hopping or
+    /// Whether mob <paramref name="i"/> may be given another option: not stunned, hopping or
     /// in the air, returning to the playing field, or swinging its foot at a ball.
     /// </summary>
     public static bool Overridable(MobStore store, int i) =>
-        store.Action[i] is not (MobAction.Stunned or MobAction.Squashed or MobAction.Startled or MobAction.Return)
+        store.Action[i] is not (MobAction.Stunned or MobAction.Startled or MobAction.Return)
         && store.Lift[i] == 0f && store.Flight[i] == Vector3.Zero
-        && !(store.Action[i] == MobAction.Kick && store.Act[i] == MobAct.Kick);
+        && !(store.Action[i] == MobAction.Kick && MobBrain.Swinging(store, i));
 
     // What mob i scores for ball p (chased by `holder`, -1 nobody), or -infinity when it can't have it:
-    // a kicking kind, in reach, not a moving ball's last hitter (taking it from the player, any hitter);
-    // the holder keeps its claim, any other mob needs to be free for it (Overridable) and doing
-    // something in a lower band.
-    private static float BallScore(MobStore store, MobKindSettings[] kinds, ReadOnlySpan<KickablePumpkin> balls, int p, int i, int holder,
-        Vector2 player)
+    // a kicking kind, in reach, not a moving ball's last hitter; the holder keeps its claim, any other
+    // mob needs to be free for it (Overridable) and doing something in a lower band.
+    private static float BallScore(MobStore store, MobKindSettings[] kinds, ReadOnlySpan<KickablePumpkin> balls, int p, int i, int holder)
     {
         MobKindSettings kind = kinds[(int)store.Kind[i]];
         KickablePumpkin ball = balls[p];
         // Goalies take only the balls in their zone, before the others (Choose).
-        if (!(kind.KickReach > 0f) || store.Action[i] == MobAction.Squashed || store.Goal[i] >= 0)
+        if (!(kind.KickReach > 0f) || store.Goal[i] >= 0)
             return float.NegativeInfinity;
         float band, reach;
-        if (Steals(store, kind, i, ball, player))
-            (band, reach) = (StealScore, kind.StealRadius + kind.StealBallRadius);
-        else if (ball.State == PumpkinState.Loose)
+        if (ball.State == PumpkinState.Loose)
         {
             if (ball.LastHitter == PumpkinKicks.NoHitter || store.Id[i] == ball.LastHitter)
                 return float.NegativeInfinity;
@@ -283,72 +232,40 @@ public static class MobUtility
         float distance = store.Position[i].DistanceTo(ball.Position);
         if (!(reach > 0f) || distance > reach)
             return float.NegativeInfinity;
-        if (i != holder && (!Overridable(store, i) || Band(store, kinds, i, balls, player) >= band))
+        if (i != holder && (!Overridable(store, i) || Band(store, i, balls) >= band))
             return float.NegativeInfinity;
         return band + NearBonus * (1f - distance / reach);
     }
 
-    // Whether ball p has an option to settle at all (none while a goalie has it): one near the player that a kind takes from the player
-    // (StealBallRadius), every step, whoever chases it (not while its chaser swings); a moving one somebody
-    // hit, nobody chasing it or its re-pick due; a still one nobody kicks, on its once-a-second turn
-    // (Repick: skeletons play every ball, so the still ones are weighed in turns, not each every step).
-    // A flying one has none.
-    private static bool Open(MobStore store, MobKindSettings[] kinds, ReadOnlySpan<KickablePumpkin> balls, int p, int holder, Vector2 player)
+    // Whether ball p has an option to settle at all (none while a goalie has it): a moving one somebody
+    // hit, nobody chasing it or its re-pick due (not while its chaser swings); a still one nobody kicks, on
+    // its once-a-second turn (Repick: skeletons play every ball, so the still ones are weighed in turns, not
+    // each every step). A flying one has none.
+    private static bool Open(MobStore store, ReadOnlySpan<KickablePumpkin> balls, int p, int holder)
     {
         if (holder >= 0 && store.Goal[holder] >= 0)
             return false; // a goalie's (Choose): nobody takes it off it
         KickablePumpkin ball = balls[p];
-        if (ball.State != PumpkinState.Flying && (holder < 0 || store.Act[holder] != MobAct.Kick) && AnyStealer(store, kinds, ball, player))
-            return true;
         if (ball.State == PumpkinState.Loose)
-            return ball.LastHitter != PumpkinKicks.NoHitter && (holder < 0 || (ball.Repick && store.Act[holder] != MobAct.Kick));
+            return ball.LastHitter != PumpkinKicks.NoHitter && (holder < 0 || (ball.Repick && !MobBrain.Swinging(store, holder)));
         return ball.Resting && holder < 0 && ball.Repick;
-    }
-
-    // Whether some mob would take `ball` from the player now (Steals): only then is a ball near the player
-    // weighed every step, past the other balls' rules.
-    private static bool AnyStealer(MobStore store, MobKindSettings[] kinds, in KickablePumpkin ball, Vector2 player)
-    {
-        foreach (MobKindSettings kind in kinds)
-        {
-            if (!(kind.StealRadius > 0f) || ball.Position.DistanceSquaredTo(player) > kind.StealBallRadius * kind.StealBallRadius)
-                continue;
-            for (int i = 0; i < store.Count; i++)
-                if (store.Kind[i] == kind.Kind && Steals(store, kind, i, ball, player))
-                    return true;
-        }
-        return false;
     }
 
     /// <summary>
     /// Whom kicking mob <paramref name="i"/> of the kinds in <paramref name="kinds"/> kicks
     /// <paramref name="ball"/> to (<see cref="MobStore.KickAim"/>, <see cref="MobStore.KickAimMob"/>): the
-    /// way it runs when it takes the ball from the player (<see cref="Steals"/>); the player (at
-    /// <paramref name="player"/>) within its kind's <see cref="MobKindSettings.KickPlayerPrecedence"/> of the
-    /// ball, or whenever the player hit it last, if its kind kicks at the player
-    /// (<see cref="MobKindSettings.KickAtPlayer"/>); else the other mob of its kind it chose before, while that
-    /// one is still there and in range, or the nearest one (a random one: <see cref="MobKindSettings.KickPassRandom"/>)
+    /// team-mate (another field player of its kind) it chose before, while that one is still there and in
+    /// range, or the nearest one (a random one: <see cref="MobKindSettings.KickPassRandom"/>, the zombie)
     /// <see cref="MobKindSettings.KickOpponentMinMeters"/> … <see cref="MobKindSettings.KickOpponentMaxMeters"/>
     /// from the ball, the ball landing <see cref="MobKindSettings.KickPassShort"/> in front of it; else a punt
-    /// <see cref="MobKindSettings.KickPuntMeters"/> on, away from the kicker.
+    /// <see cref="MobKindSettings.KickPuntMeters"/> on, away from the kicker. (Until 2026-11-05 the skeleton
+    /// kicked at the player near the ball instead.)
     /// </summary>
-    public static void Aim(MobStore store, MobKindSettings[] kinds, int i, in KickablePumpkin ball, Vector2 player)
+    public static void Aim(MobStore store, MobKindSettings[] kinds, int i, in KickablePumpkin ball)
     {
         if (store.Goal[i] >= 0)
             return; // a goalie kicks toward the field centre, set when it took the ball (Centre)
         MobKindSettings kind = kinds[(int)store.Kind[i]];
-        if (Steals(store, kind, i, ball, player))
-        {
-            Punt(store, i, kind, ball); // taken from the player: on the way it runs, wherever that goes
-            return;
-        }
-        float precedence = kind.KickPlayerPrecedence;
-        if (kind.KickAtPlayer && (ball.LastHitter == PumpkinKicks.PlayerHitter || ball.Position.DistanceSquaredTo(player) < precedence * precedence))
-        {
-            store.KickAimMob[i] = PumpkinKicks.PlayerHitter;
-            store.KickAim[i] = player;
-            return;
-        }
         float near = MathF.Min(kind.KickOpponentMinMeters, kind.KickOpponentMaxMeters), far = MathF.Max(kind.KickOpponentMinMeters, kind.KickOpponentMaxMeters);
         int opponent = Find(store, store.KickAimMob[i], store.KickAimIndex[i]);
         if (opponent < 0 || opponent == i || !Opponent(store, kinds, i, opponent, ball, near, far))
@@ -405,10 +322,10 @@ public static class MobUtility
         store.KickAim[g] = field.Centre - worldOffset;
     }
 
-    // Whether mob i may pass to mob j: of i's kind, a field player, not squashed, near..far from the ball.
+    // Whether mob i may pass to mob j: of i's kind, a field player, near..far from the ball.
     private static bool Opponent(MobStore store, MobKindSettings[] kinds, int i, int j, in KickablePumpkin ball, float near, float far)
     {
-        if (store.Kind[j] != store.Kind[i] || store.Goal[j] >= 0 || !(kinds[(int)store.Kind[j]].KickReach > 0f) || store.Action[j] == MobAction.Squashed)
+        if (store.Kind[j] != store.Kind[i] || store.Goal[j] >= 0 || !(kinds[(int)store.Kind[j]].KickReach > 0f))
             return false;
         float squared = store.Position[j].DistanceSquaredTo(ball.Position);
         return squared >= near * near && squared <= far * far;

@@ -99,8 +99,11 @@ public static class GhostFlight
     public const float PatrolLead = 0.35f, PatrolTurnDegrees = 60f;
     /// <summary>How fast it flies its arcs (m/s): fetching, climbing and carrying.</summary>
     public const float ArcSpeed = 22f;
-    /// <summary>The ball's offset in front of the face, pickup reach, release distance from the centre, and carrying height (m).</summary>
-    public const float CarryOffset = 1.2f, PickupReach = 1.5f, DropDistance = 5f, CarryHeight = 3f;
+    /// <summary>
+    /// The ball's offset in front of the face (its near side 0.6 m out, as with the 1.2 m ball), pickup reach,
+    /// release distance from the centre, and carrying height (m).
+    /// </summary>
+    public const float CarryOffset = 0.6f + PumpkinKicks.Radius, PickupReach = 1.5f, DropDistance = 5f, CarryHeight = 3f;
     /// <summary>The ball's gentle horizontal speed toward the centre when released (m/s).</summary>
     public const float DropSpeed = 3f;
     /// <summary>The fetch's sweeping crest and the climb after pickup (m).</summary>

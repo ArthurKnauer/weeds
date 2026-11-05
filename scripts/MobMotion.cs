@@ -15,7 +15,10 @@ namespace Meadow;
 /// <see cref="MobBrain.Resolve(MobStore, int, Vector2, MobKindSettings)"/> take where each
 /// ended up, so a walk that another mob stops ends like one a boulder stops. Farther
 /// away a mob moves freely and looks up the <c>terrain</c> height only, every
-/// <see cref="MobMotionSettings.FarUpdateInterval"/> frames in staggered groups.
+/// <see cref="MobMotionSettings.FarUpdateInterval"/> frames in staggered groups. Near or far, a mob of a kind
+/// that keeps off the pitch (<see cref="MobKinds.KeepsOffPitch"/>, the mummy) finds walls round the field
+/// (<see cref="PitchWall"/>, <see cref="PitchOuterWall"/>): a step across one is blocked and it turns away
+/// (<see cref="MobBrain.HitWall"/>).
 ///
 /// No nodes: the world comes in as interfaces, so the tests drive it with flat ground
 /// and fake walls. <see cref="Mobs"/> owns one and passes its settings through.
@@ -24,6 +27,15 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
 {
     /// <summary>The radii and intervals, read every step (<see cref="Mobs"/> passes its exports through to them).</summary>
     public MobMotionSettings Settings { get; } = settings ?? new MobMotionSettings();
+
+    /// <summary>
+    /// The walls round the pitch for the kinds that keep off it (<see cref="MobKinds.KeepsOffPitch"/>, docs/soccer.md):
+    /// the field widened by <see cref="PitchWall"/> m, which they never step into, and widened by
+    /// <see cref="PitchOuterWall"/> m, which they never step out of, so they stay round the pitch (their spawn
+    /// band, <see cref="MobSpawnSettings.FieldOutsideFrom"/>, lies between). A mob already on the wrong side of
+    /// one moves freely, so it walks out again.
+    /// </summary>
+    public const float PitchWall = 2f, PitchOuterWall = 40f;
 
     /// <summary>The bodies of this frame's near colliding mobs, as they ended up.</summary>
     public MobCollision Collision { get; } = new();
@@ -36,13 +48,12 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
     /// Advances every mob by <paramref name="dt"/> (above 0): decides, moves, collides and
     /// resolves, and writes each mob's <see cref="MobStore.Velocity"/> (what it really moved,
     /// pushes included). The player is <paramref name="senses"/>' (its feet are the centre
-    /// of the near disc, its body <see cref="MobSenses.PlayerBody"/>). Returns how many mobs the
-    /// player squashed by landing on them (<see cref="MobBrain.Decide(MobStore, MobKindSettings[], in MobSenses, float)"/>),
-    /// and adds the stuns and squashes to <paramref name="events"/> (when given).
+    /// of the near disc, its body <see cref="MobSenses.PlayerBody"/>), and so is the field the walls stand
+    /// round. Adds the stuns and the kicks' contacts to <paramref name="events"/> (when given).
     /// </summary>
-    public int Step(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt, List<MobEvent>? events = null)
+    public void Step(MobStore store, MobKindSettings[] kinds, in MobSenses senses, float dt, List<MobEvent>? events = null)
     {
-        int squashed = MobBrain.Decide(store, kinds, senses, dt, events);
+        MobBrain.Decide(store, kinds, senses, dt, events);
         Vector2 centre = senses.Player;
         float nearSquared = Settings.NearRadius * Settings.NearRadius;
         int interval = Math.Max(1, Settings.FarUpdateInterval);
@@ -71,9 +82,11 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
                     if (ground.TryGetHeight(slid + Vector3.Up * stepHeight, out float height))
                         groundHeight[i] = height;
                     to = new Vector2(slid.X, slid.Z);
+                    if (Walled(store, i, settings, senses, from, to))
+                        to = from; // stays, turning away (MobBrain.HitWall)
                 }
                 moved[i] = to;
-                if (MobBody.Has(store, i, settings))
+                if (settings.Collides)
                     collision.Add(i, MobBody.Of(store, i, settings, to), groundHeight[i]);
             }
         }
@@ -100,6 +113,11 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
             {
                 // Free of boulders and of each other; the height (a few cm off between lookups) in staggered groups.
                 Vector2 actual = from + desired[i];
+                if (desired[i] != Vector2.Zero && Walled(store, i, kinds[(int)kind[i]], senses, from, actual))
+                {
+                    store.Velocity[i] = Vector2.Zero;
+                    continue;
+                }
                 if ((phase + i) % interval == 0 && terrain.TryGetHeight(new Vector3(actual.X, groundHeight[i], actual.Y), out float height))
                     groundHeight[i] = height;
                 position[i] = actual;
@@ -120,7 +138,47 @@ public sealed class MobMotion(IGround ground, IObstacles obstacles, IGround terr
                 MobBrain.Resolve(store, i, moved[i], kinds[(int)kind[i]]);
             store.Velocity[i] = (position[i] - from) / dt;
         }
-        return squashed;
+    }
+
+    /// <summary>
+    /// Whether a step of mob <paramref name="i"/> from <paramref name="from"/> to <paramref name="to"/> (scene XZ)
+    /// crosses a wall round the pitch in <paramref name="senses"/> (<see cref="WallCrossed"/>) for its kind (one that
+    /// keeps off the pitch, <see cref="MobKinds.KeepsOffPitch"/>): then it stays at <paramref name="from"/> and turns
+    /// away (<see cref="MobBrain.HitWall"/>).
+    /// </summary>
+    private static bool Walled(MobStore store, int i, MobKindSettings kind, in MobSenses senses, Vector2 from, Vector2 to)
+    {
+        if (senses.Field is not PlayingField field || !MobKinds.KeepsOffPitch(kind.Kind))
+            return false;
+        if (!WallCrossed(field, from + senses.WorldOffset, to + senses.WorldOffset, out Vector2 into))
+            return false;
+        MobBrain.HitWall(store, i, kind, from, into);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a step from <paramref name="from"/> to <paramref name="to"/> (world XZ) crosses one of the walls round
+    /// <paramref name="field"/>: into the field widened by <see cref="PitchWall"/>, or out of it widened by
+    /// <see cref="PitchOuterWall"/> (rectangles). A step from the wrong side of a wall moves freely. The way into the
+    /// wall it met is <paramref name="into"/> (unit XZ): at the inner one towards the nearest point of the widened field,
+    /// so every heading in the half-plane away from it leads away from the field (it is convex); at the outer one
+    /// away from the nearest point of the field.
+    /// </summary>
+    public static bool WallCrossed(PlayingField field, Vector2 from, Vector2 to, out Vector2 into)
+    {
+        into = default;
+        if (field.Contains(to, -PitchWall) && !field.Contains(from, -PitchWall))
+        {
+            into = (field.Nearest(from, PitchWall) - from).Normalized();
+            return true;
+        }
+        if (!field.Contains(to, -PitchOuterWall) && field.Contains(from, -PitchOuterWall))
+        {
+            Vector2 outward = from - field.Nearest(from);
+            into = outward.LengthSquared() > 1e-8f ? outward.Normalized() : (from - field.Centre).Normalized();
+            return true;
+        }
+        return false;
     }
 }
 

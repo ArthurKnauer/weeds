@@ -10,7 +10,7 @@ public enum PumpkinState : byte
     Flying,
     /// <summary>Bouncing or rolling, down at least once since its last throw: the nearest skeleton intercepts it.</summary>
     Loose,
-    /// <summary>Lying still: a skeleton near it kicks it when the player is in range.</summary>
+    /// <summary>Lying still: a skeleton near it goes round it and kicks it.</summary>
     Resting,
 }
 
@@ -40,7 +40,11 @@ public static class PumpkinKicks
     /// <summary>A pumpkin's <see cref="KickablePumpkin.LastHitter"/>: nobody has hit it yet, or the player did.</summary>
     public const int NoHitter = -1, PlayerHitter = -2;
 
-    /// <summary>A kick meets a pumpkin whose bottom is at most this high (m) above the ground: a bouncing one higher up it misses.</summary>
+    /// <summary>
+    /// A kick meets a pumpkin whose bottom is at most this high (m) above the ground: a bouncing one higher up it
+    /// misses. The foot's reach, not the ball's size (it was set with the 1.2 m ball and kept for the 0.55 m one;
+    /// the skeleton's hips are about 1.1 m up).
+    /// </summary>
     public const float KickHeight = 1.2f;
 
     /// <summary>
@@ -51,17 +55,20 @@ public static class PumpkinKicks
     public static bool LowAt(in KickablePumpkin ball, float seconds, float gravity) =>
         ball.Height + ball.RiseSpeed * seconds - 0.5f * gravity * seconds * seconds <= KickHeight;
 
-    /// <summary>The pumpkin mesh (0.3 m across as exported) is drawn this many times larger.</summary>
-    public const float MeshScale = 4f;
+    /// <summary>
+    /// The ball's radius (m): its sphere collider is 0.55 m across (docs/soccer.md: big enough to see in the grass,
+    /// small enough to dribble; 1.2 m until 2026-11-05).
+    /// </summary>
+    public const float Radius = 0.275f;
 
-    /// <summary>The pumpkin's radius (m): its sphere collider is 1.2 m across, the mesh's 0.3 m scaled by <see cref="MeshScale"/>.</summary>
-    public const float Radius = 0.15f * MeshScale;
+    /// <summary>The pumpkin mesh (0.3 m across as exported, tools/export_pumpkin.py) is drawn this many times larger: as large as the ball.</summary>
+    public const float MeshScale = Radius / 0.15f;
 
     /// <summary>
     /// Where <paramref name="pumpkin"/> will be (scene XZ) when a mob of <paramref name="kind"/> at
     /// <paramref name="mob"/> can meet it with its foot: after the run there at
     /// <see cref="MobKindSettings.KickRunSpeed"/> and the kick up to its contact
-    /// (<see cref="MobActs.KickContactShare"/> of <see cref="MobKindSettings.KickSeconds"/>), rolling on
+    /// (<see cref="MobRig.KickContactShare"/> of <see cref="MobKindSettings.KickSeconds"/>), rolling on
     /// as <see cref="Predict"/> says. Two rounds: the run is measured to the first guess. A resting
     /// pumpkin is where it lies.
     /// </summary>
@@ -69,7 +76,7 @@ public static class PumpkinKicks
     {
         if (pumpkin.Velocity == Vector2.Zero)
             return pumpkin.Position;
-        float run = MathF.Max(0.1f, kind.KickRunSpeed), windup = MobActs.KickContactShare * MathF.Max(0.1f, kind.KickSeconds);
+        float run = MathF.Max(0.1f, kind.KickRunSpeed), windup = MobRig.KickContactShare * MathF.Max(0.1f, kind.KickSeconds);
         Vector2 spot = pumpkin.Position;
         for (int round = 0; round < 2; round++)
             spot = Predict(pumpkin.Position, pumpkin.Velocity, rollDeceleration, mob.DistanceTo(spot) / run + windup);

@@ -34,7 +34,7 @@ public partial class TestRunner
         a.Position[i] == b.Position[j] && a.Kind[i] == b.Kind[j] && a.GroundHeight[i] == b.GroundHeight[j] && a.Heading[i] == b.Heading[j] && a.Action[i] == b.Action[j]
         && a.Left[i] == b.Left[j] && a.TargetHeading[i] == b.TargetHeading[j] && a.Rng[i] == b.Rng[j]
         && a.Desired[i] == b.Desired[j] && a.Cooldown[i] == b.Cooldown[j]
-        && a.Act[i] == b.Act[j] && a.ActLeft[i] == b.ActLeft[j] && a.ActLength[i] == b.ActLength[j];
+        && a.SwingLeft[i] == b.SwingLeft[j] && a.SwingLength[i] == b.SwingLength[j];
 
     [Test("Mobs: the same seed walks the same path, another seed a different one")]
     private static void MobPathsAreDeterministic()
@@ -312,9 +312,9 @@ public partial class TestRunner
         foreach (float heading in PackHeadings)
         {
             // A posed pack first: the slot is reused, so the upright pack must overwrite all of it.
-            Mobs.PackInstance(buffer, Mobs.InstanceFloats, origin.X, origin.Y, origin.Z, heading, new MobPose(0.3f, 0.5f, -0.2f, 1f, 0.3f), 0.5f);
-            Mobs.PackInstance(buffer, Mobs.InstanceFloats, origin.X, origin.Y, origin.Z, heading, default, 0.25f);
-            float[] old = YawOnlyInstance(origin.X, origin.Y, origin.Z, heading, 0.25f);
+            Mobs.PackInstance(buffer, Mobs.InstanceFloats, origin.X, origin.Y, origin.Z, heading, new MobPose(0.3f, 0.5f, -0.2f, 1f, 0.3f));
+            Mobs.PackInstance(buffer, Mobs.InstanceFloats, origin.X, origin.Y, origin.Z, heading, default);
+            float[] old = YawOnlyInstance(origin.X, origin.Y, origin.Z, heading, 0f); // the custom data as InitInstance left it
             for (int k = 0; k < old.Length; k++)
             {
                 float actual = buffer[Mobs.InstanceFloats + k];
@@ -348,7 +348,7 @@ public partial class TestRunner
         foreach (float heading in PackHeadings)
             foreach (MobPose pose in poses)
             {
-                Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, heading, pose, 0f);
+                Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, heading, pose);
                 (float up, float across) = pose.Scale();
                 Basis expected = new Basis(Vector3.Up, heading + pose.Yaw) * new Basis(Vector3.Right, pose.Pitch)
                     * new Basis(Vector3.Back, pose.Roll) * Basis.FromScale(new Vector3(across, up, across));
@@ -361,7 +361,7 @@ public partial class TestRunner
                 Check(buffer[12] == 0f && buffer[13] == 0f && buffer[14] == 0f && buffer[15] == 0f, "the custom data holds only the phase");
             }
         // A tiny pose stays next to the upright one: the posed path joins the yaw-only path.
-        Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, 0.8f, new MobPose(1e-6f, 1e-6f, 1e-6f, 1e-6f, 1e-6f), 0f);
+        Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, 0.8f, new MobPose(1e-6f, 1e-6f, 1e-6f, 1e-6f, 1e-6f));
         float[] upright = YawOnlyInstance(origin.X, origin.Y, origin.Z, 0.8f, 0f);
         for (int k = 0; k < 12; k++)
             Check(Mathf.Abs(buffer[k] - upright[k]) < 1e-5f, $"a tiny pose moves float {k} from {upright[k]} to {buffer[k]}");
@@ -376,7 +376,7 @@ public partial class TestRunner
         foreach (float heading in PackHeadings)
         {
             Vector2 forward = MobBrain.Forward(heading);
-            Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, heading, new MobPose(Pitch: Mathf.Pi / 2f), 0f);
+            Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, heading, new MobPose(Pitch: Mathf.Pi / 2f));
             Vector3 head = PackedPoint(buffer, 0, new Vector3(0f, height, 0f)) - origin;
             Check(Mathf.Abs(head.Y) < 1e-5f && new Vector2(head.X, head.Z).DistanceTo(forward * height) < 1e-5f,
                 $"heading {heading}: lying, the head is at {head} from the feet, expected {height} m along {forward}");
@@ -386,7 +386,7 @@ public partial class TestRunner
 
             foreach (float squash in new[] { 0.4f, 0.8f, -0.25f })
             {
-                Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, heading, new MobPose(Squash: squash), 0f);
+                Mobs.PackInstance(buffer, 0, origin.X, origin.Y, origin.Z, heading, new MobPose(Squash: squash));
                 foreach (Vector3 foot in new[] { new Vector3(0.1f, 0f, 0.2f), new Vector3(-0.15f, 0f, -0.1f) })
                     Check(Mathf.Abs(PackedPoint(buffer, 0, foot).Y - origin.Y) < 1e-6f, $"squash {squash}: a foot left the ground");
                 float top = PackedPoint(buffer, 0, new Vector3(0f, height, 0f)).Y - origin.Y;
@@ -429,7 +429,7 @@ public partial class TestRunner
         foreach (Vector3 p in positions)
             if (p.Y < 0.05f * height) { feetZ += p.Z; feet++; }
         Check(feet > 0 && feetZ / feet > 0.05f, $"{name}: feet centred at z = {feetZ / Mathf.Max(feet, 1)}: the front is not +Z");
-        // The hips (the tree's trunk), the 10-30 % band of the height, are centred on the axis, so
+        // The hips, the 10-30 % band of the height, are centred on the axis, so
         // the collision radius fits the body; the head, hair and arms may stick out to one side.
         float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
         foreach (Vector3 p in positions)
@@ -457,13 +457,13 @@ public partial class TestRunner
         Check(inward < 0.02f * total, $"{name}: {inward / total:P1} of the area faces inward, at most 2 % allowed");
     }
 
-    [Test("Mobs: in the main scene they wait for the field, then fill it with the skeleton and zombie counts; a count or seed change fills it anew")]
+    [Test("Mobs: in the main scene they wait for the field, then fill it with the skeleton, zombie and mummy counts; a count or seed change fills it anew")]
     private async Task MobsNodeRespawnsOnCountAndSeed()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
         AddChild(main);
         var mobs = main.GetNode<Mobs>("Mobs");
-        int skeletons = mobs.SkeletonCount, zombies = mobs.ZombieCount, seed = mobs.Seed;
+        int skeletons = mobs.SkeletonCount, zombies = mobs.ZombieCount, mummies = mobs.MummyCount, seed = mobs.Seed;
         try
         {
             // process_frame comes before the nodes' _Process: a few, so the goals have placed the field
@@ -471,13 +471,15 @@ public partial class TestRunner
             async Task Frame() { for (int n = 0; n < 4; n++) await NextFrame(); }
             await Frame();
             int Kinds(MobKind kind) => mobs.Store is { } st ? Enumerable.Range(0, st.Count).Count(i => st.Kind[i] == kind) : -1;
-            Check(mobs.Store is { } start && start.Count == skeletons + zombies && Kinds(MobKind.Skeleton) == skeletons && Kinds(MobKind.Zombie) == zombies,
-                $"{mobs.Store?.Count} mobs at the start ({Kinds(MobKind.Skeleton)} skeletons, {Kinds(MobKind.Zombie)} zombies), expected {skeletons} and {zombies}");
+            Check(mummies == 6, $"{mummies} mummies round the pitch, docs/soccer.md says 6");
+            Check(mobs.Store is { } start && start.Count == skeletons + zombies + mummies && Kinds(MobKind.Skeleton) == skeletons
+                && Kinds(MobKind.Zombie) == zombies && Kinds(MobKind.Mummy) == mummies,
+                $"{mobs.Store?.Count} mobs at the start ({Kinds(MobKind.Skeleton)} skeletons, {Kinds(MobKind.Zombie)} zombies, {Kinds(MobKind.Mummy)} mummies), expected {skeletons}, {zombies} and {mummies}");
 
             mobs.SkeletonCount = skeletons + 10;
             await Frame();
             MobStore? raised = mobs.Store;
-            Check(raised is { } r && r.Count == skeletons + 10 + zombies && r.Capacity == r.Count && Kinds(MobKind.Skeleton) == skeletons + 10,
+            Check(raised is { } r && r.Count == skeletons + 10 + zombies + mummies && r.Capacity == r.Count && Kinds(MobKind.Skeleton) == skeletons + 10,
                 $"raised to {skeletons + 10} skeletons: {raised?.Count} mobs in a store of {raised?.Capacity}");
 
             // The first field player: the goalies stand at their goals whatever the seed.
@@ -489,6 +491,7 @@ public partial class TestRunner
 
             mobs.SkeletonCount = 0;
             mobs.ZombieCount = 0;
+            mobs.MummyCount = 0;
             await Frame();
             Check(mobs.Store is { Count: 0 }, $"counts 0 left {mobs.Store?.Count} mobs");
         }

@@ -181,12 +181,6 @@ public partial class PlayerController : Node3D
     /// <summary>The player jumped off the ground in this frame's <c>_Process</c> (read by nodes that process after it, e.g. <see cref="Mobs"/>).</summary>
     public bool JumpedThisFrame { get; private set; }
 
-    /// <summary>
-    /// This frame's move input on foot (x: −1 left … 1 right, y: −1 forward … 1 back, at most 1 long);
-    /// zero while flying or without input. The skeletons copy the inputs, not the moves (<see cref="PlayerEcho"/>).
-    /// </summary>
-    public Vector2 MoveInput { get; private set; }
-
     /// <summary>Jump was pressed on foot in this frame's <c>_Process</c>, whether the player took off or not (in the air it doesn't).</summary>
     public bool JumpPressedThisFrame { get; private set; }
 
@@ -241,29 +235,6 @@ public partial class PlayerController : Node3D
 
     /// <summary>The feet are on the ground (not jumping, falling or flying).</summary>
     public bool Grounded => _grounded;
-
-    /// <summary>
-    /// How far (m) the feet came down in this frame's move while in the air on foot (jumping or
-    /// falling, the frame that lands included), negative while rising; 0 on the ground and flying.
-    /// A change, not a position, so floating-origin shifts don't touch it. <see cref="Mobs"/> squashes
-    /// the skeletons whose skull the feet came down across (<see cref="MobBrain.Stomped"/>).
-    /// </summary>
-    public float Fall { get; private set; }
-
-    /// <summary>
-    /// Bounces off a stomped skeleton (docs/spooky-mobs.md, task 21; <see cref="Mobs"/> calls it
-    /// after the frame that landed on one): straight up at the speed that lifts the feet
-    /// <paramref name="share"/> of a jump's height (its <see cref="MobKindSettings.StompBounce"/>), from
-    /// where they are. On the next frame's move, like a jump. Nothing while flying.
-    /// </summary>
-    public void Bounce(float share)
-    {
-        if (Flying)
-            return;
-        _velocity.Y = JumpVelocity * Mathf.Sqrt(Mathf.Max(0f, share));
-        _jump.Launched();
-        _grounded = false;
-    }
 
     public void SetFlying(bool flying)
     {
@@ -446,7 +417,6 @@ public partial class PlayerController : Node3D
         // Unscaled: the player moves while time stands still (GameTime).
         float dt = Mathf.Min((float)GameTime.Unscaled(delta), 0.1f);
 
-        float startY = GlobalPosition.Y;
         Vector2 input = InputEnabled
             ? Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack)
             : Vector2.Zero;
@@ -462,7 +432,6 @@ public partial class PlayerController : Node3D
             jumpPressed = false;
         }
         Crouching = !Flying && InputEnabled && Input.IsActionPressed(InputActions.Crouch);
-        MoveInput = Flying ? Vector2.Zero : input;
         JumpPressedThisFrame = !Flying && jumpPressed;
         JumpedThisFrame = false;
         // Held down in mouse look, the attack goes on every cooldown.
@@ -504,8 +473,6 @@ public partial class PlayerController : Node3D
         }
         bool wasGrounded = _grounded;
         float fallSpeed = -_velocity.Y;
-        // In the air for this move (a jump taken in Walk counts): how far the feet come down, set below.
-        bool inAir = !Flying && !wasGrounded;
 
         // Never below the ground; walking also snaps to it (glued downhill). Asked from a
         // step above the feet, so a ledge up to StepHeight counts as ground to step onto.
@@ -527,7 +494,6 @@ public partial class PlayerController : Node3D
         var horizontal = new Vector2(_velocity.X, _velocity.Z);
         Velocity = horizontal;
         Speed = horizontal.Length();
-        Fall = inAir ? startY - position.Y : 0f;
         GlobalPosition = position;
         AdvanceGait(dt, horizontal.Length(), wasGrounded && !dashing, fallSpeed); // no footsteps while dashing
         UpdateCamera(dt, horizontal.Length(), sprinting || dashing);

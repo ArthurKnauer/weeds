@@ -43,22 +43,22 @@ public struct RigState
     /// </summary>
     public float Shock, ShockTime;
     /// <summary>
-    /// The act layer (<see cref="MobActs"/>): the act it shows, how far it is blended in (0 … 1, eased
-    /// in <see cref="MobRig.Pose"/>), its clock (s into the act) and its length (s). A cut act fades out
-    /// over <see cref="MobRig.ActBlendSeconds"/> before another one shows.
+    /// The kick layer (<see cref="MobAction.Kick"/>): how far it is blended in (0 … 1, eased in
+    /// <see cref="MobRig.Pose"/>), its clock (s into the swing) and the swing's length (s; 0: no kick shows).
+    /// A cut kick (a stun) fades out over <see cref="MobRig.KickBlendSeconds"/>.
     /// </summary>
-    public MobAct Act;
-    public float ActBlend, ActTime, ActLength;
+    public float KickBlend, KickTime, KickLength;
 }
 
 /// <summary>
-/// What drives a rig this frame: how the mob moves, faces and lifts off (<see cref="MobStore"/>),
-/// and how strong its shock is (a stun, <see cref="MobPose.ShockOf"/>; 0 none), with a fixed
-/// number in [0, 1) per mob that offsets its shock's clock (<see cref="RigState.ShockTime"/>), and the act it
-/// plays (<see cref="MobStore.Act"/>; <see cref="MobAct.None"/> none) with its time in (s) and its length (s).
+/// What drives a rig this frame: how the mob moves, faces and lifts off (<see cref="MobStore"/>; the crouch
+/// before a jump, <paramref name="Anticipation"/> 0 … 1, which no brain plays since the copied jump went), how
+/// strong its shock is (a stun, <see cref="MobPose.ShockOf"/>; 0 none), with a fixed number in [0, 1) per mob
+/// that offsets its shock's clock (<see cref="RigState.ShockTime"/>, <see cref="MobStore.ShockSeed"/>), and its
+/// kick's swing (<see cref="MobStore.SwingLeft"/>): its time in (s) and its length (s; 0: not swinging).
 /// </summary>
 public readonly record struct RigDrive(Vector2 Velocity, float Heading, float Lift, float Anticipation, float Shock = 0f, float ShockSeed = 0f,
-    MobAct Act = MobAct.None, float ActTime = 0f, float ActLength = 0f);
+    float KickTime = 0f, float KickLength = 0f);
 
 /// <summary>
 /// The procedural animation of a rigged mob (the skeleton; docs/spooky-mobs.md,
@@ -99,17 +99,13 @@ public static class MobRig
     /// </summary>
     public const float ReachFactor = 1.4f;
 
-    /// <summary>How long (s) an act (<see cref="MobActs"/>) takes to blend in, and a cut one to fade out.</summary>
-    public const float ActBlendSeconds = 0.25f;
+    /// <summary>How long (s) the kick layer takes to blend in, and a cut one to fade out.</summary>
+    public const float KickBlendSeconds = 0.25f;
 
-    // The acts' fixed shapes (the plan tunes only their gaps and weights): each eases in and out over its
-    // first and last ActEdgeSeconds. The head bob nods HeadBobDegrees at HeadBobHz beats a second (120 bpm)
-    // with a dip of HeadBobDip of the height; the waddle rolls WaddleRollDegrees each way at WaddleHz,
-    // lifting each leg WaddleLegDegrees forward in turn, the arms WaddleArmDegrees out.
-    private const float ActEdgeSeconds = 0.2f;
-    private const float HeadBobDegrees = 18f, HeadBobHz = 2f, HeadBobDip = 0.03f;
-    private const float WaddleRollDegrees = 9f, WaddleHz = 1.25f, WaddleLegDegrees = 16f, WaddleArmDegrees = 12f;
-    // The kick (MobAct.Kick): the right leg back KickBackDegrees by shortly before the contact, through to
+    /// <summary>The share of the kick's swing (<see cref="MobAction.Kick"/>) at which the foot meets the pumpkin.</summary>
+    public const float KickContactShare = 0.55f;
+
+    // The kick (MobAction.Kick): the right leg back KickBackDegrees by shortly before the contact, through to
     // KickThroughDegrees forward just after it, then down; the arms fling KickArmDegrees out, the body leans back.
     private const float KickBackDegrees = 45f, KickThroughDegrees = 80f, KickArmDegrees = 30f, KickLeanDegrees = 10f;
 
@@ -134,66 +130,6 @@ public static class MobRig
     /// </summary>
     public static bool Stepped(float before, float after, float gait) =>
         gait >= StepGait && (int)(before / MathF.PI) != (int)(after / MathF.PI);
-
-    /// <summary>How fast (m/s²) the pieces of a broken mob fall (<see cref="Shatter"/>).</summary>
-    public const float ShatterGravity = 12f;
-    /// <summary>The lowest a piece's joint comes (m above the feet): it lands there and stays.</summary>
-    public const float PieceRest = 0.08f;
-    /// <summary>Over its last this many seconds a broken mob's pieces shrink to nothing.</summary>
-    public const float ShrinkSeconds = 0.3f;
-
-    /// <summary>
-    /// The bones of a mob broken apart (the stomp) <paramref name="elapsed"/> s ago, with
-    /// <paramref name="left"/> s to go: each bone a rigid piece leaving its pose at the stomp
-    /// (<paramref name="from"/>, mesh space) about its joint (<paramref name="pivots"/>), thrown in its
-    /// own direction drawn from <paramref name="seed"/> (a fixed number per mob) at up to
-    /// <see cref="MobKindSettings.ShatterSpeed"/> sideways and <see cref="MobKindSettings.ShatterLift"/>
-    /// up, tumbling at up to <see cref="MobKindSettings.ShatterSpinDegrees"/>, falling at
-    /// <see cref="ShatterGravity"/> until its joint is down to <see cref="PieceRest"/>, where it lies still.
-    /// Over the last <see cref="ShrinkSeconds"/> the pieces shrink to nothing. Writes <paramref name="bones"/>.
-    /// </summary>
-    public static void Shatter(ReadOnlySpan<Transform3D> from, ReadOnlySpan<Vector3> pivots, float elapsed, float left, float seed,
-        MobKindSettings kind, Span<Transform3D> bones)
-    {
-        float t0 = MathF.Max(0f, elapsed), shrink = Math.Clamp(left / ShrinkSeconds, 0f, 1f);
-        float spinMax = Mathf.DegToRad(kind.ShatterSpinDegrees);
-        uint state = (uint)(Math.Clamp(seed, 0f, 1f) * 16777215f) * 747796405u + 2891336453u | 1u; // never 0, which xorshift keeps
-        for (int b = 0; b < BoneCount; b++)
-        {
-            float heading = MathF.Tau * Random(ref state), out_ = kind.ShatterSpeed * (0.4f + 0.6f * Random(ref state));
-            float up = kind.ShatterLift * (0.5f + 0.5f * Random(ref state));
-            float z = 2f * Random(ref state) - 1f, around = MathF.Tau * Random(ref state), ring = MathF.Sqrt(MathF.Max(0f, 1f - z * z));
-            var axis = new Vector3(ring * MathF.Cos(around), z, ring * MathF.Sin(around));
-            float spin = spinMax * (0.5f + 0.5f * Random(ref state)) * (Random(ref state) < 0.5f ? -1f : 1f);
-
-            Vector3 joint = from[b] * pivots[b];
-            // Down to the rest height: the later root of joint.Y + up·t − g t²/2 = PieceRest.
-            float drop = MathF.Max(0f, joint.Y - PieceRest);
-            float landing = (up + MathF.Sqrt(up * up + 2f * ShatterGravity * drop)) / ShatterGravity;
-            float t = MathF.Min(t0, landing);
-            (float sin, float cos) = MathF.SinCos(heading);
-            var moved = new Vector3(out_ * sin * t, up * t - 0.5f * ShatterGravity * t * t, out_ * cos * t);
-            var turn = new Basis(axis, spin * t).Scaled(new Vector3(shrink, shrink, shrink));
-            bones[b] = new Transform3D(turn, joint + moved - turn * joint) * from[b];
-        }
-    }
-
-    /// <summary>The farthest (m) a broken mob's piece lands from where it stood, beyond the mesh's own reach (<see cref="Shatter"/>).</summary>
-    public static float ShatterReach(MobKindSettings kind)
-    {
-        float up = MathF.Max(0f, kind.ShatterLift), high = ReachFactor * MathF.Max(0f, kind.Height);
-        float landing = (up + MathF.Sqrt(up * up + 2f * ShatterGravity * high)) / ShatterGravity;
-        return MathF.Max(0f, kind.ShatterSpeed) * landing + up * up / (2f * ShatterGravity);
-    }
-
-    // A number in [0, 1) from the stream (a 32-bit xorshift).
-    private static float Random(ref uint state)
-    {
-        state ^= state << 13;
-        state ^= state >> 17;
-        state ^= state << 5;
-        return (state >> 8) / 16777216f;
-    }
 
     /// <summary>
     /// Advances <paramref name="state"/> by <paramref name="dt"/> s towards what
@@ -254,24 +190,20 @@ public static class MobRig
         else
             state.Shock = 0f;
 
-        // The act (a layer read by Pose, like the shock): it blends in while the brain plays it and fades
-        // out once it ends or is cut; another act waits until the fade is over.
-        if (drive.Act != MobAct.None && (state.Act == drive.Act || !(state.ActBlend > 0f)))
+        // The kick (a layer read by Pose, like the shock): it blends in while the brain swings and fades
+        // out once the swing ends or is cut, playing on as it fades.
+        if (drive.KickLength > 0f)
         {
-            state.Act = drive.Act;
-            state.ActTime = drive.ActTime;
-            state.ActLength = drive.ActLength;
-            state.ActBlend = MathF.Min(1f, state.ActBlend + dt / ActBlendSeconds);
+            state.KickTime = drive.KickTime;
+            state.KickLength = drive.KickLength;
+            state.KickBlend = MathF.Min(1f, state.KickBlend + dt / KickBlendSeconds);
         }
-        else if (state.Act != MobAct.None)
+        else if (state.KickLength > 0f)
         {
-            // The bob and the waddle play on as they fade; the spin holds where it was cut, and fades
-            // to the nearest full turn (Pose).
-            if (state.Act != MobAct.HeadSpin)
-                state.ActTime += dt;
-            state.ActBlend = MathF.Max(0f, state.ActBlend - dt / ActBlendSeconds);
-            if (!(state.ActBlend > 0f))
-                state = state with { Act = MobAct.None, ActBlend = 0f, ActTime = 0f, ActLength = 0f };
+            state.KickTime += dt;
+            state.KickBlend = MathF.Max(0f, state.KickBlend - dt / KickBlendSeconds);
+            if (!(state.KickBlend > 0f))
+                state = state with { KickBlend = 0f, KickTime = 0f, KickLength = 0f };
         }
     }
 
@@ -284,11 +216,9 @@ public static class MobRig
     /// <see cref="MobKindSettings.ShockDegrees"/> at about <see cref="MobKindSettings.ShockHz"/>, each
     /// at its own rate and phase, the body flickers between squashes and stretches of
     /// <see cref="MobKindSettings.ShockSquash"/> and the arms jerk out from the sides by up to
-    /// <see cref="MobKindSettings.ShockArmDegrees"/>, all scaled by the shock's strength. An act
-    /// (<see cref="RigState.Act"/>, <see cref="MobActs"/>) lays on top too, blended in and out: the head bob
-    /// nods the head to a beat with a dip of the knees, the waddle rolls the body left and right lifting
-    /// the leg off the ground in turn, arms a little out, and the head spin turns the skull a full turn
-    /// about its neck, eased in and out (cut off, it fades to the nearest full turn).
+    /// <see cref="MobKindSettings.ShockArmDegrees"/>, all scaled by the shock's strength. A kick
+    /// (<see cref="RigState.KickLength"/>) lays on top too, blended in and out: the right leg swings back,
+    /// through and down (<see cref="KickSwing"/>), the arms fling out and the body leans back.
     /// </summary>
     public static void Pose(in RigState state, float anticipation, MobKindSettings kind, ReadOnlySpan<Vector3> pivots, Span<Transform3D> bones)
     {
@@ -304,36 +234,13 @@ public static class MobRig
         bool shocked = state.Shock > 0f;
         if (shocked)
             squash += kind.ShockSquash * state.Shock * MathF.Sin(ShockWave(state, kind, ShockSquashRate, ShockSquashPhase));
-        // The act: how far it shows (blend × its own ease in and out at the edges) and its parts.
-        float act = 0f, nod = 0f, waddle = 0f, spin = 0f, kick = 0f, kickOut = 0f;
-        if (state.Act != MobAct.None)
+        // The kick: its own curve starts and ends at rest, scaled by the blend.
+        float kick = 0f, kickOut = 0f;
+        if (state.KickLength > 0f)
         {
-            float t = state.ActTime, blend = Ease(state.ActBlend);
-            act = blend * Ease(Math.Clamp(MathF.Min(t, state.ActLength - t) / ActEdgeSeconds, 0f, 1f));
-            switch (state.Act)
-            {
-                case MobAct.HeadBob:
-                    float beat = 0.5f * (1f - MathF.Cos(MathF.Tau * HeadBobHz * t));
-                    nod = Mathf.DegToRad(HeadBobDegrees) * beat * act;
-                    squash += HeadBobDip * beat * act;
-                    break;
-                case MobAct.Waddle:
-                    waddle = MathF.Sin(MathF.Tau * WaddleHz * t) * act;
-                    sway += Mathf.DegToRad(WaddleRollDegrees) * waddle;
-                    break;
-                case MobAct.HeadSpin:
-                    // One eased full turn; shown as the turn's nearest angle, so a fade goes the short way
-                    // to a full turn (the start, as a rotation) and never jumps.
-                    float turn = MathF.Tau * Ease(state.ActLength > 0f ? Math.Clamp(t / state.ActLength, 0f, 1f) : 1f);
-                    spin = Mathf.Wrap(turn, -MathF.PI, MathF.PI) * blend;
-                    break;
-                case MobAct.Kick:
-                    // Its own curve starts and ends at rest: the blend only, not the edges' ease.
-                    float u = state.ActLength > 0f ? Math.Clamp(t / state.ActLength, 0f, 1f) : 1f;
-                    kick = KickSwing(u) * blend;
-                    kickOut = Math.Clamp(kick / Mathf.DegToRad(KickThroughDegrees), 0f, 1f);
-                    break;
-            }
+            float u = Math.Clamp(state.KickTime / state.KickLength, 0f, 1f);
+            kick = KickSwing(u) * Ease(state.KickBlend);
+            kickOut = Math.Clamp(kick / Mathf.DegToRad(KickThroughDegrees), 0f, 1f);
         }
         float up = Math.Clamp(1f - squash, 0.4f, 1.6f), across = 1f / MathF.Sqrt(up);
         var root = new Transform3D(new Basis(Vector3.Back, sway) * Basis.FromScale(new Vector3(across, up, across)), new Vector3(0f, bob, 0f));
@@ -346,9 +253,7 @@ public static class MobRig
             torsoTurn *= Jitter(state, kind, RigBone.Torso);
         Transform3D torso = root * About(pivots[(int)RigBone.Torso], torsoTurn);
         bones[(int)RigBone.Torso] = torso;
-        Basis headTurn = new Basis(Vector3.Right, state.Head.X + nod) * new Basis(Vector3.Back, state.Head.Y);
-        if (spin != 0f)
-            headTurn *= new Basis(Vector3.Up, spin);
+        Basis headTurn = new Basis(Vector3.Right, state.Head.X) * new Basis(Vector3.Back, state.Head.Y);
         if (shocked)
             headTurn *= Jitter(state, kind, RigBone.Head);
         bones[(int)RigBone.Head] = torso * About(pivots[(int)RigBone.Head], headTurn);
@@ -373,13 +278,6 @@ public static class MobRig
             armL = armL * new Basis(Vector3.Back, ArmJerk(state, kind, RigBone.ArmL)) * Jitter(state, kind, RigBone.ArmL);
             armR = armR * new Basis(Vector3.Back, -ArmJerk(state, kind, RigBone.ArmR)) * Jitter(state, kind, RigBone.ArmR);
         }
-        if (waddle != 0f)
-        {
-            // A little out from the sides while it waddles, like a penguin's.
-            float armsOut = Mathf.DegToRad(WaddleArmDegrees) * act;
-            armL *= new Basis(Vector3.Back, armsOut);
-            armR *= new Basis(Vector3.Back, -armsOut);
-        }
         if (kickOut > 0f)
         {
             float armsOut = Mathf.DegToRad(KickArmDegrees) * kickOut;
@@ -394,16 +292,8 @@ public static class MobRig
         float legSwing = g * Mathf.DegToRad(kind.LegSwingDegrees) * sinPhase;
         Basis tuck = new(Vector3.Right, -Mathf.DegToRad(LegTuckDegrees) * state.Arms);
         Basis legL = tuck * new Basis(axis, legSwing), legR = tuck * new Basis(axis, -legSwing);
-        if (waddle != 0f)
-        {
-            // Stepping on the spot: rolled onto one leg (a roll to its right, +, stands on the right leg),
-            // it lifts the other forward.
-            float step = Mathf.DegToRad(WaddleLegDegrees);
-            legL *= new Basis(Vector3.Left, step * MathF.Max(0f, waddle));
-            legR *= new Basis(Vector3.Left, step * MathF.Max(0f, -waddle));
-        }
         if (kick != 0f)
-            legR *= new Basis(Vector3.Left, kick); // + forward, as the waddle lifts it
+            legR *= new Basis(Vector3.Left, kick); // + forward
         if (shocked)
         {
             legL *= Jitter(state, kind, RigBone.LegL);
@@ -493,13 +383,13 @@ public static class MobRig
 
     /// <summary>
     /// The kicking leg's swing (radians, + forward) at <paramref name="u"/> (0 … 1) of the kick: eased back
-    /// until 0.1 before the contact (<see cref="MobActs.KickContactShare"/>), whipped through to the
+    /// until 0.1 before the contact (<see cref="KickContactShare"/>), whipped through to the
     /// follow-through 0.05 after it, then eased down to rest at the end. Zero at both ends.
     /// </summary>
     public static float KickSwing(float u)
     {
         float back = -Mathf.DegToRad(KickBackDegrees), through = Mathf.DegToRad(KickThroughDegrees);
-        float wound = MobActs.KickContactShare - 0.1f, swung = MobActs.KickContactShare + 0.05f;
+        float wound = KickContactShare - 0.1f, swung = KickContactShare + 0.05f;
         if (u < wound)
             return back * Ease(u / wound);
         if (u < swung)

@@ -9,8 +9,6 @@ public enum MobEventKind : byte
     Step,
     /// <summary>The player's attack hit it (<see cref="MobAction.Stunned"/>, also a hit again).</summary>
     Stunned,
-    /// <summary>The player landed on it (<see cref="MobAction.Squashed"/>).</summary>
-    Squashed,
     /// <summary>Its kick met the pumpkin (<see cref="MobAction.Kick"/>): <see cref="MobEvent.Pumpkin"/> says which.</summary>
     Kicked,
 }

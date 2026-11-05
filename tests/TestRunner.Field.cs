@@ -1,12 +1,13 @@
 using System;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the playing field (scripts/PlayingField.cs) and what lives in it: the mobs fill it in teams with
-// exact counts per kind and a squashed one comes back inside it away from the player (MobSpawning field
-// mode); the zombie takes a ball from the player before anything else and passes only to zombies, a random
-// one, never at the player (MobUtility). Marked [Test], run by TestRunner.
+// Tests of the playing field (scripts/PlayingField.cs) and what lives in it: the teams fill it with exact
+// counts per kind, the mummies the band round it (MobSpawning field mode), and nobody comes or goes; the
+// zombie passes only to zombies, a random one (MobUtility). (The zombie's steal and the respawn of squashed
+// mobs went on 2026-11-05.) Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     // The field the tests use: 100 × 64 m around the origin, its long side along +X.
@@ -30,68 +31,58 @@ public partial class TestRunner
         Check(TestField.Scatter(ref rng, many, 20f) < 20f, "200 points at 20 m in a 100 × 64 m field kept the spacing");
     }
 
-    [Test("Field: the mobs fill it with each kind's count, in teams of 1–4, all inside; a squashed one comes back inside, away from the player")]
-    private static void FieldFillsAndRespawns()
+    [Test("Field: the teams fill it with each kind's count, all inside; the mummies the band 5–25 m round it; nobody comes or goes")]
+    private static void FieldFills()
     {
-        var settings = new MobSpawnSettings { Field = TestField, FieldCounts = [20, 20, 0, 0] };
+        var settings = new MobSpawnSettings { Field = TestField, FieldCounts = [20, 20, 6] };
         MobStore store = MobSpawning.Refill(null, settings, Vector2.Zero, 9, Vector2.Zero);
-        Check(store.Count == 40 && store.Capacity == 40, $"{store.Count} mobs in a store of {store.Capacity}, expected 40");
-        int skeletons = 0, zombies = 0;
+        Check(store.Count == 46 && store.Capacity == 46, $"{store.Count} mobs in a store of {store.Capacity}, expected 46");
+        Span<int> have = stackalloc int[MobKinds.Count];
         for (int i = 0; i < store.Count; i++)
         {
-            skeletons += store.Kind[i] == MobKind.Skeleton ? 1 : 0;
-            zombies += store.Kind[i] == MobKind.Zombie ? 1 : 0;
-            Check(TestField.Contains(store.Position[i]), $"mob {i} at {store.Position[i]} spawned outside the field");
+            have[(int)store.Kind[i]]++;
+            if (MobKinds.KeepsOffPitch(store.Kind[i]))
+                Check(!TestField.Contains(store.Position[i], -5f + 1e-3f) && TestField.Contains(store.Position[i], -25f - 1e-3f),
+                    $"mummy {i} at {store.Position[i]} spawned outside the band 5–25 m round the field");
+            else
+                Check(TestField.Contains(store.Position[i]), $"mob {i} at {store.Position[i]} spawned outside the field");
         }
-        Check(skeletons == 20 && zombies == 20, $"{skeletons} skeletons and {zombies} zombies, expected 20 each");
+        Check(have[(int)MobKind.Skeleton] == 20 && have[(int)MobKind.Zombie] == 20 && have[(int)MobKind.Mummy] == 6,
+            $"{have[0]} skeletons, {have[1]} zombies and {have[2]} mummies, expected 20, 20 and 6");
 
-        // A zombie squashed and gone: one zombie comes back, inside, at least 15 m from the player; nobody else moves.
-        var player = new Vector2(10f, 0f);
-        int z = Array.IndexOf(store.Kind, MobKind.Zombie, 0, store.Count);
-        store.Action[z] = MobAction.Squashed;
-        store.Left[z] = 0f;
-        Vector2 far = new(5000f, 0f);
-        int added = MobSpawning.Respawn(store, settings, player, Vector2.Zero);
-        Check(added == 1 && store.Count == 40, $"added {added}, {store.Count} mobs");
-        Check(store.Kind[store.Count - 1] == MobKind.Zombie, $"a {store.Kind[store.Count - 1]} replaced the zombie");
-        Vector2 back = store.Position[store.Count - 1];
-        Check(TestField.Contains(back) && back.DistanceTo(player) >= 15f, $"it came back at {back}, inside and 15 m from the player at {player}");
-        // Far from the player nobody despawns.
-        Check(MobSpawning.Respawn(store, settings, far, Vector2.Zero) == 0 && store.Count == 40, "the player far off despawned mobs in the field");
+        // Nobody despawns or respawns in the field, near the player or far from it.
+        Check(MobSpawning.Respawn(store, settings, new Vector2(10f, 0f)) == 0 && store.Count == 46, "a respawn in the field changed the mobs");
+        Check(MobSpawning.Respawn(store, settings, new Vector2(5000f, 0f)) == 0 && store.Count == 46, "the player far off despawned mobs in the field");
     }
 
-    [Test("Zombie: with the player near and a ball near the player it takes the ball over a skeleton's chase and kicks it the way it runs")]
-    private static void ZombieTakesPlayersBall()
+    [Test("Field: points round it fill the band evenly, all four sides, never in it")]
+    private static void FieldPointsAround()
     {
-        MobKindSettings[] kinds = MobKindSettings.Defaults();
-        var scratch = new int[8];
-        Vector2 player = Vector2.Zero;
-        var ball = new KickablePumpkin(3, new Vector2(2f, 0f), PumpkinState.Loose, new Vector2(0.5f, 0f), PumpkinKicks.PlayerHitter);
-        var store = new MobStore(2, 41);
-        store.Add(new Vector2(4f, 1f), 0f, MobKind.Skeleton);
-        store.Add(new Vector2(2f, 9f), 0f, MobKind.Zombie); // 9 m from the player, within its 12 m
-        for (int i = 0; i < 2; i++)
+        uint rng = 17u;
+        int[] sides = new int[4];
+        for (int n = 0; n < 4000; n++)
         {
-            store.Action[i] = MobAction.Wait;
-            store.Left[i] = 100f;
+            Vector2 p = TestField.RandomPointAround(ref rng, 5f, 25f);
+            Check(!TestField.Contains(p, -5f + 1e-3f) && TestField.Contains(p, -25f - 1e-3f), $"{p} lies outside the band 5–25 m round the field");
+            Vector2 d = p - TestField.Centre;
+            float along = d.Dot(TestField.Along), across = d.Dot(TestField.Across);
+            // The long sides' strips reach past the ends' (the corners); the ends' lie between them, 5 m beyond the width.
+            sides[MathF.Abs(across) > 0.5f * TestField.Width + 5f ? (across > 0f ? 0 : 1) : (along > 0f ? 2 : 3)]++;
         }
-        MobUtility.Choose(store, kinds, [ball], player, scratch);
-        Check(store.Action[1] == MobAction.Kick && store.KickPumpkin[1] == 3 && store.Action[0] != MobAction.Kick,
-            $"skeleton {store.Action[0]}, zombie {store.Action[1]}: expected the zombie to take the ball");
-        Vector2 run = (ball.Position - store.Position[1]).Normalized();
-        Check((store.KickAim[1] - ball.Position).Normalized().DistanceTo(run) < 1e-3f && store.KickAimMob[1] == PumpkinKicks.NoHitter,
-            $"it aims at {store.KickAim[1]}, expected on along its run from {store.Position[1]} through the ball");
-
-        // The ball 6 m from the player: not the player's any more, the skeleton's rules again.
-        MobStore later = new(1, 42);
-        later.Add(new Vector2(6f, 9f), 0f, MobKind.Zombie);
-        later.Action[0] = MobAction.Wait;
-        later.Left[0] = 100f;
-        MobUtility.Choose(later, kinds, [ball with { Position = new Vector2(6f, 0f), LastHitter = PumpkinKicks.NoHitter }], player, scratch);
-        Check(later.Action[0] != MobAction.Kick, "a ball away from the player, nobody's hit, drew the zombie");
+        // By area: the long sides 150 × 20 m each (with the corners), the ends 20 × 74 m each.
+        float total = 2f * 150f * 20f + 2f * 20f * 74f;
+        for (int side = 0; side < 4; side++)
+        {
+            float expected = 4000f * (side < 2 ? 150f * 20f : 20f * 74f) / total;
+            Check(MathF.Abs(sides[side] - expected) < 0.15f * expected, $"side {side} got {sides[side]} points, expected about {expected:F0}");
+        }
+        Check(TestField.Nearest(new Vector2(80f, 50f)).DistanceTo(new Vector2(50f, 32f)) < 1e-4f, $"the corner nearest (80, 50) is {TestField.Nearest(new Vector2(80f, 50f))}");
+        Check(TestField.Nearest(new Vector2(10f, 40f), 2f).DistanceTo(new Vector2(10f, 34f)) < 1e-4f,
+            $"the field widened by 2 m is nearest (10, 40) at {TestField.Nearest(new Vector2(10f, 40f), 2f)}");
+        Check(TestField.Nearest(new Vector2(10f, 4f)).DistanceTo(new Vector2(10f, 4f)) < 1e-4f, "a point in the field isn't its own nearest");
     }
 
-    [Test("Zombie: passes only to another zombie 6–30 m from the ball, a random one, and never at the player near")]
+    [Test("Zombie: passes only to another zombie 6–30 m from the ball, a random one")]
     private static void ZombiePassesToZombies()
     {
         MobKindSettings[] kinds = MobKindSettings.Defaults();
@@ -102,12 +93,11 @@ public partial class TestRunner
         store.Add(new Vector2(1f, 10f), 0f, MobKind.Skeleton);
         store.Add(new Vector2(1f, 15f), 0f, MobKind.Zombie);
         store.Add(new Vector2(1f, -15f), 0f, MobKind.Zombie);
-        var player = new Vector2(30f, 0f); // within 100 m: a skeleton would kick at the player
         int left = 0, right = 0;
         for (int n = 0; n < 200; n++)
         {
             store.KickAimMob[0] = PumpkinKicks.NoHitter; // a new kick each time: a new pick
-            MobUtility.Aim(store, kinds, 0, ball, player);
+            MobUtility.Aim(store, kinds, 0, ball);
             Check(store.KickAimMob[0] != PumpkinKicks.PlayerHitter && store.KickAimMob[0] != store.Id[1],
                 $"the zombie aims at {store.KickAimMob[0]}: the player or the skeleton");
             left += store.KickAimMob[0] == store.Id[2] ? 1 : 0;
@@ -115,10 +105,37 @@ public partial class TestRunner
         }
         Check(left + right == 200 && left > 60 && right > 60, $"picked the zombies {left} and {right} times in 200, expected each about half");
         // Once picked it keeps its opponent while in range.
-        MobUtility.Aim(store, kinds, 0, ball, player);
+        MobUtility.Aim(store, kinds, 0, ball);
         int kept = store.KickAimMob[0];
         for (int n = 0; n < 20; n++)
-            MobUtility.Aim(store, kinds, 0, ball, player);
+            MobUtility.Aim(store, kinds, 0, ball);
         Check(store.KickAimMob[0] == kept, "it changed its opponent while the first was still in range");
+    }
+
+    [Test("Ball: one pumpkin, 0.55 m across, lies on the centre spot once the field is placed")]
+    private async Task BallOnTheCentreSpot()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            var pumpkins = main.GetNode<Pumpkins>("Mobs/Pumpkins");
+            for (int frame = 0; frame < 8 && pumpkins.Count == 0; frame++)
+                await NextFrame();
+            Check(pumpkins.Count == 1, $"{pumpkins.Count} balls, expected one");
+            PlayingField field = pumpkins.Goals!.Field!;
+            var ball = pumpkins.GetNode<RigidBody3D>("Pumpkin0");
+            Vector2 at = WorldOrigin.ToWorld(ball.GlobalPosition);
+            Check(at.DistanceTo(field.Centre) < 0.05f, $"the ball lies at {at}, the centre spot is {field.Centre}");
+            var sphere = (SphereShape3D)ball.GetChild<CollisionShape3D>(0).Shape;
+            Check(Mathf.IsEqualApprox(2f * sphere.Radius, 0.55f) && Mathf.IsEqualApprox(2f * 0.15f * PumpkinKicks.MeshScale, 0.55f),
+                $"the ball is {2f * sphere.Radius} m across, its mesh {2f * 0.15f * PumpkinKicks.MeshScale} m; expected 0.55 m");
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
     }
 }

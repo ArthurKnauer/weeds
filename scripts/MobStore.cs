@@ -14,25 +14,17 @@ public enum MobAction : byte
     /// <summary>Stand still; <see cref="MobStore.Left"/> is the time to go (s).</summary>
     Wait,
     /// <summary>
-    /// Hop once on the spot, startled by a player jump nearby (<see cref="MobBrain"/>);
+    /// Hop once on the spot, startled by a player jump nearby (<see cref="MobBrain"/>; the mummy);
     /// <see cref="MobStore.Left"/> is the time to go (s), from <see cref="MobKindSettings.HopSeconds"/>.
     /// </summary>
     Startled,
     /// <summary>
-    /// The skeleton copies the player standing within <see cref="MobKindSettings.MimicRadius"/>:
-    /// it stands, turns to face the player (<see cref="MobStore.TargetHeading"/>) and
-    /// squashes while the player crouches; <see cref="MobStore.Left"/> is the squash now
-    /// (0 … <see cref="MobKindSettings.MimicSquash"/>, eased), not a time. The copied jump is
-    /// the startle hop (<see cref="Startled"/>).
-    /// </summary>
-    Mimic,
-    /// <summary>
-    /// The mummy walked into a boulder: a short backward tilt (the bonk, the first
+    /// The mummy walked into a boulder or a wall round the pitch (<see cref="MobMotion.PitchWall"/>): a short backward tilt (the bonk, the first
     /// <see cref="MobKindSettings.BonkSeconds"/>), then it stands spinning and wobbling, then
-    /// it turns to a new heading away from the boulder. <see cref="MobStore.Left"/> is the time
+    /// it turns to a new heading away from what stopped it. <see cref="MobStore.Left"/> is the time
     /// (s) since the bonk and <see cref="MobStore.Cooldown"/> the time to go (both counted, so
     /// the pose knows where it is); <see cref="MobStore.TargetHeading"/> keeps the heading it
-    /// bonked on.
+    /// bonked on (at a wall, the way into it).
     /// </summary>
     Dizzy,
     /// <summary>
@@ -50,43 +42,26 @@ public enum MobAction : byte
     /// </summary>
     Woken,
     /// <summary>
-    /// The tree creeps towards the player while nobody watches it (<see cref="MobBrain.Watched"/>),
-    /// within <see cref="MobKindSettings.CreepRadius"/>: it turns to face the player and moves
-    /// straight at it at <see cref="MobKindSettings.CreepSpeed"/>, stopping
-    /// <see cref="MobKindSettings.CreepStopDistance"/> away. Watched, it freezes (this action
-    /// and any other). <see cref="MobStore.Left"/> is unused (0).
-    /// </summary>
-    Creep,
-    /// <summary>
     /// The skeleton was hit by the player's attack (<see cref="MobSenses.Attack"/>): knocked back
-    /// (<see cref="MobStore.Flight"/>) it lands and stands, doesn't turn, copy or wander, and shakes as if hit by electricity
+    /// (<see cref="MobStore.Flight"/>) it lands and stands, doesn't turn, play or wander, and shakes as if hit by electricity
     /// (<see cref="MobPose.ShockAt"/>, the rig's shock layer). <see cref="MobStore.Left"/> is the time
     /// to go (s), from <see cref="MobKindSettings.StunSeconds"/>; a new hit starts it again.
     /// </summary>
     Stunned,
     /// <summary>
-    /// The skeleton the player landed on (<see cref="MobBrain.Stomped"/>), "squashed" by name only: it
-    /// breaks apart, its head, torso, arms and legs flying off (<see cref="MobRig.Shatter"/>), no moves, no body for the collisions
-    /// (<see cref="MobBody.Has"/>), deaf to everything (the stomp beats a stun; an attack, a jump or the
-    /// player near do nothing). <see cref="MobStore.Left"/> is the time to go (s), from
-    /// <see cref="MobKindSettings.SquashedSeconds"/>, down to 0; then it is <see cref="MobBrain.Gone"/> and the
-    /// spawner removes it (<see cref="MobSpawning.Respawn"/>). It never draws another action.
-    /// </summary>
-    Squashed,
-    /// <summary>
-    /// The skeleton kicks a pumpkin at the player (<see cref="MobUtility"/> picks it,
+    /// The skeleton kicks a pumpkin to a team-mate or on (<see cref="MobUtility"/> picks it,
     /// <see cref="MobBrain"/> runs it): it runs round to the far side of the pumpkin
     /// (<see cref="MobStore.KickSpot"/>, kept up to date by the planner) at
-    /// <see cref="MobKindSettings.KickRunSpeed"/>, faces the player and plays the kick
-    /// (<see cref="MobAct.Kick"/>, <see cref="MobStore.ActLeft"/> counting down), telling the
+    /// <see cref="MobKindSettings.KickRunSpeed"/>, faces where it aims and swings its leg
+    /// (<see cref="MobStore.SwingLeft"/> counting down, the rig's kick layer), telling the
     /// contact (<see cref="MobEventKind.Kicked"/>). <see cref="MobStore.Cooldown"/> is the time left
-    /// (s) to get there before it gives up, <see cref="MobStore.Left"/> unused (0). A hit or a
-    /// stomp ends it as any other action; the player near doesn't turn it to copying.
+    /// (s) to get there before it gives up, <see cref="MobStore.Left"/> unused (0). A hit ends it
+    /// as any other action.
     /// </summary>
     Kick,
     /// <summary>
     /// A skeleton or zombie strayed beyond the playing field: walk back until safely inside,
-    /// before copying or playing ball again. Hits and stomps still interrupt it.
+    /// before playing ball again. Hits still interrupt it.
     /// </summary>
     Return,
     /// <summary>
@@ -155,9 +130,9 @@ public sealed class MobStore
     /// </summary>
     public readonly Vector2[] Desired;
     /// <summary>
-    /// Time (s) the mob still ignores the player: a zombie that gave up a chase doesn't
-    /// chase or hug again until it has run out. The brain counts it down to 0 in every
-    /// step that advances time; <see cref="Add"/> starts it at 0.
+    /// A second timer (s) some actions keep (a kick's time to get into place, a nap's or a dizzy
+    /// spell's time to go). The brain counts it down to 0 in every step that advances time;
+    /// <see cref="Add"/> starts it at 0.
     /// </summary>
     public readonly float[] Cooldown;
     /// <summary>
@@ -167,31 +142,13 @@ public sealed class MobStore
     /// </summary>
     public readonly Vector2[] Velocity;
     /// <summary>
-    /// Where in its kind's echo delay range (<see cref="MobKindSettings.EchoDelayMinSeconds"/> …
-    /// <see cref="MobKindSettings.EchoDelayMaxSeconds"/>) the mob plays the player's moves: uniform in
-    /// [0, 1), drawn once by <see cref="Add"/> from a copy of the mob's stream, so the
-    /// stream itself (its kind, its actions) is the same as without it.
+    /// A fixed number per mob, uniform in [0, 1), drawn once by <see cref="Add"/> from a copy of the mob's
+    /// stream, so the stream itself (its kind, its actions) is the same as without it: it offsets the clock
+    /// of its rig's shock (<see cref="RigDrive.ShockSeed"/>), so mobs stunned together don't shake in step.
     /// </summary>
-    public readonly float[] EchoDelay;
-    /// <summary>
-    /// A copying skeleton's own XZ velocity (m/s) from the player's inputs it plays
-    /// (<see cref="MobBrain.Echo"/>), eased toward what they ask as the player's is;
-    /// zero when it begins to copy. The brain's state, unlike <see cref="Velocity"/>.
-    /// </summary>
-    public readonly Vector2[] MimicVelocity;
-    /// <summary>
-    /// Where in its kind's mirror distance ranges a copying skeleton keeps to the player
-    /// (<see cref="MobKindSettings.MimicNearMinMeters"/> …, <see cref="MobBrain.Echo"/>): x for the
-    /// nearest, y for the farthest, each uniform in [0, 1), drawn once by <see cref="Add"/> after
-    /// <see cref="EchoDelay"/> from the same copy of the mob's stream.
-    /// </summary>
-    public readonly Vector2[] MimicSpacing;
-    /// <summary>
-    /// The feet's lift (m) of a copying skeleton's jump or a struck one's flight, and the crouch
-    /// before a jump (0 … 1, the anticipation), written by the brain; 0 for everyone else.
-    /// </summary>
+    public readonly float[] ShockSeed;
+    /// <summary>The feet's lift (m) of a struck mob's flight or a goalie's jump, written by the brain; 0 on the ground.</summary>
     public readonly float[] Lift;
-    public readonly float[] Anticipation;
     /// <summary>
     /// A struck mob flying (m/s; x and z scene XZ, y up): knocked back, falling until it lands
     /// (<see cref="MobBrain"/>, a stunned skeleton's <see cref="Lift"/> follows it). Zero on the ground.
@@ -206,9 +163,8 @@ public sealed class MobStore
     public readonly bool[] KickReady;
     /// <summary>
     /// Where a kicking mob kicks its ball to (scene XZ, the utility's <see cref="MobUtility.Choose(MobStore, MobKindSettings[], in MobSenses)"/>):
-    /// the player, a pass landing in front of another mob, or a punt; who that is
-    /// (<see cref="KickAimMob"/>: <see cref="PumpkinKicks.PlayerHitter"/>, a mob's <see cref="Id"/>, or
-    /// <see cref="PumpkinKicks.NoHitter"/> for a punt), and that mob's index when last found (a cache).
+    /// a pass landing in front of a team-mate, or a punt; who that is (<see cref="KickAimMob"/>: a mob's
+    /// <see cref="Id"/>, or <see cref="PumpkinKicks.NoHitter"/> for a punt), and that mob's index when last found (a cache).
     /// </summary>
     public readonly Vector2[] KickAim;
     public readonly int[] KickAimMob;
@@ -216,17 +172,12 @@ public sealed class MobStore
     /// <summary>The rig's springs and walk cycle (<see cref="MobRig"/>); <see cref="Add"/> starts them at rest.</summary>
     public readonly RigState[] Rig;
     /// <summary>
-    /// The act a mirroring skeleton plays in front of the player (<see cref="MobActs"/>), picked by the
-    /// brain; <see cref="MobAct.None"/> between acts and for everyone else.
+    /// A kicking mob's leg swing (<see cref="MobAction.Kick"/>): the time (s) it has left, 0 while it doesn't
+    /// swing (<see cref="MobBrain.Swinging"/>), and its whole length (s), set when it began: the rig plays it
+    /// from <see cref="MobBrain.SwingTime"/>. Any action begun ends it.
     /// </summary>
-    public readonly MobAct[] Act;
-    /// <summary>
-    /// The time (s) the act has left, or without one the gap before the next;
-    /// <see cref="MobActs.NoGap"/> while the mob may not act (no gap drawn yet).
-    /// </summary>
-    public readonly float[] ActLeft;
-    /// <summary>The act's whole length (s), drawn when it began: the rig plays it from <see cref="MobActs.TimeIn"/>.</summary>
-    public readonly float[] ActLength;
+    public readonly float[] SwingLeft;
+    public readonly float[] SwingLength;
     /// <summary>The mob's size against its kind's (1; a goalie <see cref="MobGoalie.Scale"/>): drawn, body and kick reach.</summary>
     public readonly float[] Scale;
     /// <summary>Which goal the mob keeps (<see cref="MobGoalie"/>: 0 the one ahead, 1 behind), or −1: a field player.</summary>
@@ -266,11 +217,8 @@ public sealed class MobStore
         Desired = new Vector2[capacity];
         Cooldown = new float[capacity];
         Velocity = new Vector2[capacity];
-        EchoDelay = new float[capacity];
-        MimicVelocity = new Vector2[capacity];
-        MimicSpacing = new Vector2[capacity];
+        ShockSeed = new float[capacity];
         Lift = new float[capacity];
-        Anticipation = new float[capacity];
         Flight = new Vector3[capacity];
         KickPumpkin = new int[capacity];
         KickSpot = new Vector2[capacity];
@@ -279,9 +227,8 @@ public sealed class MobStore
         KickAimMob = new int[capacity];
         KickAimIndex = new int[capacity];
         Rig = new RigState[capacity];
-        Act = new MobAct[capacity];
-        ActLeft = new float[capacity];
-        ActLength = new float[capacity];
+        SwingLeft = new float[capacity];
+        SwingLength = new float[capacity];
         Scale = new float[capacity];
         Goal = new int[capacity];
         SpawnRng = MobRandom.Seed(seed, SpawnStream);
@@ -310,12 +257,9 @@ public sealed class MobStore
         Desired[i] = Vector2.Zero;
         Cooldown[i] = 0f;
         Velocity[i] = Vector2.Zero;
-        uint delayRng = Rng[i] ^ 0x9e3779b9u;
-        EchoDelay[i] = MobRandom.Next01(ref delayRng);
-        MimicSpacing[i] = new Vector2(MobRandom.Next01(ref delayRng), MobRandom.Next01(ref delayRng));
-        MimicVelocity[i] = Vector2.Zero;
+        uint seedRng = Rng[i] ^ 0x9e3779b9u;
+        ShockSeed[i] = MobRandom.Next01(ref seedRng);
         Lift[i] = 0f;
-        Anticipation[i] = 0f;
         Flight[i] = Vector3.Zero;
         KickPumpkin[i] = -1;
         KickSpot[i] = Vector2.Zero;
@@ -324,9 +268,8 @@ public sealed class MobStore
         KickAimMob[i] = PumpkinKicks.NoHitter;
         KickAimIndex[i] = -1;
         Rig[i] = default;
-        Act[i] = MobAct.None;
-        ActLeft[i] = MobActs.NoGap;
-        ActLength[i] = 0f;
+        SwingLeft[i] = 0f;
+        SwingLength[i] = 0f;
         Scale[i] = 1f;
         Goal[i] = -1;
         return i;
@@ -352,11 +295,8 @@ public sealed class MobStore
         Desired[i] = Desired[last];
         Cooldown[i] = Cooldown[last];
         Velocity[i] = Velocity[last];
-        EchoDelay[i] = EchoDelay[last];
-        MimicSpacing[i] = MimicSpacing[last];
-        MimicVelocity[i] = MimicVelocity[last];
+        ShockSeed[i] = ShockSeed[last];
         Lift[i] = Lift[last];
-        Anticipation[i] = Anticipation[last];
         Flight[i] = Flight[last];
         KickPumpkin[i] = KickPumpkin[last];
         KickSpot[i] = KickSpot[last];
@@ -365,9 +305,8 @@ public sealed class MobStore
         KickAimMob[i] = KickAimMob[last];
         KickAimIndex[i] = KickAimIndex[last];
         Rig[i] = Rig[last];
-        Act[i] = Act[last];
-        ActLeft[i] = ActLeft[last];
-        ActLength[i] = ActLength[last];
+        SwingLeft[i] = SwingLeft[last];
+        SwingLength[i] = SwingLength[last];
         Scale[i] = Scale[last];
         Goal[i] = Goal[last];
     }

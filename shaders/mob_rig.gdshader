@@ -27,9 +27,7 @@ mat4 bone_matrix(int id, int b) {
 void vertex() {
 	mat4 a = bone_matrix(INSTANCE_ID, int(CUSTOM0.x + 0.5));
 	mat4 b = bone_matrix(INSTANCE_ID, int(CUSTOM0.y + 0.5));
-	// Broken apart (INSTANCE_CUSTOM.x, MobRig.Shatter): each vertex goes with its main bone only, so
-	// the pieces come apart whole instead of stretching across the joints.
-	float share = INSTANCE_CUSTOM.x > 0.5 ? step(0.5, CUSTOM0.z) : CUSTOM0.z;
+	float share = CUSTOM0.z;
 	mat4 skin = a * share + b * (1.0 - share);
 	VERTEX = (skin * vec4(VERTEX, 1.0)).xyz;
 	// Not the inverse transpose: off by a few degrees under the squash, unseen on these matte bones.

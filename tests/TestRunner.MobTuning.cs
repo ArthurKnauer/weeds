@@ -22,18 +22,11 @@ public partial class TestRunner
             ("a negative weight", k => k.Brain.WaitWeight = -0.1f),
             ("Beta a of 0", k => k.Brain.TurnBetaA = 0),
             ("a negative radius", k => k.Radius = -0.3f),
-            ("a squash beyond MaxSquash", k => k.MimicSquash = 0.95f),
             ("a shock squash beyond MaxShockSquash", k => k.ShockSquash = 0.6f),
-            ("a negative act gap", k => k.ActGapMinSeconds = -1f),
-            ("a negative act weight", k => k.HeadSpinWeight = -0.5f),
             ("a negative stun", k => k.StunSeconds = -1f),
-            ("a negative squashed time", k => k.SquashedSeconds = -1f),
-            ("a negative stomp bounce", k => k.StompBounce = -0.5f),
             ("a negative knock back", k => k.StunKnockMinMeters = -1f),
-            ("a negative shatter lift", k => k.ShatterLift = -1f),
-            ("an infinite shatter spin", k => k.ShatterSpinDegrees = float.PositiveInfinity),
-            ("a negative steal radius", k => k.StealRadius = -1f),
-            ("a negative steal ball radius", k => k.StealBallRadius = -1f),
+            ("an infinite shock roll", k => k.ShockRollDegrees = float.PositiveInfinity),
+            ("a negative punt", k => k.KickPuntMeters = -1f),
             ("a NaN time", k => k.NapMinSeconds = float.NaN),
             ("an infinite pitch", k => k.NapPitchDegrees = float.PositiveInfinity),
         };
@@ -51,8 +44,16 @@ public partial class TestRunner
         Check(fine.Validate().Count == 0, $"min above max, a front nap or a spin to the right: {string.Join(" ", fine.Validate())}");
     }
 
-    /// <summary>The skeleton's settings that went: the collapse (task 19) and its rattle (task 20, now the shock's ShockRollDegrees and ShockHz).</summary>
-    private static readonly string[] RemovedSkeletonKeys = ["CollapseMinSpeed", "CollapseSeconds", "CollapseSquash", "RattleDegrees", "RattleHz"];
+    /// <summary>
+    /// The skeleton's settings that went: the collapse (task 19), its rattle (task 20, now the shock's ShockRollDegrees and
+    /// ShockHz), and the copying, acts and stomp (2026-11-05, docs/soccer.md).
+    /// </summary>
+    private static readonly string[] RemovedSkeletonKeys =
+    [
+        "CollapseMinSpeed", "CollapseSeconds", "CollapseSquash", "RattleDegrees", "RattleHz",
+        "MimicRadius", "EchoDelayMaxSeconds", "MimicWalkSpeed", "HeadBobWeight", "ActGapMinSeconds", "SquashedSeconds", "StompBounce",
+        "ShatterLift", "KickPlayerPrecedence",
+    ];
 
     [Test("Mobs tab: each kind's settings act live, save per kind, reject bad values; old keys become the skeleton's, removed ones are ignored")]
     private async Task MobTuningPerKind()
@@ -66,40 +67,43 @@ public partial class TestRunner
             await NextFrame();
             MobKindSettings skeleton = mobs.KindSettings(MobKind.Skeleton);
             MobKindSettings zombie = mobs.KindSettings(MobKind.Zombie);
-            MobKindSettings tree = mobs.KindSettings(MobKind.Tree);
-            float zombieWalk = zombie.Brain.WalkSpeed, creep = tree.CreepSpeed;
+            MobKindSettings mummy = mobs.KindSettings(MobKind.Mummy);
+            float zombieWalk = zombie.Brain.WalkSpeed, nap = mummy.NapMinSeconds;
             Check(!ReferenceEquals(skeleton.Brain, zombie.Brain), "each kind has its own wander brain settings");
 
             // A file saved before task 9: the skeleton's brain under [Mobs], next to the count.
             var old = new ConfigFile();
             old.SetValue("Mobs", "WalkSpeed", 0.7f);
             old.SetValue("Mobs", "TurnBetaB", 9);
-            old.SetValue("Mobs.zombie", "StealRadius", 2.5f);
+            old.SetValue("Mobs.zombie", "KickPuntMeters", 2.5f);
+            old.SetValue("Mobs.zombie", "StealRadius", 2.5f); // removed with the steal
             old.SetValue("Mobs.mummy", TuningLayout.MobSpawnWeight, 0.9f);
-            old.SetValue("Mobs.tree", "CreepSpeed", -1f); // out of range: kept out
-            old.SetValue("Mobs.tree", "WatchRadius", 3f);
-            // The collapse's keys, removed in spooky-mobs task 19 (the rattle's in task 20, renamed for
-            // the shock), beside a key that still exists.
+            old.SetValue("Mobs.mummy", "NapMinSeconds", -1f); // out of range: kept out
+            old.SetValue("Mobs.mummy", "WakeRadius", 3f);
+            old.SetValue("Mobs.tree", "WatchRadius", 3f); // the tree went (2026-11-05)
+            // The removed keys (the collapse's in spooky-mobs task 19, the rattle's in task 20, renamed for
+            // the shock, the copycat's, acts' and stomp's on 2026-11-05), beside a key that still exists.
             foreach (string removed in RemovedSkeletonKeys)
                 old.SetValue("Mobs.skeleton", removed, 0.6f); // valid then, and not a default
-            old.SetValue("Mobs.skeleton", "MimicRadius", 12f);
+            old.SetValue("Mobs.skeleton", "StunSeconds", 1.5f);
             panel.ApplyValues(old);
 
             Check(skeleton.Brain.WalkSpeed == 0.7f, $"the old WalkSpeed key sets the skeleton's walk speed: {skeleton.Brain.WalkSpeed}");
             Check(skeleton.Brain.TurnBetaB == 9, $"the old TurnBetaB key (an int) sets the skeleton's: {skeleton.Brain.TurnBetaB}");
             Check(zombie.Brain.WalkSpeed == zombieWalk, "the old keys leave the other kinds alone");
-            Check(zombie.StealRadius == 2.5f, $"the zombie's steal radius is the one the brain reads: {zombie.StealRadius}");
+            Check(zombie.KickPuntMeters == 2.5f, $"the zombie's punt is the one the brain reads: {zombie.KickPuntMeters}");
             Check(mobs.KindWeight(MobKind.Mummy) == 0.9f, $"the mummy's spawn weight: {mobs.KindWeight(MobKind.Mummy)}");
-            Check(tree.CreepSpeed == creep, $"a negative creep speed is rejected, the tree keeps {creep}: {tree.CreepSpeed}");
-            Check(tree.WatchRadius == 3f, "the tree's watch radius is set");
-            Check(skeleton.MimicRadius == 12f, $"a file with the collapse's removed keys still loads the others: mimic radius {skeleton.MimicRadius}");
+            Check(mummy.NapMinSeconds == nap, $"a negative nap is rejected, the mummy keeps {nap}: {mummy.NapMinSeconds}");
+            Check(mummy.WakeRadius == 3f, "the mummy's wake radius is set");
+            Check(skeleton.StunSeconds == 1.5f, $"a file with removed keys still loads the others: stun {skeleton.StunSeconds}");
 
             ConfigFile saved = panel.ChangedValues();
             Check(!saved.HasSectionKey("Mobs", "WalkSpeed"), "the old key is not saved again");
             Check(saved.HasSectionKey("Mobs.skeleton", "WalkSpeed") && saved.HasSectionKey("Mobs.skeleton", "TurnBetaB"), "the skeleton's keys are saved in its section");
-            Check(saved.HasSectionKey("Mobs.zombie", "StealRadius") && saved.HasSectionKey("Mobs.mummy", TuningLayout.MobSpawnWeight)
-                && saved.HasSectionKey("Mobs.tree", "WatchRadius"), "each kind's values are saved in its section");
-            Check(!saved.HasSectionKey("Mobs.tree", "CreepSpeed"), "the rejected value is not saved");
+            Check(saved.HasSectionKey("Mobs.zombie", "KickPuntMeters") && saved.HasSectionKey("Mobs.mummy", TuningLayout.MobSpawnWeight)
+                && saved.HasSectionKey("Mobs.mummy", "WakeRadius"), "each kind's values are saved in its section");
+            Check(!saved.HasSectionKey("Mobs.mummy", "NapMinSeconds"), "the rejected value is not saved");
+            Check(!saved.HasSection("Mobs.tree") && !saved.HasSectionKey("Mobs.zombie", "StealRadius"), "the tree's or the steal's keys are saved again");
             foreach (string removed in RemovedSkeletonKeys)
                 Check(!saved.HasSectionKey("Mobs.skeleton", removed), $"the removed key {removed} is saved again");
 
@@ -111,7 +115,7 @@ public partial class TestRunner
 
             panel.ResetAll();
             Check(panel.ChangedValues().GetSections().Length == 0, "reset all returns every kind's value and the mix to their defaults");
-            Check(skeleton.Brain.WalkSpeed != 0.7f && zombie.StealRadius != 2.5f, "reset all reaches the kinds' settings");
+            Check(skeleton.Brain.WalkSpeed != 0.7f && zombie.KickPuntMeters != 2.5f, "reset all reaches the kinds' settings");
         }
         finally
         {

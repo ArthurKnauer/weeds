@@ -3,11 +3,11 @@ using Godot;
 
 namespace Meadow.Tests;
 
-// Tests of the skeleton's copycat (docs/spooky-mobs.md, task 5), from hand-made senses:
-// within the mimic radius it copies the player's crouch (a squash) and turns to face it,
-// and a jump no longer startles it (the echo copies jumps and sideways steps,
-// TestRunner.MobRig.cs); the moving player touching it leaves it copying (the collapse
-// went in task 19; its rattle became the stun's shake, TestRunner.MobStun.cs). Marked [Test], run by TestRunner.
+// Tests of the skeleton and the zombie away from the ball, from hand-made senses: a player
+// jump never makes them hop (the mummy hops), and time stopped or their steps change and
+// allocate nothing. The copycat (copying the player's crouch, turn, strafe and jump) and
+// its tests went on 2026-11-05 for the soccer plan (docs/soccer.md); the stun's shake is in
+// TestRunner.MobStun.cs. Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     private const float SkeletonDt = 1f / 60f;
@@ -19,149 +19,35 @@ public partial class TestRunner
             MobBrain.Decide(store, kinds, senses, SkeletonDt);
     }
 
-    [Test("Skeleton mimic: within 15 m it turns to face the player, farther ones and other kinds don't")]
-    private static void SkeletonMimicsHeading()
+    [Test("Skeleton: a player jump makes no skeleton or zombie hop, at any distance; a mummy within 6 m hops")]
+    private static void SkeletonNeverHops()
     {
-        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 5f, 14f, 16f, 40f);
-        MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
-        Check(skeleton.MimicRadius == 15f, $"mimic radius {skeleton.MimicRadius} m, the plan says 15 m");
-        const float playerHeading = 2.5f;
-        var senses = new MobSenses { Player = Vector2.Zero, Heading = playerHeading, PlayerRadius = 0.3f };
-
-        DecideFrames(store, kinds, senses, 2);
-        Check(store.Action[0] == MobAction.Mimic && store.Action[1] == MobAction.Mimic,
-            $"skeletons at 5 m and 14 m: {store.Action[0]}, {store.Action[1]}, expected Mimic");
-        Check(store.Action[2] == MobAction.Wait && store.Action[3] == MobAction.Wait,
-            $"skeletons at 16 m and 40 m: {store.Action[2]}, {store.Action[3]}, expected to keep waiting");
-
-        // It turns at its mimic turn rate, standing, and ends facing the player.
-        float maxTurn = Mathf.DegToRad(skeleton.MimicTurnRateDegrees) * SkeletonDt;
-        for (int n = 0; n < 120; n++)
-        {
-            float before = store.Heading[0];
-            MobBrain.Decide(store, kinds, senses, SkeletonDt);
-            float turned = Mathf.Abs(MobBrain.WrapAngle(store.Heading[0] - before));
-            Check(turned <= maxTurn + 1e-5f, $"a mimicking skeleton turned {Mathf.RadToDeg(turned):F2}° in a frame, more than its rate");
-            Check(store.Desired[0] == Vector2.Zero && store.Desired[1] == Vector2.Zero, "a mimicking skeleton wants to move");
-        }
-        for (int i = 0; i < 2; i++)
-        {
-            float toPlayer = MobBrain.HeadingTo(senses.Player - store.Position[i], 0f);
-            Check(Mathf.Abs(MobBrain.WrapAngle(store.Heading[i] - toPlayer)) < 1e-4f,
-                $"skeleton {i} faces {store.Heading[i]:F3}, the player lies at {toPlayer:F3}");
-        }
-        Check(store.Heading[2] == 0f && store.Heading[3] == 0f, "a skeleton out of reach turned");
-        Check(MobPose.Of(store, 0, skeleton).IsZero, "a mimicking skeleton isn't upright while the player stands");
-
-        // It follows the player moving round it, whatever way the player looks.
-        DecideFrames(store, kinds, senses with { Player = store.Position[0] + new Vector2(0f, -3f), Heading = -1f }, 120);
-        Check(Mathf.Abs(MobBrain.WrapAngle(store.Heading[0] - Mathf.Pi)) < 1e-4f, $"skeleton faces {store.Heading[0]:F3} with the player behind it (−Z), expected π");
-
-        // Other kinds don't copy.
-        for (int k = 0; k < MobKinds.Count; k++)
-        {
-            if (MobKinds.IsSkeletal((MobKind)k))
-                continue;
-            (MobStore other, _) = MobsAt((MobKind)k, 5f);
-            DecideFrames(other, kinds, senses, 60);
-            // (An unwatched tree turns, though, to face the player and creep, task 8.)
-            Check(other.Action[0] != MobAction.Mimic && (other.Heading[0] == 0f || (MobKind)k == MobKind.Tree),
-                $"a {MobKinds.Name((MobKind)k)} at 5 m does {other.Action[0]}, heading {other.Heading[0]}");
-        }
-
-        // The player walking off: it lets go (beyond the radius plus the margin) and wanders.
-        DecideFrames(store, kinds, senses with { Player = new Vector2(-100f, 0f) }, 2);
-        Check(store.Action[0] is MobAction.Walk or MobAction.Turn or MobAction.Wait,
-            $"with the player 105 m away the skeleton does {store.Action[0]}, expected a wander action");
-        // ... but not just past the rim: a player at 15.5 m still holds it.
-        (MobStore rim, _) = MobsAt(MobKind.Skeleton, 14f);
-        DecideFrames(rim, kinds, senses, 2);
-        DecideFrames(rim, kinds, senses with { Player = new Vector2(-1.5f, 0f) }, 10);
-        Check(rim.Action[0] == MobAction.Mimic, $"at 15.5 m (radius + {MobBrain.MimicLetGo} m let-go) the skeleton does {rim.Action[0]}");
-    }
-
-    [Test("Skeleton mimic: a player jump makes no startle hop (the echo copies it), nor does it a zombie at 10 m")]
-    private static void SkeletonMimicsJump()
-    {
-        // 10 m: beyond the startle radius (6 m), within the mimic radius. Without an echo nothing copies the jump.
-        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 10f, 3f, 16f);
         var standing = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f };
-        DecideFrames(store, kinds, standing, 2);
-        MobBrain.Decide(store, kinds, standing with { Jumped = true }, SkeletonDt);
-        Check(store.Action[0] == MobAction.Mimic && store.Action[1] == MobAction.Mimic,
-            $"skeletons at 10 m and 3 m do {store.Action[0]}, {store.Action[1]} after a jump, expected Mimic (no startle hop)");
-        Check(store.Action[2] == MobAction.Wait, $"a skeleton at 16 m does {store.Action[2]} after a jump, expected to keep waiting");
-
-        // A mummy at 10 m doesn't hop (only the startle radius).
-        (MobStore mummy, _) = MobsAt(MobKind.Mummy, 10f);
-        MobBrain.Decide(mummy, kinds, standing with { Jumped = true }, SkeletonDt);
-        Check(mummy.Action[0] == MobAction.Wait, $"a mummy at 10 m does {mummy.Action[0]} after a jump");
-    }
-
-    [Test("Skeleton mimic: it squashes to ~0.6 of its height while the player crouches, and stands up again")]
-    private static void SkeletonMimicsCrouch()
-    {
-        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 8f, 16f);
-        MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
-        var standing = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f };
-        var crouching = standing with { Crouching = true };
-        DecideFrames(store, kinds, crouching, 60);
-        MobPose pose = MobPose.Of(store, 0, skeleton);
-        Check(store.Action[0] == MobAction.Mimic, $"the skeleton at 8 m does {store.Action[0]}");
-        Check(pose.Squash is > 0.35f and < 0.45f && pose.Hop == 0f && pose.Pitch == 0f && pose.Roll == 0f,
-            $"crouch copy: pose {pose}, expected a squash of ~0.4 (0.6 tall) only");
-        Check(MobPose.Of(store, 1, skeleton).IsZero, "a skeleton at 16 m squashes for a crouch");
-
-        // It eases into the squash rather than snapping (more than a frame).
-        (MobStore easing, _) = MobsAt(MobKind.Skeleton, 8f);
-        DecideFrames(easing, kinds, crouching, 3);
-        float early = MobPose.Of(easing, 0, skeleton).Squash;
-        Check(early > 0f && early < skeleton.MimicSquash, $"two frames into a crouch the squash is {early}, expected between 0 and {skeleton.MimicSquash}");
-
-        DecideFrames(store, kinds, standing, 60);
-        Check(MobPose.Of(store, 0, skeleton).IsZero, $"after the player stood up: pose {MobPose.Of(store, 0, skeleton)}, expected upright");
-    }
-
-    [Test("Skeleton touch: a moving player touching it (or pressing into it) leaves it mirroring, upright")]
-    private static void SkeletonTouchKeepsMimicking()
-    {
-        // The collisions hold the two at the radii (task 18); before task 19 a moving player
-        // that close knocked it over. Touching, a bit inside and just apart: all keep copying.
-        float touch = MobKindSettings.Defaults()[(int)MobKind.Skeleton].Radius + 0.3f;
-        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, touch - 0.1f, touch, touch + 0.005f, touch + 0.1f);
-        MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
-        var standing = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f };
-        DecideFrames(store, kinds, standing, 2);
-        foreach ((string what, MobSenses senses) in new[]
+        foreach (MobKind kind in new[] { MobKind.Skeleton, MobKind.Zombie })
         {
-            ("walking", standing with { Speed = 4.2f }),
-            ("sprinting", standing with { Speed = 8f }),
-            ("walking while crouched", standing with { Speed = 2f, Crouching = true }),
-        })
-        {
-            for (int n = 0; n < 180; n++)
+            (MobStore store, MobKindSettings[] kinds) = MobsAt(kind, 1f, 3f, 5f, 10f);
+            for (int n = 0; n < 120; n++)
             {
-                MobBrain.Decide(store, kinds, senses, SkeletonDt);
+                MobBrain.Decide(store, kinds, standing with { Jumped = n % 10 == 0 }, SkeletonDt);
                 for (int i = 0; i < store.Count; i++)
-                {
-                    Check(store.Action[i] == MobAction.Mimic, $"{what}: skeleton {i} touching the player does {store.Action[i]}, expected Mimic");
-                    MobPose pose = MobPose.Of(store, i, skeleton);
-                    Check(pose.Roll == 0f && pose.Squash <= skeleton.MimicSquash + 1e-6f,
-                        $"{what}: skeleton {i} touching the player has pose {pose}, expected at most the copied crouch");
-                }
+                    Check(store.Action[i] != MobAction.Startled, $"a {MobKinds.Name(kind)} {store.Position[i].Length()} m from a jump hopped");
             }
         }
+        (MobStore mummies, MobKindSettings[] all) = MobsAt(MobKind.Mummy, 3f, 10f);
+        MobBrain.Decide(mummies, all, standing with { Jumped = true }, SkeletonDt);
+        Check(mummies.Action[0] == MobAction.Startled, $"a mummy at 3 m does {mummies.Action[0]} after a jump, expected Startled");
+        Check(mummies.Action[1] == MobAction.Wait, $"a mummy at 10 m does {mummies.Action[1]} after a jump, expected to keep waiting");
     }
 
-    [Test("Skeleton: with time stopped, a touch, a crouch, a jump or a turn change nothing")]
+    [Test("Skeleton: with time stopped, a jump, an attack or a turn change nothing")]
     private static void SkeletonTimeStop()
     {
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 0.4f, 8f, 14f);
-        var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f };
-        DecideFrames(store, kinds, senses with { Crouching = true, Heading = 1f }, 10); // mimicking, half turned, squashing
+        var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f, PlayerHeight = 1.7f };
+        DecideFrames(store, kinds, senses, 90); // wandering
         MobAction[] action = (MobAction[])store.Action.Clone();
         float[] heading = (float[])store.Heading.Clone(), left = (float[])store.Left.Clone();
-        var everything = senses with { Speed = 5f, Jumped = true, Crouching = false, Heading = -2f };
+        var everything = senses with { Jumped = true, Attack = AttackSphere.InFront(Vector3.Zero, 0f, 1.1f, 1.2f, 0.9f) };
         for (int n = 0; n < 10; n++)
             MobBrain.Decide(store, kinds, everything, 0f);
         for (int i = 0; i < store.Count; i++)
@@ -169,28 +55,19 @@ public partial class TestRunner
                 $"mob {i} changed with time stopped: {store.Action[i]} {store.Heading[i]} {store.Left[i]}");
     }
 
-    [Test("Skeleton: mimic and the echoed moves allocate nothing")]
+    [Test("Skeleton: wandering and stunned steps allocate nothing")]
     private static void SkeletonStepAllocatesNothing()
     {
-        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 0.4f, 0.5f, 3f, 8f, 12f, 14.5f, 20f, 40f);
-        // A player strafing and jumping in the echo, so the copies move and lift.
-        var echo = new PlayerEcho();
-        for (int n = 0; n <= 60; n++)
-            echo.Record(n * SkeletonDt, new EchoSample(1f, n % 20 == 0, false));
-        var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f, Echo = echo, Time = 60 * SkeletonDt };
+        (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 0.4f, 0.5f, 1.2f, 3f, 8f, 12f, 14.5f, 20f, 40f);
+        var senses = new MobSenses { Player = Vector2.Zero, PlayerRadius = 0.3f, PlayerHeight = 1.7f };
+        AttackSphere hit = AttackSphere.InFront(Vector3.Zero, 0f, 1.1f, 1.2f, 0.9f);
         for (int step = 0; step < 10; step++)
             MobBrain.Decide(store, kinds, senses, SkeletonDt);
         int seen = 0; // a bit per action
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int step = 0; step < 300; step++)
         {
-            var now = senses with
-            {
-                Jumped = step % 40 == 0,
-                Crouching = step % 100 < 50,
-                Speed = step % 150 == 75 ? 4f : 0f,
-                Heading = step * 0.01f,
-            };
+            var now = senses with { Jumped = step % 40 == 0, Attack = step % 100 == 0 ? hit : default };
             MobBrain.Decide(store, kinds, now, SkeletonDt);
             for (int i = 0; i < store.Count; i++)
             {
@@ -200,6 +77,6 @@ public partial class TestRunner
         }
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Check(allocated == 0, $"300 skeleton steps allocated {allocated} bytes");
-        Check((seen & (1 << (int)MobAction.Mimic)) != 0, "no skeleton mimicked in the allocation test");
+        Check((seen & (1 << (int)MobAction.Stunned)) != 0, "no skeleton was stunned in the allocation test");
     }
 }

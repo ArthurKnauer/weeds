@@ -104,16 +104,16 @@ before the rest goes on.
 
 ### 1. Clearing up
 
-- [ ] Remove the tree kind (`MobKind.Tree`, its brain, settings, tuning,
+- [x] Remove the tree kind (`MobKind.Tree`, its brain, settings, tuning,
   tests, mesh and asset references).
-- [ ] Remove the skeletons' and zombies' copying (mimic, echo), acts,
+- [x] Remove the skeletons' and zombies' copying (mimic, echo), acts,
   startle, stomp and squash, and the zombie's steal, with their tests,
   settings and tuning entries. Keep the stun (Death's hit and fast balls
   still stun), the goalies, the collisions, the rig and the kick planner
   (task 3 replaces it).
-- [ ] One ball (`BallCount` 1, at the centre spot), 0.55 m across.
-- [ ] Mummies: a few (6) wander outside the pitch and never onto it.
-- [ ] Build, unit tests, a default-view screenshot.
+- [x] One ball (`BallCount` 1, at the centre spot), 0.55 m across.
+- [x] Mummies: a few (6) wander outside the pitch and never onto it.
+- [x] Build, unit tests, a default-view screenshot.
 
 ### 2. Teams and positions (test first)
 
@@ -178,3 +178,125 @@ before the rest goes on.
   smoke test's steps that no longer apply changed (the user runs it).
 
 ## Notes from earlier tasks
+
+### Task 1: clearing up (2026-11-05)
+
+- **Removed** (code gone, not parked; git has it): the tree (`MobKind.Tree`,
+  `MobAction.Creep`, `MobBrain.Watched`, the `Watch*`/`Creep*` settings, its
+  F7 page, `tests/TestRunner.MobTree.cs`, `assets/mobs/tree.obj` + `.import`,
+  its entry in `tools/export_spooky_mobs.py`, `--mob-kind=tree`);
+  `MobKinds.Count` is 3, every per-kind array has three entries
+  (`FieldCounts` [11, 11, 6], `KindWeights` [1, 0, 0], `PlanWeights`
+  [0.35, 0.3, 0.2], which now sum to 0.85). Copying the player
+  (`MobAction.Mimic`, `scripts/PlayerEcho.cs`, `MobBrain.Echo`/`Approach`/
+  `BeginMimic`, `MimicVelocity`, `MimicSpacing`, `EchoDelay`, the store's
+  `Anticipation`, every `Mimic*`/`Echo*`/`AnticipationSeconds` setting,
+  `PlayerController.MoveInput`). The acts (`scripts/MobActs.cs`, `MobAct`,
+  the act weights and gaps, the rig's head bob, waddle and spin,
+  `tests/TestRunner.MobActs.cs`). The stomp (`MobAction.Squashed`,
+  `MobBrain.Stomped`/`Gone`, `SquashedSeconds`, `Shatter*`, `StompBounce`,
+  `MobRig.Shatter`, `MobBody.Has`, `MobEventKind.Squashed`, the oof sound and
+  `assets/sounds/skeleton_oof.wav`, `PlayerController.Fall`/`Bounce`,
+  `PlayerJump.Launched`, `MobSenses.PlayerFall`, `MobSpawning.RespawnField`,
+  `tests/TestRunner.MobStomp.cs`). The zombie's steal (`StealRadius`,
+  `StealBallRadius`, `MobUtility.StealScore`/`Steals`). The kick at the
+  player (`KickAtPlayer`, `KickPlayerPrecedence`, `Pumpkins.ChestHeight`).
+  `MobSenses` lost the camera's view (`Camera`, `View`, `Eye`, `Look`, the
+  half-view angles, `IsWatched`) and `Crouching`, `Speed`, `Heading`, `Echo`,
+  `Time`: no brain read them any more (task 6 may want the view back).
+- **What's left of the brain** (`MobBrain.Decide`): the player's hit stuns a
+  skeleton or zombie (`Stunned`, knocked back; `StunFrom` for fast balls);
+  then per kind: the goalies guard (`MobGoalie`), field players that strayed
+  10 m out walk back (`ReturnToField`, `Return`), skeletons and zombies never
+  hop; the mummy naps, wakes, hops at a jump within 6 m, bonks. Actions:
+  `Walk`, `Turn`, `Wait`, `Startled`, `Dizzy`, `Nap`, `Woken`, `Stunned`,
+  `Kick`, `Return`, `Guard`. At the end `MobUtility.Choose`: the goalies take
+  the balls in their zone first, then the bands are a moving ball (3), a
+  still ball within 10 m (2) and wandering (0, the wander table). Nobody
+  copies or acts, so a field player with no ball wanders.
+- **The kick planner** (for task 3 to replace): `MobUtility.Choose` (who goes
+  for which ball, `Track`, `Aim`: the nearest team-mate 6–30 m from the ball,
+  the zombie a random one, `KickPassRandom`, kept; else a punt 12 m on; a
+  goalie toward the field centre), `MobBrain.BeginKick`/`Kick`/`KickStand`/
+  `KickWaypoint`, `PumpkinKicks.Lead`/`LowAt`/`Launch`, and
+  `Pumpkins.OnHappened` (the throw on `MobEventKind.Kicked`, now always to
+  the ground at `MobEvent.Aim`). **The swing** is no act any more:
+  `MobStore.SwingLeft`/`SwingLength` (`MobBrain.Swinging`, `SwingTime`; any
+  `Begin` ends a swing), drawn by the rig's kick layer (`RigState.KickBlend`/
+  `KickTime`/`KickLength`, `RigDrive.KickTime`/`KickLength`, `MobRig.KickSwing`,
+  `MobRig.KickContactShare` 0.55). Task 3's snow-angel arms can be a layer the
+  same way (`Pose` lays the shock and the kick on top of the springs).
+  `RigDrive.Anticipation` (the rig's crouch before a jump) is kept but always
+  0 from `Mobs`. `MobStore.ShockSeed` replaces `EchoDelay` (the same draw,
+  so the shock looks as before).
+- **The ball:** `PumpkinKicks.Radius` 0.275 m (0.55 m across; the one place it
+  is set: `MeshScale` = `Radius` / 0.15, 1.83, and the collider, the stand
+  gap, the foot's reach round it, the hit's reach and the bounce sound all
+  follow it). `Pumpkins.BallCount` 1 (no override in `scenes/main.tscn`); the
+  first ball lies on the field's centre (`OnFieldPlaced`), any more are
+  scattered as before; a scored ball lies anew on the centre spot
+  (`FreeSpot`, unless another ball lies within 15 m of it). Adapted: the
+  ghost carries it `GhostFlight.CarryOffset` = 0.6 m + `Radius` in front (its
+  near side where the big ball's was). Kept and noted: `KickHeight` 1.2 m
+  (the foot's reach, not the ball's), the goalie's jump test (by the ball's
+  bottom), the light (5 m, 1.5), the 9 × 9 m ground patch, `MobBodyReach`.
+- **The ball lies at the player's feet at the start.** The player spawns on
+  the field's middle, which is the centre spot, so the ball starts inside the
+  player's capsule and the player's body shoves it (not seen in game; the
+  user should look). Its light under the camera also costs **0.056 ms of
+  grass** in the bench view: grass 0.550 ms, at the 0.55 ms budget, so
+  `--bench` exits 1 most runs (0.494 ms with the ball moved off the spawn;
+  `docs/perf/2026-11-05-mob-rig-shatter-gone/notes.md`). Task 5 moves the
+  player to its team's side, which ends both; until then a smaller light for
+  the smaller ball would help (the user's call; not changed here).
+- **Mummies round the pitch:** `Mobs.MummyCount` 6 (an export like
+  `SkeletonCount`). `MobSpawning.FillField` places them after the teams, so
+  the teams' draws are unchanged, one by one in the band 5–25 m outside the
+  field's edges (`MobSpawnSettings.FieldOutsideFrom`/`To`,
+  `PlayingField.RandomPointAround`, uniform per area). `MobKinds.KeepsOffPitch`
+  (the mummy) gives them walls in `MobMotion.Step`, near the player or far:
+  the field widened by `MobMotion.PitchWall` (2 m), which they never step
+  into, and, my addition so they stay round the pitch instead of drifting
+  off over the minutes, the field widened by `PitchOuterWall` (40 m), which
+  they never step out of (`MobMotion.WallCrossed`; a mob on the wrong side of
+  a wall moves freely). A blocked step stays put and `MobBrain.HitWall` turns
+  it away: a mummy bonks and gets dizzy as at a boulder (the funny one), then
+  turns into the half-plane away from the wall, which never leads back into
+  it (the widened field is convex). `ReturnToField` stays the skeletal kinds'.
+  Tested first: *Mummy: round the pitch it never steps onto the field ...*
+  (40 mummies, 15 minutes, near and far) and *... walking straight at the
+  pitch it stops at its wall, bonks ...* failed before the walls, pass now.
+- **Nobody respawns in the field** (`Respawn` returns 0 there): the counts
+  change only by a refill (an F7 count or seed change).
+- **Shader:** `shaders/mob_rig.gdshader` no longer reads `INSTANCE_CUSTOM`
+  (the shatter's rigid pieces); the MultiMesh still has its custom data, left
+  at 0 (`PackInstance` lost its `custom` argument). Bench (`--bench-steps=mobs`,
+  twice before and after): mobs 0.102 / 0.101 → 0.101 / 0.102 ms, the default
+  screenshot identical before and after.
+- **F7:** the skeleton's and zombie's pages lost *Copycat*, *Acts*, *Stomp* and
+  the zombie's steal; their body section is the radius only (*it never hops*;
+  the startle rows did nothing for them); the mummy's bonk says it is also the
+  pitch's wall; the Tree page is gone. Old saved keys of removed settings
+  (and a `[Mobs.tree]` section) are ignored (tested). Seen in `--tune=skeleton`
+  and `--tune=mummy` screenshots.
+- **Tests:** 235 pass, 2 fail outside this task: *Gait ... natural cadence*
+  (the walk speed doubled in e231f8b) and *Grass cut map ... folded quad*
+  (untouched code). Removed with their features: the act, stomp, tree, echo,
+  copycat, steal and view-cone tests. Changed for good reason: the field fill
+  (now with the mummies' band, nobody respawns), the goalie fill (no
+  replacement), the stun tests (waiting, not mirroring, before and after a
+  hit), the utility bands (no copying band) and aim (a pass even when the
+  player hit the ball last), the kick from behind (it faces a team-mate),
+  the kind tests (three kinds, weights over their sum), the main-scene count
+  (6 mummies), the ghost's two-ball fetch (sets `BallCount` 2). New: the band
+  round the field, the walls, the ball on the centre spot at 0.55 m.
+- **Smoke test:** no step touches the mobs; nothing changed there. The user
+  may run `-- --only=movement,tuning` (the player's movement code lost the
+  stomp's fall and bounce; the Mobs pages changed).
+- **Docs:** `docs/spooky-mobs.md` (*Decisions*, *Behaviours*, *Rig and echo*;
+  task notes left as written), `README.md` (controls, flags), `docs/todo.md`
+  (tree and stomp items), `assets/mobs/LICENSE.md`. `docs/done.md` is task 7's.
+- **For the next tasks:** the field players still spawn in random teams of
+  1–4 (`FieldTeamMin`/`Max`), task 2 replaces that. The ball at the player's
+  feet (above) holds until task 5. `MobUtility.Band` and `Overridable` are
+  where a team brain would plug in or replace the choice.

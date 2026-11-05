@@ -124,6 +124,7 @@ public partial class TestRunner
         try
         {
             var pumpkins = main.GetNode<Pumpkins>("Mobs/Pumpkins");
+            pumpkins.BallCount = 2; // one by default (docs/soccer.md): two to fetch one after the other
             var ghosts = main.GetNode<Ghosts>("Ghosts");
             for (int frame = 0; frame < 8 && pumpkins.Count == 0; frame++)
                 await NextFrame();

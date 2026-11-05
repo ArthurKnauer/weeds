@@ -6,7 +6,7 @@ namespace Meadow.Tests;
 // Tests of the player's attack and the skeleton's stun (docs/spooky-mobs.md, task 20): the
 // hit sphere against a skeleton's body, the click that counts (mouse captured, a cooldown,
 // held down it goes on), the stun (knocked back 2–3 m plus the player's speed towards it, then
-// no step, lift, turn or copy for 2 s, then it acts again; a second hit restarts it), the health
+// no step, lift or turn for 2 s, then it wanders again; a second hit restarts it), the health
 // two hits take, and its look, the shock layer of the rig and the body's shake. Marked [Test],
 // run by TestRunner.
 public partial class TestRunner
@@ -131,56 +131,39 @@ public partial class TestRunner
         return travelled;
     }
 
-    /// <summary>
-    /// Senses of a player at the origin facing +X whose echo presses right (+Z) and jump in every
-    /// frame: a copying skeleton steps, and jumps again as soon as it lands.
-    /// </summary>
-    private static MobSenses StrafingJumper()
-    {
-        var echo = new PlayerEcho();
-        for (int n = 0; n <= 60; n++)
-            echo.Record(n * StunDt, new EchoSample(1f, true, false));
-        return new MobSenses
-        {
-            Player = Vector2.Zero, Heading = Mathf.Pi / 2f, PlayerRadius = 0.3f, PlayerHeight = 1.73f,
-            Echo = echo, Time = 60 * StunDt,
-        };
-    }
+    /// <summary>Senses of a player at the origin (facing +X: <see cref="HitAlongX"/>), standing.</summary>
+    private static MobSenses StunSenses() => new() { Player = Vector2.Zero, PlayerRadius = 0.3f, PlayerHeight = 1.73f };
 
-    [Test("Skeleton stun: struck mid-jump it flies back and lands, stands for the rest of 2 s (no turn or crouch), then mirrors again")]
+    [Test("Skeleton stun: struck in the air it flies back and lands, stands for the rest of 2 s (no turn), then wanders")]
     private static void SkeletonStunStandsStill()
     {
         // In front (hit), out of the sphere ahead, behind the player.
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 1.5f, 3f, -1.5f);
         MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
         Check(skeleton.StunSeconds == 2f, $"stun {skeleton.StunSeconds} s, the plan says 2 s");
-        // Mirror a sideways step, then place the first skeleton in the air to exercise an airborne hit.
-        MobSenses senses = StrafingJumper();
+        // Waiting; the first skeleton placed in the air to exercise an airborne hit.
+        MobSenses senses = StunSenses();
         DecideFrames(store, kinds, senses, 30);
-        for (int i = 0; i < store.Count; i++)
-            Check(store.Action[i] == MobAction.Mimic && store.Desired[i] != Vector2.Zero && store.Lift[i] == 0f,
-                $"before the hit skeleton {i} does {store.Action[i]}, step {store.Desired[i]}, lift {store.Lift[i]}: expected mirroring on the ground");
 
         store.Lift[0] = 0.4f;
         store.Flight[0] = new Vector3(0f, 1f, 0f);
         float lifted = store.Lift[0];
         MobBrain.Decide(store, kinds, senses with { Attack = HitAlongX }, StunDt);
         Check(store.Action[0] == MobAction.Stunned, $"the skeleton in front does {store.Action[0]} after the hit, expected Stunned");
-        Check(store.Action[1] == MobAction.Mimic && store.Action[2] == MobAction.Mimic,
-            $"out of the sphere and behind the player: {store.Action[1]}, {store.Action[2]}, expected to keep copying");
+        Check(store.Action[1] == MobAction.Wait && store.Action[2] == MobAction.Wait,
+            $"out of the sphere and behind the player: {store.Action[1]}, {store.Action[2]}, expected to keep waiting");
         Check(lifted > 0.1f && store.Lift[0] == lifted && MobPose.Of(store, 0, skeleton).Hop == lifted,
             $"struck in mid-jump {lifted:F3} m up it is at {store.Lift[0]:F3} m: expected to stay up, not drop to the ground");
 
         // Struck in the air it flies back from the player (+X) and falls; landed, it stands. The player
-        // crouches and walks round it meanwhile: a copying one would turn and squash.
-        var round = senses with { Player = new Vector2(0f, 2f), Crouching = true };
+        // walks round it meanwhile and jumps: nothing turns it or makes it hop.
+        var round = senses with { Player = new Vector2(0f, 2f), Jumped = true };
         float heading = store.Heading[0], travelled = 0f, highest = lifted;
         bool landed = false;
         int stunnedFrames = 1;
         for (int n = 0; n < 200 && store.Action[0] == MobAction.Stunned; n++)
         {
             landed |= store.Lift[0] == 0f;
-            Check(store.Anticipation[0] == 0f, $"stunned {n} frames: anticipation {store.Anticipation[0]}");
             Check(store.Heading[0] == heading, $"stunned {n} frames it turned to {store.Heading[0]} from {heading}");
             MobPose pose = MobPose.Of(store, 0, skeleton);
             if (landed)
@@ -205,23 +188,15 @@ public partial class TestRunner
         Check(travelled > 2f - 0.15f && travelled < 3f + 0.15f, $"it flew back {travelled:F2} m, expected 2 … 3 m");
         Check(Mathf.Abs(stunnedFrames * StunDt - 2f) <= 1.5f * StunDt, $"stunned for {stunnedFrames * StunDt:F3} s, expected 2 s");
         DecideFrames(store, kinds, round, 2);
-        Check(store.Action[0] == MobAction.Mimic && store.Desired[0] != Vector2.Zero && store.Lift[0] == 0f,
-            $"after the stun it does {store.Action[0]}, step {store.Desired[0]}, lift {store.Lift[0]}: expected copying again");
-
-        // With the player far off it wanders afterwards.
-        (MobStore alone, _) = MobsAt(MobKind.Skeleton, 1.5f);
-        DecideFrames(alone, kinds, senses, 5);
-        MobBrain.Decide(alone, kinds, senses with { Attack = HitAlongX }, StunDt);
-        DecideFrames(alone, kinds, senses with { Player = new Vector2(500f, 500f) }, (int)(2.1f / StunDt));
-        Check(alone.Action[0] is MobAction.Walk or MobAction.Turn or MobAction.Wait,
-            $"after the stun, with the player 700 m away, it does {alone.Action[0]}, expected a wander action");
+        Check(store.Action[0] is MobAction.Walk or MobAction.Turn or MobAction.Wait && store.Lift[0] == 0f,
+            $"after the stun it does {store.Action[0]}, lift {store.Lift[0]}: expected a wander action on the ground");
     }
 
     [Test("Skeleton stun: struck on the ground it is knocked back 2–3 m plus the player's speed towards it, then stands")]
     private static void SkeletonStunOnTheGround()
     {
         MobKindSettings[] kinds = MobKindSettings.Defaults();
-        var senses = new MobSenses { Player = Vector2.Zero, Heading = Mathf.Pi / 2f, PlayerRadius = 0.3f, PlayerHeight = 1.73f, Attack = HitAlongX };
+        MobSenses senses = StunSenses() with { Attack = HitAlongX };
         float shortest = float.MaxValue, farthest = 0f;
         for (int seed = 0; seed < 20; seed++)
         {
@@ -257,7 +232,7 @@ public partial class TestRunner
     private static void SkeletonStunRestarts()
     {
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 1.5f);
-        MobSenses senses = StrafingJumper();
+        MobSenses senses = StunSenses();
         DecideFrames(store, kinds, senses, 5);
         MobBrain.Decide(store, kinds, senses with { Attack = HitAlongX }, StunDt);
         DecideFrames(store, kinds, senses, 90); // 1.5 s
@@ -279,13 +254,13 @@ public partial class TestRunner
         }
     }
 
-    [Test("Mob events: a stun and a squash are told once, where the skeleton stands; a miss tells nothing")]
+    [Test("Mob events: a stun is told once, where the skeleton stands; a miss tells nothing")]
     private static void MobEventsOfHits()
     {
         var events = new System.Collections.Generic.List<MobEvent>();
         (MobStore store, MobKindSettings[] kinds) = MobsAt(MobKind.Skeleton, 1.5f, 3f);
         store.GroundHeight[0] = 0.7f;
-        MobSenses senses = StrafingJumper();
+        MobSenses senses = StunSenses();
         MobBrain.Decide(store, kinds, senses, StunDt, events);
         Check(events.Count == 0, $"no attack told {events.Count} events");
         MobBrain.Decide(store, kinds, senses with { Attack = HitAlongX }, StunDt, events);
@@ -295,22 +270,12 @@ public partial class TestRunner
         events.Clear();
         MobBrain.Decide(store, kinds, senses, StunDt, events);
         Check(events.Count == 0, $"standing stunned told {events.Count} events");
-
-        var spot = new Vector2(5f, 3f);
-        MobStore landed = StandingMobs(MobKind.Skeleton, spot);
-        MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
-        MobBrain.Decide(landed, kinds, Landing(spot, skeleton.Height - 0.05f, 0.1f), StompDt, events);
-        Check(events.Count == 1 && events[0] == new MobEvent(MobEventKind.Squashed, MobKind.Skeleton, new Vector3(spot.X, 0f, spot.Y)),
-            $"the stomp told {string.Join(", ", events)}, expected one squash at {spot}");
-        events.Clear();
-        MobBrain.Decide(landed, kinds, Landing(spot, skeleton.Height - 0.05f, 0.1f), StompDt, events);
-        Check(events.Count == 0, $"landing on a flat one told {events.Count} events");
     }
 
-    [Test("Sounds: the skeleton's 15 footsteps, rattle and oof and the attack's 13 wooshes load")]
+    [Test("Sounds: the skeleton's 15 footsteps and rattle and the attack's 13 wooshes load")]
     private static void SkeletonSoundsLoad()
     {
-        foreach ((string name, int count) in new[] { ("skeleton_footstep", 15), ("woosh", 13), ("skeleton_rattle", 1), ("skeleton_oof", 1) })
+        foreach ((string name, int count) in new[] { ("skeleton_footstep", 15), ("woosh", 13), ("skeleton_rattle", 1) })
         {
             AudioStreamRandomizer variants = SoundFiles.Variants(name, 1f);
             Check(variants.StreamsCount == count, $"{name}: {variants.StreamsCount} sounds, expected {count}");
@@ -420,7 +385,7 @@ public partial class TestRunner
         MobKindSettings skeleton = kinds[(int)MobKind.Skeleton];
         Vector3[] pivots = MobMesh.LoadRig(MobKind.Skeleton).Pivots;
         Span<Transform3D> bones = stackalloc Transform3D[MobRig.BoneCount];
-        MobSenses senses = StrafingJumper();
+        MobSenses senses = StunSenses();
         var attack = new PlayerAttack();
         for (int step = 0; step < 10; step++)
             MobBrain.Decide(store, kinds, senses, StunDt);
@@ -434,9 +399,9 @@ public partial class TestRunner
             for (int i = 0; i < store.Count; i++)
             {
                 MobPose pose = MobPose.Of(store, i, skeleton);
-                MobRig.Animate(ref store.Rig[i], new RigDrive(store.Velocity[i], store.Heading[i], pose.Hop, store.Anticipation[i],
-                    MobPose.ShockOf(store, i, skeleton), store.EchoDelay[i]), skeleton, StunDt);
-                MobRig.Pose(store.Rig[i], store.Anticipation[i], skeleton, pivots, bones);
+                MobRig.Animate(ref store.Rig[i], new RigDrive(store.Velocity[i], store.Heading[i], pose.Hop, 0f,
+                    MobPose.ShockOf(store, i, skeleton), store.ShockSeed[i]), skeleton, StunDt);
+                MobRig.Pose(store.Rig[i], 0f, skeleton, pivots, bones);
                 if (store.Action[i] == MobAction.Stunned)
                     stunned++;
             }

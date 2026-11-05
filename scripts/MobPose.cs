@@ -40,18 +40,15 @@ public readonly record struct MobPose(float Hop = 0f, float Pitch = 0f, float Ro
     /// The pose of mob <paramref name="i"/>, from its action and the time or
     /// distance the action has left, by its kind's settings (<paramref name="kind"/>).
     /// A startled mob hops: a parabola up to <see cref="MobKindSettings.HopHeight"/>
-    /// over <see cref="MobKindSettings.HopSeconds"/>. A mimicking skeleton squashes by
-    /// what its <see cref="MobStore.Left"/> holds (the crouch it copies) and lifts by its
-    /// <see cref="MobStore.Lift"/> (the jump it copies). A dizzy mummy tilts back (the bonk), then wobbles
+    /// over <see cref="MobKindSettings.HopSeconds"/>. A dizzy mummy tilts back (the bonk), then wobbles
     /// (<see cref="DizzyAt"/>); a napping one lies flat on its back (<see cref="NapAt"/>), a woken
     /// one jumps up from there (<see cref="WokenAt"/>). A stunned skeleton stands, shaking on its feet
-    /// (<see cref="ShockAt"/>; its rig shakes too). The other actions stand upright, a stomped skeleton
-    /// too: its rig's pieces fly apart from there (<see cref="MobRig.Shatter"/>).
+    /// (<see cref="ShockAt"/>; its rig shakes too), lifted while it flies from the hit; a guarding goalie
+    /// lifts by its jump. The other actions stand upright.
     /// </summary>
     public static MobPose Of(MobStore store, int i, MobKindSettings kind) => store.Action[i] switch
     {
         MobAction.Startled => new MobPose(Hop: HopAt(store.Left[i], kind.HopSeconds, kind.HopHeight)),
-        MobAction.Mimic => new MobPose(Hop: store.Lift[i], Squash: store.Left[i]),
         MobAction.Dizzy => DizzyAt(store.Left[i], store.Cooldown[i], kind),
         MobAction.Nap => NapAt(store.Left[i], store.Cooldown[i], kind),
         MobAction.Woken => WokenAt(store.Left[i], kind),

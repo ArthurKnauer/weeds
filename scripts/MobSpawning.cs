@@ -36,9 +36,9 @@ public sealed class MobSpawnSettings
     /// from them, so the mix stays the same as mobs come and go. Skeletons
     /// only for now (2026-11-02); <see cref="PlanWeights"/> is the plan's mix.
     /// </summary>
-    public float[] KindWeights { get; set; } = [1f, 0f, 0f, 0f];
-    /// <summary>The spawn mix of docs/spooky-mobs.md, every kind: a new copy on each read.</summary>
-    public static float[] PlanWeights => [0.35f, 0.3f, 0.2f, 0.15f];
+    public float[] KindWeights { get; set; } = [1f, 0f, 0f];
+    /// <summary>The spawn mix of docs/spooky-mobs.md, every kind (the tree's share gone, 2026-11-05): a new copy on each read.</summary>
+    public static float[] PlanWeights => [0.35f, 0.3f, 0.2f];
     /// <summary>
     /// When set, every new mob is this kind, whatever <see cref="KindWeights"/>
     /// say (<c>--mob-kind=NAME</c>). Kept apart from the weights, so a tuned or
@@ -57,18 +57,20 @@ public sealed class MobSpawnSettings
     /// In the field: exactly <see cref="FieldCounts"/> mobs of each kind (indexed by <see cref="MobKind"/>), in
     /// teams of <see cref="FieldTeamMin"/> … <see cref="FieldTeamMax"/> around Poisson-disk centres at least
     /// <see cref="FieldTeamSpacing"/> m apart (<see cref="PlayingField.Scatter"/>), <see cref="FieldMargin"/>
-    /// m inside its edges; nobody despawns for distance, and a mob whose time is up (squashed) is replaced
-    /// by one of its kind somewhere in the field, at least <see cref="FieldRespawnAway"/> m from the player.
-    /// Of each kind that keeps a goal (<see cref="MobGoalie.Keepers"/>), one of its count is that goal's goalie,
-    /// placed and replaced at the goal (<see cref="MobGoalie"/>): a soccer team, ten field players and a goalie.
+    /// m inside its edges; nobody despawns for distance. Of each kind that keeps a goal
+    /// (<see cref="MobGoalie.Keepers"/>), one of its count is that goal's goalie, placed at the goal
+    /// (<see cref="MobGoalie"/>): a soccer team, ten field players and a goalie. A kind that keeps off the pitch
+    /// (<see cref="MobKinds.KeepsOffPitch"/>, the mummies) spawns one by one round it instead, uniformly in the band
+    /// <see cref="FieldOutsideFrom"/> … <see cref="FieldOutsideTo"/> m outside its edges.
     /// </summary>
     public PlayingField? Field { get; set; }
-    public int[] FieldCounts { get; set; } = [11, 11, 0, 0];
+    public int[] FieldCounts { get; set; } = [11, 11, 6];
     public int FieldTeamMin { get; set; } = 1;
     public int FieldTeamMax { get; set; } = 4;
     public float FieldTeamSpacing { get; set; } = 10f;
     public float FieldMargin { get; set; } = 3f;
-    public float FieldRespawnAway { get; set; } = 15f;
+    public float FieldOutsideFrom { get; set; } = 5f;
+    public float FieldOutsideTo { get; set; } = 25f;
     /// <summary>How many mobs the field holds: the sum of <see cref="FieldCounts"/>.</summary>
     public int FieldTotal
     {
@@ -125,7 +127,7 @@ public static class MobSpawning
             if (MobKinds.TryParse(name, out MobKind kind))
                 settings.OnlyKind = kind;
             else
-                GD.PushError($"--mob-kind={name}: not a mob kind (skeleton, zombie, mummy or tree)");
+                GD.PushError($"--mob-kind={name}: not a mob kind (skeleton, zombie or mummy)");
         }
         if (CommandLine.Has(args, "--mob-near"))
         {
@@ -212,8 +214,9 @@ public static class MobSpawning
     /// <summary>
     /// Restarts <paramref name="store"/> from <paramref name="seed"/> and fills <paramref name="field"/> with the
     /// settings' <see cref="MobSpawnSettings.FieldCounts"/>, in teams (sizes drawn per kind, the last cut to
-    /// fit) around Poisson-disk centres. Positions are scene XZ: the field's world XZ less
-    /// <paramref name="worldOffset"/> (<see cref="WorldOrigin.Offset"/>).
+    /// fit) around Poisson-disk centres; then the kinds that keep off the pitch one by one in the band round it
+    /// (<see cref="PlayingField.RandomPointAround"/>), after the teams, so they don't shift the teams' draws.
+    /// Positions are scene XZ: the field's world XZ less <paramref name="worldOffset"/> (<see cref="WorldOrigin.Offset"/>).
     /// </summary>
     public static void FillField(MobStore store, MobSpawnSettings settings, PlayingField field, int seed, Vector2 worldOffset)
     {
@@ -237,6 +240,8 @@ public static class MobSpawning
         int teams = 0;
         for (int k = 0; k < MobKinds.Count && k < settings.FieldCounts.Length; k++)
         {
+            if (MobKinds.KeepsOffPitch((MobKind)k))
+                continue; // round the pitch, below
             for (int left = players[k]; left > 0 && teams < MaxFieldTeams;)
             {
                 int size = Math.Min(left, DrawTeamSize(ref store.SpawnRng, smallest, largest));
@@ -263,6 +268,16 @@ public static class MobSpawning
                 store.Kind[i] = (MobKind)teamKind[t];
             }
         }
+        for (int k = 0; k < MobKinds.Count; k++)
+        {
+            if (!MobKinds.KeepsOffPitch((MobKind)k))
+                continue;
+            for (int m = 0; m < players[k] && store.Count < store.Capacity; m++)
+            {
+                Vector2 at = field.RandomPointAround(ref store.SpawnRng, settings.FieldOutsideFrom, settings.FieldOutsideTo);
+                store.Add(at - worldOffset, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi), (MobKind)k);
+            }
+        }
     }
 
     // Goal `goal`'s goalie, of the kind that keeps it, at home facing the field.
@@ -278,67 +293,23 @@ public static class MobSpawning
     public const int MaxFieldTeams = 256;
 
     /// <summary>
-    /// The field's per-frame pass (<see cref="Respawn"/> with a field): removes the mobs whose time is up and
-    /// adds one of each missing kind's somewhere in the field, at least
-    /// <see cref="MobSpawnSettings.FieldRespawnAway"/> from the player (<paramref name="player"/>, scene XZ; a
-    /// few tries, then anywhere). Nobody goes for distance. Returns how many it added.
-    /// </summary>
-    public static int RespawnField(MobStore store, MobSpawnSettings settings, PlayingField field, Vector2 player, Vector2 worldOffset)
-    {
-        for (int i = store.Count - 1; i >= 0; i--)
-            if (MobBrain.Gone(store, i))
-                store.RemoveAt(i);
-        int before = store.Count;
-        Span<int> have = stackalloc int[MobKinds.Count];
-        Span<bool> kept = stackalloc bool[MobGoalie.Keepers.Length];
-        for (int i = 0; i < store.Count; i++)
-        {
-            have[(int)store.Kind[i]]++;
-            if ((uint)store.Goal[i] < (uint)kept.Length)
-                kept[store.Goal[i]] = true;
-        }
-        // A goalie gone comes back at its goal first.
-        for (int goal = 0; goal < kept.Length; goal++)
-        {
-            int keeper = (int)MobGoalie.Keepers[goal];
-            if (!kept[goal] && keeper < settings.FieldCounts.Length && have[keeper] < settings.FieldCounts[keeper] && store.Count < store.Capacity)
-            {
-                AddGoalie(store, field, goal, worldOffset);
-                have[keeper]++;
-            }
-        }
-        float away = settings.FieldRespawnAway;
-        for (int k = 0; k < MobKinds.Count && k < settings.FieldCounts.Length; k++)
-        {
-            for (; have[k] < settings.FieldCounts[k] && store.Count < store.Capacity; have[k]++)
-            {
-                Vector2 at = field.RandomPoint(ref store.SpawnRng, settings.FieldMargin) - worldOffset;
-                for (int tries = 0; tries < 8 && at.DistanceSquaredTo(player) < away * away; tries++)
-                    at = field.RandomPoint(ref store.SpawnRng, settings.FieldMargin) - worldOffset;
-                store.Add(at, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi), (MobKind)k);
-            }
-        }
-        return store.Count - before;
-    }
-
-    /// <summary>
     /// The per-frame pass: removes every mob more than the despawn radius from
-    /// <paramref name="centre"/> (the player, scene XZ) or whose time is up (<see cref="MobBrain.Gone"/>:
-    /// squashed by the player 2 s ago) and adds new ones in the
+    /// <paramref name="centre"/> (the player, scene XZ) and adds new ones in the
     /// ring <see cref="MobSpawnSettings.SpawnMinRadius"/> … <see cref="MobSpawnSettings.SpawnMaxRadius"/>,
     /// a team at a time, while the next team fits under the settings' count (at most its capacity;
-    /// a store holding more keeps them). Returns how many mobs it added.
+    /// a store holding more keeps them). Returns how many mobs it added. In the field nobody goes or comes
+    /// (0): the count stays what the fill made (until 2026-11-05 a squashed mob was replaced there).
     /// Removal moves the last mob into the freed slot (<see cref="MobStore.RemoveAt"/>),
     /// so mobs' indices change: anything kept per index outside the store is stale afterwards.
     /// </summary>
-    public static int Respawn(MobStore store, MobSpawnSettings settings, Vector2 centre, Vector2 worldOffset = default)
+    public static int Respawn(MobStore store, MobSpawnSettings settings, Vector2 centre)
     {
         if (settings.Field != null)
-            return RespawnField(store, settings, settings.Field, centre, worldOffset);
+            return 0;
         Radii(settings, out _, out float min, out float max, out float despawn);
         // Backwards: the mob RemoveAt moves into slot i comes from above i, so it has been checked.
         for (int i = store.Count - 1; i >= 0; i--)
-            if (ShouldDespawn(store.Position[i], centre, despawn) || MobBrain.Gone(store, i))
+            if (ShouldDespawn(store.Position[i], centre, despawn))
                 store.RemoveAt(i);
         int before = store.Count;
         Fill(store, settings, centre, min, max, whole: false);

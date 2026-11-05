@@ -14,6 +14,15 @@ uniform vec3 pitch_size = vec3(0.0);
 // The markings' white (linear albedo): painted lines, a little short of paper white.
 const vec3 PITCH_WHITE = vec3(0.78, 0.8, 0.78);
 
+// Mown blades and their shadow canopy share the same 20-30 cm target.
+float pitch_mown_height(vec2 world_xz, float meadow_height, float random_height) {
+    vec2 along = pitch_frame.zw;
+    vec2 rel = world_xz - pitch_frame.xy;
+    vec2 p = vec2(dot(rel, along), dot(rel, vec2(-along.y, along.x)));
+    bool inside = dot(along, along) > 0.5 && all(lessThanEqual(abs(p), pitch_size.xy));
+    return inside ? mix(0.20, 0.30, random_height) : meadow_height;
+}
+
 // The real pitch's markings (m): the goal's mouth, the goal area and the penalty
 // area (out from the goal line, and out from each post), the penalty spot, the
 // circles' radius (the centre circle and the arc round the penalty spot) and the

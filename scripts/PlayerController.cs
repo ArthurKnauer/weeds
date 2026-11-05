@@ -159,6 +159,7 @@ public partial class PlayerController : Node3D
             _cameraDistance = 0f; // eases out from the eyes
             _bodyHeading = float.NaN; // seen from behind, as the eyes looked
         }
+        if (SoccerActive) on = true;
         ThirdPerson = on;
         _avatar?.SetVisible(on && IsVisibleInTree());
     }
@@ -238,6 +239,7 @@ public partial class PlayerController : Node3D
 
     public void SetFlying(bool flying)
     {
+        if (SoccerActive && flying) return;
         bool tookOff = flying && !Flying;
         Flying = flying;
         _grounded = false;
@@ -363,6 +365,10 @@ public partial class PlayerController : Node3D
             if (Head != null)
                 Head.Rotation = new Vector3(_pitch, 0f, 0f);
         }
+        else if (SoccerActive)
+        {
+            if (@event is InputEventMouseButton { Pressed: true } && !MouseCapture.CursorWanted) MouseCapture.Apply();
+        }
         else if (@event.IsActionPressed(InputActions.ToggleFly))
         {
             SetFlying(!Flying);
@@ -422,6 +428,8 @@ public partial class PlayerController : Node3D
 
         // Unscaled: the player moves while time stands still (GameTime).
         float dt = Mathf.Min((float)GameTime.Unscaled(delta), 0.1f);
+
+        if (SoccerActive) { SoccerProcess(dt); return; }
 
         Vector2 input = InputEnabled
             ? Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack)

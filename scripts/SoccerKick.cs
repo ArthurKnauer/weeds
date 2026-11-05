@@ -38,6 +38,7 @@ public static class SoccerKick
         Vector2 off = plan.Aim - worldOffset - ball;
         float error = Mathf.DegToRad(SoccerPlay.Normal(ref rng, store.Stats[i].AimSigmaDegrees(s)));
         float strength = MobRandom.Range(ref rng, -1f, 1f) * MathF.Max(0f, s.StrengthError);
+        store.KickAngle[i] = -1f;
         store.KickKind[i] = plan.Kind;
         store.KickAim[i] = ball + off.Rotated(error);
         store.KickAimMob[i] = receiver;
@@ -96,7 +97,7 @@ public static class SoccerKick
                 events?.Add(MobEvent.Of(store, i, MobEventKind.Kicked) with
                 {
                     Pumpkin = ballId, Mob = store.Id[i], Target = store.KickAimMob[i], Aim = store.KickAim[i],
-                    Kick = store.KickKind[i], Speed = store.KickSpeed[i],
+                    Kick = store.KickKind[i], Speed = store.KickSpeed[i], LoftDegrees = store.KickAngle[i],
                 });
                 result = SoccerKickStep.Struck;
             }

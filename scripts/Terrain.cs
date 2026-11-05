@@ -66,7 +66,7 @@ public partial class Terrain : MeshInstance3D, IGround
     public bool TryGetHeight(Vector3 position, out float height)
     {
         Vector2 world = WorldOrigin.ToWorld(position);
-        height = WorldNoise.Height(world.X, world.Y);
+        height = PitchSurface.Height(world.X, world.Y);
         return true;
     }
 }

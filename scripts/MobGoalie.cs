@@ -201,7 +201,7 @@ public static class MobGoalie
     /// <summary>Goalies take a low ball in their own zone; nobody clears outside it.</summary>
     public static void ChooseClearances(MobStore store, in MobSenses senses)
     {
-        if (senses.Field is not PlayingField field)
+        if (senses.Field is not PlayingField field || store.Soccer.Restart.Active)
             return;
         for (int i = 0; i < store.Count; i++)
         {

@@ -4,8 +4,7 @@ using Godot;
 namespace Meadow.Tests;
 
 // Tests of the goals (scripts/GoalLayout.cs) and the player's hit direction (PumpkinKicks.HitDirection):
-// the field's two goals stand at its ends; a ball scores through the mouth either
-// way, not wide of the posts, over the bar or without crossing. Marked [Test], run by TestRunner.
+// the field's two goals stand at its ends; a ball scores through the mouth from the front, not wide of the posts, over the bar or without crossing. Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
     [Test("Goals: the field's two goals stand half its length ahead and behind its middle, across its long side")]
@@ -19,7 +18,9 @@ public partial class TestRunner
         foreach (Goal goal in new[] { ahead, behind })
         {
             var at = new Vector3(goal.Centre.X, 2f, goal.Centre.Y);
-            Check(GoalLayout.Crosses(goal.Centre, goal.Yaw, 0f, at - new Vector3(1f, 0f, 0f), at + new Vector3(1f, 0f, 0f)),
+            Vector2 normal = MobBrain.Forward(goal.Yaw);
+            Vector3 into = new(normal.X, 0f, normal.Y);
+            Check(GoalLayout.Crosses(goal.Centre, goal.Yaw, 0f, at - into, at + into),
                 $"a ball along the field through the goal at {goal.Centre} didn't score");
             var beside = at + new Vector3(0.5f, 0f, 0f); // half a metre off the line, rolling along it
             Check(!GoalLayout.Crosses(goal.Centre, goal.Yaw, 0f, beside - new Vector3(0f, 0f, 1f), beside + new Vector3(0f, 0f, 1f)),
@@ -27,14 +28,14 @@ public partial class TestRunner
         }
     }
 
-    [Test("Goals: a ball through the mouth scores either way; wide of the posts, over the bar, under the foot or not crossing it doesn't")]
+    [Test("Goals: a ball through the mouth scores from the field side only; wide of the posts, over the bar, under the foot or not crossing it doesn't")]
     private static void GoalsCrossing()
     {
         // The goal at the origin facing +Z (yaw 0): its line runs along X, the mouth 12 m wide and 6 m high, its foot at 1 m.
         Vector2 centre = Vector2.Zero;
         const float yaw = 0f, foot = 1f;
         Check(GoalLayout.Crosses(centre, yaw, foot, new Vector3(0f, 2f, -1f), new Vector3(0f, 2f, 1f)), "straight through the middle");
-        Check(GoalLayout.Crosses(centre, yaw, foot, new Vector3(5.5f, 6.5f, 1f), new Vector3(5.5f, 6.5f, -1f)), "back through, near a post and the bar");
+        Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(5.5f, 6.5f, 1f), new Vector3(5.5f, 6.5f, -1f)), "a ball entering from the back scored");
         Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(6.5f, 2f, -1f), new Vector3(6.5f, 2f, 1f)), "wide of the post scored");
         Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(0f, 7.5f, -1f), new Vector3(0f, 7.5f, 1f)), "over the bar scored");
         Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(0f, 0.5f, -1f), new Vector3(0f, 0.5f, 1f)), "under the foot scored");

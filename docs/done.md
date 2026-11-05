@@ -1,5 +1,14 @@
 # Done
 
+- Soccer: skeletons and zombies play 11 a side, with dribbling, led passes,
+  shooting, shared charged kicks, stats and slide tackles. The human occupies
+  a normal midfielder slot; a random team at launch is selectable in Esc →
+  Match. Level pitch and 5 m apron, 20–30 cm pitch grass, front-entry goals,
+  last-touch kick-ins/corners/goal kicks delivered by the silent ghost,
+  same scored ball carried to centre, and Death walking outside the field.
+  Implementation and verification: [soccer.md](soccer.md).
+
+
 Finished items moved from `docs/todo.md`, under the same headings. The
 numbers are as measured at the time; the details are in the `docs/perf/`
 and `docs/visual/` notes they name.

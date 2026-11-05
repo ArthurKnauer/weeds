@@ -103,8 +103,10 @@ public static class SoccerDribble
         float nearest = float.PositiveInfinity;
         for (int team = 0; team < SoccerTeams.Count; team++)
         {
-            int c = IndexOf(store, match.Chaser[team]);
-            if (c < 0 || store.Action[c] != MobAction.Chase || !MayTake(store, c) || !Controls(store, c, ball, s))
+            int human = IndexOf(store, match.HumanId);
+            int c = human >= 0 && SoccerTeams.TeamOf(store.Kind[human]) == team && Controls(store, human, ball, s)
+                ? human : IndexOf(store, match.Chaser[team]);
+            if (c < 0 || store.Action[c] is not (MobAction.Chase or MobAction.Play or MobAction.Dribble) || !MayTake(store, c) || !Controls(store, c, ball, s))
                 continue;
             float squared = store.Position[c].DistanceSquaredTo(ball.Position);
             if (squared < nearest)
@@ -226,21 +228,7 @@ public static class SoccerDribble
         if (!kicking)
             Turn(store, i, dir, s, dt);
 
-        // The touch on.
-        match.TouchClock -= dt;
-        if (!kicking && match.TouchClock <= 0f && Controls(store, i, ball, s))
-        {
-            Vector2 lies = ball.Position - at;
-            lies = lies.LengthSquared() > 1e-6f ? lies.Normalized() : dir;
-            Vector2 touch = TurnToward(lies, match.DribbleHeading, Mathf.DegToRad(MathF.Max(0f, s.TouchTurnDegrees)));
-            match.DribbleDir = touch;
-            events?.Add(MobEvent.Of(store, i, MobEventKind.Touched) with
-            {
-                Pumpkin = ball.Id, Mob = store.Id[i], Velocity = touch * (MathF.Max(0f, s.DribbleSpeed) * pace + MathF.Max(0f, s.TouchExtraSpeed)),
-            });
-            float from = MathF.Min(s.TouchMinSeconds, s.TouchMaxSeconds), until = MathF.Max(s.TouchMinSeconds, s.TouchMaxSeconds);
-            match.TouchClock = MobRandom.Range(ref store.Rng[i], MathF.Max(0.05f, from), MathF.Max(0.05f, until));
-        }
+        if (!kicking) Touch(store, i, ball, dt, events);
 
         // The decision.
         match.DecideClock -= dt;
@@ -272,6 +260,29 @@ public static class SoccerDribble
             }
         }
         return true;
+    }
+
+    /// <summary>A shared dribble touch for input and NPC players.</summary>
+    public static void Touch(MobStore store, int i, in KickablePumpkin ball, float dt, List<MobEvent>? events)
+    {
+        SoccerMatch match = store.Soccer;
+        SoccerSettings s = match.Settings;
+        Vector2 at = store.Position[i];
+        match.TouchClock -= dt;
+        if (match.TouchClock <= 0f && Controls(store, i, ball, s))
+        {
+            Vector2 lies = ball.Position - at;
+            lies = lies.LengthSquared() > 1e-6f ? lies.Normalized() : match.DribbleDir;
+            Vector2 touch = TurnToward(lies, match.DribbleHeading, Mathf.DegToRad(MathF.Max(0f, s.TouchTurnDegrees)));
+            match.DribbleDir = touch;
+            events?.Add(MobEvent.Of(store, i, MobEventKind.Touched) with
+            {
+                Pumpkin = ball.Id, Mob = store.Id[i], Velocity = touch * (MathF.Max(0f, s.DribbleSpeed) * store.Stats[i].PaceFactor(s) + MathF.Max(0f, s.TouchExtraSpeed)),
+            });
+            float from = MathF.Min(s.TouchMinSeconds, s.TouchMaxSeconds), until = MathF.Max(s.TouchMinSeconds, s.TouchMaxSeconds);
+            match.TouchClock = MobRandom.Range(ref store.Rng[i], MathF.Max(0.05f, from), MathF.Max(0.05f, until));
+        }
+
     }
 
     /// <summary>

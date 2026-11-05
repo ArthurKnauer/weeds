@@ -458,8 +458,14 @@ public partial class GrassField : Node3D
 
     private int BladeCountPerChunk() => Mathf.CeilToInt(BladesPerSquareMeter * NearDensityMultiplier * ChunkSize * ChunkSize);
 
+    private int _pitchSurfaceVersion = -1;
     public override void _Process(double delta)
     {
+        if (_pitchSurfaceVersion != PitchSurface.Version)
+        {
+            _pitchSurfaceVersion = PitchSurface.Version;
+            foreach (var pair in _active) PlaceChunk(pair.Value, pair.Key);
+        }
         using (FrameProfiler.Measure("Grass streaming"))
         {
             Vector3 position = Target!.GlobalPosition; // processing only runs once Initialize found it
@@ -803,7 +809,7 @@ public partial class GrassField : Node3D
         {
             for (int x = 0; x <= samples; x++)
             {
-                float h = WorldNoise.Height(
+                float h = PitchSurface.Height(
                     centerX + (x / (float)samples - 0.5f) * ChunkSize,
                     centerZ + (z / (float)samples - 0.5f) * ChunkSize);
                 minH = Mathf.Min(minH, h);

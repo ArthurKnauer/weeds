@@ -257,6 +257,7 @@ public partial class Mobs : Node3D, IBodies
         _store = new MobStore(Math.Max(0, Count), Seed);
         if (Goals != null)
             Goals.FieldPlaced += OnFieldPlaced;
+        if (Goals != null) AddChild(new DeathWalker { Name = "DeathWalker", Goals = Goals, Ground = Ground });
         StandardMaterial3D material = MobMesh.Material(); // one for all kinds
         Rid scenario = GetWorld3D().Scenario;
         for (int k = 0; k < MobKinds.Count; k++)
@@ -305,6 +306,7 @@ public partial class Mobs : Node3D, IBodies
             PlaceOnGround(refilled, 0, centre);
             _refill = false;
         }
+        EnsureHuman();
         MobStore store = _store;
         store.Soccer.Settings = Soccer;
 
@@ -318,6 +320,7 @@ public partial class Mobs : Node3D, IBodies
         int added = MobSpawning.Respawn(store, _spawn, centre);
         if (added > 0)
             PlaceOnGround(store, store.Count - added, centre);
+        if (Target.SoccerActive) Target.FollowSoccer(store);
         KeepBodies(store, centre);
         Draw(store, centre, dt);
         foreach (MobEvent happened in _events)
@@ -421,9 +424,9 @@ public partial class Mobs : Node3D, IBodies
         WorldOffset = WorldOffset,
         Jumped = Target.JumpedThisFrame,
         PlayerVelocity = Target.Velocity,
-        PlayerRadius = Target.BodyRadius,
+        PlayerRadius = Target.SoccerActive ? 0f : Target.BodyRadius,
         PlayerFeet = Target.GlobalPosition.Y,
-        PlayerHeight = Target.CurrentEyeHeight,
+        PlayerHeight = Target.SoccerActive ? 0f : Target.CurrentEyeHeight,
         Attack = Target.AttackedThisFrame ? Target.AttackSphere : default,
         Balls = _balls,
         BallCount = _ballCount,

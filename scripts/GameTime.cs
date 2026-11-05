@@ -15,7 +15,13 @@ public static class GameTime
     public static bool Frozen
     {
         get => Engine.TimeScale == 0.0;
-        set => Engine.TimeScale = value ? 0.0 : 1.0;
+        set
+        {
+            // A zero physics step can corrupt a resting ball's angular transform.
+            // Stop the solver too, retaining velocities for the next live step.
+            PhysicsServer3D.SetActive(!value);
+            Engine.TimeScale = value ? 0.0 : 1.0;
+        }
     }
 
     /// <summary>A frame step without the time scale: the step itself while time runs,

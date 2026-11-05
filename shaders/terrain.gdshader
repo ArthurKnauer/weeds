@@ -145,14 +145,14 @@ void vertex() {
 				length(VERTEX.xz - player_position.xz));
 		if (fade > 0.0) {
 			// Mip 1.5: the 3 m grid would alias the 1.5 m height patches.
-			float canopy = blade_height * grass_height_noise_lod(VERTEX.xz, world_dryness(world_xz), 1.5);
+			float canopy = pitch_mown_height(world_xz, blade_height * grass_height_noise_lod(VERTEX.xz, world_dryness(world_xz), 1.5), 0.5);
 			VERTEX.y += canopy * canopy_lift * fade;
 		}
 	}
 	// Only the colour pass needs the slope: depth and shadow passes skip the
-	// noise for baked vertices. (The baked slope, a fetch from the larger
-	// field texture, measured slower than evaluating it here.)
-	NORMAL = world_normal(world_xz);
+	// noise for baked vertices. Use the baked slope so the level pitch and its
+	// transition share the same normal as the plants and ground physics.
+	NORMAL = world_slope_normal(world_field(VERTEX.xz).xy);
 	v_world_xz = world_xz;
 	v_scene_xz = VERTEX.xz;
 }

@@ -184,6 +184,8 @@ public sealed class MobStore
     public readonly SoccerKickKind[] KickKind;
     public readonly Vector2[] KickAim;
     public readonly float[] KickSpeed;
+    /// <summary>Human camera launch angle; -1 selects the NPC low/lob calculation.</summary>
+    public readonly float[] KickAngle;
     public readonly int[] KickAimMob;
     public readonly float[] Charge;
     public readonly float[] ChargeLength;
@@ -256,6 +258,7 @@ public sealed class MobStore
         KickKind = new SoccerKickKind[capacity];
         KickAim = new Vector2[capacity];
         KickSpeed = new float[capacity];
+        KickAngle = new float[capacity];
         KickAimMob = new int[capacity];
         Charge = new float[capacity];
         ChargeLength = new float[capacity];
@@ -303,6 +306,7 @@ public sealed class MobStore
         KickKind[i] = SoccerKickKind.None;
         KickAim[i] = Vector2.Zero;
         KickSpeed[i] = 0f;
+        KickAngle[i] = -1f;
         KickAimMob[i] = PumpkinKicks.NoHitter;
         Charge[i] = 0f;
         ChargeLength[i] = 0f;
@@ -347,6 +351,7 @@ public sealed class MobStore
         KickKind[i] = KickKind[last];
         KickAim[i] = KickAim[last];
         KickSpeed[i] = KickSpeed[last];
+        KickAngle[i] = KickAngle[last];
         KickAimMob[i] = KickAimMob[last];
         Charge[i] = Charge[last];
         ChargeLength[i] = ChargeLength[last];

@@ -67,10 +67,15 @@ public partial class SoccerMatchProbe : Node
         if (_elapsed >= _nextReport)
         {
             GD.Print($"MATCH {_elapsed:F1}s: goals={_goals.Scored}, passes={_passes}, kicks={_kicks}, lobs={_lobs}, possession_changes={_changes}, slides={store.Soccer.Slides}, ball_tackles={store.Soccer.SlideBallHits}, body_tackles={store.Soccer.SlideBodyHits}, dribbler={store.Soccer.Dribbler}, ball={store.Soccer.Ball}");
+            var restart = store.Soccer.Restart;
+            int taker = SoccerDribble.IndexOf(store, restart.Taker);
+            GD.Print($"MATCH RESTART kind={restart.Kind}, delivered={restart.Delivered}, taker={restart.Taker}, gap={(taker >= 0 ? (store.Position[taker] + (Vector2)WorldOrigin.Offset).DistanceTo(restart.Waiting) : -1f):F2}, charge={(taker >= 0 ? store.Charge[taker] : 0f):F2}, action={(taker >= 0 ? store.Action[taker] : MobAction.Wait)}, ghost={_mobs.GetParent().GetNode<Ghosts>("Ghosts").Phase}");
             _nextReport += 15.0;
         }
         if (_elapsed < _seconds) return;
         SetProcess(false);
+        Camera3D? debugCamera = GetViewport().GetCamera3D();
+        GD.Print($"MATCH VIEW player={_player.GlobalPosition} eye={_player.CurrentEyeHeight} camera_local={debugCamera?.Position} third={_player.ThirdPerson}");
         GD.Print($"MATCH FINAL {_elapsed:F1}s: goals={_goals.Scored}, passes={_passes}, kicks={_kicks}, lobs={_lobs}, possession_changes={_changes}, slides={store.Soccer.Slides}, ball_tackles={store.Soccer.SlideBallHits}, body_tackles={store.Soccer.SlideBodyHits}");
         if (CommandLine.Value("--soccer-match-shot") is string path)
         {

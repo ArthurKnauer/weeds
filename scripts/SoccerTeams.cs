@@ -12,6 +12,7 @@ public enum SoccerPhase : byte
     KickOff,
     /// <summary>Open play: home spots, chasers, pressure.</summary>
     Play,
+    Restart,
 }
 
 /// <summary>
@@ -87,6 +88,9 @@ public sealed class SoccerMatch
     /// <summary>The tunables, read every step (<see cref="Mobs.Soccer"/> sets the node's).</summary>
     public SoccerSettings Settings { get; set; } = new();
     public SoccerPhase Phase;
+    public SoccerRestartState Restart = new();
+    public int HumanId = PumpkinKicks.NoHitter;
+    public SoccerHumanInput HumanInput;
     /// <summary>Match diagnostics: slide attempts and contacts, reset with the match.</summary>
     public int Slides, SlideBodyHits, SlideBallHits;
     /// <summary>The team taking the kick-off, the seconds since it was called, and whether it may be taken (everyone in place, or the timeout).</summary>
@@ -120,6 +124,9 @@ public sealed class SoccerMatch
     /// <summary>A new match: the first kick-off, nobody's ball.</summary>
     public void Reset()
     {
+        Restart.Kind = SoccerRestartKind.None;
+        Restart.Delivered = false;
+        HumanId = PumpkinKicks.NoHitter;
         Slides = SlideBodyHits = SlideBallHits = 0;
         Possession = SoccerPossession.None;
         Ball = Vector2.Zero;
@@ -245,7 +252,7 @@ public static class SoccerTeams
         SoccerSettings settings = match.Settings;
         Vector2 offset = senses.WorldOffset;
         ReadOnlySpan<KickablePumpkin> balls = senses.BallSpan;
-        bool hasBall = balls.Length > 0;
+        bool hasBall = balls.Length > 0 && (!match.Restart.Active || match.Restart.Delivered);
         KickablePumpkin ball = hasBall ? balls[0] : default;
         if (hasBall)
         {
@@ -263,7 +270,7 @@ public static class SoccerTeams
                 match.Phase = SoccerPhase.Play;
         }
 
-        SoccerDribble.Update(store, hasBall, ball, field, offset);
+        if (!match.Restart.Active) SoccerDribble.Update(store, hasBall, ball, field, offset);
         int dribbler = SoccerDribble.IndexOf(store, match.Dribbler);
         if (dribbler >= 0)
         {
@@ -287,8 +294,14 @@ public static class SoccerTeams
         for (int i = 0; i < store.Count; i++)
         {
             int team = store.Role[i] >= 0 ? TeamOf(store.Kind[i]) : -1;
-            if (team < 0 || !MobBrain.Overridable(store, i))
+            if (team < 0 || store.Id[i] == match.HumanId || !MobBrain.Overridable(store, i))
                 continue; // stunned, in the air, back to the field, or swinging at the ball
+            if (match.Restart.Active && match.Restart.Kind != SoccerRestartKind.Centre)
+            {
+                if (store.Action[i] != MobAction.Play) MobBrain.BeginPlay(store, i);
+                if (SoccerRestart.IsTaker(store, i)) store.Spot[i] = match.Restart.Waiting;
+                continue;
+            }
             bool chaser = store.Id[i] == match.Chaser[team];
             if (store.Id[i] == match.Dribbler)
             {
@@ -361,6 +374,7 @@ public static class SoccerTeams
                 if (store.Id[i] == match.Dribbler || (store.Action[i] == MobAction.Dribble && MobBrain.Swinging(store, i))
                     || (store.Id[i] == match.Chaser[team] && store.Action[i] == MobAction.Slide))
                     swinging = i;
+                if (store.Id[i] == match.HumanId && i != swinging) continue;
                 if (!MobBrain.Overridable(store, i) && i != swinging)
                     continue;
                 MobKindSettings kind = kinds[(int)store.Kind[i]];
@@ -437,7 +451,7 @@ public static class SoccerTeams
             float slow = settings.SlowMeters > 0f ? Math.Clamp(distance / settings.SlowMeters, MinSlowShare, 1f) : 1f;
             step = to / distance * MathF.Min(speed * slow * dt, distance);
         }
-        bool chasing = team >= 0 && store.Id[i] == match.Chaser[team];
+        bool chasing = (team >= 0 && store.Id[i] == match.Chaser[team]) || SoccerRestart.IsTaker(store, i);
         bool inside = field.Contains(at);
         if (inside || chasing)
             step += Separation(store, i, settings) * dt;

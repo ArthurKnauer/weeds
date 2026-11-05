@@ -9,6 +9,8 @@ namespace Meadow;
 /// (`godot --path . -- --bench=5`); keep this list and the README's debug args in step.
 ///
 /// <list type="bullet">
+/// <item>`--team=skeleton|zombie`: choose the human team; otherwise random on each launch (<see cref="Mobs"/>).</item>
+/// <item>`--spectator`: keep the legacy Death/free camera; grass benches do so automatically (<see cref="PlayerController"/>).</item>
 /// <item>`--pos=X,Z`, `--yaw=DEG`, `--pitch=DEG`: start pose in world metres and degrees (<see cref="PlayerController"/>).</item>
 /// <item>`--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>
 /// <item>`--clouds=photo|volumetric|none`: which clouds the sky shows (<see cref="Clouds"/>).</item>
@@ -50,7 +52,7 @@ namespace Meadow;
 /// GPU breakdown, prints it and quits (<see cref="PerfPanel"/>).</item>
 /// <item>`--bench=SECONDS`: the grass bench, prints and quits (<see cref="GrassBench"/>).</item>
 /// <item>`--screenshot=PATH`: captures a frame after 4 s (`--screenshot-delay=SECONDS`: after that long) and quits (<see cref="AppCommands"/>).</item>
-/// <item>`--fly=HEIGHT`: start flying that many metres above the ground, e.g. to see the whole pitch (<see cref="PlayerController"/>).</item>
+/// <item>`--spectator --fly=HEIGHT`: start flying that many metres above the ground, e.g. to see the whole pitch (<see cref="PlayerController"/>).</item>
 /// <item>`--slash-at=SECONDS`: holds the attack's slash that far in, left to right, for screenshots (<see cref="AttackSlash"/>).</item>
 /// <item>`--wind-wav=PATH`: records the wind sound and its levels, then quits (<see cref="WindAudio"/>).</item>
 /// <item>`--only=STEP,STEP`: smoke test steps to run (tests/SmokeTest.cs).</item>

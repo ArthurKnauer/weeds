@@ -57,7 +57,11 @@ public partial class Goals : Node3D
     private AudioStream? _bang;
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
-    public override void _ExitTree() => WorldOrigin.Shifted -= OnOriginShifted;
+    public override void _ExitTree()
+    {
+        WorldOrigin.Shifted -= OnOriginShifted;
+        if (ReferenceEquals(PitchSurface.Current?.Field, Field)) PitchSurface.Reset();
+    }
 
     public override void _Ready()
     {
@@ -92,6 +96,7 @@ public partial class Goals : Node3D
         Vector3 look = -Target.GlobalBasis.Z;
         float heading = MobBrain.HeadingTo(new Vector2(look.X, look.Z), 0f);
         Field = new PlayingField(WorldOrigin.ToWorld(Target.GlobalPosition), heading, FieldLength, FieldWidth);
+        PitchSurface.Configure(Field);
         (Goal ahead, Goal behind) = GoalLayout.Field(Field.Centre, heading, FieldLength);
         _standing.Add(Build(ahead));
         _standing.Add(Build(behind));

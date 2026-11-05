@@ -72,7 +72,7 @@ public partial class Ghosts : Node3D
     private uint _rng;
     /// <summary>Outside balls it couldn't take this frame (<see cref="Pumpkins.OutsideField"/>: busy with another), by id.</summary>
     private readonly Dictionary<int, Vector3> _waiting = new();
-    private Task<float[]>? _songRender;
+    private Task<float[]>? _songRender = null;
     private AudioStreamWav? _song;
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
@@ -102,7 +102,7 @@ public partial class Ghosts : Node3D
         _texture = GD.Load<Texture2D>("res://assets/ghost/ghost.png");
         _rng = MobRandom.Seed(Seed, -4);
         int songSeed = Seed;
-        _songRender = Task.Run(() => GhostSynth.Render(SongRate, GhostSynth.Schnappi, songSeed * 31));
+        // _songRender = Task.Run(() => GhostSynth.Render(SongRate, GhostSynth.Schnappi, songSeed * 31)); // song disabled for soccer
         Pumpkins.OutsideField += OnOutsideField;
     }
 
@@ -174,7 +174,7 @@ public partial class Ghosts : Node3D
             GhostFlight.Patrol(ref ghost.State, PatrolLoop.Around(field, (Vector2)WorldOrigin.Offset), GroundHeight(ghost.State.Position), dt);
         KeepAboveGround(ghost);
         Place(ghost);
-        Sing(ghost);
+        // Sing(ghost); // song disabled at the user's request
         if (ghost.State.Carrying)
             Pumpkins.MoveCarried(ghost.Ball, ghost.Node.GlobalPosition - ghost.Node.GlobalBasis.X.Normalized() * GhostFlight.CarryOffset);
         _waiting.Clear(); // the pumpkins report them again next frame
@@ -204,7 +204,7 @@ public partial class Ghosts : Node3D
     private void Retrieve(Ghost ghost, PlayingField field, float dt)
     {
         ref GhostState state = ref ghost.State;
-        if (Pumpkins.BallPosition(ghost.Ball) is not Vector3 ball || (!state.Carrying && field.Contains(WorldOrigin.ToWorld(ball))))
+        if (Pumpkins.BallPosition(ghost.Ball) is not Vector3 ball)
         {
             Pumpkins.Drop(ghost.Ball, Vector3.Zero);
             NextBallOrPatrol(ghost);
@@ -228,7 +228,7 @@ public partial class Ghosts : Node3D
                 GhostFlight.DiveToBall(ref state, ball);
             return;
         }
-        Vector3 centre = WorldOrigin.ToScene(field.Centre.X, 0f, field.Centre.Y);
+        Vector3 centre = Pumpkins.RestartDestination(ghost.Ball) ?? WorldOrigin.ToScene(field.Centre.X, 0f, field.Centre.Y);
         centre.Y = GroundHeight(centre) + GhostFlight.CarryHeight;
         if (state.Phase == GhostPhase.LiftBall)
         {
@@ -237,6 +237,16 @@ public partial class Ghosts : Node3D
             return;
         }
         GhostFlight.StepArc(ref state, dt);
+        if (Pumpkins.RestartDestination(ghost.Ball) is Vector3 destination)
+        {
+            Vector2 gap = new(destination.X - state.Position.X, destination.Z - state.Position.Z);
+            if (gap.Length() <= 2f && Pumpkins.RestartTakerReady)
+            {
+                Pumpkins.PlaceForRestart(ghost.Ball);
+                NextBallOrPatrol(ghost);
+            }
+            return;
+        }
         Vector2 toCentre = field.Centre - WorldOrigin.ToWorld(state.Position);
         if (toCentre.Length() > GhostFlight.DropDistance)
             return;

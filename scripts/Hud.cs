@@ -17,6 +17,8 @@ public partial class Hud : CanvasLayer
     [Export] public float HintDuration { get; set; } = 8f;
 
     private double _time;
+    private bool _soccerHint;
+    private Label? _matchStatus;
 
     public override void _Ready()
     {
@@ -38,6 +40,21 @@ public partial class Hud : CanvasLayer
         using var _ = FrameProfiler.Measure("HUD");
 
         _time += GameTime.Unscaled(delta);
+        if (Grass.Target is PlayerController player && player.SoccerActive && player.SoccerMobs?.Store is MobStore store)
+        {
+            if (!_soccerHint)
+            {
+                _soccerHint = true;
+                Hint.Text = "WASD move · hold LMB to charge, release to kick · RMB slide · mouse aim · Esc team & settings\nF7 tuning · T stop time · F3 stats · F12 screenshot";
+            }
+            _matchStatus ??= new Label { Position = new Vector2(20f, 20f), Theme = UiTheme.Menu };
+            if (_matchStatus.GetParent() == null) AddChild(_matchStatus);
+            string team = player.SoccerMobs.HumanTeam == 0 ? "Skeletons" : "Zombies";
+            SoccerRestartState restart = store.Soccer.Restart;
+            string instruction = restart.Active ? $" · {restart.Kind}: {(restart.Delivered ? "ready to kick" : "ghost returning the ball")}" : "";
+            if (restart.Active && restart.Taker == store.Soccer.HumanId) instruction += " · your restart";
+            _matchStatus.Text = $"Your team: {team}{instruction}";
+        }
 
         float alpha = 1f - Mathf.Clamp(((float)_time - HintDuration) / 2f, 0f, 1f);
         Hint.Modulate = new Color(1f, 1f, 1f, alpha);

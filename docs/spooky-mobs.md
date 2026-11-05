@@ -1,5 +1,13 @@
 # Spooky mobs: skeleton, zombie, mummy and tree
 
+Current game (2026-11-05): see [soccer.md](soccer.md). Skeletons and zombies
+are soccer teams; the tree and the old mimic/steal/stomp behavior are gone.
+The human controls a team midfielder (random team per launch, Esc → Match to
+choose), LMB charges/releases a kick and RMB slides. Death is a walking NPC
+outside the level, short-grass pitch. The silent ghost delivers last-touch
+restarts and returns scored balls to centre. The old Death controls below
+apply only to `--spectator`. This file retains the earlier implementation history.
+
 Plan of 2026-11-01. The wandering mobs (`docs/mobs.md`) become four kinds
 from `/home/ak/Documents/assets/spooky/spooky.blend`: skeleton, zombie,
 mummy and tree. Each kind behaves in its own silly way towards the player

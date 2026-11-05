@@ -50,6 +50,7 @@ public partial class SettingsMenu : Control
     private OptionButton _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _timeOfDay = null!, _wind = null!, _volume = null!, _sensitivity = null!;
     private Label _timeOfDayValue = null!;
+    private OptionButton _team = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _thirdPerson = null!, _stats = null!, _perf = null!,
         _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
 
@@ -80,6 +81,16 @@ public partial class SettingsMenu : Control
             _tabs.CurrentTab = page.GetIndex();
         if (tab != null || CommandLine.Has("--menu"))
             CallDeferred(MethodName.Open);
+    }
+
+    public override void _Process(double delta)
+    {
+        // The menu may open before the first field fill assigns the random human slot.
+        if (Visible && Player.SoccerMobs is Mobs soccer)
+        {
+            _team.Selected = Math.Max(0, soccer.HumanTeam);
+            _fly.Disabled = _thirdPerson.Disabled = Player.SoccerActive;
+        }
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -198,6 +209,7 @@ public partial class SettingsMenu : Control
     private void Sync()
     {
         _syncing = true;
+        if (Player.SoccerMobs is Mobs soccer) _team.Selected = Math.Max(0, soccer.HumanTeam);
         _timeOfDay.Value = Settings.SunHours;
         _timeOfDayValue.Text = ClockTime(Settings.SunHours);
         _wind.Value = Wind.Strength;
@@ -207,6 +219,7 @@ public partial class SettingsMenu : Control
         _sound.ButtonPressed = !AudioServer.IsBusMute(MasterBus);
         _sensitivity.Value = Player.MouseSensitivity / _baseSensitivity;
         _headBob.ButtonPressed = Player.HeadBobAmount > 0f;
+        _fly.Disabled = _thirdPerson.Disabled = Player.SoccerActive;
         _fly.ButtonPressed = Player.Flying;
         _thirdPerson.ButtonPressed = Player.ThirdPerson;
         _stats.ButtonPressed = Hud.Stats.Visible;
@@ -271,6 +284,14 @@ public partial class SettingsMenu : Control
         layout.AddChild(tabs);
         _tabs = tabs;
 
+        VBoxContainer match = AddTab(tabs, "Match");
+        AddHeader(match, "Your team");
+        _team = AddOption(match, "Play for", new[] { "Skeletons", "Zombies" }, team =>
+        {
+            if (Player.Bodies is Mobs mobs) mobs.SelectHumanTeam(team);
+        });
+        _team.Name = "HumanTeam";
+        match.AddChild(new Label { Text = "A random team is chosen each launch.\nWASD move · hold/release LMB to kick · RMB slide\nAim down for a low kick, up for a lob.\nWait for the ghost to place restart balls.", AutowrapMode = TextServer.AutowrapMode.WordSmart });
         VBoxContainer world = AddTab(tabs, "World");
         _timeOfDay = AddSlider(world, "Time of day", 0.0, 24.0, 0.05, v =>
         {

@@ -51,7 +51,7 @@ public partial class WorldData : Node
     private Task<Bake>? _pending;
     private Image? _heightsImage, _fieldImage;
     private ImageTexture? _heights, _field;
-    private int _step;
+    private int _step, _surfaceVersion;
 
     /// <summary>Distance from the target the baked square reaches in every direction, even just before a rebake.</summary>
     public float Reach(float step) => (Nodes - 1) * step * 0.5f - RebakeDistance;
@@ -80,11 +80,19 @@ public partial class WorldData : Node
             return;
         }
         _step = (int)step;
+        _surfaceVersion = PitchSurface.Version;
         Use(Compute(OriginFor(WorldOrigin.ToWorld(Target.GlobalPosition), _step, Nodes), _step, Nodes));
     }
 
     public override void _Process(double delta)
     {
+        if (_surfaceVersion != PitchSurface.Version && _step > 0)
+        {
+            _pending?.Wait();
+            _pending = null;
+            _surfaceVersion = PitchSurface.Version;
+            Use(Compute(OriginFor(WorldOrigin.ToWorld(Target.GlobalPosition), _step, Nodes), _step, Nodes));
+        }
         if (_pending != null)
         {
             if (!_pending.IsCompleted)
@@ -126,14 +134,14 @@ public partial class WorldData : Node
         float fx = px - cx, fz = pz - cz;
         float X(float i) => (cx + i) * step;
         float Z(float j) => (cz + j) * step;
-        float h01 = WorldNoise.Height(X(0), Z(1));
-        float h10 = WorldNoise.Height(X(1), Z(0));
+        float h01 = PitchSurface.Height(X(0), Z(1));
+        float h10 = PitchSurface.Height(X(1), Z(0));
         if (fx + fz <= 1f)
         {
-            float h00 = WorldNoise.Height(X(0), Z(0));
+            float h00 = PitchSurface.Height(X(0), Z(0));
             return h00 + fx * (h10 - h00) + fz * (h01 - h00);
         }
-        float h11 = WorldNoise.Height(X(1), Z(1));
+        float h11 = PitchSurface.Height(X(1), Z(1));
         return h11 + (1f - fx) * (h01 - h11) + (1f - fz) * (h10 - h11);
     }
 
@@ -141,12 +149,13 @@ public partial class WorldData : Node
     /// fit (nothing else may read them meanwhile); safe on any thread.</summary>
     public static Bake Compute(Vector2I origin, int step, int nodes, Bake? reuse = null)
     {
+        PitchSurface.Surface? surface = PitchSurface.Current;
         bool fits = reuse != null && reuse.Nodes == nodes && reuse.Step == step;
         byte[] heights = fits ? reuse!.Heights : new byte[nodes * nodes * 4];
         Parallel.For(0, nodes, j =>
         {
             for (int i = 0; i < nodes; i++)
-                BinaryPrimitives.WriteSingleLittleEndian(heights.AsSpan((j * nodes + i) * 4), WorldNoise.Height(origin.X + i * step, origin.Y + j * step));
+                BinaryPrimitives.WriteSingleLittleEndian(heights.AsSpan((j * nodes + i) * 4), PitchSurface.Height(origin.X + i * step, origin.Y + j * step, surface));
         });
 
         int size = (nodes - 1) * step + 1;
@@ -157,7 +166,7 @@ public partial class WorldData : Node
             for (int i = 0; i < size; i++)
             {
                 float x = origin.X + i;
-                Vector2 slope = WorldNoise.Slope(x, z);
+                Vector2 slope = PitchSurface.Slope(x, z, surface);
                 int o = (j * size + i) * 8;
                 Half(field, o, slope.X);
                 Half(field, o + 2, slope.Y);

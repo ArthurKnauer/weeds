@@ -35,6 +35,7 @@ public readonly record struct MobEvent(MobEventKind What, MobKind Kind, Vector3 
     /// <summary>A kick's kind (<see cref="SoccerKickKind"/>) and launch speed (m/s, its strength with its error).</summary>
     public SoccerKickKind Kick { get; init; }
     public float Speed { get; init; }
+    public float LoftDegrees { get; init; } = -1f;
     /// <summary>A touch's new velocity for the ball (scene XZ, m/s).</summary>
     public Vector2 Velocity { get; init; }
 

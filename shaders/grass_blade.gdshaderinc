@@ -201,6 +201,11 @@ struct GrassBlade {
 	bool cut;           // cut by the scythe (GrassCutMap): stubble, flat on top (no taper)
 };
 
+// The soccer pitch is mown to 20-30 cm; leave meadow tufts outside it.
+float pitch_grass_height(vec2 scene_xz, float grown, float random_height) {
+    return pitch_mown_height(scene_xz + world_origin, grown, random_height);
+}
+
 // A blade's grown height (m): its canopy's, varied by its own random r0 and its
 // tuft's (tuft_z, 0.5 neutral). Taller and shorter tufts stand out of the canopy.
 float grass_grown(float canopy, float r0, float tuft_z) {
@@ -219,7 +224,7 @@ float grass_width(float grown, float r1, float dist) {
 // (grass_blade_reach; the segment tier, grass_cull).
 float grass_blade_grown(vec2 scene_xz, WorldSample world, ivec2 seed) {
 	float canopy = blade_height * grass_height_noise(scene_xz, meadow_dryness_of(world.dryness_noise));
-	return grass_grown(canopy, grass_randoms(seed).x, tufts ? 1.0 : 0.5);
+	return pitch_grass_height(scene_xz, grass_grown(canopy, grass_randoms(seed).x, tufts ? 1.0 : 0.5), grass_randoms(seed).x);
 }
 
 // grass_blade_reach from the blade's grass_blade_grown.
@@ -262,7 +267,8 @@ GrassBlade grass_blade(vec3 origin, ivec2 seed, float keep, float dist, float di
 		out_dir = from_centre / max(length(from_centre), 1e-4);
 	}
 	// The canopy height stays the patch's (grass_grown).
-	float grown = grass_grown(canopy, r0, tuft.z);
+	float grown = pitch_grass_height(origin.xz, grass_grown(canopy, r0, tuft.z), r0);
+	canopy = min(canopy, pitch_grass_height(origin.xz, canopy, 0.5));
 	float width = grass_width(grown, r1, dist);
 
 	// Facing out from the tuft's centre (either side: blades are double-sided).

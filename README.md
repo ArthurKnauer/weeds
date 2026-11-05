@@ -1,6 +1,6 @@
 # Endless Meadow
 
-An endless, wind-swept field of grass at golden hour, explorable in first person.
+Skeletons against zombies on a soccer pitch in an endless, wind-swept meadow at golden hour.
 Godot 4.7 (.NET), Forward+ renderer. The only external assets are photographed
 clouds and tansy, preprocessed into `assets/clouds/` and `assets/tansy_cards/` (see below),
 and the mob models in `assets/mobs/` (credits in `assets/mobs/LICENSE.md`).
@@ -11,20 +11,34 @@ Open the folder in Godot 4.7 .NET and press F5, or:
     Godot_v4.7.2-stable_mono_linux.x86_64 --path .
 
 ## Controls
+You join a random team at launch as its left central midfielder. **Esc → Match →
+Your team** selects Skeletons or Zombies. WASD moves, mouse aims, **hold LMB to
+charge and release to kick**, and **RMB slides**. Look down for a low drive or up
+for a lob. The third-person body shares the NPCs' collisions, stats, stuns and
+kick animation. There are still 11 players per team, including you.
+
+The pitch is level, with 20–30 cm grass. When a ball goes out, the last touch
+awards a kick-in, corner or goal kick. The taker waits behind the ball while the
+silent ghost retrieves it; only that taker can restart play. A kick-in must point
+into the field. Goals count from the front; the ghost carries the scored ball
+to centre for the conceding team's kick-off. Death walks outside the pitch.
+
+The old meadow controls remain available with `-- --spectator`:
+
 WASD move · Shift sprint · RMB dash (hold: a fast flight where you look, up to 1 s; the next waits as long as the dash lasted) · Space jump (platformer style: hold for the full 3.3 m, tap for a hop; it still jumps just after a ledge; steer freely in the air; jump again in the air to fly, jump while flying to drop) · Ctrl or C crouch (hold) · LMB attack (stuns the skeletons and zombies just in front of you for 2 s; at most one per 0.4 s) · F fly mode (look to climb, Ctrl or C down, Shift fast) · V third / first person (third by default: you are Death, floating, scythe in hand) · T stop time (the world freezes, you still move) · H freeze the grass culling (fly away to see what the view drew, blades tinted by draw class) · Mouse look · wind strength in the menu or F7 → Wind ·
 F3 stats · F4 perf panel · F5 measure GPU cost per feature ·
 1 grass on/off (compare the bare ground with it) · 2 wind view (grass off, the wind field painted on the ground: the bend the grass feels, 2 again the gust pattern without the strength, 2 again off) · 3 wind simulation near you on/off · 4 blades turn into the wind on/off · P shading debug views (albedo, normals, roughness, specular, AO, diffuse / specular light, light through plants, emission, tufts, tuft stiffness, sway frequency, bend; Shift+P back, Ctrl+P to the scene) · F7 live tuning (tabs by subject: Blades, Colour, Light, Ground, Wind, Flowers, Rocks, Mobs (a page per kind; the skeleton's tunes its stun, ball play and animation), Motes, Sky, Fog, Image, each distance next to what it controls; collapsible sections, per-setting reset, Esc closes it; Copy puts changed values on the clipboard) · F11 fullscreen · F12 screenshot
 
-Esc opens the pause menu (it also opens when the window loses focus), in four tabs:
-World (lighting golden hour / morning, wind), Graphics (fullscreen, motion blur, and
+Esc opens the pause menu (it also opens when the window loses focus):
+Match (team and soccer controls), World (lighting golden hour / morning, wind), Graphics (fullscreen, motion blur, and
 antialiasing: MSAA, FXAA / SMAA, render scale for supersampling, roughness limiter),
 Sound & controls, and Debug (overlays, grass on/off, distance markers, variable-rate shading,
 and a button for every F-key tool). World, Graphics and Sound & controls settings are kept in `user://settings.cfg`, tuned values in `user://tuning.cfg`.
 
 Tests (need a display; exit code 0 on success):
 
-    Godot_v4.7.2-stable_mono_linux.x86_64 --path . res://tests/run_tests.tscn     # unit + GPU parity tests
-    Godot_v4.7.2-stable_mono_linux.x86_64 --path . res://tests/smoke_test.tscn    # end-to-end: plays the main scene
+    Godot_v4.7.2-stable_mono_linux.x86_64 --path . res://tests/run_tests.tscn -- --spectator     # unit + GPU parity tests
+    Godot_v4.7.2-stable_mono_linux.x86_64 --path . res://tests/smoke_test.tscn -- --spectator    # end-to-end: plays the main scene
     python3 -m unittest discover tools                                             # asset tools
 
 The smoke test drives the real scene through input actions: walking, sprinting, jumping,
@@ -41,8 +55,10 @@ in exports (`ExportDebug`, `ExportRelease`); give an export preset the exclude f
 
 Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment lists them too):
 
+- `--team=skeleton|zombie`: choose the human team for this launch.
+- `--spectator`: use the legacy Death/free camera instead of a team slot (grass benches do this automatically).
 - `--pos=-48,-14 --yaw=150 --pitch=-10`: start pose in world metres and degrees.
-- `--fly=75`: start flying 75 m above the ground (with `--pitch=-89`: the whole pitch from above).
+- `--spectator --fly=75`: start flying 75 m above the ground (with `--pitch=-89`: the whole pitch from above).
 - `--lighting=Morning`: start with a preset (`golden-hour` finds "Golden hour").
 - `--clouds=photo|volumetric|none`: which clouds the sky shows (F7 → Sky → Clouds).
 - `--tower-bearing=DEG`: compass bearing of the relit cloud tower, a six-way card (0 north, 90 east; F7 → Sky → Relit tower).
@@ -76,6 +92,10 @@ they neither load nor save the player's settings and ignore player input.
 | Path | Purpose |
 | --- | --- |
 | `shaders/world.gdshaderinc`, `scripts/WorldNoise.cs` | Shared noise and terrain height (the C# file mirrors it on the CPU), in world coordinates; `world_tile_uv` for tiling textures that stay exact far from the start |
+| `scripts/PitchSurface.cs` | Shared level pitch/apron and smooth join into the meadow for CPU ground, physics and baked rendering |
+| `scripts/SoccerHuman.cs`, `PlayerSoccer.cs`, `SoccerGame.cs` | Human team slot, shared soccer movement/kicks/slides, third-person camera and team selection |
+| `scripts/SoccerRestart.cs`, `PumpkinsSoccer.cs` | Last-touch restart awards, taker positioning, protected ghost delivery and same-ball return after a goal |
+| `scripts/DeathWalker.cs` | Grounded Death NPC patrolling outside the field |
 | `scripts/WorldData.cs`, `shaders/world_data.gdshaderinc` | Terrain heights, slope, dryness and clumps baked around the player for the plants (and the terrain's node heights), which fetch them instead of evaluating the noise; roots follow the terrain mesh's triangles |
 | `shaders/meadow.gdshaderinc` | Meadow palette (root, two lush greens, dry gold: sRGB globals with colour pickers in the F7 Colour tab) and its variation: hue between bluish green and greenish yellow, saturation and lightness from four noise octaves (0.1, 1, 10, 100 m per texel; globals in the F7 panel), dryness, grass height noise texture |
 | `tools/build_ground_textures.py` | Bakes `assets/ground/`: the meadow noise (four tiling Gaussian fields) and the ground detail seen between the grass (soil, moss, thatch masks + normal map) |
@@ -184,11 +204,11 @@ twinkling. To rebuild the atlas:
     python3 tools/build_plant_cards.py ~/Documents/assets/Tansy --name tansy
 
 Soccer diagnostics: run `res://tests/soccer_match.tscn` with
-`-- --soccer-match=75 --windowed --background --no-focus-pause --fly=60 --pitch=-89`
+`-- --soccer-match=75 --windowed --background --no-focus-pause --spectator --fly=60 --pitch=-89`
 for a real physics match that logs goals, accepted passes and possession changes.
 Add `--soccer-match-shot=/absolute/path.png` to capture the final view.
 Unit tests accept `-- --test-filter=Soccer` to select matching names/files.
 
 NPC field players now slide tackle opposing dribblers. Tune the burst, recovery,
 cooldown, stun immunity and attempt probability in **F7 -> Mobs -> Soccer ->
-Slide tackles**. Player RMB remains Death's dash until soccer task 5.
+Slide tackles**. Player RMB uses the same slide tackle.

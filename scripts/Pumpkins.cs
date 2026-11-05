@@ -16,18 +16,14 @@ namespace Meadow;
 /// included), rebuilt as it moves, and bounces off the player's body (a capsule following the
 /// player) and the skeletons' near it (<see cref="PlaceMobBodies"/>); flying into a skeleton at
 /// <see cref="StunSpeed"/> or faster stuns it. Pumpkins farther than <see cref="ActiveRadius"/> freeze once they lie still.
-/// A scored one lies anew on the centre spot (<see cref="Teleport"/>).
+/// A scored ball stays visible until the ghost carries it to the centre spot (<see cref="PlaceForRestart"/>).
 /// Outside balls summon <see cref="Ghosts"/> through <see cref="OutsideField"/>; while carried they have
 /// no collisions and are excluded from hits, scoring, kicks and ordinary physics until <see cref="Drop"/>.
 ///
-/// Each frame, before the mobs' step (<see cref="ProcessOrder.Pumpkins"/>), it hands the balls to the
-/// mobs (<see cref="Mobs.SetBalls"/>), whose utility (<see cref="MobUtility"/>) sends the skeleton closest to a resting pumpkin round
-/// behind it (and the nearest one to a bouncing or rolling pumpkin, to where it will be, but never the
-/// one that hit it last, and nobody to one nobody hit), and its kick (<see cref="MobEventKind.Kicked"/>) throws the pumpkin in a
-/// ballistic arc to the ground in front of a team-mate it passes to (which that ball then doesn't stun), or a
-/// punt on. The player's attack (<see cref="PlayerController.AttackSphere"/>)
-/// meeting a pumpkin, in the air or on the ground, sends it the way the camera looks
-/// (<see cref="HitSpeed"/>, faster with the player in the air). Positions are scene space and move with
+/// Before the mobs' step, it publishes kickable balls to <see cref="Mobs.SetBalls"/>. Shared soccer
+/// logic plans touches, passes and shots; physical reach, cone and restart authorization are checked
+/// again at contact. The human occupies a normal team slot and uses those same events. Legacy
+/// spectator attacks can still strike pumpkins. Positions are scene space and move with
 /// <see cref="WorldOrigin.Shifted"/>. Nothing happens with <c>--no-mobs</c> (no store).
 /// </summary>
 public partial class Pumpkins : Node3D
@@ -89,8 +85,8 @@ public partial class Pumpkins : Node3D
     /// <summary>The ground patch under a pumpkin: <see cref="PatchSize"/> × <see cref="PatchSize"/> heights, 1 m apart, on whole metres of the scene.</summary>
     public const int PatchSize = 9;
 
-    /// <summary>A scored pumpkin glows this long (s) at full brightness, then fades out over <see cref="FadeSeconds"/>, its emission this strong.</summary>
-    public const float GlowSeconds = 0.1f, FadeSeconds = 0.2f, GlowEnergy = 8f;
+    /// <summary>A scored pumpkin keeps this emission until its ghost delivery finishes.</summary>
+    public const float GlowEnergy = 8f;
 
     /// <summary>A bounce off the ground (or a boulder's top) counts this close (m) to it, at most this often (s).</summary>
     public const float BounceHeight = 0.15f, BounceGapSeconds = 0.08f;
@@ -114,7 +110,7 @@ public partial class Pumpkins : Node3D
     /// <summary>A pumpkin went through a goal (<see cref="Goals"/>) here (scene space), as it starts to glow: the goal sound.</summary>
     public event Action<Vector3>? Scored;
 
-    /// <summary>A free, unscored ball is outside the field (id and scene position), repeated until retrieved or back inside.</summary>
+    /// <summary>A ball awaits ghost retrieval (id and scene position), repeated until carried.</summary>
     public event Action<int, Vector3>? OutsideField;
 
     /// <summary>A pumpkin bounced off a goal's post or crossbar here (scene space) at this speed (m/s, its speed before): the boing.</summary>
@@ -192,18 +188,18 @@ public partial class Pumpkins : Node3D
     /// <summary>Pumpkins that flew into a skeleton hard enough since the last frame: the mob's id, where the pumpkin was and its velocity (XZ).</summary>
     private readonly List<(int Mob, Vector2 From, Vector2 Velocity)> _mobHits = new();
 
-    /// <summary>The ball's centre in scene space, or null if its id is gone or it is scoring.</summary>
+    /// <summary>The ball's centre in scene space, including during goal celebration and ghost retrieval; null if gone.</summary>
     public Vector3? BallPosition(int id)
     {
         Pumpkin? pumpkin = _pumpkins.Find(p => p.Id == id);
-        return pumpkin == null || pumpkin.Scoring >= 0f ? null : pumpkin.Body.GlobalPosition;
+        return pumpkin == null ? null : pumpkin.Body.GlobalPosition;
     }
 
-    /// <summary>Grabs an unscored ball for a ghost: freezes it and removes its collisions. False if unavailable.</summary>
+    /// <summary>Grabs a ball for a ghost: freezes it and removes its collisions. False if unavailable.</summary>
     public bool Carry(int id)
     {
         Pumpkin? pumpkin = _pumpkins.Find(p => p.Id == id);
-        if (pumpkin == null || pumpkin.Carried || pumpkin.Scoring >= 0f)
+        if (pumpkin == null || pumpkin.Carried)
             return false;
         RigidBody3D body = pumpkin.Body;
         pumpkin.Carried = true;
@@ -309,34 +305,6 @@ public partial class Pumpkins : Node3D
         }
     }
 
-    /// <summary>
-    /// Where a scored ball lies anew (scene XZ): the centre spot, unless another ball lies within
-    /// <see cref="BallSpacing"/> of it; then a random spot in the field, <see cref="BallMargin"/> inside its
-    /// edges, away from the other balls (a few tries, then wherever the last fell).
-    /// </summary>
-    private Vector2 FreeSpot(PlayingField field, Pumpkin moving)
-    {
-        Vector2 offset = new(WorldOrigin.Offset.X, WorldOrigin.Offset.Y);
-        Vector2 at = field.Centre - offset;
-        for (int tries = 0; tries < 31; tries++)
-        {
-            bool clear = true;
-            foreach (Pumpkin other in _pumpkins)
-            {
-                Vector3 o = other.Body.GlobalPosition;
-                if (other != moving && new Vector2(o.X, o.Z).DistanceSquaredTo(at) < BallSpacing * BallSpacing)
-                {
-                    clear = false;
-                    break;
-                }
-            }
-            if (clear || tries == 30)
-                break;
-            at = field.RandomPoint(ref _rng, BallMargin) - offset;
-        }
-        return at;
-    }
-
     private void Add(Vector3 position, float yaw)
     {
         var body = new RigidBody3D
@@ -420,12 +388,14 @@ public partial class Pumpkins : Node3D
         if (_playerShape!.Height != height)
             _playerShape.Height = height;
         _playerBody.GlobalPosition = Target.GlobalPosition + new Vector3(0f, 0.5f * height, 0f);
+        _playerBody.CollisionLayer = Target.SoccerActive ? 0u : 1u;
+        _playerBody.CollisionMask = Target.SoccerActive ? 0u : 1u;
         Vector3 player = Target.GlobalPosition;
         float activeSquared = ActiveRadius * ActiveRadius;
         PlaceMobBodies();
         foreach (Pumpkin pumpkin in _pumpkins)
         {
-            if (pumpkin.Scoring >= 0f || pumpkin.Carried)
+            if (pumpkin.Scoring >= 0f || pumpkin.Carried || (Mobs.Store?.Soccer.Restart is { Active: true } restart && restart.Ball == pumpkin.Id))
                 continue; // hanging in the goal, glowing (Glow)
             Vector3 p = pumpkin.Body.GlobalPosition;
             // Far off it freezes, but only lying still: one in flight or rolling goes on until it rests
@@ -442,12 +412,18 @@ public partial class Pumpkins : Node3D
             // out much faster than any kick: capped.
             if (pumpkin.Body.LinearVelocity.LengthSquared() > pumpkin.SpeedCap * pumpkin.SpeedCap)
                 pumpkin.Body.LinearVelocity = pumpkin.Body.LinearVelocity.Normalized() * pumpkin.SpeedCap;
-            // Through a goal since the last step: gone, and lying somewhere else.
+            // A front-entry goal stops the same ball for ghost collection.
             Vector3 last = pumpkin.LastPosition;
             pumpkin.LastPosition = p;
             if (Goals != null && pumpkin.Tracked && Goals.TryScore(last, p, out Vector3 left, out Vector3 right))
             {
                 Score(pumpkin, p, left, right);
+                continue;
+            }
+            if (Goals?.Field is PlayingField pitch && pumpkin.Tracked
+                && !pitch.Contains(WorldOrigin.ToWorld(p), -PumpkinKicks.Radius))
+            {
+                OutOfPlay(pumpkin, last, p);
                 continue;
             }
             pumpkin.Tracked = true;
@@ -458,12 +434,7 @@ public partial class Pumpkins : Node3D
         }
     }
 
-    /// <summary>
-    /// A pumpkin went through a goal at <paramref name="at"/>: it stops there, glows bright white
-    /// (<see cref="GlowSeconds"/>), then fades out (<see cref="FadeSeconds"/>, <see cref="Glow"/>) and goes
-    /// (<see cref="Teleport"/>); a firework bursts from it (<see cref="Goals.Celebrate"/>). Nobody goes for it
-    /// meanwhile (it counts as flying).
-    /// </summary>
+    /// <summary>Stop and light the scored ball, celebrate, then ask the ghost to return it for kick-off.</summary>
     private void Score(Pumpkin pumpkin, Vector3 at, Vector3 left, Vector3 right)
     {
         RigidBody3D body = pumpkin.Body;
@@ -482,10 +453,11 @@ public partial class Pumpkins : Node3D
         foreach (GeometryInstance3D mesh in pumpkin.Meshes)
         {
             mesh.MaterialOverride = pumpkin.Glow;
-            mesh.MaterialOverlay = null; // or it stays as the glow fades out
+            mesh.MaterialOverlay = null; // replace the faint skin glow during the celebration
         }
         Goals?.Celebrate(at, left, right);
         Mobs.GoalScored(at); // the team that conceded kicks off
+        RetrieveGoal(pumpkin);
         Scored?.Invoke(at);
     }
 
@@ -509,45 +481,11 @@ public partial class Pumpkins : Node3D
         };
     }
 
-    // The scored pumpkin's glow by its time since it scored: full for GlowSeconds, then fading out over FadeSeconds.
+    // Keep the scored ball fully visible through the entire ghost journey.
     private static void Glow(Pumpkin pumpkin)
     {
-        float left = 1f - Mathf.Clamp((pumpkin.Scoring - GlowSeconds) / FadeSeconds, 0f, 1f);
-        pumpkin.Glow!.AlbedoColor = new Color(1f, 1f, 1f, left);
-        pumpkin.Glow.EmissionEnergyMultiplier = GlowEnergy * left;
-    }
-
-    /// <summary>
-    /// A scored pumpkin lies anew on the centre spot (<see cref="FreeSpot"/>; without a field, where it is),
-    /// still on the ground: a fresh ball, nobody's hit (its kicker lets it go).
-    /// </summary>
-    private void Teleport(Pumpkin pumpkin)
-    {
-        foreach (GeometryInstance3D mesh in pumpkin.Meshes)
-        {
-            mesh.MaterialOverride = null;
-            mesh.MaterialOverlay = _skinGlow;
-        }
-        pumpkin.Scoring = -1f;
-        pumpkin.Body.Freeze = false;
-        RigidBody3D body = pumpkin.Body;
-        Vector2 at = Goals?.Field is PlayingField field ? FreeSpot(field, pumpkin) : new Vector2(body.GlobalPosition.X, body.GlobalPosition.Z);
-        body.GlobalPosition = new Vector3(at.X, GroundHeight(at.X, at.Y) + PumpkinKicks.Radius, at.Y);
-        body.LinearVelocity = Vector3.Zero;
-        body.AngularVelocity = Vector3.Zero;
-        body.Sleeping = true;
-        pumpkin.Velocity = Vector3.Zero;
-        pumpkin.LastPosition = body.GlobalPosition;
-        pumpkin.Tracked = false;
-        pumpkin.PatchBuilt = false;
-        pumpkin.Landed = true;
-        pumpkin.LastHitter = PumpkinKicks.NoHitter;
-        pumpkin.Receiver = PumpkinKicks.NoHitter;
-        pumpkin.Id = _nextId++; // a new ball: whoever went for it lets it go (MobUtility finds no such ball)
-        pumpkin.SpeedCap = MaxSpeed;
-        pumpkin.SinceFlight = KickCooldownSeconds;
-        pumpkin.Still = RestSeconds;
-
+        pumpkin.Glow!.AlbedoColor = Colors.White;
+        pumpkin.Glow.EmissionEnergyMultiplier = GlowEnergy;
     }
 
     /// <summary>
@@ -702,12 +640,10 @@ public partial class Pumpkins : Node3D
             if (pumpkin.Carried)
                 continue;
             RigidBody3D body = pumpkin.Body;
-            if (pumpkin.Scoring >= 0f)
+            if (store.Soccer.Restart is { Active: true, Delivered: false } pending && pending.Ball == pumpkin.Id)
             {
-                pumpkin.Scoring += dt;
-                Glow(pumpkin);
-                if (pumpkin.Scoring >= GlowSeconds + FadeSeconds)
-                    Teleport(pumpkin);
+                OutsideField?.Invoke(pumpkin.Id, body.GlobalPosition);
+                continue;
             }
             pumpkin.SinceFlight += dt;
             bool slow = body.Freeze || body.Sleeping || body.LinearVelocity.LengthSquared() < RestSpeed * RestSpeed;
@@ -715,8 +651,7 @@ public partial class Pumpkins : Node3D
             if (pumpkin.Still >= RestSeconds && !body.Freeze && !body.Sleeping)
                 body.Sleeping = true; // at rest, also on a slope, until something moves it
             Vector3 at = body.GlobalPosition;
-            if (pumpkin.Scoring < 0f && Goals?.Field is PlayingField field && !field.Contains(WorldOrigin.ToWorld(at)))
-                OutsideField?.Invoke(pumpkin.Id, at);
+
             PumpkinState state = pumpkin.Scoring >= 0f ? PumpkinState.Flying
                 : pumpkin.Still >= RestSeconds && pumpkin.SinceFlight >= KickCooldownSeconds ? PumpkinState.Resting
                 : pumpkin.Landed ? PumpkinState.Loose : PumpkinState.Flying;
@@ -772,6 +707,7 @@ public partial class Pumpkins : Node3D
             return;
         Vector3 p = pumpkin.Body.GlobalPosition;
         SoccerSettings settings = Mobs.Soccer;
+        if (Mobs.Store is not MobStore matchStore || !SoccerRestart.MayPlay(matchStore.Soccer, happened.Mob)) return;
         if (happened.What == MobEventKind.TackledBall)
         {
             Vector2 at = new(p.X, p.Z), end = new(happened.Position.X, happened.Position.Z);
@@ -809,7 +745,16 @@ public partial class Pumpkins : Node3D
             return;
         var to = new Vector3(happened.Aim.X, GroundHeight(happened.Aim.X, happened.Aim.Y) + PumpkinKicks.Radius, happened.Aim.Y);
         float gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity");
-        Launch(pumpkin, SoccerKick.Velocity(p, to, happened.Kick, happened.Speed, gravity, settings));
+        Vector3 launch = SoccerKick.Velocity(p, to, happened.Kick, happened.Speed, gravity, settings);
+        if (happened.LoftDegrees >= 0f)
+        {
+            Vector2 direction = (happened.Aim - new Vector2(p.X, p.Z)).Normalized();
+            float angle = Mathf.DegToRad(Mathf.Clamp(happened.LoftDegrees, 0f, 50f));
+            launch = new Vector3(direction.X * Mathf.Cos(angle), Mathf.Sin(angle), direction.Y * Mathf.Cos(angle)) * happened.Speed;
+        }
+        if (matchStore.Soccer.Restart.Active && new Vector2(launch.X, launch.Z).Dot(matchStore.Soccer.Restart.Inward) <= 0f) return;
+        Launch(pumpkin, launch);
+        if (matchStore.Soccer.Restart.Active) SoccerRestart.Played(matchStore);
         pumpkin.LastHitter = pumpkin.Toucher = happened.Mob;
         pumpkin.Touches++;
         pumpkin.Receiver = happened.Target;

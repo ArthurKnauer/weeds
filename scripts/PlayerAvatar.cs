@@ -15,6 +15,8 @@ public sealed class PlayerAvatar : IDisposable
     public const string ScenePath = "res://assets/player/death.glb";
     /// <summary>The GLB's size to the scene's: Death is about 4.5 m tall in death.blend, 2 m drawn.</summary>
     public const float Scale = 0.45f;
+    /// <summary>Death as a ground NPC keeps its robe at the ground instead of hovering.</summary>
+    public bool GroundedStyle { get; set; }
     /// <summary>The height (model space, the GLB's metres) the body leans about: the middle of the robe.</summary>
     private const float LeanPivot = 1.1f;
     /// <summary>Where the slash's trail starts, a share of the way from the weapon bone's head (the hand)
@@ -98,7 +100,7 @@ public sealed class PlayerAvatar : IDisposable
         // middle, squashed about the hem (keeping its volume), the hem at the origin.
         float y = 1f - _rig.Squash, xz = 1f / MathF.Sqrt(y);
         var pivot = new Vector3(0f, (LeanPivot - _bottom) * Scale, 0f);
-        _root.GlobalTransform = new Transform3D(new Basis(Vector3.Up, heading), feet + Vector3.Up * _rig.Hover)
+        _root.GlobalTransform = new Transform3D(new Basis(Vector3.Up, heading), feet + Vector3.Up * (GroundedStyle ? 0f : _rig.Hover))
             * About(pivot, Turn(_rig.Lean))
             * new Transform3D(Basis.FromScale(new Vector3(xz, y, xz)), Vector3.Zero)
             * new Transform3D(Basis.FromScale(Vector3.One * Scale), new Vector3(0f, -_bottom * Scale, 0f));

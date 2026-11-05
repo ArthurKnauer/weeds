@@ -2,8 +2,8 @@
 
 Plan of 2026-11-05. The skeletons and zombies stop being toys round the
 player and play soccer: 11 against 11 on the 105 × 68 m pitch, with one
-ball. The player plays as one of them (picked in a start menu); Death,
-the player until now, becomes the referee. Not realistic, but fun: the
+ball. The player plays as one of them (random team at launch, selectable
+in Esc → Match); Death, the player until now, walks round the field. Not realistic, but fun: the
 players keep their positions, dribble, pass on the run, shoot, and slide
 into each other, all through the ball's physics, with randomness so
 nobody plays perfectly.
@@ -85,20 +85,24 @@ before the rest goes on.
   as Death's hit does (`MobAction.Stunned`). NPCs slide at an opposing
   dribbler 3–4 m ahead at a fitting angle, with some probability and a
   cooldown. Guard against stun chains.
-- **The player** picks the team in a start menu, by clicking a skeleton's
-  or a zombie's head. It plays that team's left central midfielder's
+- **The player** joins a random team at launch and can change it in
+  Esc → Match → Your team (revised by the user, 2026-11-05). It plays that team's left central midfielder's
   spot (the team counts on it there, passes to it, leaves it its zone),
   free to go anywhere. It is a slot in the mob store driven by the input,
   so drawing, rig, collisions and the team's logic treat it like the
   others.
-- **Death, the referee:** an NPC now, floating with the play, 15–25 m
-  from the ball and out of the passing lines, facing the ball, swerving
-  away from a ball flying at it. It never touches the ball or a player.
-- **No** offside, fouls, cards, throw-ins or corners: the ghost fetches
-  balls that leave the field (as now), and a goal means a kick-off
-  (both teams back to their own halves, the ball on the centre spot, the
-  team that conceded kicks off). Headers and volleys are left out; high
-  balls bounce off bodies, as now.
+- **Death** is a grounded NPC walking round the outside of the pitch, like
+  the ghost's perimeter patrol. It never collides with players or the ball
+  (replaces the floating referee plan at the user's request).
+- **Restarts** (user revision, 2026-11-05): last touch awards kick-ins instead
+  of throw-ins; defending touches over the goal line give corners, attacking
+  touches goal kicks. The taker waits behind the ball (outside for kick-ins
+  and corners); the ghost places the same ball in front, and only the taker
+  can kick it inward. Goals only count through the front. The scored ball
+  stays visible while the ghost carries it to centre for a conceding-team
+  kick-off. Both teams return to their own halves. No offside, fouls or cards.
+- **Pitch**: level field and 5 m apron, blending into the meadow over 8 m;
+  grass inside the lines grows 20–30 cm. Ghost singing is commented out.
 
 ## Tasks
 
@@ -159,19 +163,19 @@ before the rest goes on.
 
 ### 5. The player as a field player
 
-- [ ] Start menu: a skeleton's and a zombie's head to click.
-- [ ] The player's slot in the store, driven by the input; third person
+- [x] Random team at launch; team selector in the Match menu (user revision).
+- [x] The player's slot in the store, driven by the input; third person
   only; the camera behind the figure; no flying (a debug key may keep
   it).
-- [ ] Controls: LMB held charges and released kicks (camera direction and
+- [x] Controls: LMB held charges and released kicks (camera direction and
   pitch, offset, clamp); RMB slides.
-- [ ] The team counts on the player at its spot. Spawn on its team's
+- [x] The team counts on the player at its spot. Spawn on its team's
   side, facing the goal it attacks.
 
 ### 6. Death, the referee
 
-- [ ] Death's avatar driven by an NPC brain: follows the play at its
-  distance, out of the lines, faces the ball, swerves from flying balls.
+- [x] Death walks a ground-following loop outside the field, with its robe
+  on the ground, no flight or collisions (user revision).
 
 ### 7. Wrap up
 
@@ -528,5 +532,71 @@ before the rest goes on.
 - No shader/grass change, so no perf bench. No input smoke test or recording;
   the user judges motion in play. **RMB still dashes as Death: wiring the
   player into the field-player store and changing its controls is task 5.**
-  No task 5 work was started. Existing unrelated moon import, Death texture
+  This was the state at the task-4 handoff; the user revision below replaces it.
+  Existing unrelated moon import, Death texture
   and `.claude/` changes were left alone.
+
+
+### User revision: pitch, restarts, human team and walking Death (2026-11-05)
+
+- Implemented the user's eight changes: level pitch with a smooth meadow join;
+  20–30 cm grass; last-touch kick-ins, corners and goal kicks; front-entry-only
+  goals; same scored ball collected visibly and returned by the ghost; song
+  rendering and playback commented out; random human team on each launch with
+  an Esc → Match selector; ground-following Death NPC outside the field.
+- `PitchSurface` supplies shared CPU ground and baked rendering: level pitch
+  plus 5 m apron, blended over the next 8 m. Boulders keep off the field.
+  Pitch blades and shadow canopy share the short height, and terrain shading
+  reads the baked slope. Streaming bounds rebuild after pitch configuration.
+- `SoccerRestart` awards the restart from the first crossed edge and last
+  physical toucher. A field-player taker walks behind the spot (outside for
+  kick-ins/corners) and faces inward. `PumpkinsSoccer` freezes the same ball,
+  the ghost sets it down only when the taker is ready, and only that taker's
+  inward kick can restart play. Goal kicks use the goal area. NPC restart
+  passes fit within 35 degrees of inward, or kick directly inward: otherwise
+  a stationary taker could choose a pass it could never strike within reach.
+- A goal stops the visible ball for collection; no fade/teleport/replacement.
+  The ghost places it at centre and the conceding side kicks off. The two
+  goals have opposite outward normals, rejecting all rear-entry crossings.
+  The integrated test follows retrieval, set-down, actual NPC restart kick,
+  front-entry score, and return of the same body/id to centre.
+- `SoccerHuman` drives the existing left central midfielder: team size remains
+  11. Shared stats, dribble touches/assist, physical body, charge and leg swing,
+  camera-directed low/lob kicks, slide burst/cooldown/recovery and stun apply.
+  The human obeys pitch/kick-off boundaries and restart authorization. Before
+  a human restart, positioning behind the spot is automatic; after delivery,
+  the human aims and kicks. Changing teams preserves the old player's stun or
+  slide recovery. `PlayerSoccer` supplies the third-person follow camera.
+- `SoccerGame` picks a random real-launch team; `--team=skeleton|zombie`
+  overrides it. `--spectator` retains the legacy free camera for diagnostics
+  and the old meadow smoke steps. Grass benches select spectator automatically
+  to preserve the established camera pose. Automated captures pick team 0
+  deterministically unless overridden. Team selection is in the Match tab,
+  replacing the originally planned head-click start screen.
+- `DeathWalker` walks an ellipse circumscribing the field, following ground,
+  using the existing Death rig with the robe at ground level. It has no body
+  to block the ball or players. This replaces the floating referee plan.
+- A flat resting ball exposed a Godot zero-delta physics failure during bench
+  time freeze. `GameTime.Frozen` now stops the solver too, retaining velocities;
+  final benches have no invalid-transform or shader compilation errors.
+- Verification: final build clean (0 warnings/errors); full fixed-60-FPS
+  suite **255 passed, 2 known failures** (grass-cut folded quad, gait cadence).
+  All 33 soccer/play/restart/slide tests passed in that full run. After the
+  final menu sync correction, all 7 focused rule tests pass, including the
+  new test for an already open menu and actual selector-driven team change.
+  The reset-allocation regression was fixed; canopy/trample coverage passes.
+  Retired three old retrieval tests whose centre toss/multiple-ball/return-
+  inside behavior has been replaced by the new authorized-restart lifecycle.
+- Real physics match, spectator, 75 s at fixed 60 FPS: **1 goal, 7 accepted
+  passes, 9 kicks, 6 lobs, 32 possession changes, 1 slide, 1 body tackle**.
+  A goal-kick retrieval at 30 s resumed open play by 45 s; play continued
+  through 75 s. Passes count accepted kicks with a named receiver, not
+  completed receptions. Possession changes omit loose intervals.
+- Final grass benchmarks and image diff: [pitch notes](perf/2026-11-05-soccer-pitch/notes.md).
+  Mean with-grass frame 1.147 → 1.158 ms, without-grass 0.955 → 0.947 ms,
+  grass cost 0.192 → 0.211 ms (0.55 ms budget). Two runs each, noise at most
+  0.002 ms. Default camera/menu and match screenshots are in
+  [visual notes](visual/2026-11-05-soccer-rules/notes.md), local PNGs.
+- No emulated-input smoke test or motion recording: the user plays next.
+  WASD + mouse, hold/release LMB, RMB slide, Esc → Match to change teams.
+  Existing unrelated moon import, Death texture and `.claude/` edits remain.

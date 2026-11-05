@@ -171,6 +171,18 @@ public static class MobBrain
                 events?.Add(MobEvent.Of(store, i, MobEventKind.Stunned));
                 continue;
             }
+            if (kindSettings != null && action[i] is not (MobAction.Stunned or MobAction.Slide)
+                && store.Id[i] == store.Soccer.HumanId)
+            {
+                SoccerHuman.Step(store, i, senses, dt, events);
+                continue;
+            }
+            if (kindSettings != null && SoccerRestart.IsTaker(store, i) && store.Soccer.Restart.Kind != SoccerRestartKind.Centre
+                && action[i] is not (MobAction.Stunned or MobAction.Slide))
+            {
+                SoccerRestart.DriveTaker(store, i, senses, dt, events);
+                continue;
+            }
             if (kindSettings != null)
             {
                 switch (kind[i])

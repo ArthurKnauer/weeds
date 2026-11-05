@@ -27,7 +27,7 @@ public static class GoalLayout
     public static (Goal Ahead, Goal Behind) Field(Vector2 centre, float heading, float length)
     {
         Vector2 half = MobBrain.Forward(heading) * (0.5f * length);
-        return (new Goal(centre + half, heading), new Goal(centre - half, heading));
+        return (new Goal(centre + half, heading), new Goal(centre - half, MobBrain.WrapAngle(heading + Mathf.Pi)));
     }
 
     /// <summary>The direction along the goal's line (unit XZ): from the middle towards the post on its left (+).</summary>
@@ -36,14 +36,14 @@ public static class GoalLayout
     /// <summary>
     /// Whether a ball whose centre moved from <paramref name="from"/> to <paramref name="to"/> (one frame;
     /// scene space, like <paramref name="centre"/>, the middle of the goal line, and <paramref name="baseHeight"/>,
-    /// the goal's foot) crossed the goal's mouth, either way: through its plane between the posts' inner
+    /// the goal's foot) crossed from the field into the goal's mouth: through its plane between the posts' inner
     /// sides and under the crossbar's underside, the ball's centre above the foot.
     /// </summary>
     public static bool Crosses(Vector2 centre, float yaw, float baseHeight, Vector3 from, Vector3 to)
     {
         Vector2 normal = MobBrain.Forward(yaw), across = Across(yaw);
         float z0 = (new Vector2(from.X, from.Z) - centre).Dot(normal), z1 = (new Vector2(to.X, to.Z) - centre).Dot(normal);
-        if (z0 == z1 || (z0 > 0f) == (z1 > 0f))
+        if (!(z0 < 0f && z1 >= 0f))
             return false;
         float t = z0 / (z0 - z1);
         Vector3 at = from.Lerp(to, t);

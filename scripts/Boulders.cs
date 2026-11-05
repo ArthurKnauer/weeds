@@ -63,6 +63,7 @@ public partial class Boulders : Node3D, IGround, IObstacles
     private readonly List<BoulderLayout.Boulder> _found = new();
     private Vector2I _cell;
     private bool _built;
+    private int _pitchSurfaceVersion = -1;
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
 
@@ -130,6 +131,7 @@ public partial class Boulders : Node3D, IGround, IObstacles
     {
         if (_shapes.Length == 0)
             return;
+        if (_pitchSurfaceVersion != PitchSurface.Version) { _pitchSurfaceVersion = PitchSurface.Version; _built = false; }
         Vector2 world = WorldOrigin.ToWorld(Target.GlobalPosition);
         var cell = new Vector2I(Mathf.FloorToInt(world.X / _layout.CellSize), Mathf.FloorToInt(world.Y / _layout.CellSize));
         if (_built && cell == _cell)
@@ -151,6 +153,7 @@ public partial class Boulders : Node3D, IGround, IObstacles
         Count = 0;
         foreach (BoulderLayout.Boulder b in _found)
         {
+            if (PitchSurface.Current?.Field.Contains(new Vector2(b.X, b.Z), -3f) == true) continue;
             if (new Vector2(b.X - centre.X, b.Z - centre.Y).LengthSquared() > Range * Range)
                 continue;
             if (Count == _instances.Count)
@@ -196,11 +199,11 @@ public partial class Boulders : Node3D, IGround, IObstacles
     // The centre and six points on a circle of the given radius.
     private static float LowestGround(float x, float z, float radius)
     {
-        float lowest = WorldNoise.Height(x, z);
+        float lowest = PitchSurface.Height(x, z);
         for (int i = 0; i < 6; i++)
         {
             float a = i * Mathf.Tau / 6f;
-            lowest = Mathf.Min(lowest, WorldNoise.Height(x + radius * Mathf.Cos(a), z + radius * Mathf.Sin(a)));
+            lowest = Mathf.Min(lowest, PitchSurface.Height(x + radius * Mathf.Cos(a), z + radius * Mathf.Sin(a)));
         }
         return lowest;
     }

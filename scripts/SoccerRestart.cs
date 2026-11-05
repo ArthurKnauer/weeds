@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace Meadow;
+
+public enum SoccerRestartKind : byte { None, KickIn, Corner, GoalKick, Centre }
+
+/// <summary>The ball and taker retain their identities throughout a ghost delivery.</summary>
+public sealed class SoccerRestartState
+{
+    public SoccerRestartKind Kind;
+    public int Team, Taker = PumpkinKicks.NoHitter, Ball;
+    public Vector2 Spot, Waiting, Inward;
+    public bool Delivered;
+    public bool Active => Kind != SoccerRestartKind.None;
+}
+
+public static class SoccerRestart
+{
+    /// <summary>First line crossed, rather than whichever edge is nearest after a fast diagonal exit.</summary>
+    public static (Vector2 Point, Vector2 Inward, bool EndLine, int Goal) Exit(PlayingField field, Vector2 from, Vector2 to)
+    {
+        Vector2 a = from - field.Centre, b = to - field.Centre;
+        Vector2 p = new(a.Dot(field.Along), a.Dot(field.Across)), q = new(b.Dot(field.Along), b.Dot(field.Across));
+        Vector2 half = new(field.Length * 0.5f, field.Width * 0.5f), delta = q - p;
+        float best = float.PositiveInfinity;
+        bool end = false;
+        float sign = 1f;
+        for (int axis = 0; axis < 2; axis++)
+        {
+            if (MathF.Abs(delta[axis]) < 1e-6f) continue;
+            float s = MathF.Sign(delta[axis]);
+            float t = (s * half[axis] - p[axis]) / delta[axis];
+            if (t >= 0f && t <= 1f && t < best)
+            {
+                best = t; end = axis == 0; sign = s;
+            }
+        }
+        if (!float.IsFinite(best))
+        {
+            end = MathF.Abs(q.X) / half.X > MathF.Abs(q.Y) / half.Y;
+            sign = MathF.Sign(end ? q.X : q.Y);
+        }
+        Vector2 point = float.IsFinite(best) ? from.Lerp(to, best) : field.Nearest(to);
+        return (point, -(end ? field.Along : field.Across) * sign, end, sign > 0f ? 0 : 1);
+    }
+
+    public static SoccerRestartState Plan(PlayingField field, Vector2 from, Vector2 to, int lastTeam, int ball)
+    {
+        var exit = Exit(field, from, to);
+        int team = lastTeam >= 0 ? 1 - lastTeam : 0;
+        SoccerRestartKind kind = SoccerRestartKind.KickIn;
+        Vector2 spot = exit.Point, inward = exit.Inward;
+        if (exit.EndLine)
+        {
+            int defender = exit.Goal;
+            bool corner = lastTeam == defender;
+            team = corner ? 1 - defender : defender;
+            kind = corner ? SoccerRestartKind.Corner : SoccerRestartKind.GoalKick;
+            if (corner)
+            {
+                float side = (to - field.Centre).Dot(field.Across) >= 0f ? 1f : -1f;
+                spot = field.Centre + field.Along * ((exit.Goal == 0 ? 1f : -1f) * field.Length * 0.5f) + field.Across * (side * field.Width * 0.5f);
+                inward = (field.Centre - spot).Normalized();
+            }
+            else
+            {
+                spot = MobGoalie.At(field, defender, 5.5f, 0f);
+                inward = MobGoalie.GoalOf(field, defender).Inward;
+            }
+        }
+        return new() { Kind = kind, Team = team, Ball = ball, Spot = spot, Inward = inward, Waiting = spot - inward * 1.55f };
+    }
+
+    public static void Start(MobStore store, SoccerRestartState restart, Vector2 offset)
+    {
+        store.Soccer.Restart = restart;
+        store.Soccer.EndDribble();
+        store.Soccer.Possession = SoccerPossession.None;
+        store.Soccer.Chaser.AsSpan().Fill(PumpkinKicks.NoHitter);
+        store.Soccer.Presser.AsSpan().Fill(PumpkinKicks.NoHitter);
+        if (restart.Kind != SoccerRestartKind.Centre)
+            store.Soccer.Phase = SoccerPhase.Restart;
+        float nearest = float.PositiveInfinity;
+        for (int i = 0; i < store.Count; i++)
+        {
+            if (store.Role[i] < 0) continue;
+            SoccerKick.Cancel(store, i);
+            store.SwingLeft[i] = 0f;
+            if (store.Action[i] is not (MobAction.Stunned or MobAction.Slide)) MobBrain.BeginPlay(store, i);
+            float distance = (store.Position[i] + offset).DistanceSquaredTo(restart.Waiting);
+            if (SoccerTeams.TeamOf(store.Kind[i]) == restart.Team && distance < nearest)
+            {
+                nearest = distance; restart.Taker = store.Id[i];
+            }
+        }
+        store.Soccer.Thinking = 0f;
+    }
+
+    public static bool MayPlay(SoccerMatch match, int id) => !match.Restart.Active || (match.Restart.Delivered && match.Restart.Taker == id);
+    public static bool IsTaker(MobStore store, int i) => store.Soccer.Restart.Active && store.Soccer.Restart.Taker == store.Id[i];
+    public static bool Ready(MobStore store, Vector2 offset)
+    {
+        SoccerRestartState r = store.Soccer.Restart;
+        if (r.Kind == SoccerRestartKind.Centre) return true;
+        int i = SoccerDribble.IndexOf(store, r.Taker);
+        return i >= 0 && store.Action[i] != MobAction.Stunned && (store.Position[i] + offset).DistanceTo(r.Waiting) < 0.65f;
+    }
+    public static void Delivered(MobStore store)
+    {
+        store.Soccer.Restart.Delivered = true;
+        store.Soccer.ScoredBall = int.MinValue;
+        store.Soccer.SeenTouches = 0;
+    }
+    public static void Played(MobStore store)
+    {
+        store.Soccer.Restart = new();
+        store.Soccer.Phase = SoccerPhase.Play;
+        store.Soccer.Thinking = 0f;
+    }
+
+    /// <summary>The NPC waits outside with the ball in front, then kicks in; a human takes the same position before gaining control.</summary>
+    public static void DriveTaker(MobStore store, int i, in MobSenses senses, float dt, List<MobEvent>? events)
+    {
+        SoccerRestartState r = store.Soccer.Restart;
+        SoccerSettings s = store.Soccer.Settings;
+        Vector2 to = r.Waiting - (store.Position[i] + senses.WorldOffset);
+        float distance = to.Length();
+        store.Desired[i] = distance > 0.15f ? to.Normalized() * MathF.Min(s.RunSpeed * dt, distance) : Vector2.Zero;
+        Vector2 look = distance > 2f ? to : r.Inward;
+        store.Heading[i] = MobBrain.TurnToward(store.Heading[i], MobBrain.HeadingTo(look, store.Heading[i]), Mathf.DegToRad(s.TurnRateDegrees) * dt);
+        if (!r.Delivered || distance > 0.65f || store.Id[i] == store.Soccer.HumanId) return;
+        KickablePumpkin? found = null;
+        foreach (KickablePumpkin b in senses.BallSpan) if (b.Id == r.Ball) found = b;
+        if (found is not KickablePumpkin ball || senses.Field is not PlayingField field) return;
+        if (store.KickKind[i] == SoccerKickKind.None && !MobBrain.Swinging(store, i))
+        {
+            Span<SoccerPlayer> mates = stackalloc SoccerPlayer[store.Count], opponents = stackalloc SoccerPlayer[store.Count];
+            Span<int> ids = stackalloc int[store.Count];
+            SoccerSituation situation = SoccerDribble.Gather(store, i, senses, field, ball.Position, r.Inward, r.Team, false, mates, ids, opponents);
+            SoccerKickPlan plan;
+            int receiver = PumpkinKicks.NoHitter;
+            if (float.IsFinite(SoccerPlay.ChoosePass(situation, s, 1f, ref store.Rng[i], out plan))
+                && r.Inward.Dot((plan.Aim - r.Spot).Normalized()) >= Mathf.Cos(Mathf.DegToRad(35f)))
+                receiver = ids[plan.Receiver];
+            else
+            {
+                Vector2 aim = field.Nearest(r.Spot + r.Inward * 18f, -3f);
+                plan = new(SoccerKickKind.Low, aim, SoccerPlay.LowSpeed(r.Spot.DistanceTo(aim), s.PassArriveSpeed, senses.BallDeceleration));
+            }
+            SoccerKick.Plan(store, i, plan, receiver, ball.Position, senses.WorldOffset, s);
+        }
+        SoccerKick.Step(store, i, ball.Id, ball.Position, true, s.ControlReach * store.Scale[i], s, dt, events);
+    }
+}

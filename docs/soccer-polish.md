@@ -1,0 +1,168 @@
+# Soccer polish
+
+Plan of 2026-11-05, from a review of the soccer game after its eight user
+revisions (`docs/soccer.md`). One agent per task, in order. Each agent reads
+this file, `CLAUDE.md`, the memory index and `docs/soccer.md` (at least
+*Decisions* and the notes of user revisions 1–8 at its end) first, does its
+task, ticks its boxes, adds what the next tasks need under *Notes from
+earlier tasks*, and commits only its own files (never
+`assets/moon/moon.png.import`, `assets/player/death_death.png` or
+`.claude/`, which are unrelated local changes). Don't push. If a task finds
+the plan wrong, it says so in its notes and stops; it does not redesign later
+tasks.
+
+**Every task**, unless it says otherwise: test first where the behaviour is
+clear; `dotnet build` clean (0 warnings); the soccer tests
+(`-- --test-filter=Soccer`) and then the full suite pass, apart from the
+known failures listed in the notes; a real match run
+(`tests/soccer_match.tscn --fixed-fps 60 -- --soccer-match=90 --windowed
+--background --no-focus-pause --fly=60 --pitch=-89`, add `--spectator` to
+watch from above) with no script errors, its numbers in the notes; new
+tunables in F7 → Mobs → Soccer in the right section, checked in a screenshot
+(`--tune=soccer --tuning-sections=A;B` with the match fixture). No shader or
+grass change is planned, so no perf bench. Launch rules (banner,
+`--windowed --background`) as in `CLAUDE.md`. Agents don't run the smoke
+test.
+
+## Decisions (agreed with the user, 2026-11-05)
+
+- **Dropped:** a charge bar on the HUD, a match clock, halves and an end
+  screen, Death refereeing, crowd sounds, stricter rules, optimising the team
+  brain's loops.
+- **Kick stuns only opponents** (a kick's foot, `SoccerKick.Hits`); slides
+  as they are.
+- **The human's kicks have no random error** (its aim and strength errors
+  from its stats are off; its pace stays).
+- **Tap LMB passes**: a tap shorter than a threshold (about 0.15 s, tunable)
+  passes to the best team-mate in the camera's direction, led to where it
+  runs, low or lob by the line as the NPCs choose; holding charges the kick
+  as now. A tap with no team-mate in that direction is the weakest kick.
+- **The human's restarts**: the ghost always fetches the ball for the human
+  taker (never the taker); the human is not driven anywhere: it walks to the
+  spot itself, the ghost sets the ball down when it arrives (no waiting for
+  the human), and the human kicks it inward when it likes. NPC takers as now.
+- **The goalie holds the ball, then always punts**: it catches a ball coming
+  at it (in its zone, within its reach, slow enough: sure below a speed,
+  less likely up to a faster one, so hard shots still beat it), holds it
+  (carried, like the restart taker's carry) for 1–2 s while its team moves
+  up, nobody can take it meanwhile, then punts it long upfield.
+- **Attacking support** and a **pass-completion count** for tuning it.
+- **Physics-side tests** for catching, the header's launch and the like.
+- **The two old failing tests are fixed in the code**, not the tests: the
+  player's stride grows with its doubled walk speed so the cadence stays
+  natural; the grass cut map's degenerate (folded) quad cuts only the cells
+  within the margin of its line. *Trampled canopy* failed in every full run
+  this session: find out whether it is flaky or broken.
+- **Docs**: a short "how it works now" overview at the top of
+  `docs/soccer.md`; `docs/spooky-mobs.md` and `docs/done.md` brought up to
+  date (the open task 7 of the soccer plan).
+- **Smoke test**: brought to the soccer game, last; the user runs it.
+
+## Tasks
+
+### 1. Old test failures
+
+- [ ] *Gait lands a footfall per whole phase at a natural cadence*
+  (`tests/TestRunner.Player.cs`): walking cadence 3.94 steps/s since the
+  walk speed doubled (e231f8b, intended). Make `PlayerController.StrideLength`
+  scale so walking and sprinting cadences are natural again; the test stays.
+  Check the footstep sound timing still matches the steps (Death's avatar
+  walks in `--spectator`).
+- [ ] *Grass cut map ... folded quad*: the line along x = 2.125 with margin
+  0.1 cuts 6 cells, the test expects the 4 on it. Fix `GrassCutMap`
+  (`CutQuad`/`DistanceToQuad` for a degenerate quad).
+- [ ] *Trampled canopy*: run it alone several times and in the full suite;
+  flaky or broken? Fix the cause if it's in the code or the test's timing.
+- [ ] The full suite passes with no failures; note the new baseline.
+
+### 2. The human's kicks and restarts, opponent-only kick stuns
+
+- [ ] No random aim or strength error on the human's kicks (it shares
+  `SoccerKick.Plan` with the NPCs: skip the error for `HumanId`).
+- [ ] `SoccerKick.Hits` stuns only the kicker's opponents.
+- [ ] The human taker: the ghost always collects (`ByTaker` false for the
+  human), `SoccerHuman` no longer calls `DriveTaker` for it, the ghost places
+  the ball without waiting for the human to be ready, and the human's inward
+  kick restarts play as now. Tests: the human taker is never driven, the
+  ball is placed without it, its kick restarts play; NPC takers unchanged.
+
+### 3. Tap to pass
+
+- [ ] A tap of LMB (`SoccerSettings.TapPassSeconds`, about 0.15 s) passes:
+  the team-mate chosen by `SoccerPlay.ChoosePass` with the situation's facing
+  the camera's direction (a cone of about ±35°, tunable), led, low or lob;
+  no one there: the weakest kick. Hold beyond the tap charges as now. The
+  pass goes through the same swing and contact as every kick (reach, cone).
+- [ ] Tests: a tap passes to the team-mate in front, not one behind; a tap
+  with nobody in the cone kicks weakly; a hold still charges.
+- [ ] README controls and the HUD hint mention the tap.
+
+### 4. The goalie holds and punts
+
+- [ ] A goalie (`MobGoalie`) catches a ball reaching its hands in its zone
+  when slow enough (sure below `KeeperCatchSure`, chance falling to 0 at
+  `KeeperCatchMax`, drawn from its stream), carries it (`Pumpkins.Carry`,
+  held in front at chest height), holds it `KeeperHoldSeconds` (1–2 s) with
+  its team in possession, then punts upfield (a lob `ClearanceMeters` on,
+  within the field). Nobody can kick, tackle, head or dribble a held ball;
+  it can't go out or score while held; a stunned goalie drops it.
+- [ ] Tests (scene tests where physics matters): a slow ball is caught and
+  punted upfield after the hold; a fast shot is not caught; the held ball
+  can't be taken.
+- [ ] Note the match numbers: goals must not drop to none over a few runs
+  (if they do, the catch speeds are too generous: tune them down).
+
+### 5. Attacking support and pass completion
+
+- [ ] Measure first: the match probe counts **completed passes** (the
+  receiver or a team-mate of the passer takes the ball next, before an
+  opponent or an out) and their share, per team. Baseline: three 90 s runs
+  with different seeds (`--mob-seed` or the fixture's seed option, whatever
+  exists; add one if needed), goals, passes, completed share.
+- [ ] Support spots when a team has the ball (`SoccerTeams.Think`): the
+  non-chasing midfielders and forwards move to spots that offer an open
+  passing line from the ball (no opponent near the line), 10–30 m away,
+  ahead of the ball where possible, spread out (not two in one spot), inside
+  the field, within their role's band; forwards run into space behind the
+  opponents' last defender (no offside). Defenders hold their shape.
+  Tunables in a new F7 section.
+- [ ] Tests: support spots have open lines and stay in their bands; two
+  players don't share a spot.
+- [ ] Measure again the same way; report the before/after table. More
+  completed passes and goals are the aim; if they don't improve, say so.
+
+### 6. Physics-side tests
+
+- [ ] Scene tests (like `SoccerTakerCarries` in
+  `tests/TestRunner.SoccerRules.cs`) for: a ball rolled gently into a field
+  player's front is caught (no stun) and becomes its dribble; the same ball
+  fast, or from the side, stuns; a jumping NPC meeting a lob heads it and
+  the ball leaves toward the header's aim; a slide's foot knocks a real ball;
+  a kick's contact out of reach records nothing (the ball stays).
+- [ ] Any bug these find is fixed (say so in the notes).
+
+### 7. Docs
+
+- [ ] `docs/soccer.md`: a "How it works now" overview at the top (a page or
+  two: the match flow, the team brain, dribbling, kicks, passes, headers,
+  slides, restarts, the human's controls and rules, the debug view, where
+  the code lives), so a reader needn't go through the revision notes; the
+  notes stay below as history. Task 7 of its plan ticked.
+- [ ] `docs/spooky-mobs.md` and `docs/done.md` brought up to date with soccer.
+
+### 8. Smoke test
+
+- [ ] `tests/smoke_test.tscn` and its steps: the meadow steps that assume the
+  old game (Death as the player) run in `--spectator` (or are changed to
+  the soccer figure where that's what they mean to check); new soccer steps:
+  the human's run, tap pass, charged kick, slide, jump, team switch in the
+  Match menu. Update the step table in `CLAUDE.md`. Don't run it: hand the
+  command to the user (`-- --only=<new steps>` first).
+
+## Notes from earlier tasks
+
+(Each task adds its notes here.)
+
+- **Known failures before task 1**: *Grass cut map ... folded quad*, *Gait
+  ... natural cadence*, *Trampled canopy* (failed in every full run on
+  2026-11-05). Full suite then: 277 pass, 3 fail.

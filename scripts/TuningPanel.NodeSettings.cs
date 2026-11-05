@@ -130,6 +130,8 @@ public partial class TuningPanel
             TuningLayout.MobFarInterval, "mobs beyond the near radius look up the terrain height every this many frames, in staggered groups", (1, 30, 1));
         foreach (Tunable tunable in MobKindTunables())
             yield return tunable;
+        foreach (Tunable tunable in SoccerTunables())
+            yield return tunable;
         const string motesHeading = "; Motes node (main.tscn)";
         yield return new Tunable("Motes", "amount", motesHeading, "amount = ",
             () => Motes.Amount, Loaded(Motes.Amount), v => Motes.Amount = Mathf.Max(1, (int)v.AsInt64()),
@@ -491,6 +493,86 @@ public partial class TuningPanel
     /// <see cref="MobKindSection"/>. Copy writes them as the lines of
     /// <see cref="MobKindSettings.Defaults"/> and <see cref="MobSpawnSettings.KindWeights"/>.
     /// </summary>
+    /// <summary>The section of the teams' settings (<see cref="Mobs.Soccer"/>) in the saved file.</summary>
+    internal const string SoccerSection = "Mobs.soccer";
+
+    /// <summary>A team setting: its <see cref="SoccerSettings"/> property, how to read and set it, its slider (none: a check box) and tooltip.</summary>
+    private sealed record SoccerProperty(string Key, Func<SoccerSettings, Variant> Get, Action<SoccerSettings, Variant> Set,
+        (double, double, double)? Slider, string Tooltip);
+
+    private static SoccerProperty SoccerFloat(string key, Func<SoccerSettings, float> get, Action<SoccerSettings, float> set,
+        (double, double, double) slider, string tooltip) =>
+        new(key, s => get(s), (s, v) => set(s, (float)v.AsDouble()), slider, tooltip);
+
+    private static readonly SoccerProperty[] SoccerProperties =
+    {
+        SoccerFloat(nameof(SoccerSettings.BallShiftAlong), s => s.BallShiftAlong, (s, v) => s.BallShiftAlong = v, (0, 1, 0.01),
+            "a home spot moves along the pitch by this share of the ball's offset from the middle"),
+        SoccerFloat(nameof(SoccerSettings.BallShiftAcross), s => s.BallShiftAcross, (s, v) => s.BallShiftAcross = v, (0, 1, 0.01),
+            "a home spot moves across the pitch by this share of the ball's offset from the middle"),
+        SoccerFloat(nameof(SoccerSettings.WideShiftAcross), s => s.WideShiftAcross, (s, v) => s.WideShiftAcross = v, (0, 1, 0.01),
+            "the same for the full-backs and wide mids, who keep the width"),
+        SoccerFloat(nameof(SoccerSettings.PushUpMeters), s => s.PushUpMeters, (s, v) => s.PushUpMeters = v, (0, 40, 0.5),
+            "the whole team moves this far toward the goal it attacks while it has the ball"),
+        SoccerFloat(nameof(SoccerSettings.DropBackMeters), s => s.DropBackMeters, (s, v) => s.DropBackMeters = v, (0, 40, 0.5),
+            "and this far back toward its own goal while the other team has it"),
+        SoccerFloat(nameof(SoccerSettings.FieldMarginMeters), s => s.FieldMarginMeters, (s, v) => s.FieldMarginMeters = v, (0, 20, 0.5),
+            "home spots stay this far inside the touch and goal lines"),
+        SoccerFloat(nameof(SoccerSettings.DefenceFrom), s => s.DefenceFrom, (s, v) => s.DefenceFrom = v, (0, 1, 0.01), "the defenders' band along the pitch: from"),
+        SoccerFloat(nameof(SoccerSettings.DefenceTo), s => s.DefenceTo, (s, v) => s.DefenceTo = v, (0, 1, 0.01), "the defenders' band along the pitch: to"),
+        SoccerFloat(nameof(SoccerSettings.MidfieldFrom), s => s.MidfieldFrom, (s, v) => s.MidfieldFrom = v, (0, 1, 0.01), "the midfielders' band along the pitch: from"),
+        SoccerFloat(nameof(SoccerSettings.MidfieldTo), s => s.MidfieldTo, (s, v) => s.MidfieldTo = v, (0, 1, 0.01), "the midfielders' band along the pitch: to"),
+        SoccerFloat(nameof(SoccerSettings.AttackFrom), s => s.AttackFrom, (s, v) => s.AttackFrom = v, (0, 1, 0.01), "the forwards' band along the pitch: from"),
+        SoccerFloat(nameof(SoccerSettings.AttackTo), s => s.AttackTo, (s, v) => s.AttackTo = v, (0, 1, 0.01), "the forwards' band along the pitch: to"),
+        SoccerFloat(nameof(SoccerSettings.JogSpeed), s => s.JogSpeed, (s, v) => s.JogSpeed = v, (0, 12, 0.1), "going to its spot from nearby"),
+        SoccerFloat(nameof(SoccerSettings.RunSpeed), s => s.RunSpeed, (s, v) => s.RunSpeed = v, (0, 12, 0.1),
+            "going to its spot from afar, pressing, or after a ball in the air (the chaser's run to a ball on the ground is the kind's kick run)"),
+        SoccerFloat(nameof(SoccerSettings.FarMeters), s => s.FarMeters, (s, v) => s.FarMeters = v, (0, 40, 0.5),
+            "farther from its spot it runs and faces where it runs; nearer it jogs facing the ball (sideways, backwards)"),
+        SoccerFloat(nameof(SoccerSettings.SlowMeters), s => s.SlowMeters, (s, v) => s.SlowMeters = v, (0, 20, 0.5), "it slows down this near its spot"),
+        SoccerFloat(nameof(SoccerSettings.StopMeters), s => s.StopMeters, (s, v) => s.StopMeters = v, (0, 10, 0.1), "it stops this near its spot"),
+        SoccerFloat(nameof(SoccerSettings.StartMeters), s => s.StartMeters, (s, v) => s.StartMeters = v, (0, 10, 0.1),
+            "once stopped it starts again only when its spot is farther than this (the dead zone)"),
+        SoccerFloat(nameof(SoccerSettings.TurnRateDegrees), s => s.TurnRateDegrees, (s, v) => s.TurnRateDegrees = v, (10, 1080, 10),
+            "how fast a field player turns to face the ball or where it runs"),
+        SoccerFloat(nameof(SoccerSettings.SeparationMeters), s => s.SeparationMeters, (s, v) => s.SeparationMeters = v, (0, 10, 0.1),
+            "team-mates closer than this push off each other"),
+        SoccerFloat(nameof(SoccerSettings.SeparationSpeed), s => s.SeparationSpeed, (s, v) => s.SeparationSpeed = v, (0, 10, 0.1),
+            "at up to this speed, on top of their step"),
+        SoccerFloat(nameof(SoccerSettings.ChaserShare), s => s.ChaserShare, (s, v) => s.ChaserShare = v, (0, 1, 0.01),
+            "another team-mate takes over the chase only when sooner at the ball by this share of the chaser's time"),
+        SoccerFloat(nameof(SoccerSettings.ChaserMeters), s => s.ChaserMeters, (s, v) => s.ChaserMeters = v, (0, 20, 0.5),
+            "and by this many metres at the run"),
+        new(nameof(SoccerSettings.Pressure), s => s.Pressure, (s, v) => s.Pressure = v.AsBool(), null,
+            "defending, the next sooner one closes in on the ball too"),
+        SoccerFloat(nameof(SoccerSettings.PressureReach), s => s.PressureReach, (s, v) => s.PressureReach = v, (0, 60, 1), "it presses when this near the ball"),
+        SoccerFloat(nameof(SoccerSettings.PressureGap), s => s.PressureGap, (s, v) => s.PressureGap = v, (0, 10, 0.1),
+            "to a spot this far off the ball, on the side of its own goal"),
+        SoccerFloat(nameof(SoccerSettings.ShootRange), s => s.ShootRange, (s, v) => s.ShootRange = v, (0, 105, 1),
+            "the chaser kicks at the goal it attacks from this near its line's middle, else passes ahead or punts upfield (until task 3)"),
+        SoccerFloat(nameof(SoccerSettings.PossessionGrace), s => s.PossessionGrace, (s, v) => s.PossessionGrace = v, (0, 5, 0.05),
+            "a touch by the other team takes possession once it has stood this long"),
+        SoccerFloat(nameof(SoccerSettings.LooseSeconds), s => s.LooseSeconds, (s, v) => s.LooseSeconds = v, (0, 30, 0.5),
+            "a ball nobody touched for this long is nobody's"),
+        SoccerFloat(nameof(SoccerSettings.KickOffArrive), s => s.KickOffArrive, (s, v) => s.KickOffArrive = v, (0, 10, 0.1),
+            "the kick-off is taken once every field player is this near its kick-off spot"),
+        SoccerFloat(nameof(SoccerSettings.KickOffTimeout), s => s.KickOffTimeout, (s, v) => s.KickOffTimeout = v, (0, 30, 0.5),
+            "or after this long"),
+        SoccerFloat(nameof(SoccerSettings.ThinkSeconds), s => s.ThinkSeconds, (s, v) => s.ThinkSeconds = v, (0.02, 2, 0.02),
+            "how often the team brain picks the chasers and the home spots anew"),
+    };
+
+    /// <summary>The teams' settings (<see cref="Mobs.Soccer"/>), the Mobs tab's Soccer page; they act on the next step.</summary>
+    private IEnumerable<Tunable> SoccerTunables()
+    {
+        const string heading = "; SoccerSettings (scripts/SoccerFormation.cs)";
+        SoccerSettings settings = Mobs.Soccer;
+        foreach (SoccerProperty property in SoccerProperties)
+            yield return new Tunable(SoccerSection, property.Key, heading, $"{property.Key} = ",
+                () => property.Get(settings), Loaded(property.Get(settings)), v => property.Set(settings, v),
+                TuningLayout.SoccerRow(property.Key), $"SoccerSettings.{property.Key}: {property.Tooltip}", property.Slider);
+    }
+
     private IEnumerable<Tunable> MobKindTunables()
     {
         const string mixHeading = "; MobSpawnSettings.KindWeights (scripts/MobSpawning.cs), in kind order";

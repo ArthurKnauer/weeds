@@ -87,7 +87,9 @@ public static class MobBrain
     /// <see cref="MobKindSettings.StunKnockMinMeters"/>), then standing; a new hit starts the time again; then it draws
     /// a wander action. A hit never harms it. A skeleton the pumpkin planner
     /// sent (<see cref="MobAction.Kick"/>, <see cref="MobUtility.Choose(MobStore, MobKindSettings[], in MobSenses)"/>) runs behind its pumpkin and kicks
-    /// it (<see cref="Kick"/>).
+    /// it (<see cref="Kick"/>). The skeletons' and zombies' field players (<see cref="MobStore.Role"/>) play as two teams:
+    /// their team brain (<see cref="SoccerTeams.Step"/>, after the utility) sends one per team after the ball and the
+    /// others to their spots (<see cref="MobAction.Play"/>).
     /// Turns happen here, at most the turn rate · dt per step.
     /// dt ≤ 0 (time stopped) changes nothing but the wanted steps, all zero.
     /// </summary>
@@ -245,6 +247,10 @@ public static class MobBrain
                     if (store.Goal[i] >= 0 && senses.Field is PlayingField goalField)
                         MobGoalie.Keep(store, i, goalField, senses.WorldOffset, MobGoalie.ZoneMargin);
                     break;
+                case MobAction.Play:
+                    // A field player in its team's shape (SoccerTeams): to its spot, facing the ball.
+                    done = !SoccerTeams.Move(store, i, senses, dt);
+                    break;
                 case MobAction.Guard:
                     done = kindSettings == null;
                     if (!done)
@@ -266,6 +272,8 @@ public static class MobBrain
             }
             if (done && store.Goal[i] >= 0)
                 Begin(store, i, MobAction.Guard, 0f);
+            else if (done && store.Role[i] >= 0 && senses.Field != null)
+                BeginPlay(store, i);
             else if (done)
             {
                 MobAction next = NextAction(ref store.Rng[i], settings, kindSettings?.NapWeight ?? 0f);
@@ -276,9 +284,13 @@ public static class MobBrain
             }
         }
         // What each skeleton and zombie goes for next (a ball, or a wander), on what this step did: it
-        // begins now and advances from the next step.
+        // begins now and advances from the next step. The goalies and any mob in no team by the utility,
+        // then the teams' field players by their team brain (it sees what the goalies took).
         if (kinds != null)
+        {
             MobUtility.Choose(store, kinds, senses);
+            SoccerTeams.Step(store, kinds, senses, dt);
+        }
     }
 
     // Keep the field's teams near their pitch. Reactions and kicks already mid-swing finish first;
@@ -541,6 +553,9 @@ public static class MobBrain
         else
             Begin(store, i, next, kind.Brain);
     }
+
+    /// <summary>Starts field player <paramref name="i"/> going to its spot (<see cref="MobAction.Play"/>, <see cref="SoccerTeams.Move"/>), not settled yet.</summary>
+    public static void BeginPlay(MobStore store, int i) => Begin(store, i, MobAction.Play, 0f);
 
     /// <summary>
     /// Ends mob <paramref name="i"/>'s kick (<see cref="MobAction.Kick"/>), its pumpkin gone or taken:

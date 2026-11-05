@@ -53,8 +53,8 @@ public partial class Mobs : Node3D, IBodies
     [Export] public Node Terrain { get; set; } = null!;
     /// <summary>
     /// The goals, whose field (<see cref="Goals.Field"/>) the mobs live in: none spawn until it is placed, then
-    /// <see cref="SkeletonCount"/> skeletons and <see cref="ZombieCount"/> zombies fill it in teams
-    /// (<see cref="MobSpawning.FillField"/>), one of each a goalie (<see cref="MobGoalie"/>), and
+    /// <see cref="SkeletonCount"/> skeletons and <see cref="ZombieCount"/> zombies fill it as two soccer teams
+    /// (<see cref="MobSpawning.FillField"/>, <see cref="SoccerTeams"/>), one of each a goalie (<see cref="MobGoalie"/>), and
     /// <see cref="MummyCount"/> mummies wander round it. None: the disc around the player as before.
     /// </summary>
     [Export] public Goals? Goals { get; set; }
@@ -100,6 +100,22 @@ public partial class Mobs : Node3D, IBodies
 
     /// <summary>Every kind's settings, indexed by <see cref="MobKind"/> (<see cref="KindSettings"/>): what the brain and the kick planner read.</summary>
     public MobKindSettings[] Kinds => _kinds;
+
+    /// <summary>
+    /// The teams' tunables (<see cref="SoccerTeams"/>, the F7 panel's Mobs → Soccer page): the team brain reads them
+    /// every step, so a change acts at once.
+    /// </summary>
+    public SoccerSettings Soccer { get; } = new();
+
+    /// <summary>
+    /// A ball went into a goal at <paramref name="at"/> (scene space; <see cref="Pumpkins"/> tells it as it starts to
+    /// glow): the team that conceded kicks off (<see cref="SoccerMatch.Scored"/>), both teams lining up meanwhile.
+    /// </summary>
+    public void GoalScored(Vector3 at)
+    {
+        if (_store != null && _spawn.Field is PlayingField field)
+            _store.Soccer.Scored(SoccerTeams.GoalAt(field, WorldOrigin.ToWorld(at)));
+    }
 
     /// <summary>The spawn mix: <paramref name="kind"/>'s weight (<see cref="MobSpawnSettings.KindWeights"/>).</summary>
     public float KindWeight(MobKind kind) => _spawn.KindWeights[(int)kind];
@@ -290,6 +306,7 @@ public partial class Mobs : Node3D, IBodies
             _refill = false;
         }
         MobStore store = _store;
+        store.Soccer.Settings = Soccer;
 
         // Scaled: time stop (T, the bench) freezes the mobs. Capped like the player's step.
         float dt = Mathf.Min((float)delta, 0.1f);

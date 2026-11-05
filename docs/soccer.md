@@ -19,9 +19,9 @@ before the rest goes on.
 
 ## Decisions (agreed with the user, 2026-11-05)
 
-- **One ball**, 0.5–0.6 m across (the pumpkin, 1.2 m now, is too big to
-  dribble at a 1.4 m figure's feet; a real ball, 0.22 m, would vanish in
-  the grass). It stays a rigid body: everything below goes through its
+- **One ball**, the pumpkin at its old 1.2 m (the user found 0.55 m too
+  small, 2026-11-05; 0.5–0.6 m was planned, for dribbling at a 1.4 m
+  figure's feet). It stays a rigid body: everything below goes through its
   physics, so anyone running or sliding into it takes it.
 - **11 a side**: 10 field players and a goalie each, a **4-4-2**. The
   goalies stay as they are (`MobGoalie`) and are always NPCs. The
@@ -111,27 +111,28 @@ before the rest goes on.
   settings and tuning entries. Keep the stun (Death's hit and fast balls
   still stun), the goalies, the collisions, the rig and the kick planner
   (task 3 replaces it).
-- [x] One ball (`BallCount` 1, at the centre spot), 0.55 m across.
+- [x] One ball (`BallCount` 1, at the centre spot), 0.55 m across (back to
+  1.2 m in task 2, the user's call).
 - [x] Mummies: a few (6) wander outside the pitch and never onto it.
 - [x] Build, unit tests, a default-view screenshot.
 
 ### 2. Teams and positions (test first)
 
-- [ ] A team brain per side (a few times a second): possession (whose
+- [x] A team brain per side (a few times a second): possession (whose
   player last touched the ball, with a short grace), attacking or
   defending, each field player's home spot (4-4-2 formation table in
   pitch fractions, the ball shift, the role bands, the push up and drop
   back), the chaser (the one that reaches the ball first, with
   hysteresis), support spots for the rest when attacking.
-- [ ] The field players spawn at their formation spots (no more random
+- [x] The field players spawn at their formation spots (no more random
   teams of 1–4) and keep their role for good (the store holds it).
-- [ ] Facing apart from velocity: the players run to their spots
+- [x] Facing apart from velocity: the players run to their spots
   sideways and backwards, facing the ball; turning at a limited rate.
   Keep clear of team-mates (separation).
-- [ ] The chaser plays the ball with the existing kick (at the goal it
+- [x] The chaser plays the ball with the existing kick (at the goal it
   attacks, or the nearest team-mate ahead), until task 3.
-- [ ] Kick-off after a goal and at the start.
-- [ ] Tuning panel: a *Soccer* section with the formation shift, bands,
+- [x] Kick-off after a goal and at the start.
+- [x] Tuning panel: a *Soccer* section with the formation shift, bands,
   speeds. Tests: home spot and bands, chaser choice and hysteresis,
   possession.
 
@@ -229,8 +230,9 @@ before the rest goes on.
   `RigDrive.Anticipation` (the rig's crouch before a jump) is kept but always
   0 from `Mobs`. `MobStore.ShockSeed` replaces `EchoDelay` (the same draw,
   so the shock looks as before).
-- **The ball:** `PumpkinKicks.Radius` 0.275 m (0.55 m across; the one place it
-  is set: `MeshScale` = `Radius` / 0.15, 1.83, and the collider, the stand
+- **The ball:** `PumpkinKicks.Radius` 0.275 m (0.55 m across; back to 0.6 m,
+  1.2 m across, in task 2: the user found it too small; the one place it
+  is set: `MeshScale` = `Radius` / 0.15, 1.83 (4 again), and the collider, the stand
   gap, the foot's reach round it, the hit's reach and the bounce sound all
   follow it). `Pumpkins.BallCount` 1 (no override in `scenes/main.tscn`); the
   first ball lies on the field's centre (`OnFieldPlaced`), any more are
@@ -300,3 +302,133 @@ before the rest goes on.
   1–4 (`FieldTeamMin`/`Max`), task 2 replaces that. The ball at the player's
   feet (above) holds until task 5. `MobUtility.Band` and `Overridable` are
   where a team brain would plug in or replace the choice.
+
+### Task 2: teams and positions (2026-11-05)
+
+- **Where it lives.** `scripts/SoccerFormation.cs`: `SoccerRole` (the 4-4-2
+  slots, index = `MobStore.Role`; the player's slot for task 5 is
+  `SoccerRole.LeftCentreMid`, 5), `SoccerLine`, `SoccerStance`,
+  `SoccerSettings` (every tunable), `SoccerFormation` (the one formation
+  table `Spots` in the team's own frame: x along from 0 own goal line to 1
+  the goal attacked, y across from 0 left to 1 right facing it;
+  `ToWorld`/`ToTeam` mirror it per team; `Home`, `KickOff`).
+  `scripts/SoccerTeams.cs`: `SoccerPossession` (struct, updated every step),
+  `SoccerMatch` (phase, kicking team, chasers and pressers by mob id, the
+  ball last seen; one per store, `MobStore.Soccer`, reset by `Clear`), and
+  `SoccerTeams` (the team brain: `Step`, `ChooseChaser`, `Aim`, `Move`,
+  `KickOffSpot`, `TeamOf`/`Defends`/`Attacks`, `GoalAt`).
+- **Sides** come from `MobGoalie.Keepers`: team t is the kind keeping goal
+  t, defends goal t and attacks the other (`SoccerTeams.TeamOf`, `Attacks`).
+  Skeletons are team 0 (attack goal 1), zombies team 1. Nothing else
+  stores the sides.
+- **The store:** `Role` (−1: none; goalies, mummies), `Spot` (world XZ, so
+  the floating origin needn't shift it), `Soccer`. New action
+  `MobAction.Play` (going to the spot; `Left` 1 while settled in the dead
+  zone). `MobBrain.Decide` runs `Play` via `SoccerTeams.Move`, sends a
+  roled player whose action ended back to `Play` (`BeginPlay`), and after
+  `MobUtility.Choose` calls `SoccerTeams.Step`. `MobUtility` now skips
+  roled players entirely (it still runs the goalies and any mob without a
+  role); its `Track` was split into `Aim` and a public `Follow` (lead,
+  ready, give-up), which the team brain uses with its own aim.
+- **Step order (every step, fixed-step safe):** possession update; kick-off
+  ends at the first touch of the new ball (`LastHitter` set, any state;
+  the ball that scored is told apart by its id, `ScoredBall`); every
+  `ThinkSeconds` (0.2 s) `Think`: spots (kick-off spots in the kick-off,
+  home spots in play) and per team the chaser (time to the ball's `Lead`,
+  or to where a flying ball lands, at `KickRunSpeed`; hysteresis: a new one
+  must be sooner by both 20 % and 2 m; one swinging at the ball keeps it;
+  none while its own goalie kicks the ball in its zone) and, defending, the
+  presser (the next sooner one within 20 m, to a spot 2 m off the ball on
+  the own goal's side); then the kick-off readiness (everyone within 2 m of
+  its spot, or 6 s); then each roled player is set to its job: the chaser
+  `Kick` on a ball on the ground (`SoccerTeams.Aim`, `MobUtility.Follow`),
+  everyone else `Play`; a chaser of a flying ball runs to where it lands.
+- **Possession:** the team of the last touch (`KickablePumpkin.LastHitter`,
+  or the same hitter sending the ball flying again) once that touch has
+  stood 0.5 s; the player's hit (Death) makes it nobody's the same way; no
+  touch for 4 s, or a new ball (after a goal): nobody's.
+- **Kick-off:** at the start (skeletons, `SoccerMatch.FirstKickOff`) and
+  after a goal: `Pumpkins.Score` calls `Mobs.GoalScored`, which tells the
+  match the goal (`SoccerTeams.GoalAt`); the team defending it kicks off.
+  Kick-off spots: the formation along ×0.72 toward the own goal, pushed out
+  to 10.15 m from the centre spot, except the kicking team's forwards, 3 m
+  to either side of the ball and 0.5 m behind the halfway line. Nobody
+  chases until it is ready; then only the kicking team's chaser (one of its
+  forwards); the other team holds its kick-off spots (out of the circle)
+  until the touch. Players run back (no teleport).
+- **Spawn:** `MobSpawning.FillField` puts each team's field players at their
+  kick-off spots for the first kick-off, roles 0–9 in order (an 11th or later
+  field player of a kind gets role `n % 10`, 2 m behind the first), facing
+  the goal attacked. The random teams of 1–4 (`FieldTeamMin`/`Max`/
+  `Spacing`, `MaxFieldTeams`) are gone. So a seed change only moves the
+  mummies now (the test checks a mummy).
+- **Moving:** jog 3.5 m/s, run 7 m/s beyond 8 m (then it faces where it
+  runs; nearer it faces the ball and steps sideways or backwards; heading at
+  360 °/s), slowing within 3 m (to no less than a quarter), stopping within
+  1 m, starting again beyond 2 m. Team-mates within 2.5 m push off at up to
+  1.5 m/s. The rig plays the real velocity in its own frame; a test checks a
+  sideways and a backward step come out as such (`RigState.Local`).
+- **Inside the field** (the user's addition): only a team's chaser leaves
+  the field; anyone else's step is cut at the lines (`field.Nearest`, so it
+  slides along), and one outside (knocked out by a stun, or a chaser that
+  lost the chase) walks straight back to its spot without the separation
+  push. Home spots keep 3 m inside, a presser's spot 1 m. `ReturnToField`
+  (10 m out) stays as the safety net. A chaser running onto a ball outside
+  the field is still a `Kick`, not limited.
+- **The kick (until task 3):** `SoccerTeams.Aim`: at the goal attacked within
+  30 m of its line's middle (2 m behind the line, so the arc crosses it low),
+  else the nearest team-mate at least 2 m nearer that goal and 6–30 m from
+  the ball (`KickPassShort` in front of it, `KickAimMob` set, so the ball
+  doesn't stun it), else a punt `KickPuntMeters` toward that goal, 2 m
+  inside the lines. No randomness. The zombie's `KickPassRandom` now only
+  matters for mobs without a role (none in the field).
+- **Ball size back to 1.2 m** (the user's call): `PumpkinKicks.Radius` 0.6,
+  `MeshScale` 4; the ball test expects 1.2 m. The ghost's `CarryOffset`
+  (0.6 m + radius = 1.2 m) is what it was before task 1. The light and
+  `KickHeight` were set for this size anyway.
+- **Tunables** (F7 → Mobs → Soccer, saved under `[Mobs.soccer]`; defaults in
+  `SoccerSettings`): ball shift along 0.55, across 0.3, wide 0.15; push up
+  10 m, drop back 5 m; inside the lines 3 m; bands defence 0–0.45, midfield
+  0.25–0.75, attack 0.5–1; jog 3.5, run 7, far 8 m, slow 3 m, stop 1 m,
+  start 2 m, turn 360 °/s, separation 2.5 m at 1.5 m/s; chaser hysteresis
+  20 % and 2 m; pressure on, within 20 m, 2 m off; shoot within 30 m;
+  possession grace 0.5 s, loose after 4 s; kick-off within 2 m or after
+  6 s; think every 0.2 s. Not tunable (constants): the formation table, the
+  kick-off spots (`KickOffShare` 0.72, circle margin 1 m, forwards 3 m).
+- **Debug flags added:** `--fly=HEIGHT` (start flying that high) and
+  `--screenshot-delay=SECONDS`. `--fly=75 --pitch=-89` shows the whole pitch
+  from above (the bottom goal area just off the bottom edge).
+- **Tests** (`tests/TestRunner.Soccer.cs`, 11 new, all pass): sides from the
+  keeper table, home spots (formation, shift, push, bands, margin, mirror),
+  kick-off spots, chaser choice and hysteresis (no flicker between two
+  runners side by side), possession and grace, the spawn at kick-off spots,
+  one chaser per team in play (the rest settle facing the ball), the kick-off
+  after a goal (line-up, readiness, only the kicking team chases, the other
+  stays out of the circle, the touch starts play; the timeout), staying
+  inside (non-chasers never step out, one outside walks in, the chaser
+  leaves), the dead zone and separation, the aim, the rig's sideways and
+  backward steps. Changed: the main scene's seed test (a mummy moves, the
+  teams don't), the ball size test. 247 pass, 2 known failures (*Gait
+  cadence*, *Grass cut map folded quad*); *Trampled canopy* failed once in
+  three runs and passed twice (flaky, untouched code).
+- **Screenshots** (`docs/visual/2026-11-05-soccer-teams/`, PNGs local only):
+  `default.png` (first person on the centre spot: the 1.2 m ball and a
+  skeleton forward right in front, as expected until task 5 moves the
+  player), `kickoff-top.png` (1 s in, from 75 m: both teams in their
+  kick-off 4-4-2 in their halves, the skeletons' two forwards at the ball),
+  `play-top.png` (12 s in: the ball near the zombies' goal, the skeletons
+  pushed up, the zombies dropped back), `tuning-soccer.png` (the new page).
+- **For task 3:** replace `SoccerTeams.Aim` and the chaser's `Kick` (in
+  `Step`'s job loop) with dribbling, passing and shooting; possession can
+  then come from the dribbler rather than the last kick. Support spots for
+  the non-chasers when attacking are not done (home spots only, as the
+  brief allowed): `Think` is where they would go. The goalie's clearance
+  is still `MobUtility.Centre`. The ball is 1.2 m again, so the plan's
+  dribbling at the feet of a 1.4 m figure needs its distances set for that.
+- **Not checked, for the user in game:** the motion (jogging, side and back
+  steps, turning to the ball, the chaser handover, pressing, the kick-off
+  run back and the restart after a goal), and how a match flows. Not
+  smoke-tested; the user could run `-- --only=tuning` (the Mobs tab has a
+  new page). No perf bench (no shader or grass change); the team brain is
+  a few O(n²) loops over 20 players a step, not measured.
+

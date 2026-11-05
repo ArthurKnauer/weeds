@@ -54,20 +54,17 @@ public sealed class MobSpawnSettings
     public int TeamSizeMin { get; set; } = 1;
     /// <summary>
     /// The field the mobs live in (<see cref="Goals.Field"/>), or null: the disc around the player as before.
-    /// In the field: exactly <see cref="FieldCounts"/> mobs of each kind (indexed by <see cref="MobKind"/>), in
-    /// teams of <see cref="FieldTeamMin"/> … <see cref="FieldTeamMax"/> around Poisson-disk centres at least
-    /// <see cref="FieldTeamSpacing"/> m apart (<see cref="PlayingField.Scatter"/>), <see cref="FieldMargin"/>
-    /// m inside its edges; nobody despawns for distance. Of each kind that keeps a goal
-    /// (<see cref="MobGoalie.Keepers"/>), one of its count is that goal's goalie, placed at the goal
-    /// (<see cref="MobGoalie"/>): a soccer team, ten field players and a goalie. A kind that keeps off the pitch
+    /// In the field: exactly <see cref="FieldCounts"/> mobs of each kind (indexed by <see cref="MobKind"/>);
+    /// nobody despawns for distance. Of each kind that keeps a goal (<see cref="MobGoalie.Keepers"/>), one of its
+    /// count is that goal's goalie, placed at the goal (<see cref="MobGoalie"/>), the rest its team's field players,
+    /// each with its role (<see cref="MobStore.Role"/>) at its kick-off spot (<see cref="SoccerTeams.KickOffSpot"/>):
+    /// a soccer team, ten field players and a goalie (until 2026-11-05 in random teams of 1–4 round the field). A
+    /// kind in no team would stand anywhere <see cref="FieldMargin"/> m inside its edges. A kind that keeps off the pitch
     /// (<see cref="MobKinds.KeepsOffPitch"/>, the mummies) spawns one by one round it instead, uniformly in the band
     /// <see cref="FieldOutsideFrom"/> … <see cref="FieldOutsideTo"/> m outside its edges.
     /// </summary>
     public PlayingField? Field { get; set; }
     public int[] FieldCounts { get; set; } = [11, 11, 6];
-    public int FieldTeamMin { get; set; } = 1;
-    public int FieldTeamMax { get; set; } = 4;
-    public float FieldTeamSpacing { get; set; } = 10f;
     public float FieldMargin { get; set; } = 3f;
     public float FieldOutsideFrom { get; set; } = 5f;
     public float FieldOutsideTo { get; set; } = 25f;
@@ -213,9 +210,9 @@ public static class MobSpawning
 
     /// <summary>
     /// Restarts <paramref name="store"/> from <paramref name="seed"/> and fills <paramref name="field"/> with the
-    /// settings' <see cref="MobSpawnSettings.FieldCounts"/>, in teams (sizes drawn per kind, the last cut to
-    /// fit) around Poisson-disk centres; then the kinds that keep off the pitch one by one in the band round it
-    /// (<see cref="PlayingField.RandomPointAround"/>), after the teams, so they don't shift the teams' draws.
+    /// settings' <see cref="MobSpawnSettings.FieldCounts"/>: the goalies, then each team's field players at their
+    /// kick-off spots for the first kick-off (<see cref="SoccerMatch.FirstKickOff"/>), role by role; then the kinds
+    /// that keep off the pitch one by one in the band round it (<see cref="PlayingField.RandomPointAround"/>).
     /// Positions are scene XZ: the field's world XZ less <paramref name="worldOffset"/> (<see cref="WorldOrigin.Offset"/>).
     /// </summary>
     public static void FillField(MobStore store, MobSpawnSettings settings, PlayingField field, int seed, Vector2 worldOffset)
@@ -233,39 +230,26 @@ public static class MobSpawning
                 AddGoalie(store, field, goal, worldOffset);
             }
         }
-        int smallest = Math.Max(1, Math.Min(settings.FieldTeamMin, settings.FieldTeamMax));
-        int largest = Math.Max(smallest, Math.Max(settings.FieldTeamMin, settings.FieldTeamMax));
-        // The teams first (kind, size), then their centres, as many as there are.
-        Span<int> teamKind = stackalloc int[MaxFieldTeams], teamSize = stackalloc int[MaxFieldTeams];
-        int teams = 0;
+        // Each team's field players at their kick-off spots, role by role, facing the goal they attack; a kind in
+        // no team (none now) anywhere in the field.
         for (int k = 0; k < MobKinds.Count && k < settings.FieldCounts.Length; k++)
         {
             if (MobKinds.KeepsOffPitch((MobKind)k))
                 continue; // round the pitch, below
-            for (int left = players[k]; left > 0 && teams < MaxFieldTeams;)
+            int team = SoccerTeams.TeamOf((MobKind)k);
+            for (int role = 0; role < players[k] && store.Count < store.Capacity; role++)
             {
-                int size = Math.Min(left, DrawTeamSize(ref store.SpawnRng, smallest, largest));
-                teamKind[teams] = k;
-                teamSize[teams++] = size;
-                left -= size;
-            }
-        }
-        Span<Vector2> centres = stackalloc Vector2[teams];
-        field.Scatter(ref store.SpawnRng, centres, settings.FieldTeamSpacing, settings.FieldMargin);
-        for (int t = 0; t < teams; t++)
-        {
-            float spread = teamSize[t] > 1 ? Mathf.Max(0f, settings.TeamSpacing) * Mathf.Sqrt(teamSize[t]) : 0f;
-            for (int m = 0; m < teamSize[t] && store.Count < store.Capacity; m++)
-            {
-                Vector2 at = centres[t];
-                if (spread > 0f)
+                if (team < 0)
                 {
-                    Vector2 near = RingPoint(ref store.SpawnRng, centres[t], 0f, spread);
-                    if (field.Contains(near))
-                        at = near;
+                    Vector2 anywhere = field.RandomPoint(ref store.SpawnRng, settings.FieldMargin);
+                    store.Add(anywhere - worldOffset, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi), (MobKind)k);
+                    continue;
                 }
-                int i = store.Add(at - worldOffset, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi), (MobKind)teamKind[t]);
-                store.Kind[i] = (MobKind)teamKind[t];
+                Vector2 at = SoccerTeams.KickOffSpot(field, team, role, team == SoccerMatch.FirstKickOff);
+                float facing = MobBrain.HeadingTo(-MobGoalie.GoalOf(field, SoccerTeams.Attacks(team)).Inward, 0f);
+                int i = store.Add(at - worldOffset, facing, (MobKind)k);
+                store.Role[i] = role;
+                store.Spot[i] = at;
             }
         }
         for (int k = 0; k < MobKinds.Count; k++)
@@ -288,9 +272,6 @@ public static class MobSpawning
         int i = store.Add(home - worldOffset, facing, MobGoalie.Keepers[goal]);
         MobGoalie.Appoint(store, i, goal);
     }
-
-    /// <summary>The most teams a field fill makes (every mob alone at the most).</summary>
-    public const int MaxFieldTeams = 256;
 
     /// <summary>
     /// The per-frame pass: removes every mob more than the despawn radius from

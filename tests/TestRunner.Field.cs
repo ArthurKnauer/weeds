@@ -112,7 +112,7 @@ public partial class TestRunner
         Check(store.KickAimMob[0] == kept, "it changed its opponent while the first was still in range");
     }
 
-    [Test("Ball: one pumpkin, 0.55 m across, lies on the centre spot once the field is placed")]
+    [Test("Ball: one pumpkin, 1.2 m across, lies on the centre spot once the field is placed")]
     private async Task BallOnTheCentreSpot()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
@@ -128,8 +128,8 @@ public partial class TestRunner
             Vector2 at = WorldOrigin.ToWorld(ball.GlobalPosition);
             Check(at.DistanceTo(field.Centre) < 0.05f, $"the ball lies at {at}, the centre spot is {field.Centre}");
             var sphere = (SphereShape3D)ball.GetChild<CollisionShape3D>(0).Shape;
-            Check(Mathf.IsEqualApprox(2f * sphere.Radius, 0.55f) && Mathf.IsEqualApprox(2f * 0.15f * PumpkinKicks.MeshScale, 0.55f),
-                $"the ball is {2f * sphere.Radius} m across, its mesh {2f * 0.15f * PumpkinKicks.MeshScale} m; expected 0.55 m");
+            Check(Mathf.IsEqualApprox(2f * sphere.Radius, 1.2f) && Mathf.IsEqualApprox(2f * 0.15f * PumpkinKicks.MeshScale, 1.2f),
+                $"the ball is {2f * sphere.Radius} m across, its mesh {2f * 0.15f * PumpkinKicks.MeshScale} m; expected 1.2 m");
         }
         finally
         {

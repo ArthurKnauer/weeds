@@ -331,6 +331,12 @@ public partial class PlayerController : Node3D
             InputEnabled = false; // a stray mouse move would change the view mid-measurement
         if (_ground.TryGetHeight(GlobalPosition, out float spawnHeight))
             GlobalPosition = GlobalPosition with { Y = spawnHeight };
+        // `--fly=H`: start flying H m above the ground (a view from above, e.g. the whole pitch).
+        if (float.TryParse(CommandLine.Value("--fly"), invariant, out float flyHeight))
+        {
+            SetFlying(true);
+            GlobalPosition += Vector3.Up * MathF.Max(0f, flyHeight);
+        }
         if (Head != null)
             Head.Rotation = new Vector3(_pitch, 0f, 0f);
     }

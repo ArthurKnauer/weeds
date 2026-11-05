@@ -42,6 +42,7 @@ in exports (`ExportDebug`, `ExportRelease`); give an export preset the exclude f
 Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment lists them too):
 
 - `--pos=-48,-14 --yaw=150 --pitch=-10`: start pose in world metres and degrees.
+- `--fly=75`: start flying 75 m above the ground (with `--pitch=-89`: the whole pitch from above).
 - `--lighting=Morning`: start with a preset (`golden-hour` finds "Golden hour").
 - `--clouds=photo|volumetric|none`: which clouds the sky shows (F7 → Sky → Clouds).
 - `--tower-bearing=DEG`: compass bearing of the relit cloud tower, a six-way card (0 north, 90 east; F7 → Sky → Relit tower).
@@ -52,7 +53,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--menu`, `--tune`, `--perf`: start with the pause menu, the tuning panel or the perf panel open; `--tune=wind` opens the tuning panel on that tab, `--tune=skeleton` (or `zombie`, `mummy`) on that page of the Mobs tab (`--tune=mobs`: All kinds).
 - `--distances`: start with the grass distance markers shown.
 - `--shading-view=normal` (or `albedo`, `plant-normal`, `roughness`, `specular`, `ao`, `diffuse-light`, `specular-light`, `transmission`, `emission`): start in a shading debug view (key P).
-- `--screenshot=out.png`: captures a frame after 4 s and quits.
+- `--screenshot=out.png`: captures a frame after 4 s and quits; `--screenshot-delay=10` after 10 s.
 - `--banner="Measuring grass performance"`: bold text at the top saying why the window is open; `--banner-seconds=60` adds a countdown to when it closes. Hidden in `--screenshot` captures.
 - `--windowed`: stays in a 1600x900 window instead of going to exclusive fullscreen.
 - `--background`: starts minimised, never takes focus, muted, the mouse never captured; for test, bench and screenshot runs that should stay out of the way (`scripts/BackgroundRun.cs`).

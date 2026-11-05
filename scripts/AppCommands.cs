@@ -53,6 +53,8 @@ public partial class AppCommands : Node
     private double _time;
     private bool _grassBeforeView;
     private string? _autoScreenshotPath;
+    /// <summary>When the auto screenshot is taken (s): <see cref="AutoScreenshotDelay"/>, or <c>--screenshot-delay=SECONDS</c>.</summary>
+    private double _screenshotDelay = AutoScreenshotDelay;
     private bool _nearFadeCoverage = true;
     private bool _nearFadeMsaa;
 
@@ -106,6 +108,9 @@ public partial class AppCommands : Node
         };
         AddChild(ShadingView);
         _autoScreenshotPath = CommandLine.Value("--screenshot");
+        if (double.TryParse(CommandLine.Value("--screenshot-delay"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double delay) && delay > 0.0)
+            _screenshotDelay = delay;
         // The project starts windowed and goes fullscreen here, so `-- --windowed` can
         // keep the window: as a project setting, exclusive fullscreen won over the
         // engine's `--windowed` on macOS and runs came out at the display's size.
@@ -167,9 +172,9 @@ public partial class AppCommands : Node
         }
 
         // A few frames ahead, so the captured frame is drawn without it.
-        if (_autoScreenshotPath != null && _time > AutoScreenshotDelay - 0.25)
+        if (_autoScreenshotPath != null && _time > _screenshotDelay - 0.25)
             Banner.HideForCapture();
-        if (_autoScreenshotPath != null && _time > AutoScreenshotDelay)
+        if (_autoScreenshotPath != null && _time > _screenshotDelay)
         {
             GD.Print($"{Engine.GetFramesPerSecond()} fps, grass: {Grass.ActiveChunkCount} chunks, {Grass.ActiveBladeCount} instances, "
                 + $"window {DisplayServer.WindowGetMode()} {DisplayServer.WindowGetSize()}, viewport {GetViewport().GetVisibleRect().Size}");

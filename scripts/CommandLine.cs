@@ -44,12 +44,13 @@ namespace Meadow;
 /// start in a shading debug view, key P (<see cref="ShadingView"/>).</item>
 /// <item>`--canopy-sim=off|on`: the wind simulation near the player, key 3 (<see cref="CanopySim"/>).</item>
 /// <item>`--no-boulders`: leaves the boulders out (<see cref="Boulders"/>).</item>
-/// <item>`--no-mobs`: leaves the wandering mobs out; `--mob-count=N` overrides how many there are; `--mob-kind=skeleton|zombie|mummy|tree`
+/// <item>`--no-mobs`: leaves the wandering mobs out; `--mob-count=N` overrides how many there are; `--mob-kind=skeleton|zombie|mummy`
 /// spawns only that kind; `--mob-near` puts the first fill within 5–30 m (<see cref="Mobs"/>; tuning panel: Mobs tab).</item>
 /// <item>`--perf`: start with the perf panel open; `--perf-dump` also runs the per-feature
 /// GPU breakdown, prints it and quits (<see cref="PerfPanel"/>).</item>
 /// <item>`--bench=SECONDS`: the grass bench, prints and quits (<see cref="GrassBench"/>).</item>
-/// <item>`--screenshot=PATH`: captures a frame after 4 s and quits (<see cref="AppCommands"/>).</item>
+/// <item>`--screenshot=PATH`: captures a frame after 4 s (`--screenshot-delay=SECONDS`: after that long) and quits (<see cref="AppCommands"/>).</item>
+/// <item>`--fly=HEIGHT`: start flying that many metres above the ground, e.g. to see the whole pitch (<see cref="PlayerController"/>).</item>
 /// <item>`--slash-at=SECONDS`: holds the attack's slash that far in, left to right, for screenshots (<see cref="AttackSlash"/>).</item>
 /// <item>`--wind-wav=PATH`: records the wind sound and its levels, then quits (<see cref="WindAudio"/>).</item>
 /// <item>`--only=STEP,STEP`: smoke test steps to run (tests/SmokeTest.cs).</item>

@@ -8,7 +8,7 @@ namespace Meadow;
 /// The ball the skeletons and zombies play: <see cref="BallCount"/> pumpkins (one, docs/soccer.md) lying in the
 /// field between the goals (<see cref="Goals.Field"/>) once it is placed, the first on the centre spot, any more
 /// Poisson-disk scattered at least <see cref="BallSpacing"/> m apart (<see cref="PlayingField.Scatter"/>). A
-/// pumpkin is a <see cref="RigidBody3D"/> with a sphere collider 0.55 m across (<see cref="PumpkinKicks.Radius"/>) and the mesh of
+/// pumpkin is a <see cref="RigidBody3D"/> with a sphere collider 1.2 m across (<see cref="PumpkinKicks.Radius"/>) and the mesh of
 /// assets/pumpkin/pumpkin.glb (tools/export_pumpkin.py: albedo and emissive) scaled by
 /// <see cref="PumpkinKicks.MeshScale"/>; its whole skin glows faintly in its own colour (<see cref="SkinGlow"/>, an
 /// additive overlay) and a yellow omni light without shadows sits at its centre (<see cref="LightColor"/>). It rolls on a
@@ -81,7 +81,7 @@ public partial class Pumpkins : Node3D
     /// <summary>The omni light at each ball's centre (no shadows); read at start.</summary>
     [Export] public Color LightColor { get; set; } = new(1f, 0.82f, 0.3f);
     [Export(PropertyHint.Range, "0,16,0.05")] public float LightEnergy { get; set; } = 1.5f;
-    /// <summary>How far (m) the ball's light reaches (set for the 1.2 m ball; kept for the 0.55 m one, whose centre is lower).</summary>
+    /// <summary>How far (m) the ball's light reaches (set for the 1.2 m ball).</summary>
     [Export(PropertyHint.Range, "0.5,30,0.5")] public float LightRange { get; set; } = 5f;
 
     /// <summary>The pumpkin rests (may be kicked) once slower than this (m/s) for <see cref="RestSeconds"/>, and <see cref="KickCooldownSeconds"/> after its last flight began.</summary>
@@ -481,6 +481,7 @@ public partial class Pumpkins : Node3D
             mesh.MaterialOverlay = null; // or it stays as the glow fades out
         }
         Goals?.Celebrate(at, left, right);
+        Mobs.GoalScored(at); // the team that conceded kicks off
         Scored?.Invoke(at);
     }
 

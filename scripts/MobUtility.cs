@@ -21,7 +21,8 @@ namespace Meadow;
 /// (<see cref="KickablePumpkin.Repick"/>), and a nearer skeleton takes it over; a still one keeps its
 /// kicker. Reactions are no options: a hit or being in the air keep a skeleton out
 /// (<see cref="Overridable"/>), and so does a kick mid-swing. The goalies take the balls in their zone
-/// first (<see cref="MobGoalie"/>). The brain plays what is chosen (<see cref="MobBrain"/>:
+/// first (<see cref="MobGoalie"/>). A team's field players (<see cref="MobStore.Role"/>) are left to their team
+/// brain (<see cref="SoccerTeams"/>, docs/soccer.md task 2): one per team goes for the ball. The brain plays what is chosen (<see cref="MobBrain"/>:
 /// <see cref="MobAction.Kick"/>, the wander actions). Copying the player and the zombie's steal went on
 /// 2026-11-05 (docs/soccer.md). Plain static functions over the store; scratch in the store, so no
 /// allocation once it holds as many balls as it has seen.
@@ -69,8 +70,8 @@ public static class MobUtility
         int count = store.Count;
         for (int i = 0; i < count; i++)
         {
-            if (store.Action[i] != MobAction.Kick)
-                continue;
+            if (store.Action[i] != MobAction.Kick || store.Role[i] >= 0)
+                continue; // a team's field player is its team brain's (SoccerTeams)
             int p = IndexOf(balls, store.KickPumpkin[i]);
             bool swinging = MobBrain.Swinging(store, i);
             bool strayed = p >= 0 && store.Goal[i] >= 0 && !swinging
@@ -180,8 +181,19 @@ public static class MobUtility
     // the ball lies still.
     private static void Track(MobStore store, MobKindSettings[] kinds, int i, in KickablePumpkin ball, float rollDeceleration, float gravity)
     {
-        MobKindSettings kind = kinds[(int)store.Kind[i]];
         Aim(store, kinds, i, ball);
+        Follow(store, i, kinds[(int)store.Kind[i]], ball, rollDeceleration, gravity);
+    }
+
+    /// <summary>
+    /// Keeps kicking mob <paramref name="i"/> of <paramref name="kind"/> on <paramref name="ball"/>: its
+    /// <see cref="MobStore.KickSpot"/> led to where its foot can meet it (<see cref="PumpkinKicks.Lead"/>, a rolling
+    /// one slowing by <paramref name="rollDeceleration"/> m/s²), its give-up time held while the ball moves, and
+    /// whether it may swing (<see cref="MobStore.KickReady"/>: the ball low enough then under <paramref name="gravity"/>
+    /// m/s²; 0: always). Where it aims is set apart (<see cref="Aim"/>, <see cref="SoccerTeams.Aim"/>).
+    /// </summary>
+    public static void Follow(MobStore store, int i, MobKindSettings kind, in KickablePumpkin ball, float rollDeceleration, float gravity)
+    {
         store.KickSpot[i] = PumpkinKicks.Lead(store.Position[i], ball, kind, rollDeceleration);
         if (ball.State == PumpkinState.Loose)
             store.Cooldown[i] = Mathf.Max(0f, kind.KickGiveUpSeconds); // no giving up on a moving ball
@@ -217,8 +229,9 @@ public static class MobUtility
     {
         MobKindSettings kind = kinds[(int)store.Kind[i]];
         KickablePumpkin ball = balls[p];
-        // Goalies take only the balls in their zone, before the others (Choose).
-        if (!(kind.KickReach > 0f) || store.Goal[i] >= 0)
+        // Goalies take only the balls in their zone, before the others (Choose); a team's field players go for
+        // the ball as their team brain says (SoccerTeams).
+        if (!(kind.KickReach > 0f) || store.Goal[i] >= 0 || store.Role[i] >= 0)
             return float.NegativeInfinity;
         float band, reach;
         if (ball.State == PumpkinState.Loose)

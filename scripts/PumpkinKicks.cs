@@ -42,8 +42,7 @@ public static class PumpkinKicks
 
     /// <summary>
     /// A kick meets a pumpkin whose bottom is at most this high (m) above the ground: a bouncing one higher up it
-    /// misses. The foot's reach, not the ball's size (it was set with the 1.2 m ball and kept for the 0.55 m one;
-    /// the skeleton's hips are about 1.1 m up).
+    /// misses. The foot's reach, not the ball's size (set with the 1.2 m ball; the skeleton's hips are about 1.1 m up).
     /// </summary>
     public const float KickHeight = 1.2f;
 
@@ -56,10 +55,10 @@ public static class PumpkinKicks
         ball.Height + ball.RiseSpeed * seconds - 0.5f * gravity * seconds * seconds <= KickHeight;
 
     /// <summary>
-    /// The ball's radius (m): its sphere collider is 0.55 m across (docs/soccer.md: big enough to see in the grass,
-    /// small enough to dribble; 1.2 m until 2026-11-05).
+    /// The ball's radius (m): its sphere collider is 1.2 m across, the pumpkin's old size (docs/soccer.md: 0.55 m for a
+    /// few hours on 2026-11-05, which the user found too small).
     /// </summary>
-    public const float Radius = 0.275f;
+    public const float Radius = 0.6f;
 
     /// <summary>The pumpkin mesh (0.3 m across as exported, tools/export_pumpkin.py) is drawn this many times larger: as large as the ball.</summary>
     public const float MeshScale = Radius / 0.15f;

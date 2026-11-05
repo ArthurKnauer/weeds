@@ -160,6 +160,10 @@ public static class TuningLayout
     public const string MobSpawnWeight = "SpawnWeight";
     private static NodeEntry K(MobKind kind, string property, string label) => new(MobKindRow(kind, property), label);
 
+    /// <summary>Row key of a team setting: <paramref name="property"/> names a <see cref="SoccerSettings"/> property (<c>TuningPanel.SoccerProperties</c>).</summary>
+    public static string SoccerRow(string property) => "soccer_" + property;
+    private static NodeEntry S(string property, string label) => new(SoccerRow(property), label);
+
     /// <summary>Row key of a volumetric cloud setting (<see cref="Clouds.GetVolumetric"/>).</summary>
     public static string Volumetric(string property) => "volumetric_" + property;
     private static NodeEntry V(string property, string label) => new(Volumetric(property), label);
@@ -490,6 +494,51 @@ public static class TuningLayout
                 Body(MobKind.Mummy, K(MobKind.Mummy, nameof(MobKindSettings.BackDepth), "back depth (m, lifts it lying)")),
                 .. Wandering(MobKind.Mummy, K(MobKind.Mummy, nameof(MobKindSettings.NapWeight), "nap weight")),
             ]),
+            new("Soccer", new TuningSection[]
+            {
+                new("Home spots: the formation follows the ball", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.BallShiftAlong), "share of the ball's shift along"),
+                    S(nameof(SoccerSettings.BallShiftAcross), "share of the ball's shift across"),
+                    S(nameof(SoccerSettings.WideShiftAcross), "wide players: share across"),
+                    S(nameof(SoccerSettings.PushUpMeters), "with the ball: push up (m)"),
+                    S(nameof(SoccerSettings.DropBackMeters), "without it: drop back (m)"),
+                    S(nameof(SoccerSettings.FieldMarginMeters), "inside the lines by (m)"),
+                }),
+                new("Role bands (0 own goal line, 1 the goal attacked)", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.DefenceFrom), "defence from"), S(nameof(SoccerSettings.DefenceTo), "defence to"),
+                    S(nameof(SoccerSettings.MidfieldFrom), "midfield from"), S(nameof(SoccerSettings.MidfieldTo), "midfield to"),
+                    S(nameof(SoccerSettings.AttackFrom), "attack from"), S(nameof(SoccerSettings.AttackTo), "attack to"),
+                }),
+                new("Running to the spot", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.JogSpeed), "jog (m/s)"), S(nameof(SoccerSettings.RunSpeed), "run (m/s)"),
+                    S(nameof(SoccerSettings.FarMeters), "runs, facing ahead, beyond (m)"),
+                    S(nameof(SoccerSettings.SlowMeters), "slows within (m)"),
+                    S(nameof(SoccerSettings.StopMeters), "stops within (m)"), S(nameof(SoccerSettings.StartMeters), "starts again beyond (m)"),
+                    S(nameof(SoccerSettings.TurnRateDegrees), "turn rate (°/s)"),
+                    S(nameof(SoccerSettings.SeparationMeters), "keeps team-mates apart within (m)"),
+                    S(nameof(SoccerSettings.SeparationSpeed), "pushes off them at (m/s)"),
+                }),
+                new("The chaser and the pressure", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.ChaserShare), "a new chaser: sooner by a share of"),
+                    S(nameof(SoccerSettings.ChaserMeters), "and sooner by (m)"),
+                    S(nameof(SoccerSettings.Pressure), "defending, a second one presses"),
+                    S(nameof(SoccerSettings.PressureReach), "presses within (m)"),
+                    S(nameof(SoccerSettings.PressureGap), "presses from (m off the ball)"),
+                    S(nameof(SoccerSettings.ShootRange), "shoots within (m of the goal)"),
+                }),
+                new("Possession and kick-off", new TuningEntry[]
+                {
+                    S(nameof(SoccerSettings.PossessionGrace), "a touch takes the ball after (s)"),
+                    S(nameof(SoccerSettings.LooseSeconds), "untouched, nobody's after (s)"),
+                    S(nameof(SoccerSettings.KickOffArrive), "kick-off: everyone within (m)"),
+                    S(nameof(SoccerSettings.KickOffTimeout), "kick-off: or after (s)"),
+                    S(nameof(SoccerSettings.ThinkSeconds), "team brain: thinks every (s)"),
+                }),
+            }),
         }),
         new("Motes", new TuningSection[]
         {

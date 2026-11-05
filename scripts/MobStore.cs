@@ -70,6 +70,13 @@ public enum MobAction : byte
     /// its box it kicks toward the field centre (<see cref="Kick"/>, kept in the box). <see cref="MobStore.Left"/> unused (0).
     /// </summary>
     Guard,
+    /// <summary>
+    /// A field player in its team's shape (<see cref="SoccerTeams"/>, docs/soccer.md): it goes to its spot
+    /// (<see cref="MobStore.Spot"/>: home, kick-off, pressing, or where a ball in the air comes down), forwards,
+    /// sideways or backwards as it faces the ball (<see cref="SoccerTeams.Move"/>). <see cref="MobStore.Left"/> is 1
+    /// while it stands settled on its spot, else 0.
+    /// </summary>
+    Play,
 }
 
 /// <summary>
@@ -182,6 +189,15 @@ public sealed class MobStore
     public readonly float[] Scale;
     /// <summary>Which goal the mob keeps (<see cref="MobGoalie"/>: 0 the one ahead, 1 behind), or −1: a field player.</summary>
     public readonly int[] Goal;
+    /// <summary>
+    /// A field player's role in its team, for good (<see cref="SoccerRole"/>; from 10 on a second player of role
+    /// <c>Role % 10</c>), set by the spawner (<see cref="MobSpawning.FillField"/>); −1: none (a goalie, a mummy, a mob off the field).
+    /// </summary>
+    public readonly int[] Role;
+    /// <summary>Where a field player goes (world XZ, <see cref="MobAction.Play"/>): kept up to date by the team brain (<see cref="SoccerTeams"/>).</summary>
+    public readonly Vector2[] Spot;
+    /// <summary>The match the field players play (<see cref="SoccerTeams"/>), started anew by <see cref="Clear"/>.</summary>
+    public readonly SoccerMatch Soccer = new();
 
     /// <summary>The stream of <see cref="SpawnRng"/>: negative, so no mob's spawn number shares it.</summary>
     public const int SpawnStream = -1;
@@ -231,6 +247,8 @@ public sealed class MobStore
         SwingLength = new float[capacity];
         Scale = new float[capacity];
         Goal = new int[capacity];
+        Role = new int[capacity];
+        Spot = new Vector2[capacity];
         SpawnRng = MobRandom.Seed(seed, SpawnStream);
     }
 
@@ -272,6 +290,8 @@ public sealed class MobStore
         SwingLength[i] = 0f;
         Scale[i] = 1f;
         Goal[i] = -1;
+        Role[i] = -1;
+        Spot[i] = Vector2.Zero;
         return i;
     }
 
@@ -309,6 +329,8 @@ public sealed class MobStore
         SwingLength[i] = SwingLength[last];
         Scale[i] = Scale[last];
         Goal[i] = Goal[last];
+        Role[i] = Role[last];
+        Spot[i] = Spot[last];
     }
 
     /// <summary>Removes every mob and starts the random streams (the spawner's too) again from <paramref name="seed"/>.</summary>
@@ -319,6 +341,7 @@ public sealed class MobStore
         _spawned = 0;
         NextTeam = 0;
         SpawnRng = MobRandom.Seed(seed, SpawnStream);
+        Soccer.Reset();
     }
 }
 

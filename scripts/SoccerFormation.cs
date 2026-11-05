@@ -98,8 +98,8 @@ public sealed class SoccerSettings
     /// <summary>
     /// Dribbling (<see cref="SoccerDribble"/>): an NPC dribbler runs at <see cref="DribbleSpeed"/> (m/s, a little slower
     /// than the free run, times its pace), turning its run at up to <see cref="DribbleTurnDegrees"/> (°/s). It controls a ball (the chaser becomes the
-    /// dribbler, a kick reaches it) whose centre is within <see cref="ControlReach"/> (m) of its feet, low, in front,
-    /// no faster against it than <see cref="ControlSpeed"/> (m/s); it loses it beyond <see cref="LoseMeters"/>, in the
+    /// dribbler, a kick reaches it) whose centre is within <see cref="ControlReach"/> (m) of its feet, low and done
+    /// bouncing (<see cref="SoccerDribble.Settled"/>), in front, no faster against it than <see cref="ControlSpeed"/> (m/s); it loses it beyond <see cref="LoseMeters"/>, in the
     /// air (its bottom above <see cref="DribbleHeight"/> m), or touched by someone else, and then can't take it again
     /// for <see cref="RegainSeconds"/>.
     /// </summary>

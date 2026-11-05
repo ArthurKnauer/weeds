@@ -137,13 +137,13 @@ test.
 
 ### 6. Physics-side tests
 
-- [ ] Scene tests (like `SoccerTakerCarries` in
+- [x] Scene tests (like `SoccerTakerCarries` in
   `tests/TestRunner.SoccerRules.cs`) for: a ball rolled gently into a field
   player's front is caught (no stun) and becomes its dribble; the same ball
   fast, or from the side, stuns; a jumping NPC meeting a lob heads it and
   the ball leaves toward the header's aim; a slide's foot knocks a real ball;
   a kick's contact out of reach records nothing (the ball stays).
-- [ ] Any bug these find is fixed (say so in the notes).
+- [x] Any bug these find is fixed (say so in the notes).
 
 ### 7. Docs
 
@@ -424,3 +424,52 @@ test.
     next knobs if the user wants more passing. Not smoke-tested; how the support runs look is for the user to judge
     in play (F7 → Soccer → Support spots toggles them).
 
+- **Task 6 (physics-side tests)**:
+  - New `tests/TestRunner.SoccerPhysics.cs` (filter `Soccer physics`), scene tests on the real match scene with the **physics
+    engine stepping**, unlike the goalie tests (which move the ball by hand): catching and the ball's stun come from the
+    engine's contact (`Pumpkins.OnContact` on a player's capsule), and where a header or slide sends the ball only shows
+    once it flies on under the engine. `PhysicsScene` keeps the `Pumpkins` node (the ball, its ground patch and the players'
+    capsules are its children) in the physics space (`ProcessMode.Always`, its own processing off) while the rest of the
+    scene is disabled, and steps everything from the tree's `physics_frame` signal, once per physics tick before the engine
+    steps: `Pumpkins._Process`, `Mobs._Process`, `Pumpkins._PhysicsProcess`. Between runs `PhysicsServer3D.SetActive(false)`,
+    so the ball never moves unstepped; deterministic in ticks (awaiting process frames would not be: the ticks per frame
+    vary with the load). A failed check inside a tick fails the test through the run's task (a signal handler would
+    swallow it and hang the run). `Send` lets a tick pass with the ball lying where it is put before sending it off:
+    otherwise a capsule left where the scene's last frame had it can overlap the teleported ball and throw it at 25 m/s
+    (seen in a first version: a "side" ball stunned a player 3 m away). The human is on team 0, every field player starts
+    40 m and more from the centre spot, where the tests play.
+  - Tests: *a ball coming gently (8 m/s, over the 6 m/s stun speed) at a field player's front, rolling or at its chest, is
+    caught without a stun and becomes its dribble* (rolling: the chaser takes it within its control reach before it meets
+    the body; at the chest it meets the body first, `Pumpkins.Catches`, checked through the ball's touches, and is taken
+    once settled at the feet; then half a second of dribbling, the ball in front within reach); *the same ball fast (16 m/s)
+    at its front, or gentle (8 m/s) at its back, stuns it* (one `SkeletonHit`, no dribble, the ball still behind at the
+    contact); *a jumping NPC meets a lob with its head and the ball flies off to the header's aim* (the NPC's own jump
+    decision; launched within 1° of the event's aim, still within 3° and 80 % of its speed a tenth of a second on, so not
+    knocked off by its own capsule, and lands within 1 m + 10 % of the aim); *a slide's foot knocks the real ball on along
+    the slide* (one `TackledBall`, `SlideBallHits` 1, the ball over 2 m on within the spread in half a second, the slider
+    not stunned); *a kick whose contact finds the ball out of reach leaves it where it lies and raises one air kick* (the
+    human's charged kick at a ball 1.5 m beyond `KickReach`: one swing, one `AirKicked`, no `Kicked`, the ball not moved by
+    1 mm); and a unit test of the fix below.
+  - **Not tested: a gentle ball from the side.** A player turns to the ball at 360°/s and takes a gentle one into its
+    dribble once it is in its front half within its control reach, so a ball from the side is a race between the turn and
+    the ball (at 110°, 1.6 m, 9 m/s it became a dribble). The test uses a ball from behind, which meets the body well before a
+    quarter turn, and checks the ball was still behind at the contact.
+  - **Bug found and fixed**: a ball caught at the chest dropped past the dribble height falling at 4–5 m/s; the player took
+    it into its dribble then, its next bounce carried it over `DribbleHeight` again, the dribble was lost and the catcher
+    couldn't take the ball back for `RegainSeconds` (0.8 s); in the test this repeated twice while the ball bounced in front
+    of it. Cause: `SoccerDribble.Controls` only looked at the ball's height, not at its bounce. Now it also needs
+    `SoccerDribble.Settled`: the ball moves up or down slower than √(g · `DribbleHeight`) (2 m/s), so even a bounce keeping all
+    its speed lifts it to half the dribble height. The chest-caught ball is now taken after about 3 s of bouncing (the ball
+    keeps 75 % of its speed a bounce; one bounce in front of the player kept about all of it, an engine artefact of the height-field
+    contact, not the player's capsule: the ball wasn't touching it). Both the scene test and the unit test failed on the old
+    code. Rolling balls and passes (3° up) are unaffected.
+  - Each new test ran 5 times in a row (filter `Soccer physics`, 6 tests, about 15 s): 6 pass every time. Soccer filter
+    **75 pass**; full suite **299 pass, 0 fail** (the new baseline; the `--mob-kind=ghost` error is a test's expected one).
+    Build 0 warnings.
+  - Match (90 s, fixed 60 FPS, the plan's command, no `--spectator`): goals 0, passes 6 (5 completed, 83 %), kicks 10, lobs 7,
+    possession changes 28, slides 2, ball tackles 2, body tackles 1, kick stuns 2, headers 18, keeper catches 1, score 0:0,
+    no script errors. The same run on the old code: passes 4 (3 completed), kicks 8, possession changes 39, body tackles 2,
+    keeper catches 2, headers 17, goals 0. No new tunables. Not smoke-tested.
+  - For the next tasks: task 7's overview can say a ball is taken into a dribble only once low **and done bouncing**
+    (`SoccerDribble.Settled`). `PhysicsScene` (in the new test file) is the harness for any later test that needs the real
+    ball against the players' bodies.

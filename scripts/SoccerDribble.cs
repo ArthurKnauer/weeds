@@ -34,16 +34,27 @@ public static class SoccerDribble
     /// <summary>
     /// Whether field player <paramref name="i"/> controls <paramref name="ball"/> (scene): its centre within
     /// <see cref="SoccerSettings.ControlReach"/> (times the player's size) of the feet, its bottom at most
-    /// <see cref="SoccerSettings.DribbleHeight"/> up, not behind it, no faster against it than <see cref="SoccerSettings.ControlSpeed"/>.
+    /// <see cref="SoccerSettings.DribbleHeight"/> up and done bouncing (<see cref="Settled"/>), not behind it, no faster
+    /// against it than <see cref="SoccerSettings.ControlSpeed"/>.
     /// </summary>
     public static bool Controls(MobStore store, int i, in KickablePumpkin ball, SoccerSettings s)
     {
         Vector2 off = ball.Position - store.Position[i];
         float reach = s.ControlReach * store.Scale[i];
-        return off.LengthSquared() <= reach * reach && ball.Height <= s.DribbleHeight
+        return off.LengthSquared() <= reach * reach && ball.Height <= s.DribbleHeight && Settled(ball, s)
             && off.Dot(MobBrain.Forward(store.Heading[i])) >= 0f
             && (ball.Velocity - store.Velocity[i]).LengthSquared() <= s.ControlSpeed * s.ControlSpeed;
     }
+
+    /// <summary>
+    /// Whether <paramref name="ball"/> moves up or down slower than √(g · <see cref="SoccerSettings.DribbleHeight"/>), so
+    /// that even a bounce keeping all its speed lifts it to only half the dribble height. A ball dropping from a chest
+    /// (Pumpkins.Catches) passed the dribble height falling at 4–5 m/s: taken then, its next bounce carried it out of the
+    /// dribble again and the catcher couldn't take it back for <see cref="SoccerSettings.RegainSeconds"/>
+    /// (docs/soccer-polish.md, task 6).
+    /// </summary>
+    public static bool Settled(in KickablePumpkin ball, SoccerSettings s) =>
+        ball.RiseSpeed * ball.RiseSpeed <= SoccerHeader.Gravity * MathF.Max(0f, s.DribbleHeight);
 
     /// <summary>
     /// The spring's force (N, horizontal) on a ball of <paramref name="mass"/> (kg) at <paramref name="ball"/> (its centre)

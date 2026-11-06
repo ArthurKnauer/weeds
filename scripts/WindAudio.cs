@@ -25,7 +25,7 @@ public partial class WindAudio : Node
     [Export] public WindController Wind { get; set; } = null!;
     /// <summary>Usually the camera: position and facing of the ears.</summary>
     [Export] public Node3D Listener { get; set; } = null!;
-    [Export(PropertyHint.Range, "-40,6,0.5")] public float VolumeDb { get; set; } = -4f;
+    [Export(PropertyHint.Range, "-40,6,0.5")] public float VolumeDb { get; set; } = -10f;
     [Export(PropertyHint.Range, "0,3,0.05")] public float RumbleGain { get; set; } = 1f;
     [Export(PropertyHint.Range, "0,3,0.05")] public float WhooshGain { get; set; } = 1f;
     [Export(PropertyHint.Range, "0,3,0.05")] public float RustleGain { get; set; } = 1f;

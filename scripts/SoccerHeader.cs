@@ -13,6 +13,9 @@ namespace Meadow;
 /// <see cref="Pumpkins"/> sends the ball on an arc to where <see cref="Aim"/> says, at the goal it attacks with a random
 /// spread when within <see cref="SoccerSettings.HeaderShotMeters"/>, else to the freest team-mate
 /// <see cref="SoccerSettings.HeaderPassMin"/> … <see cref="SoccerSettings.HeaderPassMax"/> away, else upfield.
+/// An NPC for whom the ball also comes down to chest height near it receives it instead
+/// <see cref="SoccerSettings.ReceiveShare"/> of the time (<see cref="CanReceive"/>): it stays down, <see cref="Pumpkins"/>
+/// traps the ball and it goes into the dribble.
 /// </summary>
 public static class SoccerHeader
 {
@@ -89,7 +92,13 @@ public static class SoccerHeader
             if (store.Role[i] < 0 || store.Goal[i] >= 0 || !MobKinds.IsSkeletal(store.Kind[i]))
                 continue;
             if (live && store.Id[i] != match.HumanId && WantsJump(store, i, kinds[(int)store.Kind[i]], ball))
-                Begin(store, i);
+            {
+                // One draw per ball coming at a head: receive it (stay down, the ball trapped into a dribble) or head it.
+                if (CanReceive(store, i, kinds[(int)store.Kind[i]], ball) && MobRandom.Range(ref store.Rng[i], 0f, 1f) < s.ReceiveShare)
+                    store.JumpCooldown[i] = MathF.Max(store.JumpCooldown[i], ReceiveHoldSeconds); // no new draw for this ball
+                else
+                    Begin(store, i);
+            }
             if (!Jumping(store, i) || store.JumpHeaded[i] || !Meets(store, i, kinds[(int)store.Kind[i]], ball, s))
                 continue;
             store.JumpHeaded[i] = true;
@@ -137,6 +146,30 @@ public static class SoccerHeader
         float reach = MathF.Max(0f, s.HeaderReach) * store.Scale[i] + PumpkinKicks.Radius;
         float up = centre - head;
         return ballAt.DistanceSquaredTo(headAt) + up * up <= reach * reach;
+    }
+
+    /// <summary>Chest height as a share of the standing height, how near (m) the ball must come down to the player to be received, and how long (s) a player that chose to receive does not jump.</summary>
+    public const float ChestShare = 0.75f, ReceiveReachMeters = 2f, ReceiveHoldSeconds = 1f;
+
+    /// <summary>
+    /// Whether NPC <paramref name="i"/> could take <paramref name="ball"/> (scene) down instead of heading it: the ball,
+    /// moving on as it does, comes down to chest height (<see cref="ChestShare"/> of the standing height) within
+    /// <see cref="ReceiveReachMeters"/> of where the player will be, no faster against it than
+    /// <see cref="SoccerSettings.ControlSpeed"/> (what <see cref="Pumpkins"/> counts as a catch, which traps it). A ball that
+    /// stays above the chest is too high: only a header meets it.
+    /// </summary>
+    public static bool CanReceive(MobStore store, int i, MobKindSettings kind, in KickablePumpkin ball)
+    {
+        SoccerSettings s = store.Soccer.Settings;
+        float ground = store.GroundHeight[i];
+        float chest = ground + (MobBody.Of(store, i, kind, store.Position[i]).Top - ground) * ChestShare;
+        float centre = ground + ball.Height + PumpkinKicks.Radius;
+        float t = centre <= chest ? 0f : (ball.RiseSpeed + MathF.Sqrt(ball.RiseSpeed * ball.RiseSpeed + 2f * Gravity * (centre - chest))) / Gravity;
+        Vector2 relative = ball.Velocity - store.Velocity[i];
+        Vector2 off = ball.Position + ball.Velocity * t - (store.Position[i] + store.Velocity[i] * t);
+        float fall = ball.RiseSpeed - Gravity * t;
+        return off.LengthSquared() <= ReceiveReachMeters * ReceiveReachMeters
+            && relative.LengthSquared() + fall * fall <= s.ControlSpeed * s.ControlSpeed;
     }
 
     /// <summary>

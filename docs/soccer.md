@@ -259,6 +259,15 @@ has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
   middle 80 % of the mouth; else the freest team-mate (farthest from its
   nearest opponent) `HeaderPassMin`–`HeaderPassMax` (8–30 m) away, its
   receiver; else 20 m upfield; turned by up to ±`HeaderSpreadDegrees` 8°.
+- **Receiving instead of heading** (`SoccerHeader.CanReceive`, `ReceiveShare`
+  0.5): when an NPC would jump for a ball and that ball also comes down to
+  chest height (`ChestShare` 0.75 of its height) within `ReceiveReachMeters`
+  2 m of where it will be, no faster against it than `ControlSpeed`, it draws
+  once (its own seeded `Rng`) and with `ReceiveShare` stays down instead
+  (`ReceiveHoldSeconds` 1 s without a new draw for that ball): the catch
+  traps the ball (*Catching and the trap*) and it goes into the dribble. A
+  ball that stays above the chest can only be headed. The human decides by
+  its own Space.
 
 ### Slides and stuns (`SoccerSlide`, *Slide tackles*)
 

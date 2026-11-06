@@ -84,6 +84,53 @@ public partial class TestRunner
         Check(!SoccerHeader.WantsJump(store, i, kind, coming with { Position = coming.Position + new Vector2(0f, 10f) }), "jumped for a ball passing 10 m off");
     }
 
+    [Test("Soccer header: a ball falling to an NPC's chest is received (no jump) at ReceiveShare 1, headed at 0; a ball staying above the chest is always headed; about half at 0.5")]
+    private static void SoccerHeaderReceiveShare()
+    {
+        MobStore store = SoccerTeamsStore();
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        store.Soccer.Phase = SoccerPhase.Play;
+        int i = FieldPlayer(store, 1);
+        MobKindSettings kind = kinds[(int)store.Kind[i]];
+        SoccerSettings s = store.Soccer.Settings;
+        float t = SoccerHeader.Speed(s, store.Scale[i]) / SoccerHeader.Gravity;
+        float head = MobBody.Of(store, i, kind, store.Position[i]).Top - store.GroundHeight[i] - SoccerHeader.HeadBelowTop * store.Scale[i] + s.JumpHeight * store.Scale[i];
+        // Hanging over the player at the jump's top height, falling on to its chest.
+        float bottom = head - PumpkinKicks.Radius + 0.5f * SoccerHeader.Gravity * t * t;
+        var falling = new KickablePumpkin(7, store.Position[i], PumpkinState.Flying, Vector2.Zero, LastHitter: PumpkinKicks.NoHitter) { Height = bottom };
+        Check(SoccerHeader.WantsJump(store, i, kind, falling) && SoccerHeader.CanReceive(store, i, kind, falling), "set-up: the ball should be headable and receivable");
+        // The same ball flying on level far past the player: still headed at the jump's top but never down at the chest near it.
+        var over = new KickablePumpkin(7, store.Position[i] + new Vector2(-8f * t, 0f), PumpkinState.Flying, new Vector2(8f, 0f), LastHitter: PumpkinKicks.NoHitter)
+        {
+            Height = bottom, RiseSpeed = 0f,
+        };
+        int Jumps(KickablePumpkin ball, float share, int balls)
+        {
+            s.ReceiveShare = share;
+            int n = 0;
+            for (int b = 0; b < balls; b++)
+            {
+                store.Jump[i] = 0f; store.JumpCooldown[i] = 0f;
+                SoccerHeader.Step(store, kinds, SoccerSenses(ball), 1f / 60f, null);
+                if (SoccerHeader.Jumping(store, i))
+                    n++;
+            }
+            return n;
+        }
+        Check(Jumps(falling, 1f, 20) == 0, "jumped for a ball it meant to receive");
+        Check(Jumps(falling, 0f, 20) == 20, "did not head at share 0");
+        Check(Jumps(falling, 0.5f, 200) is > 70 and < 130, "share 0.5 did not split the balls about evenly");
+        if (SoccerHeader.WantsJump(store, i, kind, over))
+        {
+            Check(!SoccerHeader.CanReceive(store, i, kind, over), "a ball staying high counts as receivable");
+            Check(Jumps(over, 1f, 20) == 20, "did not head a ball too high to receive");
+        }
+        // Deterministic: the same seed gives the same choices.
+        store.Rng[i] = 77; int a = Jumps(falling, 0.5f, 50);
+        store.Rng[i] = 77; int b2 = Jumps(falling, 0.5f, 50);
+        Check(a == b2, "the draws differ for the same seed");
+    }
+
     [Test("Soccer header: near the goal it aims across the mouth, else at the freest team-mate 8–30 m away, else upfield")]
     private static void SoccerHeaderAim()
     {

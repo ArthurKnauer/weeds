@@ -232,6 +232,12 @@ public sealed class SoccerSettings
     public float HeaderPassMin { get; set; } = 8f;
     public float HeaderPassMax { get; set; } = 30f;
     public float HeaderSpreadDegrees { get; set; } = 8f;
+    /// <summary>
+    /// The share (0–1) of balls coming at an NPC's head that it receives instead of heading, when the ball also comes down to
+    /// its chest nearby (<see cref="SoccerHeader.CanReceive"/>): it stays down and the trapped ball goes into its dribble.
+    /// One seeded draw per ball. 0: always head.
+    /// </summary>
+    public float ReceiveShare { get; set; } = 0.5f;
 
     /// <summary>The human's cooldown from a slide's start (s): 0, so it may slide again as soon as it is up.</summary>
     public float PlayerSlideCooldownSeconds { get; set; } = 0f;

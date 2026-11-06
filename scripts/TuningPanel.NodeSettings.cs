@@ -547,6 +547,7 @@ public partial class TuningPanel
         SoccerFloat(nameof(SoccerSettings.HeaderPassMin), s => s.HeaderPassMin, (s, v) => s.HeaderPassMin = v, (0, 60, 0.5), "heads to a team-mate from (m)"),
         SoccerFloat(nameof(SoccerSettings.HeaderPassMax), s => s.HeaderPassMax, (s, v) => s.HeaderPassMax = v, (0, 80, 0.5), "heads to a team-mate up to (m)"),
         SoccerFloat(nameof(SoccerSettings.HeaderSpreadDegrees), s => s.HeaderSpreadDegrees, (s, v) => s.HeaderSpreadDegrees = v, (0, 45, 0.5), "header spread (± degrees)"),
+        SoccerFloat(nameof(SoccerSettings.ReceiveShare), s => s.ReceiveShare, (s, v) => s.ReceiveShare = v, (0, 1, 0.05), "receive instead of heading (share)"),
         SoccerFloat(nameof(SoccerSettings.BallShiftAlong), s => s.BallShiftAlong, (s, v) => s.BallShiftAlong = v, (0, 1, 0.01),
             "a home spot moves along the pitch by this share of the ball's offset from the middle"),
         SoccerFloat(nameof(SoccerSettings.BallShiftAcross), s => s.BallShiftAcross, (s, v) => s.BallShiftAcross = v, (0, 1, 0.01),

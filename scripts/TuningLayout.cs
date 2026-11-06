@@ -607,6 +607,7 @@ public static class TuningLayout
                     S(nameof(SoccerSettings.HeaderPassMin), "heads to a team-mate from (m)"),
                     S(nameof(SoccerSettings.HeaderPassMax), "heads to a team-mate up to (m)"),
                     S(nameof(SoccerSettings.HeaderSpreadDegrees), "header spread (± degrees)"),
+                    S(nameof(SoccerSettings.ReceiveShare), "receive instead of heading (share)"),
                 }),
                 new("Possession, kick-off and restarts", new TuningEntry[]
                 {

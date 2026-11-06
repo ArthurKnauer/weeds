@@ -28,6 +28,16 @@ public partial class TestRunner
         }
     }
 
+    [Test("Goals: a score card reads left : right as the teams' halves lie for the reader, on both faces")]
+    private static void GoalsScoreCard()
+    {
+        // Reader at a face with normal +Z looks towards −Z, so −X is on the left; the face behind it is the mirror.
+        Check(Goals.LeftTeam(Vector3.Back, Vector3.Left) == 0, "team 0's half is on the left when it lies towards −X");
+        Check(Goals.LeftTeam(Vector3.Forward, Vector3.Left) == 1, "the face behind mirrors it");
+        Check(Goals.LeftTeam(Vector3.Back, Vector3.Right) == 1, "team 0 on the right when its half lies towards +X");
+        Check(Goals.FormatScore(3, 12) == "3 : 12", $"formatted {Goals.FormatScore(3, 12)}");
+    }
+
     [Test("Goals: a ball through the mouth scores from the field side only; wide of the posts, over the bar, under the foot or not crossing it doesn't")]
     private static void GoalsCrossing()
     {

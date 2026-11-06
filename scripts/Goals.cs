@@ -10,7 +10,7 @@ namespace Meadow;
 /// <see cref="FieldLength"/> apart, one ahead and one behind. They are placed once, on the
 /// <see cref="PlaceFrame"/>th frame (the player stands and faces as the game put it by then). Each stands
 /// as two white posts and a crossbar, cylinders a pumpkin bounces off (a <see cref="StaticBody3D"/>; no
-/// net), on <see cref="Ground"/>: the crossbar level over the higher post's foot, each post reaching down
+/// net); a score pole stands at the halfway line outside each touchline (<see cref="ShowScore"/>), on <see cref="Ground"/>: the crossbar level over the higher post's foot, each post reaching down
 /// to its own. A pumpkin crossing a goal's mouth (<see cref="TryScore"/>, <see cref="GoalLayout.Crosses"/>)
 /// scores: <see cref="Pumpkins"/> makes it glow and fade out and sets off a firework from it
 /// (<see cref="Celebrate"/>, <see cref="Firework"/>). They move with <see cref="WorldOrigin.Shifted"/>.
@@ -45,11 +45,19 @@ public partial class Goals : Node3D
         public StaticBody3D Body = null!;
         /// <summary>The goal's foot (scene Y, m): the higher post's ground.</summary>
         public float Base;
-        /// <summary>The score card above the crossbar: its number, front and back.</summary>
-        public Label3D[] Card = [];
+    }
+
+    /// <summary>A score pole beside the field: its body, its foot (scene Y) and the card's two faces (+Z, −Z of the body).</summary>
+    private sealed class Pole
+    {
+        public StaticBody3D Body = null!;
+        public float Base;
+        public Label3D[] Faces = [];
     }
 
     private readonly List<Standing> _standing = new();
+    private readonly List<Pole> _poles = new();
+    private int[] _score = [0, 0];
     private readonly HashSet<Node> _bodies = new();
     private IGround _ground = null!;
     private StandardMaterial3D? _white;
@@ -88,6 +96,11 @@ public partial class Goals : Node3D
             goal.Body.GlobalPosition -= shift;
             goal.Base -= shift.Y;
         }
+        foreach (Pole pole in _poles)
+        {
+            pole.Body.GlobalPosition -= shift;
+            pole.Base -= shift.Y;
+        }
     }
 
     public override void _Process(double delta)
@@ -97,11 +110,17 @@ public partial class Goals : Node3D
         // The field around where the player stands, along the way it faces (its body looks along −Z).
         Vector3 look = -Target.GlobalBasis.Z;
         float heading = MobBrain.HeadingTo(new Vector2(look.X, look.Z), 0f);
+        // `--field-yaw=DEG` turns the field that far from the way the player faces, e.g. to look across it at a score pole.
+        if (float.TryParse(CommandLine.Value("--field-yaw"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float turn))
+            heading = MobBrain.WrapAngle(heading + Mathf.DegToRad(turn));
         Field = new PlayingField(WorldOrigin.ToWorld(Target.GlobalPosition), heading, FieldLength, FieldWidth);
         PitchSurface.Configure(Field);
         (Goal ahead, Goal behind) = GoalLayout.Field(Field.Centre, heading, FieldLength);
         _standing.Add(Build(ahead));
         _standing.Add(Build(behind));
+        for (int side = 0; side < 2; side++)
+            _poles.Add(BuildPole(Field, side == 0 ? 1f : -1f));
+        ShowScore(_score);
         FieldPlaced?.Invoke(Field);
     }
 
@@ -121,54 +140,82 @@ public partial class Goals : Node3D
         AddCylinder(body, new Vector3(half, 0.5f * (bar + r + leftGround) - foot, 0f), bar + r - leftGround, Basis.Identity);
         AddCylinder(body, new Vector3(-half, 0.5f * (bar + r + rightGround) - foot, 0f), bar + r - rightGround, Basis.Identity);
         AddCylinder(body, new Vector3(0f, bar - foot, 0f), 2f * half + 2f * r, new Basis(Vector3.Back, Mathf.Pi / 2f));
-        return new Standing { Goal = goal, Body = body, Base = foot, Card = AddCard(body, bar - foot + CardGap + 0.5f * CardHeight) };
+        return new Standing { Goal = goal, Body = body, Base = foot };
     }
 
-    /// <summary>The score card: a black panel this wide, high and thick (m), this far above the crossbar, its number white.</summary>
-    public const float CardWidth = 4f, CardHeight = 3f, CardDepth = 0.2f, CardGap = 0.6f;
+    /// <summary>The score card: a black panel this wide, high and thick (m), at the top of a white pole <see cref="PoleHeight"/> m high standing <see cref="PoleOutside"/> m outside the touchline.</summary>
+    public const float CardWidth = 6f, CardHeight = 2.4f, CardDepth = 0.2f, PoleHeight = 5f, PoleOutside = 3f;
 
-    // A black panel on a white post above the crossbar's middle, at `up` m over the goal's foot, with a white number on each face.
-    private Label3D[] AddCard(StaticBody3D body, float up)
+    // One pole at the halfway line on a touchline (`side` +1: the field's +Across one, −1 the other), the card's flat faces
+    // pointing across the field so both can be read from the field and from behind the pole.
+    private Pole BuildPole(PlayingField field, float side)
     {
+        Vector2 world = field.Centre + field.Across * (side * (0.5f * field.Width + PoleOutside));
+        Vector3 at = WorldOrigin.ToScene(world.X, 0f, world.Y);
+        float foot = Height(new Vector2(at.X, at.Z));
+        float yaw = MathF.Atan2(field.Across.X, field.Across.Y); // turns the body's +Z to the field's Across
+        var body = new StaticBody3D { Name = "ScorePole", PhysicsMaterialOverride = _material };
+        AddChild(body);
+        _bodies.Add(body);
+        body.GlobalTransform = new Transform3D(new Basis(Vector3.Up, yaw), new Vector3(at.X, foot, at.Z));
+        float cardY = PoleHeight + 0.5f * CardHeight;
+        body.AddChild(new CollisionShape3D
+        {
+            Shape = new CylinderShape3D { Radius = GoalLayout.PostRadius, Height = PoleHeight + 1f },
+            Position = new Vector3(0f, 0.5f * (PoleHeight - 1f), 0f), // 1 m below the foot for uneven ground
+        });
+        body.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = GoalLayout.PostRadius, BottomRadius = GoalLayout.PostRadius, Height = PoleHeight + 1f, RadialSegments = 12, Rings = 1, Material = _white },
+            Position = new Vector3(0f, 0.5f * (PoleHeight - 1f), 0f),
+        });
         var black = new StandardMaterial3D { AlbedoColor = Colors.Black, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, DisableFog = true }; // black at any distance
         body.AddChild(new MeshInstance3D
         {
             Mesh = new BoxMesh { Size = new Vector3(CardWidth, CardHeight, CardDepth), Material = black },
-            Position = new Vector3(0f, up, 0f),
-        });
-        body.AddChild(new MeshInstance3D
-        {
-            Mesh = new CylinderMesh { TopRadius = GoalLayout.PostRadius, BottomRadius = GoalLayout.PostRadius, Height = CardGap, RadialSegments = 12, Rings = 1, Material = _white },
-            Position = new Vector3(0f, up - 0.5f * CardHeight - 0.5f * CardGap, 0f),
+            Position = new Vector3(0f, cardY, 0f),
         });
         var faces = new Label3D[2];
-        for (int side = 0; side < 2; side++)
+        for (int face = 0; face < 2; face++)
         {
-            faces[side] = new Label3D
+            faces[face] = new Label3D
             {
-                Text = "0", FontSize = 256, PixelSize = 0.009f, OutlineSize = 0, Modulate = Colors.White,
+                Text = "0 : 0", FontSize = 256, PixelSize = 0.0055f, OutlineSize = 0, Modulate = Colors.White,
                 DoubleSided = false, Shaded = false,
-                Position = new Vector3(0f, up, (0.5f * CardDepth + 0.01f) * (side == 0 ? 1f : -1f)),
-                Rotation = new Vector3(0f, side == 0 ? 0f : Mathf.Pi, 0f),
+                Position = new Vector3(0f, cardY, (0.5f * CardDepth + 0.01f) * (face == 0 ? 1f : -1f)),
+                Rotation = new Vector3(0f, face == 0 ? 0f : Mathf.Pi, 0f),
             };
-            body.AddChild(faces[side]);
+            body.AddChild(faces[face]);
         }
-        return faces;
+        return new Pole { Body = body, Base = foot, Faces = faces };
     }
 
-    /// <summary>Shows <paramref name="score"/> on the card of the goal whose line's middle is nearest <paramref name="line"/> (world XZ).</summary>
-    public void ShowScore(Vector2 line, int score)
+    /// <summary>
+    /// The two cards' text: each face reads "left : right", the left number the score of the team (index into
+    /// <paramref name="score"/>: team t defends goal t, goal 0 being the one ahead along the field) whose half lies on
+    /// the reader's left, so it lays out like the halves seen from there.
+    /// </summary>
+    public void ShowScore(int[] score)
     {
-        Standing? nearest = null;
-        foreach (Standing standing in _standing)
-            if (nearest == null || standing.Goal.Centre.DistanceSquaredTo(line) < nearest.Goal.Centre.DistanceSquaredTo(line))
-                nearest = standing;
-        if (nearest == null)
+        _score = (int[])score.Clone();
+        if (Field == null)
             return;
-        string text = score.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        foreach (Label3D face in nearest.Card)
-            face.Text = text;
+        Vector3 along = new(Field.Along.X, 0f, Field.Along.Y);
+        foreach (Pole pole in _poles)
+            for (int face = 0; face < 2; face++)
+            {
+                Vector3 normal = pole.Body.GlobalBasis * new Vector3(0f, 0f, face == 0 ? 1f : -1f);
+                int team = LeftTeam(normal, along);
+                pole.Faces[face].Text = FormatScore(score[team], score[1 - team]);
+            }
     }
+
+    /// <summary>The team whose half is on the left of a reader facing a card face whose normal is <paramref name="normal"/> (the reader looks against it): team 0's half lies ahead along <paramref name="along"/>.</summary>
+    public static int LeftTeam(Vector3 normal, Vector3 along) => Vector3.Up.Cross(-normal).Dot(along) > 0f ? 0 : 1;
+
+    /// <summary>"left : right".</summary>
+    public static string FormatScore(int left, int right) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{left} : {right}");
 
     private void AddCylinder(StaticBody3D body, Vector3 at, float length, Basis turn)
     {
@@ -188,7 +235,7 @@ public partial class Goals : Node3D
     private float Height(Vector2 sceneXz) =>
         _ground.TryGetHeight(new Vector3(sceneXz.X, 1e6f, sceneXz.Y), out float height) ? height : 0f;
 
-    /// <summary>Whether <paramref name="body"/> is a standing goal's (its posts and crossbar).</summary>
+    /// <summary>Whether <paramref name="body"/> is a standing goal's (its posts and crossbar) or a score pole.</summary>
     public bool IsGoal(Node body) => _bodies.Contains(body);
 
     /// <summary>

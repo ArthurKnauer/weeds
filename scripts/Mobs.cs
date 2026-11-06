@@ -113,15 +113,14 @@ public partial class Mobs : Node3D, IBodies
     /// </summary>
     private (int, int) _shownScore = (-1, -1);
 
-    // Each goal's card shows the goals of the team defending it (team t keeps goal t), when they change.
+    // The score poles show both teams' goals, when they change.
     private void ShowScores(MobStore store)
     {
         int[] score = store.Soccer.Score;
-        if (Goals == null || _spawn.Field is not PlayingField field || _shownScore == (score[0], score[1]))
+        if (Goals == null || _shownScore == (score[0], score[1]))
             return;
         _shownScore = (score[0], score[1]);
-        for (int goal = 0; goal < SoccerTeams.Count; goal++)
-            Goals.ShowScore(MobGoalie.GoalOf(field, goal).Line, score[goal]);
+        Goals.ShowScore(score);
     }
 
     public void GoalScored(Vector3 at)

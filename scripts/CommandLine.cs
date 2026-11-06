@@ -53,6 +53,7 @@ namespace Meadow;
 /// <item>`--bench=SECONDS`: the grass bench, prints and quits (<see cref="GrassBench"/>).</item>
 /// <item>`--screenshot=PATH`: captures a frame after 4 s (`--screenshot-delay=SECONDS`: after that long) and quits (<see cref="AppCommands"/>).</item>
 /// <item>`--spectator --fly=HEIGHT`: start flying that many metres above the ground, e.g. to see the whole pitch (<see cref="PlayerController"/>).</item>
+/// <item>`--field-yaw=DEG`: turns the playing field that many degrees from the way the player faces, e.g. to look across it at a score pole (<see cref="Goals"/>).</item>
 /// <item>`--slash-at=SECONDS`: holds the attack's slash that far in, left to right, for screenshots (<see cref="AttackSlash"/>).</item>
 /// <item>`--wind-wav=PATH`: records the wind sound and its levels, then quits (<see cref="WindAudio"/>).</item>
 /// <item>`--only=STEP,STEP`: smoke test steps to run (tests/SmokeTest.cs).</item>

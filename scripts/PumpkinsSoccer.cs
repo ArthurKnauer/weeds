@@ -366,6 +366,7 @@ public partial class Pumpkins
         pumpkin.LastPosition = destination;
         pumpkin.Tracked = false;
         pumpkin.PatchBuilt = false;
+        BuildPatch(pumpkin); // ground under the spot before the next physics step
         pumpkin.Landed = true;
         pumpkin.LastHitter = pumpkin.Toucher = pumpkin.Receiver = PumpkinKicks.NoHitter;
         pumpkin.Touches = 0;

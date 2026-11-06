@@ -430,10 +430,13 @@ public partial class Pumpkins : Node3D
                 TeleportForRestart(restarting, pumpkin, (float)delta);
             if (Mobs.Store is MobStore keeping)
                 KeeperCatch(keeping, pumpkin);
-            if (pumpkin.Scoring >= 0f || pumpkin.Carried || restart is { Delivered: true })
-                continue; // hanging in the goal, glowing (Glow), carried, or lying on its restart spot
-            Vector3 p = pumpkin.Body.GlobalPosition;
+            if (pumpkin.Scoring >= 0f || pumpkin.Carried)
+                continue; // hanging in the goal, glowing (Glow), or carried: frozen
+            // Also on its restart spot: it lies there simulated and would fall through without ground under it.
             BuildPatch(pumpkin);
+            if (restart is { Delivered: true })
+                continue;
+            Vector3 p = pumpkin.Body.GlobalPosition;
             // A body moved into it (the skeletons' and the player's jump to where they are) can shoot it
             // out much faster than any kick: capped.
             if (pumpkin.Body.LinearVelocity.LengthSquared() > pumpkin.SpeedCap * pumpkin.SpeedCap)

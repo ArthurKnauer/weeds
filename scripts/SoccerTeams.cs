@@ -241,6 +241,8 @@ public static class SoccerTeams
     public const float InsideMargin = 1f;
     /// <summary>A punt upfield lands at least this far (m) inside the lines.</summary>
     public const float PuntMargin = 2f;
+    /// <summary>A kick-off ends once the ball moves faster than this (m/s), touched or not: dribbled off it, it isn't hit.</summary>
+    public const float KickOffMoveSpeed = 0.3f;
 
     /// <summary>The team of <paramref name="kind"/>: the goal its goalie keeps (<see cref="MobGoalie.Keepers"/>), or −1 (the mummy).</summary>
     public static int TeamOf(MobKind kind)
@@ -322,13 +324,14 @@ public static class SoccerTeams
             match.BallId = ball.Id;
             match.Possession.Update(ball, TeamOfMob(store, ball.LastHitter), dt, settings.PossessionGrace, settings.LooseSeconds);
         }
-        // The kick-off ends with the first touch of the ball (whoever's: the player too); the ball that scored
-        // doesn't count while it glows and the ghost brings it back (ScoredBall, cleared once it is set down).
+        // The kick-off ends with the first touch of the ball (whoever's: the player too) or once it moves (a dribble
+        // pushes it without a hit); the ball that scored doesn't count while it glows and the ghost brings it back
+        // (ScoredBall, cleared once it is set down).
         bool fresh = hasBall && ball.Id != match.ScoredBall;
         if (match.Phase == SoccerPhase.KickOff)
         {
             match.KickOffClock += dt;
-            if (fresh && ball.LastHitter != PumpkinKicks.NoHitter)
+            if (fresh && (ball.LastHitter != PumpkinKicks.NoHitter || ball.Velocity.LengthSquared() > KickOffMoveSpeed * KickOffMoveSpeed))
                 match.Phase = SoccerPhase.Play;
         }
 
@@ -559,7 +562,9 @@ public static class SoccerTeams
     public static Vector2 HumanKickOffSpot(PlayingField field, int team)
         => field.Centre + MobGoalie.GoalOf(field, Attacks(team)).Inward * HumanKickOffGap;
 
-    public const float HumanKickOffGap = 0.8f;
+    /// <summary>Clear of the ball (its radius and a figure's, 0.45 m at most): a body overlapping it would shove it off the
+    /// spot, which starts play (<see cref="KickOffMoveSpeed"/>). Well within <see cref="SoccerSettings.KickReach"/>.</summary>
+    public const float HumanKickOffGap = 1.3f;
 
     // Whether the human dribbles the ball, and its index.
     private static bool HumanDribbles(MobStore store, out int human)
@@ -666,15 +671,11 @@ public static class SoccerTeams
             target = MakeRoom(store, i, human, at, target, offset, out bool clearing);
             hurry |= clearing;
         }
-        // At a restart one inside the ring round the ball's spot hurries straight out first.
+        // At a restart one goes round the ring round the ball's spot to its spot, hurrying out of it when inside.
         if (team >= 0 && match.Restart.Active && match.Restart.Kind != SoccerRestartKind.Centre && !SoccerRestart.IsTaker(store, i))
         {
-            float keep = SoccerRestart.Distance(match, team);
-            if (at.DistanceSquaredTo(match.Restart.Spot) < keep * keep)
-            {
-                target = SoccerRestart.KeepAway(at, match.Restart.Spot, keep + 0.5f, match.Restart.Inward);
-                hurry = true;
-            }
+            target = SoccerRestart.Detour(at, target, match.Restart.Spot, SoccerRestart.Distance(match, team), match.Restart.Inward, out bool inRing);
+            hurry |= inRing;
         }
         Vector2 to = target - at;
         float distance = to.Length();

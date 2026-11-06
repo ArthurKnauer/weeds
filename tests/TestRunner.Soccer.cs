@@ -229,6 +229,12 @@ public partial class TestRunner
                     Check(Near(store.Spot[i], SoccerTeams.KickOffSpot(SoccerField, team, store.Role[i], true)), "the kicking team stands on its kicking spots");
             Vector2 spot = SoccerTeams.HumanKickOffSpot(SoccerField, team);
             Check(Mathf.IsEqualApprox(spot.DistanceTo(SoccerField.Centre), SoccerTeams.HumanKickOffGap, 1e-3f), "the human stands by the ball");
+            for (int i = 0; i < store.Count; i++)
+                if (store.Role[i] >= 0 && SoccerTeams.TeamOf(store.Kind[i]) == team)
+                {
+                    float touching = PumpkinKicks.Radius + MobKindSettings.Defaults()[(int)store.Kind[i]].Radius * store.Scale[i];
+                    Check(SoccerTeams.HumanKickOffGap > touching + 0.1f, $"the human's {store.Kind[i]} at the kick-off touches the ball ({touching:F2} m)");
+                }
             Vector2 own = SoccerFormation.ToTeam(SoccerField, SoccerTeams.Attacks(team), spot);
             Check(own.X < 0.5f, "the human's kick-off spot is on its own side of the centre spot");
             match.HumanStart = true;
@@ -263,8 +269,11 @@ public partial class TestRunner
                     Check(i == human || store.Role[i] < 0 || store.Action[i] is not (MobAction.Chase or MobAction.Dribble), $"team {team}: NPC {i} ({store.Kind[i]}, role {store.Role[i]}, {store.Action[i]}) went for the ball at {t:F1} s");
             }
             Check(store.Soccer.KickOffReady, "the kick-off was never ready for the human's kick");
-            SoccerRun(store, kinds, SoccerSenses(ball with { State = PumpkinState.Flying, LastHitter = store.Id[human] }), 0.1f);
-            Check(store.Soccer.Phase == SoccerPhase.Play, "the human's touch didn't start the play");
+            // Team 0's human kicks; team 1's dribbles off: the ball merely rolls, nobody's hit on it, and play starts too.
+            KickablePumpkin moved = team == 0 ? ball with { State = PumpkinState.Flying, LastHitter = store.Id[human] }
+                : ball with { State = PumpkinState.Loose, Velocity = new Vector2(2f * SoccerTeams.KickOffMoveSpeed, 0f) };
+            SoccerRun(store, kinds, SoccerSenses(moved), 0.1f);
+            Check(store.Soccer.Phase == SoccerPhase.Play, team == 0 ? "the human's touch didn't start the play" : "the ball moving didn't start the play");
         }
     }
 

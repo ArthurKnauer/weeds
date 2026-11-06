@@ -61,6 +61,30 @@ public partial class TestRunner
         Check(goalKick.Taker == store.Id[0] && goalKick.Team == 0, $"goal kick taker {goalKick.Taker}, team {goalKick.Team}");
     }
 
+    [Test("Soccer rules: at a kick-in or corner every field player gets to its spot, also the chasers that followed the ball out (round the ring the ball's spot keeps clear, not stuck on its edge)")]
+    private static void SoccerRestartPlayersReachSpots()
+    {
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        foreach (Vector2 outAt in new[] { SoccerField.At(0.3f, 1.1f), SoccerField.At(1.1f, 0.8f) })
+        {
+            MobStore store = SoccerTeamsStore();
+            store.Soccer.Phase = SoccerPhase.Play;
+            // The ball lies out there long enough for the chasers to follow it over the line.
+            SoccerRun(store, kinds, SoccerSenses(new KickablePumpkin(1, outAt - SoccerOffset, PumpkinState.Resting)), 12f);
+            var r = SoccerRestart.Plan(SoccerField, SoccerField.Centre, outAt, 0, 1);
+            SoccerRestart.Start(store, r, SoccerOffset);
+            SoccerRun(store, kinds, SoccerSenses(new KickablePumpkin(1, outAt - SoccerOffset, PumpkinState.Resting)), 15f);
+            float slack = store.Soccer.Settings.StartMeters + 0.5f;
+            for (int i = 0; i < store.Count; i++)
+            {
+                if (store.Role[i] < 0 || SoccerRestart.IsTaker(store, i))
+                    continue;
+                Vector2 at = store.Position[i] + SoccerOffset;
+                Check(at.DistanceTo(store.Spot[i]) < slack, $"{r.Kind}: {store.Kind[i]} {(SoccerRole)(store.Role[i] % SoccerFormation.Roles)} stands {at.DistanceTo(store.Spot[i]):F1} m off its spot, {at.DistanceTo(r.Spot):F1} m from the ball's ({(SoccerField.Contains(at) ? "inside" : "outside")})");
+            }
+        }
+    }
+
     [Test("Soccer rules: restart taker moves outside and only that player may kick once the ball is placed")]
     private static void SoccerRestartRestriction()
     {

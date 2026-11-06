@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Endless Meadow"
 config/description="An endless, wind-swept field of grass to wander through."
-run/main_scene="res://scenes/test_map.tscn"
+run/main_scene="uid://cjedno081tl51"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="res://icon.svg"
 

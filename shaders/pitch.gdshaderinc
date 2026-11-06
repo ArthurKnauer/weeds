@@ -26,10 +26,12 @@ float pitch_mown_height(vec2 world_xz, float meadow_height, float random_height)
 // The real pitch's markings (m): the goal's mouth, the goal area and the penalty
 // area (out from the goal line, and out from each post), the penalty spot, the
 // circles' radius (the centre circle and the arc round the penalty spot) and the
-// corner arcs'. The goals' posts stand on the goal area's side lines
-// (scripts/GoalLayout.cs keeps the first two; a test checks they match).
+// corner arcs'. The goal area is the game's: as deep as the real one, but its
+// side lines PITCH_GOAL_AREA_HALF out, where the goals' posts stand
+// (scripts/GoalLayout.cs keeps it; a test checks they match).
 const float PITCH_GOAL_HALF = 3.66;
 const float PITCH_GOAL_AREA = 5.5;
+const float PITCH_GOAL_AREA_HALF = 7.368;
 const float PITCH_PENALTY_AREA = 16.5;
 const float PITCH_PENALTY_SPOT = 11.0;
 const float PITCH_CIRCLE = 9.15;
@@ -61,7 +63,7 @@ float pitch_distance(vec2 world_xz) {
 	// Each end alike: the goal area, the penalty area, the spot, the arc outside the area.
 	vec2 q = vec2(abs(p.x), p.y);
 	float line = half_size.x;
-	d = min(d, pitch_box(q, vec2(line - 0.5 * PITCH_GOAL_AREA, 0.0), vec2(0.5 * PITCH_GOAL_AREA, PITCH_GOAL_HALF + PITCH_GOAL_AREA)));
+	d = min(d, pitch_box(q, vec2(line - 0.5 * PITCH_GOAL_AREA, 0.0), vec2(0.5 * PITCH_GOAL_AREA, PITCH_GOAL_AREA_HALF)));
 	d = min(d, pitch_box(q, vec2(line - 0.5 * PITCH_PENALTY_AREA, 0.0), vec2(0.5 * PITCH_PENALTY_AREA, PITCH_GOAL_HALF + PITCH_PENALTY_AREA)));
 	vec2 spot = vec2(line - PITCH_PENALTY_SPOT, 0.0);
 	d = min(d, length(q - spot) - PITCH_SPOT);

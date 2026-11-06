@@ -216,6 +216,31 @@ public static class SoccerRestart
         return centre + (off.LengthSquared() > 1e-8f ? off.Normalized() : fallback) * radius;
     }
 
+    /// <summary>
+    /// Where a player at <paramref name="at"/> heads for <paramref name="target"/> past the ring of <paramref name="radius"/>
+    /// round the restart's <paramref name="centre"/> (world XZ): straight there when its way misses the ring, else round it,
+    /// to the point <see cref="DetourArcDegrees"/> on along the ring toward the target, <see cref="DetourMargin"/> outside it
+    /// (so out of it first when inside). Pushed straight out instead, it would come back in on its way and stand on the edge.
+    /// <paramref name="inside"/>: it is in the ring now.
+    /// </summary>
+    public static Vector2 Detour(Vector2 at, Vector2 target, Vector2 centre, float radius, Vector2 fallback, out bool inside)
+    {
+        Vector2 off = at - centre;
+        inside = off.LengthSquared() < radius * radius;
+        Vector2 way = target - at;
+        float along = way.LengthSquared() > 1e-8f ? Math.Clamp(-off.Dot(way) / way.LengthSquared(), 0f, 1f) : 0f;
+        if (!inside && (off + way * along).LengthSquared() >= radius * radius)
+            return target;
+        float from = off.LengthSquared() > 1e-8f ? off.Angle() : fallback.Angle();
+        float turn = Mathf.Wrap((target - centre).Angle() - from, -MathF.PI, MathF.PI);
+        float arc = Mathf.DegToRad(DetourArcDegrees);
+        return centre + Vector2.FromAngle(from + Math.Clamp(turn, -arc, arc)) * (radius + DetourMargin);
+    }
+
+    /// <summary>A <see cref="Detour"/> round the ring heads this far (degrees) on along it and this far (m) outside it: a step
+    /// whose chord stays out of the ring.</summary>
+    public const float DetourArcDegrees = 30f, DetourMargin = 0.5f;
+
     /// <summary>Whether mob <paramref name="id"/> may restart play: always in play; in a restart only its taker, once the ball lies on the spot.</summary>
     public static bool MayPlay(SoccerMatch match, int id) => !match.Restart.Active || (match.Restart.Delivered && !match.Restart.Flying && match.Restart.Taker == id);
     /// <summary>Whether mob <paramref name="i"/> is the taker flying its poof's trail: not drawn.</summary>

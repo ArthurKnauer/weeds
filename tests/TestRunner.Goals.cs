@@ -32,15 +32,12 @@ public partial class TestRunner
     private static void GoalsMatchMarkings()
     {
         string source = FileAccess.GetFileAsString("res://shaders/pitch.gdshaderinc");
-        foreach ((string name, float value) in new[] { ("PITCH_GOAL_HALF", GoalLayout.MarkedMouthHalf), ("PITCH_GOAL_AREA", GoalLayout.MarkedGoalArea) })
-        {
-            var match = System.Text.RegularExpressions.Regex.Match(source, $@"const float {name} = ([0-9.]+);");
-            Check(match.Success, $"{name} not found in pitch.gdshaderinc");
-            float shader = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-            Check(shader == value, $"{name} is {shader} but GoalLayout has {value}: the goals would miss the painted goal area");
-        }
+        var match = System.Text.RegularExpressions.Regex.Match(source, @"const float PITCH_GOAL_AREA_HALF = ([0-9.]+);");
+        Check(match.Success, "PITCH_GOAL_AREA_HALF not found in pitch.gdshaderinc");
+        float shader = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Check(shader == GoalLayout.MarkedGoalAreaHalf, $"PITCH_GOAL_AREA_HALF is {shader} but GoalLayout has {GoalLayout.MarkedGoalAreaHalf}: the goals would miss the painted goal area");
         float postAxis = 0.5f * GoalLayout.Width + GoalLayout.PostRadius;
-        Check(MathF.Abs(postAxis - (GoalLayout.MarkedMouthHalf + GoalLayout.MarkedGoalArea)) < 1e-4f, $"the posts' axes stand {postAxis} m out, off the goal area's lines");
+        Check(MathF.Abs(postAxis - GoalLayout.MarkedGoalAreaHalf) < 1e-4f, $"the posts' axes stand {postAxis} m out, off the goal area's lines");
     }
 
     [Test("Goals: a score card reads left : right as the teams' halves lie for the reader, on both faces")]

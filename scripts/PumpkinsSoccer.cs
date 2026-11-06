@@ -13,6 +13,45 @@ public partial class Pumpkins
     /// <summary>A puff of smoke as the ball or a restart's taker vanishes (false) or appears (true), at <c>at</c> (scene): <see cref="PumpkinAudio"/>'s poof.</summary>
     public event Action<Vector3, bool>? Poofed;
 
+    /// <summary>A new match begins (<see cref="ResetMatch"/>): <see cref="Ghosts"/> lets go of any ball it fetches.</summary>
+    public event Action? MatchReset;
+
+    /// <summary>
+    /// A new match: every ball is let go and its goal glow, restart and touches cleared, and the first ball goes back on
+    /// the centre spot, at rest (the rest lie where they are). <see cref="Mobs.NewMatch"/> calls it with the mobs' refill.
+    /// </summary>
+    public void ResetMatch()
+    {
+        MatchReset?.Invoke();
+        foreach (Pumpkin pumpkin in _pumpkins)
+        {
+            if (pumpkin.Carried)
+                Uncarry(pumpkin);
+            foreach (GeometryInstance3D mesh in pumpkin.Meshes)
+            {
+                mesh.MaterialOverride = null;
+                mesh.MaterialOverlay = _skinGlow;
+            }
+            pumpkin.Scoring = -1f;
+            pumpkin.Body.LinearVelocity = pumpkin.Body.AngularVelocity = Vector3.Zero;
+            pumpkin.Body.Freeze = false;
+            pumpkin.Velocity = Vector3.Zero;
+            pumpkin.Tracked = false;
+            pumpkin.PatchBuilt = false;
+            pumpkin.LastHitter = pumpkin.Toucher = pumpkin.Receiver = PumpkinKicks.NoHitter;
+            pumpkin.Touches = 0;
+            pumpkin.Out = default;
+        }
+        if (_pumpkins.Count > 0 && Goals?.Field is PlayingField field)
+        {
+            Pumpkin ball = _pumpkins[0];
+            Vector2 at = field.Centre - (Vector2)WorldOrigin.Offset;
+            ball.Body.GlobalPosition = new Vector3(at.X, GroundHeight(at.X, at.Y) + PumpkinKicks.Radius, at.Y);
+            ball.LastPosition = ball.Body.GlobalPosition;
+            ball.Body.Sleeping = true;
+        }
+    }
+
     // The ball rolls on out of play while everyone takes up its place; TeleportForRestart brings it and its taker back.
     private void OutOfPlay(Pumpkin pumpkin, Vector2 from, Vector2 to)
     {

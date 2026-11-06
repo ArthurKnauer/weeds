@@ -199,7 +199,7 @@ default-view `--screenshot` is the "does it start and look right" check.
   | `teleports` | spectator | far teleports, bounded chunk streaming, terrain follows | streaming, chunks, floating origin, terrain |
   | `boulders`  | spectator | a tall boulder blocks the player, a low one is walked over | boulders, player, ground |
   | `lighting`  | soccer | the sun position turns the sun, presets keep it    | sun position, lighting presets |
-  | `menu`      | soccer | pause menu widgets, antialiasing options, no flying in the match | settings menu, input, antialiasing |
+  | `menu`      | soccer | pause menu widgets (through the cogwheel), antialiasing options, no flying in the match | settings menu, input, antialiasing |
   | `tuning`    | soccer | tuning panel cursor, number fields, popups, wheel, Esc order | tuning panel, mouse capture |
   | `shading`   | soccer | P / Shift+P step through the shading views, Ctrl+P restores | shading views, debug_view include, input |
   | `audio`     | soccer | wind audio survives a 300 ms main-thread hitch     | wind audio, audio threading |
@@ -209,7 +209,8 @@ default-view `--screenshot` is the "does it start and look right" check.
   | `slide`     | soccer | RMB slides the figure several metres, it gets up   | slide tackles, soccer human |
   | `pass`      | soccer | a tap of LMB with the ball at the feet passes to the team-mate in front | tap pass, kicks, pass choice, ball contact |
   | `kick`      | soccer | hold and release LMB: half and full charges kick at their speeds | charged kicks, kick speeds, ball contact |
-  | `team`      | soccer | Esc → Match → Play for switches the team (the figure, the view) and back | team switch, settings menu, soccer human |
+  | `team`      | soccer | Esc → cogwheel → Match → Play for switches the team (the figure, the view) and back | team switch, settings menu, soccer human |
+  | `kidmenu`   | soccer | Esc opens the kids' menu, a team pick resets the score and kicks off, the arrow and Esc resume, Esc in the cogwheel's menu goes back | kids' menu, settings menu, new match, mouse capture |
 
   Skip it entirely when the change is minimal, confined to shaders or
   rendering (the perf bench and screenshot diff cover those), a pure addition

@@ -5,7 +5,9 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// Pause and settings menu (Esc, or when the window loses focus), in four
+/// Pause menu (Esc, or when the window loses focus). It opens on the kids' menu (<see cref="KidMenu"/>: choose a
+/// team, which starts a new match, resume, exit); its cogwheel opens the full settings menu below, Esc goes back
+/// from there to the kids' menu and resumes from the kids' menu. The full menu has four
 /// tabs: World (time of day, wind), Graphics (fullscreen, motion blur, sun shafts,
 /// <see cref="Antialiasing"/>), Sound & controls, and Debug (a toggle or button for every debug tool
 /// otherwise reached by key, plus the grass distance markers).
@@ -47,6 +49,8 @@ public partial class SettingsMenu : Control
 
     // Built in _Ready (Build).
     private TabContainer _tabs = null!;
+    private PanelContainer _full = null!;
+    private KidMenu _kid = null!;
     private OptionButton _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _timeOfDay = null!, _wind = null!, _volume = null!, _sensitivity = null!;
     private Label _timeOfDayValue = null!;
@@ -76,11 +80,16 @@ public partial class SettingsMenu : Control
         _window = GetWindow();
         _window.FocusExited += OnWindowFocusExited;
         // `-- --menu` starts with the menu open, `-- --menu=Debug` on that tab.
+        // `-- --menu` starts with the kids' menu, `-- --menu=full` or a tab's name (`--menu=Debug`) with the full one.
         string? tab = CommandLine.Value("--menu");
         if (tab != null && _tabs.GetNodeOrNull<Control>(tab) is Control page)
             _tabs.CurrentTab = page.GetIndex();
         if (tab != null || CommandLine.Has("--menu"))
+        {
             CallDeferred(MethodName.Open);
+            if (tab != null)
+                CallDeferred(MethodName.ShowFull);
+        }
     }
 
     public override void _Process(double delta)
@@ -89,6 +98,7 @@ public partial class SettingsMenu : Control
         if (Visible && Player.SoccerMobs is Mobs soccer)
         {
             _team.Selected = Math.Max(0, soccer.HumanTeam);
+            _kid.SetPlayed(soccer.HumanTeam);
             _fly.Disabled = _thirdPerson.Disabled = Player.SoccerActive;
         }
     }
@@ -98,7 +108,12 @@ public partial class SettingsMenu : Control
         if (!@event.IsActionPressed(InputActions.PauseMenu))
             return;
         if (Visible)
-            Close();
+        {
+            if (_full.Visible)
+                ShowKid(); // Esc in the settings goes back to the kids' menu
+            else
+                Close();
+        }
         else if (Tuning.Visible)
             Tuning.SetOpen(false); // Esc closes the open panel first
         else
@@ -183,10 +198,27 @@ public partial class SettingsMenu : Control
     public void Open()
     {
         Visible = true;
+        ShowKid();
         Player.InputEnabled = false;
         MouseCapture.SetCursorWanted(this, true);
         Sync();
         OpenChanged?.Invoke(true);
+    }
+
+    /// <summary>The kids' menu, the one the menu opens on.</summary>
+    private void ShowKid()
+    {
+        _full.Visible = false;
+        _kid.Visible = true;
+        _kid.Present(Player.SoccerMobs is Mobs soccer ? soccer.HumanTeam : -1);
+    }
+
+    /// <summary>The full settings menu, behind the cogwheel.</summary>
+    private void ShowFull()
+    {
+        _kid.Visible = false;
+        _full.Visible = true;
+        Sync();
     }
 
     public void Close()
@@ -274,6 +306,19 @@ public partial class SettingsMenu : Control
             GrowHorizontal = GrowDirection.Both, GrowVertical = GrowDirection.Both,
         };
         AddChild(panel);
+        _full = panel;
+        _kid = new KidMenu { Visible = false };
+        AddChild(_kid);
+        _kid.SettingsPressed += ShowFull;
+        _kid.ResumePressed += Close;
+        _kid.ExitPressed += () => GetTree().Quit();
+        // A new match with the human on that team: the score on both cards back to 0 : 0, a kick-off. The menu stays open
+        // with the new team marked; the back arrow resumes.
+        _kid.TeamPicked += team =>
+        {
+            if (Player.Bodies is Mobs mobs)
+                mobs.NewMatch(team);
+        };
 
         var layout = new VBoxContainer { ThemeTypeVariation = UiTheme.Spaced };
         panel.AddChild(layout);
@@ -368,7 +413,8 @@ public partial class SettingsMenu : Control
 
         var footer = new HBoxContainer { ThemeTypeVariation = UiTheme.Spaced };
         layout.AddChild(footer);
-        AddButton(footer, "Resume  (Esc)", Close).SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        AddButton(footer, "Back  (Esc)", ShowKid).SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        AddButton(footer, "Resume", Close).SizeFlagsHorizontal = SizeFlags.ExpandFill;
         AddButton(footer, "Quit", () => GetTree().Quit()).SizeFlagsHorizontal = SizeFlags.ExpandFill;
     }
 

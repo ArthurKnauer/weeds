@@ -41,6 +41,13 @@ public static class UiTheme
     /// <summary>Box container: settings rows, close together.</summary>
     public const string Rows = "Rows";
 
+    /// <summary>Button: a big picture button of the kids' menu (<see cref="KidMenu"/>), its icon drawn on it.</summary>
+    public const string KidButton = "KidButton";
+    /// <summary>Button: the kids' menu button of the team being played, framed in the accent colour.</summary>
+    public const string KidButtonPlayed = "KidButtonPlayed";
+    /// <summary>Label: the short caption under a kids' menu button.</summary>
+    public const string KidLabel = "KidLabel";
+
     // --- Themes --------------------------------------------------------------
 
     /// <summary>The pause menu.</summary>
@@ -101,6 +108,26 @@ public static class UiTheme
         theme.SetConstant("separation", Spaced, 10);
         theme.SetTypeVariation(Rows, "BoxContainer");
         theme.SetConstant("separation", Rows, 3);
+
+        theme.SetTypeVariation(KidLabel, "Label");
+        theme.SetFontSize("font_size", KidLabel, 30);
+        theme.SetColor("font_color", KidLabel, Bright);
+        theme.SetTypeVariation(KidButton, "Button");
+        theme.SetTypeVariation(KidButtonPlayed, "Button");
+        foreach ((string name, Color border, int width) in new[] { (KidButton, new Color(1f, 0.9f, 0.7f, 0.25f), 3), (KidButtonPlayed, Accent, 8) })
+        {
+            StyleBoxFlat Box(Color fill)
+            {
+                var box = new StyleBoxFlat { BgColor = fill, BorderColor = border };
+                box.SetCornerRadiusAll(28);
+                box.SetBorderWidthAll(width);
+                return box;
+            }
+            theme.SetStylebox("normal", name, Box(new Color(0.16f, 0.2f, 0.18f)));
+            theme.SetStylebox("hover", name, Box(new Color(0.24f, 0.3f, 0.26f)));
+            theme.SetStylebox("pressed", name, Box(new Color(0.3f, 0.36f, 0.3f)));
+            theme.SetStylebox("focus", name, new StyleBoxFlat { DrawCenter = false, BorderColor = Bright, ExpandMarginLeft = 4f, ExpandMarginRight = 4f, ExpandMarginTop = 4f, ExpandMarginBottom = 4f, CornerRadiusTopLeft = 32, CornerRadiusTopRight = 32, CornerRadiusBottomLeft = 32, CornerRadiusBottomRight = 32, BorderWidthLeft = 3, BorderWidthRight = 3, BorderWidthTop = 3, BorderWidthBottom = 3 });
+        }
 
         // Godot's unchecked box is a faint outline, lost on the dark panels.
         int box = fontSize + 3;

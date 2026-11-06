@@ -83,6 +83,7 @@ public partial class Ghosts : Node3D
         if (_mesh != null && GodotObject.IsInstanceValid(Pumpkins))
         {
             Pumpkins.OutsideField -= OnOutsideField;
+            Pumpkins.MatchReset -= OnMatchReset;
             if (_ghost != null)
                 Pumpkins.Drop(_ghost.Ball, Vector3.Zero);
         }
@@ -104,6 +105,7 @@ public partial class Ghosts : Node3D
         int songSeed = Seed;
         // _songRender = Task.Run(() => GhostSynth.Render(SongRate, GhostSynth.Schnappi, songSeed * 31)); // song disabled for soccer
         Pumpkins.OutsideField += OnOutsideField;
+        Pumpkins.MatchReset += OnMatchReset;
     }
 
     private void OnOriginShifted(Vector3 shift)
@@ -114,6 +116,16 @@ public partial class Ghosts : Node3D
         _ghost.State.ArcStart -= shift;
         _ghost.State.ArcControl -= shift;
         _ghost.State.ArcEnd -= shift;
+    }
+
+    // A new match: the ghost lets go of its ball (the pumpkins have put every ball down) and circles the field again.
+    private void OnMatchReset()
+    {
+        _waiting.Clear();
+        if (_ghost == null)
+            return;
+        _ghost.Ball = -1;
+        GhostFlight.BackToPatrol(ref _ghost.State);
     }
 
     // The ghost takes an outside ball when it has none; else the ball waits for it.

@@ -313,7 +313,7 @@ has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
   (`PlayerSoccer.SoccerProcess`): look down for a low drive, up for a lob.
   The swing starts at the release; a ball out of reach is an air kick.
   **RMB** slides (along the move input, else the facing), **Space** jumps
-  and heads, **B** the ball debug view, **Esc** the menu (Match → team).
+  and heads, **B** the ball debug view, **Esc** the kids' menu (a team pick there starts a new match: score 0 : 0, a kick-off, `Mobs.NewMatch`; its cogwheel opens the full menu, Match → team switches without a restart).
 - **Its rules**: runs `PlayerSpeedFactor` 1.5 times an NPC of its stats
   (*Running to the spot*); never stunned; no random aim or strength error;
   no wall at the lines (only a kick-off holds it in its half, out of the

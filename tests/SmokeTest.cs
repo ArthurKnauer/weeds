@@ -181,7 +181,8 @@ public partial class SmokeTest : Node
         ("slide", false, () => Playing(HumanSlides)),     // RMB slides it and it gets up
         ("pass", false, () => Playing(HumanTapPasses)),   // a tap of LMB passes to the team-mate in front
         ("kick", false, () => Playing(HumanChargedKicks)),// hold and release LMB: the kick's speed follows the charge
-        ("team", false, TeamSwitch),                      // Esc → Match switches the team and back
+        ("team", false, TeamSwitch),                      // Esc → cogwheel → Match switches the team and back
+        ("kidmenu", false, KidMenuStep),                  // the kids' menu: team pick resets the match, arrow and Esc resume
     };
 
     private async Task Run()
@@ -794,11 +795,23 @@ public partial class SmokeTest : Node
         await Frames(1);
     }
 
-    private async Task Menu()
+    /// <summary>A pressable control of the kids' menu by its node name ("Cogwheel", "Resume", "Exit", "TeamSkeletons", "TeamZombies").</summary>
+    private Button KidButton(string name) => (Button)_menu.FindChild(name, true, false);
+
+    /// <summary>Esc opens the kids' menu; its cogwheel opens the full one.</summary>
+    private async Task OpenFullMenu()
     {
         SettingsMenu.Trigger(InputActions.PauseMenu);
         await Frames(2);
-        Check(_menu.Visible && !_player.InputEnabled && Input.MouseMode == Input.MouseModeEnum.Visible, "Esc must open the menu, free the cursor and stop the controls");
+        Check(_menu.Visible, "Esc must open the menu");
+        KidButton("Cogwheel").EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames(1);
+    }
+
+    private async Task Menu()
+    {
+        await OpenFullMenu();
+        Check(_menu.Visible && !_player.InputEnabled && Input.MouseMode == Input.MouseModeEnum.Visible, "Esc and the cogwheel must open the full menu, free the cursor and stop the controls");
 
         var start = World;
         await Hold(0.5, InputActions.MoveForward);
@@ -863,7 +876,7 @@ public partial class SmokeTest : Node
         await Frames(1);
         Check(!_menu.Visible && _player.InputEnabled, "Resume must close the menu and give back the controls");
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        Step("menu: opens, blocks movement, sets the wind, toggles tools, no flying in the match, switches antialiasing, resumes");
+        Step("menu: opens through the cogwheel, blocks movement, sets the wind, toggles tools, no flying in the match, switches antialiasing, resumes");
     }
 
     private async Task AudioSurvivesHitch()
@@ -1170,12 +1183,10 @@ public partial class SmokeTest : Node
         Step($"team switch: Esc → Match → team {other} and back to {before}, the new figure runs ({moved:0.0} m in 0.5 s)");
     }
 
-    // Esc → Match → "Play for" the team, then Resume.
+    // Esc → cogwheel → Match → "Play for" the team, then Resume.
     private async Task PlayFor(int team)
     {
-        SettingsMenu.Trigger(InputActions.PauseMenu);
-        await Frames(2);
-        Check(_menu.Visible, "Esc must open the menu");
+        await OpenFullMenu();
         var option = Widget<OptionButton>("Play for");
         Check(option.Selected == _mobs.HumanTeam, $"the menu shows team {option.Selected}, the human plays for {_mobs.HumanTeam}");
         option.Select(team);
@@ -1190,6 +1201,42 @@ public partial class SmokeTest : Node
         await Frames(1);
         Check(!_menu.Visible && _player.InputEnabled, "Resume must close the menu and give back the controls");
         Input.MouseMode = Input.MouseModeEnum.Visible;
+    }
+
+    /// <summary>The kids' menu: Esc opens it, picking a team starts a new match (score 0 : 0, kick-off, the human on that team), the arrow resumes, Esc resumes, Esc in the cogwheel's menu goes back.</summary>
+    private async Task KidMenuStep()
+    {
+        SettingsMenu.Trigger(InputActions.PauseMenu);
+        await Frames(2);
+        Check(_menu.Visible && !_player.InputEnabled && Input.MouseMode == Input.MouseModeEnum.Visible, "Esc must open the kids' menu, free the cursor and stop the controls");
+        Check(KidButton("Resume").IsVisibleInTree(), "the kids' menu must show its buttons");
+
+        int other = 1 - _mobs.HumanTeam;
+        Store.Soccer.Score[0] = 2;
+        Store.Soccer.Score[1] = 1;
+        KidButton(other == 0 ? "TeamSkeletons" : "TeamZombies").EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames(4);
+        Check(_mobs.HumanTeam == other, $"picking team {other} must put the human on it (plays for {_mobs.HumanTeam})");
+        Check(Store.Soccer.Score[0] == 0 && Store.Soccer.Score[1] == 0, "picking a team must reset the score to 0 : 0");
+        Check(Store.Soccer.Phase == SoccerPhase.KickOff, "picking a team must start a kick-off");
+        Check(_menu.Visible, "picking a team must leave the menu open until the arrow is pressed");
+
+        KidButton("Resume").EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames(1);
+        Check(!_menu.Visible && _player.InputEnabled, "the back arrow must close the menu and give back the controls");
+
+        SettingsMenu.Trigger(InputActions.PauseMenu);
+        await Frames(2);
+        KidButton("Cogwheel").EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames(1);
+        SettingsMenu.Trigger(InputActions.PauseMenu);
+        await Frames(2);
+        Check(_menu.Visible && KidButton("Resume").IsVisibleInTree(), "Esc in the full menu must go back to the kids' menu");
+        SettingsMenu.Trigger(InputActions.PauseMenu);
+        await Frames(2);
+        Check(!_menu.Visible && _player.InputEnabled, "Esc in the kids' menu must resume");
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        Step($"kids' menu: Esc opens it, picking team {other} resets the score and kicks off, the arrow and Esc resume, Esc leaves the cogwheel's menu for it");
     }
 
     private void ReportFrameTimes()

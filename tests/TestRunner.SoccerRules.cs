@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
@@ -120,6 +121,50 @@ public partial class TestRunner
             Check(selector.Selected == 1, "already open menu did not follow the assigned zombie team");
             selector.EmitSignal(OptionButton.SignalName.ItemSelected, 0L);
             Check(mobs.HumanTeam == 0 && main.GetNode<PlayerController>("Player").SoccerActive, "team selector did not bind the human to skeletons");
+        }
+        finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
+    }
+
+    [Test("Kids' menu: Esc opens it, the cogwheel the full menu, Esc goes back and then resumes; picking a team starts a new match (score 0 : 0, kick-off, human on that team)")]
+    private async Task KidMenuFlow()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            var menu = main.GetNode<SettingsMenu>("Hud/SettingsMenu");
+            var mobs = main.GetNode<Mobs>("Mobs");
+            var player = main.GetNode<PlayerController>("Player");
+            for (int n = 0; n < 12 && mobs.Store?.Count == 0; n++) await NextFrame();
+            KidMenu kid = menu.GetChildren().OfType<KidMenu>().First();
+            var full = menu.GetChildren().OfType<PanelContainer>().First();
+            menu.Open();
+            await NextFrame();
+            Check(menu.Visible && kid.Visible && !full.Visible, "Open must show the kids' menu only");
+            ((Button)menu.FindChild("Cogwheel", true, false)).EmitSignal(BaseButton.SignalName.Pressed);
+            Check(!kid.Visible && full.Visible, "the cogwheel must open the full menu");
+            SettingsMenu.Trigger(InputActions.PauseMenu);
+            await NextFrame(); await NextFrame();
+            Check(menu.Visible && kid.Visible && !full.Visible, "Esc in the full menu must go back to the kids' menu");
+
+            // A match under way, then a pick: scores gone, a kick-off, the human on the picked team.
+            MobStore store = mobs.Store!;
+            store.Soccer.Score[0] = 2;
+            store.Soccer.Score[1] = 1;
+            store.Soccer.Phase = SoccerPhase.Play;
+            int other = 1 - Math.Max(0, mobs.HumanTeam);
+            ((Button)menu.FindChild(other == 0 ? "TeamSkeletons" : "TeamZombies", true, false)).EmitSignal(BaseButton.SignalName.Pressed);
+            for (int n = 0; n < 4; n++) await NextFrame();
+            store = mobs.Store!;
+            Check(store.Soccer.Score[0] == 0 && store.Soccer.Score[1] == 0, "a team pick must reset the score to 0 : 0");
+            Check(store.Soccer.Phase == SoccerPhase.KickOff, "a team pick must start a kick-off");
+            int i = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
+            Check(mobs.HumanTeam == other && i >= 0 && SoccerTeams.TeamOf(store.Kind[i]) == other, "the human must play for the picked team");
+            Check(menu.Visible && kid.Visible, "picking a team must leave the kids' menu open");
+
+            SettingsMenu.Trigger(InputActions.PauseMenu);
+            await NextFrame(); await NextFrame();
+            Check(!menu.Visible && player.InputEnabled, "Esc in the kids' menu must resume");
         }
         finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
     }

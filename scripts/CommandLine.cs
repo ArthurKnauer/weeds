@@ -28,7 +28,7 @@ namespace Meadow;
 /// own `--windowed` does not reach the game (<see cref="AppCommands"/>).</item>
 /// <item>`--background`: minimised, never focused, muted, the mouse never captured: for launches
 /// that should stay out of the user's way (<see cref="BackgroundRun"/>).</item>
-/// <item>`--menu`: start with the pause menu open (<see cref="SettingsMenu"/>).</item>
+/// <item>`--menu`: start with the pause menu open on the kids' menu, `--menu=full` or `--menu=TAB` on the full one (<see cref="SettingsMenu"/>).</item>
 /// <item>`--no-focus-pause`: the pause menu does not open when the window loses focus
 /// (as in automated runs, <see cref="SettingsMenu"/>).</item>
 /// <item>`--banner=TEXT`: bold TEXT at the top, why the window is open; `--banner-seconds=N`

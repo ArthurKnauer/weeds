@@ -18,6 +18,19 @@ public partial class Mobs
         Target.EnableSoccerBody();
         Target.FollowSoccer(_store, true);
     }
+    /// <summary>
+    /// A new match with the human on <paramref name="team"/>: the field is filled anew next frame (everyone on the kick-off
+    /// spots, the score 0 : 0 on both cards, the first kick-off, <see cref="SoccerMatch.Reset"/>), the balls put down and the
+    /// ball on the centre spot (<see cref="Pumpkins.ResetMatch"/>), and the human takes its slot in the team.
+    /// </summary>
+    public void NewMatch(int team)
+    {
+        _humanTeam = Math.Clamp(team, 0, 1);
+        _humanEnabled = true;
+        _refill = true;
+        GetNodeOrNull<Pumpkins>("Pumpkins")?.ResetMatch();
+    }
+
     private void EnsureHuman()
     {
         if (_store == null || _spawn.Field == null) return;

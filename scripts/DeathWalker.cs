@@ -9,6 +9,7 @@ public partial class DeathWalker : Node3D
     public Goals Goals { get; set; } = null!;
     public Node Ground { get; set; } = null!;
     private PlayerAvatar? _avatar;
+    private Pumpkins? _pumpkins;
     private float _angle, _heading;
     private bool _placed;
     public override void _EnterTree() => WorldOrigin.Shifted += Shift;
@@ -33,6 +34,7 @@ public partial class DeathWalker : Node3D
         Vector3 velocity = _placed ? (desired - before) / dt : Vector3.Zero;
         _placed = true;
         _heading = MobBrain.TurnToward(_heading, MobBrain.HeadingTo(new Vector2(velocity.X, velocity.Z), _heading), 3f * dt);
-        _avatar.Update(desired, _heading, velocity, false, false, false, dt);
+        _pumpkins ??= GetParent()?.GetNodeOrNull<Pumpkins>("Pumpkins");
+        _avatar.Update(desired, _heading, velocity, false, false, false, dt, _pumpkins?.NearestBall(desired));
     }
 }

@@ -134,6 +134,8 @@ public partial class PlayerController : Node3D
     /// <summary>The horizontal speed (m/s) the feet last left the ground with: the air keeps it.</summary>
     private float _takeoffSpeed;
     private PlayerAvatar? _avatar;
+    /// <summary>The balls, found by path once (null in the unit tests' bare player); Death's head follows the nearest.</summary>
+    private Pumpkins? _pumpkins;
     /// <summary>In the air after a jump: another jump press takes off flying.</summary>
     private bool _canDoubleJump;
     /// <summary>The double jump's rise into flight (m/s up), on top of the flying: a jump's take-off
@@ -517,7 +519,8 @@ public partial class PlayerController : Node3D
         if (AttackedThisFrame)
             _avatar?.Attack();
         TurnBody(dt, input);
-        _avatar?.Update(position, BodyHeading, _velocity, !Flying && !_grounded, Crouching, Flying, dt);
+        _pumpkins ??= GetNodeOrNull<Pumpkins>("../Mobs/Pumpkins");
+        _avatar?.Update(position, BodyHeading, _velocity, !Flying && !_grounded, Crouching, Flying, dt, _pumpkins?.NearestBall(position));
 
         ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
     }

@@ -4,7 +4,42 @@ using Godot;
 namespace Meadow;
 
 /// <summary>What drives Death this frame: the player's velocity (scene, m/s), heading, whether it is in the air on foot (jumping or falling, not flying), crouching and flying.</summary>
-public readonly record struct DeathDrive(Vector3 Velocity, float Heading, bool Airborne, bool Crouching, bool Flying = false);
+/// <param name="LookAt">Where Death looks: the point to look at relative to its head, in the body's frame (+Z ahead, +X its left, +Y up), or null for nothing (see <see cref="DeathGaze"/>).</param>
+public readonly record struct DeathDrive(Vector3 Velocity, float Heading, bool Airborne, bool Crouching, bool Flying = false, Vector3? LookAt = null);
+
+/// <summary>
+/// Where the head looks, as pure maths: the angles to a point, the limits past which the head goes
+/// back to straight ahead, and a smooth, rate-limited follow. Angles in radians, yaw + toward the
+/// body's left, pitch + looking up.
+/// </summary>
+public static class DeathGaze
+{
+    public static readonly float MaxYaw = Mathf.DegToRad(70f), MaxDown = Mathf.DegToRad(35f), MaxUp = Mathf.DegToRad(30f);
+    /// <summary>How fast the gaze follows its target: the share of the gap closed per second (exponential), and the fastest it ever turns (rad/s).</summary>
+    public const float Follow = 6f, MaxRate = 3f;
+
+    /// <summary>The angles (yaw, pitch) of <paramref name="offset"/> (head to point, body's frame).</summary>
+    public static (float Yaw, float Pitch) Angles(Vector3 offset)
+        => (MathF.Atan2(offset.X, offset.Z), MathF.Atan2(offset.Y, MathF.Sqrt(offset.X * offset.X + offset.Z * offset.Z)));
+
+    /// <summary>The gaze to head for: at the point if it lies within the limits, otherwise (or with no point) straight ahead.</summary>
+    public static (float Yaw, float Pitch) Target(Vector3? offset)
+    {
+        if (offset is not Vector3 o || o.LengthSquared() < 1e-6f)
+            return (0f, 0f);
+        (float yaw, float pitch) = Angles(o);
+        return MathF.Abs(yaw) <= MaxYaw && pitch >= -MaxDown && pitch <= MaxUp ? (yaw, pitch) : (0f, 0f);
+    }
+
+    /// <summary>One step of an angle toward its target: exponential, but never faster than <see cref="MaxRate"/>. dt ≤ 0 changes nothing.</summary>
+    public static float Ease(float current, float target, float dt)
+    {
+        if (dt <= 0f)
+            return current;
+        float step = (target - current) * (1f - MathF.Exp(-Follow * dt)), cap = MaxRate * dt;
+        return current + Math.Clamp(step, -cap, cap);
+    }
+}
 
 /// <summary>
 /// The procedural animation of the player's body, Death (assets/player/death.glb, from
@@ -54,6 +89,8 @@ public sealed class DeathRig
     public Vector3 Head, HeadRate, Torso, TorsoRate;
     /// <summary>The weapon's turn about the vertical (rad, + toward its left) and its staff's tip toward level (0 … 1).</summary>
     public float WeaponYaw, WeaponYawRate, WeaponTilt, WeaponTiltRate;
+    /// <summary>Where the head looks, eased (<see cref="DeathGaze"/>): yaw (+ left) and pitch (+ up), relative to the body.</summary>
+    public float GazeYaw, GazePitch;
 
     private readonly Chain _head, _torso;
     private SlashTiming _slash;
@@ -147,8 +184,14 @@ public sealed class DeathRig
 
         StepWeapon(dt);
 
-        // The main bones: the head keeps looking ahead against the lean, a little late; both twist with the swing.
-        Spring(ref Head, ref HeadRate, new Vector3(-0.5f * Lean.X, HeadTwist * WeaponYaw, -0.5f * Lean.Z), 3f, 0.35f, dt);
+        // The head turns toward what it looks at (within the limits), smoothly.
+        (float gazeYaw, float gazePitch) = DeathGaze.Target(drive.LookAt);
+        GazeYaw = DeathGaze.Ease(GazeYaw, gazeYaw, dt);
+        GazePitch = DeathGaze.Ease(GazePitch, gazePitch, dt);
+
+        // The main bones: the head keeps looking ahead against the lean, a little late (or where it looks); both twist with the swing.
+        // A bone's positive turn about X tips the head down, so the pitch (+ up) enters negated.
+        Spring(ref Head, ref HeadRate, new Vector3(-0.5f * Lean.X - GazePitch, HeadTwist * WeaponYaw + GazeYaw, -0.5f * Lean.Z), 3f, 0.35f, dt);
         Spring(ref Torso, ref TorsoRate, new Vector3(0f, TorsoTwist * WeaponYaw, 0f), 3f, 0.4f, dt);
 
         // The chains jiggle after their main bone, the lean, the turn and the push.

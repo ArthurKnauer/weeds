@@ -200,6 +200,20 @@ public partial class Pumpkins : Node3D
         return pumpkin == null ? null : pumpkin.Body.GlobalPosition;
     }
 
+    /// <summary>The ball nearest <paramref name="from"/> (scene space), its centre; null with no ball.</summary>
+    public Vector3? NearestBall(Vector3 from)
+    {
+        Vector3? best = null;
+        float bestDistance = float.MaxValue;
+        foreach (Pumpkin pumpkin in _pumpkins)
+        {
+            Vector3 at = pumpkin.Body.GlobalPosition;
+            float d = at.DistanceSquaredTo(from);
+            if (d < bestDistance) { bestDistance = d; best = at; }
+        }
+        return best;
+    }
+
     /// <summary>Grabs a ball for a ghost: freezes it and removes its collisions. False if unavailable.</summary>
     public bool Carry(int id)
     {

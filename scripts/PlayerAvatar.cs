@@ -92,11 +92,16 @@ public sealed class PlayerAvatar : IDisposable
     /// <summary>
     /// Poses the body above <paramref name="feet"/> (scene space) facing <paramref name="heading"/>
     /// (<see cref="PlayerController.Heading"/>), moving at <paramref name="velocity"/> (m/s), in the
-    /// air on foot or not, crouching or not, flying or not, after <paramref name="dt"/> seconds.
+    /// air on foot or not, crouching or not, flying or not, after <paramref name="dt"/> seconds, its head turning toward
+    /// <paramref name="lookAt"/> (scene space, e.g. the ball) if given and within <see cref="DeathGaze"/>'s limits.
     /// </summary>
-    public void Update(Vector3 feet, float heading, Vector3 velocity, bool airborne, bool crouching, bool flying, float dt)
+    public void Update(Vector3 feet, float heading, Vector3 velocity, bool airborne, bool crouching, bool flying, float dt, Vector3? lookAt = null)
     {
-        _rig.Step(new DeathDrive(velocity, heading, airborne, crouching, flying), dt);
+        // The point to look at (scene space) in the body's frame, from the head: the head bone's rest height, scaled.
+        Vector3? look = lookAt is Vector3 at
+            ? new Basis(Vector3.Up, -heading) * (at - (feet + Vector3.Up * (_rest[_head].Origin.Y * Scale * Size + (GroundedStyle ? 0f : _rig.Hover))))
+            : null;
+        _rig.Step(new DeathDrive(velocity, heading, airborne, crouching, flying, look), dt);
 
         // The body: up from the feet by the hover, turned to the heading, leaning about the robe's
         // middle, squashed about the hem (keeping its volume), the hem at the origin.

@@ -20,6 +20,15 @@ public static class GoalLayout
     public const float Width = 12f, Height = 6f, PostRadius = 0.2f;
 
     /// <summary>
+    /// The rigid net behind the posts (<see cref="Goals"/>): <see cref="NetDepth"/> m deep, its top at the crossbar's axis, its
+    /// sides and back reaching <see cref="NetDrop"/> m below the goal's foot (the foot is the higher post's ground, so the
+    /// lower edge doesn't float over a lower ground), the four collision boxes <see cref="NetThickness"/> thick;
+    /// <see cref="BraceLength"/> m short braces at 45 degrees hold its top corners from the posts' tops. The net's mesh is a
+    /// grid of <see cref="NetCell"/> m squares.
+    /// </summary>
+    public const float NetDepth = 3f, NetDrop = 1.5f, NetThickness = 0.1f, BraceLength = 1.5f, NetCell = 0.3f;
+
+    /// <summary>
     /// The two goals of a field <paramref name="length"/> m long (goal line to goal line) around
     /// <paramref name="centre"/>, its long side along <paramref name="heading"/> (a mob heading,
     /// <see cref="MobBrain.Forward"/>): the first that way, the second behind, both lines across the field.

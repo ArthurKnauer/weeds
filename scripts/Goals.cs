@@ -9,8 +9,8 @@ namespace Meadow;
 /// middle of the field, its long side along the way the player first faces, the goals
 /// <see cref="FieldLength"/> apart, one ahead and one behind. They are placed once, on the
 /// <see cref="PlaceFrame"/>th frame (the player stands and faces as the game put it by then). Each stands
-/// as two white posts and a crossbar, cylinders a pumpkin bounces off (a <see cref="StaticBody3D"/>; no
-/// net); a score pole stands at the halfway line outside each touchline (<see cref="ShowScore"/>), on <see cref="Ground"/>: the crossbar level over the higher post's foot, each post reaching down
+/// as two white posts and a crossbar, cylinders a pumpkin bounces off (a <see cref="StaticBody3D"/>), and a rigid net behind
+/// them (<see cref="AddNet"/>: four thin boxes, a grid mesh); a score pole stands at the halfway line outside each touchline (<see cref="ShowScore"/>), on <see cref="Ground"/>: the crossbar level over the higher post's foot, each post reaching down
 /// to its own. A pumpkin crossing a goal's mouth (<see cref="TryScore"/>, <see cref="GoalLayout.Crosses"/>)
 /// scores: <see cref="Pumpkins"/> makes it glow and fade out and sets off a firework from it
 /// (<see cref="Celebrate"/>, <see cref="Firework"/>). They move with <see cref="WorldOrigin.Shifted"/>.
@@ -62,6 +62,7 @@ public partial class Goals : Node3D
     private IGround _ground = null!;
     private StandardMaterial3D? _white;
     private PhysicsMaterial? _material;
+    private Shader _netShader = GD.Load<Shader>("res://shaders/goal_net.gdshader");
     private int _frames;
     private uint _fireworks;
     private AudioStream? _bang;
@@ -113,7 +114,11 @@ public partial class Goals : Node3D
         // `--field-yaw=DEG` turns the field that far from the way the player faces, e.g. to look across it at a score pole.
         if (float.TryParse(CommandLine.Value("--field-yaw"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float turn))
             heading = MobBrain.WrapAngle(heading + Mathf.DegToRad(turn));
-        Field = new PlayingField(WorldOrigin.ToWorld(Target.GlobalPosition), heading, FieldLength, FieldWidth);
+        Vector2 centre = WorldOrigin.ToWorld(Target.GlobalPosition);
+        // `--field-along=M` slides the field's middle that many metres back along its length, so the player stands M m nearer the goal ahead.
+        if (float.TryParse(CommandLine.Value("--field-along"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float slide))
+            centre -= MobBrain.Forward(heading) * slide;
+        Field = new PlayingField(centre, heading, FieldLength, FieldWidth);
         PitchSurface.Configure(Field);
         (Goal ahead, Goal behind) = GoalLayout.Field(Field.Centre, heading, FieldLength);
         _standing.Add(Build(ahead));
@@ -140,7 +145,54 @@ public partial class Goals : Node3D
         AddCylinder(body, new Vector3(half, 0.5f * (bar + r + leftGround) - foot, 0f), bar + r - leftGround, Basis.Identity);
         AddCylinder(body, new Vector3(-half, 0.5f * (bar + r + rightGround) - foot, 0f), bar + r - rightGround, Basis.Identity);
         AddCylinder(body, new Vector3(0f, bar - foot, 0f), 2f * half + 2f * r, new Basis(Vector3.Back, Mathf.Pi / 2f));
+        AddNet(body, half, bar - foot);
         return new Standing { Goal = goal, Body = body, Base = foot };
+    }
+
+    // The rigid net behind the goal (+Z of the body is away from the field): top, back, two sides, each one thin collision box
+    // and a grid panel, plus a visual 45 degree brace from each post's top to the side panel. The net has its own body, not in
+    // _bodies: a pumpkin stopping in it plays no post sound. The sides and back start NetDrop below the foot.
+    private void AddNet(StaticBody3D goal, float half, float top)
+    {
+        var body = new StaticBody3D { Name = "Net", PhysicsMaterialOverride = _material };
+        goal.AddChild(body);
+        float depth = GoalLayout.NetDepth, drop = GoalLayout.NetDrop, t = GoalLayout.NetThickness;
+        float high = top + drop, mid = 0.5f * (top - drop); // wall height, its middle (body Y)
+        // (size across X, Y, Z of the box; its centre)
+        (Vector3 size, Vector3 at)[] boxes =
+        [
+            (new Vector3(2f * half, t, depth), new Vector3(0f, top, 0.5f * depth)),   // top
+            (new Vector3(2f * half, high, t), new Vector3(0f, mid, depth)),           // back
+            (new Vector3(t, high, depth), new Vector3(half, mid, 0.5f * depth)),      // left
+            (new Vector3(t, high, depth), new Vector3(-half, mid, 0.5f * depth)),     // right
+        ];
+        foreach ((Vector3 size, Vector3 at) in boxes)
+        {
+            body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = at });
+            // The panel is the box's biggest face: a quad facing the box's thin axis.
+            Vector2 panel; Basis face;
+            if (size.Y <= size.X && size.Y <= size.Z) { panel = new Vector2(size.X, size.Z); face = new Basis(Vector3.Right, -Mathf.Pi / 2f); }
+            else if (size.Z <= size.X) { panel = new Vector2(size.X, size.Y); face = Basis.Identity; }
+            else { panel = new Vector2(size.Z, size.Y); face = new Basis(Vector3.Up, Mathf.Pi / 2f); }
+            body.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = panel, Material = NetMaterial(panel) }, Transform = new Transform3D(face, at), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
+        // Braces: from each post's top, back and down at 45 degrees to the side panel.
+        float run = GoalLayout.BraceLength, length = run * MathF.Sqrt(2f);
+        foreach (float side in new[] { 1f, -1f })
+            body.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.5f * GoalLayout.PostRadius, BottomRadius = 0.5f * GoalLayout.PostRadius, Height = length, RadialSegments = 8, Rings = 1, Material = _white },
+                // A cylinder lies along Y: turn it 45 degrees about X so it runs from (top, z 0) to (top - run, z run).
+                Transform = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 4f), new Vector3(side * half, top - 0.5f * run, 0.5f * run)),
+            });
+    }
+
+    private ShaderMaterial NetMaterial(Vector2 size)
+    {
+        var material = new ShaderMaterial { Shader = _netShader };
+        material.SetShaderParameter("size", size);
+        material.SetShaderParameter("cell", GoalLayout.NetCell);
+        return material;
     }
 
     /// <summary>The score card: a black panel this wide, high and thick (m), at the top of a white pole <see cref="PoleHeight"/> m high standing <see cref="PoleOutside"/> m outside the touchline.</summary>

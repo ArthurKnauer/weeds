@@ -65,6 +65,9 @@ public sealed class WindSynth
     {
         if (output.Length == 0)
             return;
+        // A NaN level would latch into the filters and silence the channel for good.
+        target = new WindSound(Finite(target.Rumble), Finite(target.Whoosh), Finite(target.Pitch),
+            Finite(target.RustleLeft), Finite(target.RustleRight));
         WindSound from = _current;
         float scale = Mathf.Max(PitchScale, 0.05f);
         float rumbleG = Tan(RumbleCutoff * scale), rustleG = Tan(RustleCutoff * scale);
@@ -122,6 +125,8 @@ public sealed class WindSynth
         }
         _current = target;
     }
+
+    private static float Finite(float level) => float.IsFinite(level) ? level : 0f;
 
     private float Tan(float cutoff) => Mathf.Tan(Mathf.Pi * Mathf.Min(cutoff, _rate * 0.45f) / _rate);
 

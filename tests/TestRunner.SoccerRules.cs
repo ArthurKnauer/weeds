@@ -212,6 +212,7 @@ public partial class TestRunner
             Check(store.Soccer.Restart.Active, "out ball did not create a restart");
             int id = store.Soccer.Restart.Ball;
             SoccerRestartState r = store.Soccer.Restart;
+            store.Soccer.Settings.RestartWalkSeconds = 0f; // this part checks the poof; the walk comes after the NPC's kick
             var poofs = new List<bool>();
             void OnPoof(Vector3 at, bool appearing) => poofs.Add(appearing);
             pumpkins.Poofed += OnPoof;
@@ -238,6 +239,29 @@ public partial class TestRunner
                 mobs._Process(1f / 60f);
             }
             Check(!store.Soccer.Restart.Active, "NPC never kicked the delivered restart back into play");
+            // Again, with the walk: a taker that can walk behind the spot does, and only the ball poofs.
+            store.Soccer.Settings.RestartWalkSeconds = 1000f;
+            body.Freeze = false;
+            body.GlobalPosition = scene;
+            body.LinearVelocity = Vector3.Zero;
+            for (int n = 0; n < 60 * 4 && !store.Soccer.Restart.Active; n++) pumpkins._PhysicsProcess(1f / 60f);
+            Check(store.Soccer.Restart.Active, "the second out ball did not create a restart");
+            r = store.Soccer.Restart;
+            int walker = SoccerDribble.IndexOf(store, r.Taker);
+            poofs.Clear();
+            pumpkins.Poofed += OnPoof;
+            for (int n = 0; n < 60 * 4 && !r.Delivered; n++)
+                pumpkins._PhysicsProcess(1f / 60f);
+            pumpkins.Poofed -= OnPoof;
+            Check(r.Delivered && r.Walking && poofs.Count == 2 && poofs.FindAll(a => a).Count == 1,
+                $"walk: delivered {r.Delivered}, walking {r.Walking}, puffs {poofs.Count}: only the ball's two were expected");
+            Check(walker >= 0 && store.Action[walker] != MobAction.Stunned, "the walking taker is gone");
+            for (int n = 0; n < 60 * 20 && store.Soccer.Restart.Active; n++)
+            {
+                pumpkins._Process(1f / 60f);
+                mobs._Process(1f / 60f);
+            }
+            Check(!store.Soccer.Restart.Active, "the walking taker never kicked the delivered restart back into play");
             // Force a valid goal through the real score path; do not let any fade/teleport replace it.
             SoccerRestart.Played(store);
             body.Freeze = false;
@@ -258,7 +282,12 @@ public partial class TestRunner
             Check(pumpkins.BallPosition(id) is Vector3 same && same.DistanceTo(centre) < 0.01f && store.Soccer.Phase == SoccerPhase.Play,
                 "goal ball disappeared, changed id, did not return to centre or play did not start on its drop");
         }
-        finally { GameTime.Frozen = false; RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
+        finally
+        {
+            // The settings may be shared between instances of the scene: put the one this test changed back.
+            if (main.GetNodeOrNull<Mobs>("Mobs")?.Store is MobStore changed) changed.Soccer.Settings.RestartWalkSeconds = new SoccerSettings().RestartWalkSeconds;
+            GameTime.Frozen = false; RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
     }
 }
 
@@ -784,5 +813,20 @@ public partial class TestRunner
         float speed = SoccerPlay.KickSpeed(SoccerPlay.StrengthOf(held, s), s);
         Check(k.Target == PumpkinKicks.NoHitter && MathF.Abs(k.Speed - speed) < 0.05f && k.LoftDegrees == 12f,
             $"the hold did not kick by its charge: target {k.Target}, {k.Speed} m/s ({speed} meant), loft {k.LoftDegrees}");
+    }
+
+    [Test("Soccer rules: a restart's taker walks when it gets behind the spot within RestartWalkSeconds at its pace, else (or as the human, or with 0 s) it poofs")]
+    private static void SoccerWalkOrPoof()
+    {
+        var s = new SoccerSettings();
+        float speed = s.RunSpeed;
+        Check(s.RestartWalkSeconds == 3f, $"the walk limit defaults to {s.RestartWalkSeconds} s, not 3 s");
+        Check(SoccerRestart.Arrival(speed * 3f - 0.1f, speed, 3f, false) == TakerArrival.Walk, "just within reach did not walk");
+        Check(SoccerRestart.Arrival(0f, speed, 3f, false) == TakerArrival.Walk, "standing on the spot did not walk");
+        Check(SoccerRestart.Arrival(speed * 3f + 0.1f, speed, 3f, false) == TakerArrival.Poof, "just out of reach did not poof");
+        Check(SoccerRestart.Arrival(speed * 3f + 0.1f, speed * 1.2f, 3f, false) == TakerArrival.Walk, "a faster player did not walk the same distance");
+        Check(SoccerRestart.Arrival(1f, speed, 3f, true) == TakerArrival.Poof, "the human did not poof");
+        Check(SoccerRestart.Arrival(1f, speed, 0f, false) == TakerArrival.Poof, "0 s did not mean always poof");
+        Check(SoccerRestart.Arrival(1f, 0f, 3f, false) == TakerArrival.Poof, "a player at rest did not poof");
     }
 }

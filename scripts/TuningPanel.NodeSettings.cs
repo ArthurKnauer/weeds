@@ -619,6 +619,8 @@ public partial class TuningPanel
             "or after this long"),
         SoccerFloat(nameof(SoccerSettings.RestartTeleportSeconds), s => s.RestartTeleportSeconds, (s, v) => s.RestartTeleportSeconds = v, (0, 10, 0.1),
             "out of play this long, the ball and its restart's taker vanish in a puff and appear on the spot"),
+        SoccerFloat(nameof(SoccerSettings.RestartWalkSeconds), s => s.RestartWalkSeconds, (s, v) => s.RestartWalkSeconds = v, (0, 10, 0.1),
+            "a restart's taker that gets behind the spot within this long at its running pace walks there instead of poofing; 0 = always poofs"),
         SoccerFloat(nameof(SoccerSettings.RestartDistance), s => s.RestartDistance, (s, v) => s.RestartDistance = v, (0, 20, 0.05),
             "at a kick-in, corner or goal kick the opponents keep this far from the ball's spot"),
         SoccerFloat(nameof(SoccerSettings.ThinkSeconds), s => s.ThinkSeconds, (s, v) => s.ThinkSeconds = v, (0.02, 2, 0.02),

@@ -6,6 +6,9 @@ namespace Meadow;
 
 public enum SoccerRestartKind : byte { None, KickIn, Corner, GoalKick, Centre }
 
+/// <summary>How a restart's taker gets behind the spot when the ball is put there: on its own legs or in a puff of smoke.</summary>
+public enum TakerArrival : byte { Walk, Poof }
+
 /// <summary>
 /// A restart: its ball rolls on out of play while everyone takes up its place, and after
 /// <see cref="SoccerSettings.RestartTeleportSeconds"/> (<see cref="Waited"/>) the ball and its taker vanish in a puff of
@@ -18,6 +21,9 @@ public sealed class SoccerRestartState
     public int Team, Taker = PumpkinKicks.NoHitter, Ball;
     public Vector2 Spot, Waiting, Inward;
     public bool Delivered;
+    /// <summary>The taker was left to walk behind the spot (<see cref="SoccerRestart.ArrivalOf"/>), for <see cref="WalkWaited"/> s so far.</summary>
+    public bool Walking;
+    public float WalkWaited;
     /// <summary>Seconds the ball has been out of play, waiting to be teleported (from 0 again when knocked off its spot).</summary>
     public float Waited;
     public bool Active => Kind != SoccerRestartKind.None;
@@ -153,6 +159,24 @@ public static class SoccerRestart
             }
         }
         store.Soccer.Thinking = 0f;
+    }
+
+    /// <summary>A walking taker not there after <see cref="SoccerSettings.RestartWalkSeconds"/> plus this (s) is poofed after all.</summary>
+    public const float WalkGraceSeconds = 1f;
+
+    /// <summary>
+    /// Walk or poof: a taker walks (runs) when it covers <paramref name="distance"/> (m) within <paramref name="walkSeconds"/>
+    /// at <paramref name="speed"/> (m/s); a farther one, or the human (who moves under its input), poofs.
+    /// </summary>
+    public static TakerArrival Arrival(float distance, float speed, float walkSeconds, bool human) =>
+        !human && walkSeconds > 0f && speed > 0f && distance <= speed * walkSeconds ? TakerArrival.Walk : TakerArrival.Poof;
+
+    /// <summary>The decision for mob <paramref name="i"/>, the restart's taker, at its pace as <see cref="DriveTaker"/> runs it.</summary>
+    public static TakerArrival ArrivalOf(MobStore store, int i, Vector2 offset)
+    {
+        SoccerSettings s = store.Soccer.Settings;
+        float distance = (store.Position[i] + offset).DistanceTo(store.Soccer.Restart.Waiting);
+        return Arrival(distance, s.RunSpeed * SoccerHuman.Pace(store, i), s.RestartWalkSeconds, store.Id[i] == store.Soccer.HumanId);
     }
 
     /// <summary>The restarting team's other players keep this far (m) from the ball's spot; the opponents <see cref="SoccerSettings.RestartDistance"/>.</summary>

@@ -71,20 +71,64 @@ public partial class Pumpkins
     private void TeleportForRestart(MobStore store, Pumpkin pumpkin, float dt)
     {
         SoccerRestartState restart = store.Soccer.Restart;
-        if (!restart.Active || restart.Kind == SoccerRestartKind.Centre || restart.Delivered || restart.Ball != pumpkin.Id
+        if (!restart.Active || restart.Kind == SoccerRestartKind.Centre || restart.Ball != pumpkin.Id
             || pumpkin.Carried || pumpkin.Scoring >= 0f)
             return;
-        restart.Waited += dt;
         int i = SoccerDribble.IndexOf(store, restart.Taker);
+        if (restart.Delivered)
+        {
+            // The ball lies on its spot: a taker still walking back is poofed after all if it takes too long.
+            if (restart.Walking && !KeepWalking(store, restart, i, dt))
+                PoofTaker(store, restart, i);
+            return;
+        }
+        restart.Waited += dt;
         if (restart.Waited < MathF.Max(0f, store.Soccer.Settings.RestartTeleportSeconds) || i < 0 || store.Action[i] == MobAction.Stunned)
             return;
-        Vector2 offset = (Vector2)WorldOrigin.Offset;
-        float scale = store.Scale[i];
+        // The one place that decides how the taker gets behind the spot: it walks when it gets there in time, else it poofs.
+        bool walks = SoccerRestart.ArrivalOf(store, i, (Vector2)WorldOrigin.Offset) == TakerArrival.Walk;
         PuffAt(pumpkin.Body.GlobalPosition, BallPuffSize, false);
-        PuffAt(new Vector3(store.Position[i].X, store.GroundHeight[i] + TakerPuffHeight * scale, store.Position[i].Y), TakerPuffSize * scale, false);
+        if (!walks)
+            PuffTakerOut(store, i);
         PlaceForRestart(pumpkin.Id);
-        // The taker: behind the spot, facing in, standing, its kick and swing dropped.
-        Vector2 at = restart.Waiting - offset;
+        if (RestartDestination(pumpkin.Id) is Vector3 spot)
+            PuffAt(spot, BallPuffSize, true);
+        if (walks)
+        {
+            restart.Walking = true;
+            restart.WalkWaited = 0f;
+            return;
+        }
+        PlaceTaker(store, restart, i);
+    }
+
+    // True while the walking taker (index i) may go on walking: not yet there, within the time it was given and a grace.
+    private static bool KeepWalking(MobStore store, SoccerRestartState restart, int i, float dt)
+    {
+        if (i < 0 || SoccerRestart.Ready(store, (Vector2)WorldOrigin.Offset))
+        {
+            restart.Walking = false;
+            return true;
+        }
+        restart.WalkWaited += dt;
+        return restart.WalkWaited <= MathF.Max(0f, store.Soccer.Settings.RestartWalkSeconds) + SoccerRestart.WalkGraceSeconds;
+    }
+
+    private void PoofTaker(MobStore store, SoccerRestartState restart, int i)
+    {
+        restart.Walking = false;
+        if (store.Action[i] == MobAction.Stunned) return;
+        PuffTakerOut(store, i);
+        PlaceTaker(store, restart, i);
+    }
+
+    private void PuffTakerOut(MobStore store, int i) =>
+        PuffAt(new Vector3(store.Position[i].X, store.GroundHeight[i] + TakerPuffHeight * store.Scale[i], store.Position[i].Y), TakerPuffSize * store.Scale[i], false);
+
+    // The taker: behind the spot, facing in, standing, its kick and swing dropped, with its puff.
+    private void PlaceTaker(MobStore store, SoccerRestartState restart, int i)
+    {
+        Vector2 at = restart.Waiting - (Vector2)WorldOrigin.Offset;
         store.Position[i] = at;
         store.GroundHeight[i] = GroundHeight(at.X, at.Y);
         store.Heading[i] = store.TargetHeading[i] = MobBrain.HeadingTo(restart.Inward, store.Heading[i]);
@@ -93,8 +137,7 @@ public partial class Pumpkins
         store.SwingLeft[i] = 0f;
         if (store.Action[i] == MobAction.Slide)
             MobBrain.BeginPlay(store, i);
-        if (RestartDestination(pumpkin.Id) is Vector3 spot)
-            PuffAt(spot, BallPuffSize, true);
+        float scale = store.Scale[i];
         PuffAt(new Vector3(at.X, store.GroundHeight[i] + TakerPuffHeight * scale, at.Y), TakerPuffSize * scale, true);
     }
 

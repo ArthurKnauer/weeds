@@ -73,7 +73,7 @@ has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
   puff of smoke (`Puff`, the 4 × 4 sheet `assets/puff/puff.png`, 0.8 s) with
   `poof.wav` and reappear with puffs and the reversed poof: the ball lying
   still on the spot, the taker 1.55 m behind it facing in, the human taker too
-  (`Pumpkins.TeleportForRestart`). A stunned taker is waited for. A ball
+  (`Pumpkins.TeleportForRestart`). The taker only poofs when it could not walk back: if it gets behind the spot within `RestartWalkSeconds` (3 s, same page) at its running pace it keeps walking and only the ball poofs (`SoccerRestart.ArrivalOf`/`Arrival`, the one place that decides; the human always poofs, 0 s means always); a walker not there after that plus 1 s is poofed after all, and the kick waits for it as before. A stunned taker is waited for. A ball
   knocked off its spot by someone else is teleported back after the delay
   again. Only the taker's **inward** kick from the spot restarts play (an
   outward one is an air kick); after it the ball has a grace of

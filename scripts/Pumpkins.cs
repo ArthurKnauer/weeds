@@ -895,6 +895,7 @@ public partial class Pumpkins : Node3D
         if (restart.Ball != pumpkin.Id || !restart.Delivered)
             return;
         restart.Delivered = false;
+        restart.Walking = false;
         restart.Waited = 0f;
     }
 

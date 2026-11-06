@@ -277,6 +277,8 @@ public sealed class SoccerSettings
     public float RestartDistance { get; set; } = 9.15f;
     /// <summary>After this long out of play (s) the ball and its restart's taker vanish in a puff and appear on the spot (the user's call, 2026-11-05).</summary>
     public float RestartTeleportSeconds { get; set; } = 2f;
+    /// <summary>A restart's taker that can get behind the spot within this long (s) at its running pace walks there instead of poofing (0 = always poofs).</summary>
+    public float RestartWalkSeconds { get; set; } = 3f;
     /// <summary>
     /// Support spots (<see cref="SoccerSupport"/>): while its team has the ball, a midfielder or forward that doesn't go for it
     /// takes the best spot up to <see cref="SupportReachMeters"/> from its home spot, <see cref="SupportMinMeters"/> …

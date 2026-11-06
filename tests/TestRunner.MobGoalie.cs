@@ -85,11 +85,11 @@ public partial class TestRunner
         Vector2 Scene(float depth, float across) => MobGoalie.At(GoalieField, 0, depth, across) - GoalieOffset;
         var senses = new MobSenses { Field = GoalieField, WorldOffset = GoalieOffset, Player = new Vector2(1e4f, 0f) };
         float limit = kinds[(int)MobKind.Skeleton].KickRunSpeed * MobGoalie.SpeedFactor;
-        // A low shot crossing far to the side: it runs there at the run speed, staying in the box.
-        var shot = new KickablePumpkin(1, Scene(30f, 9f), PumpkinState.Loose, -inward * 6f, 7) { Height = 0f };
+        // A low shot crossing far to the side (beyond the box, within the threat margin): it runs there at the run speed, staying in the box.
+        var shot = new KickablePumpkin(1, Scene(30f, MobGoalie.BoxHalfWidth + 1.5f), PumpkinState.Loose, -inward * 6f, 7) { Height = 0f };
         const float dt = 1f / 60f;
         float fastest = 0f;
-        for (int frame = 0; frame < 60; frame++)
+        for (int frame = 0; frame < 90; frame++)
         {
             MobBrain.Decide(store, kinds, senses with { Balls = [shot], BallCount = 1 }, dt);
             fastest = Mathf.Max(fastest, store.Desired[g].Length() / dt);

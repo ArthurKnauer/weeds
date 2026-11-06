@@ -26,8 +26,7 @@ public partial class TestRunner
         store.Soccer.HumanInput = new(Vector2.Zero, 0f, 3f, false, false, true);
         SoccerRun(store, kinds, SoccerSenses(far), 1f / 60f);
         Check(SoccerHeader.Jumping(store, i), "the jump key did not jump");
-        SoccerSettings s = store.Soccer.Settings;
-        float top = 0f, seconds = SoccerHeader.Seconds(s, store.Scale[i]);
+        float top = 0f, seconds = SoccerHeader.Seconds(store, i);
         store.Soccer.HumanInput = new(Vector2.Zero, 0f, 3f, false, true, false);
         for (float t = 0f; t < seconds + 0.1f; t += 1f / 60f)
         {
@@ -36,7 +35,7 @@ public partial class TestRunner
             if (t < 0.2f)
                 Check(!SoccerSlide.Begin(store, i, Vector2.Up), "slid in the air");
         }
-        Check(MathF.Abs(top - s.JumpHeight * store.Scale[i]) < 0.05f, $"jumped {top} m, expected {s.JumpHeight * store.Scale[i]}");
+        Check(MathF.Abs(top - SoccerHeader.Height(store, i)) < 0.05f, $"jumped {top} m, expected {SoccerHeader.Height(store, i)}");
         Check(!SoccerHeader.Jumping(store, i) && MobPose.Of(store, i, kinds[(int)store.Kind[i]]).Hop == 0f, "never landed");
     }
 
@@ -50,7 +49,7 @@ public partial class TestRunner
         MobKindSettings kind = kinds[(int)store.Kind[i]];
         float top = MobBody.Of(store, i, kind, store.Position[i]).Top - store.GroundHeight[i];
         // A ball hanging just above the standing head: too high to head standing, met at the jump's top.
-        float bottom = top + store.Soccer.Settings.JumpHeight * store.Scale[i] - SoccerHeader.HeadBelowTop - PumpkinKicks.Radius;
+        float bottom = top + SoccerHeader.Height(store, i) - SoccerHeader.HeadBelowTop - PumpkinKicks.Radius;
         var ball = new KickablePumpkin(7, store.Position[i] + new Vector2(0.2f, 0f), PumpkinState.Flying, LastHitter: PumpkinKicks.NoHitter) { Height = bottom };
         var events = new List<MobEvent>();
         store.Soccer.Restart = new() { Kind = SoccerRestartKind.KickIn }; // no NPC jumps, only the one begun here
@@ -74,8 +73,8 @@ public partial class TestRunner
         int i = FieldPlayer(store, 1);
         MobKindSettings kind = kinds[(int)store.Kind[i]];
         SoccerSettings s = store.Soccer.Settings;
-        float t = SoccerHeader.Speed(s, store.Scale[i]) / SoccerHeader.Gravity;
-        float head = MobBody.Of(store, i, kind, store.Position[i]).Top - store.GroundHeight[i] - SoccerHeader.HeadBelowTop * store.Scale[i] + s.JumpHeight * store.Scale[i];
+        float t = SoccerHeader.Speed(store, i) / SoccerHeader.Gravity;
+        float head = MobBody.Of(store, i, kind, store.Position[i]).Top - store.GroundHeight[i] - SoccerHeader.HeadBelowTop * store.Scale[i] + SoccerHeader.Height(store, i);
         // Flying level (no rise, gravity aside) toward the head, to be there at the jump's top.
         float bottom = head - PumpkinKicks.Radius + 0.5f * SoccerHeader.Gravity * t * t;
         var coming = new KickablePumpkin(7, store.Position[i] + new Vector2(-8f * t, 0f), PumpkinState.Flying, new Vector2(8f, 0f)) { Height = bottom };
@@ -93,8 +92,8 @@ public partial class TestRunner
         int i = FieldPlayer(store, 1);
         MobKindSettings kind = kinds[(int)store.Kind[i]];
         SoccerSettings s = store.Soccer.Settings;
-        float t = SoccerHeader.Speed(s, store.Scale[i]) / SoccerHeader.Gravity;
-        float head = MobBody.Of(store, i, kind, store.Position[i]).Top - store.GroundHeight[i] - SoccerHeader.HeadBelowTop * store.Scale[i] + s.JumpHeight * store.Scale[i];
+        float t = SoccerHeader.Speed(store, i) / SoccerHeader.Gravity;
+        float head = MobBody.Of(store, i, kind, store.Position[i]).Top - store.GroundHeight[i] - SoccerHeader.HeadBelowTop * store.Scale[i] + SoccerHeader.Height(store, i);
         // Hanging over the player at the jump's top height, falling on to its chest.
         float bottom = head - PumpkinKicks.Radius + 0.5f * SoccerHeader.Gravity * t * t;
         var falling = new KickablePumpkin(7, store.Position[i], PumpkinState.Flying, Vector2.Zero, LastHitter: PumpkinKicks.NoHitter) { Height = bottom };

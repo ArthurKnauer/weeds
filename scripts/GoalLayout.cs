@@ -16,8 +16,17 @@ public readonly record struct Goal(Vector2 Centre, float Yaw);
 /// </summary>
 public static class GoalLayout
 {
-    /// <summary>The goal's mouth (m): the posts' inner sides this far apart, the crossbar's underside this high.</summary>
-    public const float Width = 12f, Height = 6f, PostRadius = 0.2f;
+    /// <summary>
+    /// The posts stand on the painted goal area's side lines (shaders/pitch.gdshaderinc: the real mouth's half,
+    /// <see cref="MarkedMouthHalf"/>, plus <see cref="MarkedGoalArea"/>; a test checks they match the shader), larger
+    /// than a real goal for the game (the user's call, 2026-11-06).
+    /// </summary>
+    public const float MarkedMouthHalf = 3.66f, MarkedGoalArea = 5.5f;
+    /// <summary>
+    /// The goal's mouth (m): the posts' inner sides this far apart (17.92 m: the posts' axes on the goal area's lines),
+    /// the crossbar's underside this high, scaled with the width from the earlier 12 × 6 m goal.
+    /// </summary>
+    public const float PostRadius = 0.2f, Width = 2f * (MarkedMouthHalf + MarkedGoalArea - PostRadius), Height = 6f * Width / 12f;
 
     /// <summary>
     /// The rigid net behind the posts (<see cref="Goals"/>): <see cref="NetDepth"/> m deep, its top at the crossbar's axis, its
@@ -26,7 +35,7 @@ public static class GoalLayout
     /// <see cref="BraceLength"/> m short braces at 45 degrees hold its top corners from the posts' tops. The net's mesh is a
     /// grid of <see cref="NetCell"/> m squares.
     /// </summary>
-    public const float NetDepth = 3f, NetDrop = 1.5f, NetThickness = 0.1f, BraceLength = 1.5f, NetCell = 0.3f;
+    public const float NetDepth = 3f * Width / 12f, NetDrop = 1.5f, NetThickness = 0.1f, BraceLength = 1.5f * Width / 12f, NetCell = 0.3f;
 
     /// <summary>
     /// The two goals of a field <paramref name="length"/> m long (goal line to goal line) around

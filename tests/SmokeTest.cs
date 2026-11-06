@@ -1038,7 +1038,7 @@ public partial class SmokeTest : Node
             viewHighest = MathF.Max(viewHighest, _player.GlobalPosition.Y - store.GroundHeight[i]);
             await Frames(1);
         }
-        float want = 0.5f * store.Soccer.Settings.JumpHeight * store.Scale[i];
+        float want = 0.5f * SoccerHeader.Height(store, i);
         Check(highest > want, $"Space lifted the figure only {highest:0.00} m (want over {want:0.00} m)");
         Check(viewHighest > want, $"the view rose only {viewHighest:0.00} m with the jump");
         Check(!SoccerHeader.Jumping(store, i) && SoccerHeader.Lift(store, i) == 0f, "the figure must land after its jump");

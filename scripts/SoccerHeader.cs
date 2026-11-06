@@ -7,7 +7,7 @@ namespace Meadow;
 /// <summary>
 /// Jumps and headers (user revision 6, 2026-11-05). Any field player may jump (<see cref="Begin"/>: the human on its
 /// jump key, an NPC when a ball in the air will pass its head at the jump's top, <see cref="WantsJump"/>): a parabola
-/// <see cref="SoccerSettings.JumpHeight"/> high (times its size), a layer on top of whatever it does, so it runs and
+/// <see cref="SoccerSettings.JumpHeight"/> high (the human's <see cref="SoccerSettings.PlayerJumpHeight"/>; times its size), a layer on top of whatever it does, so it runs and
 /// jumps (<see cref="Lift"/>, read by <see cref="MobPose.Of"/>: the figure, its rig and its body rise). A jumping player
 /// whose head meets a ball in the air heads it, once a jump (<see cref="MobEventKind.Headed"/>), and the header cheats:
 /// <see cref="Pumpkins"/> sends the ball on an arc to where <see cref="Aim"/> says, at the goal it attacks with a random
@@ -26,9 +26,17 @@ public static class SoccerHeader
     /// <summary>How far upfield (m) a header goes with nobody to head it to.</summary>
     public const float UpfieldMeters = 20f;
 
-    /// <summary>The jump's take-off speed (m/s) and length (s) for a player of <paramref name="scale"/>.</summary>
-    public static float Speed(SoccerSettings s, float scale) => MathF.Sqrt(2f * Gravity * MathF.Max(0f, s.JumpHeight) * scale);
-    public static float Seconds(SoccerSettings s, float scale) => 2f * Speed(s, scale) / Gravity;
+    /// <summary>
+    /// Mob <paramref name="i"/>'s jump: its height (m, <see cref="SoccerSettings.PlayerJumpHeight"/> for the human, else
+    /// <see cref="SoccerSettings.JumpHeight"/>, times its size), take-off speed (m/s) and length (s).
+    /// </summary>
+    public static float Height(MobStore store, int i)
+    {
+        SoccerSettings s = store.Soccer.Settings;
+        return MathF.Max(0f, store.Id[i] == store.Soccer.HumanId ? s.PlayerJumpHeight : s.JumpHeight) * store.Scale[i];
+    }
+    public static float Speed(MobStore store, int i) => MathF.Sqrt(2f * Gravity * Height(store, i));
+    public static float Seconds(MobStore store, int i) => 2f * Speed(store, i) / Gravity;
 
     /// <summary>Whether mob <paramref name="i"/> is in the air in a jump.</summary>
     public static bool Jumping(MobStore store, int i) => store.Jump[i] > 0f;
@@ -39,7 +47,7 @@ public static class SoccerHeader
         float t = store.Jump[i];
         if (!(t > 0f))
             return 0f;
-        float v = Speed(store.Soccer.Settings, store.Scale[i]);
+        float v = Speed(store, i);
         return MathF.Max(0f, v * t - 0.5f * Gravity * t * t);
     }
 
@@ -56,7 +64,7 @@ public static class SoccerHeader
         SoccerSettings s = store.Soccer.Settings;
         store.Jump[i] = 1e-4f;
         store.JumpHeaded[i] = false;
-        store.JumpCooldown[i] = Seconds(s, store.Scale[i]) + MathF.Max(0f, s.JumpCooldownSeconds);
+        store.JumpCooldown[i] = Seconds(store, i) + MathF.Max(0f, s.JumpCooldownSeconds);
         return true;
     }
 
@@ -76,7 +84,7 @@ public static class SoccerHeader
             if (store.Jump[i] > 0f)
             {
                 store.Jump[i] += dt;
-                if (store.Jump[i] >= Seconds(s, store.Scale[i]) || store.Action[i] is MobAction.Stunned)
+                if (store.Jump[i] >= Seconds(store, i) || store.Action[i] is MobAction.Stunned)
                     store.Jump[i] = 0f;
             }
         }
@@ -139,10 +147,10 @@ public static class SoccerHeader
         if (store.JumpCooldown[i] > 0f || store.Jump[i] > 0f || ball.Height < AirHeight || ball.LastHitter == store.Id[i]
             || !MobBrain.Overridable(store, i))
             return false;
-        float t = Speed(s, store.Scale[i]) / Gravity;
+        float t = Speed(store, i) / Gravity;
         Vector2 ballAt = ball.Position + ball.Velocity * t, headAt = store.Position[i] + store.Velocity[i] * t;
         float centre = store.GroundHeight[i] + ball.Height + PumpkinKicks.Radius + ball.RiseSpeed * t - 0.5f * Gravity * t * t;
-        float head = MobBody.Of(store, i, kind, store.Position[i]).Top - HeadBelowTop * store.Scale[i] + MathF.Max(0f, s.JumpHeight) * store.Scale[i];
+        float head = MobBody.Of(store, i, kind, store.Position[i]).Top - HeadBelowTop * store.Scale[i] + Height(store, i);
         float reach = MathF.Max(0f, s.HeaderReach) * store.Scale[i] + PumpkinKicks.Radius;
         float up = centre - head;
         return ballAt.DistanceSquaredTo(headAt) + up * up <= reach * reach;

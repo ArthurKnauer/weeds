@@ -609,6 +609,7 @@ public static class TuningLayout
             new("Jumps and headers", new TuningEntry[]
             {
                 S(nameof(SoccerSettings.JumpHeight), "jump height (m)"),
+                S(nameof(SoccerSettings.PlayerJumpHeight), "your jump height (m)"),
                 S(nameof(SoccerSettings.JumpCooldownSeconds), "wait after landing (s)"),
                 S(nameof(SoccerSettings.HeaderReach), "head meets the ball within (m)"),
                 S(nameof(SoccerSettings.HeaderShotMeters), "heads at the goal within (m)"),

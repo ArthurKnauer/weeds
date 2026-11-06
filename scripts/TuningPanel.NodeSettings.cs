@@ -555,6 +555,7 @@ public partial class TuningPanel
         SoccerFloat(nameof(SoccerSettings.HumanLaneMeters), s => s.HumanLaneMeters, (s, v) => s.HumanLaneMeters = v, (0, 40, 0.5), "team-mates clear your run ahead (m)"),
         SoccerFloat(nameof(SoccerSettings.HumanLaneHalfWidth), s => s.HumanLaneHalfWidth, (s, v) => s.HumanLaneHalfWidth = v, (0, 10, 0.1), "… to each side of it (m)"),
         SoccerFloat(nameof(SoccerSettings.JumpHeight), s => s.JumpHeight, (s, v) => s.JumpHeight = v, (0, 3, 0.05), "jump height (m)"),
+        SoccerFloat(nameof(SoccerSettings.PlayerJumpHeight), s => s.PlayerJumpHeight, (s, v) => s.PlayerJumpHeight = v, (0, 4, 0.05), "your jump height (m)"),
         SoccerFloat(nameof(SoccerSettings.JumpCooldownSeconds), s => s.JumpCooldownSeconds, (s, v) => s.JumpCooldownSeconds = v, (0, 5, 0.05), "wait after landing (s)"),
         SoccerFloat(nameof(SoccerSettings.HeaderReach), s => s.HeaderReach, (s, v) => s.HeaderReach = v, (0, 3, 0.05), "head meets the ball within (m)"),
         SoccerFloat(nameof(SoccerSettings.HeaderShotMeters), s => s.HeaderShotMeters, (s, v) => s.HeaderShotMeters = v, (0, 105, 1), "heads at the goal within (m)"),

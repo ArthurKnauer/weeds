@@ -247,6 +247,8 @@ public sealed class SoccerSettings
     /// (m) away, turned by up to ±<see cref="HeaderSpreadDegrees"/>.
     /// </summary>
     public float JumpHeight { get; set; } = 1f;
+    /// <summary>The human's jump height (m, times the size): 1.5 times the NPCs' (the user's call, 2026-11-06).</summary>
+    public float PlayerJumpHeight { get; set; } = 1.5f;
     public float JumpCooldownSeconds { get; set; } = 0.4f;
     public float HeaderReach { get; set; } = 0.7f;
     public float HeaderShotMeters { get; set; } = 30f;

@@ -28,6 +28,21 @@ public partial class TestRunner
         }
     }
 
+    [Test("Goals: the posts stand on the painted goal area's side lines (GoalLayout's marked sizes match pitch.gdshaderinc)")]
+    private static void GoalsMatchMarkings()
+    {
+        string source = FileAccess.GetFileAsString("res://shaders/pitch.gdshaderinc");
+        foreach ((string name, float value) in new[] { ("PITCH_GOAL_HALF", GoalLayout.MarkedMouthHalf), ("PITCH_GOAL_AREA", GoalLayout.MarkedGoalArea) })
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(source, $@"const float {name} = ([0-9.]+);");
+            Check(match.Success, $"{name} not found in pitch.gdshaderinc");
+            float shader = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            Check(shader == value, $"{name} is {shader} but GoalLayout has {value}: the goals would miss the painted goal area");
+        }
+        float postAxis = 0.5f * GoalLayout.Width + GoalLayout.PostRadius;
+        Check(MathF.Abs(postAxis - (GoalLayout.MarkedMouthHalf + GoalLayout.MarkedGoalArea)) < 1e-4f, $"the posts' axes stand {postAxis} m out, off the goal area's lines");
+    }
+
     [Test("Goals: a score card reads left : right as the teams' halves lie for the reader, on both faces")]
     private static void GoalsScoreCard()
     {
@@ -41,13 +56,13 @@ public partial class TestRunner
     [Test("Goals: a ball through the mouth scores from the field side only; wide of the posts, over the bar, under the foot or not crossing it doesn't")]
     private static void GoalsCrossing()
     {
-        // The goal at the origin facing +Z (yaw 0): its line runs along X, the mouth 12 m wide and 6 m high, its foot at 1 m.
+        // The goal at the origin facing +Z (yaw 0): its line runs along X, its foot at 1 m; w the mouth's half width, h its height.
         Vector2 centre = Vector2.Zero;
-        const float yaw = 0f, foot = 1f;
+        const float yaw = 0f, foot = 1f, w = 0.5f * GoalLayout.Width, h = GoalLayout.Height;
         Check(GoalLayout.Crosses(centre, yaw, foot, new Vector3(0f, 2f, -1f), new Vector3(0f, 2f, 1f)), "straight through the middle");
-        Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(5.5f, 6.5f, 1f), new Vector3(5.5f, 6.5f, -1f)), "a ball entering from the back scored");
-        Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(6.5f, 2f, -1f), new Vector3(6.5f, 2f, 1f)), "wide of the post scored");
-        Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(0f, 7.5f, -1f), new Vector3(0f, 7.5f, 1f)), "over the bar scored");
+        Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(w - 0.5f, h + 0.5f, 1f), new Vector3(w - 0.5f, h + 0.5f, -1f)), "a ball entering from the back scored");
+        Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(w + 0.5f, 2f, -1f), new Vector3(w + 0.5f, 2f, 1f)), "wide of the post scored");
+        Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(0f, foot + h + 0.5f, -1f), new Vector3(0f, foot + h + 0.5f, 1f)), "over the bar scored");
         Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(0f, 0.5f, -1f), new Vector3(0f, 0.5f, 1f)), "under the foot scored");
         Check(!GoalLayout.Crosses(centre, yaw, foot, new Vector3(0f, 2f, 1f), new Vector3(0f, 2f, 3f)), "a ball in front, not crossing, scored");
         // Turned 90°: the line runs along Z, so a ball along X goes through.

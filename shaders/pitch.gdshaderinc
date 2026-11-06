@@ -26,7 +26,8 @@ float pitch_mown_height(vec2 world_xz, float meadow_height, float random_height)
 // The real pitch's markings (m): the goal's mouth, the goal area and the penalty
 // area (out from the goal line, and out from each post), the penalty spot, the
 // circles' radius (the centre circle and the arc round the penalty spot) and the
-// corner arcs'.
+// corner arcs'. The goals' posts stand on the goal area's side lines
+// (scripts/GoalLayout.cs keeps the first two; a test checks they match).
 const float PITCH_GOAL_HALF = 3.66;
 const float PITCH_GOAL_AREA = 5.5;
 const float PITCH_PENALTY_AREA = 16.5;

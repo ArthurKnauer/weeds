@@ -631,6 +631,38 @@ public partial class TestRunner
             Check(Mathf.Abs(f.X) <= 1f && Mathf.Abs(f.Y) <= 1f && float.IsFinite(f.X), $"sample out of range: {f}");
     }
 
+    [Test("Wind rustle side gains stay finite when rounding puts a sample past the ear's axis")]
+    private static void RustleSideGainsFinite()
+    {
+        // A sample straight to the side, with the normalised right axis a rounding
+        // error long: the dot product comes out 1 + 1.2e-7 (seen at some camera headings).
+        var right = new Vector2(1f + 1.2e-7f, 0f);
+        foreach (Vector2 dir in new[] { Vector2.Right, Vector2.Left })
+        {
+            var (left, rightGain) = WindAudio.SideGains(dir, right);
+            Check(float.IsFinite(left) && float.IsFinite(rightGain), $"dir {dir}: gains {left}, {rightGain}");
+        }
+        var (l, r) = WindAudio.SideGains(Vector2.Right, Vector2.Right);
+        Check(l == 0f && r == 1f, $"straight right: expected 0, 1, got {l}, {r}");
+    }
+
+    [Test("Wind synth recovers from a non-finite level")]
+    private static void WindSynthRecoversFromNaN()
+    {
+        // One NaN level used to latch into the high cut's filter (as the game sets it)
+        // and silence that channel for good.
+        var synth = new WindSynth(SynthRate, seed: 7) { HighCut = 2500f };
+        var buffer = new Vector2[SynthRate / 10];
+        synth.Render(buffer, new WindSound(0.3f, 0.3f, 0.5f, float.NaN, float.PositiveInfinity));
+        var sound = new WindSound(0.3f, 0.3f, 0.5f, 0.3f, 0.3f);
+        synth.Render(buffer, sound);
+        synth.Render(buffer, sound);
+        foreach (Vector2 f in buffer)
+            Check(float.IsFinite(f.X) && float.IsFinite(f.Y), $"sample not finite after a NaN level: {f}");
+        var (l, r) = Rms(buffer);
+        Check(l > 1e-3f && r > 1e-3f, $"a channel stayed silent after a NaN level: rms {l}, {r}");
+    }
+
     [Test("Blade sway texture imports as signed floats")]
     private static void BladeSwayTexture()
     {

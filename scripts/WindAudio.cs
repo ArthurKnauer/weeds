@@ -230,9 +230,9 @@ public partial class WindAudio : Node
                 float angle = (i + (radius % 1f)) * Mathf.Tau / RingDirections;
                 var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
                 float motion = Wind.Amount(at + dir * radius);
-                float side = dir.Dot(right); // -1 left .. 1 right
-                left += motion * weight * Mathf.Sqrt(0.5f * (1f - side));
-                rightSum += motion * weight * Mathf.Sqrt(0.5f * (1f + side));
+                var (gainLeft, gainRight) = SideGains(dir, right);
+                left += motion * weight * gainLeft;
+                rightSum += motion * weight * gainRight;
             }
         }
         // Normalised to the weight at standing height: rising above the grass
@@ -259,6 +259,15 @@ public partial class WindAudio : Node
     {
         float air = Mathf.Min(Mathf.Max(speed, 0f) * Mathf.Max(perSpeed, 0f), Mathf.Max(max, 0f));
         return Mathf.Sqrt(wind * wind + air * air);
+    }
+
+    /// <summary>Equal-power gains (left, right) of a sound from <paramref name="dir"/> for ears facing
+    /// along <paramref name="right"/>'s normal. The side is clamped: a sample straight to the side can
+    /// come out a rounding error past 1, and the root of the negative would make the channel NaN.</summary>
+    public static (float Left, float Right) SideGains(Vector2 dir, Vector2 right)
+    {
+        float side = Mathf.Clamp(dir.Dot(right), -1f, 1f); // -1 left .. 1 right
+        return (Mathf.Sqrt(0.5f * (1f - side)), Mathf.Sqrt(0.5f * (1f + side)));
     }
 
     /// <summary>A layer's level for a wind amount: <paramref name="atReference"/> at the reference

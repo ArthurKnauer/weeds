@@ -34,7 +34,7 @@ public enum SoccerStance : sbyte { Defending = -1, Loose = 0, Attacking = 1 }
 
 /// <summary>
 /// Tunables of the teams' play (<see cref="SoccerTeams"/>, <see cref="SoccerFormation"/>; the F7 panel's
-/// Mobs → Soccer page). Out-of-range values are tolerated: negative distances, speeds and times count as
+/// Soccer tab). Out-of-range values are tolerated: negative distances, speeds and times count as
 /// 0, a band given backwards is read the right way round and kept within the pitch (0 … 1).
 /// </summary>
 public sealed class SoccerSettings
@@ -111,12 +111,20 @@ public sealed class SoccerSettings
     public float DribbleHeight { get; set; } = 0.4f;
     public float RegainSeconds { get; set; } = 0.8f;
     /// <summary>
+    /// A ball counts as done bouncing (<see cref="SoccerDribble.Settled"/>) moving up or down slower than this share of
+    /// √(g · <see cref="DribbleHeight"/>); 1 keeps even a full bounce below half the dribble height.
+    /// </summary>
+    public float SettleShare { get; set; } = 1f;
+    /// <summary>
     /// The dribble's spring (<see cref="SoccerDribble.Assist"/>) pulls the ball toward the point <see cref="DribbleAhead"/> (m)
-    /// in front of the dribbler's feet (the ball's centre there) and matches its velocity, capped at
+    /// in front of the dribbler's feet (the ball's centre there) with <see cref="AssistStiffness"/> (1/s²) and matches the
+    /// dribbler's velocity with <see cref="AssistDamping"/> (1/s; 2√stiffness is critically damped), capped at
     /// <see cref="AssistShare"/> × g × the ball's mass, only while the ball is on the ground and within
     /// <see cref="AssistReach"/> (m). Any other body, kick or slide meeting the ball ends the dribble, and the spring with it.
     /// </summary>
     public float DribbleAhead { get; set; } = 1.35f;
+    public float AssistStiffness { get; set; } = 80f;
+    public float AssistDamping { get; set; } = 17.9f;
     public float AssistShare { get; set; } = 10f;
     public float AssistReach { get; set; } = 4f;
     /// <summary>
@@ -184,6 +192,8 @@ public sealed class SoccerSettings
     /// <see cref="MaxKickSpeed"/>.
     /// </summary>
     public float QuickKickSpeed { get; set; } = 22f;
+    /// <summary>The human's charged kick leaves this many degrees above the view's pitch (PlayerSoccer), kept within 0 … 50°.</summary>
+    public float LoftAboveViewDegrees { get; set; } = 20f;
     public float SwingSeconds { get; set; } = 0.5f;
     public float LowKickDegrees { get; set; } = 3f;
     public float PassArriveSpeed { get; set; } = 4f;

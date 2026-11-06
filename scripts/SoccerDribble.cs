@@ -20,8 +20,6 @@ namespace Meadow;
 /// </summary>
 public static class SoccerDribble
 {
-    /// <summary>The spring toward the point in front of the feet (1/s²) and its damping of the ball's velocity against the dribbler's (1/s): critically damped.</summary>
-    public const float AssistStiffness = 80f, AssistDamping = 17.9f;
     /// <summary>An NPC dribbler runs this much faster (m/s) per metre the ball lies beyond its spot in front, slower when it lags.</summary>
     public const float CatchUp = 3f;
     /// <summary>Winding up a kick it turns its run toward the target at this rate (°/s), at this share of its dribbling speed.</summary>
@@ -47,21 +45,22 @@ public static class SoccerDribble
     }
 
     /// <summary>
-    /// Whether <paramref name="ball"/> moves up or down slower than √(g · <see cref="SoccerSettings.DribbleHeight"/>), so
-    /// that even a bounce keeping all its speed lifts it to only half the dribble height. A ball dropping from a chest
+    /// Whether <paramref name="ball"/> moves up or down slower than <see cref="SoccerSettings.SettleShare"/> ×
+    /// √(g · <see cref="SoccerSettings.DribbleHeight"/>), so that at share 1 even a bounce keeping all its speed lifts it
+    /// to only half the dribble height. A ball dropping from a chest
     /// (Pumpkins.Catches) passed the dribble height falling at 4–5 m/s: taken then, its next bounce carried it out of the
     /// dribble again and the catcher couldn't take it back for <see cref="SoccerSettings.RegainSeconds"/>
     /// (docs/soccer-polish.md, task 6).
     /// </summary>
     public static bool Settled(in KickablePumpkin ball, SoccerSettings s) =>
-        ball.RiseSpeed * ball.RiseSpeed <= SoccerHeader.Gravity * MathF.Max(0f, s.DribbleHeight);
+        ball.RiseSpeed * ball.RiseSpeed <= s.SettleShare * s.SettleShare * SoccerHeader.Gravity * MathF.Max(0f, s.DribbleHeight);
 
     /// <summary>
     /// The spring's force (N, horizontal) on a ball of <paramref name="mass"/> (kg) at <paramref name="ball"/> (its centre)
     /// moving at <paramref name="velocity"/>, its bottom <paramref name="height"/> m above the ground, for a dribbler at
     /// <paramref name="feet"/> (XZ) running along <paramref name="dir"/> (unit) at <paramref name="feetVelocity"/>: toward
-    /// <see cref="SoccerSettings.DribbleAhead"/> in front of the feet (<see cref="AssistStiffness"/>), damped toward the
-    /// dribbler's velocity (<see cref="AssistDamping"/>), capped at <see cref="SoccerSettings.AssistShare"/> ×
+    /// <see cref="SoccerSettings.DribbleAhead"/> in front of the feet (<see cref="SoccerSettings.AssistStiffness"/>), damped toward the
+    /// dribbler's velocity (<see cref="SoccerSettings.AssistDamping"/>), capped at <see cref="SoccerSettings.AssistShare"/> ×
     /// <paramref name="gravity"/> × the mass. A ball beside or behind the feet is pulled round to the front. None in the air
     /// (above <see cref="SoccerSettings.DribbleHeight"/>) or beyond <see cref="SoccerSettings.AssistReach"/>.
     /// </summary>
@@ -72,7 +71,7 @@ public static class SoccerDribble
         if (height > s.DribbleHeight || at.DistanceSquaredTo(feet) > s.AssistReach * s.AssistReach)
             return Vector3.Zero;
         Vector2 target = feet + dir * s.DribbleAhead;
-        Vector2 pull = AssistStiffness * (target - at) + AssistDamping * (feetVelocity - new Vector2(velocity.X, velocity.Z));
+        Vector2 pull = s.AssistStiffness * (target - at) + s.AssistDamping * (feetVelocity - new Vector2(velocity.X, velocity.Z));
         pull = pull.LimitLength(MathF.Max(0f, s.AssistShare) * gravity) * mass;
         return new Vector3(pull.X, 0f, pull.Y);
     }

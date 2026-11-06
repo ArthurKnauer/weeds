@@ -39,7 +39,7 @@ public partial class PlayerController
         bool captured = InputEnabled && Input.MouseMode == Input.MouseModeEnum.Captured;
         Vector2 move = captured ? Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack) : Vector2.Zero;
         Vector3 wish = GlobalBasis.X * move.X + GlobalBasis.Z * move.Y;
-        float angle = Math.Clamp(Mathf.RadToDeg(_pitch) + 20f, 0f, 50f);
+        float angle = Math.Clamp(Mathf.RadToDeg(_pitch) + store.Soccer.Settings.LoftAboveViewDegrees, 0f, 50f);
         store.Soccer.HumanInput = new(new Vector2(wish.X, wish.Z), Heading, angle,
             captured && Input.IsActionPressed(InputActions.Attack), captured && Input.IsActionJustPressed(InputActions.Dash),
             captured && Input.IsActionJustPressed(InputActions.Jump));

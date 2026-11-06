@@ -23,7 +23,7 @@ Written 2026-11-05 from the code, after the eight user revisions and the
 polish plan's tasks 1–6 (`docs/soccer-polish.md`). Read this instead of the
 history below; where the history says otherwise, this (and the code) wins.
 Tunables are named by their `SoccerSettings` property and, where the panel
-has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
+has them, their F7 section (all under **F7 → Soccer**, saved under
 `[Mobs.soccer]`); the rest are constants or settings without a panel row.
 
 ### The match
@@ -148,14 +148,14 @@ has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
 - **Taking the ball**: a player controls it when its centre is within
   `ControlReach` 1.9 m (times the size) of the feet, in its front half, its
   bottom at most `DribbleHeight` 0.4 m up and **done bouncing**
-  (`SoccerDribble.Settled`: moving up or down slower than √(g · 0.4) ≈ 2 m/s),
+  (`SoccerDribble.Settled`: moving up or down slower than `SettleShare` 1 × √(g · 0.4) ≈ 2 m/s),
   no faster against it than `ControlSpeed` 10 m/s. Per team the human, else
   the player the ball came to (its last toucher: a catch or a received
   pass), else the chaser takes it; the nearer if both teams could. One
   dribbler at a time (`SoccerMatch.Dribbler`).
 - **The spring** (`SoccerDribble.Assist`, applied in `Pumpkins`): pulls the
   ball toward `DribbleAhead` 1.35 m in front of the dribbler's feet along
-  its run and damps it to the dribbler's velocity (80 /s², 17.9 /s,
+  its run and damps it to the dribbler's velocity (`AssistStiffness` 80 /s², `AssistDamping` 17.9 /s,
   critically damped), the force capped at `AssistShare` 10 g, only on the
   ground and within `AssistReach` 4 m; a ball beside or behind is pulled
   round to the front. The human's run is where it faces, so the ball stays
@@ -309,7 +309,7 @@ has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
   low pass; with nobody there (or the ball out of reach) it is the weakest
   kick that way. **LMB held** charges (`ChargeSeconds`), **released** kicks
   where the camera looks at the charge's speed plus the human's run along
-  it, lofted at the camera's pitch + 20°, clamped to 0–50°
+  it, lofted at the camera's pitch + `LoftAboveViewDegrees` 20° (F7 → Soccer → Kicks and decisions), clamped to 0–50°
   (`PlayerSoccer.SoccerProcess`): look down for a low drive, up for a lob.
   The swing starts at the release; a ball out of reach is an air kick.
   **RMB** slides (along the move input, else the facing), **Space** jumps
@@ -753,7 +753,7 @@ at the top; for the polish tasks after revision 8, `docs/soccer-polish.md`.
   `MeshScale` 4; the ball test expects 1.2 m. The ghost's `CarryOffset`
   (0.6 m + radius = 1.2 m) is what it was before task 1. The light and
   `KickHeight` were set for this size anyway.
-- **Tunables** (F7 → Mobs → Soccer, saved under `[Mobs.soccer]`; defaults in
+- **Tunables** (F7 → Soccer, saved under `[Mobs.soccer]`; defaults in
   `SoccerSettings`): ball shift along 0.55, across 0.3, wide 0.15; push up
   10 m, drop back 5 m; inside the lines 3 m; bands defence 0–0.45, midfield
   0.25–0.75, attack 0.5–1; jog 3.5, run 7, far 8 m, slow 3 m, stop 1 m,
@@ -999,7 +999,7 @@ The user played the revision above and asked for these changes.
   delivery); only the kick-off still keeps it in its half and out of the
   circle. Never stunned (`MobBrain.StunFrom` and the attack hit skip
   `HumanId`). Its slide's burst is `SoccerSettings.PlayerSlideSpeed`, 24 m/s
-  (the NPCs' 12; F7 → Mobs → Soccer → Slide tackles, *your slide burst
+  (the NPCs' 12; F7 → Soccer → Slide tackles, *your slide burst
   speed*), and isn't cut at the lines (nor are the NPCs').
 - **The charge animation**: taking the dribble (`SoccerDribble.Take`)
   cancelled the kick, so the human's charge dropped to 0 whenever it reached
@@ -1023,7 +1023,7 @@ The user played the revision above and asked for these changes.
 ### User revision 3: pace, the goal restart, the ghost, kick stuns (2026-11-05)
 
 - **The human runs 1.5× as fast** as an NPC of its stats: `SoccerSettings.PlayerSpeedFactor`
-  (F7 → Mobs → Soccer → Running to the spot, *your speed*). One helper,
+  (F7 → Soccer → Running to the spot, *your speed*). One helper,
   `SoccerHuman.Pace`, replaces every `Stats.PaceFactor` use, so its dribble
   touches, its restart run and the brain's estimates (chaser timing, pass
   safety, who collects an out ball) all count the faster human.
@@ -1059,7 +1059,7 @@ The user played the revision above and asked for these changes.
 
 - **Nobody crowds a restart**: at a kick-in, corner or goal kick the
   opponents keep `SoccerSettings.RestartDistance` (9.15 m, the laws'
-  distance; F7 → Mobs → Soccer → Possession, kick-off and restarts) from the
+  distance; F7 → Soccer → Possession, kick-off and restarts) from the
   ball's spot, the taker's team-mates `SoccerRestart.MateDistance` (3 m).
   The team brain pushes their spots out of that ring (`SoccerRestart.KeepAway`)
   and one inside it hurries straight out first (`SoccerTeams.Move`). The
@@ -1108,7 +1108,7 @@ The user played the revision above and asked for these changes.
   2.75 s after standing up a press did nothing (a test confirmed that a
   running or dribbling human starts a slide on the press). The human now has
   its own cooldown, `PlayerSlideCooldownSeconds`, 0: it may slide again as
-  soon as it is up (F7 → Mobs → Soccer → Slide tackles, *your slide
+  soon as it is up (F7 → Soccer → Slide tackles, *your slide
   cooldown*). The NPCs keep 4 s.
 - **The dribbler's kick**: a tap left at the weakest 5 m/s while the human
   dribbled at up to 10.5 m/s, so it ran into its own kick; and the contact
@@ -1201,7 +1201,7 @@ The user played the revision above and asked for these changes.
 - **A jump keeps the dribble** (the spring holds the ball) and, in the air,
   neither the dribbler nor its ball can be tackled (`SoccerSlide.Hits`):
   jumping over a slide nullifies it.
-- **Room for the human** (F7 → Mobs → Soccer → Room for you): the human now
+- **Room for the human** (F7 → Soccer → Room for you): the human now
   counts as a chaser candidate, so team-mates leave a ball it is soonest to;
   team-mates keep `HumanRoomMates` 4 m and step sideways out of the lane
   `HumanLaneMeters` 10 m ahead of its run, `HumanLaneHalfWidth` 2.5 m to each

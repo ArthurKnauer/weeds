@@ -108,7 +108,7 @@ public partial class Mobs : Node3D, IBodies
     public MobKindSettings[] Kinds => _kinds;
 
     /// <summary>
-    /// The teams' tunables (<see cref="SoccerTeams"/>, the F7 panel's Mobs → Soccer page): the team brain reads them
+    /// The teams' tunables (<see cref="SoccerTeams"/>, the F7 panel's Soccer tab): the team brain reads them
     /// every step, so a change acts at once.
     /// </summary>
     public SoccerSettings Soccer { get; } = new();

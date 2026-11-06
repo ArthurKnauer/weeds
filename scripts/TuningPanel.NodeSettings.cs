@@ -493,8 +493,19 @@ public partial class TuningPanel
         SoccerFloat(nameof(SoccerSettings.DribbleSpeed), s => s.DribbleSpeed, (s, v) => s.DribbleSpeed = v, (0, 12, 0.1), "dribble speed (m/s)"),
         SoccerFloat(nameof(SoccerSettings.DribbleTurnDegrees), s => s.DribbleTurnDegrees, (s, v) => s.DribbleTurnDegrees = v, (0, 720, 5), "dribbler's turn (°/s)"),
         SoccerFloat(nameof(SoccerSettings.ControlReach), s => s.ControlReach, (s, v) => s.ControlReach = v, (0, 5, 0.1), "control reach (m)"),
+        SoccerFloat(nameof(SoccerSettings.ControlSpeed), s => s.ControlSpeed, (s, v) => s.ControlSpeed = v, (0, 30, 0.5),
+            "a ball moving faster than this against the player isn't taken into the dribble (nor caught on the chest)"),
+        SoccerFloat(nameof(SoccerSettings.DribbleHeight), s => s.DribbleHeight, (s, v) => s.DribbleHeight = v, (0, 2, 0.05),
+            "a ball whose bottom is higher is in the air: not taken, the spring lets go and a dribble ends"),
+        SoccerFloat(nameof(SoccerSettings.SettleShare), s => s.SettleShare, (s, v) => s.SettleShare = v, (0, 5, 0.05),
+            "the ball is taken only once moving up or down slower than this × √(g · ball height), about 2 m/s at 1; "
+            + "1 keeps its next bounce below half that height"),
         SoccerFloat(nameof(SoccerSettings.LoseMeters), s => s.LoseMeters, (s, v) => s.LoseMeters = v, (0, 10, 0.1), "loses control beyond (m)"),
         SoccerFloat(nameof(SoccerSettings.DribbleAhead), s => s.DribbleAhead, (s, v) => s.DribbleAhead = v, (0, 4, 0.05), "ball ahead of the feet (m)"),
+        SoccerFloat(nameof(SoccerSettings.AssistStiffness), s => s.AssistStiffness, (s, v) => s.AssistStiffness = v, (0, 400, 1),
+            "spring stiffness toward the spot ahead of the feet (1/s²): higher holds the ball tighter"),
+        SoccerFloat(nameof(SoccerSettings.AssistDamping), s => s.AssistDamping, (s, v) => s.AssistDamping = v, (0, 60, 0.1),
+            "spring damping toward the dribbler's velocity (1/s): 2√stiffness is critically damped, less lets the ball swing about the spot"),
         SoccerFloat(nameof(SoccerSettings.AssistShare), s => s.AssistShare, (s, v) => s.AssistShare = v, (0, 20, 0.5), "spring's pull cap (share of gravity)"),
         SoccerFloat(nameof(SoccerSettings.AssistReach), s => s.AssistReach, (s, v) => s.AssistReach = v, (0, 6, 0.1), "spring reach (m)"),
         SoccerFloat(nameof(SoccerSettings.ChargeSeconds), s => s.ChargeSeconds, (s, v) => s.ChargeSeconds = v, (0, 3, 0.05), "full charge time (s)"),
@@ -503,6 +514,8 @@ public partial class TuningPanel
         SoccerFloat(nameof(SoccerSettings.ConeDegrees), s => s.ConeDegrees, (s, v) => s.ConeDegrees = v, (0, 90, 1), "kick cone half angle (degrees)"),
         SoccerFloat(nameof(SoccerSettings.MinKickSpeed), s => s.MinKickSpeed, (s, v) => s.MinKickSpeed = v, (0, 30, 0.5), "weakest kick (m/s)"),
         SoccerFloat(nameof(SoccerSettings.QuickKickSpeed), s => s.QuickKickSpeed, (s, v) => s.QuickKickSpeed = v, (0, 50, 0.5), "your quickest charged kick (m/s)"),
+        SoccerFloat(nameof(SoccerSettings.LoftAboveViewDegrees), s => s.LoftAboveViewDegrees, (s, v) => s.LoftAboveViewDegrees = v, (-30, 50, 1),
+            "your kick leaves this many degrees above where you look (the loft kept within 0 … 50°)"),
         SoccerFloat(nameof(SoccerSettings.MaxKickSpeed), s => s.MaxKickSpeed, (s, v) => s.MaxKickSpeed = v, (0, 50, 0.5), "strongest kick (m/s)"),
         SoccerFloat(nameof(SoccerSettings.KickReach), s => s.KickReach, (s, v) => s.KickReach = v, (0, 5, 0.05), "the foot meets the ball within (m)"),
         SoccerFloat(nameof(SoccerSettings.SwingSeconds), s => s.SwingSeconds, (s, v) => s.SwingSeconds = v, (0, 2, 0.05), "leg swing (s)"),
@@ -628,7 +641,7 @@ public partial class TuningPanel
             "how often the team brain picks the chasers and the home spots anew"),
     };
 
-    /// <summary>The teams' settings (<see cref="Mobs.Soccer"/>), the Mobs tab's Soccer page; they act on the next step.</summary>
+    /// <summary>The teams' settings (<see cref="Mobs.Soccer"/>), the Soccer tab; they act on the next step.</summary>
     private IEnumerable<Tunable> SoccerTunables()
     {
         const string heading = "; SoccerSettings (scripts/SoccerFormation.cs)";

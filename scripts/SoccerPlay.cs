@@ -122,6 +122,19 @@ public static class SoccerPlay
     public static float KickSpeed(float strength, SoccerSettings s) =>
         MathF.Max(0f, s.MinKickSpeed) + (MathF.Max(s.MinKickSpeed, s.MaxKickSpeed) - MathF.Max(0f, s.MinKickSpeed)) * Math.Clamp(strength, 0f, 1f);
 
+    /// <summary>
+    /// The launch speed (m/s) of the human's charged kick held <paramref name="seconds"/>: <see cref="SoccerSettings.QuickKickSpeed"/>
+    /// at the tap's end (<see cref="SoccerSettings.TapPassSeconds"/>, the shortest charged kick), linear to
+    /// <see cref="SoccerSettings.MaxKickSpeed"/> at <see cref="SoccerSettings.ChargeSeconds"/>, then the strongest.
+    /// </summary>
+    public static float ChargedSpeed(float seconds, SoccerSettings s)
+    {
+        float max = MathF.Max(0f, s.MaxKickSpeed), quick = Math.Clamp(s.QuickKickSpeed, 0f, max);
+        float from = MathF.Max(0f, s.TapPassSeconds), span = s.ChargeSeconds - from;
+        float t = span > 1e-4f ? Math.Clamp((seconds - from) / span, 0f, 1f) : 1f;
+        return quick + (max - quick) * t;
+    }
+
     /// <summary>The strength (0 … 1) that launches the ball at <paramref name="speed"/> (m/s): the inverse of <see cref="KickSpeed"/>, clamped.</summary>
     public static float StrengthFor(float speed, SoccerSettings s)
     {

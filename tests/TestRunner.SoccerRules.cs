@@ -819,7 +819,7 @@ public partial class TestRunner
         kick = SoccerHumanPress(store, i, ball, facing, held);
         Check(kick is not null, "the hold never kicked");
         k = kick!.Value;
-        float speed = SoccerPlay.KickSpeed(SoccerPlay.StrengthOf(held, s), s);
+        float speed = SoccerPlay.ChargedSpeed(held, s);
         Check(k.Target == PumpkinKicks.NoHitter && MathF.Abs(k.Speed - speed) < 0.05f && k.LoftDegrees == 12f,
             $"the hold did not kick by its charge: target {k.Target}, {k.Speed} m/s ({speed} meant), loft {k.LoftDegrees}");
     }

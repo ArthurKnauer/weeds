@@ -502,6 +502,7 @@ public partial class TuningPanel
         SoccerFloat(nameof(SoccerSettings.TapPassConeDegrees), s => s.TapPassConeDegrees, (s, v) => s.TapPassConeDegrees = v, (0, 90, 1), "your tap's pass cone (± degrees)"),
         SoccerFloat(nameof(SoccerSettings.ConeDegrees), s => s.ConeDegrees, (s, v) => s.ConeDegrees = v, (0, 90, 1), "kick cone half angle (degrees)"),
         SoccerFloat(nameof(SoccerSettings.MinKickSpeed), s => s.MinKickSpeed, (s, v) => s.MinKickSpeed = v, (0, 30, 0.5), "weakest kick (m/s)"),
+        SoccerFloat(nameof(SoccerSettings.QuickKickSpeed), s => s.QuickKickSpeed, (s, v) => s.QuickKickSpeed = v, (0, 50, 0.5), "your quickest charged kick (m/s)"),
         SoccerFloat(nameof(SoccerSettings.MaxKickSpeed), s => s.MaxKickSpeed, (s, v) => s.MaxKickSpeed = v, (0, 50, 0.5), "strongest kick (m/s)"),
         SoccerFloat(nameof(SoccerSettings.KickReach), s => s.KickReach, (s, v) => s.KickReach = v, (0, 5, 0.05), "the foot meets the ball within (m)"),
         SoccerFloat(nameof(SoccerSettings.SwingSeconds), s => s.SwingSeconds, (s, v) => s.SwingSeconds = v, (0, 2, 0.05), "leg swing (s)"),

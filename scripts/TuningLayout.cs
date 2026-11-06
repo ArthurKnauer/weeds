@@ -552,6 +552,7 @@ public static class TuningLayout
                     S(nameof(SoccerSettings.KickReach), "the foot meets the ball within (m)"),
                     S(nameof(SoccerSettings.ConeDegrees), "kick cone half angle (degrees)"),
                     S(nameof(SoccerSettings.MinKickSpeed), "weakest kick (m/s)"),
+                    S(nameof(SoccerSettings.QuickKickSpeed), "your quickest charged kick (m/s)"),
                     S(nameof(SoccerSettings.MaxKickSpeed), "strongest kick (m/s)"),
                     S(nameof(SoccerSettings.SwingSeconds), "leg swing (s)"),
                     S(nameof(SoccerSettings.ReactionSeconds), "reaction delay (s)"),

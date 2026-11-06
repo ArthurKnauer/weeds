@@ -172,7 +172,18 @@ public sealed class SoccerSettings
     public float ChargeSeconds { get; set; } = 0.5f;
     public float KickReach { get; set; } = 2.8f;
     public float MinKickSpeed { get; set; } = 5f;
-    public float MaxKickSpeed { get; set; } = 24f;
+    /// <summary>
+    /// Raised from 24 (task 12): a full charge flies about 3/4 of the 105 m field (about 80 m at the best loft, drag
+    /// included, pinned by a unit test).
+    /// </summary>
+    public float MaxKickSpeed { get; set; } = 30f;
+    /// <summary>
+    /// The human's shortest charged kick (the hold's end of the tap, <see cref="TapPassSeconds"/>, released at once; task
+    /// 12): hard enough to score from about 25 m. It grows to <see cref="MaxKickSpeed"/> at <see cref="ChargeSeconds"/>
+    /// (<see cref="SoccerPlay.ChargedSpeed"/>); NPCs and the tap's weakest kick use <see cref="MinKickSpeed"/> …
+    /// <see cref="MaxKickSpeed"/>.
+    /// </summary>
+    public float QuickKickSpeed { get; set; } = 22f;
     public float SwingSeconds { get; set; } = 0.5f;
     public float LowKickDegrees { get; set; } = 3f;
     public float PassArriveSpeed { get; set; } = 4f;

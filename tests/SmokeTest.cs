@@ -1127,7 +1127,7 @@ public partial class SmokeTest : Node
         SoccerSettings s = Store.Soccer.Settings;
         var (half, halfWant) = await ChargedKick(0.5 * s.ChargeSeconds);
         var (full, fullWant) = await ChargedKick(s.ChargeSeconds + 0.3);
-        Check(full.Speed > half.Speed + 0.25f * (s.MaxKickSpeed - s.MinKickSpeed),
+        Check(full.Speed > half.Speed + 0.25f * (s.MaxKickSpeed - s.QuickKickSpeed),
             $"a full charge must kick much harder than half a charge ({full.Speed:0.0} vs {half.Speed:0.0} m/s)");
         Step($"charged kicks: half a charge {half.Speed:0.0} m/s ({halfWant}), full {full.Speed:0.0} m/s ({fullWant})");
     }
@@ -1160,8 +1160,8 @@ public partial class SmokeTest : Node
             Input.ParseInputEvent(new InputEventAction { Action = InputActions.Attack, Pressed = false });
         });
         // The release may land a frame or two after the charge was read.
-        float low = SoccerPlay.KickSpeed(SoccerPlay.StrengthOf(charge, s), s) + run;
-        float high = SoccerPlay.KickSpeed(SoccerPlay.StrengthOf(charge + 0.1f, s), s) + run;
+        float low = SoccerPlay.ChargedSpeed(charge, s) + run;
+        float high = SoccerPlay.ChargedSpeed(charge + 0.1f, s) + run;
         Check(kick.Target < 0, $"a {seconds:0.00} s hold must kick by its charge, not pass (receiver {kick.Target})");
         Check(kick.Speed > low - 0.5f && kick.Speed < high + 0.5f,
             $"a kick charged {charge:0.00} s left at {kick.Speed:0.0} m/s, want {low:0.0}–{high:0.0} m/s");

@@ -135,7 +135,7 @@ public static class SoccerHuman
             if (!(tap && PlanPass(store, i, senses, found, MobBrain.Forward(input.Heading))))
             {
                 // The foot swings from the run: the ball leaves at the kick's speed plus the human's own along it.
-                float speed = SoccerPlay.KickSpeed(tap ? 0f : SoccerPlay.StrengthOf(charge, s), s)
+                float speed = tap ? SoccerPlay.KickSpeed(0f, s) : SoccerPlay.ChargedSpeed(charge, s)
                     + MathF.Max(0f, store.Velocity[i].Dot(MobBrain.Forward(input.Heading)));
                 Vector2 ballAt = found?.Position ?? store.Position[i] + MobBrain.Forward(input.Heading);
                 Vector2 aim = store.Position[i] + MobBrain.Forward(input.Heading) * 40f + senses.WorldOffset;

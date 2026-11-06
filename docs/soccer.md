@@ -34,7 +34,7 @@ has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
   and attack the one behind. The 105 × 68 m pitch is level with a 5 m apron
   (`PitchSurface`), its grass 20–30 cm. One ball: the pumpkin, a rigid body
   1.2 m across (`PumpkinKicks.Radius` 0.6), bouncing back 0.75 of its speed,
-  rolling against 0.12 g, never faster than 25 m/s (`Pumpkins`). There is
+  rolling against 0.12 g, never faster than 25 m/s (`Pumpkins`; a kick faster than that flies at its own speed until it lands). There is
   no clock, no halves, no offside, no fouls.
 - **Kick-off.** At the start everyone stands on its kick-off spot
   (`SoccerFormation.KickOff`: the formation pressed into the own half, out
@@ -201,7 +201,7 @@ has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
   the aim, `LowKickDegrees` 3° up; lob: the arc that lands on the aim
   (flight `LobBaseSeconds` 0.5 s + `LobSecondsPerMetre` 0.06 s/m), scaled to
   the speed; the human's free kick: the camera's loft. Speeds run from
-  `MinKickSpeed` 5 to `MaxKickSpeed` 24 m/s.
+  `MinKickSpeed` 5 to `MaxKickSpeed` 30 m/s (NPC kicks and the tap's weakest kick). The human's charged kick runs from `QuickKickSpeed` 22 m/s (held just past the tap) to `MaxKickSpeed` at `ChargeSeconds` (`SoccerPlay.ChargedSpeed`, linear, task 12). Measured on the real ball (gravity, linear damp 0.05, unit test "the real ball's flight"): the full charge at its best loft (about 44°) lands 80 m away, about 3/4 of the 105 m field; the quick kick with the camera level (loft 20°) is still 1.75 m up at 25 m, at 20 m/s (a goalie catches nothing over `KeeperCatchMax` 16 m/s), and lands about 31 m out. Kicks above `Pumpkins.MaxSpeed` 25 m/s raise the ball's speed cap to 1.05 times their own until it lands.
 - **Misses**: a contact that finds no ball (out of reach, too high, outside
   the cone, a restart kick outward) launches nothing and raises
   `Pumpkins.AirKicked`, a whoosh. The kicking foot (0.9 m ahead, 0.45 m

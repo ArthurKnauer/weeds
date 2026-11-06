@@ -369,6 +369,101 @@ public partial class TestRunner
         finally { FreePhysicsScene(s); }
     }
 
+    // The human's kick on the real ball (gravity, the body's linear damping, the ground): the human stands at `fromU` of the
+    // field facing along it, the ball at its feet, and the contact of a kick held `held` seconds at camera loft `loftDegrees`
+    // is told to the ball as SoccerKick.Step tells it (so Pumpkins sets the speed cap and launches like in the game; the speed
+    // is the human's charge, SoccerHuman's own is covered elsewhere). Returns where the ball first comes back to the ground
+    // (m from where it left), its height and speed when it has flown `probe` m (NaN when it never got that far in the air)
+    // and its launch speed.
+    private static async Task<(float Landing, float HeightAtProbe, float SpeedAtProbe, float Launch)> FlyBall(PhysicsScene s, float fromU, float held, float loftDegrees, float probe)
+    {
+        SoccerMatch match = s.Store.Soccer;
+        int h = SoccerDribble.IndexOf(s.Store, match.HumanId);
+        Vector2 along = s.Field.Along, start = s.Field.At(fromU, 0.5f);
+        for (int j = 0; j < s.Store.Count; j++)
+            if (s.Store.Goal[j] >= 0)
+                s.Place(j, s.Field.At(0.5f, 0.95f), along); // the goalies off the line of fire
+        s.Place(h, start + s.Field.Across * 15f, along); // out of the way while the ball settles on the ground
+        await s.Send(PhysicsScene.Above(start + along * 1.3f), Vector3.Zero);
+        await s.Run(45);
+        float rest = s.Body.GlobalPosition.Y, speed = SoccerPlay.ChargedSpeed(held, s.Settings), launched = 0f;
+        Vector2 from = s.Ball;
+        float landing = float.NaN, height = float.NaN, atSpeed = float.NaN;
+        bool rose = false;
+        var happened = (Action<MobEvent>?)typeof(Mobs).GetField("Happened", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(s.Mobs);
+        await s.Run(60 * 10, n =>
+        {
+            float y = s.Body.GlobalPosition.Y;
+            if (n == 0)
+            {
+                s.Place(h, start, along);
+                happened!(MobEvent.Of(s.Store, h, MobEventKind.Kicked) with
+                {
+                    Pumpkin = 0, Mob = match.HumanId, Target = PumpkinKicks.NoHitter, Aim = start + along * 40f - s.Offset,
+                    Kick = SoccerKickKind.Low, Speed = speed, LoftDegrees = loftDegrees,
+                });
+                return false;
+            }
+            if (n == 1)
+                launched = s.Body.LinearVelocity.Length();
+            float away = (s.Ball - from).Dot(along);
+            if (float.IsNaN(height) && away >= probe)
+            {
+                height = y - rest;
+                atSpeed = s.Body.LinearVelocity.Length();
+            }
+            rose |= y > rest + 0.3f;
+            if (rose && y <= rest + 0.05f && s.Body.LinearVelocity.Y <= 0f)
+            {
+                landing = away;
+                return true;
+            }
+            return false;
+        });
+        return (landing, height, atSpeed, launched);
+    }
+
+    [Test("Soccer physics: the real ball's flight: a full charge at its best loft goes about 3/4 of the field, the quickest charged kick scores from 25 m, strength grows smoothly between")]
+    private async Task SoccerPhysicsKickRange()
+    {
+        PhysicsScene s = await SoccerPhysicsScene();
+        try
+        {
+            SoccerSettings cfg = s.Settings;
+            float full = SoccerPlay.ChargedSpeed(cfg.ChargeSeconds, cfg), longer = SoccerPlay.ChargedSpeed(cfg.ChargeSeconds + 2f, cfg);
+            float quick = SoccerPlay.ChargedSpeed(cfg.TapPassSeconds, cfg), early = SoccerPlay.ChargedSpeed(0f, cfg);
+            Check(MathF.Abs(full - cfg.MaxKickSpeed) < 1e-4f && MathF.Abs(longer - full) < 1e-4f, $"a full charge kicks at {full} m/s, not the strongest {cfg.MaxKickSpeed}");
+            Check(MathF.Abs(quick - cfg.QuickKickSpeed) < 1e-4f && MathF.Abs(early - quick) < 1e-4f, $"the quickest charged kick is {quick} m/s, not {cfg.QuickKickSpeed}");
+            float last = quick;
+            for (float held = cfg.TapPassSeconds + 0.01f; held <= cfg.ChargeSeconds; held += 0.01f)
+            {
+                float v = SoccerPlay.ChargedSpeed(held, cfg);
+                Check(v >= last - 1e-4f && v - last < 0.1f * (cfg.MaxKickSpeed - cfg.QuickKickSpeed), $"strength jumps from {last} to {v} m/s at {held:F2} s");
+                last = v;
+            }
+            // The full charge at the best of the lofts the camera can give (0 to 50 degrees): the ball's first landing.
+            float field = s.Field.Length, best = 0f, bestLoft = 0f;
+            for (float loft = 34f; loft <= 50f; loft += 2f)
+            {
+                var (landing, _, _, launched) = await FlyBall(s, 0.04f, cfg.ChargeSeconds, loft, 1000f);
+                Check(!float.IsNaN(landing), $"the full charge at {loft}° never came down");
+                Check(MathF.Abs(launched - full) < 1f, $"the full charge left at {launched:F1} m/s, not {full}");
+                if (landing > best)
+                    (best, bestLoft) = (landing, loft);
+            }
+            Check(best > 0.70f * field && best < 0.80f * field,
+                $"a full charge ({full} m/s) flew {best:F1} m at its best loft ({bestLoft}°), a field is {field:F0} m: not about 3/4");
+            Check(bestLoft < 50f, $"the best loft ({bestLoft}°) is at the camera's limit");
+            // The quickest charged kick, the camera level (loft + 20 degrees): at 25 m it is low enough to go in, and too fast to be caught.
+            var shot = await FlyBall(s, 0.04f, cfg.TapPassSeconds + 1f / Engine.PhysicsTicksPerSecond, 20f, 25f);
+            Check(!float.IsNaN(shot.HeightAtProbe) && shot.HeightAtProbe > 0.5f && shot.HeightAtProbe < GoalLayout.Height - 0.5f,
+                $"the quick kick is {shot.HeightAtProbe:F2} m above the ground at 25 m (it must still be flying, not on the ground, and below the crossbar) ({GoalLayout.Height} m)");
+            Check(shot.SpeedAtProbe > cfg.KeeperCatchMax, $"the quick kick arrives at {shot.SpeedAtProbe:F1} m/s, a goalie may catch it (under {cfg.KeeperCatchMax})");
+            GD.Print($"    kick range: full {full} m/s lands {best:F1} m at {bestLoft}° (field {field:F0} m); quick {quick} m/s at 25 m: {shot.HeightAtProbe:F2} m high, {shot.SpeedAtProbe:F1} m/s");
+        }
+        finally { FreePhysicsScene(s); }
+    }
+
     [Test("Soccer physics: a kick whose contact finds the ball out of reach leaves it where it lies and raises one air kick")]
     private async Task SoccerPhysicsAirKick()
     {

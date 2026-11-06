@@ -239,6 +239,35 @@ public partial class TestRunner
         Check(plain.Soccer.KickingTeam == SoccerMatch.FirstKickOff, "with no human the skeletons kick off, as before");
     }
 
+    [Test("Soccer: with a human taking the game's kick-off no NPC takes it, however long the wait; the human's touch starts the play")]
+    private static void SoccerHumanOnlyKickOff()
+    {
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        foreach (int team in (ReadOnlySpan<int>)[0, 1])
+        {
+            var settings = new MobSpawnSettings { Field = SoccerField };
+            MobStore store = MobSpawning.Refill(null, settings, Vector2.Zero, 3, SoccerOffset, team);
+            int human = SoccerHuman.Select(store, team);
+            Check(human >= 0, "no human slot");
+            store.Soccer.HumanStart = true; // as Mobs sets it after Select
+            store.Position[human] = SoccerTeams.HumanKickOffSpot(SoccerField, team) - SoccerOffset;
+            var ball = new KickablePumpkin(1, SoccerField.Centre - SoccerOffset, PumpkinState.Resting);
+            MobSenses senses = SoccerSenses(ball);
+            float limit = store.Soccer.Settings.KickOffTimeout * 5f;
+            for (float t = 0f; t < limit; t += 0.5f)
+            {
+                SoccerRun(store, kinds, senses, 0.5f);
+                Check(store.Soccer.Phase == SoccerPhase.KickOff, $"team {team}: play started at {t:F1} s without the human's touch");
+                for (int i = 0; i < store.Count; i++)
+                    // (the human itself reaches for the ball; it is no NPC)
+                    Check(i == human || store.Role[i] < 0 || store.Action[i] is not (MobAction.Chase or MobAction.Dribble), $"team {team}: NPC {i} ({store.Kind[i]}, role {store.Role[i]}, {store.Action[i]}) went for the ball at {t:F1} s");
+            }
+            Check(store.Soccer.KickOffReady, "the kick-off was never ready for the human's kick");
+            SoccerRun(store, kinds, SoccerSenses(ball with { State = PumpkinState.Flying, LastHitter = store.Id[human] }), 0.1f);
+            Check(store.Soccer.Phase == SoccerPhase.Play, "the human's touch didn't start the play");
+        }
+    }
+
     // The mobs of `team` chasing (kicking) and playing.
     private static (int Kicking, int Playing) SoccerJobs(MobStore store, int team)
     {

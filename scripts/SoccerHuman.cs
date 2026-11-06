@@ -26,6 +26,7 @@ public static class SoccerHuman
             if (store.Action[old] is not (MobAction.Stunned or MobAction.Slide)) MobBrain.BeginPlay(store, old);
         }
         store.Soccer.HumanId = PumpkinKicks.NoHitter;
+        store.Soccer.HumanStart = false; // a switch of team gives the kick-off back to the NPCs (the caller sets it for a game's start)
         for (int i = 0; i < store.Count; i++)
             if (store.Role[i] == (int)SoccerRole.LeftCentreMid && SoccerTeams.TeamOf(store.Kind[i]) == team)
             {

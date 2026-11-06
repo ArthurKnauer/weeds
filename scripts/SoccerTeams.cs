@@ -442,7 +442,12 @@ public static class SoccerTeams
         for (int team = 0; team < Count; team++)
         {
             match.Presser[team] = PumpkinKicks.NoHitter;
-            bool open = hasBall && (match.Phase == SoccerPhase.Play || (match.KickOffReady && team == match.KickingTeam))
+            // The game's first kick-off with a human playing (HumanStart): it is the human's alone. No NPC takes it,
+            // whoever is soonest to the ball and however long the wait (the timeout only lets the human kick):
+            // nobody chases until the human touches the ball and play starts.
+            bool humanKicksOff = match.HumanStart && match.Phase == SoccerPhase.KickOff
+                && SoccerDribble.IndexOf(store, match.HumanId) is int h && h >= 0 && TeamOf(store.Kind[h]) == match.KickingTeam;
+            bool open = hasBall && !humanKicksOff && (match.Phase == SoccerPhase.Play || (match.KickOffReady && team == match.KickingTeam))
                 && !GoalieHas(store, team, ball.Id);
             if (!open)
             {

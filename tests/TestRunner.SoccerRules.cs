@@ -125,7 +125,7 @@ public partial class TestRunner
         finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
     }
 
-    [Test("Kids' menu: Esc opens it, the cogwheel the full menu, Esc goes back and then resumes; picking a team starts a new match (score 0 : 0, kick-off, human on that team)")]
+    [Test("Kids' menu: Esc opens it, the cogwheel the full menu, Esc goes back and then resumes; pressing a team's head starts a new match and closes the menu (score 0 : 0, kick-off, human on that team)")]
     private async Task KidMenuFlow()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
@@ -160,8 +160,12 @@ public partial class TestRunner
             Check(store.Soccer.Phase == SoccerPhase.KickOff, "a team pick must start a kick-off");
             int i = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
             Check(mobs.HumanTeam == other && i >= 0 && SoccerTeams.TeamOf(store.Kind[i]) == other, "the human must play for the picked team");
-            Check(menu.Visible && kid.Visible, "picking a team must leave the kids' menu open");
+            Check(!menu.Visible && player.InputEnabled, "pressing a team's head must close the menu and give back the controls");
 
+            // Esc in the kids' menu still resumes.
+            menu.Open();
+            await NextFrame();
+            Check(menu.Visible && kid.Visible, "Open must show the kids' menu again");
             SettingsMenu.Trigger(InputActions.PauseMenu);
             await NextFrame(); await NextFrame();
             Check(!menu.Visible && player.InputEnabled, "Esc in the kids' menu must resume");

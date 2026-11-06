@@ -98,7 +98,6 @@ public partial class SettingsMenu : Control
         if (Visible && Player.SoccerMobs is Mobs soccer)
         {
             _team.Selected = Math.Max(0, soccer.HumanTeam);
-            _kid.SetPlayed(soccer.HumanTeam);
             _fly.Disabled = _thirdPerson.Disabled = Player.SoccerActive;
         }
     }
@@ -210,7 +209,7 @@ public partial class SettingsMenu : Control
     {
         _full.Visible = false;
         _kid.Visible = true;
-        _kid.Present(Player.SoccerMobs is Mobs soccer ? soccer.HumanTeam : -1);
+        _kid.Present();
     }
 
     /// <summary>The full settings menu, behind the cogwheel.</summary>
@@ -312,12 +311,12 @@ public partial class SettingsMenu : Control
         _kid.SettingsPressed += ShowFull;
         _kid.ResumePressed += Close;
         _kid.ExitPressed += () => GetTree().Quit();
-        // A new match with the human on that team: the score on both cards back to 0 : 0, a kick-off. The menu stays open
-        // with the new team marked; the back arrow resumes.
+        // A head restarts the game with the human on that team (score 0 : 0, a kick-off) and closes the menu into it.
         _kid.TeamPicked += team =>
         {
             if (Player.Bodies is Mobs mobs)
                 mobs.NewMatch(team);
+            Close();
         };
 
         var layout = new VBoxContainer { ThemeTypeVariation = UiTheme.Spaced };

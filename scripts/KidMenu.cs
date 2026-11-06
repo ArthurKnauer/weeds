@@ -9,8 +9,8 @@ namespace Meadow;
 /// reading. Choose a team (the two heads, a skeleton's and a zombie's, rendered from the real models), Resume (a back
 /// arrow) and Exit (a door); a cogwheel at the top right opens the full menu. It only reports what was pressed
 /// (<see cref="TeamPicked"/>, <see cref="ResumePressed"/>, <see cref="ExitPressed"/>, <see cref="SettingsPressed"/>);
-/// <see cref="SettingsMenu"/> acts on it. The team being played is framed in the accent colour and ticked
-/// (<see cref="SetPlayed"/>). The heads are built the first time the menu is shown (<see cref="PrepareHeads"/>), so a
+/// <see cref="SettingsMenu"/> acts on it. The heads are buttons that restart the game with the
+/// human on that team, not a selection. The heads are built the first time the menu is shown (<see cref="PrepareHeads"/>), so a
 /// game that never opens it pays nothing.
 /// </summary>
 public partial class KidMenu : Control
@@ -19,17 +19,15 @@ public partial class KidMenu : Control
     private static readonly MobKind[] TeamKinds = [MobKind.Skeleton, MobKind.Zombie];
     private static readonly string[] TeamNames = ["Skeletons", "Zombies"];
 
-    /// <summary>A team was picked (0 skeletons, 1 zombies).</summary>
+    /// <summary>A team's head was pressed: restart with the human on it (0 skeletons, 1 zombies).</summary>
     public event Action<int>? TeamPicked;
     public event Action? ResumePressed, ExitPressed, SettingsPressed;
 
     private const int HeadPixels = 320;
 
     private readonly Button[] _teamButtons = new Button[TeamKinds.Length];
-    private readonly TextureRect[] _ticks = new TextureRect[TeamKinds.Length];
     private Button _resume = null!;
     private bool _headsBuilt;
-    private int _played = -1;
 
     public override void _Ready()
     {
@@ -66,20 +64,6 @@ public partial class KidMenu : Control
             Button button = new() { Name = "Team" + TeamNames[team], ThemeTypeVariation = UiTheme.KidButton, CustomMinimumSize = new Vector2(HeadPixels + 40f, HeadPixels + 40f) };
             button.Pressed += () => TeamPicked?.Invoke(picked);
             _teamButtons[team] = button;
-            // The tick on the team being played, in the corner.
-            var tick = new TextureRect
-            {
-                Texture = Icons.Make(Icons.Tick, 96), Visible = false, MouseFilter = MouseFilterEnum.Ignore,
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                CustomMinimumSize = new Vector2(64f, 64f),
-            };
-            tick.AnchorLeft = tick.AnchorRight = 1f;
-            tick.OffsetLeft = -72f;
-            tick.OffsetRight = -8f;
-            tick.OffsetTop = 8f;
-            tick.OffsetBottom = 72f;
-            button.AddChild(tick);
-            _ticks[team] = tick;
             heads.AddChild(Captioned(button, TeamNames[team]));
         }
 
@@ -96,25 +80,11 @@ public partial class KidMenu : Control
         row.AddChild(Captioned(exit, "Exit", 240f));
     }
 
-    /// <summary>Called as the menu is shown: builds the heads once, marks the team played, and puts the keyboard focus on Resume.</summary>
-    public void Present(int playedTeam)
+    /// <summary>Called as the menu is shown: builds the heads once and puts the keyboard focus on Resume.</summary>
+    public void Present()
     {
         PrepareHeads();
-        SetPlayed(playedTeam);
         _resume.GrabFocus();
-    }
-
-    /// <summary>Frames and ticks team <paramref name="team"/>'s button, the one the human plays for (-1: none).</summary>
-    public void SetPlayed(int team)
-    {
-        if (team == _played)
-            return;
-        _played = team;
-        for (int i = 0; i < _teamButtons.Length; i++)
-        {
-            _teamButtons[i].ThemeTypeVariation = i == team ? UiTheme.KidButtonPlayed : UiTheme.KidButton;
-            _ticks[i].Visible = i == team;
-        }
     }
 
     private static Control Captioned(Control button, string text, float width = 0f)
@@ -231,11 +201,6 @@ public static class Icons
         "<g fill='" + Cream + "'>"
         + string.Concat(Enumerable.Range(0, 8).Select(i => $"<rect x='42' y='6' width='16' height='26' rx='3' transform='rotate({i * 45} 50 50)'/>"))
         + "<circle cx='50' cy='50' r='30'/></g><circle cx='50' cy='50' r='12' fill='#292f2c'/>");
-
-    /// <summary>A white tick in a gold disc: the team being played.</summary>
-    public static readonly string Tick = Wrap(
-        $"<circle cx='50' cy='50' r='46' fill='{Gold}'/>"
-        + "<path d='M27 52 L44 69 L74 33' fill='none' stroke='#1a1712' stroke-width='11' stroke-linecap='round' stroke-linejoin='round'/>");
 
     /// <summary>Renders <paramref name="svg"/> (100 x 100 units) at <paramref name="pixels"/> across.</summary>
     public static ImageTexture Make(string svg, int pixels)

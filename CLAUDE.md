@@ -210,7 +210,7 @@ default-view `--screenshot` is the "does it start and look right" check.
   | `pass`      | soccer | a tap of LMB with the ball at the feet passes to the team-mate in front | tap pass, kicks, pass choice, ball contact |
   | `kick`      | soccer | hold and release LMB: half and full charges kick at their speeds | charged kicks, kick speeds, ball contact |
   | `team`      | soccer | Esc → cogwheel → Match → Play for switches the team (the figure, the view) and back | team switch, settings menu, soccer human |
-  | `kidmenu`   | soccer | Esc opens the kids' menu, a team pick resets the score and kicks off, the arrow and Esc resume, Esc in the cogwheel's menu goes back | kids' menu, settings menu, new match, mouse capture |
+  | `kidmenu`   | soccer | Esc opens the kids' menu, a team head restarts the match (score 0 : 0, kick-off) and closes the menu, the arrow and Esc resume, Esc in the cogwheel's menu goes back | kids' menu, settings menu, new match, mouse capture |
 
   Skip it entirely when the change is minimal, confined to shaders or
   rendering (the perf bench and screenshot diff cover those), a pure addition

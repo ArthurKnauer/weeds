@@ -43,8 +43,6 @@ public static class UiTheme
 
     /// <summary>Button: a big picture button of the kids' menu (<see cref="KidMenu"/>), its icon drawn on it.</summary>
     public const string KidButton = "KidButton";
-    /// <summary>Button: the kids' menu button of the team being played, framed in the accent colour.</summary>
-    public const string KidButtonPlayed = "KidButtonPlayed";
     /// <summary>Label: the short caption under a kids' menu button.</summary>
     public const string KidLabel = "KidLabel";
 
@@ -113,8 +111,7 @@ public static class UiTheme
         theme.SetFontSize("font_size", KidLabel, 30);
         theme.SetColor("font_color", KidLabel, Bright);
         theme.SetTypeVariation(KidButton, "Button");
-        theme.SetTypeVariation(KidButtonPlayed, "Button");
-        foreach ((string name, Color border, int width) in new[] { (KidButton, new Color(1f, 0.9f, 0.7f, 0.25f), 3), (KidButtonPlayed, Accent, 8) })
+        foreach ((string name, Color border, int width) in new[] { (KidButton, new Color(1f, 0.9f, 0.7f, 0.25f), 3) })
         {
             StyleBoxFlat Box(Color fill)
             {

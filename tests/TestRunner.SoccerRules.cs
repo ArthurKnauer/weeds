@@ -255,7 +255,7 @@ public partial class TestRunner
             Check(r.Delivered && !r.Flying && waited >= delay - 0.6f && waited <= delay + PoofTrail.MaxSeconds + 0.1f, $"the ball appeared on its spot after {waited:F2} s, not about {delay} s");
             Check(ghosts.Phase == GhostPhase.Patrol, $"the ghost went for an out ball: {ghosts.Phase}");
             Vector3 destination = pumpkins.RestartDestination(id)!.Value;
-            Check(body.GlobalPosition.DistanceTo(destination) < 0.01f && pumpkins.BallPosition(id) != null && body.Freeze, "delivered ball lost identity/position/protection");
+            Check(body.GlobalPosition.DistanceTo(destination) < 0.01f && pumpkins.BallPosition(id) != null && !body.Freeze, "delivered ball lost identity/position, or is frozen (it must stay simulated)");
             int placed = SoccerDribble.IndexOf(store, r.Taker);
             Check(placed >= 0 && SoccerRestart.Ready(store, (Vector2)WorldOrigin.Offset), "the taker was not put behind the spot");
             Check(poofs.Count == 4 && poofs.FindAll(a => a).Count == 2, $"puffs: {poofs.Count} ({poofs.FindAll(a => a).Count} appearing), expected 2 vanishing and 2 appearing");

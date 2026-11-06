@@ -19,7 +19,7 @@ public partial class Pumpkins
 
     /// <summary>
     /// A new match: every ball is let go and its goal glow, restart and touches cleared, and the first ball goes back on
-    /// the centre spot, at rest (the rest lie where they are). <see cref="Mobs.NewMatch"/> calls it with the mobs' refill.
+    /// the centre spot (the rest lie where they are). <see cref="Mobs.NewMatch"/> calls it with the mobs' refill.
     /// </summary>
     public void ResetMatch()
     {
@@ -50,7 +50,6 @@ public partial class Pumpkins
             Vector2 at = field.Centre - (Vector2)WorldOrigin.Offset;
             ball.Body.GlobalPosition = new Vector3(at.X, GroundHeight(at.X, at.Y) + PumpkinKicks.Radius, at.Y);
             ball.LastPosition = ball.Body.GlobalPosition;
-            ball.Body.Sleeping = true;
         }
     }
 
@@ -349,7 +348,7 @@ public partial class Pumpkins
     }
     public bool RestartTakerReady => Mobs.Store is MobStore store && SoccerRestart.Ready(store, (Vector2)WorldOrigin.Offset);
 
-    /// <summary>The same physical ball is set down gently; a restart remains frozen until its authorized kick.</summary>
+    /// <summary>The same physical ball is set down on the spot, at rest but simulated, for the restart's authorized kick.</summary>
     public void PlaceForRestart(int id)
     {
         Pumpkin? pumpkin = _pumpkins.Find(p => p.Id == id);
@@ -363,8 +362,7 @@ public partial class Pumpkins
         pumpkin.Scoring = -1f;
         pumpkin.Body.GlobalPosition = destination;
         pumpkin.Body.LinearVelocity = pumpkin.Body.AngularVelocity = Vector3.Zero;
-        pumpkin.Body.Sleeping = true;
-        pumpkin.Body.Freeze = true;
+        pumpkin.Body.Freeze = false;
         pumpkin.LastPosition = destination;
         pumpkin.Tracked = false;
         pumpkin.PatchBuilt = false;
@@ -380,7 +378,6 @@ public partial class Pumpkins
             // After a goal play starts the moment the ball is down: everyone ran to its spot meanwhile.
             store.Soccer.Restart = new();
             store.Soccer.BallDropped();
-            pumpkin.Body.Freeze = false;
         }
     }
 }

@@ -15,7 +15,8 @@ namespace Meadow;
 /// small height-field patch of the ground under it (<see cref="Ground"/>, boulders' tops
 /// included), rebuilt as it moves, and bounces off the player's body (a capsule following the
 /// player) and the skeletons' near it (<see cref="PlaceMobBodies"/>); flying into a skeleton at
-/// <see cref="StunSpeed"/> or faster stuns it. Pumpkins farther than <see cref="ActiveRadius"/> freeze once they lie still.
+/// <see cref="StunSpeed"/> or faster stuns it. It is always simulated: it never sleeps (a sleeping body is shoved along by the
+/// bodies at no speed, floating) and freezes only while carried or hanging in the goal it scored in.
 /// A scored ball stays visible until the ghost carries it to the centre spot (<see cref="PlaceForRestart"/>).
 /// Outside balls summon <see cref="Ghosts"/> through <see cref="OutsideField"/>; while carried they have
 /// no collisions and are excluded from hits, scoring, kicks and ordinary physics until <see cref="Drop"/>.
@@ -41,8 +42,6 @@ public partial class Pumpkins : Node3D
     [Export(PropertyHint.Range, "0,50,1")] public int BallCount { get; set; } = 1;
     [Export(PropertyHint.Range, "0,50,0.5")] public float BallSpacing { get; set; } = 15f;
     [Export(PropertyHint.Range, "0,30,0.5")] public float BallMargin { get; set; } = 5f;
-    /// <summary>Pumpkins farther than this (m) from the player freeze where they are, once they lie still.</summary>
-    [Export(PropertyHint.Range, "10,500,1")] public float ActiveRadius { get; set; } = 60f;
     /// <summary>
     /// The player's hit sends a pumpkin the way the camera looks (tilted <see cref="HitUpDegrees"/> up: none), at
     /// this speed (m/s; 1.5 times the 12 m arc it flew before), <see cref="AirHitFactor"/> times that with the
@@ -345,7 +344,7 @@ public partial class Pumpkins : Node3D
             Mass = Mass,
             PhysicsMaterialOverride = _material,
             ContinuousCd = true,
-            CanSleep = true,
+            CanSleep = false, // asleep, the bodies would push it without speed: it would float along (see the summary)
             LinearDampMode = RigidBody3D.DampMode.Replace,
             LinearDamp = 0.05f,
             AngularDampMode = RigidBody3D.DampMode.Replace,
@@ -376,7 +375,6 @@ public partial class Pumpkins : Node3D
         AddChild(patch);
         AddChild(body);
         body.GlobalTransform = new Transform3D(new Basis(Vector3.Up, yaw), position);
-        body.Sleeping = true; // lies where it was put, until kicked or hit
         // The pumpkins pick their chasers again in turn, not all in one frame.
         var pumpkin = new Pumpkin
         {
@@ -422,8 +420,6 @@ public partial class Pumpkins : Node3D
         _playerBody.GlobalPosition = Target.GlobalPosition + new Vector3(0f, 0.5f * height, 0f);
         _playerBody.CollisionLayer = Target.SoccerActive ? 0u : 1u;
         _playerBody.CollisionMask = Target.SoccerActive ? 0u : 1u;
-        Vector3 player = Target.GlobalPosition;
-        float activeSquared = ActiveRadius * ActiveRadius;
         PlaceMobBodies();
         if (Mobs.Store is MobStore demo)
             PoofFreezeDemo(demo, (float)delta);
@@ -437,15 +433,6 @@ public partial class Pumpkins : Node3D
             if (pumpkin.Scoring >= 0f || pumpkin.Carried || restart is { Delivered: true })
                 continue; // hanging in the goal, glowing (Glow), carried, or lying on its restart spot
             Vector3 p = pumpkin.Body.GlobalPosition;
-            // Far off it freezes, but only lying still: one in flight or rolling goes on until it rests
-            // (frozen in mid-air, it would hang there and count as still).
-            bool frozen = pumpkin.Body.Freeze;
-            bool active = new Vector2(p.X - player.X, p.Z - player.Z).LengthSquared() < activeSquared
-                || (!frozen && pumpkin.Still < RestSeconds);
-            if (frozen == active)
-                pumpkin.Body.Freeze = !active;
-            if (!active)
-                continue;
             BuildPatch(pumpkin);
             // A body moved into it (the skeletons' and the player's jump to where they are) can shoot it
             // out much faster than any kick: capped.
@@ -723,8 +710,6 @@ public partial class Pumpkins : Node3D
             pumpkin.SinceFlight += dt;
             bool slow = body.Freeze || body.Sleeping || body.LinearVelocity.LengthSquared() < RestSpeed * RestSpeed;
             pumpkin.Still = slow ? pumpkin.Still + dt : 0f;
-            if (pumpkin.Still >= RestSeconds && !body.Freeze && !body.Sleeping)
-                body.Sleeping = true; // at rest, also on a slope, until something moves it
             Vector3 at = body.GlobalPosition;
 
             PumpkinState state = pumpkin.Scoring >= 0f ? PumpkinState.Flying
@@ -918,10 +903,7 @@ public partial class Pumpkins : Node3D
         Vector3 force = SoccerDribble.Assist(body.GlobalPosition, body.LinearVelocity, AboveGround(body.GlobalPosition),
             store.Position[i], store.Soccer.DribbleDir, store.Velocity[i], body.Mass, gravity, Mobs.Soccer);
         if (force != Vector3.Zero)
-        {
-            body.Sleeping = false;
             body.ApplyCentralForce(force);
-        }
     }
 
     // Sends the pumpkin off at `velocity`, tumbling forward; until it lands it may fly that fast (SpeedCap).

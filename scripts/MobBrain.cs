@@ -62,6 +62,15 @@ public static class MobBrain
     public const float FieldReturnDistance = 10f, FieldReturnInset = 3f;
 
     /// <summary>
+    /// The mummy's own rule about the pitch (<see cref="KeepOffPitch"/>; docs/soccer.md): within <see cref="PitchAvoid"/> m of the
+    /// field's edge (or on it) it walks away until <see cref="PitchAvoidExtra"/> m farther out, and beyond
+    /// <see cref="PitchRange"/> m outside the field it walks back until <see cref="PitchRangeInset"/> m inside that, so it
+    /// stays in the band round the pitch (its spawn band, <see cref="MobSpawnSettings.FieldOutsideFrom"/>, lies between).
+    /// A decision, not a wall: nothing blocks its steps and a push or a knock can still carry it across.
+    /// </summary>
+    public const float PitchAvoid = 2f, PitchAvoidExtra = 2f, PitchRange = 40f, PitchRangeInset = 5f;
+
+    /// <summary>
     /// Advances every mob's action by <paramref name="dt"/> seconds and writes
     /// each one's wanted step into <see cref="MobStore.Desired"/> (zero unless
     /// it walks), each mob by its kind's settings (<paramref name="kinds"/>,
@@ -78,8 +87,8 @@ public static class MobBrain
     /// <see cref="MobKindSettings.NapWeight"/>); the player within its <see cref="MobKindSettings.WakeRadius"/>
     /// wakes a napping mummy (<see cref="MobAction.Woken"/>: it jumps up and walks away from the
     /// player), which goes before the startle: a jump farther off doesn't stir it. Its bonk on a
-    /// boulder or a wall round the pitch comes from <see cref="Resolve(MobStore, int, Vector2, MobKindSettings)"/>
-    /// and <see cref="HitWall"/>. Before all of these, the player's attack
+    /// boulder comes from <see cref="Resolve(MobStore, int, Vector2, MobKindSettings)"/>; round the pitch it keeps to its band
+    /// by its own rule (<see cref="KeepOffPitch"/>), no wall. Before all of these, the player's attack
     /// (<see cref="MobSenses.Attack"/>) stuns every mob of a kind with a
     /// <see cref="MobKindSettings.StunSeconds"/> (the skeleton and the zombie) whose body (<see cref="MobBody.Of"/>) it
     /// meets: <see cref="MobAction.Stunned"/>, on a timer, no turn or play, knocked
@@ -205,6 +214,8 @@ public static class MobBrain
                         hopRadius = 0f; // they never hop
                         break;
                     case MobKind.Mummy:
+                        if (KeepOffPitch(store, i, kindSettings, senses, lifted, dt))
+                            continue;
                         // Woken by the player close by, jumping or not: up, and away from the player.
                         if (action[i] == MobAction.Nap && toPlayer < kindSettings.WakeRadius * kindSettings.WakeRadius)
                         {
@@ -275,7 +286,7 @@ public static class MobBrain
                 case MobAction.Slide:
                     if (store.Left[i] == 0f)
                         events?.Add(MobEvent.Of(store, i, MobEventKind.Slid)); // its first step: the slide's sound
-                    done = !SoccerSlide.Move(store, i, dt, senses.Field, senses.WorldOffset);
+                    done = !SoccerSlide.Move(store, i, dt);
                     break;
                 case MobAction.Chase:
                     done = !SoccerDribble.Chase(store, i, senses, dt);
@@ -352,12 +363,52 @@ public static class MobBrain
             return false;
         if (!returning)
             Begin(store, i, MobAction.Return, 0f);
-        Vector2 home = field.Centre - world;
-        store.TargetHeading[i] = HeadingTo(home, store.Heading[i]);
+        WalkToward(store, i, kind, field.Centre - world, dt);
+        return true;
+    }
+
+    // Mob i, on a Return, turns toward `way` (XZ) and walks it, slowed while it is still turning.
+    private static void WalkToward(MobStore store, int i, MobKindSettings kind, Vector2 way, float dt)
+    {
+        store.TargetHeading[i] = HeadingTo(way, store.Heading[i]);
         store.Heading[i] = TurnToward(store.Heading[i], store.TargetHeading[i], Mathf.DegToRad(kind.Brain.TurnRateDegrees) * dt);
         Vector2 forward = Forward(store.Heading[i]);
-        float alignment = MathF.Max(0f, forward.Dot(home.Normalized()));
+        float alignment = MathF.Max(0f, forward.Dot(way.Normalized()));
         store.Desired[i] = forward * (MathF.Max(0f, kind.Brain.WalkSpeed) * dt * alignment);
+    }
+
+    /// <summary>
+    /// The mummy's rule about the pitch (<see cref="PitchAvoid"/>): too near the field, or on it, it walks away from it
+    /// (<see cref="MobAction.Return"/>: from the centre while on the field, else from the nearest point of it); too far out, it
+    /// walks back to the field's centre. Free to take a job only (<see cref="Overridable"/>, not mid-flight). Returns whether it
+    /// walks for this step. Without a field it does nothing.
+    /// </summary>
+    private static bool KeepOffPitch(MobStore store, int i, MobKindSettings kind, in MobSenses senses, float lifted, float dt)
+    {
+        bool returning = store.Action[i] == MobAction.Return;
+        if (senses.Field is not PlayingField field)
+        {
+            if (returning)
+                DrawNext(store, i, kind);
+            return false;
+        }
+        Vector2 world = store.Position[i] + senses.WorldOffset;
+        bool near = field.Contains(world, -(PitchAvoid + (returning ? PitchAvoidExtra : 0f)));
+        bool far = !field.Contains(world, -(PitchRange - (returning ? PitchRangeInset : 0f)));
+        if (!near && !far)
+        {
+            if (returning)
+                DrawNext(store, i, kind);
+            return false;
+        }
+        if (!returning && (lifted > 0f || !Overridable(store, i)))
+            return false;
+        if (!returning)
+            Begin(store, i, MobAction.Return, 0f);
+        Vector2 way = far ? field.Centre - world : field.Contains(world) ? world - field.Centre : world - field.Nearest(world);
+        if (way.LengthSquared() < 1e-8f)
+            way = Vector2.Right;
+        WalkToward(store, i, kind, way, dt);
         return true;
     }
 
@@ -389,27 +440,6 @@ public static class MobBrain
             return;
         }
         Resolve(store, i, actual, kind.Brain);
-    }
-
-    /// <summary>
-    /// Mob <paramref name="i"/> of <paramref name="kind"/> walked into a wall round the pitch
-    /// (<see cref="MobMotion.PitchWall"/>): it stays where it is (<paramref name="at"/>, scene XZ), and its walk
-    /// ends turning away from the wall, whose way in is <paramref name="into"/> (XZ): a mummy bonks and gets
-    /// dizzy first (<see cref="MobAction.Dizzy"/>, as at a boulder), then turns to a new heading in the
-    /// half-plane away from the wall; any other kind turns there at once. Either way the heading it ends
-    /// up on leads away from the wall, so it never walks into it again from there.
-    /// </summary>
-    public static void HitWall(MobStore store, int i, MobKindSettings kind, Vector2 at, Vector2 into)
-    {
-        float wall = HeadingTo(into, store.Heading[i]);
-        if (kind.Kind == MobKind.Mummy)
-            Bonk(store, i, kind, wall);
-        else
-        {
-            Begin(store, i, MobAction.Turn, 0f);
-            store.TargetHeading[i] = WrapAngle(wall + Mathf.Pi + MobRandom.Range(ref store.Rng[i], -Mathf.Pi / 2f, Mathf.Pi / 2f));
-        }
-        store.Position[i] = at;
     }
 
     // A mummy's bonk: dizzy for its drawn time, then a turn away from `into` (a heading: what it bonked on).

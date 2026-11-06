@@ -372,7 +372,7 @@ public partial class TestRunner
         Check(late.Soccer.KickOffReady, "the timeout didn't take the kick-off");
     }
 
-    [Test("Soccer: only the chaser leaves the field: a field player's step is cut at the touchline, one outside walks back in; a chaser runs out after the ball")]
+    [Test("Soccer: no wall at the touchline: field players keep to their spots inside it by themselves, one outside walks back in; a chaser runs out after the ball")]
     private static void SoccerStaysInside()
     {
         MobKindSettings[] kinds = MobKindSettings.Defaults();
@@ -402,7 +402,8 @@ public partial class TestRunner
             {
                 if (store.Role[i] < 0 || i == outside || store.Id[i] == store.Soccer.Chaser[SoccerTeams.TeamOf(store.Kind[i])])
                     continue;
-                Check(SoccerField.Contains(store.Position[i] + SoccerOffset, -1e-3f), $"{store.Kind[i]} {(SoccerRole)store.Role[i]} stepped out of the field: id={store.Id[i]}, action={store.Action[i]}, chaser={store.Soccer.Chaser[SoccerTeams.TeamOf(store.Kind[i])]}");
+                // No wall at the lines: spots are inside, so players stay near it (a push may carry one a little over a line).
+                Check(SoccerField.Contains(store.Position[i] + SoccerOffset, -1.5f), $"{store.Kind[i]} {(SoccerRole)store.Role[i]} strayed from the field: id={store.Id[i]}, action={store.Action[i]}, chaser={store.Soccer.Chaser[SoccerTeams.TeamOf(store.Kind[i])]}");
             }
         }
         Check(SoccerField.Contains(store.Position[outside] + SoccerOffset), "the one outside didn't walk back in");

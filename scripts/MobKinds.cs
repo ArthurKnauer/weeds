@@ -38,8 +38,8 @@ public static class MobKinds
 
     /// <summary>
     /// Whether <paramref name="kind"/> lives round the pitch, never on it (the mummy, docs/soccer.md): it spawns
-    /// in a band outside the field (<see cref="MobSpawnSettings.FieldOutsideFrom"/>), and the field's edge and an
-    /// outer one are walls to it (<see cref="MobMotion.PitchWall"/>).
+    /// in a band outside the field (<see cref="MobSpawnSettings.FieldOutsideFrom"/>), and its brain walks it away from
+    /// the field's edge and back from an outer limit (<see cref="MobBrain.PitchAvoid"/>): a rule, no wall.
     /// </summary>
     public static bool KeepsOffPitch(MobKind kind) => kind == MobKind.Mummy;
 

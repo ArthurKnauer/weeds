@@ -19,12 +19,12 @@ public enum MobAction : byte
     /// </summary>
     Startled,
     /// <summary>
-    /// The mummy walked into a boulder or a wall round the pitch (<see cref="MobMotion.PitchWall"/>): a short backward tilt (the bonk, the first
+    /// The mummy walked into a boulder: a short backward tilt (the bonk, the first
     /// <see cref="MobKindSettings.BonkSeconds"/>), then it stands spinning and wobbling, then
     /// it turns to a new heading away from what stopped it. <see cref="MobStore.Left"/> is the time
     /// (s) since the bonk and <see cref="MobStore.Cooldown"/> the time to go (both counted, so
     /// the pose knows where it is); <see cref="MobStore.TargetHeading"/> keeps the heading it
-    /// bonked on (at a wall, the way into it).
+    /// bonked on.
     /// </summary>
     Dizzy,
     /// <summary>

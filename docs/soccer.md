@@ -109,8 +109,8 @@ has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
   again beyond `StartMeters` 2 m; heading turns at `TurnRateDegrees`
   360 °/s; team-mates within `SeparationMeters` 2.5 m push off at
   `SeparationSpeed` 1.5 m/s. Each player's pace stat scales its speeds.
-  Only a team's chaser (and a restart's taker) leaves the field: anyone
-  else's step is cut at the lines, and one outside walks straight back.
+  No wall at the lines (task 13 of 2026-11-06): anyone can step out of the
+  field; every spot is inside it, and one outside walks straight back.
 - **The chaser**: per team the one that reaches the ball soonest
   (`SoccerPlay.Intercept`: a rolling ball where it can be met, a flying one
   where it lands), changed only for one sooner by both `ChaserShare` 20 %
@@ -280,7 +280,7 @@ has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
   and the bodies after the actual movement, so a blocked slide hits
   nothing far: the ball is knocked on along the slide at `SlideBallSpeed`
   12 m/s ±`SlideSpreadDegrees` 15°, once a slide; a body is stunned.
-  Non-chasers' slides stop at the lines.
+  Slides are not cut at the lines.
 - **NPCs slide** once per think, with `SlideChance` 0.35, when they are
   their team's chaser or presser, an opposing dribbler is
   `SlideMinMeters`–`SlideMaxMeters` (3–4 m) ahead within
@@ -628,18 +628,13 @@ at the top; for the polish tasks after revision 8, `docs/soccer-polish.md`.
   the teams' draws are unchanged, one by one in the band 5–25 m outside the
   field's edges (`MobSpawnSettings.FieldOutsideFrom`/`To`,
   `PlayingField.RandomPointAround`, uniform per area). `MobKinds.KeepsOffPitch`
-  (the mummy) gives them walls in `MobMotion.Step`, near the player or far:
-  the field widened by `MobMotion.PitchWall` (2 m), which they never step
-  into, and, my addition so they stay round the pitch instead of drifting
-  off over the minutes, the field widened by `PitchOuterWall` (40 m), which
-  they never step out of (`MobMotion.WallCrossed`; a mob on the wrong side of
-  a wall moves freely). A blocked step stays put and `MobBrain.HitWall` turns
-  it away: a mummy bonks and gets dizzy as at a boulder (the funny one), then
-  turns into the half-plane away from the wall, which never leads back into
-  it (the widened field is convex). `ReturnToField` stays the skeletal kinds'.
-  Tested first: *Mummy: round the pitch it never steps onto the field ...*
-  (40 mummies, 15 minutes, near and far) and *... walking straight at the
-  pitch it stops at its wall, bonks ...* failed before the walls, pass now.
+  (the mummy) gives them a rule in the brain (task 13 of 2026-11-06
+  replaced the walls that were here: no invisible walls): within
+  `MobBrain.PitchAvoid` (2 m) of the field, or on it, a mummy walks away
+  (`MobAction.Return`) until 2 m farther out; beyond `PitchRange` (40 m) it
+  walks back until 5 m inside that (`MobBrain.KeepOffPitch`). Nothing blocks
+  a step, so a mummy can be carried across the line and walks off again.
+  Tests: *Mummy: round the pitch it keeps to its band ...*.
 - **Nobody respawns in the field** (`Respawn` returns 0 there): the counts
   change only by a refill (an F7 count or seed change).
 - **Shader:** `shaders/mob_rig.gdshader` no longer reads `INSTANCE_CUSTOM`
@@ -740,11 +735,11 @@ at the top; for the polish tasks after revision 8, `docs/soccer-polish.md`.
   1 m, starting again beyond 2 m. Team-mates within 2.5 m push off at up to
   1.5 m/s. The rig plays the real velocity in its own frame; a test checks a
   sideways and a backward step come out as such (`RigState.Local`).
-- **Inside the field** (the user's addition): only a team's chaser leaves
-  the field; anyone else's step is cut at the lines (`field.Nearest`, so it
-  slides along), and one outside (knocked out by a stun, or a chaser that
-  lost the chase) walks straight back to its spot without the separation
-  push. Home spots keep 3 m inside, a presser's spot 1 m. `ReturnToField`
+- **Inside the field** (the user's addition, its wall removed in task 13 of
+  2026-11-06: no invisible walls): nobody's step is cut at the lines any
+  more; the spots are inside, and one outside (knocked out by a stun, or a
+  chaser that lost the chase) walks straight back to its spot without the
+  separation push. Home spots keep 3 m inside, a presser's spot 1 m. `ReturnToField`
   (10 m out) stays as the safety net. A chaser running onto a ball outside
   the field is still a `Kick`, not limited.
 - **The kick (until task 3):** `SoccerTeams.Aim`: at the goal attacked within
@@ -871,8 +866,8 @@ at the top; for the polish tasks after revision 8, `docs/soccer-polish.md`.
 - NPCs attempt tackles once per team think, with probability 0.35: a chaser or
   presser facing an opposing dribbler 3–4 m ahead, within 55 degrees, with a
   reachable ball. No tackles during kick-off, at a teammate, or on cooldown.
-  A sliding chaser keeps its job through recovery; non-chaser slide movement
-  is cut at the field boundary, preserving task 2's touchline rule.
+  A sliding chaser keeps its job through recovery; slide movement is not cut
+  at the field boundary (it was, until task 13 of 2026-11-06).
 - NPC tackle/ball hits cannot restart an existing stun. Immunity lasts
   throughout it and for 0.9 s after recovery, preventing stun chains. Death's
   explicit attack retains its earlier ability to restart a stun.
@@ -1005,7 +1000,7 @@ The user played the revision above and asked for these changes.
   circle. Never stunned (`MobBrain.StunFrom` and the attack hit skip
   `HumanId`). Its slide's burst is `SoccerSettings.PlayerSlideSpeed`, 24 m/s
   (the NPCs' 12; F7 → Mobs → Soccer → Slide tackles, *your slide burst
-  speed*), and isn't cut at the lines. NPCs keep their touchline rule.
+  speed*), and isn't cut at the lines (nor are the NPCs').
 - **The charge animation**: taking the dribble (`SoccerDribble.Take`)
   cancelled the kick, so the human's charge dropped to 0 whenever it reached
   the ball while holding LMB (a short raise, then nothing). The human's

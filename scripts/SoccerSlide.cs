@@ -42,21 +42,13 @@ public static class SoccerSlide
     }
 
     /// <summary>Integrates the linear slowdown exactly, including a step crossing into recovery. Heading stays fixed.</summary>
-    public static bool Move(MobStore store, int i, float dt, PlayingField? field = null, Vector2 worldOffset = default)
+    public static bool Move(MobStore store, int i, float dt)
     {
         SoccerSettings s = store.Soccer.Settings;
         float duration = Duration(s), before = store.Left[i], after = before + MathF.Max(0f, dt);
         float a = Math.Clamp(before, 0f, duration), b = Math.Clamp(after, 0f, duration);
         float metres = Speed(store, i) * ((b - a) - (b * b - a * a) / (2f * duration));
         store.Desired[i] = MobBrain.Forward(store.Heading[i]) * MathF.Max(0f, metres);
-        if (field != null)
-        {
-            int team = SoccerTeams.TeamOf(store.Kind[i]);
-            Vector2 at = store.Position[i] + worldOffset;
-            bool chaser = (team >= 0 && store.Id[i] == store.Soccer.Chaser[team]) || store.Id[i] == store.Soccer.HumanId;
-            if (!chaser && field.Contains(at) && !field.Contains(at + store.Desired[i]))
-                store.Desired[i] = field.Nearest(at + store.Desired[i]) - at;
-        }
         store.Left[i] = after;
         return after < duration + MathF.Max(0f, s.SlideGetUpSeconds);
     }

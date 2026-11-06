@@ -644,9 +644,8 @@ public static class SoccerTeams
     /// <see cref="MobStore.Spot"/>): at a jog, at a run when farther than <see cref="SoccerSettings.FarMeters"/> (or
     /// chasing a ball in the air, or pressing), slowing near it, stopping within <see cref="SoccerSettings.StopMeters"/>
     /// and starting again only beyond <see cref="SoccerSettings.StartMeters"/> (<see cref="MobStore.Left"/> 1 while it
-    /// stands settled); pushed off team-mates within <see cref="SoccerSettings.SeparationMeters"/>. Only its team's chaser
-    /// (after a ball in the air) may step out of the field: anyone else's step is cut at the lines, and one already
-    /// outside walks straight back to its spot (inside). Its heading turns at
+    /// stands settled); pushed off team-mates within <see cref="SoccerSettings.SeparationMeters"/>. No wall at the lines: its spots are
+    /// inside the field, and one outside it (knocked, pushed, a chase that ended) walks straight back to its spot. Its heading turns at
     /// <see cref="SoccerSettings.TurnRateDegrees"/> toward the ball (so it steps sideways and backwards), or, running
     /// far, toward where it runs. False without a field: it has nowhere to go.
     /// </summary>
@@ -694,10 +693,8 @@ public static class SoccerTeams
         bool inside = field.Contains(at);
         if (inside || chasing)
             step += Separation(store, i, settings) * dt;
-        // Only the chaser may leave the field after the ball: anyone else's step is cut at the lines (sliding
-        // along them), and one outside (knocked out, or no longer chasing) walks straight back to its spot.
-        if (inside && !chasing && !field.Contains(at + step))
-            step = field.Nearest(at + step) - at;
+        // No wall at the lines: every spot lies inside the field, so a player goes there by itself; one outside (knocked
+        // out, pushed, or no longer chasing) walks straight back to its spot, without the separation push.
         store.Desired[i] = step;
 
         Vector2 look = far && step != Vector2.Zero ? step

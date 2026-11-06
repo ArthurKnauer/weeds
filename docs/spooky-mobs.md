@@ -344,12 +344,9 @@ Measured in Blender 5.2 on 2026-11-01:
   within 4 m of a napping mummy, it is *startled*: it jumps up with a hop
   and walks away from the player. Since 2026-11-05 six of them wander
   round the pitch (`Mobs.MummyCount`), spawned in the band 5–25 m outside
-  its edges (`MobSpawnSettings.FieldOutsideFrom`/`To`), and never onto it:
-  the field widened by 2 m and widened by 40 m are walls to them
-  (`MobMotion.PitchWall`, `PitchOuterWall`, near the player or far); a
-  walk into one is blocked and bonks it like a boulder (the dizziness,
-  then a heading away from the wall). They are never sent back onto the
-  field (`MobAction.Return` is the skeletons' and zombies').
+  its edges (`MobSpawnSettings.FieldOutsideFrom`/`To`), and keep off it by a
+  rule, not a wall: within 2 m of the field a mummy walks away
+  (`MobBrain.KeepOffPitch`, `MobAction.Return`), and beyond 40 m it walks back.
 - **Tree:** removed on 2026-11-05 for the soccer plan (`docs/soccer.md`).
   (It crept towards the player while nobody watched it.)
 - **Startle.** A player jump within 6 m makes a mummy hop once; the

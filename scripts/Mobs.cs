@@ -30,7 +30,7 @@ namespace Meadow;
 /// <see cref="NearRadius"/> a mob slides along the boulders (<see cref="IObstacles"/>)
 /// and stands on <see cref="Ground"/> (the boulders' node, so it can climb low ones),
 /// and the kinds that collide (the skeleton and the zombie) push each other apart and out of the
-/// player (<see cref="MobCollision"/>); the mummies keep off the pitch (<see cref="MobMotion.PitchWall"/>). Farther away a mob moves freely and looks up
+/// player (<see cref="MobCollision"/>); the mummies keep off the pitch by their own rule (<see cref="MobBrain.PitchAvoid"/>), no wall. Farther away a mob moves freely and looks up
 /// the <see cref="Terrain"/> height only, every <see cref="FarUpdateInterval"/> frames
 /// in staggered groups. <see cref="MobBrain.Resolve"/> takes where each one ended up.</item>
 /// <item><see cref="MobSpawning.Respawn"/> replaces the mobs that left the

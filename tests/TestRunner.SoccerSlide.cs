@@ -198,7 +198,7 @@ public partial class TestRunner
         Check(victim.SlideImmune[0] == 0f && MobBrain.StunFrom(victim, 0, kinds[0], Vector2.Left, Vector2.Right), "immunity never expired");
     }
 
-    [Test("Slide: a non-chaser stops at the pitch boundary; the chaser can follow the ball outside")]
+    [Test("Slide: no wall at the pitch boundary, chaser or not: the whole burst is wanted")]
     private static void SlidePitchBoundary()
     {
         foreach (bool chaser in new[] { false, true })
@@ -207,9 +207,9 @@ public partial class TestRunner
             store.Position[0] = SoccerField.At(0.5f, 0.999f) - SoccerOffset;
             store.Soccer.Chaser[0] = chaser ? store.Id[0] : PumpkinKicks.NoHitter;
             SoccerSlide.Begin(store, 0, SoccerField.Across);
-            SoccerSlide.Move(store, 0, 0.2f, SoccerField, SoccerOffset);
+            SoccerSlide.Move(store, 0, 0.2f);
             bool inside = SoccerField.Contains(store.Position[0] + store.Desired[0] + SoccerOffset, -1e-3f);
-            Check(inside != chaser, $"chaser={chaser}, inside={inside}");
+            Check(!inside && store.Desired[0].Length() > 1f, $"chaser={chaser}: the slide was cut at the line (inside={inside}, {store.Desired[0].Length():F2} m)");
         }
     }
 

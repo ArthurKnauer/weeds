@@ -389,75 +389,78 @@ public partial class TestRunner
     private static readonly PlayingField WallField = new(new Vector2(40f, -25f), 0.4f, 105f, 68f);
     private static readonly Vector2 WallOffset = new(15f, 5f);
 
-    /// <summary>Where a mummy at <paramref name="scene"/> stands from the pitch's walls (m): inside the inner one (≥ 0 keeps off it) and the outer one.</summary>
-    private static (float Inner, float Outer) WallGaps(Vector2 scene)
+    /// <summary>Where a mummy at <paramref name="scene"/> stands from the pitch (m, ≥ 0: off the field) and inside the outer limit.</summary>
+    private static (float Off, float Inside) PitchGaps(Vector2 scene)
     {
         Vector2 world = scene + WallOffset;
-        float inner = world.DistanceTo(WallField.Nearest(world, MobMotion.PitchWall));
+        float off = world.DistanceTo(WallField.Nearest(world)) * (WallField.Contains(world) ? -1f : 1f);
         Vector2 d = world - WallField.Centre;
-        float outer = MathF.Min(0.5f * WallField.Length + MobMotion.PitchOuterWall - MathF.Abs(d.Dot(WallField.Along)),
-            0.5f * WallField.Width + MobMotion.PitchOuterWall - MathF.Abs(d.Dot(WallField.Across)));
-        return (inner, outer);
+        float inside = MathF.Min(0.5f * WallField.Length + MobBrain.PitchRange - MathF.Abs(d.Dot(WallField.Along)),
+            0.5f * WallField.Width + MobBrain.PitchRange - MathF.Abs(d.Dot(WallField.Across)));
+        return (off, inside);
     }
 
-    [Test("Mummy: round the pitch it never steps onto the field (2 m margin) nor out beyond 40 m, near the player or far; it bonks at the walls, and nothing sends it onto the pitch")]
+    [Test("Mummy: round the pitch it keeps to its band by its own rule, no wall (never on the field, back from 40 m out), near the player or far")]
     private static void MummyKeepsOffThePitch()
     {
         var settings = new MobSpawnSettings { Field = WallField, FieldCounts = [0, 0, 40] };
         MobStore store = MobSpawning.Refill(null, settings, Vector2.Zero, 23, WallOffset);
         MobKindSettings[] kinds = MobKindSettings.Defaults();
         MobKindSettings mummy = kinds[(int)MobKind.Mummy];
-        mummy.NapWeight = 0f; // awake, walking: more steps at the walls
+        mummy.NapWeight = 0f; // awake, walking: more steps at the edges
         var ground = new PlaneGround();
-        // Some mummies within 40 m of the player (they slide along the boulders), the rest far (they move freely).
         var motion = new MobMotion(ground, new OpenObstacles(), ground, new MobMotionSettings { NearRadius = 40f });
         Vector2 player = WallField.At(0.5f, 1f) + WallField.Across * 10f - WallOffset;
         var senses = new MobSenses { Player = player, PlayerRadius = 0.3f, Field = WallField, WorldOffset = WallOffset };
         const float dt = 1f / 20f;
-        int bonks = 0;
-        Span<bool> dizzy = stackalloc bool[store.Count];
+        int turnedAway = 0;
+        float closest = float.MaxValue;
         for (int step = 0; step < 20 * 60 * 15; step++) // 15 minutes
         {
-            for (int i = 0; i < store.Count; i++)
-                dizzy[i] = store.Action[i] == MobAction.Dizzy;
             motion.Step(store, kinds, senses, dt);
             for (int i = 0; i < store.Count; i++)
             {
-                (float inner, float outer) = WallGaps(store.Position[i]);
-                Check(inner > -1e-3f && outer > -1e-3f,
-                    $"step {step}: mummy {i} at {store.Position[i] + WallOffset} crossed a wall ({inner:F3} m outside the inner one, {outer:F3} m inside the outer one)");
-                Check(store.Action[i] != MobAction.Return, $"step {step}: mummy {i} was sent back to the field");
-                bonks += !dizzy[i] && store.Action[i] == MobAction.Dizzy ? 1 : 0;
+                (float off, float inside) = PitchGaps(store.Position[i]);
+                closest = MathF.Min(closest, off);
+                Check(off > 0f && inside > -1f, $"step {step}: mummy {i} at {store.Position[i] + WallOffset} is {off:F2} m off the field and {inside:F2} m inside the outer limit");
+                turnedAway += store.Action[i] == MobAction.Return ? 1 : 0;
             }
         }
-        Check(bonks > 40, $"only {bonks} bonks in 15 minutes of 40 mummies: the walls are barely tested");
+        Check(turnedAway > 40, $"only {turnedAway} steps of walking away from the pitch in 15 minutes of 40 mummies: the rule is barely tested");
+        Check(closest < MobBrain.PitchAvoid + 0.5f, $"the closest a mummy came to the field was {closest:F2} m: nobody reached the rule's distance");
     }
 
-    [Test("Mummy: walking straight at the pitch it stops at its wall, bonks, spins dizzily and walks off away from it")]
-    private static void MummyBonksAtThePitch()
+    [Test("Mummy: walking straight at the pitch it turns away at 2 m from it, with no wall to bonk on, and a push over the line is walked off")]
+    private static void MummyTurnsAwayFromThePitch()
     {
         float into = MobBrain.HeadingTo(-WallField.Across, 0f);
         foreach (float slant in new[] { 0f, 0.6f, -1.2f })
         {
-            // 5 m outside the field's long side, walking at it (straight, or slanting along it).
             Vector2 start = WallField.At(0.3f, 1f) + WallField.Across * 5f - WallOffset;
             (MobStore store, MobKindSettings[] kinds) = MummyAt(start, MobAction.Walk, 30f, MobBrain.WrapAngle(into + slant));
             var ground = new PlaneGround();
             var motion = new MobMotion(ground, new OpenObstacles(), ground, new MobMotionSettings { NearRadius = 1e4f });
             var senses = NoPlayer with { Field = WallField, WorldOffset = WallOffset };
             int frames = 0;
-            while (store.Action[0] == MobAction.Walk && frames++ < 60 * 20)
+            while (store.Action[0] != MobAction.Return && frames++ < 60 * 20)
                 motion.Step(store, kinds, senses, MummyDt);
-            Check(store.Action[0] == MobAction.Dizzy, $"slant {slant}: walking at the pitch the mummy does {store.Action[0]}, expected a bonk");
-            float gap = WallGaps(store.Position[0]).Inner;
-            Check(gap >= 0f && gap < 0.8f * MummyDt + 1e-3f, $"slant {slant}: it bonked {gap:F3} m from the wall, expected right at it");
-            while (store.Action[0] == MobAction.Dizzy && frames++ < 60 * 30)
+            float gap = PitchGaps(store.Position[0]).Off;
+            Check(store.Action[0] == MobAction.Return && MathF.Abs(gap - MobBrain.PitchAvoid) < 0.1f, $"slant {slant}: {store.Action[0]} at {gap:F2} m from the pitch, expected to turn away at {MobBrain.PitchAvoid} m");
+            while (store.Action[0] == MobAction.Return && frames++ < 60 * 40)
                 motion.Step(store, kinds, senses, MummyDt);
-            Check(store.Action[0] == MobAction.Turn, $"slant {slant}: after the dizziness it does {store.Action[0]}, expected a turn");
-            Vector2 world = store.Position[0] + WallOffset;
-            Vector2 away = (world - WallField.Nearest(world, MobMotion.PitchWall)).Normalized();
-            Check(MobBrain.Forward(store.TargetHeading[0]).Dot(away) > -1e-4f,
-                $"slant {slant}: it turns to {Mathf.RadToDeg(store.TargetHeading[0]):F0}°, back into the wall");
+            float away = PitchGaps(store.Position[0]).Off;
+            Check(store.Action[0] != MobAction.Return && away > MobBrain.PitchAvoid + MobBrain.PitchAvoidExtra - 0.3f, $"slant {slant}: walked off to {away:F2} m, action {store.Action[0]}");
+        }
+        // Put on the pitch (a push, a knock): it walks off, in no wall's way.
+        {
+            Vector2 start = WallField.At(0.5f, 0.9f) - WallOffset;
+            (MobStore store, MobKindSettings[] kinds) = MummyAt(start, MobAction.Walk, 30f, 0f);
+            var ground = new PlaneGround();
+            var motion = new MobMotion(ground, new OpenObstacles(), ground, new MobMotionSettings { NearRadius = 1e4f });
+            var senses = NoPlayer with { Field = WallField, WorldOffset = WallOffset };
+            for (int n = 0; n < 60 * 120; n++)
+                motion.Step(store, kinds, senses, MummyDt);
+            Check(PitchGaps(store.Position[0]).Off > 0f, $"a mummy put on the pitch is still on it after 2 minutes ({PitchGaps(store.Position[0]).Off:F2} m)");
         }
     }
 }

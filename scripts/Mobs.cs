@@ -62,6 +62,12 @@ public partial class Mobs : Node3D, IBodies
     [Export(PropertyHint.Range, "0,500,1")] public int ZombieCount { get => FieldCount(MobKind.Zombie); set => SetFieldCount(MobKind.Zombie, value); }
     [Export(PropertyHint.Range, "0,500,1")] public int MummyCount { get => FieldCount(MobKind.Mummy); set => SetFieldCount(MobKind.Mummy, value); }
 
+    /// <summary>
+    /// The test map (<c>--test-map</c>, scenes/test_map.tscn): only the human's skeleton and the ball in the field, no other
+    /// players and no Death round it (<see cref="MobSpawnSettings.Solo"/>); a change fills the field anew.
+    /// </summary>
+    [Export] public bool Solo { get => _spawn.Solo; set => Respawning(_spawn.Solo, value, v => _spawn.Solo = v); }
+
     private int FieldCount(MobKind kind) => _spawn.FieldCounts[(int)kind];
     private void SetFieldCount(MobKind kind, int value) => Respawning(_spawn.FieldCounts[(int)kind], value, v => _spawn.FieldCounts[(int)kind] = Math.Max(0, v));
 
@@ -265,11 +271,13 @@ public partial class Mobs : Node3D, IBodies
         if (int.TryParse(CommandLine.Value("--mob-count"), out int count))
             Count = count;
         MobSpawning.ApplyFlags(_spawn, OS.GetCmdlineUserArgs());
+        if (CommandLine.Has("--test-map"))
+            Solo = true;
 
         _store = new MobStore(Math.Max(0, Count), Seed);
         if (Goals != null)
             Goals.FieldPlaced += OnFieldPlaced;
-        if (Goals != null) AddChild(new DeathWalker { Name = "DeathWalker", Goals = Goals, Ground = Ground });
+        if (Goals != null && !Solo) AddChild(new DeathWalker { Name = "DeathWalker", Goals = Goals, Ground = Ground });
         StandardMaterial3D material = MobMesh.Material(); // one for all kinds
         Rid scenario = GetWorld3D().Scenario;
         for (int k = 0; k < MobKinds.Count; k++)

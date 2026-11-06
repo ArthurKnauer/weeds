@@ -65,6 +65,11 @@ public sealed class MobSpawnSettings
     /// </summary>
     public PlayingField? Field { get; set; }
     public int[] FieldCounts { get; set; } = [11, 11, 6];
+    /// <summary>
+    /// The test map (<c>--test-map</c>, <see cref="Mobs.Solo"/>): the field holds only the human's figure, one skeleton
+    /// in its slot (<see cref="SoccerRole.LeftCentreMid"/>), no goalies, no zombies, no mummies; <see cref="FieldCounts"/> is ignored.
+    /// </summary>
+    public bool Solo { get; set; }
     public float FieldMargin { get; set; } = 3f;
     public float FieldOutsideFrom { get; set; } = 5f;
     public float FieldOutsideTo { get; set; } = 25f;
@@ -74,6 +79,8 @@ public sealed class MobSpawnSettings
         get
         {
             int total = 0;
+            if (Solo)
+                return 1;
             foreach (int count in FieldCounts)
                 total += Math.Max(0, count);
             return total;
@@ -220,6 +227,11 @@ public static class MobSpawning
     {
         store.Clear(seed);
         store.Soccer.KickOff(firstKickOff);
+        if (settings.Solo)
+        {
+            AddFieldPlayer(store, field, MobKind.Skeleton, (int)SoccerRole.LeftCentreMid, firstKickOff, worldOffset);
+            return;
+        }
         Span<int> players = stackalloc int[MobKinds.Count];
         for (int k = 0; k < MobKinds.Count && k < settings.FieldCounts.Length; k++)
             players[k] = Math.Max(0, settings.FieldCounts[k]);
@@ -247,11 +259,7 @@ public static class MobSpawning
                     store.Add(anywhere - worldOffset, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi), (MobKind)k);
                     continue;
                 }
-                Vector2 at = SoccerTeams.KickOffSpot(field, team, role, team == firstKickOff);
-                float facing = MobBrain.HeadingTo(-MobGoalie.GoalOf(field, SoccerTeams.Attacks(team)).Inward, 0f);
-                int i = store.Add(at - worldOffset, facing, (MobKind)k);
-                store.Role[i] = role;
-                store.Spot[i] = at;
+                AddFieldPlayer(store, field, (MobKind)k, role, firstKickOff, worldOffset);
             }
         }
         for (int k = 0; k < MobKinds.Count; k++)
@@ -264,6 +272,17 @@ public static class MobSpawning
                 store.Add(at - worldOffset, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi), (MobKind)k);
             }
         }
+    }
+
+    // A field player of `kind` in `role`, at its kick-off spot facing the goal its team attacks.
+    private static void AddFieldPlayer(MobStore store, PlayingField field, MobKind kind, int role, int firstKickOff, Vector2 worldOffset)
+    {
+        int team = SoccerTeams.TeamOf(kind);
+        Vector2 at = SoccerTeams.KickOffSpot(field, team, role, team == firstKickOff);
+        float facing = MobBrain.HeadingTo(-MobGoalie.GoalOf(field, SoccerTeams.Attacks(team)).Inward, 0f);
+        int i = store.Add(at - worldOffset, facing, kind);
+        store.Role[i] = role;
+        store.Spot[i] = at;
     }
 
     // Goal `goal`'s goalie, of the kind that keeps it, at home facing the field.

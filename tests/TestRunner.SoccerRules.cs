@@ -43,6 +43,24 @@ public partial class TestRunner
         Check(reverse.Kind == SoccerRestartKind.Corner && reverse.Team == 0, "opposite goal's corner wrong");
     }
 
+    [Test("Soccer rules: the test map holds only the human's skeleton, and it takes every restart, the empty team's too")]
+    private static void SoccerSoloMap()
+    {
+        var settings = new MobSpawnSettings { Field = SoccerField, Solo = true };
+        MobStore store = MobSpawning.Refill(null, settings, Vector2.Zero, 3, SoccerOffset);
+        Check(store.Count == 1 && store.Kind[0] == MobKind.Skeleton && store.Role[0] == (int)SoccerRole.LeftCentreMid && store.Goal[0] < 0,
+            $"the test map holds {store.Count} mobs, the first a {store.Kind[0]} in role {store.Role[0]}");
+        Check(SoccerHuman.Select(store, 0) == 0, "the skeleton is not the human's figure");
+        // The zombies' kick-in and goal kick: nobody of theirs, so the skeleton takes them for its team.
+        var kickIn = SoccerRestart.Plan(SoccerField, SoccerField.Centre, SoccerField.At(0.5f, 1.1f), 0, 7);
+        SoccerRestart.Start(store, kickIn, SoccerOffset);
+        Check(kickIn.Taker == store.Id[0] && kickIn.Team == 0, $"kick-in taker {kickIn.Taker}, team {kickIn.Team}");
+        var goalKick = SoccerRestart.Plan(SoccerField, SoccerField.Centre, SoccerField.At(-0.2f, 0.2f), 0, 7);
+        Check(goalKick.Kind == SoccerRestartKind.GoalKick && goalKick.Team == 1, "not the zombies' goal kick");
+        SoccerRestart.Start(store, goalKick, SoccerOffset);
+        Check(goalKick.Taker == store.Id[0] && goalKick.Team == 0, $"goal kick taker {goalKick.Taker}, team {goalKick.Team}");
+    }
+
     [Test("Soccer rules: restart taker moves outside and only that player may kick once the ball is placed")]
     private static void SoccerRestartRestriction()
     {

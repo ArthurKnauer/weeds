@@ -10,6 +10,7 @@ namespace Meadow;
 ///
 /// <list type="bullet">
 /// <item>`--team=skeleton|zombie`: choose the human team; otherwise random on each launch (<see cref="Mobs"/>).</item>
+/// <item>`--test-map`: only the player (a skeleton) and the ball in the field, no other players (<see cref="Mobs.Solo"/>).</item>
 /// <item>`--spectator`: keep the legacy Death/free camera; grass benches do so automatically (<see cref="PlayerController"/>).</item>
 /// <item>`--pos=X,Z`, `--yaw=DEG`, `--pitch=DEG`: start pose in world metres and degrees (<see cref="PlayerController"/>).</item>
 /// <item>`--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>

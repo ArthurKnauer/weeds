@@ -165,6 +165,17 @@ public static class SoccerRestart
                 nearest = distance; restart.Taker = store.Id[i];
             }
         }
+        // A team with nobody to take it (the test map has no zombies) hands the restart to the nearest player of the other.
+        if (restart.Kind != SoccerRestartKind.Centre && SoccerDribble.IndexOf(store, restart.Taker) < 0)
+            for (int i = 0; i < store.Count; i++)
+            {
+                float distance = (store.Position[i] + offset).DistanceSquaredTo(restart.Waiting);
+                if (store.Role[i] >= 0 && distance < nearest)
+                {
+                    nearest = distance; restart.Taker = store.Id[i]; restart.Team = SoccerTeams.TeamOf(store.Kind[i]);
+                    store.Soccer.Possession.Team = restart.Team;
+                }
+            }
         store.Soccer.Thinking = 0f;
     }
 

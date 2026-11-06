@@ -10,7 +10,7 @@ public partial class Mobs
     private bool _humanEnabled;
     public void SelectHumanTeam(int team)
     {
-        _humanTeam = Math.Clamp(team, 0, 1);
+        _humanTeam = Solo ? 0 : Math.Clamp(team, 0, 1); // the test map has only a skeleton
         _humanEnabled = true;
         if (_store == null || _spawn.Field == null) return;
         if (SoccerHuman.Select(_store, _humanTeam) < 0) return;
@@ -26,7 +26,7 @@ public partial class Mobs
     /// </summary>
     public void NewMatch(int team)
     {
-        _humanTeam = Math.Clamp(team, 0, 1);
+        _humanTeam = Solo ? 0 : Math.Clamp(team, 0, 1); // the test map has only a skeleton
         _humanEnabled = true;
         _refill = true;
         GetNodeOrNull<Pumpkins>("Pumpkins")?.ResetMatch();
@@ -41,12 +41,12 @@ public partial class Mobs
         get { DecideHuman(); return _humanEnabled ? _humanTeam : SoccerMatch.FirstKickOff; }
     }
 
-    // The human's team (the flag, else random; the skeletons in an automated run) and whether there is a human.
+    // The human's team (the flag, else random; the skeletons in an automated run or on the test map) and whether there is a human.
     private void DecideHuman()
     {
         if (_humanTeam >= 0) return;
         _humanEnabled = !CommandLine.Has("--spectator") && CommandLine.Value("--bench") == null;
-        _humanTeam = CommandLine.Value("--team") switch
+        _humanTeam = Solo ? 0 : CommandLine.Value("--team") switch
         {
             "skeleton" => 0, "zombie" => 1,
             _ => CommandLine.AutomatedRun ? 0 : Random.Shared.Next(2),

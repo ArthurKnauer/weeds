@@ -65,6 +65,7 @@ in exports (`ExportDebug`, `ExportRelease`); give an export preset the exclude f
 Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment lists them too):
 
 - `--team=skeleton|zombie`: choose the human team for this launch.
+- `--test-map`: only you (a skeleton) and the ball on the pitch, no other players; also `scenes/test_map.tscn` (F6 in the editor).
 - `--spectator`: use the legacy Death/free camera instead of a team slot (grass benches do this automatically).
 - `--pos=-48,-14 --yaw=150 --pitch=-10`: start pose in world metres and degrees.
 - `--spectator --fly=75`: start flying 75 m above the ground (with `--pitch=-89`: the whole pitch from above).

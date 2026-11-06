@@ -17,9 +17,9 @@ namespace Meadow;
 /// A scored ball (<see cref="Pumpkins.OutsideField"/>, raised only after a goal: balls out of play are teleported to
 /// their restart spot instead, 2026-11-05) it fetches: it grabs the ball, carries it at its face to the centre spot and
 /// sets it down there, then fetches the nearest other waiting ball, and with none left goes back to circling.
-/// It sings (<see cref="GhostVoice"/>) the refrain of "Schni Schna Schnappi" on a loop
-/// (<see cref="GhostSynth.Schnappi"/>), rendered in the background at start; it starts singing once
-/// they are ready.
+/// It is silent: its song (<see cref="GhostVoice"/>, the refrain of "Schni Schna Schnappi" on a loop,
+/// <see cref="GhostSynth.Schnappi"/>) is still rendered in the background at start, but switched off at the
+/// user's request (<see cref="Sing"/> is not called).
 /// </summary>
 public partial class Ghosts : Node3D
 {

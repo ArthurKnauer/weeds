@@ -77,7 +77,8 @@ public static class SoccerHuman
         SoccerMatch match = store.Soccer;
         SoccerSettings s = match.Settings;
         SoccerHumanInput input = match.HumanInput;
-        // As a restart's taker too it moves only under its input: the ghost brings the ball, it walks up and kicks it in.
+        // As a restart's taker too it moves only under its input: it and the ball are teleported to the spot
+        // (Pumpkins.TeleportForRestart), and it kicks the ball in when it likes.
         store.Action[i] = match.Dribbler == store.Id[i] ? MobAction.Dribble : MobAction.Play;
         store.Heading[i] = MobBrain.TurnToward(store.Heading[i], input.Heading, Mathf.DegToRad(s.TurnRateDegrees) * dt);
         store.Desired[i] = input.Move.LimitLength(1f) * (s.RunSpeed * SoccerHuman.Pace(store, i) * dt);

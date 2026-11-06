@@ -291,7 +291,23 @@ public partial class SettingsMenu : Control
             if (Player.Bodies is Mobs mobs) mobs.SelectHumanTeam(team);
         });
         _team.Name = "HumanTeam";
-        match.AddChild(new Label { Text = "A random team is chosen each launch.\nWASD move · hold/release LMB to kick · RMB slide\nAim down for a low kick, up for a lob.\nWait for the ghost to place restart balls.", AutowrapMode = TextServer.AutowrapMode.WordSmart });
+        match.AddChild(new Label { Text = "A random team is chosen each launch.", AutowrapMode = TextServer.AutowrapMode.WordSmart });
+        AddHeader(match, "Controls");
+        match.AddChild(new Label
+        {
+            Text = "WASD move · the mouse aims · Space jump and head\n"
+                + "Tap LMB: pass to a team-mate where you look\n"
+                + "Hold LMB to charge, release to kick: aim down for a low drive, up for a lob\n"
+                + "RMB slide · B ball debug view",
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        });
+        AddHeader(match, "Restarts");
+        match.AddChild(new Label
+        {
+            Text = "Out of play, the ball and its taker vanish in a puff of smoke after 2 s and appear on the spot: "
+                + "if it's yours, kick it in when you like. After a goal the ghost brings the ball back to the centre.",
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        });
         VBoxContainer world = AddTab(tabs, "World");
         _timeOfDay = AddSlider(world, "Time of day", 0.0, 24.0, 0.05, v =>
         {

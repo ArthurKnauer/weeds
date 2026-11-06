@@ -18,7 +18,7 @@ public enum SoccerPhase : byte
 /// <summary>
 /// Which team has the ball (docs/soccer.md, task 2): the team whose player touched it last (a kick, the
 /// goalie's included), once that touch has stood for <see cref="SoccerSettings.PossessionGrace"/>; the player's
-/// hit (Death, in no team until task 5) makes it nobody's the same way. A ball nobody touched for
+/// hit (Death in <c>--spectator</c>, in no team) makes it nobody's the same way. A ball nobody touched for
 /// <see cref="SoccerSettings.LooseSeconds"/>, and a new ball (after a goal), are nobody's. Updated every step by
 /// <see cref="Update"/>, so it is fixed-step safe: a touch is a new <see cref="KickablePumpkin.LastHitter"/>, or the
 /// same hitter sending the ball flying again.
@@ -106,7 +106,7 @@ public sealed class SoccerMatch
     public SoccerPossession Possession = SoccerPossession.None;
     /// <summary>Per team, the field player going for the ball and the one pressing it (mob <see cref="MobStore.Id"/>s; <see cref="PumpkinKicks.NoHitter"/>: none).</summary>
     public readonly int[] Chaser = new int[SoccerTeams.Count], Presser = new int[SoccerTeams.Count];
-    /// <summary>The ball as last seen (world XZ) and its id (<see cref="int.MinValue"/>: none yet); a ball that scored (it glows, then lies anew as a new ball) doesn't count for the kick-off.</summary>
+    /// <summary>The ball as last seen (world XZ) and its id (<see cref="int.MinValue"/>: none yet); the ball that scored (<see cref="ScoredBall"/>: it glows while the ghost brings the same ball back) doesn't count for the kick-off until it is set down.</summary>
     public Vector2 Ball;
     public int BallId = int.MinValue, ScoredBall = int.MinValue;
     /// <summary>Seconds until the team brain picks the chasers and spots anew (<see cref="SoccerSettings.ThinkSeconds"/>).</summary>
@@ -211,7 +211,7 @@ public sealed class SoccerMatch
 /// The team brain (docs/soccer.md, task 2): the skeletons and the zombies play as two teams of ten field players
 /// (each with its <see cref="SoccerRole"/>, <see cref="MobStore.Role"/>) and a goalie (<see cref="MobGoalie"/>,
 /// unchanged). Team <c>t</c> is the kind keeping goal <c>t</c> (<see cref="MobGoalie.Keepers"/>): it defends that
-/// goal and attacks the other. Each step (<see cref="Step"/>, after the brain's and the utility's): possession
+/// goal and attacks the other. Each step (<see cref="Step"/>, after the brain's): possession
 /// (<see cref="SoccerPossession"/>), the kick-off; every <see cref="SoccerSettings.ThinkSeconds"/> the home spots
 /// (<see cref="SoccerFormation.Home"/>, or the kick-off spots) and per team one chaser, the one that reaches the
 /// ball first (<see cref="ChooseChaser"/>, with hysteresis), and defending a presser; then each field player is
@@ -219,7 +219,7 @@ public sealed class SoccerMatch
 /// clearing it in its zone keeps it from its team's chaser), the others go to their spots (<see cref="MobAction.Play"/>,
 /// <see cref="Move"/>), facing the ball: home spots, but with the ball its midfielders and forwards go to support spots
 /// offering a pass (<see cref="SoccerSupport"/>). Plain static functions over the store; nothing allocated per step.
-/// The ball remains a rigid body; dribbling uses touches and a weak assist.
+/// The ball remains a rigid body; a dribbler keeps it in front with a spring (<see cref="SoccerDribble.Assist"/>).
 /// </summary>
 public static class SoccerTeams
 {
@@ -314,8 +314,8 @@ public static class SoccerTeams
             match.BallId = ball.Id;
             match.Possession.Update(ball, TeamOfMob(store, ball.LastHitter), dt, settings.PossessionGrace, settings.LooseSeconds);
         }
-        // The kick-off ends with the first touch of the new ball (whoever's: the player too); the ball that
-        // scored glows a moment before it lies anew as a new ball.
+        // The kick-off ends with the first touch of the ball (whoever's: the player too); the ball that scored
+        // doesn't count while it glows and the ghost brings it back (ScoredBall, cleared once it is set down).
         bool fresh = hasBall && ball.Id != match.ScoredBall;
         if (match.Phase == SoccerPhase.KickOff)
         {
@@ -391,9 +391,7 @@ public static class SoccerTeams
             }
             if (store.Action[i] != MobAction.Play)
                 MobBrain.BeginPlay(store, i);
-            if (chaser && hasBall)
-                store.Spot[i] = Landing(ball, senses.BallGravity) + offset; // to where the ball comes down
-            else if (store.Id[i] == match.Presser[team] && hasBall)
+            if (store.Id[i] == match.Presser[team] && hasBall)
                 store.Spot[i] = field.Nearest(match.Ball + match.Ball.DirectionTo(MobGoalie.GoalOf(field, Defends(team)).Line)
                     * MathF.Max(0f, settings.PressureGap), -InsideMargin);
         }
@@ -610,7 +608,7 @@ public static class SoccerTeams
         return at + side * ((across >= 0f ? 1f : -1f) * (half + 0.5f - MathF.Abs(across)));
     }
 
-    // Whether team's goalie is kicking the ball (it took it in its zone, MobUtility): its chaser holds off.
+    // Whether team's goalie is clearing the ball (it took it in its zone, MobGoalie.ChooseClearances): its chaser holds off.
     private static bool GoalieHas(MobStore store, int team, int ball)
     {
         for (int g = 0; g < store.Count; g++)

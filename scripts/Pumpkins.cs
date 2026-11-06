@@ -43,9 +43,6 @@ public partial class Pumpkins : Node3D
     [Export(PropertyHint.Range, "0,30,0.5")] public float BallMargin { get; set; } = 5f;
     /// <summary>Pumpkins farther than this (m) from the player freeze where they are, once they lie still.</summary>
     [Export(PropertyHint.Range, "10,500,1")] public float ActiveRadius { get; set; } = 60f;
-    /// <summary>A kicked pumpkin flies this long (s) plus <see cref="KickSecondsPerMetre"/> per metre to where it aims (<see cref="PumpkinKicks.FlightSeconds"/>).</summary>
-    [Export(PropertyHint.Range, "0,3,0.05")] public float KickBaseSeconds { get; set; } = 0.5f;
-    [Export(PropertyHint.Range, "0,0.3,0.005")] public float KickSecondsPerMetre { get; set; } = 0.06f;
     /// <summary>
     /// The player's hit sends a pumpkin the way the camera looks (tilted <see cref="HitUpDegrees"/> up: none), at
     /// this speed (m/s; 1.5 times the 12 m arc it flew before), <see cref="AirHitFactor"/> times that with the
@@ -726,7 +723,7 @@ public partial class Pumpkins : Node3D
                 Receiver = pumpkin.Receiver, Toucher = pumpkin.Toucher, Touches = pumpkin.Touches,
             };
         }
-        // The mobs' step weighs them (MobUtility): who goes for which ball.
+        // The mobs' step plays them (the team brain, SoccerTeams): who goes for the ball, dribbles and kicks it.
         float gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity");
         Mobs.SetBalls(_kickable, kickableCount, RollResistance * gravity, gravity);
     }
@@ -904,13 +901,6 @@ public partial class Pumpkins : Node3D
             body.Sleeping = false;
             body.ApplyCentralForce(force);
         }
-    }
-
-    // Throws the pumpkin in a ballistic arc to `to` (scene space), tumbling forward.
-    private void Throw(Pumpkin pumpkin, Vector3 to)
-    {
-        float gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity");
-        Launch(pumpkin, PumpkinKicks.Launch(pumpkin.Body.GlobalPosition, to, gravity, KickBaseSeconds, KickSecondsPerMetre));
     }
 
     // Sends the pumpkin off at `velocity`, tumbling forward; until it lands it may fly that fast (SpeedCap).

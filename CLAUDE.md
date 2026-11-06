@@ -183,22 +183,33 @@ default-view `--screenshot` is the "does it start and look right" check.
 - **Smoke test** (`res://tests/smoke_test.tscn`, drives the real game with
   emulated input): agents don't run it. The user plays the game after each
   change; say it wasn't smoke-tested. For the user's own runs: only the steps
-  the change can affect, with `-- --only=<steps>`. Startup checks always run.
+  the change can affect, with `-- --windowed --only=<steps>`. Startup checks
+  always run. By default it plays the soccer game; the steps marked
+  *spectator* check the free player (Death in the meadow) and run only with
+  `--spectator` (`-- --windowed --spectator --only=<steps>`), so the full
+  smoke test is two runs, with and without it. A step of the other mode, or
+  an unknown name, in `--only` is reported before anything runs.
 
-  | step        | covers                                               | run after changes to |
-  |-------------|------------------------------------------------------|----------------------|
-  | `motes`     | motes drift with the wind, height, size uniform      | motes, wind |
-  | `blur`      | motion blur when turning, sharp when still           | motion blur, camera, grass/flower render modes (alpha pass) |
-  | `movement`  | walk, sprint, jump, crouch, fly, footsteps           | player, input, terrain height, footsteps |
-  | `origin`    | floating-origin shift while walking                  | floating origin, player, streaming |
-  | `teleports` | far teleports, bounded chunk streaming, terrain follows | streaming, chunks, floating origin, terrain |
-  | `boulders`  | a tall boulder blocks the player, a low one is walked over | boulders, player, ground |
-  | `lighting`  | the sun position turns the sun, presets keep it      | sun position, lighting presets |
-  | `menu`      | pause menu widgets, antialiasing options             | settings menu, input, antialiasing |
-  | `tuning`    | tuning panel cursor, number fields, popups, wheel, Esc order | tuning panel, mouse capture |
-  | `shading`   | P / Shift+P step through the shading views, Ctrl+P restores | shading views, debug_view include, input |
-  | `audio`     | wind audio survives a 300 ms main-thread hitch       | wind audio, audio threading |
-  | `time`      | T freezes the world (identical frames), the player still walks | stop time, player, anything driven by the frame step |
+  | step        | mode | covers                                               | run after changes to |
+  |-------------|------|------------------------------------------------------|----------------------|
+  | `motes`     | soccer | motes drift with the wind, height, size uniform    | motes, wind |
+  | `blur`      | soccer | motion blur when turning, sharp when still         | motion blur, camera, grass/flower render modes (alpha pass) |
+  | `movement`  | spectator | walk, sprint, jump, crouch, fly, footsteps      | player, input, terrain height, footsteps |
+  | `origin`    | spectator | floating-origin shift while walking             | floating origin, player, streaming |
+  | `teleports` | spectator | far teleports, bounded chunk streaming, terrain follows | streaming, chunks, floating origin, terrain |
+  | `boulders`  | spectator | a tall boulder blocks the player, a low one is walked over | boulders, player, ground |
+  | `lighting`  | soccer | the sun position turns the sun, presets keep it    | sun position, lighting presets |
+  | `menu`      | soccer | pause menu widgets, antialiasing options, no flying in the match | settings menu, input, antialiasing |
+  | `tuning`    | soccer | tuning panel cursor, number fields, popups, wheel, Esc order | tuning panel, mouse capture |
+  | `shading`   | soccer | P / Shift+P step through the shading views, Ctrl+P restores | shading views, debug_view include, input |
+  | `audio`     | soccer | wind audio survives a 300 ms main-thread hitch     | wind audio, audio threading |
+  | `time`      | spectator | T freezes the world (identical frames), the player still walks | stop time, player, anything driven by the frame step |
+  | `run`       | soccer | WASD runs the human's figure at 1.5 times an NPC's pace, the view follows it | soccer human, player's soccer input, pace, camera |
+  | `jump`      | soccer | Space lifts the figure (and the view) and lands it | jumps and headers, soccer human |
+  | `slide`     | soccer | RMB slides the figure several metres, it gets up   | slide tackles, soccer human |
+  | `pass`      | soccer | a tap of LMB with the ball at the feet passes to the team-mate in front | tap pass, kicks, pass choice, ball contact |
+  | `kick`      | soccer | hold and release LMB: half and full charges kick at their speeds | charged kicks, kick speeds, ball contact |
+  | `team`      | soccer | Esc → Match → Play for switches the team (the figure, the view) and back | team switch, settings menu, soccer human |
 
   Skip it entirely when the change is minimal, confined to shaders or
   rendering (the perf bench and screenshot diff cover those), a pure addition

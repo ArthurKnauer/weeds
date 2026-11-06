@@ -532,8 +532,8 @@ above is the current state).
 - [x] `docs/spooky-mobs.md` and `docs/done.md` brought up to date, and the
   overview *How it works now* at the top of this file (soccer polish task 7,
   2026-11-05).
-- [ ] The smoke test's steps that no longer apply changed (the user runs
-  it): soccer polish task 8 (`docs/soccer-polish.md`).
+- [x] The smoke test's steps that no longer apply changed (the user runs
+  it, not yet run): soccer polish task 8 (`docs/soccer-polish.md`).
 
 ## History: notes from the tasks and the user's revisions
 

@@ -7,23 +7,25 @@ using Godot;
 namespace Meadow.Tests;
 
 /// <summary>
-/// End-to-end check of the real main scene, driven like a player would:
-/// input actions for walking, sprinting, jumping and flying, footsteps,
-/// walking across a floating-origin shift, long teleports (also to negative
-/// and very large coordinates) with bounded streaming, every lighting
-/// preset, the settings menu through its widgets, the tuning panel,
-/// motes, motion blur and the wind audio.
-/// Needs a display:
+/// End-to-end check of the real main scene, driven like a player would. By default it plays the soccer game
+/// (the human's figure in its team): its run, jump, slide, tap pass, charged kick and the team switch in the
+/// menu, and the steps that don't depend on the player's body (motes, motion blur, lighting presets, shading
+/// views, the settings menu through its widgets, the tuning panel, the wind audio). With `--spectator` (the
+/// legacy free camera: Death in the meadow) it checks the free player instead: walking, sprinting, jumping,
+/// crouching and flying, footsteps, walking across a floating-origin shift, long teleports (also to negative
+/// and very large coordinates) with bounded streaming, boulders, and stopping time.
+/// Needs a display; the full check is two runs:
 ///
-///     godot --path . res://tests/smoke_test.tscn
+///     godot --path . res://tests/smoke_test.tscn -- --windowed
+///     godot --path . res://tests/smoke_test.tscn -- --windowed --spectator
 ///
 /// Run only some steps (the startup checks always run) with
 ///
-///     godot --path . res://tests/smoke_test.tscn -- --only=teleports,menu
+///     godot --path . res://tests/smoke_test.tscn -- --windowed --only=pass,menu
 ///
-/// See <see cref="Steps"/> for the names. Prints frame-time percentiles while
-/// moving. Exits with 0 on success, 1 on the first failure or when the
-/// watchdog fires.
+/// See <see cref="Steps"/> for the names and which need `--spectator`; an unknown name, or one of the other
+/// mode, is reported before anything runs. Prints frame-time percentiles while moving. Exits with 0 on
+/// success, 1 on the first failure or when the watchdog fires.
 /// </summary>
 public partial class SmokeTest : Node
 {
@@ -50,6 +52,11 @@ public partial class SmokeTest : Node
     private WindController _wind = null!;
     private WindAudio _windAudio = null!;
     private AppCommands _commands = null!;
+    private Mobs _mobs = null!;
+    private Pumpkins _pumpkins = null!;
+    private Goals _goals = null!;
+    /// <summary>`--spectator`: the free player (Death) instead of the soccer figure.</summary>
+    private bool _spectator;
 
     public override async void _Ready()
     {
@@ -73,6 +80,10 @@ public partial class SmokeTest : Node
         _wind = main.GetNode<WindController>("Wind");
         _windAudio = main.GetNode<WindAudio>("WindAudio");
         _commands = main.GetNode<AppCommands>("Commands");
+        _mobs = main.GetNode<Mobs>("Mobs");
+        _pumpkins = main.GetNode<Pumpkins>("Mobs/Pumpkins");
+        _goals = main.GetNode<Goals>("Goals");
+        _spectator = CommandLine.Has("--spectator");
 
         // The test window may lose focus; don't let the menu pop up, and leave the cursor alone.
         _menu.PauseOnFocusLoss = false;
@@ -146,21 +157,31 @@ public partial class SmokeTest : Node
             Input.ActionRelease(action);
     }
 
-    /// <summary>Steps by name, in run order. Each restores what it changes, so any subset runs alone.</summary>
-    private (string Name, Func<Task> Run)[] Steps() => new (string, Func<Task>)[]
+    /// <summary>
+    /// Steps by name, in run order, and whether they need `--spectator` (true: the free player, Death, which the
+    /// meadow steps were written for) or play the soccer game (false, the default). Each restores what it changes,
+    /// so any subset of one mode runs alone.
+    /// </summary>
+    private (string Name, bool Spectator, Func<Task> Run)[] Steps() => new (string, bool, Func<Task>)[]
     {
-        ("motes", Motes),                  // drift with the wind, height, size uniform
-        ("blur", MotionBlurWhileTurning),  // motion blur on turning, sharp when still
-        ("movement", Movement),            // walk, sprint, jump, crouch, fly, footsteps
-        ("origin", WalkAcrossOriginShift), // floating-origin shift while walking
-        ("teleports", Teleports),          // far teleports, bounded chunk streaming, terrain follows
-        ("boulders", BoulderCollisions),   // tall boulders block, low ones are stepped onto
-        ("lighting", LightingPresets),     // the sun position turns the sun, presets keep it
-        ("shading", ShadingViews),         // P steps through the shading views, Shift+P back, Ctrl+P to the scene
-        ("menu", Menu),                    // pause menu widgets
-        ("tuning", TuningCursor),          // tuning panel cursor, number fields and Esc order
-        ("audio", AudioSurvivesHitch),     // wind audio keeps playing through a main-thread hitch
-        ("time", StopTime),                // T freezes the world, the player still moves
+        ("motes", false, Motes),                  // drift with the wind, height, size uniform
+        ("blur", false, MotionBlurWhileTurning),  // motion blur on turning, sharp when still
+        ("movement", true, Movement),             // walk, sprint, jump, crouch, fly, footsteps
+        ("origin", true, WalkAcrossOriginShift),  // floating-origin shift while walking
+        ("teleports", true, Teleports),           // far teleports, bounded chunk streaming, terrain follows
+        ("boulders", true, BoulderCollisions),    // tall boulders block, low ones are stepped onto
+        ("lighting", false, LightingPresets),     // the sun position turns the sun, presets keep it
+        ("shading", false, ShadingViews),         // P steps through the shading views, Shift+P back, Ctrl+P to the scene
+        ("menu", false, Menu),                    // pause menu widgets
+        ("tuning", false, TuningCursor),          // tuning panel cursor, number fields and Esc order
+        ("audio", false, AudioSurvivesHitch),     // wind audio keeps playing through a main-thread hitch
+        ("time", true, StopTime),                 // T freezes the world, the player still moves
+        ("run", false, () => Playing(HumanRuns)),         // WASD runs the figure at 1.5 times an NPC's pace
+        ("jump", false, () => Playing(HumanJumps)),       // Space jumps the figure and lands it
+        ("slide", false, () => Playing(HumanSlides)),     // RMB slides it and it gets up
+        ("pass", false, () => Playing(HumanTapPasses)),   // a tap of LMB passes to the team-mate in front
+        ("kick", false, () => Playing(HumanChargedKicks)),// hold and release LMB: the kick's speed follows the charge
+        ("team", false, TeamSwitch),                      // Esc → Match switches the team and back
     };
 
     private async Task Run()
@@ -172,7 +193,17 @@ public partial class SmokeTest : Node
             string[] names = only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             string[] unknown = names.Where(n => !steps.Any(s => s.Name == n)).ToArray();
             Check(unknown.Length == 0, $"unknown step(s) {string.Join(", ", unknown)}; have {string.Join(", ", steps.Select(s => s.Name))}");
+            string[] other = names.Where(n => steps.First(s => s.Name == n).Spectator != _spectator).ToArray();
+            Check(other.Length == 0, _spectator
+                ? $"step(s) {string.Join(", ", other)} play the soccer game: run them without --spectator"
+                : $"step(s) {string.Join(", ", other)} need the free player: run them with --spectator");
             steps = steps.Where(s => names.Contains(s.Name)).ToArray();
+        }
+        else
+        {
+            GD.Print($"  skip {string.Join(", ", steps.Where(s => s.Spectator != _spectator).Select(s => s.Name))}: "
+                + (_spectator ? "they play the soccer game, run without --spectator" : "they need the free player, run with --spectator"));
+            steps = steps.Where(s => s.Spectator == _spectator).ToArray();
         }
 
         await Seconds(2.5);
@@ -180,11 +211,30 @@ public partial class SmokeTest : Node
         Check(_grass.ActiveChunkCount > 0, "grass must stream at startup");
         Check(_flowers.ActiveChunkCount > 0, "flowers must stream at startup");
         Check(WorldOrigin.Offset == Vector2I.Zero, "origin must start at zero");
-        Step("startup: grounded, grass and flowers streaming");
+        Check(_player.SoccerActive != _spectator, _spectator
+            ? "with --spectator the player must be free (Death), not in the match"
+            : "the player must play the soccer game: the human's figure in its team");
+        Step($"startup: grounded, grass and flowers streaming, {(_spectator ? "the free player" : $"playing for team {_mobs.HumanTeam}")}");
 
-        foreach (var (_, run) in steps)
+        if (_spectator && steps.Length > 0)
+            await LeaveThePitch();
+        foreach (var (_, _, run) in steps)
             await run();
         ReportFrameTimes();
+    }
+
+    /// <summary>
+    /// The free player starts on the centre spot, in the ball and among the players lining up: the meadow steps
+    /// check the player and the world, not the match, so they start 80 m beyond a touchline, nobody in the way.
+    /// </summary>
+    private async Task LeaveThePitch()
+    {
+        PlayingField field = _goals.Field!;
+        Vector2 at = field.Centre + field.Across * (0.5f * field.Width + 80f);
+        _player.GlobalPosition = WorldOrigin.ToScene(at.X, WorldNoise.Height(at.X, at.Y), at.Y);
+        await Seconds(2.0);
+        Check(Grounded(), "the free player must stand on the ground off the pitch");
+        Step("off the pitch: 80 m beyond the touchline, grounded");
     }
 
     private async Task Motes()
@@ -762,7 +812,6 @@ public partial class SmokeTest : Node
         {
             ("Stats overlay", () => _hud.Stats.Visible),
             ("Performance panel", () => _perf.Visible),
-            ("Fly mode", () => _player.Flying),
         };
         foreach (var (label, state) in toggles)
         {
@@ -774,6 +823,13 @@ public partial class SmokeTest : Node
             await Frames(2);
             Check(!state(), $"menu '{label}' did not switch it off");
         }
+        // The soccer figure never flies (PlayerController.SetFlying); the free player's flying is the movement step's.
+        var fly = Widget<CheckButton>("Fly mode");
+        fly.ButtonPressed = true;
+        await Frames(2);
+        Check(!_player.Flying, "menu 'Fly mode' must not lift the soccer figure off its feet");
+        fly.ButtonPressed = false;
+        await Frames(2);
 
         var grass = Widget<CheckButton>("Grass and flowers");
         grass.ButtonPressed = false;
@@ -807,7 +863,7 @@ public partial class SmokeTest : Node
         await Frames(1);
         Check(!_menu.Visible && _player.InputEnabled, "Resume must close the menu and give back the controls");
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        Step("menu: opens, blocks movement, sets the wind, toggles tools, switches antialiasing, resumes");
+        Step("menu: opens, blocks movement, sets the wind, toggles tools, no flying in the match, switches antialiasing, resumes");
     }
 
     private async Task AudioSurvivesHitch()
@@ -819,6 +875,321 @@ public partial class SmokeTest : Node
         long skipped = _windAudio.Skips - before;
         Check(skipped == 0, $"wind audio ran dry {skipped} times after a 300 ms main-thread hitch");
         Step("audio: no dropouts through a 300 ms main-thread hitch");
+    }
+
+    // --- The soccer game ------------------------------------------------------------------------------------------
+
+    /// <summary>A soccer step with the mouse captured: the game reads the human's input only then
+    /// (<see cref="PlayerController"/>'s SoccerProcess). Lets go of every key and the mouse afterwards.</summary>
+    private async Task Playing(Func<Task> step)
+    {
+        Input.MouseMode = Input.MouseModeEnum.Captured;
+        try
+        {
+            await step();
+        }
+        finally
+        {
+            foreach (StringName action in new[] { InputActions.MoveForward, InputActions.MoveBack, InputActions.MoveLeft,
+                         InputActions.MoveRight, InputActions.Attack, InputActions.Dash, InputActions.Jump })
+                Input.ActionRelease(action);
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
+    private MobStore Store => _mobs.Store!;
+
+    /// <summary>The human's index in the store; it must be in the match, the view following it.</summary>
+    private int Human()
+    {
+        int i = _mobs.Store is MobStore store ? SoccerDribble.IndexOf(store, store.Soccer.HumanId) : -1;
+        Check(i >= 0 && _player.SoccerActive, "the human is not in the match");
+        return i;
+    }
+
+    /// <summary>Mob <paramref name="i"/>'s feet (world XZ).</summary>
+    private Vector2 WorldOf(int i) => WorldOrigin.ToWorld(Store.Position[i]);
+
+    /// <summary>Where the view stands (world XZ): on the figure while it plays.</summary>
+    private Vector2 ViewAt => WorldOrigin.ToWorld(_player.GlobalPosition);
+
+    /// <summary>Turns the view to face <paramref name="heading"/> (<see cref="MobStore.Heading"/>'s angle); the figure turns after it.</summary>
+    private void Face(float heading) => _player.Rotation = new Vector3(0f, heading + Mathf.Pi, 0f);
+
+    private static float HeadingOf(Vector2 direction) => MobBrain.HeadingTo(direction, 0f);
+
+    private int TeamOfHuman => SoccerTeams.TeamOf(Store.Kind[Human()]);
+
+    // Waits (frame by frame) until the condition holds; fails with the message after `seconds`.
+    private async Task Until(Func<bool> condition, double seconds, Func<string> message)
+    {
+        for (double t = 0; !condition(); t += GetProcessDeltaTime())
+        {
+            Check(t < seconds, message());
+            await Frames(1);
+        }
+    }
+
+    /// <summary>Waits for open play: no kick-off, restart or goalie holding the ball, so the human's kicks count.</summary>
+    private Task OpenPlay() => Until(() => Store.Soccer is { Phase: SoccerPhase.Play, Restart.Active: false } match && match.Keeper == PumpkinKicks.NoHitter,
+        40.0, () => $"no open play within 40 s (phase {Store.Soccer.Phase}, restart {Store.Soccer.Restart.Kind})");
+
+    /// <summary>
+    /// Moves the human (by hand, as the meadow steps teleport the player) to the spot of the field farthest from
+    /// every opponent (a grid 15 % inside the lines), standing; the brain doesn't drive it, so it stays there.
+    /// </summary>
+    private Vector2 MoveHumanClear()
+    {
+        MobStore store = Store;
+        int i = Human(), opponents = 1 - TeamOfHuman;
+        PlayingField field = _goals.Field!;
+        Vector2 best = WorldOf(i);
+        float farthest = -1f;
+        for (float u = 0.15f; u < 0.86f; u += 0.1f)
+            for (float v = 0.15f; v < 0.86f; v += 0.1f)
+            {
+                Vector2 at = field.At(u, v);
+                float nearest = float.PositiveInfinity;
+                for (int j = 0; j < store.Count; j++)
+                    if (SoccerTeams.TeamOf(store.Kind[j]) == opponents)
+                        nearest = MathF.Min(nearest, WorldOf(j).DistanceTo(at));
+                if (nearest > farthest)
+                    (farthest, best) = (nearest, at);
+            }
+        store.Position[i] = best - (Vector2)WorldOrigin.Offset;
+        store.Velocity[i] = Vector2.Zero;
+        return best;
+    }
+
+    /// <summary>Puts the ball (still) on the pitch at <paramref name="at"/> (world XZ).</summary>
+    private void PlaceBall(Vector2 at)
+    {
+        RigidBody3D body = _pumpkins.GetChildren().OfType<RigidBody3D>().First();
+        float ground = PitchSurface.Current?.Level ?? GroundHeight();
+        body.GlobalPosition = WorldOrigin.ToScene(at.X, ground + PumpkinKicks.Radius, at.Y);
+        body.LinearVelocity = body.AngularVelocity = Vector3.Zero;
+        body.Sleeping = false;
+    }
+
+    /// <summary>The first accepted kick of the human (<see cref="Pumpkins.SoccerKicked"/>) within 1.5 s of <paramref name="act"/>.</summary>
+    private async Task<MobEvent> HumanKick(Func<Task> act)
+    {
+        MobEvent? kick = null;
+        int human = Store.Soccer.HumanId;
+        void OnKick(MobEvent e)
+        {
+            if (e.Mob == human)
+                kick ??= e;
+        }
+        _pumpkins.SoccerKicked += OnKick;
+        try
+        {
+            await act();
+            await Until(() => kick != null, 1.5, () => "the human's kick never met the ball");
+        }
+        finally
+        {
+            _pumpkins.SoccerKicked -= OnKick;
+        }
+        return kick!.Value;
+    }
+
+    private async Task HumanRuns()
+    {
+        MobStore store = Store;
+        SoccerSettings s = store.Soccer.Settings;
+        int i = Human();
+        // Toward its own goal: a kick-off holds it only out of the other half and the centre circle.
+        Face(HeadingOf(MobGoalie.GoalOf(_goals.Field!, SoccerTeams.Defends(TeamOfHuman)).Line - WorldOf(i)));
+        await Frames(2);
+        Vector2 start = WorldOf(i);
+        await Hold(2.0, InputActions.MoveForward);
+        await Seconds(0.3); // stand, so the view has caught up with the figure
+        float ran = WorldOf(i).DistanceTo(start);
+        float npc = s.RunSpeed * store.Stats[i].PaceFactor(s) * 2f, expected = npc * s.PlayerSpeedFactor;
+        Check(ran > 0.75f * expected && ran < 1.1f * expected,
+            $"the figure ran {ran:0.0} m in 2 s, want about {expected:0.0} m ({s.PlayerSpeedFactor} times an NPC of its pace, {npc:0.0} m)");
+        Check(ViewAt.DistanceTo(WorldOf(i)) < 0.1f, $"the view stands {ViewAt.DistanceTo(WorldOf(i)):0.00} m off the figure");
+        Step($"run: {ran:0.0} m in 2 s ({expected:0.0} m expected, an NPC of its pace {npc:0.0} m), the view on the figure");
+    }
+
+    private async Task HumanJumps()
+    {
+        MobStore store = Store;
+        int i = Human();
+        float highest = 0f, viewHighest = 0f;
+        await Tap(InputActions.Jump);
+        for (double t = 0; t < 1.3; t += GetProcessDeltaTime())
+        {
+            highest = MathF.Max(highest, SoccerHeader.Lift(store, i));
+            viewHighest = MathF.Max(viewHighest, _player.GlobalPosition.Y - store.GroundHeight[i]);
+            await Frames(1);
+        }
+        float want = 0.5f * store.Soccer.Settings.JumpHeight * store.Scale[i];
+        Check(highest > want, $"Space lifted the figure only {highest:0.00} m (want over {want:0.00} m)");
+        Check(viewHighest > want, $"the view rose only {viewHighest:0.00} m with the jump");
+        Check(!SoccerHeader.Jumping(store, i) && SoccerHeader.Lift(store, i) == 0f, "the figure must land after its jump");
+        Step($"jump: {highest:0.00} m, landed");
+    }
+
+    private async Task HumanSlides()
+    {
+        MobStore store = Store;
+        int i = Human(), slides = store.Soccer.Slides;
+        Vector2 from = WorldOf(i);
+        await Tap(InputActions.Dash);
+        await Until(() => store.Action[i] == MobAction.Slide, 0.5, () => $"RMB did not start a slide (action {store.Action[i]})");
+        float far = 0f;
+        await Until(() =>
+        {
+            far = MathF.Max(far, WorldOf(i).DistanceTo(from));
+            return store.Action[i] != MobAction.Slide;
+        }, 3.0, () => "the figure never got up from its slide");
+        Check(store.Soccer.Slides == slides + 1, $"one slide, counted {store.Soccer.Slides - slides}");
+        Check(far > 3f, $"the slide went only {far:0.0} m");
+        Check(store.Action[i] is MobAction.Play or MobAction.Dribble, $"after the slide the figure must play on (action {store.Action[i]})");
+        Step($"slide: {far:0.0} m, got up");
+    }
+
+    private async Task HumanTapPasses()
+    {
+        await OpenPlay();
+        MobStore store = Store;
+        SoccerSettings s = store.Soccer.Settings;
+        int i = Human(), team = TeamOfHuman;
+        PlayingField field = _goals.Field!;
+        Vector2 at = MoveHumanClear();
+
+        // A way with room 15 m on for a team-mate (no opponent within 6 m) and no other team-mate within 40° of it in
+        // passing range, so the one put there is the only one the tap's ±35° cone can pick.
+        int mate = -1;
+        float heading = 0f, widest = 0f;
+        Vector2 target = at;
+        for (int k = 0; k < 36; k++)
+        {
+            float h = k * Mathf.Tau / 36f;
+            Vector2 way = MobBrain.Forward(h), spot = at + way * 15f;
+            if (!field.Contains(spot, 5f))
+                continue;
+            int nearest = -1;
+            float gap = 180f, crowd = float.PositiveInfinity;
+            for (int j = 0; j < store.Count; j++)
+            {
+                int other = SoccerTeams.TeamOf(store.Kind[j]);
+                if (other == 1 - team)
+                    crowd = MathF.Min(crowd, WorldOf(j).DistanceTo(spot));
+                else if (other == team && j != i && store.Goal[j] < 0 && (nearest < 0 || WorldOf(j).DistanceTo(spot) < WorldOf(nearest).DistanceTo(spot)))
+                    nearest = j;
+            }
+            if (nearest < 0 || crowd < 6f)
+                continue;
+            for (int j = 0; j < store.Count; j++)
+            {
+                Vector2 to = WorldOf(j) - at;
+                if (SoccerTeams.TeamOf(store.Kind[j]) == team && j != i && j != nearest && to.Length() is > 4f and < 45f)
+                    gap = MathF.Min(gap, Mathf.RadToDeg(MathF.Abs(way.AngleTo(to))));
+            }
+            if (gap > widest)
+                (widest, heading, mate, target) = (gap, h, nearest, spot);
+        }
+        Check(mate >= 0 && widest > 40f, $"no way with room for a pass from the clear spot (widest gap {widest:0}°)");
+
+        Face(heading);
+        PlaceBall(at + MobBrain.Forward(heading) * s.DribbleAhead * store.Scale[i]);
+        await Seconds(0.6); // the figure turns to the view and takes the ball
+        int mateId = store.Id[mate];
+        MobEvent kick = await HumanKick(async () =>
+        {
+            store.Position[mate] = target - (Vector2)WorldOrigin.Offset; // again: it ran back toward its spot meanwhile
+            await Tap(InputActions.Attack);
+        });
+        Check(kick.Target == mateId, kick.Target < 0
+            ? $"the tap kicked without a receiver (the weakest kick, {kick.Speed:0.0} m/s), not a pass to the team-mate 15 m in front"
+            : $"the tap passed to mob {kick.Target}, not the team-mate in front ({mateId})");
+        Step($"tap pass: a {kick.Kick} pass at {kick.Speed:0.0} m/s to the team-mate 15 m in front (no other within {widest:0}°)");
+    }
+
+    private async Task HumanChargedKicks()
+    {
+        SoccerSettings s = Store.Soccer.Settings;
+        var (half, halfWant) = await ChargedKick(0.5 * s.ChargeSeconds);
+        var (full, fullWant) = await ChargedKick(s.ChargeSeconds + 0.3);
+        Check(full.Speed > half.Speed + 0.25f * (s.MaxKickSpeed - s.MinKickSpeed),
+            $"a full charge must kick much harder than half a charge ({full.Speed:0.0} vs {half.Speed:0.0} m/s)");
+        Step($"charged kicks: half a charge {half.Speed:0.0} m/s ({halfWant}), full {full.Speed:0.0} m/s ({fullWant})");
+    }
+
+    /// <summary>
+    /// Holds LMB for <paramref name="seconds"/> with the ball at the human's feet in open play, then lets go: the kick
+    /// must leave at the charge's speed (<see cref="SoccerPlay.KickSpeed"/>) plus the human's run along it, give or take
+    /// the frame the release lands in. Kicks across the pitch, away from the goals.
+    /// </summary>
+    private async Task<(MobEvent Kick, string Want)> ChargedKick(double seconds)
+    {
+        await OpenPlay();
+        MobStore store = Store;
+        SoccerSettings s = store.Soccer.Settings;
+        int i = Human();
+        PlayingField field = _goals.Field!;
+        Vector2 at = MoveHumanClear();
+        Vector2 way = (at - field.Centre).Dot(field.Across) > 0f ? -field.Across : field.Across;
+        Face(HeadingOf(way));
+        PlaceBall(at + way * s.DribbleAhead * store.Scale[i]);
+        await Seconds(0.6);
+
+        float charge = 0f, run = 0f;
+        MobEvent kick = await HumanKick(async () =>
+        {
+            Input.ParseInputEvent(new InputEventAction { Action = InputActions.Attack, Pressed = true });
+            await Seconds(seconds);
+            charge = store.Charge[i];
+            run = MathF.Max(0f, store.Velocity[i].Dot(way));
+            Input.ParseInputEvent(new InputEventAction { Action = InputActions.Attack, Pressed = false });
+        });
+        // The release may land a frame or two after the charge was read.
+        float low = SoccerPlay.KickSpeed(SoccerPlay.StrengthOf(charge, s), s) + run;
+        float high = SoccerPlay.KickSpeed(SoccerPlay.StrengthOf(charge + 0.1f, s), s) + run;
+        Check(kick.Target < 0, $"a {seconds:0.00} s hold must kick by its charge, not pass (receiver {kick.Target})");
+        Check(kick.Speed > low - 0.5f && kick.Speed < high + 0.5f,
+            $"a kick charged {charge:0.00} s left at {kick.Speed:0.0} m/s, want {low:0.0}–{high:0.0} m/s");
+        return (kick, $"charged {charge:0.00} s: {low:0.0}–{high:0.0} m/s");
+    }
+
+    private async Task TeamSwitch()
+    {
+        int before = _mobs.HumanTeam, other = 1 - before;
+        await PlayFor(other);
+        // The new figure takes the input (backward: a kick-off never holds that way).
+        Input.MouseMode = Input.MouseModeEnum.Captured;
+        Vector2 from = WorldOf(Human());
+        await Hold(0.5, InputActions.MoveBack);
+        float moved = WorldOf(Human()).DistanceTo(from);
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        Check(moved > 2f, $"the new figure moved only {moved:0.0} m in 0.5 s under the input");
+        await PlayFor(before);
+        Step($"team switch: Esc → Match → team {other} and back to {before}, the new figure runs ({moved:0.0} m in 0.5 s)");
+    }
+
+    // Esc → Match → "Play for" the team, then Resume.
+    private async Task PlayFor(int team)
+    {
+        SettingsMenu.Trigger(InputActions.PauseMenu);
+        await Frames(2);
+        Check(_menu.Visible, "Esc must open the menu");
+        var option = Widget<OptionButton>("Play for");
+        Check(option.Selected == _mobs.HumanTeam, $"the menu shows team {option.Selected}, the human plays for {_mobs.HumanTeam}");
+        option.Select(team);
+        option.EmitSignal(OptionButton.SignalName.ItemSelected, team);
+        await Frames(2);
+        MobStore store = Store;
+        int i = Human();
+        Check(_mobs.HumanTeam == team && SoccerTeams.TeamOf(store.Kind[i]) == team && store.Role[i] == (int)SoccerRole.LeftCentreMid,
+            $"'Play for' team {team} must put the human in that team's left central midfield (team {_mobs.HumanTeam}, kind {store.Kind[i]})");
+        Check(ViewAt.DistanceTo(WorldOf(i)) < 0.5f, "the view must move to the new figure");
+        Widget<Button>("Resume").EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames(1);
+        Check(!_menu.Visible && _player.InputEnabled, "Resume must close the menu and give back the controls");
+        Input.MouseMode = Input.MouseModeEnum.Visible;
     }
 
     private void ReportFrameTimes()

@@ -42,8 +42,8 @@ public readonly record struct MobSenses
 
     /// <summary>
     /// The balls the skeletons may play (<see cref="Pumpkins"/>), the first <see cref="BallCount"/> of
-    /// <see cref="Balls"/> (null: none), and how fast a rolling one slows (m/s²): what
-    /// <see cref="MobUtility.Choose(MobStore, MobKindSettings[], in MobSenses)"/> weighs.
+    /// <see cref="Balls"/> (null: none), and how fast a rolling one slows (m/s²): what the team brain
+    /// (<see cref="SoccerTeams"/>), the dribble, the goalies and the human's kicks play.
     /// </summary>
     public KickablePumpkin[]? Balls { get; init; }
     public int BallCount { get; init; }

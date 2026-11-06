@@ -13,7 +13,10 @@ namespace Meadow;
 /// the goal's middle, else at the middle; it jumps at a ball that will come by too high to block
 /// standing (<see cref="ShouldJump"/>), diving sideways toward where it crosses. A ball not in the air
 /// within its zone (the box and <see cref="ZoneMargin"/> m round it) it takes before any field player
-/// (<see cref="MobUtility"/>) and kicks toward the field centre, its run kept in the zone. Plain static
+/// (<see cref="ChooseClearances"/>; its team's chaser holds off) and clears (<see cref="Clear"/>): a led pass to a
+/// free defender or midfielder, else a long lob upfield (<see cref="SoccerPlay.Clearance"/>), its run kept in the
+/// zone. A slow enough ball reaching its hands in its zone it catches (<see cref="Pumpkins"/>' keeper catch,
+/// <see cref="CatchChance"/>), holds (<see cref="Hold"/>) and then punts upfield (<see cref="Punt"/>). Plain static
 /// functions over the store and the senses.
 /// </summary>
 public static class MobGoalie

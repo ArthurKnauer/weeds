@@ -156,7 +156,7 @@ test.
 
 ### 8. Smoke test
 
-- [ ] `tests/smoke_test.tscn` and its steps: the meadow steps that assume the
+- [x] `tests/smoke_test.tscn` and its steps: the meadow steps that assume the
   old game (Death as the player) run in `--spectator` (or are changed to
   the soccer figure where that's what they mean to check); new soccer steps:
   the human's run, tap pass, charged kick, slide, jump, team switch in the
@@ -522,4 +522,16 @@ test.
     - `SoccerRestart.Plan` gives a kick-in to team 0 when the last touch was nobody's team (only Death's hit in
       `--spectator` can do that).
   - Checked: `dotnet build` (docs only, no code touched); no launches, no tests run (nothing to break).
-
+- **Task 8 (smoke test)**:
+  - `tests/SmokeTest.cs`: every step is tagged soccer or spectator. The meadow steps that need Death as the player
+    (`movement`, `origin`, `teleports`, `boulders`, `time`) run only with `--spectator`; the others run in the match.
+    A plain run skips the spectator steps (and says so), `--spectator` skips the soccer ones; a step of the other
+    mode in `--only` is reported before anything runs. New soccer steps: `run` (WASD at 1.5 times an NPC's pace, the
+    view on the figure), `jump`, `slide`, `pass` (a tap of LMB passes to the team-mate in front), `kick` (half and
+    full charge kick at their speeds), `team` (Esc, Match, Play for: the team switches and back). The step table
+    in `CLAUDE.md` lists the mode of each step.
+  - Checked: `dotnet build` (no warnings). **Not run** (agents don't run the smoke test); the new steps are unverified.
+  - For the user, in this order (`<godot>` is the Godot binary):
+    - `<godot> --path . res://tests/smoke_test.tscn -- --windowed --only=run,jump,slide,pass,kick,team`
+    - `<godot> --path . res://tests/smoke_test.tscn -- --windowed` (soccer steps)
+    - `<godot> --path . res://tests/smoke_test.tscn -- --windowed --spectator` (meadow steps)

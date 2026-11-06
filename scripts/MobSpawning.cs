@@ -196,13 +196,13 @@ public static class MobSpawning
     /// the old size (the caller sizes its per-instance buffers to the capacity).
     /// Returns the store filled, the same one when it was the right size.
     /// </summary>
-    public static MobStore Refill(MobStore? store, MobSpawnSettings settings, Vector2 centre, int seed, Vector2 worldOffset = default)
+    public static MobStore Refill(MobStore? store, MobSpawnSettings settings, Vector2 centre, int seed, Vector2 worldOffset = default, int firstKickOff = SoccerMatch.FirstKickOff)
     {
         int count = settings.Field != null ? settings.FieldTotal : Math.Max(0, settings.Count);
         if (store == null || store.Capacity != count)
             store = new MobStore(count, seed);
         if (settings.Field != null)
-            FillField(store, settings, settings.Field, seed, worldOffset);
+            FillField(store, settings, settings.Field, seed, worldOffset, firstKickOff);
         else
             FirstFill(store, settings, centre, seed);
         return store;
@@ -211,13 +211,15 @@ public static class MobSpawning
     /// <summary>
     /// Restarts <paramref name="store"/> from <paramref name="seed"/> and fills <paramref name="field"/> with the
     /// settings' <see cref="MobSpawnSettings.FieldCounts"/>: the goalies, then each team's field players at their
-    /// kick-off spots for the first kick-off (<see cref="SoccerMatch.FirstKickOff"/>), role by role; then the kinds
+    /// kick-off spots for the first kick-off (<paramref name="firstKickOff"/>, by default the skeletons, <see cref="SoccerMatch.FirstKickOff"/>), role by role; then the kinds
     /// that keep off the pitch one by one in the band round it (<see cref="PlayingField.RandomPointAround"/>).
     /// Positions are scene XZ: the field's world XZ less <paramref name="worldOffset"/> (<see cref="WorldOrigin.Offset"/>).
     /// </summary>
-    public static void FillField(MobStore store, MobSpawnSettings settings, PlayingField field, int seed, Vector2 worldOffset)
+    public static void FillField(MobStore store, MobSpawnSettings settings, PlayingField field, int seed, Vector2 worldOffset,
+        int firstKickOff = SoccerMatch.FirstKickOff)
     {
         store.Clear(seed);
+        store.Soccer.KickOff(firstKickOff);
         Span<int> players = stackalloc int[MobKinds.Count];
         for (int k = 0; k < MobKinds.Count && k < settings.FieldCounts.Length; k++)
             players[k] = Math.Max(0, settings.FieldCounts[k]);
@@ -245,7 +247,7 @@ public static class MobSpawning
                     store.Add(anywhere - worldOffset, MobRandom.Range(ref store.SpawnRng, -Mathf.Pi, Mathf.Pi), (MobKind)k);
                     continue;
                 }
-                Vector2 at = SoccerTeams.KickOffSpot(field, team, role, team == SoccerMatch.FirstKickOff);
+                Vector2 at = SoccerTeams.KickOffSpot(field, team, role, team == firstKickOff);
                 float facing = MobBrain.HeadingTo(-MobGoalie.GoalOf(field, SoccerTeams.Attacks(team)).Inward, 0f);
                 int i = store.Add(at - worldOffset, facing, (MobKind)k);
                 store.Role[i] = role;

@@ -39,7 +39,7 @@ has them, their F7 section (all under **F7 → Mobs → Soccer**, saved under
 - **Kick-off.** At the start everyone stands on its kick-off spot
   (`SoccerFormation.KickOff`: the formation pressed into the own half, out
   of the centre circle; the kicking team's two forwards 3 m either side of
-  the ball). The skeletons kick off (`SoccerMatch.FirstKickOff`). Once
+  the ball). The skeletons kick off (`SoccerMatch.FirstKickOff`) unless a human plays: then the human's team does (the game's first kick-off, `MobSpawning.Refill(..., firstKickOff)`), and its figure stands by the ball (`SoccerTeams.HumanKickOffSpot`, `SoccerMatch.HumanStart`; not in bench and screenshot runs) and the match waits for its kick; kick-offs after a goal keep the rule below. Once
   everyone is within `KickOffArrive` (2 m) of its spot, or after
   `KickOffTimeout` (6 s) (*Possession, kick-off and restarts*), only the
   kicking team's chaser (or the human, when it is that team's) goes for the

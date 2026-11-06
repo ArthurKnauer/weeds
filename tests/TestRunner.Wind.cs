@@ -342,13 +342,15 @@ public partial class TestRunner
             var player = main.GetNode<PlayerController>("Player");
             float Step() => Mathf.Min((float)GetProcessDeltaTime(), CanopySim.MaxStep);
             sim.TrampleRecovery = 60f; // hardly any recovery while pressing
-            sim.Enabled = true;
             // The test moves the player itself: as the soccer game's human it would follow its
             // figure (FollowSoccer) and never walk the path. Let go of the figure once it is bound
             // (when the field is placed).
             for (int n = 0; n < 60 && !player.SoccerActive; n++)
                 await NextFrame();
             player.SoccerMobs = null;
+            // Pressing starts only now: the game's kick-off puts the figure by the centre spot, near where the player
+            // was placed, and its steps before the bind would stay pressed (hardly any recovery) beside the standing patch.
+            sim.Enabled = true;
             // Standing for a second: ten press times.
             for (float pressedFor = 0f; pressedFor < 1f || !player.Grounded; pressedFor += Step())
                 await NextFrame();

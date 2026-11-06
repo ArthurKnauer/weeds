@@ -158,6 +158,7 @@ public partial class TestRunner
             store = mobs.Store!;
             Check(store.Soccer.Score[0] == 0 && store.Soccer.Score[1] == 0, "a team pick must reset the score to 0 : 0");
             Check(store.Soccer.Phase == SoccerPhase.KickOff, "a team pick must start a kick-off");
+            Check(store.Soccer.KickingTeam == other, "a team pick must start with the picked team's kick-off");
             int i = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
             Check(mobs.HumanTeam == other && i >= 0 && SoccerTeams.TeamOf(store.Kind[i]) == other, "the human must play for the picked team");
             Check(!menu.Visible && player.InputEnabled, "pressing a team's head must close the menu and give back the controls");

@@ -214,6 +214,31 @@ public partial class TestRunner
             Check(count == 1, "a role is missing or doubled");
     }
 
+    [Test("Soccer: a fresh game's kick-off is the human's team's (either), the human's spot is by the ball, and any later kick-off clears that")]
+    private static void SoccerHumanKicksOffTheGame()
+    {
+        var settings = new MobSpawnSettings { Field = SoccerField };
+        foreach (int team in (ReadOnlySpan<int>)[0, 1])
+        {
+            MobStore store = MobSpawning.Refill(null, settings, Vector2.Zero, 3, SoccerOffset, team);
+            SoccerMatch match = store.Soccer;
+            Check(match.Phase == SoccerPhase.KickOff && match.KickingTeam == team, $"a game with the human on team {team} must open with its kick-off (kicking {match.KickingTeam})");
+            // The kicking team's forwards stand beside the ball, the other team's are out of the circle.
+            for (int i = 0; i < store.Count; i++)
+                if (store.Role[i] == (int)SoccerRole.LeftCentreMid && SoccerTeams.TeamOf(store.Kind[i]) == team)
+                    Check(Near(store.Spot[i], SoccerTeams.KickOffSpot(SoccerField, team, store.Role[i], true)), "the kicking team stands on its kicking spots");
+            Vector2 spot = SoccerTeams.HumanKickOffSpot(SoccerField, team);
+            Check(Mathf.IsEqualApprox(spot.DistanceTo(SoccerField.Centre), SoccerTeams.HumanKickOffGap, 1e-3f), "the human stands by the ball");
+            Vector2 own = SoccerFormation.ToTeam(SoccerField, SoccerTeams.Attacks(team), spot);
+            Check(own.X < 0.5f, "the human's kick-off spot is on its own side of the centre spot");
+            match.HumanStart = true;
+            match.Scored(SoccerTeams.Defends(1 - team)); // the other team scored: this team kicks off again, by the usual rule
+            Check(!match.HumanStart, "a kick-off after a goal must not place the human by the ball");
+        }
+        MobStore plain = MobSpawning.Refill(null, settings, Vector2.Zero, 3, SoccerOffset);
+        Check(plain.Soccer.KickingTeam == SoccerMatch.FirstKickOff, "with no human the skeletons kick off, as before");
+    }
+
     // The mobs of `team` chasing (kicking) and playing.
     private static (int Kicking, int Playing) SoccerJobs(MobStore store, int team)
     {

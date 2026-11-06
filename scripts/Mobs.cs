@@ -309,7 +309,7 @@ public partial class Mobs : Node3D, IBodies
         bool refilledNow = _refill || teleported;
         if (refilledNow)
         {
-            MobStore refilled = MobSpawning.Refill(_store, _spawn, centre, Seed, WorldOffset);
+            MobStore refilled = MobSpawning.Refill(_store, _spawn, centre, Seed, WorldOffset, FirstKickOff);
             if (refilled != _store)
             {
                 _store = refilled;
@@ -317,6 +317,7 @@ public partial class Mobs : Node3D, IBodies
             }
             PlaceOnGround(refilled, 0, centre);
             _refill = false;
+            _startPending = _humanEnabled;
         }
         EnsureHuman();
         MobStore store = _store;

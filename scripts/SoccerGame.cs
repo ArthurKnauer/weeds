@@ -14,6 +14,7 @@ public partial class Mobs
         _humanEnabled = true;
         if (_store == null || _spawn.Field == null) return;
         if (SoccerHuman.Select(_store, _humanTeam) < 0) return;
+        if (_startPending) TakeKickOff(_store); // before the body binds: it never stands anywhere else
         Target.SoccerMobs = this;
         Target.EnableSoccerBody();
         Target.FollowSoccer(_store, true);
@@ -31,18 +32,48 @@ public partial class Mobs
         GetNodeOrNull<Pumpkins>("Pumpkins")?.ResetMatch();
     }
 
+    // Set after a fill that has a human: its figure takes the game's first kick-off once it exists.
+    private bool _startPending;
+
+    /// <summary>The team kicking off a fresh match: the human's, or the default (the skeletons) with no human.</summary>
+    private int FirstKickOff
+    {
+        get { DecideHuman(); return _humanEnabled ? _humanTeam : SoccerMatch.FirstKickOff; }
+    }
+
+    // The human's team (the flag, else random; the skeletons in an automated run) and whether there is a human.
+    private void DecideHuman()
+    {
+        if (_humanTeam >= 0) return;
+        _humanEnabled = !CommandLine.Has("--spectator") && CommandLine.Value("--bench") == null;
+        _humanTeam = CommandLine.Value("--team") switch
+        {
+            "skeleton" => 0, "zombie" => 1,
+            _ => CommandLine.AutomatedRun ? 0 : Random.Shared.Next(2),
+        };
+    }
+
+    // The human's figure (it exists now) stands by the ball and the match waits for its kick. An automated run
+    // (bench, screenshot) takes no input: its figure stays on its spot so the kicking team's NPCs take the kick-off.
+    private void TakeKickOff(MobStore store)
+    {
+        _startPending = false;
+        SoccerMatch match = store.Soccer;
+        int i = SoccerDribble.IndexOf(store, match.HumanId);
+        if (CommandLine.AutomatedRun || _spawn.Field is not PlayingField field || match.Phase != SoccerPhase.KickOff
+            || match.KickingTeam != SoccerTeams.TeamOf(store.Kind[i]))
+            return;
+        match.HumanStart = true;
+        Vector2 at = SoccerTeams.HumanKickOffSpot(field, match.KickingTeam);
+        store.Spot[i] = at;
+        store.Position[i] = at - WorldOffset;
+        PlaceOnGround(store, i, new Vector2(Target.GlobalPosition.X, Target.GlobalPosition.Z));
+    }
+
     private void EnsureHuman()
     {
         if (_store == null || _spawn.Field == null) return;
-        if (_humanTeam < 0)
-        {
-            _humanEnabled = !CommandLine.Has("--spectator") && CommandLine.Value("--bench") == null;
-            _humanTeam = CommandLine.Value("--team") switch
-            {
-                "skeleton" => 0, "zombie" => 1,
-                _ => CommandLine.AutomatedRun ? 0 : Random.Shared.Next(2),
-            };
-        }
+        DecideHuman();
         if (_humanEnabled && SoccerDribble.IndexOf(_store, _store.Soccer.HumanId) < 0)
             SelectHumanTeam(_humanTeam);
     }

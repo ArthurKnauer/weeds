@@ -154,6 +154,13 @@ public sealed class SoccerMatch
         KeeperHeld = 0f;
     }
 
+    /// <summary>
+    /// The game's first kick-off (a launch or a restart from the kids' menu) is the human's team's: its figure stands on
+    /// the ball (<see cref="SoccerTeams.HumanKickOffSpot"/>) and the match waits for its kick. Cleared by any
+    /// <see cref="KickOff"/> call (so a kick-off after a goal keeps the usual rule); <see cref="Mobs"/> sets it after the fill.
+    /// </summary>
+    public bool HumanStart;
+
     public SoccerMatch() => Reset();
 
     /// <summary>A new match: the first kick-off, nobody's ball.</summary>
@@ -176,6 +183,7 @@ public sealed class SoccerMatch
     public void KickOff(int team)
     {
         Phase = SoccerPhase.KickOff;
+        HumanStart = false;
         KickingTeam = team;
         KickOffClock = 0f;
         KickOffReady = false;
@@ -427,6 +435,8 @@ public static class SoccerTeams
             store.Spot[i] = match.Phase == SoccerPhase.KickOff
                 ? KickOffSpot(field, team, store.Role[i], team == match.KickingTeam)
                 : SoccerFormation.Home(field, Attacks(team), role, ballAt, match.Possession.StanceOf(team), settings);
+            if (match.HumanStart && match.Phase == SoccerPhase.KickOff && store.Id[i] == match.HumanId && team == match.KickingTeam)
+                store.Spot[i] = HumanKickOffSpot(field, team);
         }
         Span<float> seconds = stackalloc float[store.Count];
         for (int team = 0; team < Count; team++)
@@ -538,6 +548,13 @@ public static class SoccerTeams
         int layer = role / SoccerFormation.Roles;
         return layer == 0 ? spot : spot + MobGoalie.GoalOf(field, attacks).Inward * (2f * layer);
     }
+
+    /// <summary>Where the human kicking off the game stands (world XZ): by the ball on the centre spot, <see cref="HumanKickOffGap"/> m
+    /// toward its own goal.</summary>
+    public static Vector2 HumanKickOffSpot(PlayingField field, int team)
+        => field.Centre + MobGoalie.GoalOf(field, Attacks(team)).Inward * HumanKickOffGap;
+
+    public const float HumanKickOffGap = 0.8f;
 
     // Whether the human dribbles the ball, and its index.
     private static bool HumanDribbles(MobStore store, out int human)

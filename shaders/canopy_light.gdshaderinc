@@ -99,11 +99,14 @@ void canopy_light(vec3 n, vec3 l, vec3 v, vec3 light_color, float attenuation, b
 		inout vec3 diffuse_light, inout vec3 specular_light) {
 	float ndotl = min(dot(n, l), 1.0);
 	float cndotv = max(dot(n, v), 1e-4);
-	float rim_light = pow(max(1e-4, 1.0 - cndotv), max(0.0, (1.0 - roughness) * 16.0));
-	diffuse_light += rim_light * rim * mix(vec3(1.0), albedo, rim_tint) * light_color;
 	if (!directional && attenuation <= 0.0) {
 		return;
 	}
+	// Godot leaves the rim unattenuated; an omni or spot light then lit the
+	// rim at full strength in every Forward+ cluster cell it touches, past its
+	// range (blocky patches round a pumpkin). The sun keeps it as Godot has it.
+	float rim_light = pow(max(1e-4, 1.0 - cndotv), max(0.0, (1.0 - roughness) * 16.0));
+	diffuse_light += rim_light * rim * mix(vec3(1.0), albedo, rim_tint) * light_color * (directional ? 1.0 : attenuation);
 	float cndotl = max(ndotl, 0.0);
 	vec3 h = normalize(v + l);
 	float cldoth = clamp(dot(l, h), 0.0, 1.0);

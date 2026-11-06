@@ -55,6 +55,8 @@ namespace Meadow;
 /// <item>`--spectator --fly=HEIGHT`: start flying that many metres above the ground, e.g. to see the whole pitch (<see cref="PlayerController"/>).</item>
 /// <item>`--field-yaw=DEG`: turns the playing field that many degrees from the way the player faces, e.g. to look across it at a score pole (<see cref="Goals"/>).</item>
 /// <item>`--field-along=M`: slides the playing field's middle M m back along its length, so the player stands M m nearer the goal ahead, e.g. to look at a goal's net (<see cref="Goals"/>).</item>
+/// <item>`--tune-section=TEXT`: with `--tune`, folds every section not starting with TEXT, for a screenshot of one.</item>
+/// <item>`--poof-freeze=SECONDS`: sends the ball out over the end line the view looks at, every taker poofing, and stops time that far into the poof's flight, for screenshots (<see cref="Pumpkins"/>).</item>
 /// <item>`--slash-at=SECONDS`: holds the attack's slash that far in, left to right, for screenshots (<see cref="AttackSlash"/>).</item>
 /// <item>`--wind-wav=PATH`: records the wind sound and its levels, then quits (<see cref="WindAudio"/>).</item>
 /// <item>`--only=STEP,STEP`: smoke test steps to run (tests/SmokeTest.cs).</item>

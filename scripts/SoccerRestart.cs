@@ -24,6 +24,13 @@ public sealed class SoccerRestartState
     /// <summary>The taker was left to walk behind the spot (<see cref="SoccerRestart.ArrivalOf"/>), for <see cref="WalkWaited"/> s so far.</summary>
     public bool Walking;
     public float WalkWaited;
+    /// <summary>
+    /// A poof is under way (<see cref="Pumpkins"/>): the ball (<see cref="FlightBall"/>) and/or the taker (<see cref="FlightTaker"/>,
+    /// drawn nowhere) have puffed out and fly along a trail, <see cref="FlightAge"/> of <see cref="FlightTotal"/> s so far;
+    /// the poof-ins end it. The restart waits for that: nobody kicks while it flies.
+    /// </summary>
+    public bool Flying, FlightBall, FlightTaker;
+    public float FlightAge, FlightTotal;
     /// <summary>Seconds the ball has been out of play, waiting to be teleported (from 0 again when knocked off its spot).</summary>
     public float Waited;
     public bool Active => Kind != SoccerRestartKind.None;
@@ -199,7 +206,9 @@ public static class SoccerRestart
     }
 
     /// <summary>Whether mob <paramref name="id"/> may restart play: always in play; in a restart only its taker, once the ball lies on the spot.</summary>
-    public static bool MayPlay(SoccerMatch match, int id) => !match.Restart.Active || (match.Restart.Delivered && match.Restart.Taker == id);
+    public static bool MayPlay(SoccerMatch match, int id) => !match.Restart.Active || (match.Restart.Delivered && !match.Restart.Flying && match.Restart.Taker == id);
+    /// <summary>Whether mob <paramref name="i"/> is the taker flying its poof's trail: not drawn.</summary>
+    public static bool Hidden(MobStore store, int i) => store.Soccer.Restart is { Flying: true, FlightTaker: true } r && r.Taker == store.Id[i];
     public static bool IsTaker(MobStore store, int i) => store.Soccer.Restart.Active && store.Soccer.Restart.Taker == store.Id[i];
 
     /// <summary>Whether the ball may be set down on the spot: after a goal at once, else once the taker stands behind the spot.</summary>
@@ -236,7 +245,7 @@ public static class SoccerRestart
         store.Desired[i] = distance > 0.15f ? to.Normalized() * MathF.Min(s.RunSpeed * SoccerHuman.Pace(store, i) * dt, distance) : Vector2.Zero;
         Vector2 look = distance > 2f ? to : r.Inward;
         store.Heading[i] = MobBrain.TurnToward(store.Heading[i], MobBrain.HeadingTo(look, store.Heading[i]), Mathf.DegToRad(s.TurnRateDegrees) * dt);
-        if (!r.Delivered || distance > 0.65f || store.Id[i] == store.Soccer.HumanId) return;
+        if (!r.Delivered || r.Flying || distance > 0.65f || store.Id[i] == store.Soccer.HumanId) return;
         KickablePumpkin? found = null;
         foreach (KickablePumpkin b in senses.BallSpan) if (b.Id == r.Ball) found = b;
         if (found is not KickablePumpkin ball || senses.Field is not PlayingField field) return;

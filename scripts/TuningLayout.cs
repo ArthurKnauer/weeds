@@ -617,7 +617,7 @@ public static class TuningLayout
                     S(nameof(SoccerSettings.KickOffTimeout), "kick-off: or after (s)"),
                     S(nameof(SoccerSettings.RestartDistance), "restart: opponents keep (m)"),
                     S(nameof(SoccerSettings.RestartTeleportSeconds), "restart: ball and taker appear after (s)"),
-                    S(nameof(SoccerSettings.RestartWalkSeconds), "restart: taker walks if it gets there in (s)"),
+                    S(nameof(SoccerSettings.RestartWalkSeconds), "restart: taker walks if there within (s)"),
                     S(nameof(SoccerSettings.ThinkSeconds), "team brain: thinks every (s)"),
                 }),
             }),

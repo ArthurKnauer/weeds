@@ -306,6 +306,10 @@ public partial class Pumpkins : Node3D
     private void OnOriginShifted(Vector3 shift)
     {
         ShiftDebug(shift);
+        _flightFrom -= shift;
+        _flightTo -= shift;
+        _takerFrom -= shift;
+        _takerTo -= shift;
         foreach (Pumpkin pumpkin in _pumpkins)
         {
             pumpkin.Body.GlobalPosition -= shift;
@@ -421,6 +425,8 @@ public partial class Pumpkins : Node3D
         Vector3 player = Target.GlobalPosition;
         float activeSquared = ActiveRadius * ActiveRadius;
         PlaceMobBodies();
+        if (Mobs.Store is MobStore demo)
+            PoofFreezeDemo(demo, (float)delta);
         foreach (Pumpkin pumpkin in _pumpkins)
         {
             SoccerRestartState? restart = Mobs.Store?.Soccer.Restart is { Active: true } r && r.Ball == pumpkin.Id ? r : null;

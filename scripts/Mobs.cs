@@ -512,7 +512,7 @@ public partial class Mobs : Node3D, IBodies
                 else
                     draw.RestBones.CopyTo(rig);
             }
-            float size = store.Scale[i];
+            float size = SoccerRestart.Hidden(store, i) ? 1e-4f : store.Scale[i]; // a flying taker is drawn nowhere
             PackInstance(draw.Buffer, slots[k]++ * InstanceFloats, x, y, z, heading[i], pose, size);
             Vector3 lo, hi;
             if (pose.IsZero)

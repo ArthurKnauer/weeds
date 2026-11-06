@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 
 namespace Meadow;
@@ -31,6 +32,7 @@ public partial class Pumpkins
             {
                 mesh.MaterialOverride = null;
                 mesh.MaterialOverlay = _skinGlow;
+                mesh.Visible = true; // a match reset in mid-poof
             }
             pumpkin.Scoring = -1f;
             pumpkin.Body.LinearVelocity = pumpkin.Body.AngularVelocity = Vector3.Zero;
@@ -71,10 +73,16 @@ public partial class Pumpkins
     private void TeleportForRestart(MobStore store, Pumpkin pumpkin, float dt)
     {
         SoccerRestartState restart = store.Soccer.Restart;
-        if (!restart.Active || restart.Kind == SoccerRestartKind.Centre || restart.Ball != pumpkin.Id
-            || pumpkin.Carried || pumpkin.Scoring >= 0f)
+        if (!restart.Active || restart.Kind == SoccerRestartKind.Centre || restart.Ball != pumpkin.Id || pumpkin.Scoring >= 0f)
             return;
         int i = SoccerDribble.IndexOf(store, restart.Taker);
+        if (restart.Flying)
+        {
+            FlyRestart(store, restart, pumpkin, i, dt);
+            return;
+        }
+        if (pumpkin.Carried)
+            return;
         if (restart.Delivered)
         {
             // The ball lies on its spot: a taker still walking back is poofed after all if it takes too long.
@@ -87,19 +95,99 @@ public partial class Pumpkins
             return;
         // The one place that decides how the taker gets behind the spot: it walks when it gets there in time, else it poofs.
         bool walks = SoccerRestart.ArrivalOf(store, i, (Vector2)WorldOrigin.Offset) == TakerArrival.Walk;
-        PuffAt(pumpkin.Body.GlobalPosition, BallPuffSize, false);
+        Vector3 ballFrom = pumpkin.Body.GlobalPosition, spot = RestartDestination(pumpkin.Id) ?? ballFrom;
+        PuffAt(ballFrom, BallPuffSize, false);
+        Carry(pumpkin.Id); // out of play for the flight: nobody can touch it
+        foreach (GeometryInstance3D mesh in pumpkin.Meshes)
+            mesh.Visible = false;
+        _flightFrom = ballFrom;
+        _flightTo = spot;
+        float meters = ballFrom.DistanceTo(spot);
         if (!walks)
-            PuffTakerOut(store, i);
-        PlaceForRestart(pumpkin.Id);
-        if (RestartDestination(pumpkin.Id) is Vector3 spot)
-            PuffAt(spot, BallPuffSize, true);
-        if (walks)
+            meters = MathF.Max(meters, StartTakerFlight(store, restart, i));
+        restart.Walking = walks;
+        restart.WalkWaited = 0f;
+        restart.Flying = true;
+        restart.FlightBall = true;
+        restart.FlightTaker = !walks;
+        restart.FlightAge = 0f;
+        restart.FlightTotal = PoofTrail.Seconds(meters);
+        _trailLaid = 0;
+    }
+
+    private float _demoAge;
+    private bool _demoDone;
+
+    /// <summary>
+    /// `-- --poof-freeze=SECONDS`, for screenshots: 1 s in, the ball is set just over the end line the view looks at with
+    /// every taker poofing (<see cref="SoccerSettings.RestartWalkSeconds"/> 0), and time stops once the poof has flown that long.
+    /// </summary>
+    private void PoofFreezeDemo(MobStore store, float dt)
+    {
+        if (_demoDone || !float.TryParse(CommandLine.Value("--poof-freeze"), System.Globalization.CultureInfo.InvariantCulture, out float freezeAt)
+            || Goals?.Field is not PlayingField f || _pumpkins.Count == 0)
+            return;
+        SoccerRestartState r = store.Soccer.Restart;
+        if (r.Flying && r.FlightAge >= freezeAt)
         {
-            restart.Walking = true;
-            restart.WalkWaited = 0f;
+            _demoDone = true;
+            GameTime.Frozen = true;
             return;
         }
+        _demoAge += dt;
+        if (_demoAge < 1f || r.Active)
+            return;
+        store.Soccer.Settings.RestartWalkSeconds = 0f;
+        Camera3D? camera = GetViewport().GetCamera3D();
+        Vector3 ahead = camera != null ? camera.GlobalPosition - camera.GlobalBasis.Z * 60f : Vector3.Zero; // what the view looks at
+        Vector2 rel = WorldOrigin.ToWorld(ahead) - f.Centre;
+        float end = rel.Dot(f.Along) >= 0f ? 1f : -1f;
+        Vector2 outAt = f.Centre + f.Along * (end * (f.Length * 0.5f + 1.1f)) + f.Across * Math.Clamp(rel.Dot(f.Across), -8f, 8f); // just over the end line
+        Pumpkin ball = _pumpkins[0];
+        ball.Body.GlobalPosition = WorldOrigin.ToScene(outAt.X, PitchSurface.Current!.Level + PumpkinKicks.Radius, outAt.Y);
+        ball.Body.LinearVelocity = Vector3.Zero;
+    }
+
+    // The ball (scene), the taker's feet's source and its place behind the spot (scene) of the poof under way.
+    private Vector3 _flightFrom, _flightTo, _takerFrom, _takerTo;
+    private int _trailLaid;
+
+    // The taker puffs out where it stands and is put behind the spot at once, undrawn until its poof-in; returns the metres it flies.
+    private float StartTakerFlight(MobStore store, SoccerRestartState restart, int i)
+    {
+        PuffTakerOut(store, i);
+        _takerFrom = TakerPuffAt(store, i);
         PlaceTaker(store, restart, i);
+        _takerTo = TakerPuffAt(store, i);
+        return _takerFrom.DistanceTo(_takerTo);
+    }
+
+    // One step of a poof's flight: trail puffs from the poof-outs to the places, and at its end the poof-ins.
+    private void FlyRestart(MobStore store, SoccerRestartState restart, Pumpkin pumpkin, int i, float dt)
+    {
+        restart.FlightAge += dt;
+        int laid = PoofTrail.Laid(restart.FlightAge, restart.FlightTotal);
+        for (; _trailLaid < laid; _trailLaid++)
+        {
+            float t = _trailLaid * PoofTrail.Spacing / restart.FlightTotal;
+            if (restart.FlightBall)
+                Puff.Spawn(this, PoofTrail.At(_flightFrom, _flightTo, t), PoofTrail.BallPuffSize, PoofTrail.PuffSeconds);
+            if (restart.FlightTaker && i >= 0)
+                Puff.Spawn(this, PoofTrail.At(_takerFrom, _takerTo, t), PoofTrail.TakerPuffSize * store.Scale[i], PoofTrail.PuffSeconds);
+        }
+        if (restart.FlightAge < restart.FlightTotal && i >= 0)
+            return;
+        restart.Flying = false;
+        if (restart.FlightTaker && i >= 0)
+            PuffAt(TakerPuffAt(store, i), TakerPuffSize * store.Scale[i], true);
+        if (restart.FlightBall)
+        {
+            foreach (GeometryInstance3D mesh in pumpkin.Meshes)
+                mesh.Visible = true;
+            Uncarry(pumpkin);
+            PlaceForRestart(pumpkin.Id);
+            PuffAt(_flightTo, BallPuffSize, true);
+        }
     }
 
     // True while the walking taker (index i) may go on walking: not yet there, within the time it was given and a grace.
@@ -114,18 +202,26 @@ public partial class Pumpkins
         return restart.WalkWaited <= MathF.Max(0f, store.Soccer.Settings.RestartWalkSeconds) + SoccerRestart.WalkGraceSeconds;
     }
 
+    // A walker that did not get there: it poofs along a trail too (the ball already lies on its spot).
     private void PoofTaker(MobStore store, SoccerRestartState restart, int i)
     {
         restart.Walking = false;
         if (store.Action[i] == MobAction.Stunned) return;
-        PuffTakerOut(store, i);
-        PlaceTaker(store, restart, i);
+        restart.Flying = true;
+        restart.FlightBall = false;
+        restart.FlightTaker = true;
+        restart.FlightAge = 0f;
+        restart.FlightTotal = PoofTrail.Seconds(StartTakerFlight(store, restart, i));
+        _trailLaid = 0;
     }
 
-    private void PuffTakerOut(MobStore store, int i) =>
-        PuffAt(new Vector3(store.Position[i].X, store.GroundHeight[i] + TakerPuffHeight * store.Scale[i], store.Position[i].Y), TakerPuffSize * store.Scale[i], false);
+    // Where a taker's puffs are centred (scene): at its middle, TakerPuffHeight up.
+    private static Vector3 TakerPuffAt(MobStore store, int i) =>
+        new(store.Position[i].X, store.GroundHeight[i] + TakerPuffHeight * store.Scale[i], store.Position[i].Y);
 
-    // The taker: behind the spot, facing in, standing, its kick and swing dropped, with its puff.
+    private void PuffTakerOut(MobStore store, int i) => PuffAt(TakerPuffAt(store, i), TakerPuffSize * store.Scale[i], false);
+
+    // The taker: behind the spot, facing in, standing, its kick and swing dropped.
     private void PlaceTaker(MobStore store, SoccerRestartState restart, int i)
     {
         Vector2 at = restart.Waiting - (Vector2)WorldOrigin.Offset;
@@ -137,9 +233,10 @@ public partial class Pumpkins
         store.SwingLeft[i] = 0f;
         if (store.Action[i] == MobAction.Slide)
             MobBrain.BeginPlay(store, i);
-        float scale = store.Scale[i];
-        PuffAt(new Vector3(at.X, store.GroundHeight[i] + TakerPuffHeight * scale, at.Y), TakerPuffSize * scale, true);
     }
+
+    /// <summary>For tests: whether each of the ball's meshes is shown.</summary>
+    public bool[] BallMeshesVisible(int id) => (_pumpkins.Find(p => p.Id == id)?.Meshes ?? []).Select(m => m.Visible).ToArray();
 
     private void PuffAt(Vector3 at, float size, bool appearing)
     {

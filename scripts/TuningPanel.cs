@@ -111,6 +111,7 @@ public partial class TuningPanel : Control
         // `-- --tune` starts with the panel open, `-- --tune=wind` on that tab.
         Visible = false;
         _startTab = CommandLine.Value("--tune");
+        _onlySection = CommandLine.Value("--tune-section");
         if (CommandLine.Has("--tune") || _startTab != null)
             CallDeferred(MethodName.SetOpen, true);
         // `-- --preset=large-rocks` starts with that preset, in automated runs too.
@@ -244,6 +245,9 @@ public partial class TuningPanel : Control
     /// <summary>The tab `--tune=TITLE` asks for (any case), until the panel first opens.</summary>
     private string? _startTab;
 
+    /// <summary>`--tune-section=TEXT`: every section whose title does not start with TEXT (any case) starts folded, for screenshots of one section.</summary>
+    private string? _onlySection;
+
     private void Rebuild()
     {
         if (_tabs == null)
@@ -345,6 +349,8 @@ public partial class TuningPanel : Control
     private void BeginSection(VBoxContainer page, string title, bool folded)
     {
         string key = $"{_tabTitle}/{title}";
+        if (_onlySection != null)
+            folded = !title.StartsWith(_onlySection, StringComparison.OrdinalIgnoreCase);
         var fold = new FoldableContainer { Title = title, Folded = _folded.GetValueOrDefault(key, folded), FocusMode = FocusModeEnum.None };
         fold.FoldingChanged += isFolded => _folded[key] = isFolded;
         _rows.Section = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };

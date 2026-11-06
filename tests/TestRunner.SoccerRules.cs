@@ -216,16 +216,25 @@ public partial class TestRunner
             var poofs = new List<bool>();
             void OnPoof(Vector3 at, bool appearing) => poofs.Add(appearing);
             pumpkins.Poofed += OnPoof;
-            float waited = 0f;
-            for (int n = 0; n < 60 * 4 && !r.Delivered; n++)
+            float waited = 0f, flew = 0f;
+            bool hiddenInFlight = true;
+            for (int n = 0; n < 60 * 5 && !r.Delivered; n++)
             {
                 pumpkins._PhysicsProcess(1f / 60f);
                 ghosts._Process(1f / 60f);
                 waited += 1f / 60f;
+                if (r.Flying)
+                {
+                    flew += 1f / 60f;
+                    int t = SoccerDribble.IndexOf(store, r.Taker);
+                    hiddenInFlight &= !SoccerRestart.MayPlay(store.Soccer, r.Taker) && t >= 0 && SoccerRestart.Hidden(store, t)
+                        && !Array.Exists(pumpkins.BallMeshesVisible(id), v => v);
+                }
             }
             pumpkins.Poofed -= OnPoof;
+            Check(flew > 0f && hiddenInFlight && flew <= PoofTrail.MaxSeconds + 0.1f, $"the poof flew {flew:F2} s; ball and taker hidden and the kick barred throughout: {hiddenInFlight}");
             float delay = store.Soccer.Settings.RestartTeleportSeconds;
-            Check(r.Delivered && waited >= delay - 0.6f && waited <= delay + 0.1f, $"the ball appeared on its spot after {waited:F2} s, not about {delay} s");
+            Check(r.Delivered && !r.Flying && waited >= delay - 0.6f && waited <= delay + PoofTrail.MaxSeconds + 0.1f, $"the ball appeared on its spot after {waited:F2} s, not about {delay} s");
             Check(ghosts.Phase == GhostPhase.Patrol, $"the ghost went for an out ball: {ghosts.Phase}");
             Vector3 destination = pumpkins.RestartDestination(id)!.Value;
             Check(body.GlobalPosition.DistanceTo(destination) < 0.01f && pumpkins.BallPosition(id) != null && body.Freeze, "delivered ball lost identity/position/protection");
@@ -676,7 +685,7 @@ public partial class TestRunner
                 pumpkins._Process(1f / 60f);
                 pumpkins._PhysicsProcess(1f / 60f);
                 ghosts._Process(1f / 60f);
-                if (!r.Delivered)
+                if (!r.Delivered && !r.Flying) // the taker is put behind the spot when its poof starts, undrawn until it flies in
                     Check(store.Position[human].DistanceTo(stood) < 0.5f, $"the human taker was driven {store.Position[human].DistanceTo(stood):F2} m before its teleport");
             }
             Check(r.Delivered && pumpkins.RestartDestination(r.Ball) is Vector3 spot && body.GlobalPosition.DistanceTo(spot) < 0.01f,
@@ -813,6 +822,20 @@ public partial class TestRunner
         float speed = SoccerPlay.KickSpeed(SoccerPlay.StrengthOf(held, s), s);
         Check(k.Target == PumpkinKicks.NoHitter && MathF.Abs(k.Speed - speed) < 0.05f && k.LoftDegrees == 12f,
             $"the hold did not kick by its charge: target {k.Target}, {k.Speed} m/s ({speed} meant), loft {k.LoftDegrees}");
+    }
+
+    [Test("Soccer rules: a poof's trail takes 0.5 to 1 s by distance, arcs from the poof-out to the poof-in and lays puffs on a steady beat")]
+    private static void SoccerPoofTrail()
+    {
+        Check(Math.Abs(PoofTrail.Seconds(0f) - 0.5f) < 1e-5f && Math.Abs(PoofTrail.Seconds(1000f) - 1f) < 1e-5f, "flight time not 0.5 s for a hop and 1 s far");
+        Check(PoofTrail.Seconds(10f) > 0.5f && PoofTrail.Seconds(10f) < PoofTrail.Seconds(30f), "flight time does not grow with distance");
+        Vector3 a = new(0f, 0f, 0f), b = new(30f, 0f, 0f);
+        Check(PoofTrail.At(a, b, 0f).DistanceTo(a) < 1e-4f && PoofTrail.At(a, b, 1f).DistanceTo(b) < 1e-4f, "the arc does not run from the poof-out to the poof-in");
+        Vector3 mid = PoofTrail.At(a, b, 0.5f);
+        Check(Math.Abs(mid.X - 15f) < 1e-3f && Math.Abs(mid.Y - PoofTrail.ArcShare * 30f) < 1e-3f, $"the arc's middle is {mid}");
+        Check(PoofTrail.At(a, new(500f, 0f, 0f), 0.5f).Y <= PoofTrail.MaxArc + 1e-4f, "a far arc rose above its cap");
+        Check(PoofTrail.Laid(0f, 1f) == 1 && PoofTrail.Laid(10f, 1f) == PoofTrail.Laid(1f, 1f) && PoofTrail.Laid(1f, 1f) <= 1 + (int)(1f / PoofTrail.Spacing),
+            "the trail's puff count is off at the start or past the end");
     }
 
     [Test("Soccer rules: a restart's taker walks when it gets behind the spot within RestartWalkSeconds at its pace, else (or as the human, or with 0 s) it poofs")]

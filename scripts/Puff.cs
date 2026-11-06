@@ -18,14 +18,17 @@ public partial class Puff : MeshInstance3D
 
     private static Texture2D? _texture;
     private StandardMaterial3D _material = null!;
-    private float _age, _size;
+    private float _age, _size, _seconds = Seconds;
     private Vector3 _at;
 
-    /// <summary>A puff <paramref name="size"/> m across centred at <paramref name="at"/> (scene), a child of <paramref name="parent"/>.</summary>
-    public static Puff Spawn(Node parent, Vector3 at, float size)
+    /// <summary>
+    /// A puff <paramref name="size"/> m across centred at <paramref name="at"/> (scene), a child of <paramref name="parent"/>,
+    /// playing its frames over <paramref name="seconds"/> (<see cref="Seconds"/> when 0; a trail's puffs are quicker).
+    /// </summary>
+    public static Puff Spawn(Node parent, Vector3 at, float size, float seconds = 0f)
     {
         _texture ??= GD.Load<Texture2D>(TexturePath);
-        var puff = new Puff { _at = at, _size = size };
+        var puff = new Puff { _at = at, _size = size, _seconds = seconds > 0f ? seconds : Seconds };
         puff._material = new StandardMaterial3D
         {
             AlbedoTexture = _texture, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -48,12 +51,12 @@ public partial class Puff : MeshInstance3D
     public override void _Process(double delta)
     {
         _age += MathF.Min((float)delta, 0.1f); // scaled: time stop freezes it
-        if (_age >= Seconds)
+        if (_age >= _seconds)
         {
             QueueFree();
             return;
         }
-        Pose(_age / Seconds);
+        Pose(_age / _seconds);
     }
 
     // The frame and size at `t` (0 … 1 of its life).

@@ -266,4 +266,38 @@ public partial class TestRunner
         }
         finally { FreePhysicsScene(s); }
     }
+
+    [Test("Soccer reset: a ball that clips through the ground stops under it and comes back for a restart (a goalie's within the field, a kick-in beyond the touchline), set down on its spot and kicked in")]
+    private async Task SoccerFallenBallRestarts()
+    {
+        foreach (bool inside in new[] { true, false })
+        {
+            PhysicsScene s = await SoccerPhysicsScene();
+            try
+            {
+                MobStore store = s.Store;
+                store.Soccer.Settings.RestartWalkSeconds = 1000f; // it walks, however far
+                Vector2 at = inside ? s.Field.At(0.3f, 0.6f) : s.Field.At(0.5f, 1.05f);
+                string where = inside ? "in the field" : "beyond the touchline";
+                await s.Send(PhysicsScene.Above(at, -3f), Vector3.Down * 5f);
+                SoccerRestartState r = store.Soccer.Restart;
+                Check(r.Active && r.Kind == (inside ? SoccerRestartKind.GoalKick : SoccerRestartKind.KickIn),
+                    $"{where}: the fallen ball started {(r.Active ? r.Kind.ToString() : "no restart")}");
+                Check(!inside || r.Team == 1, $"{where}: a goal kick for team {r.Team}, not the nearer goal's");
+                float lowest = float.PositiveInfinity;
+                bool delivered = false;
+                await s.Run(60 * 15, n =>
+                {
+                    if (!r.Delivered && !r.Flying)
+                        lowest = MathF.Min(lowest, s.Body.GlobalPosition.Y);
+                    delivered |= r.Delivered && s.Ball.DistanceTo(r.Spot) < 0.1f && s.Body.GlobalPosition.Y > PhysicsScene.Level;
+                    return delivered && !store.Soccer.Restart.Active;
+                });
+                Check(lowest > PhysicsScene.Level - 4f, $"{where}: the fallen ball kept falling to {lowest - PhysicsScene.Level:F1} m while it waited");
+                Check(delivered, $"{where}: the fallen ball was never set down on its spot");
+                Check(!store.Soccer.Restart.Active && store.Soccer.Phase == SoccerPhase.Play, $"{where}: the restart never ended (phase {store.Soccer.Phase})");
+            }
+            finally { FreePhysicsScene(s); }
+        }
+    }
 }

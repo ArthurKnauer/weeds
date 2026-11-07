@@ -437,6 +437,11 @@ public partial class Pumpkins : Node3D
             // Also on its restart spot: it lies there simulated and would fall through without ground under it.
             BuildPatch(pumpkin);
             Vector3 p = pumpkin.Body.GlobalPosition;
+            if (AboveGround(p) < -FallDepth)
+            {
+                FellThrough(pumpkin, p);
+                continue;
+            }
             if (restart is { Delivered: true })
             {
                 // It lies still on its spot for the taker's kick. Knocked off it, it rolls on as any ball and is put back
@@ -682,6 +687,9 @@ public partial class Pumpkins : Node3D
     }
 
     /// <summary>How far (m) the bottom of a pumpkin at <paramref name="p"/> is above the ground.</summary>
+    /// <summary>A ball whose bottom is this far (m) under the ground fell through it (<see cref="FellThrough"/>).</summary>
+    public const float FallDepth = 1f;
+
     private float AboveGround(Vector3 p) => p.Y - PumpkinKicks.Radius - GroundHeight(p.X, p.Z);
 
     /// <summary>On the ground (within a few cm), the pumpkin's horizontal speed and its spin drop by the rolling resistance.</summary>

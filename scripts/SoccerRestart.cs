@@ -136,12 +136,30 @@ public static class SoccerRestart
                 inward = (field.Centre - spot).Normalized();
             }
             else
-            {
-                spot = MobGoalie.At(field, defender, 5.5f, 0f);
-                inward = MobGoalie.GoalOf(field, defender).Inward;
-            }
+                return GoalKick(field, defender, ball);
         }
         return new() { Kind = kind, Team = team, Ball = ball, Spot = spot, Inward = inward, Waiting = spot - inward * WaitingBehind };
+    }
+
+    /// <summary>Goal <paramref name="defender"/>'s goal kick (team t keeps goal t): its goalie takes it from the box's front.</summary>
+    public static SoccerRestartState GoalKick(PlayingField field, int defender, int ball)
+    {
+        Vector2 spot = MobGoalie.At(field, defender, 5.5f, 0f), inward = MobGoalie.GoalOf(field, defender).Inward;
+        return new() { Kind = SoccerRestartKind.GoalKick, Team = defender, Ball = ball, Spot = spot, Inward = inward, Waiting = spot - inward * WaitingBehind };
+    }
+
+    /// <summary>
+    /// The failsafe's restart for a ball that fell through the ground (<see cref="Pumpkins"/>) at <paramref name="at"/>
+    /// (world XZ): outside the field the restart its line calls for, as if it had rolled out there (<see cref="Plan"/>,
+    /// from the nearest point just inside); within it a goal kick for the team that didn't touch it last
+    /// (<paramref name="lastTeam"/>, −1 nobody: the goal nearer the ball).
+    /// </summary>
+    public static SoccerRestartState Fallen(PlayingField field, Vector2 at, int lastTeam, int ball)
+    {
+        if (!field.Contains(at))
+            return Plan(field, field.Nearest(at, -0.01f), at, lastTeam, ball);
+        int defender = lastTeam >= 0 ? 1 - lastTeam : (at - field.Centre).Dot(field.Along) >= 0f ? 0 : 1;
+        return GoalKick(field, defender, ball);
     }
 
     /// <summary>The taker waits this far (m) behind the ball's spot (<see cref="SoccerRestartState.Waiting"/>).</summary>

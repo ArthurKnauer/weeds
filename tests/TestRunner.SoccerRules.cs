@@ -43,6 +43,25 @@ public partial class TestRunner
         Check(reverse.Kind == SoccerRestartKind.Corner && reverse.Team == 0, "opposite goal's corner wrong");
     }
 
+    [Test("Soccer rules: a ball that fell through the ground restarts from the goalie of the team that didn't touch it last within the field (the nearer goal's if nobody did), as if it rolled out over the line outside it")]
+    private static void SoccerFallenRestart()
+    {
+        PlayingField f = SoccerField;
+        Vector2 inside = f.At(0.3f, 0.6f);
+        var byZero = SoccerRestart.Fallen(f, inside, 0, 7);
+        Check(byZero.Kind == SoccerRestartKind.GoalKick && byZero.Team == 1 && byZero.Ball == 7 && byZero.Spot.DistanceTo(MobGoalie.At(f, 1, 5.5f, 0f)) < 1e-3f,
+            $"fallen in the field after team 0's touch: {byZero.Kind} for team {byZero.Team}");
+        var byOne = SoccerRestart.Fallen(f, inside, 1, 7);
+        Check(byOne.Kind == SoccerRestartKind.GoalKick && byOne.Team == 0, $"fallen in the field after team 1's touch: {byOne.Kind} for team {byOne.Team}");
+        Check(SoccerRestart.Fallen(f, f.At(0.8f, 0.5f), -1, 7).Team == 0 && SoccerRestart.Fallen(f, f.At(0.2f, 0.5f), -1, 7).Team == 1,
+            "a ball nobody touched did not go to the nearer goal's goalie");
+        var kickIn = SoccerRestart.Fallen(f, f.At(0.5f, 1.05f), 0, 7);
+        Check(kickIn.Kind == SoccerRestartKind.KickIn && kickIn.Team == 1 && kickIn.Spot.DistanceTo(f.At(0.5f, 1f)) < 0.1f,
+            $"fallen beyond the touchline: {kickIn.Kind} for team {kickIn.Team} at {kickIn.Spot.DistanceTo(f.At(0.5f, 1f)):F2} m from the line");
+        Check(SoccerRestart.Fallen(f, f.At(1.05f, 0.3f), 1, 7).Kind == SoccerRestartKind.GoalKick
+            && SoccerRestart.Fallen(f, f.At(1.05f, 0.3f), 0, 7).Kind == SoccerRestartKind.Corner, "fallen beyond the end line: not a goal kick or corner by the last touch");
+    }
+
     [Test("Soccer rules: the test map holds only the human's skeleton, and it takes every restart, the empty team's too")]
     private static void SoccerSoloMap()
     {

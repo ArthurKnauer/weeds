@@ -63,6 +63,36 @@ public partial class Pumpkins
     }
 
     /// <summary>
+    /// The failsafe for a ball that clipped through the ground (<see cref="FallDepth"/> under it at <paramref name="at"/>,
+    /// scene): in a match it stops under the ground, out of play, and restarts (<see cref="SoccerRestart.Fallen"/>: from
+    /// the line outside the field, from a goalie within it), or, already the restart's ball lying on its spot, is put back
+    /// there again (<see cref="TeleportForRestart"/> brings it up). Without a match, or while another ball's restart
+    /// runs, it is set down on the ground where it fell.
+    /// </summary>
+    private void FellThrough(Pumpkin pumpkin, Vector3 at)
+    {
+        MobStore? store = Mobs.Store;
+        SoccerRestartState? restart = store?.Soccer.Restart;
+        if (store == null || Goals?.Field is not PlayingField field || restart!.Active && restart.Ball != pumpkin.Id)
+        {
+            SetDown(pumpkin, new Vector3(at.X, GroundHeight(at.X, at.Z) + PumpkinKicks.Radius, at.Z));
+            return;
+        }
+        pumpkin.Body.LinearVelocity = pumpkin.Body.AngularVelocity = Vector3.Zero;
+        pumpkin.Body.Freeze = true; // until the restart's poof brings it up (SetDown unfreezes it)
+        pumpkin.Velocity = Vector3.Zero;
+        pumpkin.LastPosition = at;
+        if (restart.Active)
+        {
+            MovedOutOfPlay(store, pumpkin);
+            return;
+        }
+        int toucher = pumpkin.Toucher != PumpkinKicks.NoHitter ? pumpkin.Toucher : pumpkin.LastHitter;
+        SoccerRestartState fallen = SoccerRestart.Fallen(field, WorldOrigin.ToWorld(at), SoccerTeams.TeamOfMob(store, toucher), pumpkin.Id);
+        SoccerRestart.Start(store, fallen, (Vector2)WorldOrigin.Offset);
+    }
+
+    /// <summary>
     /// Every physics step of a kick-in, corner or goal kick whose ball isn't on its spot yet: once it has been out of play
     /// <see cref="SoccerSettings.RestartTeleportSeconds"/>, the ball and the taker vanish in a puff of smoke (and a poof)
     /// and appear, with the poof reversed, the ball on the spot and the taker behind it facing in, the human taker too.

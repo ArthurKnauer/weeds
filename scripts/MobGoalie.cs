@@ -33,8 +33,23 @@ public static class MobGoalie
     public const float WatchRadius = 30f;
     /// <summary>A ball counts as coming at the goal faster than this (m/s) toward it, crossing within this of the mouth's sides (m).</summary>
     public const float ThreatSpeed = 1f, ThreatMargin = 3f;
-    /// <summary>The jump: its take-off speed up (m/s), how early it jumps (s before the ball reaches it) and how far to the side it can still reach (m).</summary>
-    public const float JumpSpeed = 8f, JumpLead = 0.4f, JumpSideReach = 3f;
+    /// <summary>The jump: how early it jumps (s before the ball reaches it).</summary>
+    public const float JumpLead = 0.4f;
+    /// <summary>How far (m) under the crossbar the hands' highest reach (at the jump's top) ends: a precise shot under the bar can always score.</summary>
+    public const float ReachBelowBar = 1f;
+
+    /// <summary>
+    /// The highest the goalie's hands reach (m over its feet, at the jump's top): its body (<paramref name="top"/>
+    /// m, size <paramref name="scale"/>), the hands' reach above its head (<see cref="HandsReach"/>) and the jump's
+    /// height, which is the part that makes it <see cref="ReachBelowBar"/> under the crossbar (<see cref="GoalLayout.Height"/>).
+    /// </summary>
+    public static float MaxReach(float top, float scale) => top + HandsReach * scale + JumpHeight(top, scale);
+
+    /// <summary>The jump's height (m): what is left of the way up to <see cref="ReachBelowBar"/> under the crossbar above the standing hands.</summary>
+    public static float JumpHeight(float top, float scale) => MathF.Max(0f, GoalLayout.Height - ReachBelowBar - top - HandsReach * scale);
+
+    /// <summary>The take-off speed up (m/s) that jumps <see cref="JumpHeight"/> under the mobs' gravity.</summary>
+    public static float JumpSpeed(float top, float scale) => MathF.Sqrt(2f * MobBrain.Gravity * JumpHeight(top, scale));
     /// <summary>Which kind keeps which goal (0 the one ahead, 1 behind).</summary>
     public static readonly MobKind[] Keepers = [MobKind.Skeleton, MobKind.Zombie];
 
@@ -128,18 +143,18 @@ public static class MobGoalie
     }
 
     /// <summary>
-    /// Whether a goalie standing (top <paramref name="top"/> m over its feet) should jump now for
-    /// <paramref name="ball"/>, which reaches it in <paramref name="seconds"/>, its line <paramref name="side"/>
-    /// m to the side: soon (<see cref="JumpLead"/>), within <see cref="JumpSideReach"/>, and its bottom then
-    /// above the goalie's middle but within the jump's reach (falling under <paramref name="gravity"/> m/s²).
+    /// Whether a goalie standing (top <paramref name="top"/> m over its feet, size <paramref name="scale"/>) should
+    /// jump now for <paramref name="ball"/>, which reaches it in <paramref name="seconds"/>: soon
+    /// (<see cref="JumpLead"/>), and its bottom then above the goalie's middle but under the crossbar (falling
+    /// under <paramref name="gravity"/> m/s²). It tries even for a ball beyond <see cref="MaxReach"/> or far to the
+    /// side, diving as near as it gets: a goalie never stands by.
     /// </summary>
-    public static bool ShouldJump(in KickablePumpkin ball, float seconds, float side, float top, float gravity)
+    public static bool ShouldJump(in KickablePumpkin ball, float seconds, float top, float gravity)
     {
-        if (!(seconds <= JumpLead) || MathF.Abs(side) > JumpSideReach)
+        if (!(seconds <= JumpLead))
             return false;
         float height = ball.Height + ball.RiseSpeed * seconds - 0.5f * gravity * seconds * seconds;
-        float reach = top + JumpSpeed * JumpSpeed / (2f * MobBrain.Gravity);
-        return height > 0.5f * top && height < reach;
+        return height > 0.5f * top && height < GoalLayout.Height + PumpkinKicks.Radius;
     }
 
     /// <summary>
@@ -168,14 +183,14 @@ public static class MobGoalie
         }
         Vector2 to = target - at;
         float distance = to.Length();
-        float side = (target - at).Dot(new Vector2(-GoalOf(field, goal).Inward.Y, GoalOf(field, goal).Inward.X));
         if (ball >= 0 && float.IsFinite(seconds) && lifted == 0f
-            && ShouldJump(balls[ball], seconds, side, kind.Height * store.Scale[i], senses.BallGravity > 0f ? senses.BallGravity : 9.8f))
+            && ShouldJump(balls[ball], seconds, kind.Height * store.Scale[i], senses.BallGravity > 0f ? senses.BallGravity : 9.8f))
         {
             // A dive: up, and sideways toward where the ball crosses, as far as it gets there in the air.
-            float airtime = 2f * JumpSpeed / MobBrain.Gravity;
+            float jump = JumpSpeed(kind.Height * store.Scale[i], store.Scale[i]);
+            float airtime = 2f * jump / MobBrain.Gravity;
             Vector2 dive = distance > 1e-4f ? to / distance * MathF.Min(speed, distance / airtime) : Vector2.Zero;
-            store.Flight[i] = new Vector3(dive.X, JumpSpeed, dive.Y);
+            store.Flight[i] = new Vector3(dive.X, jump, dive.Y);
             store.Desired[i] = dive * dt;
             Keep(store, i, field, offset, 0f);
             return;

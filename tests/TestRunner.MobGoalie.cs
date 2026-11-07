@@ -69,16 +69,39 @@ public partial class TestRunner
         Check(MobGoalie.Target(GoalieField, 0, [], GoalieOffset, out ball, out _) == MobGoalie.Home(GoalieField, 0) && ball < 0, "no ball: not at home");
     }
 
-    [Test("Goalies: jump at a ball coming in high, soon and near enough; not at a low or distant one")]
+    [Test("Goalies: the jump's top reaches 1 m below the crossbar (hands up), whatever the goalie's height")]
+    private static void GoalieReachIsOneUnderTheBar()
+    {
+        foreach (float body in new[] { 1.432f * 1.125f, 1.8f, 2.4f })
+        {
+            float reach = MobGoalie.MaxReach(body, MobGoalie.Scale);
+            Check(Mathf.Abs(reach - (GoalLayout.Height - MobGoalie.ReachBelowBar)) < 1e-3f, $"body {body}: reach {reach}, crossbar {GoalLayout.Height}");
+        }
+        // The take-off speed gives that height under the mobs' gravity.
+        float top = 1.432f * MobGoalie.Scale, speed = MobGoalie.JumpSpeed(top, MobGoalie.Scale);
+        float apex = speed * speed / (2f * MobBrain.Gravity);
+        Check(Mathf.Abs(top + MobGoalie.HandsReach * MobGoalie.Scale + apex - MobGoalie.MaxReach(top, MobGoalie.Scale)) < 1e-3f, "jump speed and reach disagree");
+    }
+
+    [Test("Goalies: a shot too high to reach under the bar still makes it jump toward it")]
+    private static void GoalieAlwaysTries()
+    {
+        float top = 1.432f * MobGoalie.Scale, bar = GoalLayout.Height;
+        var shot = new KickablePumpkin(1, Vector2.Zero, PumpkinState.Flying) { Height = bar - 0.3f };
+        Check(MobGoalie.MaxReach(top, MobGoalie.Scale) < shot.Height, "the shot is within reach: bad test");
+        Check(MobGoalie.ShouldJump(shot, 0.2f, top, 0f), "no jump at a shot just under the bar");
+        Check(!MobGoalie.ShouldJump(shot with { Height = bar + 2f }, 0.2f, top, 0f), "jumped at a ball over the bar");
+    }
+
+    [Test("Goalies: jump at a ball coming in high and soon; not at a low or distant one, nor one over the bar")]
     private static void GoalieJumps()
     {
         float top = 1.6f * MobGoalie.Scale;
         var high = new KickablePumpkin(1, Vector2.Zero, PumpkinState.Flying) { Height = 2.5f };
-        Check(MobGoalie.ShouldJump(high, 0.2f, 1f, top, 0f), "a ball 2.5 m up in 0.2 s: no jump");
-        Check(!MobGoalie.ShouldJump(high with { Height = 0.3f }, 0.2f, 1f, top, 0f), "jumped at a low ball");
-        Check(!MobGoalie.ShouldJump(high, 1.5f, 1f, top, 0f), "jumped 1.5 s early");
-        Check(!MobGoalie.ShouldJump(high, 0.2f, 5f, top, 0f), "jumped at a ball 5 m to the side");
-        Check(!MobGoalie.ShouldJump(high with { Height = 9f }, 0.2f, 1f, top, 0f), "jumped at a ball out of reach");
+        Check(MobGoalie.ShouldJump(high, 0.2f, top, 0f), "a ball 2.5 m up in 0.2 s: no jump");
+        Check(!MobGoalie.ShouldJump(high with { Height = 0.3f }, 0.2f, top, 0f), "jumped at a low ball");
+        Check(!MobGoalie.ShouldJump(high, 1.5f, top, 0f), "jumped 1.5 s early");
+        Check(!MobGoalie.ShouldJump(high with { Height = 9f }, 0.2f, top, 0f), "jumped at a ball over the bar");
     }
 
     [Test("Goalies: guarding keeps the box at the field players' run speed, jumps for a high shot, and takes a ball in its zone from a field player, aiming at the field centre")]

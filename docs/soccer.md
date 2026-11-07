@@ -232,7 +232,9 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   roomiest of 7 headings within ±60° of the goal.
 - **The goalie** (`MobGoalie`, *Goalies*): guards a box 1–5 m out and 7 m
   to either side, standing 2 m out where a ball coming at the goal will
-  cross, jumping (8 m/s up) at one too high to block. It **catches** a free
+  cross, jumping at one too high to block, and always trying, even at one it can't reach (a dive as near as it gets).
+  Its jump is as high as puts its hands' top (`MobGoalie.MaxReach`) `ReachBelowBar` 1 m
+  under the crossbar (`GoalLayout.Height`), so a precise shot under the bar scores. It **catches** a free
   ball in open play reaching its hands (`HandsReach` 0.8 m round its body
   and above its head) in its zone: always below `KeeperCatchSure` 8 m/s,
   less often up to `KeeperCatchMax` 16 m/s, never faster (one draw per

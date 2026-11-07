@@ -30,7 +30,7 @@ public partial class PumpkinAudio : Node3D
     /// <summary>A kick that met no ball: one of the eight whooshes (kick_air_NN.wav, from kick_air_8.wav by tools/split_sounds.py --floor -48), at the kicker's knee.</summary>
     [Export(PropertyHint.Range, "-40,24,0.5")] public float AirKickVolumeDb { get; set; } = 0f;
     /// <summary>A puff of smoke at a restart (<see cref="Pumpkins.Poofed"/>): poof.wav as the ball or the taker vanishes, poof_reversed.wav as it appears.</summary>
-    [Export(PropertyHint.Range, "-40,24,0.5")] public float PoofVolumeDb { get; set; } = 0f;
+    [Export(PropertyHint.Range, "-40,24,0.5")] public float PoofVolumeDb { get; set; } = 12f;
     /// <summary>Bounces slower than this (m/s, into the ground) are silent.</summary>
     [Export(PropertyHint.Range, "0,10,0.1")] public float MinHitSpeed { get; set; } = 1f;
     /// <summary>A bounce this fast (m/s) or faster plays at full volume; slower ones by their share of it (in amplitude).</summary>

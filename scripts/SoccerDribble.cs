@@ -15,7 +15,7 @@ namespace Meadow;
 /// wants to go, and decides every <see cref="SoccerSettings.DecideSeconds"/> (<see cref="SoccerPlay.Decide"/>): dribble on,
 /// pass or shoot, the kicks on the run (<see cref="SoccerKick"/>); the human's facing is its run. It loses the ball (and the
 /// spring lets go) beyond <see cref="SoccerSettings.LoseMeters"/>, in the air, kicked, tackled or hit by someone else, touched
-/// by a team-mate or goalie who may take it, or to an opponent whose feet are nearer the ball than its own (<see cref="Stealer"/>),
+/// by an opposing goalie who may take it (a team-mate's or own goalie's touch never ends it), or to an opponent whose feet are nearer the ball than its own (<see cref="Stealer"/>),
 /// and can't take it again for <see cref="SoccerSettings.RegainSeconds"/>. In a jump the spring pulls the ball nearer (<see cref="Ahead"/>). Plain
 /// static functions over the store; the physics are the <see cref="Pumpkins"/> node's.
 /// </summary>
@@ -152,7 +152,7 @@ public static class SoccerDribble
                 || ball.Position.DistanceSquaredTo(store.Position[d]) > lose * lose || ball.Height > s.DribbleHeight
                 || (ball.LastHitter != match.Dribbler && ball.LastHitter != match.DribbleHitter)
                 || (touched && ball.Toucher != match.Dribbler && !Opponents(store, d, IndexOf(store, ball.Toucher))
-                    && MayTake(store, IndexOf(store, ball.Toucher)));
+                    && !Mates(store, d, IndexOf(store, ball.Toucher)) && MayTake(store, IndexOf(store, ball.Toucher)));
             // An opponent's feet nearer the ball than the dribbler's take the dribble (a touch alone no longer does).
             int thief = lost ? -1 : Stealer(store, d, ball, s);
             if (!lost && thief < 0)
@@ -219,6 +219,10 @@ public static class SoccerDribble
     // Whether mob j (an index, -1 none) is an opposing field player of dribbler d: its steal goes by the feet (Stealer), not a touch.
     private static bool Opponents(MobStore store, int d, int j) => d >= 0 && j >= 0 && store.Role[j] >= 0 && store.Goal[j] < 0
         && SoccerTeams.TeamOf(store.Kind[j]) is int team && team >= 0 && team != SoccerTeams.TeamOf(store.Kind[d]);
+
+    /// <summary>Whether mob <paramref name="j"/> (an index, -1 none) is on dribbler <paramref name="d"/>'s team, field player or goalie: it never takes the dribble.</summary>
+    public static bool Mates(MobStore store, int d, int j) => d >= 0 && j >= 0 && j != d
+        && SoccerTeams.TeamOf(store.Kind[j]) is int team && team >= 0 && team == SoccerTeams.TeamOf(store.Kind[d]);
 
     // Whether mob j (an index, -1 none) may take the ball now: there, free (not stunned, in the air or swinging) and not
     // just robbed of it.

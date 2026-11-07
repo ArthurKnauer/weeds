@@ -61,6 +61,60 @@ public partial class TestRunner
         Check(store.Soccer.Dribbler == store.Id[h], "a team-mate nearer the ball took the human's dribble");
     }
 
+    // The first goalie of `team` in the teams' store.
+    private static int GoalieOf(MobStore store, int team)
+    {
+        for (int i = 0; i < store.Count; i++)
+            if (store.Goal[i] >= 0 && SoccerTeams.TeamOf(store.Kind[i]) == team) return i;
+        return -1;
+    }
+
+    [Test("Soccer steal: a team-mate or own goalie touching, standing at or clearing the dribbled ball never ends the dribble; an opposing goalie's touch still does")]
+    private static void SoccerMatesNeverTakeDribble()
+    {
+        Vector2 side = new(1f, 0f);
+        // A team-mate's touch and its feet nearer the ball than the dribbler's (it is not an opponent).
+        int h = StealSetup(out MobStore store, out KickablePumpkin ball, out _);
+        int mate = -1;
+        for (int i = 0; mate < 0 && i < store.Count; i++)
+            if (i != h && store.Role[i] >= 0 && store.Goal[i] < 0 && SoccerTeams.TeamOf(store.Kind[i]) == 0) mate = i;
+        store.Action[mate] = MobAction.Play;
+        store.Position[mate] = ball.Position + side * 0.5f;
+        KickablePumpkin touched = ball with { Toucher = store.Id[mate], Touches = 1 };
+        SoccerDribble.Update(store, true, touched, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[h], "a team-mate's touch ended the dribble or took it over");
+        Check(store.Cooldown[h] <= 0f, "the dribbler got a regain cooldown from a team-mate's touch");
+        // The own goalie's touch.
+        h = StealSetup(out store, out ball, out _);
+        int own = GoalieOf(store, 0);
+        store.Action[own] = MobAction.Guard;
+        store.Position[own] = ball.Position + side * 0.5f;
+        SoccerDribble.Update(store, true, ball with { Toucher = store.Id[own], Touches = 1 }, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[h], "the own goalie's touch ended the dribble");
+        // The opposing goalie's touch still ends it, as before.
+        h = StealSetup(out store, out ball, out _);
+        int other = GoalieOf(store, 1);
+        store.Action[other] = MobAction.Guard;
+        store.Position[other] = ball.Position + side * 0.5f;
+        SoccerDribble.Update(store, true, ball with { Toucher = store.Id[other], Touches = 1 }, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler != store.Id[h], "the opposing goalie's touch no longer ends the dribble");
+        // The own goalie does not go for a ball its own side dribbles in its zone; the opposing goalie does.
+        foreach (int team in new[] { 0, 1 })
+        {
+            h = StealSetup(out store, out ball, out _);
+            int g = GoalieOf(store, team);
+            store.Action[g] = MobAction.Guard;
+            store.Position[g] = MobGoalie.Home(SoccerField, store.Goal[g]) - SoccerOffset; // StealSetup sent everyone far off
+            ball = ball with { Position = store.Position[g] };
+            store.Position[h] = ball.Position - MobBrain.Forward(0f) * store.Soccer.Settings.DribbleAhead;
+            MobSenses senses = SoccerSenses(ball);
+            Check(store.Soccer.Dribbler == store.Id[h], "setup lost the dribble");
+            MobGoalie.ChooseClearances(store, senses);
+            bool clears = store.Action[g] == MobAction.Clear;
+            Check(clears == (team == 1), team == 0 ? "the own goalie went for its side's dribbled ball" : "the opposing goalie left the dribbled ball in its zone");
+        }
+    }
+
     [Test("Soccer steal: an airborne dribbler's feet count where they stand on the ground, so its jump keeps a ball an opponent's feet are a bit farther from")]
     private static void SoccerStealAirborneFeet()
     {

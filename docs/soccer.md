@@ -175,8 +175,8 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   0.25 m nearer, and still clear of the dribbler's own body (radius 0.45 m
   plus the ball's 0.6 m), so the ball never meets the body as it lands.
 - **Losing it**: beyond `LoseMeters` 4 m, in the air, someone else's kick,
-  tackle or header, a team-mate's or goalie's body that may take it touching
-  it, or the dribbler no longer dribbling (stunned, sliding). Then it can't
+  tackle or header, the opposing goalie's body touching it (it may catch), or
+  the dribbler no longer dribbling (stunned, sliding). Then it can't
   take the ball again for `RegainSeconds` 0.8 s (*Kicks and decisions*). A
   jump keeps the dribble (the spring holds the ball).
 - **Taken away by the feet** (`SoccerDribble.Stealer`, every step): an
@@ -186,7 +186,12 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   size) of the ball's centre and nearer to it than the dribbler's feet
   takes the dribble at once; the nearest, if several; a tie keeps it. No
   body has to touch the ball, and an opponent's touch alone no longer takes
-  it. Feet are the ground point under a player (`MobStore.Position`), also
+  it. A **team-mate never takes the dribble**: neither a field player nor
+  the own goalie ends or steals it by touch or by standing nearer the ball
+  (`SoccerDribble.Mates`), and the own goalie does not go to clear a ball its
+  side dribbles (`MobGoalie.ChooseClearances`). The ball may bump off their
+  bodies; the spring keeps pulling. Only a deliberate kick or header
+  passes it on. Feet are the ground point under a player (`MobStore.Position`), also
   under a dribbler in a jump: its real feet up in the air would be farther
   from the ball, and the jump is to protect it. The human steals from an NPC
   dribbler the same way. Counted in `SoccerMatch.Steals` (the match probe's
@@ -1340,3 +1345,23 @@ avoid losing the ball from slides or opponent proximity.*
   before), 37 steals, passes 6/8 (6/13 before; one run each, noisy).
 - Not smoke-tested: the user plays it (dribble at an opponent; jump as a
   slide comes; jump too early or too late).
+
+### Team-mates never take the dribble (2026-11-07)
+
+User: *team players should never take away a dribble.*
+
+- Before: `SoccerDribble.Update` ended the dribble when the ball was touched
+  by anyone who was not an opponent field player and could take it, so a
+  team-mate's body (or the own goalie's) touching the ball cost the
+  dribbler the ball and gave it a 0.8 s regain cooldown. The own goalie also
+  went to clear any ball in its zone, its own side's dribbled ball too. The
+  chaser was already the dribbler (it keeps the job), the presser only acts
+  against the opponent's possession and support spots skip the dribbler, so
+  the field team-mates did not run onto the ball.
+- Now: a touch by a team-mate or the own goalie decides nothing (the
+  opposing goalie's still ends it, a catch); the own goalie leaves the
+  dribbled ball alone.
+- Tests: `SoccerMatesNeverTakeDribble` in `tests/TestRunner.SoccerSteal.cs`
+  (team-mate and own goalie touch, opposing goalie touch still ends it, own
+  goalie does not clear the ball, the opposing one does).
+- Not smoke-tested.

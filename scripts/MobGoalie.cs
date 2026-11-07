@@ -227,8 +227,12 @@ public static class MobGoalie
                 continue;
             KickablePumpkin? nearest = null;
             float best = float.PositiveInfinity;
+            int dribbler = SoccerDribble.IndexOf(store, store.Soccer.Dribbler);
             foreach (KickablePumpkin ball in senses.BallSpan)
             {
+                // A ball its own side dribbles is not the goalie's to clear: the dribbler keeps it.
+                if (ball.Id == store.Soccer.DribbleBall && SoccerDribble.Mates(store, dribbler, i))
+                    continue;
                 float distance = ball.Position.DistanceSquaredTo(store.Position[i]);
                 if (ball.State != PumpkinState.Flying && InZone(field, store.Goal[i], ball.Position + senses.WorldOffset) && distance < best)
                 {

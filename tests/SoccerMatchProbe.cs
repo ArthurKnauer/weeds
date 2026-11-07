@@ -30,6 +30,9 @@ public partial class SoccerMatchProbe : Node
         // --soccer-support=off: the midfielders and forwards stay on their home spots with the ball (task 5's before).
         if (CommandLine.Value("--soccer-support") == "off")
             _mobs.Soccer.SupportSpots = false;
+        // --late-aim=off: the shots keep the aim chosen at the wind-up's start (task 6's before).
+        if (CommandLine.Value("--late-aim") == "off")
+            _mobs.Soccer.LateAim = false;
         _player = game.GetNode<PlayerController>("Player");
         _goals = game.GetNode<Goals>("Goals");
         game.GetNode<Pumpkins>("Mobs/Pumpkins").SoccerKicked += kick =>

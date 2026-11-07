@@ -629,6 +629,8 @@ public partial class TuningPanel
             "to a spot this far off the ball, on the side of its own goal"),
         SoccerFloat(nameof(SoccerSettings.ShootRange), s => s.ShootRange, (s, v) => s.ShootRange = v, (0, 105, 1),
             "the chaser kicks at the goal it attacks from this near its line's middle, else passes ahead or punts upfield (until task 3)"),
+        new(nameof(SoccerSettings.LateAim), s => s.LateAim, (s, v) => s.LateAim = v.AsBool(), null,
+            "an NPC's shot picks its corner at the contact, from where the goalie is then and where it is heading (off: the corner chosen when the wind-up began)"),
         SoccerFloat(nameof(SoccerSettings.PossessionGrace), s => s.PossessionGrace, (s, v) => s.PossessionGrace = v, (0, 5, 0.05),
             "a touch by the other team takes possession once it has stood this long"),
         SoccerFloat(nameof(SoccerSettings.LooseSeconds), s => s.LooseSeconds, (s, v) => s.LooseSeconds = v, (0, 30, 0.5),

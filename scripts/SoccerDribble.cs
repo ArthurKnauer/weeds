@@ -448,6 +448,15 @@ public static class SoccerDribble
         // The kick on the run.
         if (store.KickKind[i] != SoccerKickKind.None || MobBrain.Swinging(store, i))
         {
+            if (s.LateAim && SoccerKick.ContactNext(store, i, dt))
+            {
+                // The contact is next: the corner is picked against where the goalie is now and where it is heading.
+                Span<SoccerPlayer> late = stackalloc SoccerPlayer[store.Count], lateOpponents = stackalloc SoccerPlayer[store.Count];
+                Span<int> lateIds = stackalloc int[store.Count];
+                SoccerSituation now = Gather(store, i, senses, field, ball.Position, match.DribbleDir, SoccerTeams.TeamOf(store.Kind[i]), false,
+                    late, lateIds, lateOpponents);
+                SoccerKick.ReAim(store, i, now, ball.Position, senses.WorldOffset);
+            }
             SoccerKickStep step = SoccerKick.Step(store, i, ball.Id, ball.Position, ball.Height <= s.DribbleHeight, reach, s, dt, events);
             if (step == SoccerKickStep.Struck)
             {

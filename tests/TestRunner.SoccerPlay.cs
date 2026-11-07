@@ -142,6 +142,53 @@ public partial class TestRunner
         Check(!SoccerPlay.ChooseShot(situation with { Ball = line + inward * 40f }, s, 0f, ref rng, out _), "shot from beyond range");
     }
 
+    [Test("Soccer late aim: a goalie that moved to one side gets the shot on the other; a clear aim stays; the human's shot is not touched")]
+    private static void SoccerLateAim()
+    {
+        var s = ExactSoccer();
+        var field = new PlayingField(Vector2.Zero, 0f, 105f, 68f);
+        (Vector2 line, Vector2 inward) = MobGoalie.GoalOf(field, 0);
+        Vector2 side = new(-inward.Y, inward.X);
+        float half = 0.5f * GoalLayout.Width - SoccerPlay.MouthInset;
+        float speed = SoccerPlay.KickSpeed(s.ShotStrength, s);
+        SoccerSituation At(Vector2 keeperAt, Vector2 velocity) => new() { Field = field, Attacks = 0, Ball = line + inward * 14f, Facing = -inward,
+            HasKeeper = true, Keeper = new SoccerPlayer(keeperAt, velocity, 6f, SoccerPlay.KeeperReach), RollDeceleration = 1.2f, Gravity = 9.8f };
+        // Aimed at the +side corner while the goalie stood on the -side; it has since crossed to +side, still going that way.
+        Vector2 stale = line + side * half;
+        Vector2 late = SoccerPlay.LateAim(At(line + side * 2.5f, side * 4f), stale, speed);
+        Check((late - line).Dot(side) < -1f, $"the late aim stayed on the goalie's side ({(late - line).Dot(side):F2} m)");
+        Check(MathF.Abs((late - line).Dot(side)) <= half + 1e-3f && MathF.Abs((late - line).Dot(inward)) < 1e-3f, "the late aim left the mouth");
+        // The mirror image.
+        late = SoccerPlay.LateAim(At(line - side * 2.5f, -side * 4f), line - side * half, speed);
+        Check((late - line).Dot(side) > 1f, "the mirrored late aim stayed on the goalie's side");
+        // Heading matters: a goalie still left of the middle but running right makes the left corner the open one.
+        late = SoccerPlay.LateAim(At(line - side * 0.5f, side * 6f), line + side * half, speed);
+        Check((late - line).Dot(side) < 0f, "a goalie running to a corner didn't push the aim to the other");
+        // An aim the goalie can't reach stays.
+        Vector2 clear = line + side * half;
+        Check(SoccerPlay.LateAim(At(line - side * 3.4f, Vector2.Zero), clear, speed) == clear, "a clear aim was changed");
+        // No goalie: unchanged.
+        Check(SoccerPlay.LateAim(At(line, Vector2.Zero) with { HasKeeper = false }, stale, speed) == stale, "an aim with no goalie was changed");
+
+        // On the kick: an NPC's shot is re-aimed (its aim error kept), the human's and a pass are not.
+        var store = new MobStore(2, 2);
+        store.Add(Vector2.Zero, 0f);
+        store.Add(Vector2.Zero, 0f);
+        store.Soccer.HumanId = store.Id[1];
+        var plan = new SoccerKickPlan(SoccerKickKind.Low, stale, speed, -1, true);
+        Vector2 ball = line + inward * 14f;
+        SoccerSituation moved = At(line + side * 2.5f, side * 4f);
+        SoccerKick.Plan(store, 0, plan, -1, ball, Vector2.Zero, s);
+        SoccerKick.Plan(store, 1, plan, -1, ball, Vector2.Zero, s);
+        SoccerKick.ReAim(store, 0, moved, ball, Vector2.Zero);
+        SoccerKick.ReAim(store, 1, moved, ball, Vector2.Zero);
+        Check((store.KickAim[0] - line).Dot(side) < -1f, "the NPC's shot was not re-aimed");
+        Check(store.KickAim[1] == stale, "the human's shot was re-aimed");
+        SoccerKick.Plan(store, 0, plan with { Shot = false }, 0, ball, Vector2.Zero, s);
+        SoccerKick.ReAim(store, 0, moved, ball, Vector2.Zero);
+        Check(store.KickAim[0] == stale, "a pass was re-aimed");
+    }
+
     [Test("Soccer kick: winds up, strikes once at the leg contact, keeps running, and a stun cancels charge")]
     private static void SoccerKickChargeContact()
     {

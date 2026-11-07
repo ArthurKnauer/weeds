@@ -46,10 +46,38 @@ public static class SoccerKick
         store.KickKind[i] = plan.Kind;
         store.KickAim[i] = ball + off.Rotated(error);
         store.KickAimMob[i] = receiver;
+        store.KickError[i] = error;
+        store.KickShot[i] = plan.Shot && plan.Kind == SoccerKickKind.Low && store.Id[i] != store.Soccer.HumanId;
         store.KickSpeed[i] = MathF.Max(0f, plan.Speed * (1f + strength));
         store.Charge[i] = 0f;
         store.ChargeLength[i] = SoccerPlay.ChargeFor(SoccerPlay.StrengthFor(plan.Speed, s), s);
         store.SwingLeft[i] = 0f;
+    }
+
+    /// <summary>Whether mob <paramref name="i"/>'s swing reaches its contact in the next <paramref name="dt"/> seconds (the step that tells it).</summary>
+    public static bool ContactNext(MobStore store, int i, float dt)
+    {
+        if (!MobBrain.Swinging(store, i) || store.KickKind[i] == SoccerKickKind.None)
+            return false;
+        float contact = MobRig.KickContactShare * store.SwingLength[i], time = MobBrain.SwingTime(store, i);
+        return time < contact && time + dt >= contact;
+    }
+
+    /// <summary>
+    /// Re-aims mob <paramref name="i"/>'s planned shot at its contact (docs/soccer.md, *Late aim*) in <paramref name="situation"/>
+    /// (world XZ; the ball at <paramref name="ball"/>, scene, <paramref name="worldOffset"/> the scene's offset): the aim
+    /// <see cref="SoccerPlay.LateAim"/> picks, turned about the ball by the aim error the kick was planned with. Not for the
+    /// human's shot, a pass or a chip.
+    /// </summary>
+    public static void ReAim(MobStore store, int i, in SoccerSituation situation, Vector2 ball, Vector2 worldOffset)
+    {
+        if (!store.KickShot[i])
+            return;
+        Vector2 current = store.KickAim[i] + worldOffset;
+        Vector2 aim = SoccerPlay.LateAim(situation, current, store.KickSpeed[i]);
+        if (aim == current)
+            return;
+        store.KickAim[i] = ball + (aim - worldOffset - ball).Rotated(store.KickError[i]);
     }
 
     /// <summary>Drops mob <paramref name="i"/>'s planned kick (the arms drop; a swing under way plays on).</summary>

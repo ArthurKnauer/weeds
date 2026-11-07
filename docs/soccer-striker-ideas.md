@@ -14,6 +14,34 @@ Ordered roughly from simplest to most work. **1** is being tried first
    not where it was when the wind-up began. The shot goes for the side the
    goalie can't reach in time, just inside the post. Cheap, and it is the base
    for the feint (2).
+
+   **Done (task 6, 2026-11-07).** `SoccerSettings.LateAim` (on by default;
+   the probe's `--late-aim=off` is the before): an NPC's low shot re-picks its
+   corner on the step before the swing's contact (`SoccerKick.ReAim`,
+   `SoccerPlay.LateAim`): 17 points across the mouth, the largest margin
+   against opponents and goalie, the goalie taken at its position plus its
+   velocity times its 0.3 s reaction; the first aim stays if it still beats
+   everyone by 0.4 s. Unit test `SoccerLateAim` (a goalie that moved or runs
+   to one side gets the shot on the other). Match probe
+   (`tests/soccer_match.tscn --soccer-match=600 --mob-seed=N`, 600 s of game
+   time per match, seeds 1-6, 3600 s per arm, goals counted by `Goals`):
+
+   | seed | late aim off | late aim on |
+   |------|-------------:|------------:|
+   | 1 | 1 | 1 |
+   | 2 | 1 | 3 |
+   | 3 | 1 | 2 |
+   | 4 | 0 | 3 |
+   | 5 | 1 | 2 |
+   | 6 | 0 | 2 |
+   | total | 4 | 13 |
+
+   Goalie catches over the same runs: 34 off, 21 on. The two arms diverge
+   from the first kick (the aim changes the ball), so the same seed is not
+   the same match. The sample is small (17 goals in all; 13 of 17 on the "on"
+   side, one-sided binomial p about 0.03): enough to say the late aim helps
+   strikers, not by how much. Shots are not counted by the probe, so no goals
+   per shot.
 2. **Feint.** Sometimes (a chance per shot, more for a calm striker) wind up
    facing one corner so the goalie commits to it, then switch to the other at
    contact. Needs 1 to switch; the goalie already reads the shot from the

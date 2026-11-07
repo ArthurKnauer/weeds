@@ -197,6 +197,12 @@ public sealed class MobStore
     /// <summary>Human camera launch angle; -1 selects the NPC low/lob calculation.</summary>
     public readonly float[] KickAngle;
     public readonly int[] KickAimMob;
+    /// <summary>
+    /// A planned shot an NPC may re-aim at the contact (<see cref="SoccerKickPlan.Shot"/>): its aim error (radians; the
+    /// re-picked aim is turned by it as the first was), and whether the kick is one.
+    /// </summary>
+    public readonly float[] KickError;
+    public readonly bool[] KickShot;
     public readonly float[] Charge;
     public readonly float[] ChargeLength;
     /// <summary>Each mob's own ways as a field player (<see cref="SoccerStats"/>), drawn by <see cref="Add"/> from a copy of its stream.</summary>
@@ -275,6 +281,8 @@ public sealed class MobStore
         KickSpeed = new float[capacity];
         KickAngle = new float[capacity];
         KickAimMob = new int[capacity];
+        KickError = new float[capacity];
+        KickShot = new bool[capacity];
         Charge = new float[capacity];
         ChargeLength = new float[capacity];
         Stats = new SoccerStats[capacity];
@@ -327,6 +335,8 @@ public sealed class MobStore
         KickSpeed[i] = 0f;
         KickAngle[i] = -1f;
         KickAimMob[i] = PumpkinKicks.NoHitter;
+        KickError[i] = 0f;
+        KickShot[i] = false;
         Charge[i] = 0f;
         ChargeLength[i] = 0f;
         Stats[i] = SoccerStats.Draw(Rng[i]);
@@ -375,6 +385,8 @@ public sealed class MobStore
         KickSpeed[i] = KickSpeed[last];
         KickAngle[i] = KickAngle[last];
         KickAimMob[i] = KickAimMob[last];
+        KickError[i] = KickError[last];
+        KickShot[i] = KickShot[last];
         Charge[i] = Charge[last];
         ChargeLength[i] = ChargeLength[last];
         Stats[i] = Stats[last];

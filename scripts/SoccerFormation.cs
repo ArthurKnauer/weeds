@@ -163,6 +163,11 @@ public sealed class SoccerSettings
     public float DecideSeconds { get; set; } = 0.25f;
     public float ReactionSeconds { get; set; } = 0.3f;
     public float ShootRange { get; set; } = 25f;
+    /// <summary>
+    /// Late aim (<see cref="SoccerPlay.LateAim"/>): an NPC's shot re-picks its point across the mouth at the contact, against
+    /// where the goalie is then and where it is heading, instead of keeping the aim chosen when the wind-up began. Off: the old aim.
+    /// </summary>
+    public bool LateAim { get; set; } = true;
     public float ShootOpenShare { get; set; } = 0.25f;
     public float ChipDepth { get; set; } = 4f;
     public float PassMinMeters { get; set; } = 6f;

@@ -438,6 +438,51 @@ public static class SoccerPlay
         return true;
     }
 
+    /// <summary>A late aim switches only from an aim the goalie or an opponent would reach within this margin (s)...</summary>
+    public const float LateKeepMargin = 0.4f;
+    /// <summary>... and weighs this many points across the mouth, the posts' inner ends included.</summary>
+    public const int LateSamples = 2 * MouthSamples + 1;
+
+    // A shot's margin (s, up to 2) at point p against the opponents and the goalie.
+    private static float ShotMargin(in SoccerSituation s, Vector2 p, float speed, ReadOnlySpan<SoccerPlayer> keeper) =>
+        MathF.Min(MathF.Min(LineMargin(s.Ball, p, speed, s.RollDeceleration, s.Opponents, OpponentReaction),
+            LineMargin(s.Ball, p, speed, s.RollDeceleration, keeper, KeeperReaction)), 2f);
+
+    /// <summary>
+    /// The aim (world XZ) a shot at <paramref name="speed"/> from the ball takes at its contact, having been aimed at
+    /// <paramref name="current"/>: of <see cref="LateSamples"/> points across the mouth (<see cref="MouthInset"/> inside the
+    /// posts), the one with the largest margin against the opponents and the goalie (<see cref="LineMargin"/>), the goalie
+    /// taken where it will be when it has reacted (its position plus its velocity times <see cref="KeeperReaction"/>);
+    /// ties (margins count up to 2 s) go to the nearest to <paramref name="current"/>. Keeps <paramref name="current"/>
+    /// when it still beats everyone by <see cref="LateKeepMargin"/>, when no point is open, or without a goalie.
+    /// </summary>
+    public static Vector2 LateAim(in SoccerSituation s, Vector2 current, float speed)
+    {
+        if (!s.HasKeeper)
+            return current;
+        (Vector2 line, Vector2 inward) = MobGoalie.GoalOf(s.Field, s.Attacks);
+        Vector2 side = new(-inward.Y, inward.X);
+        float half = 0.5f * GoalLayout.Width - MouthInset;
+        SoccerPlayer heading = s.Keeper with { At = s.Keeper.At + s.Keeper.Velocity * KeeperReaction };
+        Span<SoccerPlayer> keeper = [heading];
+        float now = ShotMargin(s, current, speed, keeper);
+        if (now >= LateKeepMargin)
+            return current;
+        float best = 0f;
+        Vector2 aim = current;
+        for (int k = 0; k < LateSamples; k++)
+        {
+            Vector2 p = line + side * (-half + 2f * half * k / (LateSamples - 1));
+            float margin = ShotMargin(s, p, speed, keeper);
+            if (margin > best + 1e-4f || (margin > 0f && MathF.Abs(margin - best) <= 1e-4f && p.DistanceSquaredTo(current) < aim.DistanceSquaredTo(current)))
+            {
+                best = MathF.Max(best, margin);
+                aim = p;
+            }
+        }
+        return best > now ? aim : current;
+    }
+
     /// <summary>
     /// The way to dribble on (unit, world XZ): of <see cref="SoccerSettings.DribbleHeadings"/> headings within
     /// ±<see cref="SoccerSettings.DribbleSpreadDegrees"/> of the goal attacked, the one with the most room: the

@@ -267,7 +267,15 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   `ShootOpenShare` 25 % (less its aggression) of 8 points across the mouth
   have a line no opponent or goalie cuts, a low hard shot (`ShotStrength`
   0.9) at the most open one; else a chip over a goalie more than
-  `ChipDepth` 4 m off its line, from 10 m or more. Else a **pass** to a
+  `ChipDepth` 4 m off its line, from 10 m or more. **Late aim**
+  (`SoccerSettings.LateAim`, on): an NPC's low shot (not the human's, not a
+  pass or a chip) re-picks its corner at the swing's contact
+  (`SoccerKick.ContactNext`/`ReAim`, called from `SoccerDribble.Dribble` just
+  before the contact step; `SoccerPlay.LateAim`): of 17 points across the
+  mouth the one with the largest margin against the opponents and the goalie,
+  the goalie taken where it will be after its 0.3 s reaction (position plus
+  velocity times 0.3), keeping the first aim when it still beats everyone by
+  0.4 s; the aim error of the plan is kept. Else a **pass** to a
   team-mate `PassMinMeters`–`PassMaxMeters` (6–40 m) away, led to where it
   will be (`SoccerPlay.Lead`), not marked within `MarkedMeters` 3 m, within
   110° of the run: low (arriving at `PassArriveSpeed` 4 m/s) when nobody

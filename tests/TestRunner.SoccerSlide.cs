@@ -138,6 +138,72 @@ public partial class TestRunner
         Check(store.Action[0] != MobAction.Slide, "chose to tackle a teammate");
     }
 
+    [Test("Slide: the NPC choice never slides the human's figure, as its team's chaser or presser")]
+    private static void SlideNpcChoiceSkipsHuman()
+    {
+        foreach (bool presser in new[] { false, true })
+        {
+            var store = SlidePair();
+            store.Soccer.Settings.SlideChance = 1f;
+            store.Soccer.HumanId = store.Id[0];
+            if (presser)
+            {
+                store.Soccer.Chaser[0] = PumpkinKicks.NoHitter;
+                store.Soccer.Presser[0] = store.Id[0];
+            }
+            var senses = new MobSenses { Balls = [new KickablePumpkin(7, new(0f, 2.5f), PumpkinState.Loose)], BallCount = 1 };
+            SoccerSlide.Choose(store, senses);
+            Check(store.Action[0] != MobAction.Slide && store.SlideCooldown[0] == 0f,
+                $"the human's figure slid without input as its team's {(presser ? "presser" : "chaser")}");
+        }
+    }
+
+    [Test("Slide: in the running game the human's figure, idle with an opposing dribbler 3.5 m ahead, never slides, jumps or kicks")]
+    private static void SlideHumanOnlyOnInput()
+    {
+        MobStore store = SoccerTeamsStore();
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        SoccerMatch match = store.Soccer;
+        match.Settings.SlideChance = 1f;
+        int h = SoccerHuman.Select(store, 0);
+        int o = -1;
+        for (int i = 0; i < store.Count && o < 0; i++)
+            if (store.Role[i] >= 0 && store.Goal[i] < 0 && SoccerTeams.TeamOf(store.Kind[i]) == 1)
+                o = i;
+        Check(h >= 0 && o >= 0, "no human or opponent");
+        match.Phase = SoccerPhase.Play;
+        store.Heading[h] = 0f;
+        match.HumanInput = new(Vector2.Zero, 0f, 3f, false, false);
+        Vector2 ahead = MobBrain.Forward(0f);
+        bool chased = false, slid = false, jumped = false, kicked = false;
+        const float dt = 1f / 60f;
+        for (int n = 0; n < 180; n++)
+        {
+            // The opponent dribbles at the human, the ball at its feet, held in place each step.
+            store.Position[o] = store.Position[h] + ahead * 3.5f;
+            store.Heading[o] = MobBrain.HeadingTo(-ahead, store.Heading[o]);
+            var ball = new KickablePumpkin(7, store.Position[o] - ahead * 0.8f, PumpkinState.Loose) { LastHitter = store.Id[o] };
+            store.Action[o] = MobAction.Dribble;
+            match.Dribbler = match.DribbleHitter = store.Id[o];
+            match.DribbleBall = ball.Id;
+            MobBrain.Decide(store, kinds, SoccerSenses(ball), dt);
+            for (int i = 0; i < store.Count; i++)
+                if (i != o)
+                {
+                    store.Velocity[i] = store.Desired[i] / dt;
+                    store.Position[i] += store.Desired[i];
+                }
+            chased |= match.Chaser[0] == store.Id[h] || match.Presser[0] == store.Id[h];
+            slid |= store.Action[h] == MobAction.Slide;
+            jumped |= SoccerHeader.Jumping(store, h);
+            kicked |= store.KickKind[h] != SoccerKickKind.None || MobBrain.Swinging(store, h);
+        }
+        Check(chased, "the human never was its team's chaser or presser: the test misses the NPC slide choice");
+        Check(!slid, "the human's figure slid without input");
+        Check(!jumped, "the human's figure jumped without input");
+        Check(!kicked, "the human's figure planned or swung a kick without input");
+    }
+
     [Test("Slide: cooldown and immunity follow a player when the mob store compacts; time stop freezes them")]
     private static void SlideStoreAndTimers()
     {

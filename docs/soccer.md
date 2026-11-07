@@ -337,7 +337,9 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   their team's chaser (the human's attacker) or presser, an opposing dribbler is
   `SlideMinMeters`–`SlideMaxMeters` (3–4 m) ahead within
   `SlideConeDegrees` 55° of their facing, the ball reachable, the runner not
-  pulling away; never in a kick-off, at a team-mate or on cooldown.
+  pulling away; never in a kick-off, at a team-mate or on cooldown. The
+  human's figure can be its team's chaser or presser but never slides by
+  this choice, only on its RMB.
 - **Stuns** (`MobBrain.StunFrom`): a slide, an opponent's kicking foot, or
   the ball at `Pumpkins.StunSpeed` 6 m/s or faster that isn't caught (from
   behind or the side, or faster than `ControlSpeed` against it; not the

@@ -136,7 +136,10 @@ public static class SoccerSlide
         }
     }
 
-    /// <summary>One probabilistic attempt per team think, by the chaser/presser at an opposing dribbler 3–4 m ahead.</summary>
+    /// <summary>
+    /// One probabilistic attempt per team think, by the chaser/presser at an opposing dribbler 3–4 m ahead. Never by the
+    /// human's figure: it can be its team's chaser or presser (SoccerTeams), but slides only on its input (SoccerHuman.Step).
+    /// </summary>
     public static void Choose(MobStore store, in MobSenses senses)
     {
         SoccerMatch match = store.Soccer;
@@ -155,7 +158,7 @@ public static class SoccerSlide
         for (int i = 0; i < store.Count; i++)
         {
             int team = SoccerTeams.TeamOf(store.Kind[i]);
-            if (team < 0 || team == opponent || store.Role[i] < 0 || store.Goal[i] >= 0 || store.SlideCooldown[i] > 0f
+            if (team < 0 || team == opponent || store.Role[i] < 0 || store.Goal[i] >= 0 || store.Id[i] == match.HumanId || store.SlideCooldown[i] > 0f
                 || !MobBrain.Overridable(store, i) || (store.Id[i] != match.Chaser[team] && store.Id[i] != match.Presser[team]))
                 continue;
             Vector2 off = store.Position[d] - store.Position[i];

@@ -119,7 +119,7 @@ public sealed class SoccerSettings
     /// The dribble's spring (<see cref="SoccerDribble.Assist"/>) pulls the ball toward the point <see cref="DribbleAhead"/> (m)
     /// in front of the dribbler's feet (the ball's centre there) with <see cref="AssistStiffness"/> (1/s²) and matches the
     /// dribbler's velocity with <see cref="AssistDamping"/> (1/s; 2√stiffness is critically damped), capped at
-    /// <see cref="AssistShare"/> × g × the ball's mass, only while the ball is on the ground and within
+    /// <see cref="AssistShare"/> × g × the ball's mass, only while the ball is on the ground (or lifted with a jumping dribbler's feet) and within
     /// <see cref="AssistReach"/> (m). A kick or slide meeting the ball, a team-mate's or goalie's body touching it, or an
     /// opponent's feet nearer to it than the dribbler's (<see cref="SoccerDribble.Stealer"/>) end the dribble, and the spring with it.
     /// </summary>
@@ -132,8 +132,9 @@ public sealed class SoccerSettings
     /// In a jump (<see cref="SoccerHeader.Jumping"/>) the spring pulls the ball to <see cref="AirDribbleAhead"/> (m) in front of
     /// the feet instead, with <see cref="AirAssistStiffness"/> (1/s²; the damping scaled by √(its ratio to
     /// <see cref="AssistStiffness"/>), so it stays as damped). 1.1 m keeps the ball (radius 0.6 m) clear of a figure's body
-    /// (radius 0.45 m) through take-off and landing. A ball pulled in (<see cref="SoccerDribble.PulledIn"/>) passes under a
-    /// slide, and an opponent's feet must get nearer to it than the dribbler's to take it (<see cref="SoccerDribble.Stealer"/>).
+    /// (radius 0.45 m) through take-off and landing. The ball also rises and falls with the feet (<see cref="SoccerDribble.LiftSpeed"/>),
+    /// so it passes over a slide (<see cref="SoccerDribble.Hopped"/>) and is far from an opponent's feet on the ground
+    /// (<see cref="SoccerDribble.Stealer"/>).
     /// </summary>
     public float AirDribbleAhead { get; set; } = 1.1f;
     public float AirAssistStiffness { get; set; } = 160f;

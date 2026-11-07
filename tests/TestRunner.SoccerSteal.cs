@@ -207,18 +207,56 @@ public partial class TestRunner
         }
     }
 
-    [Test("Soccer steal: an airborne dribbler's feet count where they stand on the ground, so its jump keeps a ball an opponent's feet are a bit farther from")]
+    [Test("Soccer steal: feet count where they really are: a ball lifted with a jumping dribbler's feet is not lost for its height nor to an opponent on the ground beside it; one the jump left on the ground is")]
     private static void SoccerStealAirborneFeet()
     {
+        Vector2 side = new(1f, 0f);
+        // At the top of the jump (the human's: its feet 1.5 m up) with the ball lifted with them.
         int h = StealSetup(out MobStore store, out KickablePumpkin ball, out int o);
         Check(SoccerHeader.Begin(store, h), "the dribbler could not jump");
-        store.Jump[h] = 0.5f * SoccerHeader.Seconds(store, h); // the top of the jump: its real feet 1.5 m up
-        float own = ball.Position.DistanceTo(store.Position[h]);
-        float lifted = MathF.Sqrt(own * own + SoccerHeader.Lift(store, h) * SoccerHeader.Lift(store, h));
-        store.Position[o] = ball.Position + new Vector2(1f, 0f) * (own + 0.1f);
-        Check(own + 0.1f < lifted, "the test's opponent is not nearer than the airborne dribbler's real feet");
+        store.Jump[h] = 0.5f * SoccerHeader.Seconds(store, h);
+        float lift = SoccerHeader.Lift(store, h);
+        Check(lift > store.Soccer.Settings.DribbleHeight + 0.5f, $"the jump lifts the feet only {lift:F2} m");
+        KickablePumpkin up = ball with { Height = lift };
+        // An opponent beside the ball, its body against it (the steal by contact on the ground), its feet on the ground.
+        store.Position[o] = ball.Position + side * (SoccerDribble.StealContact - 0.05f);
+        SoccerDribble.Update(store, true, up, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[h], "the ball lifted with the jumping dribbler's feet was lost (its height, or to the opponent below)");
+        // The same opponent takes a ball the jump left on the ground: the dribbler's feet are 1.5 m above it.
         SoccerDribble.Update(store, true, ball, SoccerField, SoccerOffset);
-        Check(store.Soccer.Dribbler == store.Id[h], "the jump lost the ball to an opponent farther from it than the ground under the dribbler");
+        Check(store.Soccer.Dribbler == store.Id[o], "an opponent against a ball left on the ground under a jumping dribbler did not take it");
+        // On the ground the same ball that high is lost (in the air).
+        h = StealSetup(out store, out ball, out _);
+        SoccerDribble.Update(store, true, ball with { Height = lift }, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler != store.Id[h], "a dribbler on the ground kept a ball high in the air");
+        // Distances go from the real feet: an opponent on the ground counts the ball's height over its feet.
+        h = StealSetup(out store, out ball, out o);
+        store.Position[o] = ball.Position + side * 1f;
+        Check(MathF.Abs(SoccerDribble.FeetDistanceSquared(store, o, ball with { Height = 1f }) - 2f) < 1e-4f, "the feet's distance to a ball 1 m up is not 3D");
+        Check(SoccerHeader.Begin(store, h), "the dribbler could not jump");
+        store.Jump[h] = 0.5f * SoccerHeader.Seconds(store, h);
+        float own = ball.Position.DistanceSquaredTo(store.Position[h]);
+        Check(MathF.Abs(SoccerDribble.FeetDistanceSquared(store, h, ball with { Height = lift }) - own) < 1e-4f,
+            "a ball lifted with the feet is not as near them as on the ground");
+    }
+
+    [Test("Soccer dribble: in a jump the spring holds a ball lifted with the feet; the lift speed puts it at the feet's height after the physics step")]
+    private static void SoccerAirborneLift()
+    {
+        var s = ExactSoccer();
+        Vector2 feet = Vector2.Zero, at = Vector2.Down * SoccerDribble.Ahead(s, true);
+        float lift = 1.2f;
+        Check(SoccerDribble.Holds(at, lift, feet, lift, s), "a ball lifted with the feet is not held");
+        Check(!SoccerDribble.Holds(at, lift, feet, 0f, s), "a ball that high is held by a dribbler on the ground");
+        Check(SoccerDribble.Assist(new Vector3(at.X, lift + 0.6f, at.Y), Vector3.Zero, lift, feet + Vector2.Down * 0.3f, Vector2.Down,
+            Vector2.Zero, 3f, 9.8f, s, true, lift) != Vector3.Zero, "the spring lets go of a ball lifted with the feet");
+        // The step adds gravity to the velocity, then moves the ball by it (semi-implicit Euler, as the physics engines do).
+        const float g = 9.8f, dt = 1f / 60f;
+        foreach ((float height, float target) in new[] { (0f, 0.09f), (0.5f, 0.6f), (1.4f, 1.3f), (0.2f, 0f) })
+        {
+            float v = SoccerDribble.LiftSpeed(height, target, g, dt) - g * dt;
+            Check(MathF.Abs(height + v * dt - target) < 1e-5f, $"from {height} m the lift lands the ball at {height + v * dt:F4} m, not {target}");
+        }
     }
 
     [Test("Soccer dribble: in a jump the spring holds the ball nearer the feet and tighter, clear of the dribbler's own body")]
@@ -253,25 +291,26 @@ public partial class TestRunner
         float shorter = s.DribbleAhead - SoccerDribble.Ahead(s, true);
         Check(MathF.Abs(ground - air - shorter) < 0.05f && shorter > 0.15f, $"in the air the ball sits {air:F2} m ahead, on the ground {ground:F2} m");
         Check(closest > SoccerDribble.Ahead(s, true) - 0.05f, $"the ball overshot to {closest:F2} m from the feet");
-        // Pulled in (a slide passes under it) on the airborne spot, not on the ground spot.
-        Check(SoccerDribble.PulledIn(s, SoccerDribble.Ahead(s, true)) && !SoccerDribble.PulledIn(s, s.DribbleAhead), "pulled in wrongly decided");
     }
 
-    [Test("Soccer: a slide under a jumping dribbler misses a ball the spring has pulled in, and wins one not yet pulled in")]
+    [Test("Soccer: a slide under a jumping dribbler misses the ball lifted with its feet, and wins one the jump left on the ground")]
     private static void SoccerSlideUnderJump()
     {
-        foreach (bool pulled in new[] { true, false })
+        foreach (bool lifted in new[] { true, false })
         {
             var store = SlidePair(); // 0 slides at 1, the dribbler 3.5 m ahead facing it
             var kinds = MobKindSettings.Defaults();
             SoccerSettings s = store.Soccer.Settings;
             store.Soccer.DribbleBall = 7;
             Check(SoccerHeader.Begin(store, 1) && store.Soccer.Dribbler == store.Id[1], "jumping dropped the dribble");
-            store.Jump[1] = 0.3f;
+            // Just after take-off: the feet (and the lifted ball) still lower than the slide's reach.
+            store.Jump[1] = 0.05f;
+            float lift = SoccerHeader.Lift(store, 1);
+            Check(lift > 0.05f && lift < s.SlideHeight, $"the test's lift {lift:F2} m is not under the slide's height");
             SoccerSlide.Begin(store, 0, Vector2.Down);
             store.Left[0] = 0.2f;
-            float ahead = pulled ? SoccerDribble.Ahead(s, true) : s.DribbleAhead;
-            var ball = new KickablePumpkin(7, store.Position[1] + MobBrain.Forward(store.Heading[1]) * ahead, PumpkinState.Loose);
+            var ball = new KickablePumpkin(7, store.Position[1] + MobBrain.Forward(store.Heading[1]) * s.DribbleAhead, PumpkinState.Loose)
+                { Height = lifted ? lift : 0f };
             var senses = new MobSenses { Balls = [ball], BallCount = 1 };
             Vector2[] before = [Vector2.Zero, store.Position[1]];
             store.Position[0] = new(0f, 3.5f);
@@ -279,7 +318,7 @@ public partial class TestRunner
             SoccerSlide.Hits(store, kinds, senses, before, 0.2f, events);
             Check(store.Action[1] != MobAction.Stunned, "the jumping dribbler was stunned");
             bool won = events.Exists(e => e.What == MobEventKind.TackledBall);
-            Check(won != pulled, pulled ? "the slide won a ball pulled in under the jump" : "the slide missed a ball the spring had not pulled in yet");
+            Check(won != lifted, lifted ? "the slide won the ball lifted with the jumping dribbler" : "the slide missed a ball the jump left on the ground");
         }
     }
 

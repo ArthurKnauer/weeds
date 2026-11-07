@@ -53,8 +53,9 @@ public static class SoccerHeader
 
     /// <summary>
     /// Starts a jump for field player <paramref name="i"/> (not a goalie): on the ground, not sliding or stunned, its jump
-    /// cooldown over. A dribbler keeps the ball on its spring, pulled nearer its feet (<see cref="SoccerDribble.Ahead"/>); in the
-    /// air it can't be tackled, nor its ball once pulled in (<see cref="SoccerSlide.Hits"/>).
+    /// cooldown over. A dribbler keeps the ball on its spring, pulled nearer its feet (<see cref="SoccerDribble.Ahead"/>) and
+    /// lifted with them (<see cref="SoccerDribble.LiftSpeed"/>); in the air it can't be tackled, nor its ball
+    /// (<see cref="SoccerDribble.Hopped"/>, <see cref="SoccerSlide.Hits"/>).
     /// False when it can't.
     /// </summary>
     public static bool Begin(MobStore store, int i)

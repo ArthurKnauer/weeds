@@ -172,33 +172,52 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   ball toward `DribbleAhead` 1.35 m in front of the dribbler's feet along
   its run and damps it to the dribbler's velocity (`AssistStiffness` 80 /s², `AssistDamping` 17.9 /s,
   critically damped), the force capped at `AssistShare` 10 g, only on the
-  ground and within `AssistReach` 4 m; a ball beside or behind is pulled
+  ground (its bottom at most `DribbleHeight` above the feet) and within
+  `AssistReach` 4 m (`SoccerDribble.Holds`); a ball beside or behind is pulled
   round to the front. The human's run is where it faces, so the ball stays
   in front of it, also while it charges. **In a jump** the spring pulls the
   ball to `AirDribbleAhead` 1.1 m (`SoccerDribble.Ahead`) with
   `AirAssistStiffness` 160 /s² (the damping scaled by √2, as damped): about
   0.25 m nearer, and still clear of the dribbler's own body (radius 0.45 m
   plus the ball's 0.6 m), so the ball never meets the body as it lands.
-- **Losing it**: beyond `LoseMeters` 4 m, in the air, someone else's kick,
+  **The ball jumps with it**: while the dribbler is in the air, `Pumpkins`
+  sets the held ball's vertical velocity every physics step so that the
+  step ends with its bottom at the feet's height (`SoccerDribble.LiftSpeed`:
+  the gap over one step, plus the gravity the step adds). It is not a
+  spring, so it holds with any stiffness (the user's `AssistStiffness` 300
+  as the default 80) and a bump off a body is undone the next step. When
+  the dribbler lands, the ball drops the last few centimetres from rest
+  and its bounce is cut (the catch's trap, `TrapSeconds`), so it stays at
+  the feet. A ball let go in the air (kicked, stolen, the dribbler
+  stunned) flies on as it was.
+- **Losing it**: beyond `LoseMeters` 4 m, in the air (its bottom more than
+  `DribbleHeight` above the feet: a ball lifted with a jumping dribbler is
+  not), someone else's kick,
   tackle or header, the opposing goalie's body touching it (it may catch), or
   the dribbler no longer dribbling (stunned, sliding). Then it can't
   take the ball again for `RegainSeconds` 0.8 s (*Kicks and decisions*). A
-  jump keeps the dribble (the spring holds the ball).
+  jump keeps the dribble (the spring holds the ball and lifts it).
 - **Taken away by the feet** (`SoccerDribble.Stealer`, every step): an
   opposing field player free to take the ball (chasing, playing or
   dribbling; not stunned, sliding, in the air or within its own
   `RegainSeconds`) whose feet are within `ControlReach` 1.9 m (times its
   size) of the ball's centre and nearer to it than the dribbler's feet
-  takes the dribble at once; the nearest, if several; a tie keeps it. No
+  takes the dribble at once; the nearest, if several; a tie keeps it.
+  Distances go from the **real feet** (`SoccerDribble.FeetDistanceSquared`):
+  across the ground, plus the height of the ball's bottom over the feet
+  (a ball lying at the feet of a player on the ground adds none, so on the
+  ground nothing changed; `Controls` measures the same way). A jumping
+  dribbler's feet are up with the ball it lifts, so an opponent on the
+  ground beside it is far from it: 1.5 m up, even one with its body against
+  the ball is farther than the dribbler; a ball the jump left on the
+  ground (out of the spring's reach) is any nearer opponent's. No
   body has to touch the ball, and an opponent's touch alone no longer takes
   it. A **team-mate never takes the dribble**: neither a field player nor
   the own goalie ends or steals it by touch or by standing nearer the ball
   (`SoccerDribble.Mates`), and the own goalie does not go to clear a ball its
   side dribbles (`MobGoalie.ChooseClearances`). The ball may bump off their
   bodies; the spring keeps pulling. Only a deliberate kick or header
-  passes it on. Feet are the ground point under a player (`MobStore.Position`), also
-  under a dribbler in a jump: its real feet up in the air would be farther
-  from the ball, and the jump is to protect it. The human steals from an NPC
+  passes it on. The human steals from an NPC
   dribbler the same way. Counted in `SoccerMatch.Steals` (the match probe's
   `steals=`).
 - **The NPC dribbler** runs at `DribbleSpeed` 5.5 m/s (times its pace;
@@ -292,17 +311,20 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   what it does, so it runs on. The human jumps on Space; an NPC jumps in
   open play when a ball in the air will be within its head's reach at the
   jump's top. A jumping player can't slide or take a job; a jumping
-  dribbler keeps its ball, pulled nearer its feet (*The spring*), and can't
-  be tackled. **Its ball** passes under a slide only once pulled in
-  (`SoccerDribble.PulledIn`: no farther than halfway between the two spots,
-  1.225 m, from its feet): the spring takes about 0.15 s after take-off to
-  pull it in, and a slide meeting the ball then, or a ball the spring lags
-  (a sprint, a sharp turn), still wins it; the landing ends the protection.
-  An opponent's feet must get within about 1.1 m of the ball to take it
-  (*Taken away by the feet*), which takes a touch. So a jump timed into a
-  slide or a closing opponent usually keeps the ball, one jumped too late
+  dribbler keeps its ball, pulled nearer its feet and lifted with them
+  (*The spring*), and can't be tackled. **Its ball** goes over a slide
+  with it (`SoccerDribble.Hopped`: the dribbled ball of a jumping dribbler,
+  its bottom risen at least half as high as the feet; a ball the jump left
+  on the ground the slide still wins), and an opponent on the ground must
+  get nearer to it than the dribbler's real feet (*Taken away by the
+  feet*): low in the jump (just after take-off, just before landing) that
+  takes its body against the ball, high in it none can. So a jump timed
+  into a slide or a closing opponent keeps the ball, one jumped too late
   (or too early) loses it; the human's jump (1.5 m, 1.1 s, then 0.4 s
   cooldown) covers about two thirds of the time when jumped over and over.
+  A kick meets the lifted ball only while it is low enough (unchanged: the
+  human's up to `PumpkinKicks.KickHeight` 1.2 m, an NPC dribbler's up to
+  `DribbleHeight`), so at the top of the human's jump a kick waits.
 - A jumping head meets a ball in the air (its bottom at least 0.5 m up, its
   centre within `HeaderReach` 0.7 m plus its radius of a point 0.2 m below
   the top of the head) once a jump, and the header **cheats**: the ball

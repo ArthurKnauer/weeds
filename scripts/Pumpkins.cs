@@ -140,6 +140,8 @@ public partial class Pumpkins : Node3D
         public float SinceBounce;
         /// <summary>Seconds left of a catch's trap (<see cref="TrapSeconds"/>): its bounces off the ground are cut, so it settles at once.</summary>
         public float Trapped;
+        /// <summary>Whether the last physics step lifted it with its jumping dribbler's feet (<see cref="AssistDribbler"/>).</summary>
+        public bool Lifted;
         /// <summary>Down on the ground at least once since its last throw (a kick or a hit): loose, not flying.</summary>
         public bool Landed = true;
         /// <summary>Who hit it last (<see cref="KickablePumpkin.LastHitter"/>): a skeleton's id, the player, or nobody yet.</summary>
@@ -497,7 +499,7 @@ public partial class Pumpkins : Node3D
                 OutOfPlay(pumpkin, pumpkin.Out.From, pumpkin.Out.To);
             pumpkin.Tracked = true;
             TellBounce(pumpkin, p, (float)delta);
-            AssistDribbler(pumpkin);
+            AssistDribbler(pumpkin, (float)delta);
             Roll(pumpkin.Body, (float)delta);
             // Bouncing up at a field player's feet, slow enough to control: its first touch traps it, as a catch does.
             if (!(pumpkin.Trapped > 0f) && pumpkin.Body.LinearVelocity.Y > 0f && AboveGround(pumpkin.Body.GlobalPosition) < TrapHeight
@@ -957,8 +959,13 @@ public partial class Pumpkins : Node3D
         restart.Waited = 0f;
     }
 
-    private void AssistDribbler(Pumpkin pumpkin)
+    // The dribble's spring (SoccerDribble.Assist), and in a jump the lift: the held ball rises and falls with the
+    // dribbler's feet (SoccerDribble.LiftSpeed). Landed with its dribbler, its bounce is cut (Trapped), so it stays at the
+    // feet. A ball let go in the air (kicked, stolen, the dribbler stunned) flies on as it was sent.
+    private void AssistDribbler(Pumpkin pumpkin, float dt)
     {
+        bool wasLifted = pumpkin.Lifted;
+        pumpkin.Lifted = false;
         MobStore? store = Mobs.Store;
         if (store == null || store.Soccer.DribbleBall != pumpkin.Id || Engine.TimeScale <= 0.0)
             return;
@@ -967,10 +974,27 @@ public partial class Pumpkins : Node3D
             return;
         RigidBody3D body = pumpkin.Body;
         float gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity");
-        Vector3 force = SoccerDribble.Assist(body.GlobalPosition, body.LinearVelocity, AboveGround(body.GlobalPosition),
-            store.Position[i], store.Soccer.DribbleDir, store.Velocity[i], body.Mass, gravity, Mobs.Soccer, SoccerHeader.Jumping(store, i));
+        Vector3 p = body.GlobalPosition;
+        float height = AboveGround(p);
+        bool jumping = SoccerHeader.Jumping(store, i);
+        float lift = jumping ? SoccerHeader.Lift(store, i) : 0f;
+        Vector3 force = SoccerDribble.Assist(p, body.LinearVelocity, height, store.Position[i], store.Soccer.DribbleDir, store.Velocity[i],
+            body.Mass, gravity, Mobs.Soccer, jumping, lift);
         if (force != Vector3.Zero)
             body.ApplyCentralForce(force);
+        if (jumping && SoccerDribble.Holds(new Vector2(p.X, p.Z), height, store.Position[i], lift, Mobs.Soccer))
+        {
+            body.Sleeping = false;
+            body.LinearVelocity = body.LinearVelocity with { Y = SoccerDribble.LiftSpeed(height, lift, gravity, dt) };
+            pumpkin.Lifted = true;
+            pumpkin.Trapped = 0f; // a trap would cut the rise near the ground
+        }
+        else if (wasLifted && !jumping)
+        {
+            // Landed: it drops the last few centimetres from rest, and its bounce is cut.
+            body.LinearVelocity = body.LinearVelocity with { Y = 0f };
+            pumpkin.Trapped = TrapSeconds;
+        }
     }
 
     // Sends the pumpkin off at `velocity`, tumbling forward; until it lands it may fly that fast (SpeedCap).

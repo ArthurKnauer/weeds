@@ -16,7 +16,8 @@ namespace Meadow;
 /// pass or shoot, the kicks on the run (<see cref="SoccerKick"/>); the human's facing is its run. It loses the ball (and the
 /// spring lets go) beyond <see cref="SoccerSettings.LoseMeters"/>, in the air, kicked, tackled or hit by someone else, touched
 /// by an opposing goalie who may take it (a team-mate's or own goalie's touch never ends it), or to an opponent whose feet are nearer the ball than its own (<see cref="Stealer"/>),
-/// and can't take it again for <see cref="SoccerSettings.RegainSeconds"/>. In a jump the spring pulls the ball nearer (<see cref="Ahead"/>). Plain
+/// and can't take it again for <see cref="SoccerSettings.RegainSeconds"/>. In a jump the spring pulls the ball nearer (<see cref="Ahead"/>)
+/// and <see cref="Pumpkins"/> lifts it with the feet (<see cref="LiftSpeed"/>), so it jumps with its dribbler. Plain
 /// static functions over the store; the physics are the <see cref="Pumpkins"/> node's.
 /// </summary>
 public static class SoccerDribble
@@ -39,7 +40,7 @@ public static class SoccerDribble
 
     /// <summary>
     /// Whether field player <paramref name="i"/> controls <paramref name="ball"/> (scene): its centre within
-    /// <see cref="SoccerSettings.ControlReach"/> (times the player's size) of the feet, its bottom at most
+    /// <see cref="SoccerSettings.ControlReach"/> (times the player's size) of the feet (<see cref="FeetDistanceSquared"/>), its bottom at most
     /// <see cref="SoccerSettings.DribbleHeight"/> up and done bouncing (<see cref="Settled"/>), not behind it, no faster
     /// against it than <see cref="SoccerSettings.ControlSpeed"/>.
     /// </summary>
@@ -47,7 +48,7 @@ public static class SoccerDribble
     {
         Vector2 off = ball.Position - store.Position[i];
         float reach = s.ControlReach * store.Scale[i];
-        return off.LengthSquared() <= reach * reach && ball.Height <= s.DribbleHeight && Settled(ball, s)
+        return FeetDistanceSquared(store, i, ball) <= reach * reach && ball.Height <= s.DribbleHeight && Settled(ball, s)
             && off.Dot(MobBrain.Forward(store.Heading[i])) >= 0f
             && (ball.Velocity - store.Velocity[i]).LengthSquared() <= s.ControlSpeed * s.ControlSpeed;
     }
@@ -96,14 +97,15 @@ public static class SoccerDribble
     /// <see cref="SoccerSettings.DribbleAhead"/> in front of the feet (<see cref="SoccerSettings.AssistStiffness"/>), damped toward the
     /// dribbler's velocity (<see cref="SoccerSettings.AssistDamping"/>), capped at <see cref="SoccerSettings.AssistShare"/> ×
     /// <paramref name="gravity"/> × the mass. A ball beside or behind the feet is pulled round to the front. None in the air
-    /// (above <see cref="SoccerSettings.DribbleHeight"/>) or beyond <see cref="SoccerSettings.AssistReach"/>. A dribbler in a
-    /// jump (<paramref name="airborne"/>) pulls it nearer and tighter (<see cref="Ahead"/>, <see cref="SoccerSettings.AirAssistStiffness"/>).
+    /// (above <see cref="SoccerSettings.DribbleHeight"/> over the feet, which a jump lifts <paramref name="lift"/> m) or beyond
+    /// <see cref="SoccerSettings.AssistReach"/> (<see cref="Holds"/>). A dribbler in a jump (<paramref name="airborne"/>) pulls it
+    /// nearer and tighter (<see cref="Ahead"/>, <see cref="SoccerSettings.AirAssistStiffness"/>).
     /// </summary>
     public static Vector3 Assist(Vector3 ball, Vector3 velocity, float height, Vector2 feet, Vector2 dir, Vector2 feetVelocity, float mass,
-        float gravity, SoccerSettings s, bool airborne = false)
+        float gravity, SoccerSettings s, bool airborne = false, float lift = 0f)
     {
         var at = new Vector2(ball.X, ball.Z);
-        if (height > s.DribbleHeight || at.DistanceSquaredTo(feet) > s.AssistReach * s.AssistReach)
+        if (!Holds(at, height, feet, lift, s))
             return Vector3.Zero;
         Vector2 target = feet + dir * Ahead(s, airborne);
         float stiffness = MathF.Max(0f, s.AssistStiffness), damping = s.AssistDamping;
@@ -119,39 +121,76 @@ public static class SoccerDribble
         return new Vector3(pull.X, 0f, pull.Y);
     }
 
+    /// <summary>
+    /// Whether the dribble's spring holds a ball at <paramref name="ball"/> (scene XZ), its bottom <paramref name="height"/> m
+    /// above the ground, for a dribbler's feet at <paramref name="feet"/> lifted <paramref name="lift"/> m by a jump: its bottom
+    /// at most <see cref="SoccerSettings.DribbleHeight"/> above the feet, within <see cref="SoccerSettings.AssistReach"/>.
+    /// </summary>
+    public static bool Holds(Vector2 ball, float height, Vector2 feet, float lift, SoccerSettings s) =>
+        height - MathF.Max(0f, lift) <= s.DribbleHeight && ball.DistanceSquaredTo(feet) <= s.AssistReach * s.AssistReach;
+
+    /// <summary>
+    /// The vertical velocity (m/s, up positive) to give a held ball (<see cref="Holds"/>) of a dribbler in a jump, its bottom
+    /// <paramref name="height"/> m above the ground, so that the physics step of <paramref name="dt"/> s under
+    /// <paramref name="gravity"/> (m/s²) ends with its bottom at the feet's <paramref name="lift"/> (m): the ball rises and falls
+    /// with the feet. Not a spring but where the feet are, set every step (the step adds gravity, then moves the ball by the
+    /// velocity, so it lands on the spot); it holds whatever the stiffness, and a bump off a body is undone the next step.
+    /// </summary>
+    public static float LiftSpeed(float height, float lift, float gravity, float dt) =>
+        dt > 0f ? (MathF.Max(0f, lift) - height) / dt + gravity * dt : 0f;
+
+    /// <summary>
+    /// Whether <paramref name="ball"/> is up in the air with its jumping dribbler: the dribbled ball, its dribbler in a jump
+    /// (<see cref="SoccerHeader.Jumping"/>) and the ball's bottom risen at least half as high as the feet (lifted with them,
+    /// <see cref="LiftSpeed"/>). A slide doesn't win it (<see cref="SoccerSlide.Hits"/>); a ball the jump left on the ground it does.
+    /// </summary>
+    public static bool Hopped(MobStore store, in KickablePumpkin ball)
+    {
+        int d = IndexOf(store, store.Soccer.Dribbler);
+        if (d < 0 || ball.Id != store.Soccer.DribbleBall || !SoccerHeader.Jumping(store, d))
+            return false;
+        float lift = SoccerHeader.Lift(store, d);
+        return lift > 0f && ball.Height >= 0.5f * lift;
+    }
+
+    /// <summary>
+    /// The squared distance (m²) from mob <paramref name="i"/>'s real feet to <paramref name="ball"/>: across the ground, and
+    /// up from the feet (lifted by a jump, <see cref="SoccerHeader.Lift"/>) to the ball's bottom. A ball lying at the feet of a
+    /// player on the ground has no height to add (the distance is to its centre, measured where it would lie); one lifted
+    /// with a jumping dribbler's feet is as near those feet as on the ground, and far from the feet of anyone below.
+    /// </summary>
+    public static float FeetDistanceSquared(MobStore store, int i, in KickablePumpkin ball)
+    {
+        float up = ball.Height - SoccerHeader.Lift(store, i);
+        return ball.Position.DistanceSquaredTo(store.Position[i]) + up * up;
+    }
+
     /// <summary>How far (m) in front of the dribbler's feet the spring holds the ball: <see cref="SoccerSettings.DribbleAhead"/>,
     /// in a jump (<paramref name="airborne"/>) <see cref="SoccerSettings.AirDribbleAhead"/> (never farther).</summary>
     public static float Ahead(SoccerSettings s, bool airborne) =>
         airborne ? MathF.Max(0f, MathF.Min(s.AirDribbleAhead, s.DribbleAhead)) : MathF.Max(0f, s.DribbleAhead);
 
     /// <summary>
-    /// Whether a ball <paramref name="distance"/> (m) from a jumping dribbler's feet is pulled in: no farther than halfway
-    /// between <see cref="SoccerSettings.AirDribbleAhead"/> and <see cref="SoccerSettings.DribbleAhead"/>. A slide passes under
-    /// such a ball (<see cref="SoccerSlide.Hits"/>); just after take-off, before the spring has pulled it in, it wins it.
-    /// </summary>
-    public static bool PulledIn(SoccerSettings s, float distance) => distance <= 0.5f * (Ahead(s, true) + Ahead(s, false));
-
-    /// <summary>
     /// The opponent field player that takes the dribble off dribbler <paramref name="d"/> (an index), or −1: of those free to
     /// take the ball (<see cref="MobAction.Chase"/>, <see cref="MobAction.Play"/> or <see cref="MobAction.Dribble"/>, not stunned,
     /// sliding, in the air or just robbed) with their feet within <see cref="SoccerSettings.ControlReach"/> (times their size) of
-    /// <paramref name="ball"/>'s centre, the nearest, if nearer than the dribbler's feet. Feet are the ground point under a player
-    /// (<see cref="MobStore.Position"/>), also under a dribbler in a jump: its real feet, up in the air, would be farther from
-    /// the ball, and the jump is to protect it (with the ball pulled nearer, <see cref="Ahead"/>). No body has to touch the ball.
+    /// <paramref name="ball"/>'s centre, the nearest, if nearer than the dribbler's feet. Feet are the real feet
+    /// (<see cref="FeetDistanceSquared"/>): a jumping dribbler's are up in the air, with the ball it lifts with them, so an
+    /// opponent on the ground below is far from it; a ball its jump left on the ground is any nearer opponent's. No body has to touch the ball.
     /// A dribbler holding the ball nearer than a body can come (<see cref="StealContact"/>) counts as that far off: an opponent
     /// with its body against the ball takes it, where no feet could ever be nearer.
     /// </summary>
     public static int Stealer(MobStore store, int d, in KickablePumpkin ball, SoccerSettings s)
     {
         int team = SoccerTeams.TeamOf(store.Kind[d]), best = -1;
-        float nearest = MathF.Max(ball.Position.DistanceSquaredTo(store.Position[d]), StealContact * StealContact * store.Scale[d] * store.Scale[d]);
+        float nearest = MathF.Max(FeetDistanceSquared(store, d, ball), StealContact * StealContact * store.Scale[d] * store.Scale[d]);
         for (int j = 0; j < store.Count; j++)
         {
             int other = SoccerTeams.TeamOf(store.Kind[j]);
             if (j == d || other < 0 || other == team || store.Role[j] < 0 || store.Goal[j] >= 0
                 || store.Action[j] is not (MobAction.Chase or MobAction.Play or MobAction.Dribble) || !MayTake(store, j))
                 continue;
-            float squared = ball.Position.DistanceSquaredTo(store.Position[j]), reach = s.ControlReach * store.Scale[j];
+            float squared = FeetDistanceSquared(store, j, ball), reach = s.ControlReach * store.Scale[j];
             if (squared <= reach * reach && squared < nearest)
             {
                 nearest = squared;
@@ -165,7 +204,8 @@ public static class SoccerDribble
     /// Once per step before the team brain picks its chasers (<see cref="SoccerTeams.Step"/>): the dribbler of
     /// <paramref name="ball"/> (scene; none without <paramref name="hasBall"/>) loses it (<see cref="SoccerTeams"/> sends it
     /// back to play, unable to take it again for <see cref="SoccerSettings.RegainSeconds"/>) when it is gone or
-    /// stunned, the ball is farther than <see cref="SoccerSettings.LoseMeters"/> or in the air, someone else kicked or hit it,
+    /// stunned, the ball is farther than <see cref="SoccerSettings.LoseMeters"/> or in the air (its bottom above
+    /// <see cref="SoccerSettings.DribbleHeight"/> over the feet: a ball lifted with a jumping dribbler's feet is not), someone else kicked or hit it,
     /// or a team-mate's or goalie's body that may take it touched it; an opponent whose feet are nearer the ball
     /// (<see cref="Stealer"/>) takes the dribble at once; else, after a loss, with nobody dribbling, the human, the field player the ball came to
     /// (its toucher: a caught ball) or the chaser, the first per team that controls the ball (<see cref="Controls"/>; the
@@ -185,7 +225,7 @@ public static class SoccerDribble
             int d = IndexOf(store, match.Dribbler);
             float lose = MathF.Max(0f, s.LoseMeters);
             bool lost = d < 0 || !hasBall || ball.Id != match.DribbleBall || store.Action[d] != MobAction.Dribble
-                || ball.Position.DistanceSquaredTo(store.Position[d]) > lose * lose || ball.Height > s.DribbleHeight
+                || ball.Position.DistanceSquaredTo(store.Position[d]) > lose * lose || ball.Height - SoccerHeader.Lift(store, d) > s.DribbleHeight
                 || (ball.LastHitter != match.Dribbler && ball.LastHitter != match.DribbleHitter)
                 || (touched && ball.Toucher != match.Dribbler && !Opponents(store, d, IndexOf(store, ball.Toucher))
                     && !Mates(store, d, IndexOf(store, ball.Toucher)) && MayTake(store, IndexOf(store, ball.Toucher)));

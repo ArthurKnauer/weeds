@@ -52,6 +52,8 @@ public struct RigState
     public float KickBlend, KickTime, KickLength;
     public float Charge, ChargeRate;
     public float Slide;
+    /// <summary>The arms reaching forward to hold a ball (<see cref="RigDrive.Hold"/>), eased: 0 not holding … 1 holding.</summary>
+    public float Hold;
 }
 
 /// <summary>
@@ -62,7 +64,7 @@ public struct RigState
 /// kick's swing (<see cref="MobStore.SwingLeft"/>): its time in (s) and its length (s; 0: not swinging).
 /// </summary>
 public readonly record struct RigDrive(Vector2 Velocity, float Heading, float Lift, float Anticipation, float Shock = 0f, float ShockSeed = 0f,
-    float KickTime = 0f, float KickLength = 0f, float Charge = 0f, float Slide = 0f, Vector2 Look = default);
+    float KickTime = 0f, float KickLength = 0f, float Charge = 0f, float Slide = 0f, Vector2 Look = default, float Hold = 0f);
 
 /// <summary>
 /// The procedural animation of a rigged mob (the skeleton; docs/spooky-mobs.md,
@@ -108,6 +110,26 @@ public static class MobRig
 
     /// <summary>The head's turn limits against the body (degrees): yaw to either side, pitch up or down.</summary>
     public const float LookYawDegrees = 80f, LookPitchDegrees = 45f;
+
+    /// <summary>How fast (s, time constant) the held-ball arm pose (<see cref="RigState.Hold"/>) eases in and out.</summary>
+    public const float HoldSeconds = 0.15f;
+
+    /// <summary>
+    /// The arms holding a ball in front of the chest (<see cref="RigDrive.Hold"/>): each upper arm lifted this far forward
+    /// from hanging, and left this far from the T-pose in the roll about the body's front axis (a little less than hanging,
+    /// so the hands meet at the ball's sides). The rig's arms are one bone each, with no forearm to bend.
+    /// </summary>
+    public const float HoldPitchDegrees = 80f, HoldRollDegrees = 62f;
+
+    /// <summary>The share of the held-ball pose that shows: the eased <paramref name="hold"/>, given up as the punt's kick layer (<paramref name="kickBlend"/>) comes in.</summary>
+    public static float HoldShare(float hold, float kickBlend) => Math.Clamp(hold, 0f, 1f) * (1f - Math.Clamp(kickBlend, 0f, 1f));
+
+    /// <summary>The arm (<paramref name="left"/> or right) holding a ball, in the arm bone's frame.</summary>
+    public static Basis HoldArm(bool left)
+    {
+        float roll = Mathf.DegToRad(HoldRollDegrees);
+        return new Basis(Vector3.Right, -Mathf.DegToRad(HoldPitchDegrees)) * new Basis(Vector3.Back, left ? -roll : roll);
+    }
 
     /// <summary>How fast (s, time constant) the head's look eases towards its target.</summary>
     public const float LookSeconds = 0.12f;
@@ -177,6 +199,7 @@ public static class MobRig
         (float sin, float cos) = MathF.SinCos(drive.Heading);
         state.Local = new Vector2(state.Velocity.X * cos - state.Velocity.Y * sin, state.Velocity.X * sin + state.Velocity.Y * cos);
         state.Slide = Math.Clamp(drive.Slide, 0f, 1f);
+        state.Hold += (Math.Clamp(drive.Hold, 0f, 1f) - state.Hold) * (1f - MathF.Exp(-dt / HoldSeconds));
         state.Look += (drive.Look - state.Look) * (1f - MathF.Exp(-dt / LookSeconds));
         float speed = state.Velocity.Length();
         bool airborne = drive.Lift > 0f;
@@ -328,6 +351,12 @@ public static class MobRig
         {
             armL = armL.Slerp(new Basis(Vector3.Back, -0.45f) * new Basis(Vector3.Right, -0.4f), slide);
             armR = armR.Slerp(new Basis(Vector3.Back, 0.45f) * new Basis(Vector3.Right, -0.4f), slide);
+        }
+        float holdShare = HoldShare(state.Hold, state.KickBlend);
+        if (holdShare > 0f)
+        {
+            armL = armL.Slerp(HoldArm(true), holdShare);
+            armR = armR.Slerp(HoldArm(false), holdShare);
         }
         bones[(int)RigBone.ArmL] = torso * About(pivots[(int)RigBone.ArmL], armL);
         bones[(int)RigBone.ArmR] = torso * About(pivots[(int)RigBone.ArmR], armR);

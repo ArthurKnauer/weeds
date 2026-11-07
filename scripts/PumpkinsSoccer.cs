@@ -253,6 +253,8 @@ public partial class Pumpkins
     private void KeeperCatch(MobStore store, Pumpkin pumpkin)
     {
         SoccerMatch match = store.Soccer;
+        if (CommandLine.Has("--goalie-hold"))
+            DebugGoalieHold(store, pumpkin);
         if (pumpkin.Keeper != PumpkinKicks.NoHitter)
         {
             int k = SoccerDribble.IndexOf(store, pumpkin.Keeper);
@@ -301,6 +303,33 @@ public partial class Pumpkins
             MoveCarried(pumpkin.Id, HeldAt(store, g));
             return;
         }
+    }
+
+    /// <summary>
+    /// `--goalie-hold`, for screenshots: the first goalie stands 3 m in front of the human and 1.4 m aside, turned towards the camera, and holds the first
+    /// ball for good (its hold clock stays at zero), so a view of its arms holding a ball needs no match to be played.
+    /// </summary>
+    private void DebugGoalieHold(MobStore store, Pumpkin pumpkin)
+    {
+        SoccerMatch match = store.Soccer;
+        int human = SoccerDribble.IndexOf(store, match.HumanId);
+        int g = -1;
+        for (int i = 0; i < store.Count && g < 0; i++)
+            if (store.Goal[i] >= 0)
+                g = i;
+        if (human < 0 || g < 0 || pumpkin.Id != _pumpkins[0].Id)
+            return;
+        store.Heading[g] = store.Heading[human] + MathF.PI * 1.35f;
+        store.TargetHeading[g] = store.Heading[g];
+        store.Position[g] = store.Position[human] + MobBrain.Forward(store.Heading[human]) * 3f + MobBrain.Forward(store.Heading[human] + MathF.PI / 2f) * -1.4f;
+        store.Velocity[g] = Vector2.Zero;
+        if (pumpkin.Keeper == PumpkinKicks.NoHitter && Carry(pumpkin.Id))
+        {
+            pumpkin.Keeper = store.Id[g];
+            match.Hold(store.Id[g], pumpkin.Id);
+            store.Action[g] = MobAction.Guard;
+        }
+        match.KeeperHeld = 0f;
     }
 
     // Where goalie k holds the ball's centre (scene).

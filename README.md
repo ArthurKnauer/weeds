@@ -69,6 +69,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 - `--spectator`: use the legacy Death/free camera instead of a team slot (grass benches do this automatically).
 - `--pos=-48,-14 --yaw=150 --pitch=-10`: start pose in world metres and degrees.
 - `--spectator --fly=75`: start flying 75 m above the ground (with `--pitch=-89`: the whole pitch from above).
+- `--goalie-hold`: a goalie stands 3 m ahead of you holding the ball for good, to look at its arms.
 - `--lighting=Morning`: start with a preset (`golden-hour` finds "Golden hour").
 - `--clouds=photo|volumetric|none`: which clouds the sky shows (F7 → Sky → Clouds).
 - `--tower-bearing=DEG`: compass bearing of the relit cloud tower, a six-way card (0 north, 90 east; F7 → Sky → Relit tower).

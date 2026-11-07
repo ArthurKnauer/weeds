@@ -217,4 +217,37 @@ public partial class TestRunner
         MobRig.Animate(ref frozen, new RigDrive(default, 0f, 0f, 0f, Look: new Vector2(1f, 0f)), skeleton, 0f);
         Check(frozen.Look == default, "a stopped world moves the head");
     }
+
+    [Test("Rig: holding a ball reaches both arms forward, eases in and out, gives way to the kick, and stands still at dt 0")]
+    private static void RigHoldArms()
+    {
+        // The arm bone points along its side (x: left) in the T-pose; held, it reaches forward (z) and a little down.
+        foreach (bool left in new[] { true, false })
+        {
+            Vector3 tip = MobRig.HoldArm(left) * new Vector3(left ? 1f : -1f, 0f, 0f);
+            Check(tip.Z > 0.7f && tip.Y < 0.1f, $"{(left ? "left" : "right")} arm reaches {tip}");
+            Check(tip.X * (left ? 1f : -1f) >= 0f && MathF.Abs(tip.X) < 0.6f, $"{(left ? "left" : "right")} arm splays to {tip}");
+        }
+        Check(Mathf.Abs(MobRig.HoldShare(1f, 1f)) < 1e-6f && Mathf.Abs(MobRig.HoldShare(1f, 0f) - 1f) < 1e-6f, "the kick layer does not give way");
+        MobKindSettings skeleton = MobKindSettings.Defaults()[(int)MobKind.Skeleton];
+        foreach (float dt in new[] { RigDt, 0.1f })
+        {
+            var state = default(RigState);
+            var holding = new RigDrive(default, 0f, 0f, 0f, Hold: 1f);
+            float t = 0f;
+            for (; t < 0.15f - 1e-4f; t += dt)
+                MobRig.Animate(ref state, holding, skeleton, dt);
+            float expected = 1f - MathF.Exp(-t / MobRig.HoldSeconds);
+            Check(MathF.Abs(state.Hold - expected) < 1e-3f, $"dt {dt}: after {t} s the hold is {state.Hold}, not {expected}");
+            for (int n = 0; n < (int)(3f / dt); n++)
+                MobRig.Animate(ref state, holding, skeleton, dt);
+            Check(state.Hold > 0.999f, $"dt {dt}: holds at {state.Hold}");
+            for (int n = 0; n < (int)(3f / dt); n++)
+                MobRig.Animate(ref state, default, skeleton, dt);
+            Check(state.Hold < 1e-3f, $"dt {dt}: lets go to {state.Hold}");
+        }
+        var frozen = default(RigState);
+        MobRig.Animate(ref frozen, new RigDrive(default, 0f, 0f, 0f, Hold: 1f), skeleton, 0f);
+        Check(frozen.Hold == 0f, "a stopped world moves the arms");
+    }
 }

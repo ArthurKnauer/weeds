@@ -13,6 +13,7 @@ namespace Meadow;
 /// <item>`--test-map`: only the player (a skeleton) and the ball in the field, no other players (<see cref="Mobs.Solo"/>).</item>
 /// <item>`--spectator`: keep the legacy Death/free camera; grass benches do so automatically (<see cref="PlayerController"/>).</item>
 /// <item>`--pos=X,Z`, `--yaw=DEG`, `--pitch=DEG`: start pose in world metres and degrees (<see cref="PlayerController"/>).</item>
+/// <item>`--goalie-hold`: a goalie stands in front of the human holding the ball for good, to look at its arms (<see cref="Pumpkins"/>).</item>
 /// <item>`--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>
 /// <item>`--clouds=photo|volumetric|none`: which clouds the sky shows (<see cref="Clouds"/>).</item>
 /// <item>`--tower-bearing=DEG`: compass bearing of the relit cloud tower, 0 north, 90 east (<see cref="CloudField.TowerBearing"/>).</item>

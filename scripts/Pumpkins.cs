@@ -434,9 +434,16 @@ public partial class Pumpkins : Node3D
                 continue; // hanging in the goal, glowing (Glow), or carried: frozen
             // Also on its restart spot: it lies there simulated and would fall through without ground under it.
             BuildPatch(pumpkin);
-            if (restart is { Delivered: true })
-                continue;
             Vector3 p = pumpkin.Body.GlobalPosition;
+            if (restart is { Delivered: true })
+            {
+                // It lies still on its spot for the taker's kick. Knocked off it, it rolls on as any ball and is put back
+                // after the delay (the human taker's stays where it went, for it to kick in from there).
+                if (SoccerRestart.OnSpot(restart, WorldOrigin.ToWorld(p)))
+                    continue;
+                if (SoccerRestart.Knocked(Mobs.Store!.Soccer, WorldOrigin.ToWorld(p)))
+                    MovedOutOfPlay(Mobs.Store!, pumpkin);
+            }
             // A body moved into it (the skeletons' and the player's jump to where they are) can shoot it
             // out much faster than any kick: capped.
             if (pumpkin.Body.LinearVelocity.LengthSquared() > pumpkin.SpeedCap * pumpkin.SpeedCap)

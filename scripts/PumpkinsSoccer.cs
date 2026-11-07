@@ -42,14 +42,13 @@ public partial class Pumpkins
             pumpkin.PatchBuilt = false;
             pumpkin.LastHitter = pumpkin.Toucher = pumpkin.Receiver = PumpkinKicks.NoHitter;
             pumpkin.Touches = 0;
+            pumpkin.Trapped = 0f;
             pumpkin.Out = default;
         }
         if (_pumpkins.Count > 0 && Goals?.Field is PlayingField field)
         {
-            Pumpkin ball = _pumpkins[0];
             Vector2 at = field.Centre - (Vector2)WorldOrigin.Offset;
-            ball.Body.GlobalPosition = new Vector3(at.X, GroundHeight(at.X, at.Y) + PumpkinKicks.Radius, at.Y);
-            ball.LastPosition = ball.Body.GlobalPosition;
+            SetDown(_pumpkins[0], new Vector3(at.X, GroundHeight(at.X, at.Y) + PumpkinKicks.Radius, at.Y));
         }
     }
 
@@ -348,6 +347,30 @@ public partial class Pumpkins
     }
     public bool RestartTakerReady => Mobs.Store is MobStore store && SoccerRestart.Ready(store, (Vector2)WorldOrigin.Offset);
 
+    /// <summary>
+    /// The ball set down at <paramref name="at"/> (scene, its centre), at rest but simulated, nobody's: the ground built
+    /// under it before the next physics step, and nothing left of its last touches, catch or flight (a body that touched
+    /// it on the way to a restart, say). A restart's spot and a new match's centre spot.
+    /// </summary>
+    private void SetDown(Pumpkin pumpkin, Vector3 at)
+    {
+        pumpkin.Body.GlobalPosition = at;
+        pumpkin.Body.LinearVelocity = pumpkin.Body.AngularVelocity = Vector3.Zero;
+        pumpkin.Body.Freeze = false;
+        pumpkin.Velocity = Vector3.Zero;
+        pumpkin.LastPosition = at;
+        pumpkin.Tracked = false;
+        pumpkin.PatchBuilt = false;
+        BuildPatch(pumpkin);
+        pumpkin.Landed = true;
+        pumpkin.LastHitter = pumpkin.Toucher = pumpkin.Receiver = PumpkinKicks.NoHitter;
+        pumpkin.Touches = 0;
+        pumpkin.Still = RestSeconds;
+        pumpkin.SinceFlight = KickCooldownSeconds;
+        pumpkin.Trapped = 0f;
+        pumpkin.Out = default;
+    }
+
     /// <summary>The same physical ball is set down on the spot, at rest but simulated, for the restart's authorized kick.</summary>
     public void PlaceForRestart(int id)
     {
@@ -360,19 +383,7 @@ public partial class Pumpkins
             mesh.MaterialOverlay = _skinGlow;
         }
         pumpkin.Scoring = -1f;
-        pumpkin.Body.GlobalPosition = destination;
-        pumpkin.Body.LinearVelocity = pumpkin.Body.AngularVelocity = Vector3.Zero;
-        pumpkin.Body.Freeze = false;
-        pumpkin.LastPosition = destination;
-        pumpkin.Tracked = false;
-        pumpkin.PatchBuilt = false;
-        BuildPatch(pumpkin); // ground under the spot before the next physics step
-        pumpkin.Landed = true;
-        pumpkin.LastHitter = pumpkin.Toucher = pumpkin.Receiver = PumpkinKicks.NoHitter;
-        pumpkin.Touches = 0;
-        pumpkin.Still = RestSeconds;
-        pumpkin.SinceFlight = KickCooldownSeconds;
-        pumpkin.Out = default;
+        SetDown(pumpkin, destination);
         SoccerRestart.Delivered(store);
         if (store.Soccer.Restart.Kind == SoccerRestartKind.Centre)
         {

@@ -1,0 +1,206 @@
+using System;
+using System.Threading.Tasks;
+using Godot;
+
+namespace Meadow.Tests;
+
+// Restarts and new matches leave nothing of the play before them: the ball on its spot (the centre spot for a new
+// match), nobody's dribble, and a restart that always ends.
+public partial class TestRunner
+{
+    [Test("Soccer reset: a new match from the kids' menu puts the ball on the centre spot, in open play and in the middle of a restart (its poof due, under way, or the ball on its spot)")]
+    private async Task SoccerNewMatchBallOnCentre()
+    {
+        foreach (string when in new[] { "in play", "poof due", "poof under way", "on its spot" })
+        {
+            Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+            AddChild(main);
+            try
+            {
+                var mobs = main.GetNode<Mobs>("Mobs");
+                var pumpkins = main.GetNode<Pumpkins>("Mobs/Pumpkins");
+                var ghosts = main.GetNode<Ghosts>("Ghosts");
+                var goals = main.GetNode<Goals>("Goals");
+                for (int n = 0; n < 12 && (pumpkins.Count == 0 || mobs.Store?.Count == 0); n++) await NextFrame();
+                main.ProcessMode = ProcessModeEnum.Disabled; // the test steps it, in the game's order (Frame)
+                PlayingField f = goals.Field!;
+                var body = pumpkins.GetNode<RigidBody3D>("Pumpkin0");
+                MobStore store = mobs.Store!;
+                const float dt = 1f / 60f;
+                // A frame as the game runs it: the physics step first, then the balls' senses, the mobs and the ghost.
+                void Frame()
+                {
+                    pumpkins._PhysicsProcess(dt);
+                    pumpkins._Process(dt);
+                    mobs._Process(dt);
+                    ghosts._Process(dt);
+                }
+                float level = PitchSurface.Current!.Level + PumpkinKicks.Radius;
+                if (when == "in play")
+                {
+                    store.Soccer.Phase = SoccerPhase.Play;
+                    Vector2 away = f.At(0.3f, 0.25f);
+                    body.GlobalPosition = WorldOrigin.ToScene(away.X, level, away.Y);
+                }
+                else
+                {
+                    // Out over the touchline: a kick-in.
+                    Vector2 outAt = f.At(0.5f, 1.1f);
+                    body.GlobalPosition = WorldOrigin.ToScene(outAt.X, level, outAt.Y);
+                    for (int n = 0; n < 60 && !store.Soccer.Restart.Active; n++) pumpkins._PhysicsProcess(dt);
+                    SoccerRestartState r = store.Soccer.Restart;
+                    Check(r.Active, $"{when}: the ball over the line did not start a restart");
+                    if (when == "poof due")
+                        r.Waited = store.Soccer.Settings.RestartTeleportSeconds - 0.5f * dt; // the next physics step poofs it
+                    else
+                        for (int n = 0; n < 60 * 5 && !(when == "poof under way" ? r.Flying : r.Delivered); n++)
+                            pumpkins._PhysicsProcess(dt);
+                    Check(when == "poof due" || (when == "poof under way" ? r.Flying : r.Delivered), $"{when}: the restart never got there");
+                }
+                mobs.NewMatch(0); // what a team head in the kids' menu does
+                for (int n = 0; n < 120; n++) Frame();
+                store = mobs.Store!;
+                Vector2 at = WorldOrigin.ToWorld(body.GlobalPosition);
+                Check(at.DistanceTo(f.Centre) < 0.3f, $"{when}: after a new match the ball lies {at.DistanceTo(f.Centre):F1} m from the centre spot");
+                Check(!body.Freeze && Array.TrueForAll(pumpkins.BallMeshesVisible(0), v => v), $"{when}: after a new match the ball is frozen or hidden (carried)");
+                Check(!store.Soccer.Restart.Active && !store.Soccer.Restart.Flying && store.Soccer.Phase == SoccerPhase.KickOff,
+                    $"{when}: after a new match the restart is {store.Soccer.Restart.Kind} (flying {store.Soccer.Restart.Flying}), the phase {store.Soccer.Phase}");
+            }
+            finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
+        }
+    }
+
+    [Test("Soccer reset: out of play nobody dribbles, a restart forgets the last dribble, and a new match's restart state is fresh")]
+    private static void SoccerRestartForgetsDribble()
+    {
+        MobStore store = SoccerTeamsStore();
+        store.Soccer.Phase = SoccerPhase.Play;
+        int i = FieldPlayer(store, 1);
+        store.Soccer.Chaser[1] = store.Id[i];
+        store.Action[i] = MobAction.Chase;
+        Vector2 forward = MobBrain.Forward(store.Heading[i]);
+        var ball = new KickablePumpkin(7, store.Position[i] + forward * 1.2f, PumpkinState.Resting, LastHitter: 999);
+        SoccerDribble.Update(store, true, ball, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[i] && store.Soccer.DribbleBall == 7, "the setup's player did not take the ball");
+
+        // The ball goes out: the restart starts from a free ball.
+        SoccerRestartState kickIn = SoccerRestart.Plan(SoccerField, SoccerField.Centre, SoccerField.At(0.5f, 1.1f), 1, 7);
+        SoccerRestart.Start(store, kickIn, SoccerOffset);
+        Check(store.Soccer.Dribbler == PumpkinKicks.NoHitter && store.Soccer.DribbleBall == int.MinValue && store.Soccer.DribbleHitter == PumpkinKicks.NoHitter,
+            "a restart left the last dribble's dribbler, ball or hitter behind");
+
+        // A dribbler there during a restart anyhow is dropped by the team brain's next step: with no loss check while the
+        // restart lasts, its spring would hold the ball for good.
+        store.Soccer.Dribbler = store.Id[i];
+        store.Soccer.DribbleBall = 7;
+        store.Action[i] = MobAction.Dribble;
+        SoccerTeams.Step(store, MobKindSettings.Defaults(), SoccerSenses(ball), 1f / 60f);
+        Check(store.Soccer.Dribbler == PumpkinKicks.NoHitter, "a dribble lasted through a team brain step of a restart");
+
+        // A new match: nothing of the last restart's poof, walk or taker is left; every field as a new state has it.
+        kickIn.Flying = kickIn.Walking = kickIn.Delivered = kickIn.FlightBall = kickIn.FlightTaker = true;
+        kickIn.Waited = kickIn.WalkWaited = kickIn.FlightAge = kickIn.FlightTotal = 1f;
+        kickIn.Taker = 5;
+        store.Soccer.Reset();
+        var blank = new SoccerRestartState();
+        foreach (System.Reflection.FieldInfo field in typeof(SoccerRestartState).GetFields())
+            Check(Equals(field.GetValue(store.Soccer.Restart), field.GetValue(blank)),
+                $"a new match kept the last restart's {field.Name} ({field.GetValue(store.Soccer.Restart)}, a new restart has {field.GetValue(blank)})");
+        Check(store.Soccer.Dribbler == PumpkinKicks.NoHitter && store.Soccer.DribbleBall == int.MinValue && store.Soccer.SeenTouches == 0,
+            "a new match kept the last dribble");
+    }
+
+    [Test("Soccer reset: a ball set down on its restart spot counts as knocked off it beyond the slack, not for the human taker, not in flight")]
+    private static void SoccerRestartKnocked()
+    {
+        var match = new SoccerMatch();
+        match.Restart = SoccerRestart.Plan(SoccerField, SoccerField.Centre, SoccerField.At(0.5f, 1.1f), 0, 7);
+        match.Restart.Taker = 3;
+        Vector2 spot = match.Restart.Spot, off = spot + match.Restart.Inward * (SoccerRestart.SpotSlack + 0.1f);
+        Check(!SoccerRestart.Knocked(match, off), "a ball not yet set down on its spot counted as knocked off it");
+        match.Restart.Delivered = true;
+        Check(!SoccerRestart.Knocked(match, spot + Vector2.One * 0.2f), "a ball within the slack of its spot counted as knocked off it");
+        Check(SoccerRestart.Knocked(match, off), "a ball beyond the slack of its spot did not count as knocked off it");
+        match.Restart.Flying = true;
+        Check(!SoccerRestart.Knocked(match, off), "a ball counted as knocked off its spot while the taker's poof flies");
+        match.Restart.Flying = false;
+        match.HumanId = 3;
+        Check(!SoccerRestart.Knocked(match, off), "the human taker's ball was taken back to its spot: it may kick it in from where it lies");
+        Check(SoccerRestart.TakerRing < SoccerRestart.WaitingBehind - 0.3f,
+            "the taker's ring round the spot reaches its waiting place behind it: it could never get there round the ball");
+    }
+
+    // A kick-in on the real ball and players with the physics engine (SoccerPhysicsScene): the ball goes out over the
+    // touchline at the halfway line, and the taker (a skeleton, `inside` m straight in from the spot) runs behind it.
+    private async Task<(PhysicsScene Scene, int Taker)> KickInScene(float inside)
+    {
+        PhysicsScene s = await SoccerPhysicsScene();
+        MobStore store = s.Store;
+        store.Soccer.Settings.RestartWalkSeconds = 1000f; // it walks, however far
+        int i = -1;
+        for (int j = 0; j < store.Count && i < 0; j++)
+            if (store.Role[j] >= 0 && store.Goal[j] < 0 && SoccerTeams.TeamOf(store.Kind[j]) == 0 && store.Id[j] != store.Soccer.HumanId)
+                i = j;
+        Vector2 line = s.Field.At(0.5f, 1f);
+        s.Place(i, line - s.Field.Across * inside, s.Field.Across);
+        await s.Send(PhysicsScene.Above(line + s.Field.Across * 1.2f), Vector3.Zero);
+        return (s, i);
+    }
+
+    [Test("Soccer reset: a taker running behind the spot after the ball was set down there goes round it, not through it, and kicks the ball in")]
+    private async Task SoccerTakerWalksRoundBall()
+    {
+        // 25 m in: it is still on its way when the ball appears on the spot, which lies on its straight way.
+        (PhysicsScene s, int i) = await KickInScene(25f);
+        try
+        {
+            MobStore store = s.Store;
+            float knocked = 0f;
+            bool walkedAfterDelivery = false, ended = false;
+            await s.Run(60 * 15, n =>
+            {
+                SoccerRestartState r = store.Soccer.Restart;
+                if (r.Active && r.Delivered)
+                {
+                    knocked = MathF.Max(knocked, s.Ball.DistanceTo(r.Spot));
+                    walkedAfterDelivery |= r.Walking;
+                }
+                ended = n > 60 && !r.Active;
+                return ended;
+            });
+            Check(walkedAfterDelivery, "the taker was not on its way when the ball was set down: the test does not test the walk past the ball");
+            Check(knocked <= SoccerRestart.SpotSlack, $"the walking taker knocked the ball {knocked:F1} m off its spot");
+            Check(ended && store.Soccer.Phase == SoccerPhase.Play, $"the kick-in never ended (phase {store.Soccer.Phase})");
+        }
+        finally { FreePhysicsScene(s); }
+    }
+
+    [Test("Soccer reset: a ball knocked off its restart spot rolls on, is put back after the delay, and the taker kicks it in")]
+    private async Task SoccerKnockedBallPutBack()
+    {
+        (PhysicsScene s, int i) = await KickInScene(4f);
+        try
+        {
+            MobStore store = s.Store;
+            await s.Run(60 * 6, n => store.Soccer.Restart.Delivered && SoccerRestart.Ready(store, s.Offset));
+            SoccerRestartState r = store.Soccer.Restart;
+            Check(r.Delivered && SoccerRestart.Ready(store, s.Offset), "the ball was never set down with its taker behind it");
+            // A body knocks it off the spot, into the field and out of the taker's reach.
+            Vector2 knockedTo = r.Spot + r.Inward * 4f;
+            s.Body.GlobalPosition = PhysicsScene.Above(knockedTo);
+            s.Body.LinearVelocity = new Vector3(r.Inward.X, 0f, r.Inward.Y) * 2f;
+            bool rearmed = false, back = false, ended = false;
+            await s.Run(60 * 12, n =>
+            {
+                rearmed |= r.Active && !r.Delivered;
+                back |= rearmed && r.Delivered && s.Ball.DistanceTo(r.Spot) < 0.1f;
+                ended = !store.Soccer.Restart.Active;
+                return ended;
+            });
+            Check(rearmed, "the ball knocked off its spot still counted as set down there");
+            Check(back, "the knocked ball was never put back on its spot");
+            Check(ended && store.Soccer.Phase == SoccerPhase.Play, "after the knock the kick-in never ended: the taker waited behind the empty spot");
+        }
+        finally { FreePhysicsScene(s); }
+    }
+}

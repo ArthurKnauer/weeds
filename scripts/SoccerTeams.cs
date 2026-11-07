@@ -133,6 +133,17 @@ public sealed class SoccerMatch
     /// <summary>Nobody dribbles any more.</summary>
     public void EndDribble() => Dribbler = PumpkinKicks.NoHitter;
 
+    /// <summary>
+    /// Nobody dribbles, and nothing of the last dribble is left (its ball, the hitter it was taken from): a restart, a
+    /// kick-off or a new match starts from a free ball (<see cref="SoccerRestart.Start"/>, <see cref="KickOff"/>).
+    /// </summary>
+    public void ForgetDribble()
+    {
+        EndDribble();
+        DribbleBall = int.MinValue;
+        DribbleHitter = PumpkinKicks.NoHitter;
+    }
+
     /// <summary>Goalie <paramref name="keeper"/> (a mob id) caught ball <paramref name="ball"/>: it holds it from now; nobody chases or dribbles it.</summary>
     public void Hold(int keeper, int ball)
     {
@@ -166,8 +177,8 @@ public sealed class SoccerMatch
     /// <summary>A new match: the first kick-off, nobody's ball.</summary>
     public void Reset()
     {
-        Restart.Kind = SoccerRestartKind.None;
-        Restart.Delivered = false;
+        Restart.Clear(); // all of it: a poof, a walk or a taker left over from the last match is no part of this one
+        SeenTouches = 0; // the balls' touches start from 0 too (Pumpkins.ResetMatch)
         HumanId = PumpkinKicks.NoHitter;
         Slides = SlideBodyHits = SlideBallHits = KickBodyHits = Headers = KeeperCatches = 0;
         Passes.Reset();
@@ -190,7 +201,7 @@ public sealed class SoccerMatch
         Chaser.AsSpan().Fill(PumpkinKicks.NoHitter);
         Presser.AsSpan().Fill(PumpkinKicks.NoHitter);
         Thinking = 0f;
-        EndDribble();
+        ForgetDribble();
     }
 
     /// <summary>
@@ -335,7 +346,10 @@ public static class SoccerTeams
                 match.Phase = SoccerPhase.Play;
         }
 
+        // Out of play nobody dribbles: a restart ends any dribble (SoccerRestart.Start), and none survives one, as with no
+        // loss check while the restart lasts nothing would ever take the ball off its spring.
         if (!match.Restart.Active) SoccerDribble.Update(store, hasBall, ball, field, offset);
+        else if (match.Dribbler != PumpkinKicks.NoHitter) match.ForgetDribble();
         int dribbler = SoccerDribble.IndexOf(store, match.Dribbler);
         // Diagnostics: is the pass under way completed (a goalie holding the ball is unseen: it took it)?
         if (match.Passes.Pending)

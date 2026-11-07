@@ -75,7 +75,13 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   still on the spot, the taker 1.55 m behind it facing in, the human taker too
   (`Pumpkins.TeleportForRestart`). The taker only poofs when it could not walk back: if it gets behind the spot within `RestartWalkSeconds` (3 s, same page) at its running pace it keeps walking and only the ball poofs (`SoccerRestart.ArrivalOf`/`Arrival`, the one place that decides; the human always poofs, 0 s means always); a walker not there after that plus 1 s is poofed after all, and the kick waits for it as before. A stunned taker is waited for. A poof is three parts (`PoofTrail`, `Pumpkins.TeleportForRestart`/`FlyRestart`): a puff where the ball or taker was, which vanishes (the ball hidden and out of play, the taker undrawn, `SoccerRestart.Hidden`); a trail of small puffs every 0.05 s along an arc to the new place, 0.5 s (a hop) to 1 s (40 m or more); a puff and the thing appears there. The restart (`SoccerRestartState.Flying`) waits for the poof-ins: the ball is only set on its spot and `Delivered` then, and nobody kicks while it flies. A walker poofed after all flies the same way. `--poof-freeze=0.3` stops time that far into a poof for a screenshot. A ball
   knocked off its spot by someone else is teleported back after the delay
-  again. Only the taker's **inward** kick from the spot restarts play (an
+  again: a kick, slide or header (`MovedOutOfPlay`), and a body that knocks it more than `SpotSlack` 0.5 m off
+  (`SoccerRestart.Knocked`; not for the human taker, who may kick it in from where it lies). Left where it went, the
+  NPC taker waited behind the empty spot for good and nobody played on. A walking NPC taker goes round the spot
+  (`TakerRing`, 1.1 m) rather than through the ball. Out of play nobody dribbles: a restart forgets the dribble
+  (`SoccerMatch.ForgetDribble`) and the team brain drops any that turns up while it lasts. A new match
+  (`Mobs.NewMatch`) refills the field and puts the ball on the centre spot at once, before the next physics step,
+  so no restart of the old match can carry the ball off again. Only the taker's **inward** kick from the spot restarts play (an
   outward one is an air kick); after it the ball has a grace of
   `RestartGraceSeconds` 2 s in which it can't go out, ended early once it
   is wholly inside. An NPC taker passes (only a pass within 35° of inward)

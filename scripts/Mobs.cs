@@ -302,6 +302,20 @@ public partial class Mobs : Node3D, IBodies
             draw?.SetVisible(IsVisibleInTree());
     }
 
+    // Fills the disc (or the field) anew round the player at scene XZ `centre`: every mob new, the match reset.
+    private void Refill(Vector2 centre)
+    {
+        MobStore refilled = MobSpawning.Refill(_store, _spawn, centre, Seed, WorldOffset, FirstKickOff);
+        if (refilled != _store)
+        {
+            _store = refilled;
+            Allocate();
+        }
+        PlaceOnGround(refilled, 0, centre);
+        _refill = false;
+        _startPending = _humanEnabled;
+    }
+
     public override void _Process(double delta)
     {
         if (_store == null || (Goals != null && _spawn.Field == null))
@@ -316,17 +330,7 @@ public partial class Mobs : Node3D, IBodies
         bool teleported = _spawn.Field == null && world.DistanceSquaredTo(_lastTargetWorld) > TeleportDistance * TeleportDistance;
         bool refilledNow = _refill || teleported;
         if (refilledNow)
-        {
-            MobStore refilled = MobSpawning.Refill(_store, _spawn, centre, Seed, WorldOffset, FirstKickOff);
-            if (refilled != _store)
-            {
-                _store = refilled;
-                Allocate();
-            }
-            PlaceOnGround(refilled, 0, centre);
-            _refill = false;
-            _startPending = _humanEnabled;
-        }
+            Refill(centre);
         EnsureHuman();
         MobStore store = _store;
         store.Soccer.Settings = Soccer;

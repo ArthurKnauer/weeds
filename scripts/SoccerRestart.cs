@@ -34,6 +34,18 @@ public sealed class SoccerRestartState
     /// <summary>Seconds the ball has been out of play, waiting to be teleported (from 0 again when knocked off its spot).</summary>
     public float Waited;
     public bool Active => Kind != SoccerRestartKind.None;
+
+    /// <summary>No restart, nothing of the last one left: every field as a new state has it (a test keeps them matched), in place, so a new match allocates nothing.</summary>
+    public void Clear()
+    {
+        Kind = SoccerRestartKind.None;
+        Team = 0;
+        Taker = PumpkinKicks.NoHitter;
+        Ball = 0;
+        Spot = Waiting = Inward = Vector2.Zero;
+        Delivered = Walking = Flying = FlightBall = FlightTaker = false;
+        WalkWaited = FlightAge = FlightTotal = Waited = 0f;
+    }
 }
 
 /// <summary>
@@ -129,13 +141,42 @@ public static class SoccerRestart
                 inward = MobGoalie.GoalOf(field, defender).Inward;
             }
         }
-        return new() { Kind = kind, Team = team, Ball = ball, Spot = spot, Inward = inward, Waiting = spot - inward * 1.55f };
+        return new() { Kind = kind, Team = team, Ball = ball, Spot = spot, Inward = inward, Waiting = spot - inward * WaitingBehind };
     }
+
+    /// <summary>The taker waits this far (m) behind the ball's spot (<see cref="SoccerRestartState.Waiting"/>).</summary>
+    public const float WaitingBehind = 1.55f;
+
+    /// <summary>
+    /// An NPC taker walking behind the spot keeps this far (m) from it (<see cref="DriveTaker"/>): the ball's radius, a
+    /// skeleton's body and a margin, less than <see cref="WaitingBehind"/>. Walking straight through, it knocked the ball
+    /// off the spot it had just been put on.
+    /// </summary>
+    public const float TakerRing = PumpkinKicks.Radius + 0.3f + 0.2f;
+
+    /// <summary>A ball set down on its spot counts as knocked off it once its centre is this far (m) from it.</summary>
+    public const float SpotSlack = 0.5f;
+
+    /// <summary>
+    /// Whether <paramref name="match"/>'s restart ball, set down on its spot (<see cref="SoccerRestartState.Delivered"/>), was
+    /// knocked off it (by a body: a kick or a tackle tells <see cref="Pumpkins"/> itself) and is to be put back
+    /// (<see cref="Pumpkins"/>): its centre <paramref name="ball"/> (world XZ) more than <see cref="SpotSlack"/> from the spot.
+    /// The human taker may kick the ball in wherever it lies, so its ball stays where it went. Left where it went, an NPC
+    /// taker waited behind the empty spot for good: the restart never ended and nobody played on.
+    /// </summary>
+    public static bool Knocked(SoccerMatch match, Vector2 ball)
+    {
+        SoccerRestartState r = match.Restart;
+        return r.Active && r.Kind != SoccerRestartKind.Centre && r.Delivered && !r.Flying && r.Taker != match.HumanId && !OnSpot(r, ball);
+    }
+
+    /// <summary>Whether a ball at <paramref name="ball"/> (world XZ) lies on <paramref name="restart"/>'s spot, within <see cref="SpotSlack"/>.</summary>
+    public static bool OnSpot(SoccerRestartState restart, Vector2 ball) => ball.DistanceSquaredTo(restart.Spot) <= SpotSlack * SpotSlack;
 
     public static void Start(MobStore store, SoccerRestartState restart, Vector2 offset)
     {
         store.Soccer.Restart = restart;
-        store.Soccer.EndDribble();
+        store.Soccer.ForgetDribble();
         store.Soccer.Possession = SoccerPossession.None;
         if (restart.Kind != SoccerRestartKind.Centre)
             store.Soccer.Possession.Team = restart.Team; // the restarting team pushes up, the other drops back
@@ -276,9 +317,13 @@ public static class SoccerRestart
     {
         SoccerRestartState r = store.Soccer.Restart;
         SoccerSettings s = store.Soccer.Settings;
-        Vector2 to = r.Waiting - (store.Position[i] + senses.WorldOffset);
+        Vector2 at = store.Position[i] + senses.WorldOffset, to = r.Waiting - at;
         float distance = to.Length();
-        store.Desired[i] = distance > 0.15f ? to.Normalized() * MathF.Min(s.RunSpeed * SoccerHuman.Pace(store, i) * dt, distance) : Vector2.Zero;
+        // Round the ball's spot (TakerRing), not through it.
+        Vector2 way = Detour(at, r.Waiting, r.Spot, TakerRing, -r.Inward, out _) - at;
+        float wayLength = way.Length();
+        store.Desired[i] = distance > 0.15f && wayLength > 1e-4f
+            ? way / wayLength * MathF.Min(s.RunSpeed * SoccerHuman.Pace(store, i) * dt, wayLength) : Vector2.Zero;
         Vector2 look = distance > 2f ? to : r.Inward;
         store.Heading[i] = MobBrain.TurnToward(store.Heading[i], MobBrain.HeadingTo(look, store.Heading[i]), Mathf.DegToRad(s.TurnRateDegrees) * dt);
         if (!r.Delivered || r.Flying || distance > 0.65f || store.Id[i] == store.Soccer.HumanId) return;

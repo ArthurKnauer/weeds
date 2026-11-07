@@ -20,15 +20,26 @@ public partial class Mobs
         Target.FollowSoccer(_store, true);
     }
     /// <summary>
-    /// A new match with the human on <paramref name="team"/>: the field is filled anew next frame (everyone on the kick-off
-    /// spots, the score 0 : 0 on both cards, the first kick-off, <see cref="SoccerMatch.Reset"/>), the balls put down and the
-    /// ball on the centre spot (<see cref="Pumpkins.ResetMatch"/>), and the human takes its slot in the team.
+    /// A new match with the human on <paramref name="team"/>: the field is filled anew (everyone on the kick-off spots, the
+    /// score 0 : 0 on both cards, the first kick-off, <see cref="SoccerMatch.Reset"/>), the balls put down and the ball on
+    /// the centre spot (<see cref="Pumpkins.ResetMatch"/>), and the human takes its slot in the team. All at once, before the
+    /// next physics step: with the refill left to the next frame, that step ran on the old match, and its restart (a poof
+    /// under way or due) carried the ball just put on the centre spot back to its old restart spot, or off for good.
     /// </summary>
     public void NewMatch(int team)
     {
         _humanTeam = Solo ? 0 : Math.Clamp(team, 0, 1); // the test map has only a skeleton
         _humanEnabled = true;
         _refill = true;
+        if (_store != null && (Goals == null || _spawn.Field != null))
+        {
+            var centre = new Vector2(Target.GlobalPosition.X, Target.GlobalPosition.Z);
+            Refill(centre);
+            _store.Soccer.Settings = Soccer;
+            EnsureHuman();
+            KeepBodies(_store, centre); // the balls bounce off the new bodies from the next step, not the old ones
+            Refilled?.Invoke();
+        }
         GetNodeOrNull<Pumpkins>("Pumpkins")?.ResetMatch();
     }
 

@@ -69,6 +69,82 @@ public partial class TestRunner
         Check(MobGoalie.Target(GoalieField, 0, [], GoalieOffset, out ball, out _) == MobGoalie.Home(GoalieField, 0) && ball < 0, "no ball: not at home");
     }
 
+    [Test("Goalies: the hesitation sways with time to spare, none by 1 s before the ball, and never beyond the slack the goalie can run")]
+    private static void GoalieSwayShape()
+    {
+        uint rng = 12345u;
+        Vector3 sway = MobGoalie.DrawSway(ref rng);
+        float peak = 0f, lowest = 0f, highest = 0f;
+        for (float t = MobGoalie.SwayFull; t < 6f; t += 0.01f)
+        {
+            float o = MobGoalie.SwayOffset(sway, t, 2.5f, 0f);
+            peak = MathF.Max(peak, MathF.Abs(o));
+            lowest = MathF.Min(lowest, o);
+            highest = MathF.Max(highest, o);
+        }
+        Check(lowest < -0.2f && highest > 0.2f && peak <= MobGoalie.SwayWidth + 1e-4f, $"the sway ran {lowest} … {highest} m");
+        for (float t = 0f; t <= MobGoalie.SwaySettle; t += 0.05f)
+            Check(MobGoalie.SwayOffset(sway, t, 2.5f, 0f) == 0f, $"still swaying {t} s before the ball");
+        Check(MobGoalie.SwayOffset(sway, float.PositiveInfinity, 2.5f, 0f) == 0f, "swayed for no shot");
+        // It shrinks on the way in: the envelope between full and settle never exceeds the earlier peak.
+        float inner = 0f;
+        for (float t = MobGoalie.SwaySettle; t < MobGoalie.SwaySettle + 0.5f; t += 0.01f)
+            inner = MathF.Max(inner, MathF.Abs(MobGoalie.SwayOffset(sway, t, 2.5f, 0f)));
+        Check(inner < 0.5f * MobGoalie.SwayWidth, $"half a second from settling the sway is still {inner} m");
+        // No slack, no sway; a little slack: at most its share.
+        Check(MobGoalie.SwayOffset(sway, 2f, 2.5f, 2.5f * (2f - MobGoalie.JumpLead)) == 0f, "swayed with no slack");
+        float tight = 0f;
+        for (float t = 1.5f; t < 2.5f; t += 0.01f)
+            tight = MathF.Max(tight, MathF.Abs(MobGoalie.SwayOffset(sway, t, 2.5f, 2.5f * (t - MobGoalie.JumpLead) - 1f)));
+        Check(tight <= MobGoalie.SwayShare * 1f + 1e-4f, $"swayed {tight} m with 1 m of slack");
+        // Each shot draws its own, deterministically.
+        uint again = 12345u;
+        Check(MobGoalie.DrawSway(ref again) == sway, "the draw is not deterministic");
+        Check(MobGoalie.DrawSway(ref rng) != sway, "two shots swayed the same");
+    }
+
+    [Test("Goalies: a hesitating goalie still reaches the spot a straight run would (both kinds' speeds, near and far starts), and sways side to side with time to spare")]
+    private static void GoalieHesitatesButArrives()
+    {
+        (_, Vector2 inward) = MobGoalie.GoalOf(GoalieField, 0);
+        Vector2 Scene(float depth, float across) => MobGoalie.At(GoalieField, 0, depth, across) - GoalieOffset;
+        var senses = new MobSenses { Field = GoalieField, WorldOffset = GoalieOffset, Player = new Vector2(1e4f, 0f) };
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        const float dt = 1f / 60f;
+        bool swayed = false;
+        foreach (MobKind kind in new[] { MobKind.Skeleton, MobKind.Zombie })
+        foreach (float start in new[] { 0f, 1.5f, -3f, 4f })
+        foreach (float crossAt in new[] { 0.5f, -2f })
+        foreach (int seed in new[] { 1, 2, 3 })
+        {
+            var store = new MobStore(2, seed);
+            int g = store.Add(Scene(MobGoalie.GuardDepth, start), 0f, kind);
+            MobGoalie.Appoint(store, g, 0);
+            float speed = kinds[(int)kind].KickRunSpeed * MobGoalie.SpeedFactor;
+            const float shotSpeed = 9f;
+            // Stop before the ball reaches the goalie's zone (then it is a ball to clear, not to guard against).
+            float total = 3.4f, stop = 0.7f;
+            var shot = new KickablePumpkin(1, Scene(MobGoalie.GuardDepth + shotSpeed * total, crossAt), PumpkinState.Loose, -inward * shotSpeed, 7) { Height = 0f };
+            Vector2 spot = Scene(MobGoalie.GuardDepth, crossAt);
+            float d0 = store.Position[g].DistanceTo(spot);
+            float lowest = float.MaxValue, highest = float.MinValue;
+            float distanceAtLead = -1f;
+            for (float t = total; t > stop; t -= dt)
+            {
+                MobBrain.Decide(store, kinds, senses with { Balls = [shot], BallCount = 1 }, dt);
+                store.Position[g] += store.Desired[g];
+                shot = shot with { Position = shot.Position + shot.Velocity * dt };
+                float across = MobGoalie.Local(GoalieField, 0, store.Position[g] + GoalieOffset).Across;
+                if (t > MobGoalie.SwayFull) { lowest = MathF.Min(lowest, across); highest = MathF.Max(highest, across); }
+                distanceAtLead = store.Position[g].DistanceTo(spot);
+            }
+            float straight = MathF.Max(0f, d0 - speed * (total - stop));
+            Check(distanceAtLead <= straight + 0.15f, $"{kind} from {start} to {crossAt}, seed {seed}: {distanceAtLead} m off the spot, a straight run {straight} (at {stop} s)");
+            swayed |= highest - lowest > 0.3f && d0 < 0.5f && speed * total > 6f && kind == MobKind.Skeleton;
+        }
+        Check(swayed, "a goalie with time to spare never swayed side to side");
+    }
+
     [Test("Goalies: the jump's top reaches 1 m below the crossbar (hands up), whatever the goalie's height")]
     private static void GoalieReachIsOneUnderTheBar()
     {
@@ -117,7 +193,7 @@ public partial class TestRunner
         var senses = new MobSenses { Field = GoalieField, WorldOffset = GoalieOffset, Player = new Vector2(1e4f, 0f) };
         float limit = kinds[(int)MobKind.Skeleton].KickRunSpeed * MobGoalie.SpeedFactor;
         // A low shot crossing far to the side (beyond the box, within the threat margin): it runs there at the run speed, staying in the box.
-        var shot = new KickablePumpkin(1, Scene(30f, MobGoalie.BoxHalfWidth + 1.5f), PumpkinState.Loose, -inward * 6f, 7) { Height = 0f };
+        var shot = new KickablePumpkin(1, Scene(30f, MobGoalie.BoxHalfWidth + 1.5f), PumpkinState.Loose, -inward * 30f, 7) { Height = 0f }; // under 1 s away: no hesitation
         const float dt = 1f / 60f;
         float fastest = 0f;
         for (int frame = 0; frame < 90; frame++)

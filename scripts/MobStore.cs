@@ -137,6 +137,13 @@ public sealed class MobStore
     public readonly float[] TargetHeading;
     /// <summary>Each mob's random state (<see cref="MobRandom"/>).</summary>
     public readonly uint[] Rng;
+    /// <summary>
+    /// A goalie's hesitation for the shot it guards against (<see cref="MobGoalie.Sway"/>): the ball's id (−1 none), the
+    /// sway's phase (rad), its rate (cycles per second of the ball's flight left) and its width (m), drawn from <see cref="Rng"/> once per shot.
+    /// </summary>
+    public readonly int[] SwayBall;
+    /// <inheritdoc cref="SwayBall"/>
+    public readonly Vector3[] Sway;
     /// <summary>Who the mob is: its number among the mobs added since the last <see cref="Clear"/>, kept as the store reorders (a pumpkin's last kicker, <see cref="KickablePumpkin.LastHitter"/>).</summary>
     public readonly int[] Id;
     /// <summary>
@@ -247,6 +254,8 @@ public sealed class MobStore
         Left = new float[capacity];
         TargetHeading = new float[capacity];
         Rng = new uint[capacity];
+        SwayBall = new int[capacity];
+        Sway = new Vector3[capacity];
         Id = new int[capacity];
         Desired = new Vector2[capacity];
         Cooldown = new float[capacity];
@@ -299,6 +308,8 @@ public sealed class MobStore
         TargetHeading[i] = heading;
         Id[i] = _spawned;
         Rng[i] = MobRandom.Seed(Seed, _spawned++);
+        SwayBall[i] = -1;
+        Sway[i] = Vector3.Zero;
         Desired[i] = Vector2.Zero;
         Cooldown[i] = 0f;
         SlideCooldown[i] = SlideImmune[i] = 0f;
@@ -374,6 +385,8 @@ public sealed class MobStore
         Goal[i] = Goal[last];
         Role[i] = Role[last];
         Spot[i] = Spot[last];
+        SwayBall[i] = SwayBall[last];
+        Sway[i] = Sway[last];
     }
 
     /// <summary>Removes every mob and starts the random streams (the spawner's too) again from <paramref name="seed"/>.</summary>

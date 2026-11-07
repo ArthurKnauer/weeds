@@ -35,6 +35,39 @@ public static class MobGoalie
     public const float ThreatSpeed = 1f, ThreatMargin = 3f;
     /// <summary>The jump: how early it jumps (s before the ball reaches it).</summary>
     public const float JumpLead = 0.4f;
+    /// <summary>
+    /// The hesitation: with a shot more than <see cref="SwayFull"/> s away the goalie sways about where it will cross
+    /// (<see cref="SwayOffset"/>) by up to <see cref="SwayWidth"/> m (each shot draws its own phase, rate and width);
+    /// the sway shrinks smoothly to none by <see cref="SwaySettle"/> s, so it stands on the true spot well before the jump
+    /// (<see cref="JumpLead"/>), and it never uses more than <see cref="SwayShare"/> of its slack time to run.
+    /// </summary>
+    public const float SwayFull = 2.5f, SwaySettle = 1f, SwayShare = 0.4f;
+    /// <summary>The sway's widest swing (m) and the least width of a shot's draw (a share of it).</summary>
+    public const float SwayWidth = 1.2f, SwayLeast = 0.5f;
+    /// <summary>The sway's range of rates: cycles per second of the shot's time left.</summary>
+    public static readonly (float Min, float Max) SwayRate = (0.3f, 0.5f);
+
+    /// <summary>
+    /// How far (m, across the goal) a goalie hesitating for a shot <paramref name="seconds"/> away stands off the true spot:
+    /// <c>sin(phase + 2π · rate · seconds)</c> times the width (<paramref name="sway"/>: phase, rate, width) and an envelope
+    /// that is 1 from <see cref="SwayFull"/> s on and 0 by <see cref="SwaySettle"/> s. Never more than <see cref="SwayShare"/>
+    /// of the slack: the metres it could still run (at <paramref name="speed"/>, up to <see cref="JumpLead"/> before the
+    /// ball) beyond the <paramref name="distance"/> it has to the true spot, so a goalie that needs its time to get there
+    /// doesn't sway, and one that sways can always still make it.
+    /// </summary>
+    public static float SwayOffset(Vector3 sway, float seconds, float speed, float distance)
+    {
+        if (!float.IsFinite(seconds) || seconds <= SwaySettle)
+            return 0f;
+        float x = Math.Clamp((seconds - SwaySettle) / (SwayFull - SwaySettle), 0f, 1f);
+        float width = MathF.Min(sway.Z * x * x * (3f - 2f * x), SwayShare * (speed * (seconds - JumpLead) - distance));
+        return width <= 0f ? 0f : width * MathF.Sin(sway.X + MathF.Tau * sway.Y * seconds);
+    }
+
+    /// <summary>The hesitation's draw for a new shot: phase, rate and width, from the goalie's own stream.</summary>
+    public static Vector3 DrawSway(ref uint rng) => new(MobRandom.Range(ref rng, 0f, MathF.Tau),
+        MobRandom.Range(ref rng, SwayRate.Min, SwayRate.Max), MobRandom.Range(ref rng, SwayLeast, 1f) * SwayWidth);
+
     /// <summary>How far (m) under the crossbar the hands' highest reach (at the jump's top) ends: a precise shot under the bar can always score.</summary>
     public const float ReachBelowBar = 1f;
 
@@ -58,6 +91,13 @@ public static class MobGoalie
     {
         Vector2 along = field.Along;
         return goal == 0 ? (field.Centre + along * (0.5f * field.Length), -along) : (field.Centre - along * (0.5f * field.Length), along);
+    }
+
+    /// <summary>The unit vector along goal <paramref name="goal"/>'s line (world XZ), the direction <see cref="At"/>'s <c>across</c> grows in.</summary>
+    public static Vector2 GoalSide(PlayingField field, int goal)
+    {
+        Vector2 inward = GoalOf(field, goal).Inward;
+        return new Vector2(-inward.Y, inward.X);
     }
 
     /// <summary>A point given by <paramref name="depth"/> out from goal <paramref name="goal"/>'s line and <paramref name="across"/> along it (world XZ).</summary>
@@ -172,6 +212,21 @@ public static class MobGoalie
         ReadOnlySpan<KickablePumpkin> balls = senses.BallSpan;
         Vector2 target = Target(field, goal, balls, offset, out int ball, out float seconds) - offset;
         float speed = MathF.Max(0f, kind.KickRunSpeed) * SpeedFactor;
+        if (ball >= 0 && float.IsFinite(seconds))
+        {
+            // Hesitate while the shot is far off: sway across the true spot (stateless in the ball's time left).
+            if (store.SwayBall[i] != balls[ball].Id)
+            {
+                store.SwayBall[i] = balls[ball].Id;
+                store.Sway[i] = DrawSway(ref store.Rng[i]);
+            }
+            Vector2 side = GoalSide(field, goal);
+            float sway = SwayOffset(store.Sway[i], seconds, speed, target.DistanceTo(at));
+            if (sway != 0f)
+                target = Box(field, goal, target + offset + side * sway) - offset;
+        }
+        else
+            store.SwayBall[i] = -1;
         Vector2 look = ball >= 0 ? balls[ball].Position - at : field.Centre - offset - at;
         store.TargetHeading[i] = MobBrain.HeadingTo(look, store.Heading[i]);
         store.Heading[i] = MobBrain.TurnToward(store.Heading[i], store.TargetHeading[i], Mathf.DegToRad(SoccerKick.TurnRateDegrees) * dt);

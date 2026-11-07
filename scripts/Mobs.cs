@@ -477,20 +477,38 @@ public partial class Mobs : Node3D, IBodies
 
     /// <summary>
     /// The look of mob <paramref name="i"/>'s head (<see cref="MobRig.LookAngles"/>) at what everyone watches
-    /// (<see cref="Pumpkins.LookTarget"/>: the ghost collecting a ball, else the nearest ball); forward with neither.
+    /// (<see cref="Pumpkins.LookTarget"/>, <see cref="LookTargets.Choose"/>: the dribbler's head, ahead for the dribbler itself; else the
+    /// ghost collecting a ball, else the nearest ball); forward with none.
     /// </summary>
     private Vector2 LookAtBall(MobStore store, int i, MobKindSettings kind)
     {
         _pumpkins ??= GetNodeOrNull<Pumpkins>("Pumpkins");
         Vector2 at = store.Position[i];
         float head = MobBody.Of(store, i, kind, at).Top - SoccerHeader.HeadBelowTop * store.Scale[i];
-        if (_pumpkins?.LookTarget(new Vector3(at.X, head, at.Y)) is not Vector3 target)
+        if (_pumpkins?.LookTarget(new Vector3(at.X, head, at.Y), store.Id[i]) is not Vector3 target)
             return default;
         Vector2 off = new(target.X - at.X, target.Z - at.Y);
         (float sin, float cos) = MathF.SinCos(store.Heading[i]);
         // The heading's forward is (sin, cos) in scene XZ, its left (cos, −sin).
         var local = new Vector3(off.X * cos - off.Y * sin, target.Y - head, off.X * sin + off.Y * cos);
         return MobRig.LookAngles(local, store.Rig[i].Look.X);
+    }
+
+    /// <summary>Tells <see cref="Pumpkins"/> who dribbles and where its head is (<see cref="LookTargets"/>), or that nobody does.</summary>
+    private void ShowDribbler(MobStore store)
+    {
+        _pumpkins ??= GetNodeOrNull<Pumpkins>("Pumpkins");
+        if (_pumpkins == null)
+            return;
+        int d = Target.SoccerActive ? SoccerDribble.IndexOf(store, store.Soccer.Dribbler) : -1;
+        if (d < 0)
+        {
+            _pumpkins.Dribbler = null;
+            return;
+        }
+        Vector2 at = store.Position[d];
+        float head = MobBody.Of(store, d, _kinds[(int)store.Kind[d]], at).Top - SoccerHeader.HeadBelowTop * store.Scale[d] + SoccerHeader.Lift(store, d);
+        _pumpkins.Dribbler = (store.Id[d], new Vector3(at.X, head, at.Y));
     }
 
     private Pumpkins? _pumpkins;
@@ -501,6 +519,7 @@ public partial class Mobs : Node3D, IBodies
     /// </summary>
     private void Draw(MobStore store, Vector2 centre, float dt)
     {
+        ShowDribbler(store);
         int count = store.Count;
         Vector2[] position = store.Position;
         float[] groundHeight = store.GroundHeight, heading = store.Heading;

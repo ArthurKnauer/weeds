@@ -206,11 +206,16 @@ public partial class Pumpkins : Node3D
     /// <summary>Where the ghost is (scene space) while it collects a ball (flies to it, lifts and carries it), else null; <see cref="Ghosts"/> sets it every frame.</summary>
     public Vector3? Collector { get; set; }
 
+    /// <summary>The mob id of the dribbler and its head (scene space) while someone dribbles, else null; <see cref="Mobs"/> sets it every frame.</summary>
+    public (int Id, Vector3 Head)? Dribbler { get; set; }
+
     /// <summary>
-    /// What the players' heads and Death's watch from <paramref name="from"/> (scene space): the ghost while it collects a
-    /// ball (<see cref="Collector"/>), else the nearest ball's centre; null with neither.
+    /// What a head watches from <paramref name="from"/> (scene space), decided by <see cref="LookTargets.Choose"/>: the
+    /// dribbler's head (the dribbler itself, mob id <paramref name="looker"/>, looks ahead: null), else the ghost while it
+    /// collects a ball, else the nearest ball's centre; null with none. Death passes no <paramref name="looker"/>.
     /// </summary>
-    public Vector3? LookTarget(Vector3 from) => Collector ?? NearestBall(from);
+    public Vector3? LookTarget(Vector3 from, int looker = PumpkinKicks.NoHitter) =>
+        LookTargets.Choose(Dribbler is { } d && d.Id == looker, Dribbler?.Head, Collector, NearestBall(from));
 
     /// <summary>
     /// Where the match ball (the first) will be in <paramref name="seconds"/> (scene XZ, <see cref="GhostFlight.Foresee"/>):

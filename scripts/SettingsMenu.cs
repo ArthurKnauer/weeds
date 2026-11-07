@@ -330,12 +330,14 @@ public partial class SettingsMenu : Control
 
         VBoxContainer match = AddTab(tabs, "Match");
         AddHeader(match, "Your team");
+        // Another team is a new match, as a kids' menu head: score 0 : 0, everyone and the ball on the kick-off spots.
+        // The menu stays open on the tab.
         _team = AddOption(match, "Play for", new[] { "Skeletons", "Zombies" }, team =>
         {
-            if (Player.Bodies is Mobs mobs) mobs.SelectHumanTeam(team);
+            if (Player.Bodies is Mobs mobs) mobs.NewMatch(team);
         });
         _team.Name = "HumanTeam";
-        match.AddChild(new Label { Text = "A random team is chosen each launch.", AutowrapMode = TextServer.AutowrapMode.WordSmart });
+        match.AddChild(new Label { Text = "Switching team starts a new match. A random team is chosen each launch.", AutowrapMode = TextServer.AutowrapMode.WordSmart });
         AddHeader(match, "Controls");
         match.AddChild(new Label
         {

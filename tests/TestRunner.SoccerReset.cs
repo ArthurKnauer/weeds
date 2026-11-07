@@ -70,6 +70,69 @@ public partial class TestRunner
         }
     }
 
+    [Test("Soccer reset: every way a menu picks a team (a kids' menu head, the full menu's \"Play for\") restarts the match as the game runs, real physics and all, in play and in a restart's poof: score 0 : 0, a kick-off, the ball at rest on the centre spot")]
+    private async Task SoccerMenuTeamPickResets()
+    {
+        foreach ((string how, bool poof) in new[] { ("kids' menu head", false), ("Play for", false), ("kids' menu head", true), ("Play for", true) })
+        {
+            Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+            AddChild(main);
+            try
+            {
+                var mobs = main.GetNode<Mobs>("Mobs");
+                var pumpkins = main.GetNode<Pumpkins>("Mobs/Pumpkins");
+                var goals = main.GetNode<Goals>("Goals");
+                var menu = main.GetNode<SettingsMenu>("Hud/SettingsMenu");
+                for (int n = 0; n < 12 && (pumpkins.Count == 0 || mobs.Store?.Count == 0); n++) await NextFrame();
+                for (int n = 0; n < 30; n++) await NextFrame();
+                PlayingField f = goals.Field!;
+                var body = pumpkins.GetNode<RigidBody3D>("Pumpkin0");
+                MobStore store = mobs.Store!;
+                // The match in play, a goal scored, the ball rolling far from the centre.
+                store.Soccer.Phase = SoccerPhase.Play;
+                store.Soccer.Score[0] = 2;
+                store.Soccer.Score[1] = 1;
+                Vector2 away = f.At(0.25f, 0.3f);
+                body.GlobalPosition = WorldOrigin.ToScene(away.X, PitchSurface.Current!.Level + PumpkinKicks.Radius + 0.5f, away.Y);
+                body.LinearVelocity = new Vector3(1f, 0f, 0.5f);
+                for (int n = 0; n < 20; n++) await NextFrame();
+                if (poof)
+                {
+                    // Out over the touchline: the menu is used while the kick-in's poof carries the ball to its spot.
+                    Vector2 outAt = f.At(0.5f, 1.1f);
+                    body.GlobalPosition = WorldOrigin.ToScene(outAt.X, PitchSurface.Current!.Level + PumpkinKicks.Radius, outAt.Y);
+                    body.LinearVelocity = Vector3.Zero;
+                    for (int n = 0; n < 60 * 6 && !store.Soccer.Restart.Flying; n++) await NextFrame();
+                    Check(store.Soccer.Restart.Flying, $"{how}: the ball over the line never started a restart's poof");
+                }
+
+                int team = 1 - Math.Max(0, mobs.HumanTeam);
+                menu.Open();
+                await NextFrame();
+                if (how == "Play for")
+                {
+                    var option = (OptionButton)menu.FindChild("HumanTeam", true, false);
+                    option.Select(team);
+                    option.EmitSignal(OptionButton.SignalName.ItemSelected, team);
+                    await NextFrame();
+                    menu.Close();
+                }
+                else
+                    ((Button)menu.FindChild(team == 0 ? "TeamSkeletons" : "TeamZombies", true, false)).EmitSignal(BaseButton.SignalName.Pressed);
+                for (int n = 0; n < 90; n++) await NextFrame();
+
+                store = mobs.Store!;
+                Vector2 at = WorldOrigin.ToWorld(body.GlobalPosition);
+                Check(mobs.HumanTeam == team, $"{how}{(poof ? " in a poof" : "")}: the human plays for team {mobs.HumanTeam}, not the picked {team}");
+                Check(store.Soccer.Score[0] == 0 && store.Soccer.Score[1] == 0, $"{how}{(poof ? " in a poof" : "")}: the score is {store.Soccer.Score[0]} : {store.Soccer.Score[1]}, not 0 : 0");
+                Check(store.Soccer.Phase == SoccerPhase.KickOff, $"{how}{(poof ? " in a poof" : "")}: the phase is {store.Soccer.Phase}, not a kick-off");
+                Check(at.DistanceTo(f.Centre) < 0.3f, $"{how}{(poof ? " in a poof" : "")}: the ball lies {at.DistanceTo(f.Centre):F1} m from the centre spot");
+                Check(body.LinearVelocity.Length() < 0.3f, $"{how}{(poof ? " in a poof" : "")}: the ball moves at {body.LinearVelocity.Length():F1} m/s");
+            }
+            finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
+        }
+    }
+
     [Test("Soccer reset: out of play nobody dribbles, a restart forgets the last dribble, and a new match's restart state is fresh")]
     private static void SoccerRestartForgetsDribble()
     {

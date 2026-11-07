@@ -54,6 +54,11 @@ public struct RigState
     public float Slide;
     /// <summary>The arms reaching forward to hold a ball (<see cref="RigDrive.Hold"/>), eased: 0 not holding … 1 holding.</summary>
     public float Hold;
+    /// <summary>
+    /// The celebration after a goal (<see cref="SoccerCelebration"/>), as driven (<see cref="RigDrive.Jacks"/>): the jumping
+    /// jacks' weight (0 … 1) and their clock (s into them), and the hung head's weight (0 … 1).
+    /// </summary>
+    public float Jacks, JackTime, Gloom;
 }
 
 /// <summary>
@@ -61,10 +66,13 @@ public struct RigState
 /// before a jump, <paramref name="Anticipation"/> 0 … 1, which no brain plays since the copied jump went), how
 /// strong its shock is (a stun, <see cref="MobPose.ShockOf"/>; 0 none), with a fixed number in [0, 1) per mob
 /// that offsets its shock's clock (<see cref="RigState.ShockTime"/>, <see cref="MobStore.ShockSeed"/>), and its
-/// kick's swing (<see cref="MobStore.SwingLeft"/>): its time in (s) and its length (s; 0: not swinging).
+/// kick's swing (<see cref="MobStore.SwingLeft"/>): its time in (s) and its length (s; 0: not swinging). After a goal
+/// (<see cref="SoccerCelebration.Pose(MobStore, int)"/>): the jumping jacks' weight (<paramref name="Jacks"/>, 0 … 1, already
+/// eased in and out) and clock (<paramref name="JackTime"/>, s into them), and the hung head's weight (<paramref name="Gloom"/>).
 /// </summary>
 public readonly record struct RigDrive(Vector2 Velocity, float Heading, float Lift, float Anticipation, float Shock = 0f, float ShockSeed = 0f,
-    float KickTime = 0f, float KickLength = 0f, float Charge = 0f, float Slide = 0f, Vector2 Look = default, float Hold = 0f);
+    float KickTime = 0f, float KickLength = 0f, float Charge = 0f, float Slide = 0f, Vector2 Look = default, float Hold = 0f,
+    float Jacks = 0f, float JackTime = 0f, float Gloom = 0f);
 
 /// <summary>
 /// The procedural animation of a rigged mob (the skeleton; docs/spooky-mobs.md,
@@ -129,6 +137,35 @@ public static class MobRig
     {
         float roll = Mathf.DegToRad(HoldRollDegrees);
         return new Basis(Vector3.Right, -Mathf.DegToRad(HoldPitchDegrees)) * new Basis(Vector3.Back, left ? -roll : roll);
+    }
+
+    /// <summary>Jumping jacks (<see cref="RigDrive.Jacks"/>) per second: one is out (legs apart, arms up) and back in.</summary>
+    public const float JackHz = 2f;
+    /// <summary>
+    /// A jumping jack's shape: each arm swings in the body's front plane from hanging to this far above level (degrees), the legs
+    /// spread this far each (degrees), and each of its two hops (out, in) lifts the body this high (m, mesh space): about a quarter
+    /// second in the air, as gravity has it.
+    /// </summary>
+    public const float JackArmUpDegrees = 60f, JackLegDegrees = 16f, JackHopMetres = 0.08f;
+    /// <summary>The hung head (<see cref="RigDrive.Gloom"/>): the head pitched down this far (degrees), the shoulders slumped forward this far.</summary>
+    public const float HangHeadDegrees = 38f, HangShoulderDegrees = 8f;
+
+    /// <summary>
+    /// A jumping jack at <paramref name="time"/> s into them: how far it is open (0 legs together and arms hanging … 1 legs apart and
+    /// arms up; a cosine, open at half a jack) and how high it hops (0 on the ground … 1 at the top, landing apart at half a jack and
+    /// together at its end).
+    /// </summary>
+    public static (float Open, float Hop) JackCycle(float time)
+    {
+        float angle = MathF.Tau * JackHz * MathF.Max(0f, time);
+        return (0.5f - 0.5f * MathF.Cos(angle), MathF.Abs(MathF.Sin(angle)));
+    }
+
+    /// <summary>The arm (<paramref name="left"/> or right) of a jumping jack <paramref name="open"/> (<see cref="JackCycle"/>), in the arm bone's frame: from hanging up beside the head, sideways (a Y: the big heads hide hands met overhead).</summary>
+    public static Basis JackArm(bool left, float open)
+    {
+        float hang = Mathf.DegToRad(ArmHangDegrees), down = hang - open * (hang + Mathf.DegToRad(JackArmUpDegrees));
+        return new Basis(Vector3.Back, left ? -down : down);
     }
 
     /// <summary>How fast (s, time constant) the head's look eases towards its target.</summary>
@@ -200,6 +237,10 @@ public static class MobRig
         state.Local = new Vector2(state.Velocity.X * cos - state.Velocity.Y * sin, state.Velocity.X * sin + state.Velocity.Y * cos);
         state.Slide = Math.Clamp(drive.Slide, 0f, 1f);
         state.Hold += (Math.Clamp(drive.Hold, 0f, 1f) - state.Hold) * (1f - MathF.Exp(-dt / HoldSeconds));
+        // The celebration comes eased (SoccerCelebration): taken as it is, like the slide.
+        state.Jacks = Math.Clamp(drive.Jacks, 0f, 1f);
+        state.JackTime = drive.JackTime;
+        state.Gloom = Math.Clamp(drive.Gloom, 0f, 1f);
         state.Look += (drive.Look - state.Look) * (1f - MathF.Exp(-dt / LookSeconds));
         float speed = state.Velocity.Length();
         bool airborne = drive.Lift > 0f;
@@ -277,7 +318,9 @@ public static class MobRig
     /// <see cref="MobKindSettings.ShockSquash"/> and the arms jerk out from the sides by up to
     /// <see cref="MobKindSettings.ShockArmDegrees"/>, all scaled by the shock's strength. A kick
     /// (<see cref="RigState.KickLength"/>) lays on top too, blended in and out: the right leg swings back,
-    /// through and down (<see cref="KickSwing"/>), the arms fling out and the body leans back.
+    /// through and down (<see cref="KickSwing"/>), the arms fling out and the body leans back. After a goal, jumping jacks
+    /// (<see cref="RigState.Jacks"/>: the hops, the arms swung up sideways, the legs apart, <see cref="JackCycle"/>) or a hung head
+    /// (<see cref="RigState.Gloom"/>: the head pitched down, the look given up, the shoulders slumped) blend in on top by their weights.
     /// </summary>
     public static void Pose(in RigState state, float anticipation, MobKindSettings kind, ReadOnlySpan<Vector3> pivots, Span<Transform3D> bones)
     {
@@ -302,20 +345,28 @@ public static class MobRig
             kick = KickSwing(u) * Ease(state.KickBlend);
             kickOut = Math.Clamp(kick / Mathf.DegToRad(KickThroughDegrees), 0f, 1f);
         }
+        // A jumping jack (after a goal): the hops lift the body, the arms and legs open and close below.
+        float jacks = state.Jacks, gloom = state.Gloom;
+        (float jackOpen, float jackHop) = jacks > 0f ? JackCycle(state.JackTime) : (0f, 0f);
         float up = Math.Clamp(1f - squash, 0.4f, 1.6f), across = 1f / MathF.Sqrt(up);
-        var root = new Transform3D(new Basis(Vector3.Back, sway) * Basis.FromScale(new Vector3(across, up, across)), new Vector3(0f, bob - 0.48f * slide, 0f));
+        var root = new Transform3D(new Basis(Vector3.Back, sway) * Basis.FromScale(new Vector3(across, up, across)),
+            new Vector3(0f, bob - 0.48f * slide + jacks * JackHopMetres * jackHop, 0f));
 
         // Torso: the lean, and the shoulders twisting against the hips.
         float twist = g * Mathf.DegToRad(TwistDegrees) * sinPhase;
-        Basis torsoTurn = new Basis(Vector3.Right, state.Lean.X * (1f - slide) - Mathf.DegToRad(KickLeanDegrees) * kickOut - Mathf.DegToRad(68f) * slide)
+        Basis torsoTurn = new Basis(Vector3.Right, state.Lean.X * (1f - slide) - Mathf.DegToRad(KickLeanDegrees) * kickOut - Mathf.DegToRad(68f) * slide
+                + Mathf.DegToRad(HangShoulderDegrees) * gloom)
             * new Basis(Vector3.Back, state.Lean.Y * (1f - slide)) * new Basis(Vector3.Up, twist);
         if (shocked)
             torsoTurn *= Jitter(state, kind, RigBone.Torso);
         Transform3D torso = root * About(pivots[(int)RigBone.Torso], torsoTurn);
         bones[(int)RigBone.Torso] = torso;
-        // The look turns the head on top of that (yaw about the neck, then pitch: up is negative nod), given up in a slide.
-        Basis headTurn = new Basis(Vector3.Up, state.Look.X * (1f - slide))
-            * new Basis(Vector3.Right, (state.Head.X - state.Look.Y) * (1f - slide) + Mathf.DegToRad(15f) * slide) * new Basis(Vector3.Back, state.Head.Y);
+        // The look turns the head on top of that (yaw about the neck, then pitch: up is negative nod), given up in a slide
+        // and as the head hangs (after a goal conceded: pitched down, + is a nod).
+        float looking = (1f - slide) * (1f - gloom);
+        Basis headTurn = new Basis(Vector3.Up, state.Look.X * looking)
+            * new Basis(Vector3.Right, state.Head.X * (1f - slide) - state.Look.Y * looking + Mathf.DegToRad(15f) * slide + Mathf.DegToRad(HangHeadDegrees) * gloom)
+            * new Basis(Vector3.Back, state.Head.Y);
         if (shocked)
             headTurn *= Jitter(state, kind, RigBone.Head);
         bones[(int)RigBone.Head] = torso * About(pivots[(int)RigBone.Head], headTurn);
@@ -358,6 +409,11 @@ public static class MobRig
             armL = armL.Slerp(HoldArm(true), holdShare);
             armR = armR.Slerp(HoldArm(false), holdShare);
         }
+        if (jacks > 0f)
+        {
+            armL = armL.Slerp(JackArm(true, jackOpen), jacks);
+            armR = armR.Slerp(JackArm(false, jackOpen), jacks);
+        }
         bones[(int)RigBone.ArmL] = torso * About(pivots[(int)RigBone.ArmL], armL);
         bones[(int)RigBone.ArmR] = torso * About(pivots[(int)RigBone.ArmR], armR);
 
@@ -370,6 +426,13 @@ public static class MobRig
         {
             legL = legL.Slerp(new Basis(Vector3.Left, Mathf.DegToRad(55f)) * new Basis(Vector3.Back, 0.3f), slide);
             legR = legR.Slerp(new Basis(Vector3.Left, Mathf.DegToRad(85f)), slide);
+        }
+        if (jacks > 0f)
+        {
+            // Apart: each foot out to its own side (the left one to +X), about the body's front axis.
+            float apart = Mathf.DegToRad(JackLegDegrees) * jackOpen;
+            legL = legL.Slerp(new Basis(Vector3.Back, apart), jacks);
+            legR = legR.Slerp(new Basis(Vector3.Back, -apart), jacks);
         }
         if (kick != 0f)
             legR *= new Basis(Vector3.Left, kick); // + forward

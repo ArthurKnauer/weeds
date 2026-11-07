@@ -135,8 +135,10 @@ public partial class Mobs : Node3D, IBodies
             return;
         int goal = SoccerTeams.GoalAt(field, WorldOrigin.ToWorld(at));
         _store.Soccer.Scored(goal);
-        // The team that scored (the other one defends the goal) cheers, heard from the human's figure (else the player).
+        // The team that scored (the other one defends the goal) does jumping jacks, the other hangs its heads, and the scorers
+        // cheer, heard from the human's figure (else the player).
         int team = 1 - goal;
+        SoccerCelebration.Start(_store, team);
         int human = SoccerDribble.IndexOf(_store, _store.Soccer.HumanId);
         Vector2 listener = human >= 0 ? _store.Position[human] : new Vector2(Target.GlobalPosition.X, Target.GlobalPosition.Z);
         if (_cheerRng == 0)
@@ -152,6 +154,48 @@ public partial class Mobs : Node3D, IBodies
     public event Action<Vector3>? Stole;
 
     private uint _cheerRng;
+    private readonly bool _debugCelebrate = CommandLine.Has("--celebrate");
+
+    /// <summary>
+    /// `--celebrate`, for screenshots: two skeletons and two zombies stand in a row 5 m in front of the human's figure, turned
+    /// towards the camera, frozen mid-celebration (the goal's clock held at 1 s, every frame): the skeletons in jumping jacks, one
+    /// open in the air and one landed apart with its arms up, the zombies with their heads hung, a little turned to show their profile.
+    /// </summary>
+    private void DebugCelebrate(MobStore store)
+    {
+        int human = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
+        if (human < 0)
+            return;
+        const float clock = 1f;
+        store.Soccer.SinceGoal = clock;
+        Span<int> picked = stackalloc int[4];
+        int skeletons = 0, zombies = 0;
+        for (int i = 0; i < store.Count; i++)
+        {
+            if (i == human || store.Role[i] < 0)
+                continue;
+            if (store.Kind[i] == MobKind.Skeleton && skeletons < 2)
+                picked[skeletons++ * 2] = i;
+            else if (store.Kind[i] == MobKind.Zombie && zombies < 2)
+                picked[zombies++ * 2 + 1] = i;
+        }
+        if (skeletons < 2 || zombies < 2)
+            return;
+        float facing = store.Heading[human];
+        Vector2 ahead = MobBrain.Forward(facing), side = MobBrain.Forward(facing + MathF.PI / 2f);
+        for (int n = 0; n < picked.Length; n++)
+        {
+            int i = picked[n];
+            bool skeleton = n % 2 == 0;
+            store.Position[i] = store.Position[human] + ahead * 5f + side * (2f * (n - 1.5f));
+            store.Velocity[i] = Vector2.Zero;
+            store.GroundHeight[i] = store.GroundHeight[human];
+            store.Heading[i] = store.TargetHeading[i] = MobBrain.WrapAngle(facing + MathF.PI + (skeleton ? 0f : 0.9f));
+            // Jacks 0.625 s in (a quarter of a jack on: half open, at the top of the hop) and 0.25 s in (landed apart, arms up).
+            float start = skeleton ? clock - (n == 0 ? 0.625f : 0.25f) : 0f;
+            store.Celebration[i] = new Celebration(skeleton ? CelebrationKind.Jacks : CelebrationKind.HangHead, start, 100f, 100f);
+        }
+    }
     private int _seenSteals;
 
     /// <summary>The spawn mix: <paramref name="kind"/>'s weight (<see cref="MobSpawnSettings.KindWeights"/>).</summary>
@@ -364,6 +408,7 @@ public partial class Mobs : Node3D, IBodies
         int added = MobSpawning.Respawn(store, _spawn, centre);
         if (added > 0)
             PlaceOnGround(store, store.Count - added, centre);
+        if (_debugCelebrate && Target.SoccerActive) DebugCelebrate(store);
         if (Target.SoccerActive) Target.FollowSoccer(store);
         ShowScores(store);
         KeepBodies(store, centre);
@@ -573,9 +618,10 @@ public partial class Mobs : Node3D, IBodies
                 {
                     // No brain crouches before a jump now (anticipation 0: the copied jump went, 2026-11-05).
                     bool swinging = MobBrain.Swinging(store, i);
+                    (float jacks, float jackTime, float gloom) = Target.SoccerActive ? SoccerCelebration.Pose(store, i) : default;
                     var drive = new RigDrive(store.Velocity[i], heading[i], pose.Hop, 0f, MobPose.ShockOf(store, i, _kinds[k]), store.ShockSeed[i],
                         swinging ? MobBrain.SwingTime(store, i) : 0f, swinging ? store.SwingLength[i] : 0f, SoccerKick.Level(store, i, Soccer), SoccerSlide.Pose(store, i), Target.SoccerActive ? LookAtBall(store, i, _kinds[k]) : default,
-                        Target.SoccerActive && store.Goal[i] >= 0 && MobGoalie.Holds(store, i) ? 1f : 0f);
+                        Target.SoccerActive && store.Goal[i] >= 0 && MobGoalie.Holds(store, i) ? 1f : 0f, jacks, jackTime, gloom);
                     float phase = store.Rig[i].Phase;
                     MobRig.Animate(ref store.Rig[i], drive, _kinds[k], dt);
                     if (store.Action[i] != MobAction.Slide && MobRig.Stepped(phase, store.Rig[i].Phase, store.Rig[i].Gait))

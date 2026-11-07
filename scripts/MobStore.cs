@@ -227,6 +227,8 @@ public sealed class MobStore
     public readonly int[] Role;
     /// <summary>Where a field player goes (world XZ, <see cref="MobAction.Play"/>): kept up to date by the team brain (<see cref="SoccerTeams"/>).</summary>
     public readonly Vector2[] Spot;
+    /// <summary>What each player does after the last goal (<see cref="SoccerCelebration"/>): jumping jacks, its head hung, or nothing.</summary>
+    public readonly Celebration[] Celebration;
     /// <summary>The match the field players play (<see cref="SoccerTeams"/>), started anew by <see cref="Clear"/>.</summary>
     public readonly SoccerMatch Soccer = new();
 
@@ -293,6 +295,7 @@ public sealed class MobStore
         Goal = new int[capacity];
         Role = new int[capacity];
         Spot = new Vector2[capacity];
+        Celebration = new Celebration[capacity];
         SpawnRng = MobRandom.Seed(seed, SpawnStream);
     }
 
@@ -347,6 +350,7 @@ public sealed class MobStore
         Goal[i] = -1;
         Role[i] = -1;
         Spot[i] = Vector2.Zero;
+        Celebration[i] = default;
         return i;
     }
 
@@ -397,6 +401,7 @@ public sealed class MobStore
         Goal[i] = Goal[last];
         Role[i] = Role[last];
         Spot[i] = Spot[last];
+        Celebration[i] = Celebration[last];
         SwayBall[i] = SwayBall[last];
         Sway[i] = Sway[last];
     }

@@ -105,6 +105,8 @@ public sealed class SoccerMatch
     public int KickingTeam;
     public float KickOffClock;
     public bool KickOffReady;
+    /// <summary>Seconds since the last goal (<see cref="SoccerCelebration"/>: the players' celebrations run on it); infinity: none this match.</summary>
+    public float SinceGoal = float.PositiveInfinity;
     public SoccerPossession Possession = SoccerPossession.None;
     /// <summary>Per team, the field player going for the ball and the one pressing it (mob <see cref="MobStore.Id"/>s; <see cref="PumpkinKicks.NoHitter"/>: none).</summary>
     public readonly int[] Chaser = new int[SoccerTeams.Count], Presser = new int[SoccerTeams.Count];
@@ -189,6 +191,7 @@ public sealed class SoccerMatch
         Possession = SoccerPossession.None;
         Ball = Vector2.Zero;
         BallId = ScoredBall = int.MinValue;
+        SinceGoal = float.PositiveInfinity;
         KickOff(FirstKickOff);
     }
 

@@ -153,6 +153,8 @@ public static class MobBrain
         bool jumped = kinds != null && senses.Jumped;
         bool attacked = kinds != null && senses.Attack.Radius > 0f;
         Vector2 player = senses.Player;
+        if (kinds != null)
+            SoccerCelebration.Step(store, dt); // the goal's clock, and the celebrations cut once the kick-off can be taken
         for (int i = 0; i < count; i++)
         {
             MobKindSettings? kindSettings = kinds?[(int)kind[i]];
@@ -225,6 +227,13 @@ public static class MobBrain
                         }
                         break;
                 }
+            }
+            // After a goal a player stands for its celebration (jumping jacks or its head hung, played by the rig), then plays on.
+            if (kindSettings != null && action[i] is (MobAction.Play or MobAction.Guard or MobAction.Chase or MobAction.Dribble) && lifted == 0f && !Swinging(store, i)
+                && SoccerCelebration.Holds(store, i))
+            {
+                target[i] = heading[i];
+                continue;
             }
             if (jumped && toPlayer < hopRadius * hopRadius && CanStartle(store, i))
             {

@@ -49,6 +49,12 @@ public sealed class DeathRig
     // The shape of the motion (radians, metres in the scene, seconds, Hz).
     public const float HoverHeight = 0.35f, CrouchHover = 0.12f; // the robe's hem above the feet
     public const float BobAmplitude = 0.05f, BobHz = 0.6f;
+    /// <summary>
+    /// Walking on the ground (<see cref="PlayerAvatar.GroundedStyle"/>): the body bobs up off the ground once a stride of
+    /// <see cref="WalkStride"/> m, on a squared sine (0 at each footfall, <see cref="WalkBobAmplitude"/> between), its height
+    /// eased in with the walking speed up to <see cref="WalkBobFullSpeed"/> (m/s): none standing.
+    /// </summary>
+    public const float WalkBobAmplitude = 0.06f, WalkStride = 1.4f, WalkBobFullSpeed = 1.5f;
     public const float LeanPerSpeed = 0.06f, LeanPerAcceleration = 0.02f, LeanMax = 0.45f; // per m/s, per m/s²
     /// <summary>Flying, the body leans this far forward (60°), the speed's lean replaced and the acceleration's added.</summary>
     public const float FlyLean = MathF.PI / 3f;
@@ -73,6 +79,8 @@ public sealed class DeathRig
     public float Crouch, CrouchRate;
     /// <summary>The bob's phase (rad).</summary>
     public float BobPhase;
+    /// <summary>The walk's bob: its phase (rad, a stride per π) and its height eased in with the speed (0 … 1).</summary>
+    public float WalkPhase, WalkShare;
     /// <summary>The main bones' turns about the neck (rotation vectors, model space).</summary>
     public Vector3 Head, HeadRate, Torso, TorsoRate;
     /// <summary>The weapon's turn about the vertical (rad, + toward its left) and its staff's tip toward level (0 … 1).</summary>
@@ -102,6 +110,16 @@ public sealed class DeathRig
 
     /// <summary>The robe's hem above the feet now (m): the hover, lowered by the crouch, bobbing.</summary>
     public float Hover => Mathf.Lerp(HoverHeight, CrouchHover, Crouch) + BobAmplitude * MathF.Sin(BobPhase);
+
+    /// <summary>The walk's bob now (m above the feet, before the avatar's size): <see cref="WalkBobAmplitude"/> × sin² of the stride's phase.</summary>
+    public float WalkBob
+    {
+        get
+        {
+            float sin = MathF.Sin(WalkPhase);
+            return WalkBobAmplitude * WalkShare * sin * sin;
+        }
+    }
 
     /// <summary>The weapon sweeps through the slash now (after its wind-up, until a little past the
     /// sweep's end, as the springs carry it on): when its trail is drawn (<see cref="WeaponTrail"/>).</summary>
@@ -150,6 +168,11 @@ public sealed class DeathRig
         BobPhase = Mathf.PosMod(BobPhase + dt * MathF.Tau * BobHz, MathF.Tau);
         float bobOmega = MathF.Tau * BobHz;
         push.Y -= BobAmplitude * bobOmega * bobOmega * MathF.Sin(BobPhase);
+
+        // The walk's bob: a squared sine per stride, as high as the speed allows, eased (no jump when it starts or stops).
+        float walking = new Vector2(drive.Velocity.X, drive.Velocity.Z).Length();
+        WalkPhase = Mathf.PosMod(WalkPhase + dt * MathF.PI * walking / WalkStride, MathF.PI);
+        WalkShare += (Math.Clamp(walking / WalkBobFullSpeed, 0f, 1f) - WalkShare) * (1f - MathF.Exp(-4f * dt));
 
         // The lean into the motion (forward, to the side it moves to), overshooting when it stops;
         // flying, far forward like a diver, still rocked by the acceleration.

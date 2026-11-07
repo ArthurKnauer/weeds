@@ -108,7 +108,7 @@ public sealed class PlayerAvatar : IDisposable
         float y = 1f - _rig.Squash, xz = 1f / MathF.Sqrt(y);
         float scale = Scale * Size;
         var pivot = new Vector3(0f, (LeanPivot - _bottom) * scale, 0f);
-        _root.GlobalTransform = new Transform3D(new Basis(Vector3.Up, heading), feet + Vector3.Up * (GroundedStyle ? 0f : _rig.Hover))
+        _root.GlobalTransform = new Transform3D(new Basis(Vector3.Up, heading), feet + Vector3.Up * (GroundedStyle ? _rig.WalkBob * Size : _rig.Hover))
             * About(pivot, Turn(_rig.Lean))
             * new Transform3D(Basis.FromScale(new Vector3(xz, y, xz)), Vector3.Zero)
             * new Transform3D(Basis.FromScale(Vector3.One * scale), new Vector3(0f, -_bottom * scale, 0f));

@@ -62,6 +62,33 @@ public partial class TestRunner
         Check(MathF.Abs(rig.GazePitch) < 0.01f && rig.Head.Length() < 0.05f, $"no ball again: straight ({rig.Head})");
     }
 
+    [Test("Death: walking it bobs up off the ground once a stride on a squared sine, never below it, and not at all standing")]
+    private static void DeathWalkBob()
+    {
+        var rig = NewDeath();
+        RunDeath(rig, new DeathDrive(Vector3.Zero, 0f, false, false), 1f);
+        Check(rig.WalkBob == 0f, $"standing it bobs {rig.WalkBob} m");
+        var walk = new DeathDrive(new Vector3(0f, 0f, 2f), 0f, false, false); // 2 m/s: past the full-bob speed
+        RunDeath(rig, walk, 3f);
+        float low = float.PositiveInfinity, high = 0f;
+        int bumps = 0;
+        float last = rig.WalkBob, rise = 0f;
+        for (float t = 0f; t < 2.1f; t += DeathDt)
+        {
+            rig.Step(walk, DeathDt);
+            float bob = rig.WalkBob;
+            low = MathF.Min(low, bob);
+            high = MathF.Max(high, bob);
+            if (bob > last) rise = bob;
+            else if (rise > 0f) { bumps++; rise = 0f; } // a peak passed
+            last = bob;
+        }
+        Check(low >= 0f && low < 0.005f, $"the bob's lowest {low} m: not down to the ground at the footfalls, or below it");
+        Check(MathF.Abs(high - DeathRig.WalkBobAmplitude) < 0.005f, $"the bob's highest {high} m, not {DeathRig.WalkBobAmplitude}");
+        // 2 m/s for 2.1 s over 1.4 m strides: 3 bumps.
+        Check(bumps == 3, $"{bumps} bumps in 4.2 m, not one a stride ({DeathRig.WalkStride} m)");
+    }
+
     [Test("Death: leans forward walking ahead, to its right strafing right, and back upright standing")]
     private static void DeathLeans()
     {

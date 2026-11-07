@@ -30,6 +30,8 @@ public struct RigState
     public float Gait, GaitRate;
     /// <summary>The torso's lean (x: pitch forward, y: roll to its right) and the head's (same axes, on its own lagging spring).</summary>
     public Vector2 Lean, LeanRate, Head, HeadRate;
+    /// <summary>The head's look at its target (<see cref="RigDrive.Look"/>), eased: x yaw (rad, + to its left), y pitch (rad, + up), within <see cref="MobRig.LookYawDegrees"/> and <see cref="MobRig.LookPitchDegrees"/>.</summary>
+    public Vector2 Look;
     /// <summary>The landing squash (+) and its overshoot stretch (−), a fraction of the height.</summary>
     public float Squash, SquashRate;
     /// <summary>The arms thrown up: 0 hanging … 1 up (in the air).</summary>
@@ -60,7 +62,7 @@ public struct RigState
 /// kick's swing (<see cref="MobStore.SwingLeft"/>): its time in (s) and its length (s; 0: not swinging).
 /// </summary>
 public readonly record struct RigDrive(Vector2 Velocity, float Heading, float Lift, float Anticipation, float Shock = 0f, float ShockSeed = 0f,
-    float KickTime = 0f, float KickLength = 0f, float Charge = 0f, float Slide = 0f);
+    float KickTime = 0f, float KickLength = 0f, float Charge = 0f, float Slide = 0f, Vector2 Look = default);
 
 /// <summary>
 /// The procedural animation of a rigged mob (the skeleton; docs/spooky-mobs.md,
@@ -103,6 +105,34 @@ public static class MobRig
 
     /// <summary>How long (s) the kick layer takes to blend in, and a cut one to fade out.</summary>
     public const float KickBlendSeconds = 0.25f;
+
+    /// <summary>The head's turn limits against the body (degrees): yaw to either side, pitch up or down.</summary>
+    public const float LookYawDegrees = 80f, LookPitchDegrees = 45f;
+
+    /// <summary>How fast (s, time constant) the head's look eases towards its target.</summary>
+    public const float LookSeconds = 0.12f;
+
+    /// <summary>Beyond this yaw (degrees) a target is behind: the head keeps the side it looks to instead of flipping at the seam.</summary>
+    private const float LookBehindDegrees = 150f;
+
+    /// <summary>
+    /// The look (x yaw, + to the left; y pitch, + up; rad) at a target <paramref name="local"/> to the head, in the body's frame
+    /// (x: to its left, y: up, z: forward), clamped to <see cref="LookYawDegrees"/> and <see cref="LookPitchDegrees"/>.
+    /// A target far behind (beyond <see cref="LookBehindDegrees"/>) takes the side of <paramref name="previousYaw"/>, so
+    /// the head doesn't jump from one side to the other at the 180 degree seam. A target on the head looks forward.
+    /// </summary>
+    public static Vector2 LookAngles(Vector3 local, float previousYaw)
+    {
+        float yawLimit = Mathf.DegToRad(LookYawDegrees), pitchLimit = Mathf.DegToRad(LookPitchDegrees);
+        float flat = MathF.Sqrt(local.X * local.X + local.Z * local.Z);
+        if (flat < 1e-4f && MathF.Abs(local.Y) < 1e-4f)
+            return default;
+        float yaw = flat < 1e-4f ? 0f : MathF.Atan2(local.X, local.Z);
+        if (MathF.Abs(yaw) > Mathf.DegToRad(LookBehindDegrees) && previousYaw != 0f)
+            yaw = MathF.Sign(previousYaw) * yawLimit;
+        float pitch = MathF.Atan2(local.Y, flat);
+        return new Vector2(Math.Clamp(yaw, -yawLimit, yawLimit), Math.Clamp(pitch, -pitchLimit, pitchLimit));
+    }
 
     /// <summary>The share of the kick's swing (<see cref="MobAction.Kick"/>) at which the foot meets the pumpkin.</summary>
     public const float KickContactShare = 0.55f;
@@ -147,6 +177,7 @@ public static class MobRig
         (float sin, float cos) = MathF.SinCos(drive.Heading);
         state.Local = new Vector2(state.Velocity.X * cos - state.Velocity.Y * sin, state.Velocity.X * sin + state.Velocity.Y * cos);
         state.Slide = Math.Clamp(drive.Slide, 0f, 1f);
+        state.Look += (drive.Look - state.Look) * (1f - MathF.Exp(-dt / LookSeconds));
         float speed = state.Velocity.Length();
         bool airborne = drive.Lift > 0f;
         float walking = airborne ? 0f : SmoothStep(0.05f, 0.5f, speed);
@@ -259,7 +290,9 @@ public static class MobRig
             torsoTurn *= Jitter(state, kind, RigBone.Torso);
         Transform3D torso = root * About(pivots[(int)RigBone.Torso], torsoTurn);
         bones[(int)RigBone.Torso] = torso;
-        Basis headTurn = new Basis(Vector3.Right, state.Head.X * (1f - slide) + Mathf.DegToRad(15f) * slide) * new Basis(Vector3.Back, state.Head.Y);
+        // The look turns the head on top of that (yaw about the neck, then pitch: up is negative nod), given up in a slide.
+        Basis headTurn = new Basis(Vector3.Up, state.Look.X * (1f - slide))
+            * new Basis(Vector3.Right, (state.Head.X - state.Look.Y) * (1f - slide) + Mathf.DegToRad(15f) * slide) * new Basis(Vector3.Back, state.Head.Y);
         if (shocked)
             headTurn *= Jitter(state, kind, RigBone.Head);
         bones[(int)RigBone.Head] = torso * About(pivots[(int)RigBone.Head], headTurn);

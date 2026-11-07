@@ -172,4 +172,49 @@ public partial class TestRunner
         for (int b = 0; b < MobRig.BoneCount; b++)
             Check(used[b] > 20, $"{(RigBone)b} leads only {used[b]} vertices");
     }
+
+    [Test("Rig: the head looks at the target within 80 degrees yaw and 45 pitch, keeping its side behind")]
+    private static void RigLookAngles()
+    {
+        float Deg(float r) => Mathf.RadToDeg(r);
+        Vector2 ahead = MobRig.LookAngles(new Vector3(0f, 0f, 5f), 0f);
+        Check(Mathf.Abs(ahead.X) < 1e-4f && Mathf.Abs(ahead.Y) < 1e-4f, $"ahead: {ahead}");
+        Vector2 left = MobRig.LookAngles(new Vector3(5f, 0f, 0f), 0f);
+        Check(Mathf.Abs(Deg(left.X) - 80f) < 1e-3f && Mathf.Abs(left.Y) < 1e-4f, $"left: {left}");
+        Vector2 right = MobRig.LookAngles(new Vector3(-5f, 0f, 0f), 0f);
+        Check(Mathf.Abs(Deg(right.X) + 80f) < 1e-3f, $"right: {right}");
+        Vector2 mild = MobRig.LookAngles(new Vector3(5f, 0f, 5f * MathF.Sqrt(3f)), 0f);
+        Check(Mathf.Abs(Deg(mild.X) - 30f) < 1e-2f, $"30 degrees to the left: {mild}");
+        Vector2 high = MobRig.LookAngles(new Vector3(0f, 5f * MathF.Sqrt(3f), 5f), 0f);
+        Check(Mathf.Abs(Deg(high.Y) - 45f) < 1e-3f, $"60 degrees up: {high}");
+        Vector2 low = MobRig.LookAngles(new Vector3(0f, -5f, 5f), 0f);
+        Check(Mathf.Abs(Deg(low.Y) + 45f) < 1e-3f, $"45 down: {low}");
+        Vector2 slight = MobRig.LookAngles(new Vector3(0f, 2f, 5f), 0f);
+        Check(Mathf.Abs(Deg(slight.Y) - Deg(MathF.Atan2(2f, 5f))) < 1e-3f, $"unclamped pitch: {slight}");
+        Vector2 behind = MobRig.LookAngles(new Vector3(1f, 0f, -5f), 0f);
+        Check(Mathf.Abs(Deg(behind.X) - 80f) < 1e-3f, $"behind, left: {behind}");
+        // At the seam the head keeps the side it had, whichever side of straight back the target is.
+        foreach (float side in new[] { 1f, -1f })
+            foreach (float x in new[] { 0.01f, -0.01f, 0f })
+            {
+                Vector2 seam = MobRig.LookAngles(new Vector3(x, 0f, -5f), side * 0.5f);
+                Check(Mathf.Abs(Deg(seam.X) - side * 80f) < 1e-3f, $"seam x {x}, previous side {side}: {seam}");
+            }
+        Vector2 on = MobRig.LookAngles(Vector3.Zero, 0.3f);
+        Check(on == default, $"on the head: {on}");
+
+        // The eased look reaches the target and holds at any frame rate; dt 0 changes nothing.
+        MobKindSettings skeleton = MobKindSettings.Defaults()[(int)MobKind.Skeleton];
+        foreach (float dt in new[] { RigDt, 0.1f })
+        {
+            var state = default(RigState);
+            var drive = new RigDrive(default, 0f, 0f, 0f, Look: new Vector2(1f, -0.5f));
+            for (int n = 0; n < (int)(3f / dt); n++)
+                MobRig.Animate(ref state, drive, skeleton, dt);
+            Check((state.Look - drive.Look).Length() < 1e-3f, $"dt {dt}: the look ended at {state.Look}");
+        }
+        var frozen = default(RigState);
+        MobRig.Animate(ref frozen, new RigDrive(default, 0f, 0f, 0f, Look: new Vector2(1f, 0f)), skeleton, 0f);
+        Check(frozen.Look == default, "a stopped world moves the head");
+    }
 }

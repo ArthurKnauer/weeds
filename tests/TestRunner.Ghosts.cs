@@ -71,7 +71,7 @@ public partial class TestRunner
         GhostState ghost = GhostFlight.Spawn(new Vector3(start.X, GhostFlight.PatrolHeight, start.Y), MobBrain.HeadingTo(loop.At(0.01f) - start, 0f), 9u);
         float turned = 0f, previousAngle = loop.AngleOf(start);
         float lowest = float.PositiveInfinity, highest = float.NegativeInfinity, inner = float.PositiveInfinity, outer = 0f;
-        for (int n = 0; n < 60 * 120; n++)
+        for (int n = 0; n < 60 * 240; n++)
         {
             GhostState before = ghost;
             GhostFlight.Patrol(ref ghost, loop, 0f, GhostDt);
@@ -93,7 +93,7 @@ public partial class TestRunner
             }
         }
         float laps = MathF.Abs(turned) / Mathf.Tau;
-        Check(laps > 3f, $"it went round {laps:F1} times in 120 s");
+        Check(laps > 3f, $"it went round {laps:F1} times in 240 s");
         Check(inner > 0.8f && outer < 1.25f && outer - inner > 0.05f, $"it strayed or never wove sideways: {inner:F2} to {outer:F2} of the loop");
         Check(lowest > 1f && highest - lowest > 2f, $"its height ran {lowest:F1} to {highest:F1} m");
     }

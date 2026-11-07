@@ -300,11 +300,11 @@ Measured in Blender 5.2 on 2026-11-01:
   and never leaves. Its flight is smooth throughout: the speed and the
   turn rates never jump, each easing towards its target with limited
   acceleration (`GhostFlight.SpeedJerk`, `TurnAcceleration`). It circles
-  the field at 12 m/s (`GhostFlight.Patrol`), steering for a point a
+  the field at 6 m/s (`GhostFlight.Patrol`), steering for a point a
   little ahead on an ellipse 6 m outside the field's edges (`PatrolLoop`),
   that point weaving 6 m in and out (a 7 s swing) and 3 m up and down
   (4.3 s) about 6 m over the ground. A **scored** ball it fetches: a
-  sweeping arc (at 44 m/s since 2026-11-05) up and down to the ball in the
+  sweeping arc (at 22 m/s since 2026-11-07) up and down to the ball in the
   goal, a 20 m climb with it, an arc to the centre spot, where it sets the
   ball down for play to go on; then back onto its loop. (Until
   2026-11-05 it fetched every ball outside the field and dropped it near

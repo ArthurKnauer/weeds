@@ -89,7 +89,7 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   within 35° of inward, else a lob `ClearanceMeters` straight upfield).
 - **The ghost** only returns scored balls now; out-of-play balls are
   teleported. It patrols an ellipse 6 m outside the field, flies its
-  fetching arcs at 44 m/s (`GhostFlight.ArcSpeed`) and sets the ball on the
+  fetching arcs at 22 m/s (`GhostFlight.ArcSpeed`) and sets the ball on the
   centre spot. Its song is switched off (commented out in `Ghosts`).
 - **Possession** (`SoccerPossession`, every physics step): the team of the
   last touch once it has stood `PossessionGrace` (0.5 s); nobody's after

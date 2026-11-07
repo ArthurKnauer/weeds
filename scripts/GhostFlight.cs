@@ -93,15 +93,15 @@ public readonly record struct PatrolLoop(Vector2 Centre, Vector2 Along, float Ha
 public static class GhostFlight
 {
     /// <summary>The patrol: speed (m/s), the loop's distance outside the field (m), height over the ground (m) and its weave (m, and seconds per swing).</summary>
-    public const float PatrolSpeed = 12f, PatrolMargin = 6f, PatrolHeight = 6f;
+    public const float PatrolSpeed = 6f, PatrolMargin = 6f, PatrolHeight = 6f;
     public const float WeaveSide = 6f, WeaveSideSeconds = 7f, WeaveUp = 3f, WeaveUpSeconds = 4.3f;
     /// <summary>How far ahead round the loop it steers (radians), and its fastest turn (deg/s).</summary>
     public const float PatrolLead = 0.35f, PatrolTurnDegrees = 60f;
     /// <summary>
-    /// How fast it flies its arcs (m/s): fetching, climbing and carrying (doubled from 22, the user's call, 2026-11-05),
+    /// How fast it flies its arcs (m/s): fetching, climbing and carrying (halved from 44 on 2026-11-07, doubled from 22 on 2026-11-05),
     /// and how fast it speeds up to that (m/s²).
     /// </summary>
-    public const float ArcSpeed = 44f, ArcAcceleration = 16f;
+    public const float ArcSpeed = 22f, ArcAcceleration = 8f;
     /// <summary>
     /// The ball's offset in front of the face (its near side 0.6 m out, as with the 1.2 m ball), pickup reach,
     /// release distance from the centre, and carrying height (m).
@@ -114,7 +114,7 @@ public static class GhostFlight
     /// <summary>How fast a turn rate may change (rad/s²), and how hard the turn chases its target (1/s).</summary>
     public const float TurnAcceleration = 4f, TurnGain = 2.5f;
     /// <summary>How fast the rate of speed change may change (m/s³), and how hard the speed chases its target (1/s).</summary>
-    public const float SpeedJerk = 12f, SpeedGain = 1.5f, MaxAcceleration = 6f;
+    public const float SpeedJerk = 6f, SpeedGain = 1.5f, MaxAcceleration = 3f;
 
     /// <summary>A ghost at <paramref name="at"/> (scene space), flying level along <paramref name="yaw"/> at the patrol speed, its random stream from <paramref name="seed"/>.</summary>
     public static GhostState Spawn(Vector3 at, float yaw, uint seed) => new()

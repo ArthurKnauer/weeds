@@ -1,0 +1,187 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace Meadow.Tests;
+
+public partial class TestRunner
+{
+    // The teams' store in play with the human (team 0) dribbling the ball 1.35 m in front of its feet and every other
+    // player far off the ball; returns the human's index, the ball and the first opponent field player (also moved away).
+    private static int StealSetup(out MobStore store, out KickablePumpkin ball, out int opponent)
+    {
+        store = SoccerTeamsStore();
+        store.Soccer.Phase = SoccerPhase.Play;
+        int h = SoccerHuman.Select(store, 0);
+        for (int i = 0; i < store.Count; i++)
+            if (i != h)
+                store.Position[i] = store.Position[h] + new Vector2(200f + 5f * i, 200f);
+        store.Heading[h] = 0f;
+        Vector2 forward = MobBrain.Forward(0f);
+        store.Action[h] = MobAction.Play;
+        ball = new KickablePumpkin(7, store.Position[h] + forward * store.Soccer.Settings.DribbleAhead, PumpkinState.Loose);
+        SoccerDribble.Update(store, true, ball, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[h], "the human did not take the ball at its feet");
+        store.Action[h] = MobAction.Dribble;
+        opponent = FieldPlayer(store, 1);
+        store.Action[opponent] = MobAction.Play;
+        return h;
+    }
+
+    [Test("Soccer steal: an opponent whose feet are nearer the dribbled ball than the dribbler's takes the dribble, without touching it")]
+    private static void SoccerStealByFeet()
+    {
+        int h = StealSetup(out MobStore store, out KickablePumpkin ball, out int o);
+        Vector2 side = new(1f, 0f);
+        float own = ball.Position.DistanceTo(store.Position[h]);
+        // Beside the ball, its feet a little farther from it than the dribbler's: the dribble stays.
+        store.Position[o] = ball.Position + side * (own + 0.1f);
+        SoccerDribble.Update(store, true, ball, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[h], "an opponent farther from the ball than the dribbler took it");
+        // A little nearer than the dribbler's feet: it takes the dribble (no body touched the ball), the dribbler can't take it back at once.
+        store.Position[o] = ball.Position + side * (own - 0.1f);
+        SoccerDribble.Update(store, true, ball, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[o], "an opponent nearer the ball than the dribbler did not take the dribble");
+        Check(store.Cooldown[h] > 0f, "the robbed dribbler may take the ball straight back");
+        Check(store.Soccer.Steals == 1, $"steals counted {store.Soccer.Steals}, not 1");
+        // Beyond its control reach it takes nothing, however far the dribbler's feet are.
+        h = StealSetup(out store, out ball, out o);
+        store.Position[h] = ball.Position - MobBrain.Forward(0f) * 3.5f; // the ball ran ahead (still within the lose distance)
+        store.Position[o] = ball.Position + side * (store.Soccer.Settings.ControlReach * store.Scale[o] + 0.1f);
+        SoccerDribble.Update(store, true, ball, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[h], "an opponent beyond its control reach took the dribble");
+        // A team-mate nearer the ball takes nothing.
+        h = StealSetup(out store, out ball, out _);
+        int mate = FieldPlayer(store, 0) is int m && m != h ? m : -1;
+        for (int i = 0; mate < 0 && i < store.Count; i++)
+            if (i != h && store.Role[i] >= 0 && store.Goal[i] < 0 && SoccerTeams.TeamOf(store.Kind[i]) == 0) mate = i;
+        store.Action[mate] = MobAction.Play;
+        store.Position[mate] = ball.Position + side * 0.9f;
+        SoccerDribble.Update(store, true, ball, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[h], "a team-mate nearer the ball took the human's dribble");
+    }
+
+    [Test("Soccer steal: an airborne dribbler's feet count where they stand on the ground, so its jump keeps a ball an opponent's feet are a bit farther from")]
+    private static void SoccerStealAirborneFeet()
+    {
+        int h = StealSetup(out MobStore store, out KickablePumpkin ball, out int o);
+        Check(SoccerHeader.Begin(store, h), "the dribbler could not jump");
+        store.Jump[h] = 0.5f * SoccerHeader.Seconds(store, h); // the top of the jump: its real feet 1.5 m up
+        float own = ball.Position.DistanceTo(store.Position[h]);
+        float lifted = MathF.Sqrt(own * own + SoccerHeader.Lift(store, h) * SoccerHeader.Lift(store, h));
+        store.Position[o] = ball.Position + new Vector2(1f, 0f) * (own + 0.1f);
+        Check(own + 0.1f < lifted, "the test's opponent is not nearer than the airborne dribbler's real feet");
+        SoccerDribble.Update(store, true, ball, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[h], "the jump lost the ball to an opponent farther from it than the ground under the dribbler");
+    }
+
+    [Test("Soccer dribble: in a jump the spring holds the ball nearer the feet and tighter, clear of the dribbler's own body")]
+    private static void SoccerAirborneSpring()
+    {
+        var s = ExactSoccer();
+        Check(SoccerDribble.Ahead(s, true) < SoccerDribble.Ahead(s, false), "the airborne spot is not nearer the feet");
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        foreach (MobKind kind in new[] { MobKind.Skeleton, MobKind.Zombie })
+            Check(SoccerDribble.Ahead(s, true) >= kinds[(int)kind].Radius + PumpkinKicks.Radius,
+                $"the airborne spot {SoccerDribble.Ahead(s, true)} m puts the ball into a {kind}'s body");
+        // A jump while sprinting at the human's 10.5 m/s: the ball settles on the nearer spot without overshooting into the body.
+        const float dt = 1f / 60f, mass = 3f, g = 9.8f, roll = 1.2f;
+        float Settle(bool air, out float nearest)
+        {
+            Vector2 feet = Vector2.Zero, dir = Vector2.Down, ball = dir * s.DribbleAhead, v = dir * 10.5f;
+            nearest = float.PositiveInfinity;
+            for (int n = 0; n < 60; n++)
+            {
+                Vector2 feetVelocity = dir * 10.5f;
+                feet += feetVelocity * dt;
+                Vector3 f = SoccerDribble.Assist(new Vector3(ball.X, 0.6f, ball.Y), new Vector3(v.X, 0f, v.Y), 0f, feet, dir, feetVelocity, mass, g, s, air);
+                v += new Vector2(f.X, f.Z) / mass * dt;
+                if (v.LengthSquared() > 1e-6f) v -= v.Normalized() * MathF.Min(v.Length(), roll * dt);
+                ball += v * dt;
+                nearest = MathF.Min(nearest, (ball - feet).Dot(dir));
+            }
+            return (ball - feet).Dot(dir);
+        }
+        float ground = Settle(false, out _), air = Settle(true, out float closest);
+        // (Both sit the same step's run, 0.175 m, beyond their spot: the force sees the ball where it was a step before.)
+        float shorter = s.DribbleAhead - SoccerDribble.Ahead(s, true);
+        Check(MathF.Abs(ground - air - shorter) < 0.05f && shorter > 0.15f, $"in the air the ball sits {air:F2} m ahead, on the ground {ground:F2} m");
+        Check(closest > SoccerDribble.Ahead(s, true) - 0.05f, $"the ball overshot to {closest:F2} m from the feet");
+        // Pulled in (a slide passes under it) on the airborne spot, not on the ground spot.
+        Check(SoccerDribble.PulledIn(s, SoccerDribble.Ahead(s, true)) && !SoccerDribble.PulledIn(s, s.DribbleAhead), "pulled in wrongly decided");
+    }
+
+    [Test("Soccer: a slide under a jumping dribbler misses a ball the spring has pulled in, and wins one not yet pulled in")]
+    private static void SoccerSlideUnderJump()
+    {
+        foreach (bool pulled in new[] { true, false })
+        {
+            var store = SlidePair(); // 0 slides at 1, the dribbler 3.5 m ahead facing it
+            var kinds = MobKindSettings.Defaults();
+            SoccerSettings s = store.Soccer.Settings;
+            store.Soccer.DribbleBall = 7;
+            Check(SoccerHeader.Begin(store, 1) && store.Soccer.Dribbler == store.Id[1], "jumping dropped the dribble");
+            store.Jump[1] = 0.3f;
+            SoccerSlide.Begin(store, 0, Vector2.Down);
+            store.Left[0] = 0.2f;
+            float ahead = pulled ? SoccerDribble.Ahead(s, true) : s.DribbleAhead;
+            var ball = new KickablePumpkin(7, store.Position[1] + MobBrain.Forward(store.Heading[1]) * ahead, PumpkinState.Loose);
+            var senses = new MobSenses { Balls = [ball], BallCount = 1 };
+            Vector2[] before = [Vector2.Zero, store.Position[1]];
+            store.Position[0] = new(0f, 3.5f);
+            var events = new List<MobEvent>();
+            SoccerSlide.Hits(store, kinds, senses, before, 0.2f, events);
+            Check(store.Action[1] != MobAction.Stunned, "the jumping dribbler was stunned");
+            bool won = events.Exists(e => e.What == MobEventKind.TackledBall);
+            Check(won != pulled, pulled ? "the slide won a ball pulled in under the jump" : "the slide missed a ball the spring had not pulled in yet");
+        }
+    }
+
+    [Test("Soccer: an opponent always goes for the dribbling human, also with nobody in front of it and while the last one is down from a slide")]
+    private static void SoccerAlwaysPressHuman()
+    {
+        MobStore store = SoccerTeamsStore();
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        int h = SoccerHuman.Select(store, 0);
+        store.Soccer.Phase = SoccerPhase.Play;
+        store.Heading[h] = 0f;
+        store.Soccer.HumanInput = new(Vector2.Zero, 0f, 3f, false, false);
+        Vector2 forward = MobBrain.Forward(0f);
+        var ball = new KickablePumpkin(7, store.Position[h] + forward * 1.35f, PumpkinState.Loose);
+        store.Soccer.Dribbler = store.Id[h];
+        store.Soccer.DribbleBall = 7;
+        store.Action[h] = MobAction.Dribble;
+        // Every opponent field player behind the human.
+        int first = -1;
+        for (int i = 0, k = 0; i < store.Count; i++)
+            if (store.Role[i] >= 0 && store.Goal[i] < 0 && SoccerTeams.TeamOf(store.Kind[i]) == 1)
+            {
+                store.Position[i] = store.Position[h] - forward * (8f + 3f * k) + new Vector2(forward.Y, -forward.X) * (k % 3 - 1) * 4f;
+                if (k == 0) first = i;
+                k++;
+            }
+        Check(SoccerTeams.AttackerOf(store, ball.Position, 1) == store.Id[first], "the attacker is not the opponent nearest the ball");
+        void Run(float seconds)
+        {
+            const float dt = 1f / 60f;
+            for (float t = 0f; t < seconds; t += dt)
+            {
+                ball = ball with { Position = store.Position[h] + forward * 1.35f };
+                store.Soccer.Dribbler = store.Id[h];
+                MobBrain.Decide(store, kinds, SoccerSenses(ball), dt);
+                for (int i = 0; i < store.Count; i++)
+                    if (i != h && store.Action[i] != MobAction.Slide) { store.Velocity[i] = store.Desired[i] / dt; store.Position[i] += store.Desired[i]; }
+            }
+        }
+        Run(0.5f);
+        int chaser = SoccerDribble.IndexOf(store, store.Soccer.Chaser[1]);
+        Check(chaser >= 0 && store.Action[chaser] == MobAction.Chase, "no opponent goes for the dribbling human with nobody in front of it");
+        // Its attacker down from a slide: another opponent goes for the ball at the next think.
+        store.Action[chaser] = MobAction.Slide;
+        store.Left[chaser] = 0.7f; // getting up
+        store.SlideCooldown[chaser] = 3f;
+        Run(0.3f);
+        int next = SoccerDribble.IndexOf(store, store.Soccer.Chaser[1]);
+        Check(next >= 0 && next != chaser && store.Action[next] == MobAction.Chase, "nobody goes for the human while its attacker gets up");
+    }
+}

@@ -38,26 +38,7 @@ public partial class TestRunner
         Check(!MobBrain.Swinging(store, i) && MobBrain.Overridable(store, i), "the leftover swing never ended");
     }
 
-    [Test("Soccer: a dribbler's jump keeps the ball, and in the air neither it nor its ball can be tackled")]
-    private static void SoccerJumpOverSlide()
-    {
-        var store = SlidePair(); // 0 slides at 1, the dribbler 3.5 m ahead
-        var kinds = MobKindSettings.Defaults();
-        store.Soccer.DribbleBall = 7;
-        Check(SoccerHeader.Begin(store, 1) && store.Soccer.Dribbler == store.Id[1], "jumping dropped the dribble");
-        store.Jump[1] = 0.3f; // in the air
-        SoccerSlide.Begin(store, 0, Vector2.Down);
-        store.Left[0] = 0.2f;
-        var ball = new KickablePumpkin(7, new Vector2(0f, 2.2f), PumpkinState.Loose);
-        var senses = new MobSenses { Balls = [ball], BallCount = 1 };
-        Vector2[] before = [Vector2.Zero, store.Position[1]];
-        store.Position[0] = new(0f, 3.5f);
-        var events = new List<MobEvent>();
-        SoccerSlide.Hits(store, kinds, senses, before, 0.2f, events);
-        Check(store.Action[1] != MobAction.Stunned && events.Count == 0, $"the jumping dribbler was tackled ({events.Count} events)");
-    }
-
-    [Test("Soccer: around the human, team-mates leave the ball to it and clear its run; only the nearest opponent in front attacks it")]
+    [Test("Soccer: around the human, team-mates leave the ball to it and clear its run; only the opponent nearest the ball attacks it")]
     private static void SoccerRoomForHuman()
     {
         MobStore store = SoccerTeamsStore();
@@ -89,7 +70,7 @@ public partial class TestRunner
             if (i != h && store.Role[i] >= 0 && store.Goal[i] < 0 && SoccerTeams.TeamOf(store.Kind[i]) == 0)
                 mate = i;
         store.Position[mate] = store.Position[h] + side * 2f;
-        Check(SoccerTeams.AttackerOf(store, h, 1) == store.Id[opp[0]], "the attacker is not the nearest opponent in front");
+        Check(SoccerTeams.AttackerOf(store, ball.Position, 1) == store.Id[opp[0]], "the attacker is not the opponent nearest the ball");
         var senses = SoccerSenses(ball);
         const float dt = 1f / 60f;
         for (int n = 0; n < 180; n++)

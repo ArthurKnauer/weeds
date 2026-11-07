@@ -144,9 +144,13 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
 - **Room for the human** (`SoccerTeams.MakeRoom`, *Room for you*): team-mates
   keep `HumanRoomMates` 4 m from it and step out of the lane
   `HumanLaneMeters` 10 m ahead of its run, `HumanLaneHalfWidth` 2.5 m to
-  each side; while it dribbles only the nearest opponent in front of it
-  attacks (`SoccerTeams.AttackerOf`, nobody presses) and the other opponents
-  keep `HumanRoomOpponents` 6 m.
+  each side; while it dribbles exactly one opponent always attacks it: the
+  free one (not stunned, sliding or in the air) whose feet are nearest the
+  ball, from any side, the current one keeping the job unless another is
+  `ChaserMeters` 2 m nearer (`SoccerTeams.AttackerOf`); one down from a slide
+  hands the job on at the next think. It runs at the ball (taking the dribble
+  once its feet are nearer, *Losing it*) and may slide; nobody presses, and
+  the other opponents keep `HumanRoomOpponents` 6 m.
 - **Restart ring**: see *Out of play* above (`SoccerRestart.KeepAway`).
 
 ### Dribbling (`SoccerDribble`, *Dribbling*)
@@ -165,12 +169,28 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   critically damped), the force capped at `AssistShare` 10 g, only on the
   ground and within `AssistReach` 4 m; a ball beside or behind is pulled
   round to the front. The human's run is where it faces, so the ball stays
-  in front of it, also while it charges.
+  in front of it, also while it charges. **In a jump** the spring pulls the
+  ball to `AirDribbleAhead` 1.1 m (`SoccerDribble.Ahead`) with
+  `AirAssistStiffness` 160 /s² (the damping scaled by √2, as damped): about
+  0.25 m nearer, and still clear of the dribbler's own body (radius 0.45 m
+  plus the ball's 0.6 m), so the ball never meets the body as it lands.
 - **Losing it**: beyond `LoseMeters` 4 m, in the air, someone else's kick,
-  tackle or header, any other body that may take it touching it, or the
-  dribbler no longer dribbling (stunned, sliding). Then it can't take the ball
-  again for `RegainSeconds` 0.8 s (*Kicks and decisions*). A jump keeps the
-  dribble (the spring holds the ball).
+  tackle or header, a team-mate's or goalie's body that may take it touching
+  it, or the dribbler no longer dribbling (stunned, sliding). Then it can't
+  take the ball again for `RegainSeconds` 0.8 s (*Kicks and decisions*). A
+  jump keeps the dribble (the spring holds the ball).
+- **Taken away by the feet** (`SoccerDribble.Stealer`, every step): an
+  opposing field player free to take the ball (chasing, playing or
+  dribbling; not stunned, sliding, in the air or within its own
+  `RegainSeconds`) whose feet are within `ControlReach` 1.9 m (times its
+  size) of the ball's centre and nearer to it than the dribbler's feet
+  takes the dribble at once; the nearest, if several; a tie keeps it. No
+  body has to touch the ball, and an opponent's touch alone no longer takes
+  it. Feet are the ground point under a player (`MobStore.Position`), also
+  under a dribbler in a jump: its real feet up in the air would be farther
+  from the ball, and the jump is to protect it. The human steals from an NPC
+  dribbler the same way. Counted in `SoccerMatch.Steals` (the match probe's
+  `steals=`).
 - **The NPC dribbler** runs at `DribbleSpeed` 5.5 m/s (times its pace;
   3 m/s faster per metre the ball lies beyond its spot, slower when it
   lags, never above the run), its run turning at `DribbleTurnDegrees`
@@ -258,7 +278,17 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   what it does, so it runs on. The human jumps on Space; an NPC jumps in
   open play when a ball in the air will be within its head's reach at the
   jump's top. A jumping player can't slide or take a job; a jumping
-  dribbler keeps its ball and neither can be tackled.
+  dribbler keeps its ball, pulled nearer its feet (*The spring*), and can't
+  be tackled. **Its ball** passes under a slide only once pulled in
+  (`SoccerDribble.PulledIn`: no farther than halfway between the two spots,
+  1.225 m, from its feet): the spring takes about 0.15 s after take-off to
+  pull it in, and a slide meeting the ball then, or a ball the spring lags
+  (a sprint, a sharp turn), still wins it; the landing ends the protection.
+  An opponent's feet must get within about 1.1 m of the ball to take it
+  (*Taken away by the feet*), which takes a touch. So a jump timed into a
+  slide or a closing opponent usually keeps the ball, one jumped too late
+  (or too early) loses it; the human's jump (1.5 m, 1.1 s, then 0.4 s
+  cooldown) covers about two thirds of the time when jumped over and over.
 - A jumping head meets a ball in the air (its bottom at least 0.5 m up, its
   centre within `HeaderReach` 0.7 m plus its radius of a point 0.2 m below
   the top of the head) once a jump, and the header **cheats**: the ball
@@ -290,7 +320,7 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   12 m/s ±`SlideSpreadDegrees` 15°, once a slide; a body is stunned.
   Slides are not cut at the lines.
 - **NPCs slide** once per think, with `SlideChance` 0.35, when they are
-  their team's chaser or presser, an opposing dribbler is
+  their team's chaser (the human's attacker) or presser, an opposing dribbler is
   `SlideMinMeters`–`SlideMaxMeters` (3–4 m) ahead within
   `SlideConeDegrees` 55° of their facing, the ball reachable, the runner not
   pulling away; never in a kick-off, at a team-mate or on cooldown.
@@ -1274,3 +1304,39 @@ The user played the revision above and asked for these changes.
   `SlideVolumeDb` −2 dB, as far as a hit is heard.
 - Checked: build, a 40 s match with no errors; not heard (test runs are
   muted), the volumes are guesses for the user to judge.
+
+### Pressure on the dribbler, steals by the feet, jumping to keep the ball (2026-11-07)
+
+User: *if I am dribbling the ball, an opponent should always try to either
+slide me or take the dribble away. The closer soccer player to the ball takes
+away the dribble, the distance measured to the feet; if I jump while
+dribbling the spring pulls the ball closer to my feet, so I should most often
+avoid losing the ball from slides or opponent proximity.*
+
+- Before: only the nearest opponent *in front of* the dribbling human
+  attacked it (`AttackerOf`), so with everyone behind it nobody did, and a
+  slider kept the job through its 0.65 s get-up. The dribble passed only by a
+  body touching the ball (the physics contact, no distance), and a jumping
+  dribbler's ball could never be tackled.
+- Now: one opponent always attacks the dribbling human (*Room for you*);
+  an opponent's feet nearer the ball than the dribbler's take the dribble
+  (*Taken away by the feet*); in a jump the spring holds the ball at 1.1 m
+  instead of 1.35 m and tighter, and a slide wins it only before it is
+  pulled in (*Headers and jumps*). New tuning: F7 → Soccer → Dribbling,
+  *in a jump: ball ahead of the feet* and *in a jump: spring stiffness*.
+- Why 1.1 m and not nearer: the ball (radius 0.6 m) under a figure's body
+  (radius 0.45 m) would be pushed down by the landing body (an animatable
+  body teleported each step), which can shove it through the ground.
+- Tests: `tests/TestRunner.SoccerSteal.cs` (feet decide the steal, beyond
+  the reach and team-mates take nothing, an airborne dribbler's feet are the
+  ground point, the airborne spring sits nearer without overshooting into the
+  body, a slide misses a pulled-in ball and wins one not yet pulled in, an
+  opponent always attacks the human, also with nobody in front and while its
+  attacker gets up). *Room for you* now expects the opponent nearest the
+  ball; *one chaser per team* waits 8 s after the last steal of its still
+  ball before checking the spots (a steal turns both teams' shape and the
+  support spots). The old *jump over slide* test went into the new one.
+- Match probe (90 s, seed default, NPCs only): 57 possession changes (53
+  before), 37 steals, passes 6/8 (6/13 before; one run each, noisy).
+- Not smoke-tested: the user plays it (dribble at an opponent; jump as a
+  slide comes; jump too early or too late).

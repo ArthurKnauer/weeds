@@ -508,6 +508,11 @@ public partial class TuningPanel
             "spring damping toward the dribbler's velocity (1/s): 2√stiffness is critically damped, less lets the ball swing about the spot"),
         SoccerFloat(nameof(SoccerSettings.AssistShare), s => s.AssistShare, (s, v) => s.AssistShare = v, (0, 20, 0.5), "spring's pull cap (share of gravity)"),
         SoccerFloat(nameof(SoccerSettings.AssistReach), s => s.AssistReach, (s, v) => s.AssistReach = v, (0, 6, 0.1), "spring reach (m)"),
+        SoccerFloat(nameof(SoccerSettings.AirDribbleAhead), s => s.AirDribbleAhead, (s, v) => s.AirDribbleAhead = v, (0, 4, 0.05),
+            "in a jump the ball is pulled this near the feet (m): an opponent's feet must get nearer to take it, and a slide passes "
+            + "under a ball pulled in; below about 1.05 m the ball meets the dribbler's own body"),
+        SoccerFloat(nameof(SoccerSettings.AirAssistStiffness), s => s.AirAssistStiffness, (s, v) => s.AirAssistStiffness = v, (0, 400, 1),
+            "spring stiffness in a jump (1/s²), the damping scaled with it: higher pulls the ball in faster"),
         SoccerFloat(nameof(SoccerSettings.ChargeSeconds), s => s.ChargeSeconds, (s, v) => s.ChargeSeconds = v, (0, 3, 0.05), "full charge time (s)"),
         SoccerFloat(nameof(SoccerSettings.TapPassSeconds), s => s.TapPassSeconds, (s, v) => s.TapPassSeconds = v, (0, 1, 0.01), "your tap passes when shorter than (s)"),
         SoccerFloat(nameof(SoccerSettings.TapPassConeDegrees), s => s.TapPassConeDegrees, (s, v) => s.TapPassConeDegrees = v, (0, 90, 1), "your tap's pass cone (± degrees)"),

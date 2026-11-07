@@ -929,7 +929,7 @@ public partial class Pumpkins : Node3D
         RigidBody3D body = pumpkin.Body;
         float gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity");
         Vector3 force = SoccerDribble.Assist(body.GlobalPosition, body.LinearVelocity, AboveGround(body.GlobalPosition),
-            store.Position[i], store.Soccer.DribbleDir, store.Velocity[i], body.Mass, gravity, Mobs.Soccer);
+            store.Position[i], store.Soccer.DribbleDir, store.Velocity[i], body.Mass, gravity, Mobs.Soccer, SoccerHeader.Jumping(store, i));
         if (force != Vector3.Zero)
             body.ApplyCentralForce(force);
     }

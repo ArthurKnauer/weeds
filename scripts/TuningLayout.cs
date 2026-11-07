@@ -549,6 +549,8 @@ public static class TuningLayout
             S(nameof(SoccerSettings.AssistDamping), "spring damping (1/s)"),
                 S(nameof(SoccerSettings.AssistShare), "spring's pull cap (share of gravity)"),
                 S(nameof(SoccerSettings.AssistReach), "spring reach (m)"),
+                S(nameof(SoccerSettings.AirDribbleAhead), "in a jump: ball ahead of the feet (m)"),
+                S(nameof(SoccerSettings.AirAssistStiffness), "in a jump: spring stiffness (1/s²)"),
             }),
             new("Kicks and decisions", new TuningEntry[]
             {

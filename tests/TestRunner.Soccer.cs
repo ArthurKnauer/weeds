@@ -311,8 +311,17 @@ public partial class TestRunner
                     nearest = i;
             Check(store.Action[nearest] == MobAction.Chase, $"team {team}'s chaser isn't the one nearest the ball");
         }
-        // A few seconds on, the others stand near their home spots facing the ball (the ball held still).
-        SoccerRun(store, kinds, senses, 8f);
+        // A few seconds on, the others stand near their home spots facing the ball (the ball held still). An opponent's feet
+        // nearer the still ball than its dribbler's take the dribble (SoccerDribble.Stealer), which turns both teams' shape:
+        // at least 8 s after the last steal.
+        float run = 0f, quiet = 0f;
+        while ((run < 8f || quiet < 8f) && run < 30f)
+        {
+            int steals = store.Soccer.Steals;
+            SoccerRun(store, kinds, senses, 0.1f);
+            run += 0.1f;
+            quiet = store.Soccer.Steals == steals ? quiet + 0.1f : 0f;
+        }
         for (int i = 0; i < store.Count; i++)
         {
             if (store.Action[i] != MobAction.Play)

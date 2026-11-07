@@ -198,7 +198,7 @@ public partial class Pumpkins
             if (store != null && SoccerDribble.IndexOf(store, store.Soccer.Dribbler) is int d and >= 0
                 && _pumpkins.Find(p => p.Id == store.Soccer.DribbleBall) is Pumpkin dribbled)
             {
-                Vector2 target = store.Position[d] + store.Soccer.DribbleDir * store.Soccer.Settings.DribbleAhead;
+                Vector2 target = store.Position[d] + store.Soccer.DribbleDir * SoccerDribble.Ahead(store.Soccer.Settings, SoccerHeader.Jumping(store, d));
                 Vector3 from = dribbled.Body.GlobalPosition;
                 var to = new Vector3(target.X, from.Y, target.Y);
                 mesh.SurfaceSetColor(DebugSpring);

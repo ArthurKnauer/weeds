@@ -14,8 +14,9 @@ namespace Meadow;
 /// and turns. An NPC dribbler runs on (<see cref="Dribble"/>, <see cref="MobAction.Dribble"/>), turning toward where it
 /// wants to go, and decides every <see cref="SoccerSettings.DecideSeconds"/> (<see cref="SoccerPlay.Decide"/>): dribble on,
 /// pass or shoot, the kicks on the run (<see cref="SoccerKick"/>); the human's facing is its run. It loses the ball (and the
-/// spring lets go) beyond <see cref="SoccerSettings.LoseMeters"/>, in the air, kicked, tackled or hit by someone else, or
-/// touched by anyone who may take it, and can't take it again for <see cref="SoccerSettings.RegainSeconds"/>. Plain
+/// spring lets go) beyond <see cref="SoccerSettings.LoseMeters"/>, in the air, kicked, tackled or hit by someone else, touched
+/// by a team-mate or goalie who may take it, or to an opponent whose feet are nearer the ball than its own (<see cref="Stealer"/>),
+/// and can't take it again for <see cref="SoccerSettings.RegainSeconds"/>. In a jump the spring pulls the ball nearer (<see cref="Ahead"/>). Plain
 /// static functions over the store; the physics are the <see cref="Pumpkins"/> node's.
 /// </summary>
 public static class SoccerDribble
@@ -62,18 +63,67 @@ public static class SoccerDribble
     /// <see cref="SoccerSettings.DribbleAhead"/> in front of the feet (<see cref="SoccerSettings.AssistStiffness"/>), damped toward the
     /// dribbler's velocity (<see cref="SoccerSettings.AssistDamping"/>), capped at <see cref="SoccerSettings.AssistShare"/> ×
     /// <paramref name="gravity"/> × the mass. A ball beside or behind the feet is pulled round to the front. None in the air
-    /// (above <see cref="SoccerSettings.DribbleHeight"/>) or beyond <see cref="SoccerSettings.AssistReach"/>.
+    /// (above <see cref="SoccerSettings.DribbleHeight"/>) or beyond <see cref="SoccerSettings.AssistReach"/>. A dribbler in a
+    /// jump (<paramref name="airborne"/>) pulls it nearer and tighter (<see cref="Ahead"/>, <see cref="SoccerSettings.AirAssistStiffness"/>).
     /// </summary>
     public static Vector3 Assist(Vector3 ball, Vector3 velocity, float height, Vector2 feet, Vector2 dir, Vector2 feetVelocity, float mass,
-        float gravity, SoccerSettings s)
+        float gravity, SoccerSettings s, bool airborne = false)
     {
         var at = new Vector2(ball.X, ball.Z);
         if (height > s.DribbleHeight || at.DistanceSquaredTo(feet) > s.AssistReach * s.AssistReach)
             return Vector3.Zero;
-        Vector2 target = feet + dir * s.DribbleAhead;
-        Vector2 pull = s.AssistStiffness * (target - at) + s.AssistDamping * (feetVelocity - new Vector2(velocity.X, velocity.Z));
+        Vector2 target = feet + dir * Ahead(s, airborne);
+        float stiffness = MathF.Max(0f, s.AssistStiffness), damping = s.AssistDamping;
+        if (airborne)
+        {
+            // Tighter in the air, as damped: the damping goes with the square root of the stiffness.
+            float air = MathF.Max(0f, s.AirAssistStiffness);
+            damping *= stiffness > 0f ? MathF.Sqrt(air / stiffness) : 1f;
+            stiffness = air;
+        }
+        Vector2 pull = stiffness * (target - at) + damping * (feetVelocity - new Vector2(velocity.X, velocity.Z));
         pull = pull.LimitLength(MathF.Max(0f, s.AssistShare) * gravity) * mass;
         return new Vector3(pull.X, 0f, pull.Y);
+    }
+
+    /// <summary>How far (m) in front of the dribbler's feet the spring holds the ball: <see cref="SoccerSettings.DribbleAhead"/>,
+    /// in a jump (<paramref name="airborne"/>) <see cref="SoccerSettings.AirDribbleAhead"/> (never farther).</summary>
+    public static float Ahead(SoccerSettings s, bool airborne) =>
+        airborne ? MathF.Max(0f, MathF.Min(s.AirDribbleAhead, s.DribbleAhead)) : MathF.Max(0f, s.DribbleAhead);
+
+    /// <summary>
+    /// Whether a ball <paramref name="distance"/> (m) from a jumping dribbler's feet is pulled in: no farther than halfway
+    /// between <see cref="SoccerSettings.AirDribbleAhead"/> and <see cref="SoccerSettings.DribbleAhead"/>. A slide passes under
+    /// such a ball (<see cref="SoccerSlide.Hits"/>); just after take-off, before the spring has pulled it in, it wins it.
+    /// </summary>
+    public static bool PulledIn(SoccerSettings s, float distance) => distance <= 0.5f * (Ahead(s, true) + Ahead(s, false));
+
+    /// <summary>
+    /// The opponent field player that takes the dribble off dribbler <paramref name="d"/> (an index), or −1: of those free to
+    /// take the ball (<see cref="MobAction.Chase"/>, <see cref="MobAction.Play"/> or <see cref="MobAction.Dribble"/>, not stunned,
+    /// sliding, in the air or just robbed) with their feet within <see cref="SoccerSettings.ControlReach"/> (times their size) of
+    /// <paramref name="ball"/>'s centre, the nearest, if nearer than the dribbler's feet. Feet are the ground point under a player
+    /// (<see cref="MobStore.Position"/>), also under a dribbler in a jump: its real feet, up in the air, would be farther from
+    /// the ball, and the jump is to protect it (with the ball pulled nearer, <see cref="Ahead"/>). No body has to touch the ball.
+    /// </summary>
+    public static int Stealer(MobStore store, int d, in KickablePumpkin ball, SoccerSettings s)
+    {
+        int team = SoccerTeams.TeamOf(store.Kind[d]), best = -1;
+        float nearest = ball.Position.DistanceSquaredTo(store.Position[d]);
+        for (int j = 0; j < store.Count; j++)
+        {
+            int other = SoccerTeams.TeamOf(store.Kind[j]);
+            if (j == d || other < 0 || other == team || store.Role[j] < 0 || store.Goal[j] >= 0
+                || store.Action[j] is not (MobAction.Chase or MobAction.Play or MobAction.Dribble) || !MayTake(store, j))
+                continue;
+            float squared = ball.Position.DistanceSquaredTo(store.Position[j]), reach = s.ControlReach * store.Scale[j];
+            if (squared <= reach * reach && squared < nearest)
+            {
+                nearest = squared;
+                best = j;
+            }
+        }
+        return best;
     }
 
     /// <summary>
@@ -81,7 +131,8 @@ public static class SoccerDribble
     /// <paramref name="ball"/> (scene; none without <paramref name="hasBall"/>) loses it (<see cref="SoccerTeams"/> sends it
     /// back to play, unable to take it again for <see cref="SoccerSettings.RegainSeconds"/>) when it is gone or
     /// stunned, the ball is farther than <see cref="SoccerSettings.LoseMeters"/> or in the air, someone else kicked or hit it,
-    /// or a body that may take it touched it; then, with nobody dribbling, the human, the field player the ball came to
+    /// or a team-mate's or goalie's body that may take it touched it; an opponent whose feet are nearer the ball
+    /// (<see cref="Stealer"/>) takes the dribble at once; else, after a loss, with nobody dribbling, the human, the field player the ball came to
     /// (its toucher: a caught ball) or the chaser, the first per team that controls the ball (<see cref="Controls"/>; the
     /// nearer, if both teams') becomes the dribbler, the goal it attacks in
     /// <paramref name="field"/> its first way.
@@ -100,12 +151,21 @@ public static class SoccerDribble
             bool lost = d < 0 || !hasBall || ball.Id != match.DribbleBall || store.Action[d] != MobAction.Dribble
                 || ball.Position.DistanceSquaredTo(store.Position[d]) > lose * lose || ball.Height > s.DribbleHeight
                 || (ball.LastHitter != match.Dribbler && ball.LastHitter != match.DribbleHitter)
-                || (touched && ball.Toucher != match.Dribbler && MayTake(store, IndexOf(store, ball.Toucher)));
-            if (!lost)
+                || (touched && ball.Toucher != match.Dribbler && !Opponents(store, d, IndexOf(store, ball.Toucher))
+                    && MayTake(store, IndexOf(store, ball.Toucher)));
+            // An opponent's feet nearer the ball than the dribbler's take the dribble (a touch alone no longer does).
+            int thief = lost ? -1 : Stealer(store, d, ball, s);
+            if (!lost && thief < 0)
                 return;
             if (d >= 0)
                 store.Cooldown[d] = MathF.Max(store.Cooldown[d], s.RegainSeconds);
             match.EndDribble();
+            if (thief >= 0)
+            {
+                match.Steals++;
+                Take(store, thief, ball, field, offset);
+                return;
+            }
         }
         if (!hasBall)
             return;
@@ -155,6 +215,10 @@ public static class SoccerDribble
         if (store.Id[i] != match.HumanId)
             SoccerKick.Cancel(store, i); // the human's charge held while running onto the ball goes on
     }
+
+    // Whether mob j (an index, -1 none) is an opposing field player of dribbler d: its steal goes by the feet (Stealer), not a touch.
+    private static bool Opponents(MobStore store, int d, int j) => d >= 0 && j >= 0 && store.Role[j] >= 0 && store.Goal[j] < 0
+        && SoccerTeams.TeamOf(store.Kind[j]) is int team && team >= 0 && team != SoccerTeams.TeamOf(store.Kind[d]);
 
     // Whether mob j (an index, -1 none) may take the ball now: there, free (not stunned, in the air or swinging) and not
     // just robbed of it.

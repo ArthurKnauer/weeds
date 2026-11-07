@@ -93,12 +93,14 @@ public static class SoccerSlide
             Vector2 foot = dir * (MathF.Max(0f, s.SlideFootAhead) * store.Scale[i]);
             Vector2 from = previous[i] + foot, to = store.Position[i] + foot;
             float bottom = store.GroundHeight[i], top = bottom + MathF.Max(0f, s.SlideHeight) * store.Scale[i];
-            // A dribbler in a jump takes its ball over the slide with it.
+            // A dribbler in a jump takes its ball over the slide with it once the spring has pulled it in (SoccerDribble.PulledIn):
+            // just after take-off, the ball still out on the ground spot, the slide wins it.
             int dribbler = SoccerDribble.IndexOf(store, store.Soccer.Dribbler);
             bool hopped = dribbler >= 0 && SoccerHeader.Jumping(store, dribbler);
             foreach (KickablePumpkin ball in senses.BallSpan)
             {
-                if (ball.Id == store.SlideBall[i] || ball.Height > s.SlideHeight || (hopped && ball.Id == store.Soccer.DribbleBall))
+                if (ball.Id == store.SlideBall[i] || ball.Height > s.SlideHeight
+                    || (hopped && ball.Id == store.Soccer.DribbleBall && SoccerDribble.PulledIn(s, ball.Position.DistanceTo(store.Position[dribbler]))))
                     continue;
                 if (!SweptHit(from, to, ball.Position, ball.Position, radius + PumpkinKicks.Radius))
                     continue;

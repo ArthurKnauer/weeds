@@ -76,7 +76,7 @@ public partial class SoccerMatchProbe : Node
         }
         if (_elapsed >= _nextReport)
         {
-            GD.Print($"MATCH {_elapsed:F1}s: goals={_goals.Scored}, passes={_passes}, completed={store.Soccer.Passes.AllCompleted}, kicks={_kicks}, lobs={_lobs}, possession_changes={_changes}, slides={store.Soccer.Slides}, ball_tackles={store.Soccer.SlideBallHits}, body_tackles={store.Soccer.SlideBodyHits}, kick_stuns={store.Soccer.KickBodyHits}, headers={store.Soccer.Headers}, keeper_catches={store.Soccer.KeeperCatches}, score={store.Soccer.Score[0]}:{store.Soccer.Score[1]}, dribbler={store.Soccer.Dribbler}, ball={store.Soccer.Ball}");
+            GD.Print($"MATCH {_elapsed:F1}s: goals={_goals.Scored}, passes={_passes}, completed={store.Soccer.Passes.AllCompleted}, kicks={_kicks}, lobs={_lobs}, possession_changes={_changes}, slides={store.Soccer.Slides}, ball_tackles={store.Soccer.SlideBallHits}, body_tackles={store.Soccer.SlideBodyHits}, kick_stuns={store.Soccer.KickBodyHits}, headers={store.Soccer.Headers}, keeper_catches={store.Soccer.KeeperCatches}, steals={store.Soccer.Steals}, score={store.Soccer.Score[0]}:{store.Soccer.Score[1]}, dribbler={store.Soccer.Dribbler}, ball={store.Soccer.Ball}");
             var restart = store.Soccer.Restart;
             int taker = SoccerDribble.IndexOf(store, restart.Taker);
             GD.Print($"MATCH RESTART kind={restart.Kind}, delivered={restart.Delivered}, taker={restart.Taker}, gap={(taker >= 0 ? (store.Position[taker] + (Vector2)WorldOrigin.Offset).DistanceTo(restart.Waiting) : -1f):F2}, charge={(taker >= 0 ? store.Charge[taker] : 0f):F2}, action={(taker >= 0 ? store.Action[taker] : MobAction.Wait)}, waited={restart.Waited:F2}, taker_at={(taker >= 0 ? store.Position[taker] + (Vector2)WorldOrigin.Offset : Vector2.Zero)}, waiting={restart.Waiting}, ghost={_mobs.GetParent().GetNode<Ghosts>("Ghosts").Phase}");
@@ -88,7 +88,7 @@ public partial class SoccerMatchProbe : Node
         GD.Print($"MATCH VIEW player={_player.GlobalPosition} eye={_player.CurrentEyeHeight} camera_local={debugCamera?.Position} third={_player.ThirdPerson}");
         SoccerPassCount pc = store.Soccer.Passes;
         GD.Print($"MATCH PASSES team0={pc.Completed[0]}/{pc.Passes[0]} ({pc.Share(0):P0}), team1={pc.Completed[1]}/{pc.Passes[1]} ({pc.Share(1):P0}), all={pc.AllCompleted}/{pc.AllPasses} ({pc.Share():P0})");
-        GD.Print($"MATCH FINAL {_elapsed:F1}s: goals={_goals.Scored}, passes={_passes}, completed={store.Soccer.Passes.AllCompleted}, kicks={_kicks}, lobs={_lobs}, possession_changes={_changes}, slides={store.Soccer.Slides}, ball_tackles={store.Soccer.SlideBallHits}, body_tackles={store.Soccer.SlideBodyHits}, kick_stuns={store.Soccer.KickBodyHits}, headers={store.Soccer.Headers}, keeper_catches={store.Soccer.KeeperCatches}, score={store.Soccer.Score[0]}:{store.Soccer.Score[1]}");
+        GD.Print($"MATCH FINAL {_elapsed:F1}s: goals={_goals.Scored}, passes={_passes}, completed={store.Soccer.Passes.AllCompleted}, kicks={_kicks}, lobs={_lobs}, possession_changes={_changes}, slides={store.Soccer.Slides}, ball_tackles={store.Soccer.SlideBallHits}, body_tackles={store.Soccer.SlideBodyHits}, kick_stuns={store.Soccer.KickBodyHits}, headers={store.Soccer.Headers}, keeper_catches={store.Soccer.KeeperCatches}, steals={store.Soccer.Steals}, score={store.Soccer.Score[0]}:{store.Soccer.Score[1]}");
         if (CommandLine.Value("--soccer-match-shot") is string path)
         {
             Banner.HideForCapture();

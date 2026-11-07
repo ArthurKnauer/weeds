@@ -94,7 +94,7 @@ public sealed class SoccerMatch
     /// <summary>How long (s) the human has held LMB for the kick it charges: let go within <see cref="SoccerSettings.TapPassSeconds"/>, it passes.</summary>
     public float HumanHeld;
     /// <summary>Match diagnostics: slide attempts and contacts, reset with the match.</summary>
-    public int Slides, SlideBodyHits, SlideBallHits, KickBodyHits, Headers, KeeperCatches;
+    public int Slides, SlideBodyHits, SlideBallHits, KickBodyHits, Headers, KeeperCatches, Steals;
     /// <summary>Match diagnostics: passes and completed passes per team (<see cref="SoccerPassCount"/>), reset with the match.</summary>
     public readonly SoccerPassCount Passes = new();
     /// <summary>Goals scored by each team (index <see cref="SoccerTeams.TeamOf"/>), own goals counting for the other.</summary>
@@ -180,7 +180,7 @@ public sealed class SoccerMatch
         Restart.Clear(); // all of it: a poof, a walk or a taker left over from the last match is no part of this one
         SeenTouches = 0; // the balls' touches start from 0 too (Pumpkins.ResetMatch)
         HumanId = PumpkinKicks.NoHitter;
-        Slides = SlideBodyHits = SlideBallHits = KickBodyHits = Headers = KeeperCatches = 0;
+        Slides = SlideBodyHits = SlideBallHits = KickBodyHits = Headers = KeeperCatches = Steals = 0;
         Passes.Reset();
         EndHold();
         Array.Clear(Score);
@@ -492,11 +492,12 @@ public static class SoccerTeams
             float run = MathF.Max(0.1f, kinds[(int)MobGoalie.Keepers[team]].KickRunSpeed);
             int chaser = swinging >= 0 ? swinging : ChooseChaser(seconds, current, settings.ChaserShare, settings.ChaserMeters / run);
             match.Chaser[team] = chaser >= 0 ? store.Id[chaser] : PumpkinKicks.NoHitter;
-            // The human dribbling: only the opponent nearest in front of it attacks; nobody presses.
+            // The human dribbling: always one opponent attacks it, the one nearest the ball, free to (one down from a slide
+            // hands the job on at once, so the dribbler is never left alone); nobody presses.
             if (HumanDribbles(store, out int human) && TeamOf(store.Kind[human]) != team)
             {
-                if (swinging < 0)
-                    match.Chaser[team] = AttackerOf(store, human, team);
+                int attacker = AttackerOf(store, ball.Position, team, match.Chaser[team], settings.ChaserMeters);
+                match.Chaser[team] = attacker != PumpkinKicks.NoHitter ? attacker : swinging >= 0 ? store.Id[swinging] : PumpkinKicks.NoHitter;
                 continue;
             }
             // Defending: the next sooner one closes in on the ball, when near enough.
@@ -588,24 +589,23 @@ public static class SoccerTeams
     }
 
     /// <summary>
-    /// The one field player of <paramref name="team"/> that attacks the dribbling human <paramref name="human"/> (an index):
-    /// the nearest one in front of it (in the half-plane its facing points into), free to take a job; none (its id
-    /// <see cref="PumpkinKicks.NoHitter"/>) with nobody in front.
+    /// The one field player of <paramref name="team"/> that attacks the dribbling human, its ball at <paramref name="ball"/>
+    /// (scene XZ): of those free to take a job (not stunned, sliding or in the air), the one whose feet are nearest the ball,
+    /// from any side; the <paramref name="current"/> attacker (an id) keeps the job unless another is nearer by
+    /// <paramref name="keep"/> m. None (<see cref="PumpkinKicks.NoHitter"/>) only with no opposing field player free.
     /// </summary>
-    public static int AttackerOf(MobStore store, int human, int team)
+    public static int AttackerOf(MobStore store, Vector2 ball, int team, int current = PumpkinKicks.NoHitter, float keep = 0f)
     {
-        Vector2 at = store.Position[human], facing = MobBrain.Forward(store.Heading[human]);
         int best = -1;
         float nearest = float.PositiveInfinity;
         for (int i = 0; i < store.Count; i++)
         {
             if (store.Role[i] < 0 || store.Goal[i] >= 0 || TeamOf(store.Kind[i]) != team || !MobBrain.Overridable(store, i))
                 continue;
-            Vector2 off = store.Position[i] - at;
-            float squared = off.LengthSquared();
-            if (off.Dot(facing) > 0f && squared < nearest)
+            float distance = store.Position[i].DistanceTo(ball) - (store.Id[i] == current ? MathF.Max(0f, keep) : 0f);
+            if (distance < nearest)
             {
-                nearest = squared;
+                nearest = distance;
                 best = i;
             }
         }

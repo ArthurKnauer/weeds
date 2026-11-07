@@ -134,7 +134,8 @@ public static class SoccerDribble
     /// or a team-mate's or goalie's body that may take it touched it; an opponent whose feet are nearer the ball
     /// (<see cref="Stealer"/>) takes the dribble at once; else, after a loss, with nobody dribbling, the human, the field player the ball came to
     /// (its toucher: a caught ball) or the chaser, the first per team that controls the ball (<see cref="Controls"/>; the
-    /// nearer, if both teams') becomes the dribbler, the goal it attacks in
+    /// nearer, if both teams') becomes the dribbler (of a pass kicked less than <see cref="SoccerPlay.PassGuardSeconds"/>
+    /// ago, an opponent of the kicker only if its body touched the ball), the goal it attacks in
     /// <paramref name="field"/> its first way.
     /// </summary>
     public static void Update(MobStore store, bool hasBall, in KickablePumpkin ball, PlayingField field, Vector2 offset)
@@ -172,6 +173,9 @@ public static class SoccerDribble
         int taker = -1;
         float nearest = float.PositiveInfinity;
         int human = IndexOf(store, match.HumanId), toucher = IndexOf(store, ball.Toucher);
+        // A pass just kicked is no opponent's by its feet near it, only by its body in the way (its touch).
+        int passing = ball.Receiver != PumpkinKicks.NoHitter && ball.SinceLaunch < SoccerPlay.PassGuardSeconds
+            && IndexOf(store, ball.LastHitter) is int kicker && kicker >= 0 ? SoccerTeams.TeamOf(store.Kind[kicker]) : -1;
         for (int team = 0; team < SoccerTeams.Count; team++)
         {
             // The human, else the field player the ball came to (it caught it), else the team's chaser: the first that controls it.
@@ -179,7 +183,8 @@ public static class SoccerDribble
             foreach (int candidate in (ReadOnlySpan<int>)[human, toucher, IndexOf(store, match.Chaser[team])])
                 if (candidate >= 0 && store.Role[candidate] >= 0 && store.Goal[candidate] < 0 && SoccerTeams.TeamOf(store.Kind[candidate]) == team
                     && store.Action[candidate] is MobAction.Chase or MobAction.Play or MobAction.Dribble
-                    && MayTake(store, candidate) && Controls(store, candidate, ball, s))
+                    && MayTake(store, candidate) && Controls(store, candidate, ball, s)
+                    && (passing < 0 || team == passing || candidate == toucher))
                 {
                     c = candidate;
                     break;

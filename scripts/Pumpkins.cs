@@ -753,7 +753,7 @@ public partial class Pumpkins : Node3D
             {
                 Height = state == PumpkinState.Resting ? 0f : Mathf.Max(0f, AboveGround(at)),
                 RiseSpeed = state == PumpkinState.Resting ? 0f : v.Y,
-                Receiver = pumpkin.Receiver, Toucher = pumpkin.Toucher, Touches = pumpkin.Touches,
+                Receiver = pumpkin.Receiver, Toucher = pumpkin.Toucher, Touches = pumpkin.Touches, SinceLaunch = pumpkin.SinceFlight,
             };
         }
         // The mobs' step plays them (the team brain, SoccerTeams): who goes for the ball, dribbles and kicks it.

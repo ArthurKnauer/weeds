@@ -110,6 +110,12 @@ public static class SoccerPlay
     public const float ClearanceSpread = 15f;
     /// <summary>A chip is only tried from this far (m) out.</summary>
     public const float ChipMinMeters = 10f;
+    /// <summary>
+    /// A pass is fresh this long (s) after its kick: an opponent takes it then only by touching it, not by its feet being
+    /// near (<see cref="SoccerDribble.Update"/>); along that first stretch of its path only a body in the way meets it
+    /// (<see cref="LaneClear"/>).
+    /// </summary>
+    public const float PassGuardSeconds = 0.4f;
 
     /// <summary>The strength (0 … 1) a charge held <paramref name="seconds"/> long gives: linear up to <see cref="SoccerSettings.ChargeSeconds"/>, then the strongest.</summary>
     public static float StrengthOf(float seconds, SoccerSettings s) =>
@@ -229,6 +235,42 @@ public static class SoccerPlay
         return margin;
     }
 
+    /// <summary>
+    /// Whether a low ball from <paramref name="from"/> to <paramref name="to"/>, leaving at <paramref name="speed"/> and slowing
+    /// by <paramref name="deceleration"/>, rolls clear of every one of <paramref name="opponents"/> standing where it is
+    /// (<see cref="LineMargin"/> weighs them running): none in front of the ball's start within <see cref="OpponentReach"/>
+    /// of its path while the pass is fresh (<see cref="PassGuardSeconds"/>: only a touch takes it then), nor within
+    /// <paramref name="controlReach"/> (<see cref="SoccerSettings.ControlReach"/>, where its feet take a ball without a
+    /// touch, <see cref="SoccerDribble.Controls"/>) of the path beyond, where the ball rolls no faster than
+    /// <paramref name="controlSpeed"/> (<see cref="SoccerSettings.ControlSpeed"/>). Opponents behind the start are left out.
+    /// </summary>
+    public static bool LaneClear(Vector2 from, Vector2 to, float speed, float deceleration, ReadOnlySpan<SoccerPlayer> opponents,
+        float controlReach, float controlSpeed)
+    {
+        float distance = from.DistanceTo(to);
+        if (distance < 1e-3f || opponents.Length == 0)
+            return true;
+        Vector2 dir = (to - from) / distance;
+        float a = MathF.Max(0f, deceleration), v = MathF.Max(0f, speed);
+        // How far the ball rolls while fresh, and from where it is slow enough to control.
+        float guard = MathF.Min(PassGuardSeconds, a > 0f ? v / a : PassGuardSeconds);
+        float fresh = Math.Clamp(v * guard - 0.5f * a * guard * guard, 0f, distance);
+        float slow = v <= controlSpeed ? 0f : a > 0f ? (v * v - controlSpeed * controlSpeed) / (2f * a) : float.PositiveInfinity;
+        float control = MathF.Max(fresh, slow);
+        foreach (SoccerPlayer o in opponents)
+        {
+            Vector2 off = o.At - from;
+            float along = off.Dot(dir);
+            if (along < 0f)
+                continue; // behind the ball: it rolls away
+            if (off.DistanceTo(dir * MathF.Min(along, fresh)) <= OpponentReach)
+                return false; // in the way while fresh
+            if (control < distance && off.DistanceTo(dir * Math.Clamp(along, control, distance)) <= controlReach)
+                return false; // its feet take the slow ball
+        }
+        return true;
+    }
+
     /// <summary>Whether an opponent stands within <paramref name="meters"/> of <paramref name="at"/>: a receiver there is marked.</summary>
     public static bool Marked(Vector2 at, ReadOnlySpan<SoccerPlayer> opponents, float meters)
     {
@@ -289,7 +331,8 @@ public static class SoccerPlay
     /// led to where it will be (<see cref="Lead"/>), not marked there (<see cref="SoccerSettings.MarkedMeters"/>), not
     /// more than <paramref name="turnDegrees"/> (<see cref="PassTurnDegrees"/>, the human's tap its cone) off the way the
     /// kicker runs (<see cref="SoccerSituation.Facing"/>); low when no opponent can cut the line
-    /// (<see cref="LineMargin"/>), else a lob when the landing is free, else none. Scored by the gain toward the goal
+    /// (<see cref="LineMargin"/>) nor stands in its lane (<see cref="LaneClear"/>), else a lob when the landing is free,
+    /// else none. Only team-mates are ever chosen (the situation's <see cref="SoccerSituation.Mates"/>). Scored by the gain toward the goal
     /// attacked (<see cref="SoccerSettings.PassForwardWeight"/> per <see cref="GainMeters"/>, times
     /// <paramref name="vision"/>), <see cref="SoccerSettings.PassLowBonus"/> for a low pass, less
     /// <see cref="SoccerSettings.PassDistanceWeight"/> at the farthest, plus a jitter of up to
@@ -315,7 +358,8 @@ public static class SoccerPlay
                 continue;
             SoccerKickKind kind = SoccerKickKind.Low;
             Vector2 aim = lead;
-            if (LineMargin(s.Ball, lead, speed, s.RollDeceleration, s.Opponents, OpponentReaction) < 0f)
+            if (LineMargin(s.Ball, lead, speed, s.RollDeceleration, s.Opponents, OpponentReaction) < 0f
+                || !LaneClear(s.Ball, lead, speed, s.RollDeceleration, s.Opponents, settings.ControlReach, settings.ControlSpeed))
             {
                 Vector2 landing = Lead(s.Ball, mate, SoccerKickKind.Lob, settings, s.RollDeceleration, s.Gravity, s.Field, out speed, out float flight);
                 landing -= (landing - s.Ball).Normalized() * MathF.Min(LobShort, 0.5f * s.Ball.DistanceTo(landing));

@@ -61,6 +61,42 @@ public partial class TestRunner
         Check(store.Soccer.Dribbler == store.Id[h], "a team-mate nearer the ball took the human's dribble");
     }
 
+    [Test("Soccer steal: a pass just kicked is not taken by an opponent's feet near it (no dribble to steal); only its touch, or the ball once no longer fresh, gives it the ball")]
+    private static void SoccerFreshPassNotTakenByFeet()
+    {
+        // The human (team 0) has just passed: the ball leaves its feet at 9 m/s toward a team-mate, nobody dribbles it.
+        // A pressing opponent (its team's chaser) stands 1.5 m beside the ball, facing it.
+        KickablePumpkin Kicked(out MobStore store, out int o, float since)
+        {
+            int h = StealSetup(out store, out KickablePumpkin ball, out o);
+            SoccerSettings s = store.Soccer.Settings;
+            int mate = -1;
+            for (int i = 0; mate < 0 && i < store.Count; i++)
+                if (i != h && store.Role[i] >= 0 && store.Goal[i] < 0 && SoccerTeams.TeamOf(store.Kind[i]) == 0) mate = i;
+            store.Soccer.EndDribble();
+            store.Cooldown[h] = s.RegainSeconds;
+            store.Action[h] = MobAction.Play;
+            Vector2 forward = MobBrain.Forward(0f), side = new(1f, 0f);
+            store.Position[o] = ball.Position + side * 1.5f;
+            store.Heading[o] = MobBrain.HeadingTo(-side, 0f);
+            store.Action[o] = MobAction.Chase;
+            store.Soccer.Chaser[1] = store.Id[o];
+            Check((forward * 9f).Length() <= s.ControlSpeed, "the test's pass should be slow enough to control");
+            return ball with { State = PumpkinState.Flying, Velocity = forward * 9f, LastHitter = store.Id[h], Receiver = store.Id[mate], SinceLaunch = since };
+        }
+        KickablePumpkin pass = Kicked(out MobStore store, out int o, 0.05f);
+        SoccerDribble.Update(store, true, pass, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler != store.Id[o], "an opponent's feet near a pass just kicked took it, without touching it");
+        // Its body touching the ball (it got in the way) gives it the ball.
+        pass = Kicked(out store, out o, 0.05f);
+        SoccerDribble.Update(store, true, pass with { Toucher = store.Id[o], Touches = 1 }, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[o], "an opponent that touched a pass just kicked could not take it");
+        // A pass no longer fresh is any controller's, as before.
+        pass = Kicked(out store, out o, 1f);
+        SoccerDribble.Update(store, true, pass, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[o], "an opponent controlling a pass well after its kick could not take it");
+    }
+
     // The first goalie of `team` in the teams' store.
     private static int GoalieOf(MobStore store, int team)
     {

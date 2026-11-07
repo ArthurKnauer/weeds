@@ -31,6 +31,8 @@ public readonly record struct KickablePumpkin(int Id, Vector2 Position, PumpkinS
     /// <summary>The mob whose body touched it last (an id, or <see cref="PumpkinKicks.NoHitter"/>) and how many body contacts it has had: a new one changes the count.</summary>
     public int Toucher { get; init; } = PumpkinKicks.NoHitter;
     public int Touches { get; init; }
+    /// <summary>Seconds since it was last launched (a kick, header, tackle or throw): a pass just kicked is fresh (<see cref="SoccerPlay.PassGuardSeconds"/>).</summary>
+    public float SinceLaunch { get; init; } = float.PositiveInfinity;
 
     public bool Resting => State == PumpkinState.Resting;
 }

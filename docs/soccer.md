@@ -162,7 +162,12 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   no faster against it than `ControlSpeed` 10 m/s. Per team the human, else
   the player the ball came to (its last toucher: a catch or a received
   pass), else the chaser takes it; the nearer if both teams could. One
-  dribbler at a time (`SoccerMatch.Dribbler`).
+  dribbler at a time (`SoccerMatch.Dribbler`). A **fresh pass** (kicked to
+  a receiver less than `SoccerPlay.PassGuardSeconds` 0.4 s ago) is no
+  opponent's by its feet near it, only by its body in the way (its touch):
+  a pressing opponent within 1.9 m of the kicker's feet used to take a
+  slow pass the step after the kick, wherever it went. The steal by the
+  feet (*Taken away by the feet*) only ever applies to a dribbled ball.
 - **The spring** (`SoccerDribble.Assist`, applied in `Pumpkins`): pulls the
   ball toward `DribbleAhead` 1.35 m in front of the dribbler's feet along
   its run and damps it to the dribbler's velocity (`AssistStiffness` 80 /s², `AssistDamping` 17.9 /s,
@@ -248,7 +253,11 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   will be (`SoccerPlay.Lead`), not marked within `MarkedMeters` 3 m, within
   110° of the run: low (arriving at `PassArriveSpeed` 4 m/s) when nobody
   can cut the line (`LineMargin`: opponents reach 1.2 m and react 0.35 s
-  late), else a lob landing 2 m short if the landing is free; scored by the
+  late) and nobody stands in its lane (`LaneClear`: no opponent in front
+  of the ball within 1.2 m of its path while it is fresh, nor within
+  `ControlReach` 1.9 m of it beyond, where it rolls no faster than
+  `ControlSpeed` and their feet would take it), else a lob landing 2 m
+  short if the landing is free; only team-mates are ever weighed; scored by the
   gain forward (`PassForwardWeight` × vision per 30 m), `PassLowBonus` for a
   low one, less `PassDistanceWeight` at the farthest. It passes when that
   beats **dribbling on** (`DribbleScore` 0.35 + aggression, less
@@ -350,7 +359,10 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   `SoccerPlay.ChoosePass` picks within ±`TapPassConeDegrees` 35° of where
   the camera looks, led, low or lob as the NPCs choose, its run added to a
   low pass; with nobody there (or the ball out of reach) it is the weakest
-  kick that way. **LMB held** charges (`ChargeSeconds`), **released** kicks
+  kick that way (`MinKickSpeed` 5 m/s straight where the camera looks, no
+  receiver): with an opponent in front, that ball is its to take. A mate
+  whose lane an opponent stands in gets a lob instead, so a mate with a
+  clear lane wins (`PassLowBonus`). **LMB held** charges (`ChargeSeconds`), **released** kicks
   where the camera looks at the charge's speed plus the human's run along
   it, lofted at the camera's pitch + `LoftAboveViewDegrees` 20° (F7 → Soccer → Kicks and decisions), clamped to 0–50°
   (`PlayerSoccer.SoccerProcess`): look down for a low drive, up for a lob.

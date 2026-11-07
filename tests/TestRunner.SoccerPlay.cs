@@ -100,6 +100,34 @@ public partial class TestRunner
         Check(float.IsNegativeInfinity(SoccerPlay.ChoosePass(behind, s, 1f, ref rng, out _)), "backward pass chosen");
     }
 
+    [Test("Soccer pass: a low pass never rolls past an opponent's feet within its control reach (it would take the ball); it lobs, or picks a mate with a clear lane")]
+    private static void SoccerPassLaneControlReach()
+    {
+        var s = ExactSoccer();
+        var field = new PlayingField(Vector2.Zero, 0f, 105f, 68f);
+        Vector2 forward = -MobGoalie.GoalOf(field, 0).Inward;
+        Vector2 side = new(-forward.Y, forward.X);
+        SoccerPlayer mate = new(forward * 25f, Vector2.Zero, 7f, 1f);
+        // An opponent standing (too slow to run at the line, so LineMargin lets it be) 1.6 m beside the line, 12 m along:
+        // its feet are within the 1.9 m control reach of the rolling ball, which it takes without a touch.
+        Check(1.6f < s.ControlReach, "the test's opponent should stand within the control reach of the line");
+        var standing = new SoccerPlayer(forward * 12f + side * 1.6f, Vector2.Zero, 0.1f, SoccerPlay.OpponentReach);
+        uint rng = 5;
+        var situation = new SoccerSituation { Field = field, Attacks = 0, Ball = Vector2.Zero, Facing = forward, Mates = new[] { mate },
+            Opponents = new[] { standing }, RollDeceleration = 1.2f, Gravity = 9.8f };
+        Check(float.IsFinite(SoccerPlay.ChoosePass(situation, s, 1f, ref rng, out var pass)) && pass.Kind != SoccerKickKind.Low,
+            $"a low pass ({pass.Kind}) rolls within {1.6f} m of an opponent's feet, inside its control reach");
+        // Beyond the control reach the low pass stays.
+        var farther = situation with { Opponents = new[] { standing with { At = forward * 12f + side * (s.ControlReach + 0.5f) } } };
+        Check(float.IsFinite(SoccerPlay.ChoosePass(farther, s, 1f, ref rng, out pass)) && pass.Kind == SoccerKickKind.Low,
+            $"a pass with the opponent beyond the control reach went {pass.Kind}, not low");
+        // Of two mates, the one with the clear lane is chosen over the one a little farther forward whose lane is blocked.
+        SoccerPlayer blocked = new(forward * 25f, Vector2.Zero, 7f, 1f), open = new(forward * 22f + side * 8f, Vector2.Zero, 7f, 1f);
+        var two = situation with { Mates = new[] { blocked, open } };
+        Check(float.IsFinite(SoccerPlay.ChoosePass(two, s, 1f, ref rng, out pass)) && pass.Receiver == 1 && pass.Kind == SoccerKickKind.Low,
+            $"chose mate {pass.Receiver} ({pass.Kind}), not the one with the clear lane (1, low)");
+    }
+
     [Test("Soccer shot: samples the mouth and aims away from a stationary keeper; no shot from outside range")]
     private static void SoccerShotOpenSide()
     {

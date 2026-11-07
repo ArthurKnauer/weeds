@@ -133,6 +133,51 @@ public partial class TestRunner
         }
     }
 
+    // The user's repro: a head clicked in the kids' menu while the ball rolls. A real press comes from the engine's input
+    // flush at the start of a frame, before the physics server syncs the bodies, not from a script's _Process: a
+    // position written then and only sent to the server at the next transform flush was overwritten by the rolling
+    // ball's sync, and the ball stayed where it was. Pressed through the GUI as a key does (the head focused, ui_accept).
+    [Test("Soccer reset: a kids' menu head pressed through the GUI's input (as a click or a key) while the ball rolls puts the ball on the centre spot")]
+    private async Task SoccerMenuHeadInputResetsRollingBall()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            var mobs = main.GetNode<Mobs>("Mobs");
+            var pumpkins = main.GetNode<Pumpkins>("Mobs/Pumpkins");
+            var goals = main.GetNode<Goals>("Goals");
+            var menu = main.GetNode<SettingsMenu>("Hud/SettingsMenu");
+            for (int n = 0; n < 12 && (pumpkins.Count == 0 || mobs.Store?.Count == 0); n++) await NextFrame();
+            for (int n = 0; n < 30; n++) await NextFrame();
+            PlayingField f = goals.Field!;
+            var body = pumpkins.GetNode<RigidBody3D>("Pumpkin0");
+            mobs.Store!.Soccer.Phase = SoccerPhase.Play;
+            Vector2 away = f.At(0.25f, 0.3f);
+            body.GlobalPosition = WorldOrigin.ToScene(away.X, PitchSurface.Current!.Level + PumpkinKicks.Radius + 0.5f, away.Y);
+            await NextFrame();
+
+            int team = 1 - Math.Max(0, mobs.HumanTeam);
+            menu.Open();
+            await NextFrame();
+            var head = (Button)menu.FindChild(team == 0 ? "TeamSkeletons" : "TeamZombies", true, false);
+            head.GrabFocus();
+            await NextFrame();
+            body.LinearVelocity = new Vector3(4f, 2f, 3f); // rolling and bouncing: the server syncs it every step
+            Input.ParseInputEvent(new InputEventAction { Action = "ui_accept", Pressed = true });
+            await NextFrame();
+            body.LinearVelocity = new Vector3(4f, 2f, 3f);
+            Input.ParseInputEvent(new InputEventAction { Action = "ui_accept", Pressed = false }); // a button presses on release
+            for (int n = 0; n < 60; n++) await NextFrame();
+
+            Vector2 at = WorldOrigin.ToWorld(body.GlobalPosition);
+            Check(!menu.Visible && mobs.HumanTeam == team, $"the head's press did not reach the menu (menu open {menu.Visible}, team {mobs.HumanTeam}, picked {team})");
+            Check(mobs.Store!.Soccer.Phase == SoccerPhase.KickOff, $"the phase is {mobs.Store.Soccer.Phase}, not a kick-off");
+            Check(at.DistanceTo(f.Centre) < 0.3f, $"the ball lies {at.DistanceTo(f.Centre):F1} m from the centre spot");
+        }
+        finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
+    }
+
     [Test("Soccer reset: out of play nobody dribbles, a restart forgets the last dribble, and a new match's restart state is fresh")]
     private static void SoccerRestartForgetsDribble()
     {

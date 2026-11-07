@@ -414,6 +414,10 @@ public partial class Pumpkins
     private void SetDown(Pumpkin pumpkin, Vector3 at)
     {
         pumpkin.Body.GlobalPosition = at;
+        // Sent to the physics server now, not at the next transform flush: called from input (a kids' menu head clicked,
+        // Mobs.NewMatch), the next flush came after the server's sync of a still moving ball, which wrote its old
+        // place back over this one, and the ball stayed where it was.
+        pumpkin.Body.ForceUpdateTransform();
         pumpkin.Body.LinearVelocity = pumpkin.Body.AngularVelocity = Vector3.Zero;
         pumpkin.Body.Freeze = false;
         pumpkin.Velocity = Vector3.Zero;

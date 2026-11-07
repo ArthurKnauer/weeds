@@ -534,7 +534,7 @@ public static class TuningLayout
                 S(nameof(SoccerSettings.PressureReach), "presses within (m)"),
                 S(nameof(SoccerSettings.PressureGap), "presses from (m off the ball)"),
                 S(nameof(SoccerSettings.ShootRange), "shoots within (m of the goal)"),
-                S(nameof(SoccerSettings.LateAim), "shots aim at the contact, away from the goalie"),
+                S(nameof(SoccerSettings.LateAim), "shots aim late, past the goalie"),
             }),
             new("Dribbling", new TuningEntry[]
             {

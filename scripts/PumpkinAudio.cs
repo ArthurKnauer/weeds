@@ -13,7 +13,7 @@ namespace Meadow;
 /// <see cref="MinHitSpeed"/>; a pumpkin stunning a skeleton (<see cref="Pumpkins.SkeletonHit"/>) plays one of
 /// the three <c>hit_by_ball_NN.wav</c> (split by tools/split_sounds.py), on top of the stun's rattle, and
 /// so does a ball bouncing off a goal's post or crossbar from <see cref="MinHitSpeed"/> on
-/// (<see cref="Pumpkins.PostHit"/>); a ball through a goal plays <c>goal.wav</c> (<see cref="Pumpkins.Scored"/>). They play on a pool of <see cref="Voices"/> positional players, a sound
+/// (<see cref="Pumpkins.PostHit"/>); a ball through a goal plays <c>goal.wav</c> (<see cref="Pumpkins.Scored"/>); a steal plays <c>whiff.wav</c> at the ball (<see cref="Mobs.Stole"/>) and a goal makes the scoring team cheer (<see cref="Mobs.Cheered"/>, <see cref="SoccerCheers"/>). They play on a pool of <see cref="Voices"/> positional players, a sound
 /// finding all busy taking the longest-playing one; farther from the camera than
 /// <see cref="Distance"/> they aren't played.
 /// </summary>
@@ -31,6 +31,18 @@ public partial class PumpkinAudio : Node3D
     [Export(PropertyHint.Range, "-40,24,0.5")] public float AirKickVolumeDb { get; set; } = 0f;
     /// <summary>A puff of smoke at a restart (<see cref="Pumpkins.Poofed"/>): poof.wav as the ball or the taker vanishes, poof_reversed.wav as it appears.</summary>
     [Export(PropertyHint.Range, "-40,24,0.5")] public float PoofVolumeDb { get; set; } = 12f;
+    /// <summary>A steal (<see cref="Mobs.Stole"/>): whiff.wav at the ball, heard as far as <see cref="Distance"/>.</summary>
+    [Export(PropertyHint.Range, "-40,24,0.5")] public float WhiffVolumeDb { get; set; } = 6f;
+    /// <summary>A goal's cheers (<see cref="Mobs.Cheered"/>, <see cref="SoccerCheers"/>): a near player's own voice, within <see cref="CheerDistance"/> of the camera.</summary>
+    [Export(PropertyHint.Range, "-40,24,0.5")] public float CheerVolumeDb { get; set; } = 3f;
+    /// <summary>The far players' shared yay_many.wav, at the median of their places, as loud as the near voices by default; it fills the pitch (<see cref="CrowdUnitSize"/>, <see cref="CrowdDistance"/>).</summary>
+    [Export(PropertyHint.Range, "-40,24,0.5")] public float CrowdVolumeDb { get; set; } = 3f;
+    /// <summary>A near cheer plays at full volume within this many metres, and is silent beyond <see cref="CheerDistance"/>.</summary>
+    [Export(PropertyHint.Range, "0.1,50,0.1")] public float CheerUnitSize { get; set; } = 4f;
+    [Export(PropertyHint.Range, "1,300,0.5")] public float CheerDistance { get; set; } = 80f;
+    /// <summary>The far cheer's own reach: the field is about 100 m long, so it carries across it, and the median stands far from the listener.</summary>
+    [Export(PropertyHint.Range, "0.1,100,0.1")] public float CrowdUnitSize { get; set; } = 30f;
+    [Export(PropertyHint.Range, "1,500,0.5")] public float CrowdDistance { get; set; } = 250f;
     /// <summary>Bounces slower than this (m/s, into the ground) are silent.</summary>
     [Export(PropertyHint.Range, "0,10,0.1")] public float MinHitSpeed { get; set; } = 1f;
     /// <summary>A bounce this fast (m/s) or faster plays at full volume; slower ones by their share of it (in amplitude).</summary>
@@ -48,6 +60,10 @@ public partial class PumpkinAudio : Node3D
     /// <summary>The voice to try first: the one after the last started, so the busy one taken is the longest-playing.</summary>
     private int _next;
     private AudioStream _kickFirst = null!, _kickSecond = null!;
+    private AudioStreamRandomizer _whiff = null!, _crowd = null!;
+    private readonly AudioStreamRandomizer[][] _cheers = new AudioStreamRandomizer[2][];
+    /// <summary>Cheers waiting out their delay: when (seconds of play from now, counted down by the frame), what, where and how.</summary>
+    private readonly System.Collections.Generic.List<(float Wait, Cheer Cheer, int Team)> _pending = [];
     private AudioStreamRandomizer _hits = null!, _skeletonHits = null!, _goal = null!, _airKicks = null!, _poof = null!, _poofReversed = null!;
     /// <summary>The skeleton's hit sound plays this high (m) above its feet: the chest, where the rattle plays.</summary>
     private const float SkeletonHitHeight = 1.2f;
@@ -80,6 +96,14 @@ public partial class PumpkinAudio : Node3D
         _airKicks = SoundFiles.Variants("kick_air", RandomPitch);
         _poof = SoundFiles.Variants("poof", 1f);
         _poofReversed = SoundFiles.Variants("poof_reversed", 1f);
+        _whiff = SoundFiles.Variants("whiff", 1f);
+        _crowd = SoundFiles.Variants(SoccerCheers.SoundName(0, SoccerCheers.Crowd), 1f);
+        for (int team = 0; team < 2; team++)
+        {
+            _cheers[team] = new AudioStreamRandomizer[SoccerCheers.Voices];
+            for (int v = 0; v < SoccerCheers.Voices; v++)
+                _cheers[team][v] = SoundFiles.Variants(SoccerCheers.SoundName(team, v + 1), 1f);
+        }
         _voices = new AudioStreamPlayer3D[Math.Max(2, Voices)];
         for (int v = 0; v < _voices.Length; v++)
         {
@@ -93,7 +117,38 @@ public partial class PumpkinAudio : Node3D
         Pumpkins.Scored += OnScored;
         Pumpkins.AirKicked += OnAirKicked;
         Pumpkins.Poofed += OnPoofed;
+        Pumpkins.Mobs.Stole += OnStole;
+        Pumpkins.Mobs.Cheered += OnCheered;
     }
+
+    public override void _Process(double delta)
+    {
+        for (int n = _pending.Count - 1; n >= 0; n--)
+        {
+            (float wait, Cheer cheer, int team) = _pending[n];
+            wait -= (float)delta;
+            if (wait > 0f)
+            {
+                _pending[n] = (wait, cheer, team);
+                continue;
+            }
+            _pending.RemoveAt(n);
+            bool crowd = cheer.Voice == SoccerCheers.Crowd;
+            float reach = crowd ? CrowdDistance : CheerDistance;
+            if (Audible(cheer.At + new Vector3(0f, 1.2f, 0f), reach))
+                Play(crowd ? _crowd : _cheers[team][cheer.Voice - 1], cheer.At + new Vector3(0f, 1.2f, 0f),
+                    crowd ? CrowdVolumeDb : CheerVolumeDb, 1f, crowd ? CrowdUnitSize : CheerUnitSize, reach);
+        }
+    }
+
+    private void OnStole(Vector3 at)
+    {
+        if (Audible(at))
+            Play(_whiff, at, WhiffVolumeDb, 1f);
+    }
+
+    // A goal's cheer: starts after its own delay (drawn in SoccerCheers.Plan); a new match or goal doesn't cancel the earlier ones, they are short.
+    private void OnCheered(int team, Cheer cheer) => _pending.Add((cheer.Delay, cheer, team));
 
     public override void _ExitTree()
     {
@@ -106,6 +161,8 @@ public partial class PumpkinAudio : Node3D
         Pumpkins.Scored -= OnScored;
         Pumpkins.AirKicked -= OnAirKicked;
         Pumpkins.Poofed -= OnPoofed;
+        Pumpkins.Mobs.Stole -= OnStole;
+        Pumpkins.Mobs.Cheered -= OnCheered;
     }
 
     private void OnPoofed(Vector3 at, bool appearing)
@@ -157,15 +214,20 @@ public partial class PumpkinAudio : Node3D
             Play(_goal, at, GoalVolumeDb, 1f);
     }
 
-    private bool Audible(Vector3 at)
+    private bool Audible(Vector3 at, float reach = -1f)
     {
+        if (reach < 0f)
+            reach = Distance;
         Camera3D? camera = GetViewport().GetCamera3D();
-        return camera == null || camera.GlobalPosition.DistanceSquaredTo(at) <= Distance * Distance;
+        return camera == null || camera.GlobalPosition.DistanceSquaredTo(at) <= reach * reach;
     }
 
-    private void Play(AudioStream stream, Vector3 at, float volumeDb, float pitch)
+    // unitSize / maxDistance: the sound's own reach (negative: the pool's UnitSize and Distance).
+    private void Play(AudioStream stream, Vector3 at, float volumeDb, float pitch, float unitSize = -1f, float maxDistance = -1f)
     {
         AudioStreamPlayer3D voice = Voice();
+        voice.UnitSize = unitSize >= 0f ? unitSize : UnitSize;
+        voice.MaxDistance = maxDistance >= 0f ? maxDistance : Distance;
         voice.Stream = stream;
         voice.VolumeDb = volumeDb;
         voice.PitchScale = pitch;

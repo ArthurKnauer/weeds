@@ -131,9 +131,28 @@ public partial class Mobs : Node3D, IBodies
 
     public void GoalScored(Vector3 at)
     {
-        if (_store != null && _spawn.Field is PlayingField field)
-            _store.Soccer.Scored(SoccerTeams.GoalAt(field, WorldOrigin.ToWorld(at)));
+        if (_store == null || _spawn.Field is not PlayingField field)
+            return;
+        int goal = SoccerTeams.GoalAt(field, WorldOrigin.ToWorld(at));
+        _store.Soccer.Scored(goal);
+        // The team that scored (the other one defends the goal) cheers, heard from the human's figure (else the player).
+        int team = 1 - goal;
+        int human = SoccerDribble.IndexOf(_store, _store.Soccer.HumanId);
+        Vector2 listener = human >= 0 ? _store.Position[human] : new Vector2(Target.GlobalPosition.X, Target.GlobalPosition.Z);
+        if (_cheerRng == 0)
+            _cheerRng = MobRandom.Seed(_store.Seed, 0xC4EE);
+        foreach (Cheer cheer in SoccerCheers.Plan(SoccerCheers.Players(_store, team), listener, ref _cheerRng))
+            Cheered?.Invoke(team, cheer);
     }
+
+    /// <summary>A goal's cheer (<see cref="SoccerCheers"/>): the scoring team and one <see cref="Cheer"/>, told at once with its delay for <see cref="PumpkinAudio"/> to wait out.</summary>
+    public event Action<int, Cheer>? Cheered;
+
+    /// <summary>A steal (the dribble passed from one team to the other, <see cref="SoccerMatch.Steals"/>) at the ball (scene space): <see cref="PumpkinAudio"/>'s whiff.</summary>
+    public event Action<Vector3>? Stole;
+
+    private uint _cheerRng;
+    private int _seenSteals;
 
     /// <summary>The spawn mix: <paramref name="kind"/>'s weight (<see cref="MobSpawnSettings.KindWeights"/>).</summary>
     public float KindWeight(MobKind kind) => _spawn.KindWeights[(int)kind];
@@ -351,6 +370,9 @@ public partial class Mobs : Node3D, IBodies
         Draw(store, centre, dt);
         foreach (MobEvent happened in _events)
             Happened?.Invoke(happened);
+        if (store.Soccer.Steals > _seenSteals)
+            Stole?.Invoke(store.Soccer.StealAt);
+        _seenSteals = store.Soccer.Steals;
         if (refilledNow)
             Refilled?.Invoke();
     }

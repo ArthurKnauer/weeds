@@ -239,6 +239,7 @@ public static class SoccerDribble
             if (thief >= 0)
             {
                 match.Steals++;
+                match.StealAt = new Vector3(ball.Position.X, store.GroundHeight[thief] + 0.3f, ball.Position.Y);
                 Take(store, thief, ball, field, offset);
                 return;
             }

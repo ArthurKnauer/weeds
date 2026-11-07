@@ -95,6 +95,8 @@ public sealed class SoccerMatch
     public float HumanHeld;
     /// <summary>Match diagnostics: slide attempts and contacts, reset with the match.</summary>
     public int Slides, SlideBodyHits, SlideBallHits, KickBodyHits, Headers, KeeperCatches, Steals;
+    /// <summary>Where (scene space, at the ball) the last steal happened (<see cref="Steals"/> counts them: <see cref="Mobs"/> tells the new ones to the sounds).</summary>
+    public Vector3 StealAt;
     /// <summary>Match diagnostics: passes and completed passes per team (<see cref="SoccerPassCount"/>), reset with the match.</summary>
     public readonly SoccerPassCount Passes = new();
     /// <summary>Goals scored by each team (index <see cref="SoccerTeams.TeamOf"/>), own goals counting for the other.</summary>

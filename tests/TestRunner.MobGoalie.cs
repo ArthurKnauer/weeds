@@ -13,6 +13,14 @@ public partial class TestRunner
     private static readonly PlayingField GoalieField = new(new Vector2(300f, -200f), 0.6f, 100f, 64f);
     private static readonly Vector2 GoalieOffset = new(250f, -150f);
 
+    [Test("Goalies: a block that bounces the ball tells a bounce at its speed (the sound); a catch or a roll tells none")]
+    private static void GoalieBlockBounces()
+    {
+        Check(Pumpkins.KeeperBounceSpeed(false, 12f) == 12f, "a blocked shot told no bounce at its speed");
+        Check(Pumpkins.KeeperBounceSpeed(true, 12f) == null, "a caught ball bounced");
+        Check(Pumpkins.KeeperBounceSpeed(false, 0.1f) == null, "a roll against the goalie bounced");
+    }
+
     [Test("Goalies: each team is 10 field players and a goalie, the skeleton's at the goal ahead, the zombie's behind, 1.5x large")]
     private static void GoaliesFill()
     {

@@ -191,6 +191,8 @@ public partial class Pumpkins : Node3D
     private int _mobBodyCount;
     /// <summary>Pumpkins that flew into a skeleton hard enough since the last frame: the mob's id, where the pumpkin was and its velocity (XZ).</summary>
     private readonly List<(int Mob, Vector2 From, Vector2 Velocity)> _mobHits = new();
+    /// <summary>Balls that met a goalie this physics step (<see cref="OnContact"/>), told as bounces in the next frame unless the goalie caught them.</summary>
+    private readonly List<(Pumpkin Ball, Vector3 At, float Speed)> _keeperBounces = new();
 
     /// <summary>The ball's centre in scene space, including during goal celebration and ghost retrieval; null if gone.</summary>
     public Vector3? BallPosition(int id)
@@ -610,6 +612,12 @@ public partial class Pumpkins : Node3D
         if ((mob == pumpkin.LastHitter && pumpkin.SinceFlight < OwnKickSeconds) || mob == pumpkin.Receiver)
             return; // its own kick, or a pass meant for it
         Vector3 v = pumpkin.Velocity;
+        if (Mobs.Store is MobStore keepers && SoccerDribble.IndexOf(keepers, mob) is int k && k >= 0 && keepers.Goal[k] >= 0)
+        {
+            // A goalie is never stunned (no SkeletonHit): its block is a bounce, told next frame unless it caught the ball.
+            _keeperBounces.Add((pumpkin, pumpkin.Body.GlobalPosition, v.Length()));
+            return;
+        }
         bool caught = Catches(mob, pumpkin.Body.GlobalPosition, v, out bool trap);
         if (trap)
             pumpkin.Trapped = TrapSeconds; // cushioned: it settles at the catcher's feet and goes into its dribble
@@ -643,6 +651,12 @@ public partial class Pumpkins : Node3D
         trap = off.Dot(MobBrain.Forward(store.Heading[i])) > 0f && relative.LengthSquared() <= control * control;
         return trap;
     }
+
+    /// <summary>
+    /// The impact speed (m/s) a ball's bounce off a goalie's body tells (<see cref="Bounced"/>, the sound's volume), or
+    /// null for none: a ball the goalie caught (<paramref name="held"/>) bounces no more, a roll against its feet tells nothing.
+    /// </summary>
+    public static float? KeeperBounceSpeed(bool held, float speed) => held || !(speed > BounceMinSpeed) ? null : speed;
 
     /// <summary>How long (s) a caught ball's bounces are cut, and below what height of its bottom (m) a rise counts as a bounce.</summary>
     public const float TrapSeconds = 1.5f, TrapHeight = 0.3f;
@@ -703,6 +717,10 @@ public partial class Pumpkins : Node3D
             if (Mobs.Stun(mob, from, velocity, out Vector3 at))
                 SkeletonHit?.Invoke(at);
         _mobHits.Clear();
+        foreach ((Pumpkin ball, Vector3 at, float speed) in _keeperBounces)
+            if (KeeperBounceSpeed(ball.Carried || ball.Keeper != PumpkinKicks.NoHitter, speed) is float fall)
+                Bounced?.Invoke(at, fall);
+        _keeperBounces.Clear();
 
         if (Target.AttackedThisFrame)
             Hit(Target.AttackSphere, player.Y);

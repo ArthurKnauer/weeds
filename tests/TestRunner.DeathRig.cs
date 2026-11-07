@@ -19,35 +19,30 @@ public partial class TestRunner
             rig.Step(drive, DeathDt);
     }
 
-    [Test("Death: the gaze is the point's angles within the limits, straight ahead past them or with no point")]
+    [Test("Death: the gaze is the players' look (MobRig.LookAngles): the point's angles, clamped to the limits, its side kept for a point behind, ahead with no point")]
     private static void DeathGazeTarget()
     {
         (float yaw, float pitch) = DeathGaze.Target(new Vector3(1f, 0f, 1f)); // ahead and to its left
         Check(MathF.Abs(yaw - MathF.PI / 4f) < 1e-4f && MathF.Abs(pitch) < 1e-4f, $"45° left: {yaw}, {pitch}");
         (yaw, pitch) = DeathGaze.Target(new Vector3(0f, 1f, 3f)); // up
         Check(MathF.Abs(yaw) < 1e-4f && MathF.Abs(pitch - MathF.Atan(1f / 3f)) < 1e-4f && pitch > 0f, $"up: {yaw}, {pitch}");
-        Check(DeathGaze.Target(new Vector3(-3f, 0f, 1f)) == (0f, 0f), "71.6° right: past the yaw limit, ahead");
-        Check(DeathGaze.Target(new Vector3(-2f, 0f, 1f)).Yaw < 0f, "63° right: within the limit");
-        Check(DeathGaze.Target(new Vector3(0f, -2f, 1f)) == (0f, 0f), "63° down: past the pitch limit");
-        Check(DeathGaze.Target(new Vector3(0f, -0.6f, 1f)).Pitch < 0f, "31° down: within the limit");
-        Check(DeathGaze.Target(new Vector3(0f, 1f, 1f)) == (0f, 0f), "45° up: past the pitch limit");
-        Check(DeathGaze.Target(new Vector3(0f, 0.5f, 1f)).Pitch > 0f, "27° up: within the limit");
+        float yawLimit = Mathf.DegToRad(MobRig.LookYawDegrees), pitchLimit = Mathf.DegToRad(MobRig.LookPitchDegrees);
+        Check(MathF.Abs(DeathGaze.Target(new Vector3(-5f, 0f, 0.5f)).Yaw + yawLimit) < 1e-4f, "84° right: clamped to the yaw limit");
+        Check(MathF.Abs(DeathGaze.Target(new Vector3(0f, -3f, 1f)).Pitch + pitchLimit) < 1e-4f, "72° down: clamped to the pitch limit");
+        Check(DeathGaze.Target(new Vector3(0.1f, 0f, -3f), 0.5f).Yaw == yawLimit, "behind, last looking left: stays left");
+        Check(DeathGaze.Target(new Vector3(0.1f, 0f, -3f), -0.5f).Yaw == -yawLimit, "behind, last looking right: stays right");
         Check(DeathGaze.Target(null) == (0f, 0f), "no point: ahead");
         Check(DeathGaze.Target(Vector3.Zero) == (0f, 0f), "the head's own place: ahead");
     }
 
-    [Test("Death: the gaze eases, never faster than its rate limit, and the head turns to the ball and back")]
+    [Test("Death: the gaze eases as the players' look, and the head turns to the ball and back")]
     private static void DeathGazeEases()
     {
-        float yaw = 0f, jump = 0f;
-        for (int n = 0; n < 120; n++)
-        {
-            float next = DeathGaze.Ease(yaw, 1.2f, DeathDt);
-            jump = MathF.Max(jump, MathF.Abs(next - yaw));
-            yaw = next;
-        }
-        Check(jump <= DeathGaze.MaxRate * DeathDt + 1e-6f, $"fastest step {jump} rad");
-        Check(MathF.Abs(yaw - 1.2f) < 0.01f, $"after 2 s: {yaw}");
+        float yaw = 0f;
+        for (int n = 0; n < 60; n++)
+            yaw = DeathGaze.Ease(yaw, 1.2f, DeathDt);
+        Check(MathF.Abs(yaw - 1.2f) < 0.01f, $"after 1 s: {yaw}");
+        Check(MathF.Abs(DeathGaze.Ease(0f, 1f, MobRig.LookSeconds) - (1f - MathF.Exp(-1f))) < 1e-5f, "one time constant: not the players' easing");
         Check(DeathGaze.Ease(0.3f, 0f, 0f) == 0.3f, "dt 0 changes nothing");
         Check(DeathGaze.Ease(0.1f, 0.1f, DeathDt) == 0.1f, "at the target it stays");
 
@@ -56,11 +51,11 @@ public partial class TestRunner
         RunDeath(rig, standing, 1f);
         Check(MathF.Abs(rig.Head.Y) < 0.01f, $"no ball: head straight ({rig.Head})");
         rig.Step(standing with { LookAt = new Vector3(3f, 0f, 3f) }, DeathDt);
-        Check(rig.GazeYaw > 0f && rig.GazeYaw < 0.06f, $"first frame: gaze eases, no snap ({rig.GazeYaw})");
+        Check(rig.GazeYaw > 0f && rig.GazeYaw < 0.2f * MathF.PI / 4f, $"first frame: gaze eases, no snap ({rig.GazeYaw})");
         RunDeath(rig, standing with { LookAt = new Vector3(3f, 0f, 3f) }, 2f);
         Check(MathF.Abs(rig.GazeYaw - MathF.PI / 4f) < 0.01f && rig.Head.Y > 0.5f, $"ball to the left: gaze {rig.GazeYaw}, head {rig.Head}");
-        RunDeath(rig, standing with { LookAt = new Vector3(-5f, 0f, -1f) }, 2f); // behind: past the limit
-        Check(MathF.Abs(rig.GazeYaw) < 0.01f && MathF.Abs(rig.Head.Y) < 0.05f, $"ball behind: back ahead ({rig.GazeYaw})");
+        RunDeath(rig, standing with { LookAt = new Vector3(-5f, 0f, -1f) }, 2f); // behind to its right: clamped there
+        Check(MathF.Abs(rig.GazeYaw + Mathf.DegToRad(MobRig.LookYawDegrees)) < 0.01f, $"ball behind to the right: gaze at the limit ({rig.GazeYaw})");
         RunDeath(rig, standing with { LookAt = new Vector3(0f, 1f, 4f) }, 2f);
         Check(rig.GazePitch > 0.2f && rig.Head.X < -0.15f, $"ball above: pitch {rig.GazePitch}, head {rig.Head}");
         RunDeath(rig, standing, 3f);

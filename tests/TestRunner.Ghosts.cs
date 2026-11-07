@@ -97,4 +97,67 @@ public partial class TestRunner
         Check(inner > 0.8f && outer < 1.25f && outer - inner > 0.05f, $"it strayed or never wove sideways: {inner:F2} to {outer:F2} of the loop");
         Check(lowest > 1f && highest - lowest > 2f, $"its height ran {lowest:F1} to {highest:F1} m");
     }
+
+    [Test("Ghost foresight: a rolling ball slows to a stop and never turns back, a flying one keeps its speed, a still one stays")]
+    private static void GhostForesees()
+    {
+        Vector2 at = new(3f, -2f), v = new(6f, 8f); // 10 m/s
+        Check(GhostFlight.Foresee(at, v, 0f, 1.5f).DistanceTo(at + v * 1.5f) < 1e-4f, "in the air: not straight on at its speed");
+        Vector2 rolled = GhostFlight.Foresee(at, v, 2f, 1.5f);
+        Check(MathF.Abs(rolled.DistanceTo(at) - (10f * 1.5f - 0.5f * 2f * 1.5f * 1.5f)) < 1e-3f, $"rolling 1.5 s: {rolled.DistanceTo(at):F2} m");
+        Vector2 stopped = GhostFlight.Foresee(at, v, 2f, 60f);
+        Check(MathF.Abs(stopped.DistanceTo(at) - 25f) < 1e-3f, $"rolling to a stop: {stopped.DistanceTo(at):F2} m, not v²/2a = 25 m");
+        Check(GhostFlight.Foresee(at, Vector2.Zero, 2f, 1.5f) == at, "a still ball moved");
+    }
+
+    [Test("Ghost edge: the rectangle round the field runs on, its point nearest a point lies where it was measured, and a point in the field is pushed out to its nearest side")]
+    private static void GhostEdge()
+    {
+        var field = new PlayingField(new Vector2(40f, -30f), 0.5f, 100f, 64f);
+        PatrolLoop loop = PatrolLoop.Around(field, new Vector2(10f, 5f));
+        float step = loop.Perimeter / 400f;
+        for (int n = 0; n < 400; n++)
+        {
+            float s = n * step;
+            Check(loop.Edge(s).DistanceTo(loop.Edge(s + step)) < step + 1e-3f, $"the edge jumps at {s:F1} m");
+            Check(MathF.Abs(MobBrain.WrapAngle((loop.EdgeOf(loop.Edge(s)) - s) / loop.Perimeter * Mathf.Tau)) < 1e-3f, $"EdgeOf(Edge({s:F1})) is {loop.EdgeOf(loop.Edge(s)):F1}");
+        }
+        Check(loop.Edge(-step).DistanceTo(loop.Edge(loop.Perimeter - step)) < 1e-3f, "a negative way round is not the same point");
+        Vector2 nearEnd = loop.Centre + loop.Along * (0.5f * field.Length - 2f) + loop.Across * 3f;
+        Vector2 pushed = loop.OutsideField(nearEnd, 1f);
+        Check(MathF.Abs((pushed - loop.Centre).Dot(loop.Along) - (0.5f * field.Length + 1f)) < 1e-3f && MathF.Abs((pushed - loop.Centre).Dot(loop.Across) - 3f) < 1e-3f,
+            "a point 2 m inside the end line was not pushed out over it, 1 m past");
+        Vector2 outside = loop.Centre + loop.Along * (0.5f * field.Length + 3f);
+        Check(loop.OutsideField(outside, 1f) == outside, "a point outside moved");
+    }
+
+    [Test("Ghost watch: it goes round the field the shorter way to the point off the foreseen ball, hurries there and hovers by it, never over the field; speed and turns change smoothly")]
+    private static void GhostWatchesBall()
+    {
+        var field = new PlayingField(new Vector2(40f, -30f), 0.5f, 100f, 64f);
+        Vector2 offset = new(10f, 5f);
+        PatrolLoop loop = PatrolLoop.Around(field, offset);
+        Vector2 start = loop.At(0f);
+        foreach (float ballAngle in new[] { 1.2f, -1.2f, 2.8f })
+        {
+            GhostState ghost = GhostFlight.Spawn(new Vector3(start.X, GhostFlight.PatrolHeight, start.Y), MobBrain.HeadingTo(loop.At(0.01f) - start, 0f), 9u);
+            // The ball lies in the field towards the loop's point at ballAngle.
+            Vector2 ball = loop.Centre + (loop.At(ballAngle) - loop.Centre) * 0.6f;
+            float fastest = 0f, farthest = 0f;
+            for (int n = 0; n < 60 * 30; n++)
+            {
+                GhostState before = ghost;
+                GhostFlight.Patrol(ref ghost, loop, 0f, GhostDt, ball);
+                Check(MathF.Abs(ghost.SpeedRate - before.SpeedRate) <= GhostFlight.SpeedJerk * GhostDt + 1e-4f, $"the speed's rate jumped at {n}");
+                Check(MathF.Abs(ghost.YawRate - before.YawRate) <= GhostFlight.TurnAcceleration * GhostDt + 1e-4f, $"the turn rate jumped at {n}");
+                fastest = MathF.Max(fastest, ghost.Speed);
+                Vector2 at = new(ghost.Position.X, ghost.Position.Z);
+                if (n > 60 * 20)
+                    farthest = MathF.Max(farthest, at.DistanceTo(loop.Edge(loop.EdgeOf(ball))));
+                Check(!field.Contains(at + offset, -GhostFlight.WatchEdge + 1e-3f), $"ball at {ballAngle}: the ghost flew over the field at {n}");
+            }
+            Check(fastest > 1.5f * GhostFlight.PatrolSpeed, $"ball at {ballAngle}: it never hurried (fastest {fastest:F1} m/s)");
+            Check(farthest < 6f, $"ball at {ballAngle}: after 20 s it strays {farthest:F1} m from the point off the ball");
+        }
+    }
 }

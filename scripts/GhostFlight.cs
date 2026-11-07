@@ -77,6 +77,50 @@ public readonly record struct PatrolLoop(Vector2 Centre, Vector2 Along, float Ha
         Vector2 d = point - Centre;
         return MathF.Atan2(d.Dot(Across) / HalfWidth, d.Dot(Along) / HalfLength);
     }
+
+    /// <summary>The length (m) round the rectangle the loop's half axes span (<see cref="Edge"/>): the field <see cref="GhostFlight.PatrolMargin"/> wider on every side.</summary>
+    public float Perimeter => 4f * (HalfLength + HalfWidth);
+
+    /// <summary>The point <paramref name="s"/> m round the rectangle (<see cref="Perimeter"/>, any s), from the middle of its end ahead, toward <see cref="Across"/>.</summary>
+    public Vector2 Edge(float s)
+    {
+        float l = HalfLength, w = HalfWidth;
+        s = ((s + w) % Perimeter + Perimeter) % Perimeter; // from the corner ahead on the −Across side
+        (float along, float across) = s < 2f * w ? (l, s - w)
+            : s < 2f * w + 2f * l ? (l - (s - 2f * w), w)
+            : s < 4f * w + 2f * l ? (-l, w - (s - 2f * w - 2f * l))
+            : (-l + (s - 4f * w - 2f * l), -w);
+        return Centre + Along * along + Across * across;
+    }
+
+    /// <summary>How far round the rectangle (<see cref="Edge"/>, 0 … <see cref="Perimeter"/>) its point nearest <paramref name="point"/> (scene XZ) lies.</summary>
+    public float EdgeOf(Vector2 point)
+    {
+        float l = HalfLength, w = HalfWidth;
+        Vector2 d = point - Centre;
+        float along = Math.Clamp(d.Dot(Along), -l, l), across = Math.Clamp(d.Dot(Across), -w, w);
+        // The side it is nearest (inside) or beyond (outside), by the share of each half axis.
+        float ua = along / l, uc = across / w;
+        float s = MathF.Abs(ua) >= MathF.Abs(uc)
+            ? ua >= 0f ? w + across : 3f * w + 2f * l - across
+            : uc >= 0f ? 2f * w + l - along : 4f * w + 3f * l + along;
+        return (s - w + Perimeter) % Perimeter;
+    }
+
+    /// <summary><paramref name="point"/> (scene XZ) pushed out of the field (<see cref="GhostFlight.PatrolMargin"/> inside the rectangle) widened by <paramref name="margin"/> m, to its nearest side.</summary>
+    public Vector2 OutsideField(Vector2 point, float margin)
+    {
+        float l = HalfLength - GhostFlight.PatrolMargin + margin, w = HalfWidth - GhostFlight.PatrolMargin + margin;
+        Vector2 d = point - Centre;
+        float along = d.Dot(Along), across = d.Dot(Across);
+        if (MathF.Abs(along) >= l || MathF.Abs(across) >= w)
+            return point;
+        if (l - MathF.Abs(along) < w - MathF.Abs(across))
+            along = MathF.Sign(along == 0f ? 1f : along) * l;
+        else
+            across = MathF.Sign(across == 0f ? 1f : across) * w;
+        return Centre + Along * along + Across * across;
+    }
 }
 
 /// <summary>
@@ -97,6 +141,12 @@ public static class GhostFlight
     public const float WeaveSide = 6f, WeaveSideSeconds = 7f, WeaveUp = 3f, WeaveUpSeconds = 4.3f;
     /// <summary>How far ahead round the loop it steers (radians), and its fastest turn (deg/s).</summary>
     public const float PatrolLead = 0.35f, PatrolTurnDegrees = 60f;
+    /// <summary>
+    /// Watching the ball (<see cref="Patrol"/>): how far ahead it foresees it (s, <see cref="Foresee"/>), the fastest it
+    /// flies round the field to get there (m/s), how hard the speed follows the way left (1/s), the slowest it hovers
+    /// there (m/s), how far ahead (m) round the field it steers, and how near the field's edge it may come (m).
+    /// </summary>
+    public const float WatchSeconds = 1.5f, WatchSpeed = 16f, WatchGain = 1.2f, WatchHover = 2f, WatchLead = 10f, WatchEdge = 1f;
     /// <summary>
     /// How fast it flies its arcs (m/s): fetching, climbing and carrying (halved from 44 on 2026-11-07, doubled from 22 on 2026-11-05),
     /// and how fast it speeds up to that (m/s²).
@@ -122,32 +172,77 @@ public static class GhostFlight
         Position = at, Yaw = yaw, Pitch = 0f, Speed = PatrolSpeed, Rng = seed, Phase = GhostPhase.Patrol,
     };
 
-    /// <summary>Where the patrol steers from <paramref name="ghost"/>: a point <see cref="PatrolLead"/> ahead round <paramref name="loop"/>, weaving in and out, and <paramref name="ground"/> (scene Y) plus the weaving height.</summary>
-    public static Vector3 PatrolTarget(in GhostState ghost, in PatrolLoop loop, float ground)
+    /// <summary>
+    /// Where a ball at <paramref name="at"/> moving at <paramref name="velocity"/> (scene XZ) will be in
+    /// <paramref name="seconds"/>, slowing by <paramref name="deceleration"/> (m/s², 0 in the air) until it stops.
+    /// </summary>
+    public static Vector2 Foresee(Vector2 at, Vector2 velocity, float deceleration, float seconds)
     {
+        float speed = velocity.Length();
+        if (speed < 1e-4f || !(seconds > 0f))
+            return at;
+        float t = deceleration > 0f ? MathF.Min(seconds, speed / deceleration) : seconds;
+        return at + velocity / speed * (speed * t - 0.5f * MathF.Max(0f, deceleration) * t * t);
+    }
+
+    /// <summary>
+    /// Where the patrol steers from <paramref name="ghost"/>: a point <see cref="PatrolLead"/> ahead round <paramref name="loop"/>,
+    /// weaving in and out, and <paramref name="ground"/> (scene Y) plus the weaving height. Watching a ball foreseen at
+    /// <paramref name="watch"/> (scene XZ) it goes the shorter way round the field's edge (<see cref="PatrolLoop.Edge"/>,
+    /// <see cref="PatrolMargin"/> outside it) to the point off the ball, steering at most <see cref="WatchLead"/> ahead,
+    /// and stays there.
+    /// </summary>
+    public static Vector3 PatrolTarget(in GhostState ghost, in PatrolLoop loop, float ground, Vector2? watch = null)
+    {
+        float height = ground + PatrolHeight + WeaveUp * MathF.Sin(MathF.Tau * ghost.Age / WeaveUpSeconds + 1f);
+        if (watch is Vector2 w)
+        {
+            float from = loop.EdgeOf(new Vector2(ghost.Position.X, ghost.Position.Z));
+            Vector2 edge = loop.Edge(from + Math.Clamp(EdgeWay(loop, from, w), -WatchLead, WatchLead));
+            return new Vector3(edge.X, height, edge.Y);
+        }
         float angle = loop.AngleOf(new Vector2(ghost.Position.X, ghost.Position.Z)) + PatrolLead;
         float radius = 0.5f * (loop.HalfLength + loop.HalfWidth);
         float side = 1f + WeaveSide / radius * MathF.Sin(MathF.Tau * ghost.Age / WeaveSideSeconds);
         Vector2 at = loop.At(angle, side);
-        float height = ground + PatrolHeight + WeaveUp * MathF.Sin(MathF.Tau * ghost.Age / WeaveUpSeconds + 1f);
         return new Vector3(at.X, height, at.Y);
+    }
+
+    // The shorter way (m, signed) round the field's edge from `from` (PatrolLoop.EdgeOf) to the point off `watch`.
+    private static float EdgeWay(in PatrolLoop loop, float from, Vector2 watch)
+    {
+        float way = loop.EdgeOf(watch) - from, round = loop.Perimeter;
+        way = ((way % round) + round) % round;
+        return way > 0.5f * round ? way - round : way;
     }
 
     /// <summary>
     /// One step of the patrol (<see cref="GhostPhase.Patrol"/>) round <paramref name="loop"/> with the ground
-    /// under the ghost <paramref name="ground"/> m high (scene Y): it steers for <see cref="PatrolTarget"/>.
+    /// under the ghost <paramref name="ground"/> m high (scene Y): it steers for <see cref="PatrolTarget"/>. Watching a
+    /// ball foreseen at <paramref name="watch"/> (scene XZ, <see cref="Foresee"/>) it hurries round the loop to the point
+    /// off it, up to <see cref="WatchSpeed"/>, and slows to <see cref="WatchHover"/> there, ready to fetch it; without one
+    /// it circles at <see cref="PatrolSpeed"/>.
     /// </summary>
-    public static void Patrol(ref GhostState ghost, in PatrolLoop loop, float ground, float dt)
+    public static void Patrol(ref GhostState ghost, in PatrolLoop loop, float ground, float dt, Vector2? watch = null)
     {
         if (!(dt > 0f))
             return;
         ghost.Age += dt;
         ghost.PhaseTime += dt;
-        Vector3 to = PatrolTarget(ghost, loop, ground) - ghost.Position;
+        Vector3 to = PatrolTarget(ghost, loop, ground, watch) - ghost.Position;
         float level = new Vector2(to.X, to.Z).Length();
         float yaw = MobBrain.HeadingTo(new Vector2(to.X, to.Z), ghost.Yaw);
         float pitch = Mathf.Clamp(MathF.Atan2(to.Y, MathF.Max(level, 1f)), -0.45f, 0.45f);
-        Steer(ref ghost, yaw, pitch, PatrolSpeed, PatrolTurnDegrees, ground, dt);
+        if (watch is not Vector2 w)
+        {
+            Steer(ref ghost, yaw, pitch, PatrolSpeed, PatrolTurnDegrees, ground, dt);
+            return;
+        }
+        float left = MathF.Abs(EdgeWay(loop, loop.EdgeOf(new Vector2(ghost.Position.X, ghost.Position.Z)), w));
+        Steer(ref ghost, yaw, pitch, Math.Clamp(WatchGain * left, WatchHover, WatchSpeed), PatrolTurnDegrees, ground, dt);
+        // Turning wide at speed it would cut over the field: it slides along WatchEdge outside it instead.
+        Vector2 outside = loop.OutsideField(new Vector2(ghost.Position.X, ghost.Position.Z), WatchEdge);
+        ghost.Position = new Vector3(outside.X, ghost.Position.Y, outside.Y);
     }
 
     /// <summary>Back on patrol (after a retrieval): it steers onto the loop from where it is.</summary>

@@ -35,6 +35,6 @@ public partial class DeathWalker : Node3D
         _placed = true;
         _heading = MobBrain.TurnToward(_heading, MobBrain.HeadingTo(new Vector2(velocity.X, velocity.Z), _heading), 3f * dt);
         _pumpkins ??= GetParent()?.GetNodeOrNull<Pumpkins>("Pumpkins");
-        _avatar.Update(desired, _heading, velocity, false, false, false, dt, _pumpkins?.NearestBall(desired));
+        _avatar.Update(desired, _heading, velocity, false, false, false, dt, _pumpkins?.LookTarget(desired));
     }
 }

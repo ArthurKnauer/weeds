@@ -8,37 +8,25 @@ namespace Meadow;
 public readonly record struct DeathDrive(Vector3 Velocity, float Heading, bool Airborne, bool Crouching, bool Flying = false, Vector3? LookAt = null);
 
 /// <summary>
-/// Where the head looks, as pure maths: the angles to a point, the limits past which the head goes
-/// back to straight ahead, and a smooth, rate-limited follow. Angles in radians, yaw + toward the
-/// body's left, pitch + looking up.
+/// Where Death's head looks: the players' look (<see cref="MobRig.LookAngles"/>, clamped to
+/// <see cref="MobRig.LookYawDegrees"/> and <see cref="MobRig.LookPitchDegrees"/>, keeping its side for a point behind) and
+/// their easing (<see cref="MobRig.LookSeconds"/>), so Death watches the ball as they do. Angles in radians, yaw + toward
+/// the body's left, pitch + looking up.
 /// </summary>
 public static class DeathGaze
 {
-    public static readonly float MaxYaw = Mathf.DegToRad(70f), MaxDown = Mathf.DegToRad(35f), MaxUp = Mathf.DegToRad(30f);
-    /// <summary>How fast the gaze follows its target: the share of the gap closed per second (exponential), and the fastest it ever turns (rad/s).</summary>
-    public const float Follow = 6f, MaxRate = 3f;
-
-    /// <summary>The angles (yaw, pitch) of <paramref name="offset"/> (head to point, body's frame).</summary>
-    public static (float Yaw, float Pitch) Angles(Vector3 offset)
-        => (MathF.Atan2(offset.X, offset.Z), MathF.Atan2(offset.Y, MathF.Sqrt(offset.X * offset.X + offset.Z * offset.Z)));
-
-    /// <summary>The gaze to head for: at the point if it lies within the limits, otherwise (or with no point) straight ahead.</summary>
-    public static (float Yaw, float Pitch) Target(Vector3? offset)
+    /// <summary>The gaze to head for: at the point (head to point, body's frame) within the limits, straight ahead with no point.</summary>
+    public static (float Yaw, float Pitch) Target(Vector3? offset, float previousYaw = 0f)
     {
-        if (offset is not Vector3 o || o.LengthSquared() < 1e-6f)
+        if (offset is not Vector3 o)
             return (0f, 0f);
-        (float yaw, float pitch) = Angles(o);
-        return MathF.Abs(yaw) <= MaxYaw && pitch >= -MaxDown && pitch <= MaxUp ? (yaw, pitch) : (0f, 0f);
+        Vector2 look = MobRig.LookAngles(o, previousYaw);
+        return (look.X, look.Y);
     }
 
-    /// <summary>One step of an angle toward its target: exponential, but never faster than <see cref="MaxRate"/>. dt ≤ 0 changes nothing.</summary>
+    /// <summary>One step of an angle toward its target, eased as the players' look. dt ≤ 0 changes nothing.</summary>
     public static float Ease(float current, float target, float dt)
-    {
-        if (dt <= 0f)
-            return current;
-        float step = (target - current) * (1f - MathF.Exp(-Follow * dt)), cap = MaxRate * dt;
-        return current + Math.Clamp(step, -cap, cap);
-    }
+        => dt <= 0f ? current : current + (target - current) * (1f - MathF.Exp(-dt / MobRig.LookSeconds));
 }
 
 /// <summary>
@@ -185,7 +173,7 @@ public sealed class DeathRig
         StepWeapon(dt);
 
         // The head turns toward what it looks at (within the limits), smoothly.
-        (float gazeYaw, float gazePitch) = DeathGaze.Target(drive.LookAt);
+        (float gazeYaw, float gazePitch) = DeathGaze.Target(drive.LookAt, GazeYaw);
         GazeYaw = DeathGaze.Ease(GazeYaw, gazeYaw, dt);
         GazePitch = DeathGaze.Ease(GazePitch, gazePitch, dt);
 

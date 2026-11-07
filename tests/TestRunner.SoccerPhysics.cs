@@ -175,6 +175,37 @@ public partial class TestRunner
         Check(store.Soccer.Dribbler == store.Id[i], "a ball at the feet rising at 1 m/s was not taken");
     }
 
+    [Test("Soccer physics: a lob dropping just in front of a field player's feet, drifting away, is trapped on its first bounce and becomes its dribble, not bounced off out of reach")]
+    private async Task SoccerPhysicsLobCushioned()
+    {
+        PhysicsScene s = await SoccerPhysicsScene();
+        try
+        {
+            int i = s.CentreNpc();
+            int id = s.Store.Id[i];
+            Vector2 along = s.Field.Along;
+            // Falling from 3 m it lands at about 7.7 m/s; keeping 75 % a bounce, it rose 1.7 m and drifted 2.4 m on, beyond the reach.
+            await s.Send(PhysicsScene.Above(s.Field.Centre + along * 1.2f, 3f), new Vector3(along.X * 2f, 0f, along.Y * 2f));
+            float highest = 0f;
+            bool landed = false;
+            int took = -1;
+            await s.Run(180, n =>
+            {
+                float up = s.Body.GlobalPosition.Y - PumpkinKicks.Radius - PhysicsScene.Level;
+                landed |= up < 0.1f;
+                if (landed && took < 0)
+                    highest = MathF.Max(highest, up);
+                if (took < 0 && s.Store.Soccer.Dribbler == id)
+                    took = n;
+                return took >= 0 && n >= took + 30;
+            });
+            Check(highest < 0.4f, $"after landing the ball bounced {highest:F2} m up before it was taken");
+            Check(took >= 0, "the lob dropping in front of the feet never became the player's dribble");
+            Check(s.Store.Soccer.Dribbler == id, "the dribble was lost within half a second");
+        }
+        finally { FreePhysicsScene(s); }
+    }
+
     [Test("Soccer physics: a ball coming gently at a field player's front, rolling or at its chest, is caught without a stun and becomes its dribble")]
     private async Task SoccerPhysicsCatch()
     {

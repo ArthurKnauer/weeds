@@ -93,7 +93,7 @@ public sealed class PlayerAvatar : IDisposable
     /// Poses the body above <paramref name="feet"/> (scene space) facing <paramref name="heading"/>
     /// (<see cref="PlayerController.Heading"/>), moving at <paramref name="velocity"/> (m/s), in the
     /// air on foot or not, crouching or not, flying or not, after <paramref name="dt"/> seconds, its head turning toward
-    /// <paramref name="lookAt"/> (scene space, e.g. the ball) if given and within <see cref="DeathGaze"/>'s limits.
+    /// <paramref name="lookAt"/> (scene space, e.g. the ball) if given (<see cref="DeathGaze"/>: as the players look).
     /// </summary>
     public void Update(Vector3 feet, float heading, Vector3 velocity, bool airborne, bool crouching, bool flying, float dt, Vector3? lookAt = null)
     {

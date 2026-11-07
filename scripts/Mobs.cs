@@ -476,30 +476,24 @@ public partial class Mobs : Node3D, IBodies
     }
 
     /// <summary>
-    /// The look of mob <paramref name="i"/>'s head at the nearest ball (<see cref="MobRig.LookAngles"/>); forward without a ball.
-    /// A ball carried off or hidden by a restart keeps its position, so the heads follow it.
+    /// The look of mob <paramref name="i"/>'s head (<see cref="MobRig.LookAngles"/>) at what everyone watches
+    /// (<see cref="Pumpkins.LookTarget"/>: the ghost collecting a ball, else the nearest ball); forward with neither.
     /// </summary>
     private Vector2 LookAtBall(MobStore store, int i, MobKindSettings kind)
     {
-        if (_balls == null || _ballCount == 0)
-            return default;
+        _pumpkins ??= GetNodeOrNull<Pumpkins>("Pumpkins");
         Vector2 at = store.Position[i];
-        int nearest = 0;
-        float best = float.MaxValue;
-        for (int b = 0; b < _ballCount; b++)
-        {
-            float d = _balls[b].Position.DistanceSquaredTo(at);
-            if (d < best) { best = d; nearest = b; }
-        }
-        KickablePumpkin ball = _balls[nearest];
         float head = MobBody.Of(store, i, kind, at).Top - SoccerHeader.HeadBelowTop * store.Scale[i];
-        float up = store.GroundHeight[i] + ball.Height + PumpkinKicks.Radius - head;
-        Vector2 off = ball.Position - at;
+        if (_pumpkins?.LookTarget(new Vector3(at.X, head, at.Y)) is not Vector3 target)
+            return default;
+        Vector2 off = new(target.X - at.X, target.Z - at.Y);
         (float sin, float cos) = MathF.SinCos(store.Heading[i]);
         // The heading's forward is (sin, cos) in scene XZ, its left (cos, −sin).
-        var local = new Vector3(off.X * cos - off.Y * sin, up, off.X * sin + off.Y * cos);
+        var local = new Vector3(off.X * cos - off.Y * sin, target.Y - head, off.X * sin + off.Y * cos);
         return MobRig.LookAngles(local, store.Rig[i].Look.X);
     }
+
+    private Pumpkins? _pumpkins;
 
     /// <summary>
     /// Writes every mob's transform into its kind's MultiMesh, the kind's mobs

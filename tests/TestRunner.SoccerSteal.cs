@@ -61,6 +61,62 @@ public partial class TestRunner
         Check(store.Soccer.Dribbler == store.Id[h], "a team-mate nearer the ball took the human's dribble");
     }
 
+    [Test("Soccer steal: a dribbler holding the ball nearer than a body can come counts as that far off: an opponent with its body against the ball takes it")]
+    private static void SoccerStealAtContact()
+    {
+        float body = MobKindSettings.Defaults()[(int)MobKind.Skeleton].Radius;
+        Check(MathF.Abs(SoccerDribble.StealContact - (PumpkinKicks.Radius + body + 0.15f)) < 1e-4f,
+            $"StealContact {SoccerDribble.StealContact} is not the ball's radius, a skeleton's body ({body}) and 0.15 m");
+        int h = StealSetup(out MobStore store, out KickablePumpkin ball, out int o);
+        // The dribbler holds the ball 1 m out (DribbleAhead 1.0), nearer than any opponent's feet can come.
+        ball = ball with { Position = store.Position[h] + MobBrain.Forward(0f) * 1f };
+        Vector2 side = new(1f, 0f);
+        store.Position[o] = ball.Position + side * (SoccerDribble.StealContact + 0.1f);
+        SoccerDribble.Update(store, true, ball, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[h], "an opponent short of touching the ball took the tight dribble");
+        store.Position[o] = ball.Position + side * (SoccerDribble.StealContact - 0.05f);
+        SoccerDribble.Update(store, true, ball, SoccerField, SoccerOffset);
+        Check(store.Soccer.Dribbler == store.Id[o], "an opponent with its body against the ball did not take the tight dribble");
+    }
+
+    [Test("Soccer steal: a chaser against a dribble goes for the ball's side from behind (the dribbler is in the way), straight at it from in front, where the ball will be")]
+    private static void SoccerStealSpot()
+    {
+        Vector2 ball = new(0f, 10f), facing = new(0f, 1f);
+        const float contact = 1.2f;
+        Vector2 behindLeft = SoccerDribble.StealSpot(new Vector2(2f, 0f), 6f, ball, Vector2.Zero, facing, contact);
+        Check(behindLeft.DistanceTo(ball + new Vector2(contact, 0f)) < 1e-4f, $"from behind on +X: {behindLeft}, not the ball's +X side");
+        Vector2 behindRight = SoccerDribble.StealSpot(new Vector2(-2f, 0f), 6f, ball, Vector2.Zero, facing, contact);
+        Check(behindRight.DistanceTo(ball - new Vector2(contact, 0f)) < 1e-4f, $"from behind on −X: {behindRight}, not the ball's −X side");
+        Vector2 front = SoccerDribble.StealSpot(new Vector2(0f, 20f), 6f, ball, Vector2.Zero, facing, contact);
+        Check(front.DistanceTo(ball + new Vector2(0f, contact)) < 1e-4f, $"from in front: {front}, not straight at the ball");
+        // The ball runs on at 3 m/s: 2 s away (12 m at 6 m/s), it goes for where the ball will be, 6 m on.
+        Vector2 led = SoccerDribble.StealSpot(new Vector2(contact, -2f), 6f, ball, new Vector2(0f, 3f), facing, contact);
+        Check(led.DistanceTo(ball + new Vector2(contact, 6f)) < 0.1f, $"led: {led}");
+    }
+
+    [Test("Soccer steal: the opponent attacking the human's tight dribble (the ball 1 m out) from behind comes round the ball and takes it")]
+    private static void SoccerStealFromBehind()
+    {
+        int h = StealSetup(out MobStore store, out KickablePumpkin ball, out int o);
+        store.Soccer.Settings.DribbleAhead = 1f;
+        ball = ball with { Position = store.Position[h] + MobBrain.Forward(0f) * 1f };
+        store.Position[o] = store.Position[h] - MobBrain.Forward(0f) * 6f;
+        MobKindSettings[] kinds = MobKindSettings.Defaults();
+        // The ball here stays put (no spring pulls it to the thief), so the human's feet, nearer it, would steal it back
+        // after its cooldown: the first steal is what counts.
+        int thief = PumpkinKicks.NoHitter;
+        for (int n = 0; n < 60 * 5 && store.Soccer.Steals == 0; n++)
+        {
+            SoccerDribble.Update(store, true, ball, SoccerField, SoccerOffset);
+            if (store.Soccer.Steals > 0)
+                thief = store.Soccer.Dribbler;
+            else
+                SoccerRun(store, kinds, SoccerSenses(ball), 1f / 60f);
+        }
+        Check(thief == store.Id[o], $"in 5 s the attacker never took the dribble (steals {store.Soccer.Steals}, by {thief}): it stands {ball.Position.DistanceTo(store.Position[o]):F2} m from the ball, the human {ball.Position.DistanceTo(store.Position[h]):F2} m");
+    }
+
     [Test("Soccer steal: a pass just kicked is not taken by an opponent's feet near it (no dribble to steal); only its touch, or the ball once no longer fresh, gives it the ball")]
     private static void SoccerFreshPassNotTakenByFeet()
     {

@@ -79,7 +79,8 @@ public partial class TestRunner
     }
 
     // The spots of the team brain one step after it thought, with team 0 having the ball (or nobody when `loose`).
-    private static (MobStore Store, Vector2 Ball) SoccerSupportMatch(bool loose)
+    // The match 1.5 s on and one step after a think; also where everyone stood at that think (world XZ).
+    private static (MobStore Store, Vector2 Ball, Vector2[] AtThink) SoccerSupportMatch(bool loose)
     {
         MobKindSettings[] kinds = MobKindSettings.Defaults();
         MobStore store = SoccerTeamsStore();
@@ -92,21 +93,26 @@ public partial class TestRunner
         MobSenses senses = SoccerSenses(ball);
         SoccerRun(store, kinds, senses, 1.5f);
         store.Soccer.Thinking = 0f;
+        var atThink = new Vector2[store.Count];
+        for (int i = 0; i < store.Count; i++)
+            atThink[i] = store.Position[i] + SoccerOffset;
         SoccerRun(store, kinds, senses, 1f / 60f);
-        return (store, ballAt);
+        return (store, ballAt, atThink);
     }
 
     [Test("Soccer support: with the ball, the team's midfielders and forwards take open (else less cut), spread spots in their bands while the defenders and the other team keep their home spots; without the ball nothing changes")]
     private static void SoccerSupportInMatch()
     {
-        (MobStore store, Vector2 ball) = SoccerSupportMatch(false);
+        (MobStore store, Vector2 ball, Vector2[] atThink) = SoccerSupportMatch(false);
         SoccerMatch match = store.Soccer;
         SoccerSettings s = match.Settings;
         Check(match.Possession.Team == 0, $"team {match.Possession.Team} has the ball, expected 0");
+        // Where they stood when the spots were chosen: a chaser right at the ball cuts every lane, so a step later the
+        // margins differ by more than any slack.
         var opponents = new System.Collections.Generic.List<Vector2>();
         for (int i = 0; i < store.Count; i++)
             if (SoccerTeams.TeamOf(store.Kind[i]) == 1 && (store.Role[i] >= 0 || store.Goal[i] >= 0))
-                opponents.Add(store.Position[i] + SoccerOffset);
+                opponents.Add(atThink[i]);
         int moved = 0, open = 0;
         for (int i = 0; i < store.Count; i++)
         {
@@ -128,9 +134,10 @@ public partial class TestRunner
             moved++;
             float distance = spot.DistanceTo(ball), margin = SoccerSupport.Open(ball, spot, opponents.ToArray(), s, Roll);
             Check(distance >= s.SupportMinMeters - 1e-3f && distance <= s.SupportMaxMeters + 1e-3f, $"{role}'s spot is {distance:F1} m from the ball");
-            // Open, or (none open round it) clearly less cut than its home spot; the opponents moved a step since the think: a little slack.
+            // Open, or (none open round it) clearly less cut than its home spot, a spot near its last one by StickWeight less
+            // (SoccerSupport.Spot: it doesn't flicker between thinks; with the chaser at the ball every lane is cut); a little slack.
             float atHome = SoccerSupport.Open(ball, home, opponents.ToArray(), s, Roll);
-            Check(margin >= s.SupportMarginSeconds - 0.05f || margin >= atHome + SoccerSupport.FallbackGain - 0.05f,
+            Check(margin >= s.SupportMarginSeconds - 0.05f || margin + SoccerSupport.StickWeight >= atHome + SoccerSupport.FallbackGain - 0.05f,
                 $"a pass to {role}'s spot beats the opponents by {margin:F2} s, to its home spot by {atHome:F2} s");
             open += margin >= s.SupportMarginSeconds - 0.05f ? 1 : 0;
             for (int j = 0; j < store.Count; j++)
@@ -141,7 +148,7 @@ public partial class TestRunner
         Check(moved >= 3 && open >= 1, $"only {moved} support spots differ from the home spots, {open} of them open");
 
         // Nobody's ball: everyone but the chasers on its home spot.
-        (store, ball) = SoccerSupportMatch(true);
+        (store, ball, _) = SoccerSupportMatch(true);
         match = store.Soccer;
         Check(match.Possession.Team == -1, $"team {match.Possession.Team} has a loose ball");
         for (int i = 0; i < store.Count; i++)

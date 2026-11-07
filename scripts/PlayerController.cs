@@ -520,7 +520,7 @@ public partial class PlayerController : Node3D
             _avatar?.Attack();
         TurnBody(dt, input);
         _pumpkins ??= GetNodeOrNull<Pumpkins>("../Mobs/Pumpkins");
-        _avatar?.Update(position, BodyHeading, _velocity, !Flying && !_grounded, Crouching, Flying, dt, _pumpkins?.NearestBall(position));
+        _avatar?.Update(position, BodyHeading, _velocity, !Flying && !_grounded, Crouching, Flying, dt, _pumpkins?.LookTarget(position));
 
         ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
     }

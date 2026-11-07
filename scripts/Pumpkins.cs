@@ -201,6 +201,30 @@ public partial class Pumpkins : Node3D
         return pumpkin == null ? null : pumpkin.Body.GlobalPosition;
     }
 
+    /// <summary>Where the ghost is (scene space) while it collects a ball (flies to it, lifts and carries it), else null; <see cref="Ghosts"/> sets it every frame.</summary>
+    public Vector3? Collector { get; set; }
+
+    /// <summary>
+    /// What the players' heads and Death's watch from <paramref name="from"/> (scene space): the ghost while it collects a
+    /// ball (<see cref="Collector"/>), else the nearest ball's centre; null with neither.
+    /// </summary>
+    public Vector3? LookTarget(Vector3 from) => Collector ?? NearestBall(from);
+
+    /// <summary>
+    /// Where the match ball (the first) will be in <paramref name="seconds"/> (scene XZ, <see cref="GhostFlight.Foresee"/>):
+    /// slowing as it rolls, not in the air; null with no ball.
+    /// </summary>
+    public Vector2? Foreseen(float seconds)
+    {
+        if (_pumpkins.Count == 0)
+            return null;
+        RigidBody3D body = _pumpkins[0].Body;
+        Vector3 p = body.GlobalPosition, v = body.LinearVelocity;
+        float gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity");
+        float deceleration = AboveGround(p) > TrapHeight ? 0f : RollResistance * gravity;
+        return GhostFlight.Foresee(new Vector2(p.X, p.Z), new Vector2(v.X, v.Z), deceleration, seconds);
+    }
+
     /// <summary>The ball nearest <paramref name="from"/> (scene space), its centre; null with no ball.</summary>
     public Vector3? NearestBall(Vector3 from)
     {
@@ -307,6 +331,8 @@ public partial class Pumpkins : Node3D
     private void OnOriginShifted(Vector3 shift)
     {
         ShiftDebug(shift);
+        if (Collector is Vector3 collector)
+            Collector = collector - shift;
         _flightFrom -= shift;
         _flightTo -= shift;
         _takerFrom -= shift;
@@ -473,6 +499,11 @@ public partial class Pumpkins : Node3D
             TellBounce(pumpkin, p, (float)delta);
             AssistDribbler(pumpkin);
             Roll(pumpkin.Body, (float)delta);
+            // Bouncing up at a field player's feet, slow enough to control: its first touch traps it, as a catch does.
+            if (!(pumpkin.Trapped > 0f) && pumpkin.Body.LinearVelocity.Y > 0f && AboveGround(pumpkin.Body.GlobalPosition) < TrapHeight
+                && Mobs.Store is MobStore cushion && Target.SoccerActive
+                && SoccerDribble.Cushions(cushion, new Vector2(p.X, p.Z), pumpkin.Body.LinearVelocity, cushion.Soccer.Settings))
+                pumpkin.Trapped = TrapSeconds;
             if (pumpkin.Trapped > 0f)
             {
                 // A caught ball: its bounce off the ground is cut, so it lies still at the catcher's feet at once.

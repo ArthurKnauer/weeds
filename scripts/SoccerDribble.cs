@@ -27,6 +27,13 @@ public static class SoccerDribble
     public const float KickTurnDegrees = 120f, KickPaceShare = 0.85f;
     /// <summary>A chaser makes for a point this share of the control reach short of the ball.</summary>
     public const float ChaseShort = 0.6f;
+    /// <summary>
+    /// How near (m, feet to the ball's centre) a skeleton's body comes to the ball, and a margin: the ball's radius, the body's
+    /// (<see cref="MobKindSettings.Defaults"/>: 0.3 m times the mesh's 1.5; a test keeps them matched) and 0.15 m. A chaser
+    /// against an opponent's dribble makes for the ball's side this near (<see cref="Chase"/>), and an opponent this near
+    /// counts as near as the dribbler holding the ball nearer than a body can come (<see cref="Stealer"/>).
+    /// </summary>
+    public const float StealContact = PumpkinKicks.Radius + 0.45f + 0.15f;
     /// <summary>A dribbler whose kick played out runs on at this share of its speed until it is back to play.</summary>
     public const float CoastShare = 0.8f;
 
@@ -55,6 +62,32 @@ public static class SoccerDribble
     /// </summary>
     public static bool Settled(in KickablePumpkin ball, SoccerSettings s) =>
         ball.RiseSpeed * ball.RiseSpeed <= s.SettleShare * s.SettleShare * SoccerHeader.Gravity * MathF.Max(0f, s.DribbleHeight);
+
+    /// <summary>
+    /// Whether a ball bouncing up off the ground at <paramref name="ball"/> (scene XZ) moving at <paramref name="velocity"/>
+    /// meets a field player's first touch: a playing one that may take it has it within its
+    /// <see cref="SoccerSettings.ControlReach"/> (times its size) in front, no faster against it than
+    /// <see cref="SoccerSettings.ControlSpeed"/>. Its bounce is then cut (<see cref="Pumpkins"/>' trap) and it settles into
+    /// that player's dribble: a lob dropping in front of the feet bounced off out of reach before it was done bouncing
+    /// (<see cref="Settled"/>), even a slow one.
+    /// </summary>
+    public static bool Cushions(MobStore store, Vector2 ball, Vector3 velocity, SoccerSettings s)
+    {
+        if (store.Soccer.Phase == SoccerPhase.Restart)
+            return false;
+        var flat = new Vector2(velocity.X, velocity.Z);
+        for (int i = 0; i < store.Count; i++)
+        {
+            if (store.Role[i] < 0 || store.Goal[i] >= 0 || store.Action[i] is not (MobAction.Chase or MobAction.Play or MobAction.Dribble) || !MayTake(store, i))
+                continue;
+            Vector2 off = ball - store.Position[i];
+            float reach = s.ControlReach * store.Scale[i];
+            if (off.LengthSquared() <= reach * reach && off.Dot(MobBrain.Forward(store.Heading[i])) >= 0f
+                && (flat - store.Velocity[i]).LengthSquared() <= s.ControlSpeed * s.ControlSpeed)
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// The spring's force (N, horizontal) on a ball of <paramref name="mass"/> (kg) at <paramref name="ball"/> (its centre)
@@ -105,11 +138,13 @@ public static class SoccerDribble
     /// <paramref name="ball"/>'s centre, the nearest, if nearer than the dribbler's feet. Feet are the ground point under a player
     /// (<see cref="MobStore.Position"/>), also under a dribbler in a jump: its real feet, up in the air, would be farther from
     /// the ball, and the jump is to protect it (with the ball pulled nearer, <see cref="Ahead"/>). No body has to touch the ball.
+    /// A dribbler holding the ball nearer than a body can come (<see cref="StealContact"/>) counts as that far off: an opponent
+    /// with its body against the ball takes it, where no feet could ever be nearer.
     /// </summary>
     public static int Stealer(MobStore store, int d, in KickablePumpkin ball, SoccerSettings s)
     {
         int team = SoccerTeams.TeamOf(store.Kind[d]), best = -1;
-        float nearest = ball.Position.DistanceSquaredTo(store.Position[d]);
+        float nearest = MathF.Max(ball.Position.DistanceSquaredTo(store.Position[d]), StealContact * StealContact * store.Scale[d] * store.Scale[d]);
         for (int j = 0; j < store.Count; j++)
         {
             int other = SoccerTeams.TeamOf(store.Kind[j]);
@@ -247,7 +282,9 @@ public static class SoccerDribble
     /// <summary>
     /// One step of chaser <paramref name="i"/> (<see cref="MobAction.Chase"/>): to where it meets the first ball of
     /// <paramref name="senses"/> (<see cref="SoccerPlay.Intercept"/>) at <see cref="SoccerSettings.RunSpeed"/> times its pace,
-    /// stopping <see cref="ChaseShort"/> of its reach short of it, facing the ball. False without a field or a ball.
+    /// stopping <see cref="ChaseShort"/> of its reach short of it, facing the ball. Against an opponent's dribble it goes for
+    /// the ball itself (<see cref="StealSpot"/>), to get its feet nearer it than the dribbler's (<see cref="Stealer"/>):
+    /// stopping short behind the dribbler it never could. False without a field or a ball.
     /// </summary>
     public static bool Chase(MobStore store, int i, in MobSenses senses, float dt)
     {
@@ -259,12 +296,40 @@ public static class SoccerDribble
         Vector2 at = store.Position[i];
         float speed = MathF.Max(0f, s.RunSpeed) * SoccerHuman.Pace(store, i);
         float reach = s.ControlReach * store.Scale[i];
-        Vector2 meet = SoccerPlay.Intercept(at, speed, ball, senses.BallDeceleration, senses.BallGravity, ChaseShort * reach, out _);
-        Vector2 to = meet - at;
-        float distance = to.Length(), gap = ChaseShort * reach;
+        int d = IndexOf(store, store.Soccer.Dribbler);
+        Vector2 to;
+        float gap;
+        if (d >= 0 && d != i && Opponents(store, i, d) && ball.Id == store.Soccer.DribbleBall)
+        {
+            to = StealSpot(at, speed, ball.Position, ball.Velocity, MobBrain.Forward(store.Heading[d]), StealContact * store.Scale[i]) - at;
+            gap = 0f;
+        }
+        else
+        {
+            to = SoccerPlay.Intercept(at, speed, ball, senses.BallDeceleration, senses.BallGravity, ChaseShort * reach, out _) - at;
+            gap = ChaseShort * reach;
+        }
+        float distance = to.Length();
         store.Desired[i] = distance > gap ? to / distance * MathF.Min(speed * dt, distance - gap) : Vector2.Zero;
         Turn(store, i, ball.Position - at, s, dt);
         return true;
+    }
+
+    /// <summary>
+    /// Where a chaser at <paramref name="at"/> running at <paramref name="speed"/> goes for a ball dribbled by an opponent
+    /// (scene XZ: the ball at <paramref name="ball"/> moving at <paramref name="velocity"/>, the dribbler facing
+    /// <paramref name="facing"/>): where the ball will be when it gets there, <paramref name="contact"/> m off it on the
+    /// chaser's side, square to the dribbler's way, from behind the ball (the dribbler is in the way there); from in front of
+    /// it, straight at it to that distance.
+    /// </summary>
+    public static Vector2 StealSpot(Vector2 at, float speed, Vector2 ball, Vector2 velocity, Vector2 facing, float contact)
+    {
+        Vector2 ahead = ball + velocity * (at.DistanceTo(ball) / MathF.Max(0.1f, speed));
+        Vector2 off = at - ahead;
+        if (off.Dot(facing) > 0f && off.LengthSquared() > 1e-6f)
+            return ahead + off.Normalized() * contact;
+        Vector2 side = new(-facing.Y, facing.X);
+        return ahead + side * (off.Dot(side) >= 0f ? contact : -contact);
     }
 
     /// <summary>

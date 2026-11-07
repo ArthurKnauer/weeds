@@ -176,6 +176,8 @@ public partial class Ghosts : Node3D
         if (_mesh == null || !(dt > 0f) || Pumpkins.Goals?.Field is not PlayingField field)
         {
             _waiting.Clear();
+            if (_ghost == null || _ghost.Ball < 0)
+                Pumpkins.Collector = null; // time stopped, the ghost collecting: everyone keeps watching it
             return;
         }
         _ghost ??= Create(field);
@@ -183,9 +185,11 @@ public partial class Ghosts : Node3D
         if (ghost.Ball >= 0)
             Retrieve(ghost, field, dt);
         else
-            GhostFlight.Patrol(ref ghost.State, PatrolLoop.Around(field, (Vector2)WorldOrigin.Offset), GroundHeight(ghost.State.Position), dt);
+            GhostFlight.Patrol(ref ghost.State, PatrolLoop.Around(field, (Vector2)WorldOrigin.Offset), GroundHeight(ghost.State.Position), dt,
+                Pumpkins.Foreseen(GhostFlight.WatchSeconds)); // waits off the field where the ball is going
         KeepAboveGround(ghost);
         Place(ghost);
+        Pumpkins.Collector = ghost.Ball >= 0 ? ghost.Node.GlobalPosition : null; // the players and Death watch it collect
         // Sing(ghost); // song disabled at the user's request
         if (ghost.State.Carrying)
             Pumpkins.MoveCarried(ghost.Ball, ghost.Node.GlobalPosition - ghost.Node.GlobalBasis.X.Normalized() * GhostFlight.CarryOffset);

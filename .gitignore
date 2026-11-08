@@ -7,3 +7,6 @@ obj/
 __pycache__/
 # Full-frame screenshots stay local (CLAUDE.md, perf rule); commit JPEGs or crops.
 docs/**/*.png
+
+# Claude Code agent worktrees
+.claude/worktrees/

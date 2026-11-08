@@ -66,15 +66,15 @@ public partial class TestRunner
         }
     }
 
-    [Test("Keyboard assist: tripled shot scatter is bounded to about ±3 m from halfway and scales with range")]
+    [Test("Keyboard assist: default shot scatter is bounded to about ±2.29 m from halfway and scales with range")]
     private static void KeyboardAssistShotScatter()
     {
         var field = new PlayingField(new Vector2(100f, -50f), 0.7f, 105f, 68f);
         var settings = new SoccerSettings();
-        Check(MathF.Abs(settings.HumanShotErrorDegrees - 3f * 1.0912162f) < 1e-5f,
-            "default angle is not three times the original");
+        Check(MathF.Abs(settings.HumanShotErrorDegrees - 2.5f) < 1e-5f,
+            "default angle is not 2.5 degrees");
         float radius = SoccerAssist.ShotUncertainty(field, 0, field.Centre, settings.HumanShotErrorDegrees);
-        Check(MathF.Abs(radius - 3f) < 0.01f, "tripled angle no longer gives about ±3 m from halfway");
+        Check(MathF.Abs(radius - 2.29f) < 0.01f, "default angle no longer gives about ±2.29 m from halfway");
         foreach (int attacks in new[] { 0, 1 })
         {
             Vector2 goal = MobGoalie.GoalOf(field, attacks).Line;

@@ -52,8 +52,8 @@ pass at their feet into a dribble. Holding K always shows a white target moving 
 figure eight across the attacking goal, at any distance and even without possession.
 The loop extends slightly beyond the posts and crossbar, so release timing can send
 a shot wide or high. Releasing K locks the target; power and loft are chosen
-automatically. Each release adds bounded angular error, default ±3.274° horizontally
-and vertically (about ±3 m from halfway, proportionally less close to goal); tune it with
+automatically. Each release adds bounded angular error, default ±2.5° horizontally
+and vertically (about ±2.29 m from halfway, proportionally less close to goal); tune it with
 F7 → Mobs → Soccer → Kicks and decisions → your shot error. Off-screen targets get an
 edge indicator. The goal marker covers the full possible landing area from this
 error, projected onto the goal plane, and grows with range. All aim overlays are

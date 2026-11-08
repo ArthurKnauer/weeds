@@ -183,7 +183,7 @@ public partial class Pumpkins : Node3D
     private float[] _heights = new float[PatchSize * PatchSize];
     /// <summary>
     /// The skeletons' bodies for the pumpkins (capsules from <see cref="Mobs.NearBodies"/>, placed every
-    /// physics step): a pool, the first <see cref="_mobBodyCount"/> in use, each slot's mob id beside it.
+    /// physics step): a pool of <see cref="_mobBodyCount"/>, each slot's mob id beside it (<see cref="PumpkinKicks.NoHitter"/>: off).
     /// </summary>
     private readonly List<AnimatableBody3D> _mobBodies = new();
     private readonly List<CollisionShape3D> _mobColliders = new();
@@ -191,6 +191,9 @@ public partial class Pumpkins : Node3D
     private readonly Dictionary<Node, int> _mobSlots = new();
     private int[] _mobBodyIds = [];
     private int _mobBodyCount;
+    /// <summary>Scratch for <see cref="PlaceMobBodies"/>: each near body's slot, and which slots are in use this step.</summary>
+    private int[] _nearSlot = [];
+    private bool[] _slotTaken = [];
     /// <summary>Pumpkins that flew into a skeleton hard enough since the last frame: the mob's id, where the pumpkin was and its velocity (XZ).</summary>
     private readonly List<(int Mob, Vector2 From, Vector2 Velocity)> _mobHits = new();
     /// <summary>Balls that met a goalie this physics step (<see cref="OnContact"/>), told as bounces in the next frame unless the goalie caught them.</summary>
@@ -452,10 +455,11 @@ public partial class Pumpkins : Node3D
         float height = Mathf.Max(2f * Target.BodyRadius, Target.CurrentEyeHeight);
         if (_playerShape!.Height != height)
             _playerShape.Height = height;
-        _playerBody.GlobalPosition = Target.GlobalPosition + new Vector3(0f, 0.5f * height, 0f);
-        _playerBody.CollisionLayer = Target.SoccerActive ? 0u : 1u;
-        _playerBody.CollisionMask = Target.SoccerActive ? 0u : 1u;
-        PlaceMobBodies();
+        Vector3 playerAt = Target.GlobalPosition + new Vector3(0f, 0.5f * height, 0f);
+        uint playerLayer = Target.SoccerActive || Jumps(_playerBody.GlobalPosition, playerAt, (float)delta) ? 0u : 1u; // a teleport touches nothing (PlaceMobBodies)
+        _playerBody.GlobalPosition = playerAt;
+        _playerBody.CollisionLayer = _playerBody.CollisionMask = playerLayer;
+        PlaceMobBodies((float)delta);
         if (Mobs.Store is MobStore demo)
             PoofFreezeDemo(demo, (float)delta);
         foreach (Pumpkin pumpkin in _pumpkins)
@@ -488,6 +492,9 @@ public partial class Pumpkins : Node3D
             // out much faster than any kick: capped.
             if (pumpkin.Body.LinearVelocity.LengthSquared() > pumpkin.SpeedCap * pumpkin.SpeedCap)
                 pumpkin.Body.LinearVelocity = pumpkin.Body.LinearVelocity.Normalized() * pumpkin.SpeedCap;
+            float spinCap = pumpkin.SpeedCap / PumpkinKicks.Radius; // rolling at its fastest
+            if (pumpkin.Body.AngularVelocity.LengthSquared() > spinCap * spinCap)
+                pumpkin.Body.AngularVelocity = pumpkin.Body.AngularVelocity.Normalized() * spinCap;
             // A front-entry goal stops the same ball for ghost collection.
             Vector3 last = pumpkin.LastPosition;
             pumpkin.LastPosition = p;
@@ -579,48 +586,87 @@ public partial class Pumpkins : Node3D
 
     /// <summary>
     /// Gives the near skeletons within <see cref="MobBodyReach"/> of an unfrozen pumpkin a capsule (their
-    /// <see cref="MobBody"/>, feet to skull) for the pumpkins to bounce off; the pool's other bodies are off.
+    /// <see cref="MobBody"/>, feet to skull) for the pumpkins to bounce off; the pool's other bodies are off. A mob keeps
+    /// the body it had last step, and a body that jumps (<see cref="Jumps"/>: handed to a mob elsewhere, or its mob
+    /// teleported) touches nothing for that step: Godot gives a kinematic body the velocity of its move, and a jump
+    /// into the ball shot it off (3 m in a step: 74 m/s, spinning at 219 rad/s).
     /// </summary>
-    private void PlaceMobBodies()
+    private void PlaceMobBodies(float dt)
     {
         ReadOnlySpan<MobBody> bodies = Mobs.NearBodies;
         ReadOnlySpan<int> mobs = Mobs.NearBodyMobs;
-        int used = 0;
+        if (_nearSlot.Length < bodies.Length)
+            Array.Resize(ref _nearSlot, bodies.Length);
+        Array.Clear(_slotTaken);
+        // The near ones keep their bodies; the rest (-1) take free ones below. -2: not near a pumpkin.
         for (int b = 0; b < bodies.Length; b++)
         {
-            MobBody mob = bodies[b];
-            float reach = mob.Radius + PumpkinKicks.Radius + MobBodyReach;
-            bool near = false;
-            foreach (Pumpkin pumpkin in _pumpkins)
-            {
-                Vector3 p = pumpkin.Body.GlobalPosition;
-                if (!pumpkin.Body.Freeze && new Vector2(p.X, p.Z).DistanceSquaredTo(mob.Centre) < reach * reach)
-                {
-                    near = true;
-                    break;
-                }
-            }
-            if (!near)
+            _nearSlot[b] = -2;
+            if (!NearPumpkin(bodies[b]))
                 continue;
-            if (used == _mobBodies.Count)
+            _nearSlot[b] = Array.IndexOf(_mobBodyIds, mobs[b], 0, _mobBodyCount);
+            if (_nearSlot[b] >= 0)
+                _slotTaken[_nearSlot[b]] = true;
+        }
+        for (int b = 0; b < bodies.Length; b++)
+        {
+            if (_nearSlot[b] != -1)
+                continue;
+            int slot = Array.IndexOf(_slotTaken, false, 0, _mobBodies.Count);
+            if (slot < 0)
+            {
+                slot = _mobBodies.Count;
                 AddMobBody();
-            if (_mobBodyIds.Length < _mobBodies.Count)
-                Array.Resize(ref _mobBodyIds, _mobBodies.Count);
+            }
+            _nearSlot[b] = slot;
+            _slotTaken[slot] = true;
+        }
+        _mobBodyCount = _mobBodies.Count;
+        for (int s = 0; s < _mobBodyCount; s++)
+            if (!_slotTaken[s])
+            {
+                _mobColliders[s].Disabled = true;
+                _mobBodyIds[s] = PumpkinKicks.NoHitter;
+            }
+        for (int b = 0; b < bodies.Length; b++)
+        {
+            int slot = _nearSlot[b];
+            if (slot < 0)
+                continue;
+            MobBody mob = bodies[b];
             float height = Mathf.Max(2f * mob.Radius, mob.Top - mob.Bottom);
-            CapsuleShape3D shape = _mobShapes[used];
+            CapsuleShape3D shape = _mobShapes[slot];
             if (shape.Radius != mob.Radius)
                 shape.Radius = mob.Radius;
             if (shape.Height != height)
                 shape.Height = height;
-            if (_mobColliders[used].Disabled)
-                _mobColliders[used].Disabled = false;
-            _mobBodies[used].GlobalPosition = new Vector3(mob.Centre.X, mob.Bottom + 0.5f * height, mob.Centre.Y);
-            _mobBodyIds[used] = mobs[b];
-            used++;
+            var at = new Vector3(mob.Centre.X, mob.Bottom + 0.5f * height, mob.Centre.Y);
+            AnimatableBody3D body = _mobBodies[slot];
+            bool jumps = Jumps(body.GlobalPosition, at, dt);
+            if (_mobColliders[slot].Disabled != jumps)
+                _mobColliders[slot].Disabled = jumps;
+            body.GlobalPosition = at;
+            _mobBodyIds[slot] = mobs[b];
         }
-        for (int s = used; s < _mobBodyCount; s++)
-            _mobColliders[s].Disabled = true;
-        _mobBodyCount = used;
+    }
+
+    /// <summary>The fastest (m/s) a body by the ball moves on its own: above the human's slide (24 m/s); faster is a jump.</summary>
+    public const float BodyJumpSpeed = 30f;
+
+    /// <summary>Whether a body moved from <paramref name="from"/> to <paramref name="to"/> in a physics step of <paramref name="dt"/> s jumps (<see cref="BodyJumpSpeed"/>).</summary>
+    public static bool Jumps(Vector3 from, Vector3 to, float dt) => from.DistanceSquaredTo(to) > BodyJumpSpeed * BodyJumpSpeed * dt * dt;
+
+    // Whether a mob's body is within reach of an unfrozen pumpkin (MobBodyReach).
+    private bool NearPumpkin(MobBody mob)
+    {
+        float reach = mob.Radius + PumpkinKicks.Radius + MobBodyReach;
+        foreach (Pumpkin pumpkin in _pumpkins)
+        {
+            Vector3 p = pumpkin.Body.GlobalPosition;
+            if (!pumpkin.Body.Freeze && new Vector2(p.X, p.Z).DistanceSquaredTo(mob.Centre) < reach * reach)
+                return true;
+        }
+        return false;
     }
 
     private void AddMobBody()
@@ -631,6 +677,9 @@ public partial class Pumpkins : Node3D
         body.AddChild(collider);
         AddChild(body);
         _mobSlots[body] = _mobBodies.Count;
+        Array.Resize(ref _mobBodyIds, _mobBodies.Count + 1);
+        _mobBodyIds[^1] = PumpkinKicks.NoHitter;
+        Array.Resize(ref _slotTaken, _mobBodies.Count + 1);
         _mobBodies.Add(body);
         _mobColliders.Add(collider);
         _mobShapes.Add(shape);
@@ -650,6 +699,8 @@ public partial class Pumpkins : Node3D
         if (!_mobSlots.TryGetValue(other, out int slot) || slot >= _mobBodyCount)
             return;
         int mob = _mobBodyIds[slot];
+        if (mob == PumpkinKicks.NoHitter)
+            return; // an idle body
         pumpkin.Toucher = mob;
         pumpkin.Touches++;
         if ((mob == pumpkin.LastHitter && pumpkin.SinceFlight < OwnKickSeconds) || mob == pumpkin.Receiver)

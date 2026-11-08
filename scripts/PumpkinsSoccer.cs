@@ -18,8 +18,8 @@ public partial class Pumpkins
     public event Action? MatchReset;
 
     /// <summary>
-    /// A new match: every ball is let go and its goal glow, restart and touches cleared, and the first ball goes back on
-    /// the centre spot (the rest lie where they are). <see cref="Mobs.NewMatch"/> calls it with the mobs' refill.
+    /// A new match: every ball is let go, its goal glow, restart and touches cleared and its motion stopped (speed, spin and
+    /// speed cap, <see cref="Settle"/>), and the first ball goes back on the centre spot (the rest lie where they are). <see cref="Mobs.NewMatch"/> calls it with the mobs' refill.
     /// </summary>
     public void ResetMatch()
     {
@@ -35,15 +35,10 @@ public partial class Pumpkins
                 mesh.Visible = true; // a match reset in mid-poof
             }
             pumpkin.Scoring = -1f;
-            pumpkin.Body.LinearVelocity = pumpkin.Body.AngularVelocity = Vector3.Zero;
             pumpkin.Body.Freeze = false;
-            pumpkin.Velocity = Vector3.Zero;
             pumpkin.Tracked = false;
             pumpkin.PatchBuilt = false;
-            pumpkin.LastHitter = pumpkin.Toucher = pumpkin.Receiver = PumpkinKicks.NoHitter;
-            pumpkin.Touches = 0;
-            pumpkin.Trapped = 0f;
-            pumpkin.Out = default;
+            Settle(pumpkin);
         }
         if (_pumpkins.Count > 0 && Goals?.Field is PlayingField field)
         {
@@ -71,6 +66,9 @@ public partial class Pumpkins
     /// </summary>
     private void FellThrough(Pumpkin pumpkin, Vector3 at)
     {
+        // Rare and easily taken for a teleport (the ball vanishes and poofs onto a restart's spot): told, to find out why.
+        if (!pumpkin.Body.Freeze) // once: frozen under the ground it comes here every step until the poof
+            GD.PushWarning($"Ball {pumpkin.Id} fell through the ground at {WorldOrigin.ToWorld(at)} (world XZ), {-AboveGround(at):F1} m under it, at {pumpkin.Body.LinearVelocity.Length():F1} m/s");
         MobStore? store = Mobs.Store;
         SoccerRestartState? restart = store?.Soccer.Restart;
         if (store == null || Goals?.Field is not PlayingField field || restart!.Active && restart.Ball != pumpkin.Id)
@@ -418,19 +416,32 @@ public partial class Pumpkins
         // Mobs.NewMatch), the next flush came after the server's sync of a still moving ball, which wrote its old
         // place back over this one, and the ball stayed where it was.
         pumpkin.Body.ForceUpdateTransform();
-        pumpkin.Body.LinearVelocity = pumpkin.Body.AngularVelocity = Vector3.Zero;
         pumpkin.Body.Freeze = false;
-        pumpkin.Velocity = Vector3.Zero;
         pumpkin.LastPosition = at;
         pumpkin.Tracked = false;
         pumpkin.PatchBuilt = false;
         BuildPatch(pumpkin);
-        pumpkin.Landed = true;
-        pumpkin.LastHitter = pumpkin.Toucher = pumpkin.Receiver = PumpkinKicks.NoHitter;
-        pumpkin.Touches = 0;
+        Settle(pumpkin);
         pumpkin.Still = RestSeconds;
+    }
+
+    // A ball's motion and play state from before forgotten: at rest, unspun, nobody's, its speed cap back to MaxSpeed.
+    private static void Settle(Pumpkin pumpkin)
+    {
+        RigidBody3D body = pumpkin.Body;
+        body.LinearVelocity = body.AngularVelocity = Vector3.Zero;
+        body.Sleeping = false;
+        pumpkin.Velocity = Vector3.Zero;
+        pumpkin.SpeedCap = MaxSpeed;
+        pumpkin.Landed = true;
+        pumpkin.Lifted = false;
+        pumpkin.SinceBounce = 0f;
         pumpkin.SinceFlight = KickCooldownSeconds;
+        pumpkin.LastHitter = pumpkin.Toucher = pumpkin.Receiver = PumpkinKicks.NoHitter;
+        pumpkin.Keeper = pumpkin.KeeperTried = PumpkinKicks.NoHitter;
+        pumpkin.Touches = 0;
         pumpkin.Trapped = 0f;
+        pumpkin.ToRepick = 0f;
         pumpkin.Out = default;
     }
 

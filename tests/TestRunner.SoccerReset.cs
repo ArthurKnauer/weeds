@@ -70,7 +70,7 @@ public partial class TestRunner
         }
     }
 
-    [Test("Soccer reset: every way a menu picks a team (a kids' menu head, the full menu's \"Play for\") restarts the match as the game runs, real physics and all, in play and in a restart's poof: score 0 : 0, a kick-off, the ball at rest on the centre spot")]
+    [Test("Soccer reset: every way a menu picks a team (a kids' menu head, the full menu's \"Play for\") restarts the match as the game runs, real physics and all, in play and in a restart's poof: score 0 : 0, a kick-off, the ball at rest and unspun on the centre spot")]
     private async Task SoccerMenuTeamPickResets()
     {
         foreach ((string how, bool poof) in new[] { ("kids' menu head", false), ("Play for", false), ("kids' menu head", true), ("Play for", true) })
@@ -95,6 +95,7 @@ public partial class TestRunner
                 Vector2 away = f.At(0.25f, 0.3f);
                 body.GlobalPosition = WorldOrigin.ToScene(away.X, PitchSurface.Current!.Level + PumpkinKicks.Radius + 0.5f, away.Y);
                 body.LinearVelocity = new Vector3(1f, 0f, 0.5f);
+                body.AngularVelocity = new Vector3(30f, 40f, -20f); // spinning hard: a new match stops that too
                 for (int n = 0; n < 20; n++) await NextFrame();
                 if (poof)
                 {
@@ -128,6 +129,7 @@ public partial class TestRunner
                 Check(store.Soccer.Phase == SoccerPhase.KickOff, $"{how}{(poof ? " in a poof" : "")}: the phase is {store.Soccer.Phase}, not a kick-off");
                 Check(at.DistanceTo(f.Centre) < 0.3f, $"{how}{(poof ? " in a poof" : "")}: the ball lies {at.DistanceTo(f.Centre):F1} m from the centre spot");
                 Check(body.LinearVelocity.Length() < 0.3f, $"{how}{(poof ? " in a poof" : "")}: the ball moves at {body.LinearVelocity.Length():F1} m/s");
+                Check(body.AngularVelocity.Length() < 0.5f, $"{how}{(poof ? " in a poof" : "")}: the ball spins at {body.AngularVelocity.Length():F1} rad/s");
             }
             finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
         }
@@ -174,6 +176,65 @@ public partial class TestRunner
             Check(!menu.Visible && mobs.HumanTeam == team, $"the head's press did not reach the menu (menu open {menu.Visible}, team {mobs.HumanTeam}, picked {team})");
             Check(mobs.Store!.Soccer.Phase == SoccerPhase.KickOff, $"the phase is {mobs.Store.Soccer.Phase}, not a kick-off");
             Check(at.DistanceTo(f.Centre) < 0.3f, $"the ball lies {at.DistanceTo(f.Centre):F1} m from the centre spot");
+        }
+        finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
+    }
+
+    // The user's repro (2026-11-08): a new match, the ball lightly tapped, and it spun and flew off far faster than any
+    // kick. The mob bodies by the ball are a pool (Pumpkins.PlaceMobBodies): a body handed from one mob to another
+    // jumped there in one physics step, and Godot gives a kinematic body the velocity of its jump, so a body touching the
+    // ball as it jumped shot it off (in a bare scene, 3 m in a step: 74 m/s, spinning at 219 rad/s). Here one mob stands
+    // against the ball, then leaves as another comes up against its other side: its body is the one the first had.
+    [Test("Soccer ball: a mob body handed from a mob against the ball to one on its other side does not launch or spin it")]
+    private async Task SoccerMobBodyHandOverIsGentle()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            var mobs = main.GetNode<Mobs>("Mobs");
+            var pumpkins = main.GetNode<Pumpkins>("Mobs/Pumpkins");
+            for (int n = 0; n < 12 && (pumpkins.Count == 0 || mobs.Store?.Count == 0); n++) await NextFrame();
+            for (int n = 0; n < 30; n++) await NextFrame();
+            // The game runs on (a disabled scene would take the bodies out of the physics space); the test moves the
+            // mobs before each frame.
+            var body = pumpkins.GetNode<RigidBody3D>("Pumpkin0");
+            MobStore store = mobs.Store!;
+            Vector2 ball = new(body.GlobalPosition.X, body.GlobalPosition.Z);
+            float y = body.GlobalPosition.Y;
+            int a = -1, b = -1;
+            for (int i = 0; i < store.Count && b < 0; i++)
+                if (store.Goal[i] < 0 && store.Id[i] != store.Soccer.HumanId)
+                    if (a < 0) a = i; else b = i;
+            // Touching: the bodies' capsules are the mobs' (MobBody.Of), the same kind for both.
+            float touch = MobBody.Of(store, a, MobKindSettings.Defaults()[(int)store.Kind[a]], store.Position[a]).Radius + PumpkinKicks.Radius - 0.01f;
+            float fastest = 0f, spin = 0f;
+            for (int n = 0; n < 40; n++)
+            {
+                // Everyone else far off: only these two have bodies. They stand still (stunned: no kick, no dribble).
+                for (int i = 0; i < store.Count; i++)
+                    if (store.Position[i].DistanceTo(ball) < 12f)
+                        store.Position[i] = ball + new Vector2(30f + i, 30f);
+                store.Position[a] = n < 20 ? ball + new Vector2(touch, 0f) : ball + new Vector2(40f, -30f);
+                store.Position[b] = n < 20 ? ball + new Vector2(-40f, -30f) : ball - new Vector2(touch, 0f);
+                foreach (int i in new[] { a, b })
+                {
+                    store.GroundHeight[i] = y - PumpkinKicks.Radius; // the pitch is flat
+                    store.Action[i] = MobAction.Stunned;
+                    store.Left[i] = 100f;
+                }
+                await NextFrame();
+                if (n < 20)
+                {
+                    // Still: the ball at rest against a.
+                    body.GlobalPosition = new Vector3(ball.X, y, ball.Y);
+                    body.LinearVelocity = body.AngularVelocity = Vector3.Zero;
+                    continue;
+                }
+                fastest = MathF.Max(fastest, body.LinearVelocity.Length());
+                spin = MathF.Max(spin, body.AngularVelocity.Length());
+            }
+            Check(fastest < 3f && spin < 5f, $"the hand-over shot the ball off at {fastest:F1} m/s, spinning at {spin:F1} rad/s");
         }
         finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
     }

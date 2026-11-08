@@ -51,6 +51,9 @@ public partial class Ghosts : Node3D
     /// <summary>The ghost is drawn this size of its mesh (about 2.8 m): 2.1 m (1.5 times its first size, 2026-11-08).</summary>
     public const float Size = 0.75f;
     public const float BobMetres = 0.15f, BobHz = 0.7f;
+    // Grass shares large GPU draw bounds, so alpha distance sorting cannot order each blade against the ghost.
+    // Its depth prepass still masks nearer blades; draw our alpha colour after its alpha colour, with depth testing on.
+    internal const int AlphaPriority = 1;
 
     /// <summary>How many ghosts fly: 0 until the field is placed, then 1.</summary>
     public int Count => _ghost == null ? 0 : 1;
@@ -155,13 +158,7 @@ public partial class Ghosts : Node3D
     // The ghost, on its loop round the field, beside the field's first long side, flying round it.
     private Ghost Create(PlayingField field)
     {
-        var material = new StandardMaterial3D
-        {
-            AlbedoTexture = _texture,
-            AlbedoColor = Tint(0f),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        };
+        var material = CreateMaterial(_texture, Tint(0f));
         Node3D node = _mesh!.Instantiate<Node3D>();
         foreach (Node child in node.FindChildren("*", nameof(GeometryInstance3D), true, false))
             ((GeometryInstance3D)child).MaterialOverride = material;
@@ -185,6 +182,15 @@ public partial class Ghosts : Node3D
         Place(ghost, 0f);
         return ghost;
     }
+
+    internal static StandardMaterial3D CreateMaterial(Texture2D? texture, Color tint) => new()
+    {
+        AlbedoTexture = texture,
+        AlbedoColor = tint,
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        RenderPriority = AlphaPriority,
+    };
 
     public override void _Process(double delta)
     {

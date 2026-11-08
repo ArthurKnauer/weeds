@@ -54,7 +54,7 @@ public partial class Hud : CanvasLayer
                 _restartHint = restarting;
                 _time = 0f;
                 Hint.Text = restarting
-                    ? "Restart: A/D circle the ball to aim · J pass · hold/release K to kick\nW/S, L and Space wait until play resumes · Esc settings"
+                    ? "Restart: A/D aim left/right · W/S aim up/down · J pass · hold/release K to kick\nEsc settings"
                     : _keyboardHint
                     ? "WASD move · J pass / call for the ball · Hold K to aim, release to shoot · L slide · Space jump/header\nCamera follows the ball; when you have it, the goal · Esc team & settings"
                     : "WASD move · tap LMB to pass, hold to charge and release to kick · RMB slide · mouse aim · Esc team & settings\nSpace jump/header · B ball debug view · F7 tuning · T stop time · F3 stats · F12 screenshot";
@@ -113,10 +113,11 @@ public partial class Hud : CanvasLayer
     }
 }
 
-/// <summary>Screen-space rings stay legible above the grass. The shot crosshair displays the timed goal target.</summary>
+/// <summary>Screen-space rings and the projected goal-plane uncertainty area, all at half opacity.</summary>
 public partial class SoccerAimOverlay : Control
 {
     public PlayerController Player { get; set; } = null!;
+    public override void _Ready() => SelfModulate = new Color(1f, 1f, 1f, 0.5f);
     public override void _Process(double delta) => QueueRedraw();
 
     public override void _Draw()
@@ -135,53 +136,69 @@ public partial class SoccerAimOverlay : Control
         if (mate >= 0 && !match.HumanInput.KickHeld)
         {
             Vector3 at = new(store.Position[mate].X, store.GroundHeight[mate] + 2.3f, store.Position[mate].Y);
-            Marker(camera, at, UiTheme.Accent, "J  PASS", false);
+            Marker(camera, at, UiTheme.Accent);
         }
         if (SoccerHuman.RestartAiming(store, human))
         {
             Vector2 spot = match.Restart.Spot;
-            Vector3 ball = WorldOrigin.ToScene(spot.X, store.GroundHeight[human] + 0.25f, spot.Y);
+            Vector3 ball = Player.SoccerMobs.GetNodeOrNull<Pumpkins>("Pumpkins")?.BallPosition(match.Restart.Ball)
+                ?? WorldOrigin.ToScene(spot.X, (PitchSurface.Current?.Level ?? store.GroundHeight[human]) + PumpkinKicks.Radius, spot.Y);
             Vector2 facing = MobBrain.Forward(store.Heading[human]);
-            Vector3 aim = ball + new Vector3(facing.X, 0f, facing.Y) * 5f;
+            Vector3 aim = ball + SoccerKick.ManualVelocity(facing, match.Restart.AimLoftDegrees, 5f);
             if (!camera.IsPositionBehind(ball) && !camera.IsPositionBehind(aim))
             {
                 Vector2 from = camera.UnprojectPosition(ball), to = camera.UnprojectPosition(aim);
                 DrawLine(from, to, Colors.Black, 5f, true);
                 DrawLine(from, to, Colors.White, 2f, true);
             }
-            Marker(camera, aim, Colors.White, "A/D  AIM", true);
+            Marker(camera, aim, Colors.White);
         }
         Vector3? shot = match.HumanShotAim;
-        if (!match.HumanInput.KickHeld && swinging && receiver == PumpkinKicks.NoHitter
+        if (shot == null && !match.HumanInput.KickHeld && swinging && receiver == PumpkinKicks.NoHitter
             && store.KickTargetHeight[human] is float height)
         {
             Vector2 aim = WorldOrigin.ToWorld(store.KickAim[human]);
             shot = new Vector3(aim.X, height, aim.Y);
         }
-        if ((match.HumanInput.KickHeld || swinging) && shot is Vector3 target)
-            Marker(camera, WorldOrigin.ToScene(target.X, target.Y, target.Z), Colors.White,
-                match.HumanInput.KickHeld ? "RELEASE K" : "K  SHOOT", true);
+        if ((match.HumanInput.KickHeld || swinging) && shot is Vector3 target && Player.SoccerMobs.Goals?.Field is PlayingField field)
+        {
+            ShotArea(camera, WorldOrigin.ToScene(target.X, target.Y, target.Z), field.Across, match.HumanShotRadius);
+        }
     }
 
-    private void Marker(Camera3D camera, Vector3 at, Color colour, string text, bool cross)
+    private void Marker(Camera3D camera, Vector3 at, Color colour)
     {
         if (EdgeIndicator(camera, at, GetViewportRect(), out Vector2 edge, out Vector2 direction))
         {
-            DrawEdgeArrow(edge, direction, colour, text);
+            DrawEdgeArrow(edge, direction, colour);
             return;
         }
         Vector2 p = camera.UnprojectPosition(at);
         DrawCircle(p, 18f, new Color(0f, 0f, 0f, 0.55f));
         DrawArc(p, 16f, 0f, Mathf.Tau, 40, colour, 3f, true);
-        if (cross)
+    }
+
+    private void ShotArea(Camera3D camera, Vector3 centre, Vector2 across, float radius)
+    {
+        if (EdgeIndicator(camera, centre, GetViewportRect(), out Vector2 edge, out Vector2 direction))
         {
-            DrawLine(p - Vector2.Right * 7f, p + Vector2.Right * 7f, colour, 2f, true);
-            DrawLine(p - Vector2.Down * 7f, p + Vector2.Down * 7f, colour, 2f, true);
+            DrawEdgeArrow(edge, direction, Colors.White);
+            return;
         }
-        Font font = ThemeDB.FallbackFont;
-        Vector2 label = p + new Vector2(-34f, -26f);
-        DrawStringOutline(font, label, text, fontSize: 16, size: 5, modulate: Colors.Black);
-        DrawString(font, label, text, fontSize: 16, modulate: colour);
+        Vector3 side = new Vector3(across.X, 0f, across.Y) * radius;
+        Vector3 up = Vector3.Up * radius;
+        Vector3[] corners = [centre - side - up, centre + side - up, centre + side + up, centre - side + up];
+        Vector2[] outline = new Vector2[5];
+        for (int n = 0; n < corners.Length; n++)
+        {
+            if (camera.IsPositionBehind(corners[n])) return;
+            outline[n] = camera.UnprojectPosition(corners[n]);
+        }
+        outline[4] = outline[0];
+        if (radius > 0.0001f)
+            DrawColoredPolygon(outline.AsSpan(0, 4).ToArray(), new Color(1f, 1f, 1f, 0.15f));
+        DrawPolyline(outline, Colors.Black, 4f, true);
+        DrawPolyline(outline, Colors.White, 2f, true);
     }
 
     internal static bool EdgeIndicator(Camera3D camera, Vector3 at, Rect2 viewport, out Vector2 position, out Vector2 direction)
@@ -207,14 +224,10 @@ public partial class SoccerAimOverlay : Control
         return true;
     }
 
-    private void DrawEdgeArrow(Vector2 p, Vector2 direction, Color colour, string text)
+    private void DrawEdgeArrow(Vector2 p, Vector2 direction, Color colour)
     {
         Vector2 side = new(-direction.Y, direction.X);
         DrawCircle(p, 23f, new Color(0f, 0f, 0f, 0.65f));
         DrawColoredPolygon(new[] { p + direction * 18f, p - direction * 12f + side * 11f, p - direction * 12f - side * 11f }, colour);
-        Font font = ThemeDB.FallbackFont;
-        Vector2 label = p - direction * 48f + new Vector2(-30f, 5f);
-        DrawStringOutline(font, label, text, fontSize: 16, size: 5, modulate: Colors.Black);
-        DrawString(font, label, text, fontSize: 16, modulate: colour);
     }
 }

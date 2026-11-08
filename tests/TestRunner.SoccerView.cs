@@ -40,6 +40,48 @@ public partial class TestRunner
         }
     }
 
+    [Test("Soccer view: focus hysteresis rejects noisy boundaries and momentary changes before smoothing")]
+    private static void SoccerViewFocusStability()
+    {
+        var field = new PlayingField(new Vector2(1200f, -600f), 0.8f, 105f, 68f);
+        foreach (int attacks in new[] { 0, 1 })
+        {
+            (Vector2 goal, Vector2 inward) = MobGoalie.GoalOf(field, attacks);
+            Vector2 ball = goal + inward * 30f;
+            var focus = new SoccerViewFocus();
+            Check(!focus.Update(field, attacks, goal + inward * 15f, ball, 0.1f), "one observation switched focus");
+            Check(focus.Update(field, attacks, goal + inward * 15f, ball, 0.2f), "stable context never selected the goal");
+            for (int n = 0; n < 120; n++)
+                Check(focus.Update(field, attacks, ball + inward * (n % 2 == 0 ? -0.2f : 0.2f), ball, 1f / 60f),
+                    "crossing the player/ball boundary chattered between subjects");
+            Check(focus.Update(field, attacks, ball + inward * 5f, ball, 0.1f), "brief loss of context switched focus");
+            Check(focus.Update(field, attacks, goal + inward * 15f, ball, 0.1f), "recovered context was lost");
+            Check(!focus.Update(field, attacks, ball + inward * 5f, ball, 0.5f), "persistently invalid context was retained");
+            focus.Reset();
+            Check(!focus.Goal, "possession/restart reset retained stale goal focus");
+        }
+    }
+
+    [Test("Soccer view: transition pullback fits the ball throughout the selected goal-facing orbit")]
+    private static void SoccerViewTransition()
+    {
+        Vector3 eye = new(4f, 1.6f, -15f), ball = new(0f, 0.6f, -30f), goal = new(0f, 0.5f, 0f);
+        foreach (float aspect in new[] { 16f / 9f, 9f / 16f })
+        {
+            Check(SoccerView.Frame(eye, ball, goal, Vector3.Right, 0.35f, 72f, aspect, out SoccerViewFrame frame), "no destination frame");
+            float yaw = MobBrain.HeadingTo(new Vector2(ball.X - eye.X, ball.Z - eye.Z), 0f) + Mathf.Pi;
+            float pitch = Mathf.DegToRad(-5f);
+            float distance = SoccerView.TransitionDistance(eye, ball, yaw, pitch, frame, 0.35f, 72f, aspect, 1.5f);
+            for (int n = 0; n <= 100; n++)
+            {
+                float t = n / 100f;
+                Check(SoccerView.Fits(ball, eye, yaw + Mathf.AngleDifference(yaw, frame.Yaw) * t,
+                    Mathf.Lerp(pitch, frame.Pitch, t), distance, 0.35f, 72f, aspect, 0.8f, 1.5f),
+                    $"transition lost ball at {t:0.00}");
+            }
+        }
+    }
+
     [Test("Soccer view: framing fits the ball and the entire goal across wide and narrow screens")]
     private static void SoccerViewFraming()
     {
@@ -150,9 +192,15 @@ public partial class TestRunner
                 player.FollowSoccer(store);
                 player.Rotation = player.Rotation with { Y = MobBrain.HeadingTo(ballAt - person, 0f) + Mathf.Pi };
                 Rect2 screen = GetViewport().GetVisibleRect().Grow(-12f);
+                float goalYaw = MobBrain.HeadingTo(goal - person, 0f) + Mathf.Pi;
+                float previousYawError = MathF.Abs(Mathf.AngleDifference(player.Rotation.Y, goalYaw));
                 for (int n = 0; n < 1200; n++)
                 {
                     player.SoccerKeyboardProcess(store, 1f / 60f, true);
+                    float yawError = MathF.Abs(Mathf.AngleDifference(player.Rotation.Y, goalYaw));
+                    Check(yawError <= previousYawError + 0.001f,
+                        $"team {team}: camera reversed toward the ball at step {n}");
+                    previousYawError = yawError;
                     Check(!player.Camera!.IsPositionBehind(ball.GlobalPosition) && screen.HasPoint(player.Camera.UnprojectPosition(ball.GlobalPosition)),
                         $"team {team}: camera lost the ball while framing goal at step {n}");
                 }

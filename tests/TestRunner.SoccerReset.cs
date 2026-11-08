@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Godot;
 
@@ -373,7 +374,163 @@ public partial class TestRunner
         }
     }
 
-    [Test("Soccer reset: A/D aim a human restart and J or K releases it before normal movement and slide return")]
+    [Test("Soccer reset: dribbling over the touchline awards the opponent, even when the ball's previous touch belonged to that opponent")]
+    private async Task SoccerDribbleOutUsesLatestTouch()
+    {
+        foreach (int team in new[] { 0, 1 })
+        {
+            PhysicsScene s = await SoccerPhysicsScene();
+            try
+            {
+                int h = SoccerHuman.Select(s.Store, team), opponent = -1;
+                for (int j = 0; j < s.Store.Count; j++)
+                    if (s.Store.Role[j] >= 0 && SoccerTeams.TeamOf(s.Store.Kind[j]) == 1 - team)
+                    { opponent = j; break; }
+                Vector2 outwards = s.Field.Across;
+                Vector2 start = s.Field.At(0.5f, 1f) - outwards * 1.5f;
+                s.Settings.DribbleAhead = 2.5f; // spring contact without overlapping the player's physical capsule
+                // A pass/header touched it last, then the human takes it without kicking or colliding with it.
+                BallEvents(s)(MobEvent.Of(s.Store, opponent, MobEventKind.Headed) with
+                {
+                    Pumpkin = 0, Mob = s.Store.Id[opponent], Aim = start - s.Offset,
+                });
+                await s.Send(PhysicsScene.Above(start), Vector3.Zero);
+                s.Place(h, start - outwards * s.Settings.DribbleAhead, outwards);
+                s.Store.Soccer.HumanInput = new(outwards * 0.25f, s.Store.Heading[h], 12f, false, false);
+                bool controlled = false;
+                await s.Run(240, n =>
+                {
+                    controlled |= s.Store.Soccer.Dribbler == s.Store.Id[h];
+                    return s.Store.Soccer.Restart.Active;
+                });
+                Check(controlled, $"team {team}: human never controlled the ball before crossing the line");
+                SoccerRestartState r = s.Store.Soccer.Restart;
+                Check(r.Active && r.Kind == SoccerRestartKind.KickIn && r.Team == 1 - team,
+                    $"team {team}: human dribbled out but restart {r.Kind} belongs to team {r.Team}");
+                Check(r.Taker != s.Store.Id[h], $"team {team}: the player who dribbled out was selected as taker");
+            }
+            finally { FreePhysicsScene(s); }
+        }
+    }
+
+    [Test("Soccer reset: scoring preserves a glowing ball's momentum, gravity and collisions until the ghost picks it up")]
+    private async Task SoccerScoredBallKeepsPhysics()
+    {
+        PhysicsScene s = await SoccerPhysicsScene();
+        try
+        {
+            for (int j = 0; j < s.Store.Count; j++)
+                if (s.Store.Goal[j] >= 0)
+                    s.Place(j, s.Field.At(0.25f, 0.1f), s.Field.Along);
+            (Vector2 line, Vector2 inward) = MobGoalie.GoalOf(s.Field, 1);
+            Vector2 start = line + inward * 1f;
+            Vector3 velocity = new(-inward.X * 8f, 0f, -inward.Y * 8f);
+            await s.Send(PhysicsScene.Above(start, 1.5f), velocity);
+            await s.Run(90, n => s.Store.Soccer.Score[0] + s.Store.Soccer.Score[1] > 0);
+            Check(s.Store.Soccer.Score[0] + s.Store.Soccer.Score[1] == 1, "ball never crossed the goal mouth");
+            Check(!s.Body.Freeze && s.Body.CollisionLayer != 0 && s.Body.CollisionMask != 0
+                && s.Body.LinearVelocity.Length() > 4f, "scoring froze the ball or erased its momentum");
+            bool glowing = false;
+            void InspectGlow(Node node)
+            {
+                if (node is GeometryInstance3D { MaterialOverride: StandardMaterial3D material })
+                    glowing |= material.EmissionEnabled && material.EmissionEnergyMultiplier > 0f;
+                foreach (Node child in node.GetChildren()) InspectGlow(child);
+            }
+            InspectGlow(s.Body);
+            Check(glowing, "scored ball did not keep its visible goal glow");
+            Vector3 scoredAt = s.Body.GlobalPosition;
+            await s.Run(12);
+            Check(!s.Body.Freeze && s.Body.GlobalPosition.DistanceTo(scoredAt) > 0.4f,
+                "glowing scored ball stopped moving before ghost collection");
+            Check(s.Store.Soccer.Score[0] + s.Store.Soccer.Score[1] == 1, "moving scored ball scored again");
+            Check(s.Pumpkins.Carry(0) && s.Body.Freeze && s.Body.CollisionMask == 0,
+                "ghost pickup no longer suspends the ball's physics");
+        }
+        finally { FreePhysicsScene(s); }
+    }
+
+    [Test("Soccer reset: another player's restart leaves the human's movement, jump and slide available before, during and after delivery")]
+    private static void SoccerNonTakerKeepsControls()
+    {
+        foreach (int team in new[] { 0, 1 })
+        foreach (string stage in new[] { "waiting", "flying", "delivered" })
+        {
+            MobStore store = SoccerTeamsStore();
+            int h = SoccerHuman.Select(store, 0);
+            var r = SoccerRestart.Plan(SoccerField, SoccerField.Centre, SoccerField.At(0.5f, 1.1f), 1 - team, 7);
+            SoccerRestart.Start(store, r, SoccerOffset);
+            for (int j = 0; j < store.Count; j++)
+                if (j != h && store.Role[j] >= 0 && SoccerTeams.TeamOf(store.Kind[j]) == team)
+                { r.Taker = store.Id[j]; break; }
+            r.Flying = stage == "flying";
+            r.Delivered = stage == "delivered";
+            Check(r.Taker != store.Id[h] && !SoccerHuman.RestartControlsLocked(store.Soccer),
+                $"team {team}, {stage}: a non-taker entered restart aiming");
+            var ball = new KickablePumpkin(7, r.Spot - SoccerOffset, PumpkinState.Resting);
+            var events = new List<MobEvent>();
+            store.Soccer.HumanInput = new(Vector2.Right, store.Heading[h], 3f, true, false, Assisted: true);
+            SoccerHuman.Step(store, h, SoccerSenses(ball), 1f / 60f, events);
+            Check(store.Desired[h].X > 0f && store.KickKind[h] == SoccerKickKind.None && events.Count == 0,
+                $"team {team}, {stage}: normal movement failed or the non-taker could kick");
+            store.Soccer.HumanInput = store.Soccer.HumanInput with { KickHeld = false, JumpPressed = true };
+            SoccerHuman.Step(store, h, SoccerSenses(ball), 1f / 60f, events);
+            Check(SoccerHeader.Jumping(store, h), $"team {team}, {stage}: jump remained locked");
+            store.Jump[h] = 0f;
+            store.Soccer.HumanInput = store.Soccer.HumanInput with { JumpPressed = false, SlidePressed = true };
+            SoccerHuman.Step(store, h, SoccerSenses(ball), 1f / 60f, events);
+            Check(store.Action[h] == MobAction.Slide, $"team {team}, {stage}: slide remained locked");
+        }
+    }
+
+    [Test("Soccer reset: W/S adjust and clamp elevation independently of faster A/D orbit, and K preserves loft and charged power")]
+    private static void SoccerRestartLoftAndCharge()
+    {
+        float quick = 0f, full = 0f;
+        foreach (bool charged in new[] { false, true })
+        {
+            (MobStore store, int h, SoccerRestartState r) = HumanKickIn();
+            Check(r.Taker == store.Id[h], "human is not the restart taker");
+            r.Delivered = true;
+            store.Position[h] = r.Waiting - SoccerOffset;
+            store.Heading[h] = MobBrain.HeadingTo(r.Inward, 0f);
+            Vector2 first = store.Position[h] - (r.Spot - SoccerOffset);
+            var ball = new KickablePumpkin(7, r.Spot - SoccerOffset, PumpkinState.Resting);
+            var senses = SoccerSenses(ball);
+            var events = new List<MobEvent>();
+            store.Soccer.HumanInput = new(Vector2.Zero, store.Heading[h], 3f, false, false,
+                Assisted: true, RestartTurn: 1f, RestartLift: 1f);
+            for (int n = 0; n < 12; n++)
+            {
+                SoccerHuman.Step(store, h, senses, 1f / 60f, events);
+                store.Position[h] += store.Desired[h];
+            }
+            Vector2 last = store.Position[h] - (r.Spot - SoccerOffset);
+            Check(MathF.Abs(first.AngleTo(last)) > Mathf.DegToRad(25f), "A/D orbit is still too slow");
+            Check(MathF.Abs(r.AimLoftDegrees - 21f) < 0.001f, "W did not raise elevation at its configured rate");
+            store.Soccer.HumanInput = store.Soccer.HumanInput with { RestartTurn = 0f };
+            for (int n = 0; n < 120; n++) SoccerHuman.Step(store, h, senses, 1f / 60f, events);
+            Check(r.AimLoftDegrees == 50f, "W did not clamp elevation at 50 degrees");
+            store.Soccer.HumanInput = store.Soccer.HumanInput with { RestartLift = -1f };
+            for (int n = 0; n < 120; n++) SoccerHuman.Step(store, h, senses, 1f / 60f, events);
+            Check(r.AimLoftDegrees == 0f, "S did not lower and clamp elevation");
+            r.AimLoftDegrees = 30f;
+            store.Soccer.HumanInput = store.Soccer.HumanInput with { RestartLift = 0f, KickHeld = true };
+            int ticks = charged ? (int)MathF.Ceiling(store.Soccer.Settings.ChargeSeconds * 60f) + 2 : 1;
+            for (int n = 0; n < ticks; n++) SoccerHuman.Step(store, h, senses, 1f / 60f, events);
+            Check(events.Count == 0, "holding K fired early");
+            store.Soccer.HumanInput = store.Soccer.HumanInput with { KickHeld = false };
+            for (int n = 0; n < 90 && events.Count == 0; n++) SoccerHuman.Step(store, h, senses, 1f / 60f, events);
+            Check(events.Count == 1 && events[0].LoftDegrees == 30f, "K ignored the elevation selected with W/S");
+            if (charged) full = events[0].Speed;
+            else quick = events[0].Speed;
+            float expected = charged ? store.Soccer.Settings.MaxKickSpeed : store.Soccer.Settings.QuickKickSpeed;
+            Check(MathF.Abs(events[0].Speed - expected) < 0.01f, $"K launch speed {events[0].Speed} should be {expected}");
+        }
+        Check(full > quick + 5f, "holding K did not produce a meaningfully stronger restart kick");
+    }
+
+    [Test("Soccer reset: A/D and W/S aim a human restart and J or charged K releases it before normal movement and slide return")]
     private async Task SoccerRestartKeyboardRelease()
     {
         foreach (bool pass in new[] { true, false })
@@ -384,7 +541,7 @@ public partial class TestRunner
                 SoccerRestartState r = PlaceHumanRestart(s);
                 int h = SoccerDribble.IndexOf(s.Store, s.Store.Soccer.HumanId);
                 s.Store.Soccer.HumanInput = new(Vector2.One, s.Store.Heading[h], 3f, false, true,
-                    JumpPressed: true, Assisted: true, RestartTurn: 0.5f);
+                    JumpPressed: true, Assisted: true, RestartTurn: 0.5f, RestartLift: 1f);
                 await s.Run(24);
                 Check(s.Store.Soccer.Restart.Active && s.Body.Freeze && s.Body.CollisionMask == 0,
                     "aiming released the restart ball");
@@ -392,9 +549,12 @@ public partial class TestRunner
                     && s.Store.Action[h] != MobAction.Slide && !SoccerHeader.Jumping(s.Store, h),
                     "restart aiming allowed normal movement, slide or jump");
                 Vector2 facing = MobBrain.Forward(s.Store.Heading[h]);
+                float selectedLoft = r.AimLoftDegrees;
+                Vector3? initialVelocity = null;
+                s.Pumpkins.SoccerKicked += _ => initialVelocity = s.Body.LinearVelocity;
                 s.Store.Soccer.HumanInput = new(Vector2.Zero, s.Store.Heading[h], 3f, !pass, false,
                     PassPressed: pass, Assisted: true);
-                await s.Run(pass ? 1 : 8);
+                await s.Run(pass ? 1 : (int)MathF.Ceiling(s.Settings.ChargeSeconds / PhysicsScene.Dt) + 2);
                 s.Store.Soccer.HumanInput = s.Store.Soccer.HumanInput with { PassPressed = false, KickHeld = false };
                 await s.Run(180, n => !s.Store.Soccer.Restart.Active);
                 Check(!s.Store.Soccer.Restart.Active && !s.Body.Freeze && s.Body.CollisionMask != 0,
@@ -404,6 +564,14 @@ public partial class TestRunner
                 Vector2 velocity = new(s.Body.LinearVelocity.X, s.Body.LinearVelocity.Z);
                 Check(velocity.Length() > 1f && velocity.Normalized().Dot(facing) > 0.7f,
                     $"{(pass ? "J" : "K")} ignored the direction chosen by orbiting the ball");
+                if (!pass)
+                {
+                    Check(s.Body.LinearVelocity.Length() > s.Settings.MaxKickSpeed * 0.94f && s.Body.LinearVelocity.Y > 5f,
+                        $"charged K lost power or W/S elevation in physics: {s.Body.LinearVelocity}");
+                    Check(initialVelocity is Vector3 launched
+                        && launched.Normalized().DistanceTo(SoccerKick.ManualVelocity(facing, selectedLoft, 1f)) < 1e-4f,
+                        "the real charged K launch direction differs from its initial-velocity guide");
+                }
                 s.Store.Soccer.HumanInput = new(Vector2.Right, s.Store.Heading[h], 3f, false, false, Assisted: true);
                 await s.Run(1);
                 Check(s.Store.Desired[h].LengthSquared() > 0f, "normal movement stayed locked after the kick/pass");
@@ -414,6 +582,34 @@ public partial class TestRunner
             }
             finally { FreePhysicsScene(s); }
         }
+    }
+
+    [Test("Soccer reset: manual restart loft is the exact initial velocity angle, never a target-height adjustment")]
+    private async Task SoccerRestartInitialVelocity()
+    {
+        PhysicsScene s = await SoccerPhysicsScene();
+        try
+        {
+            foreach (float loft in new[] { 0f, 12f, 30f, 50f })
+            foreach (float speed in new[] { 22f, 30f })
+            {
+                SoccerRestartState r = PlaceHumanRestart(s);
+                int h = SoccerDribble.IndexOf(s.Store, s.Store.Soccer.HumanId);
+                r.AimLoftDegrees = loft;
+                Vector3 expected = SoccerKick.ManualVelocity(r.Inward, loft, speed);
+                BallEvents(s)(MobEvent.Of(s.Store, h, MobEventKind.Kicked) with
+                {
+                    Pumpkin = 0, Mob = s.Store.Id[h], Aim = r.Spot + r.Inward * 40f - s.Offset,
+                    Kick = SoccerKickKind.Low, Speed = speed, LoftDegrees = loft,
+                    TargetHeight = s.Body.GlobalPosition.Y + 25f, // obsolete auto-target metadata must not bend a manual kick
+                });
+                Vector3 launched = s.Body.LinearVelocity;
+                float actualLoft = Mathf.RadToDeg(Mathf.Atan2(launched.Y, new Vector2(launched.X, launched.Z).Length()));
+                Check(!s.Body.Freeze && launched.DistanceTo(expected) < 1e-4f && MathF.Abs(actualLoft - loft) < 1e-4f,
+                    $"{loft}° guide launched at {actualLoft}° ({launched})");
+            }
+        }
+        finally { FreePhysicsScene(s); }
     }
 
     [Test("Soccer reset: game-start ball keeps normal collisions and can move without a kick")]

@@ -564,6 +564,7 @@ public static class TuningLayout
                 S(nameof(SoccerSettings.QuickKickSpeed), "your quickest charged kick (m/s)"),
                 S(nameof(SoccerSettings.MaxKickSpeed), "strongest kick (m/s)"),
             S(nameof(SoccerSettings.LoftAboveViewDegrees), "your loft above the view (°)"),
+                S(nameof(SoccerSettings.HumanShotErrorDegrees), "your shot error (± degrees)"),
                 S(nameof(SoccerSettings.SwingSeconds), "leg swing (s)"),
                 S(nameof(SoccerSettings.ReactionSeconds), "reaction delay (s)"),
                 S(nameof(SoccerSettings.ShootOpenShare), "goal mouth share open to shoot"),

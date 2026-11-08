@@ -10,6 +10,125 @@ public partial class TestRunner
     // The ball's rolling deceleration (m/s²), as SoccerSenses gives it.
     private const float Roll = 1.2f;
 
+    [Test("Soccer support: attacking runs stay ahead and to the side of an advancing carrier for both teams")]
+    private static void SoccerSupportHumanRuns()
+    {
+        foreach (int attacks in new[] { 0, 1 })
+        foreach (float progress in new[] { 0.5f, 0.65f, 0.8f, 0.9f })
+        {
+            Vector2 ball = SoccerFormation.ToWorld(SoccerField, attacks, new Vector2(progress, 0.5f));
+            Vector2 previous = ball;
+            foreach (SoccerRole role in new[] { SoccerRole.LeftForward, SoccerRole.RightForward })
+            {
+                Check(SoccerSupport.ForwardRun(SoccerField, attacks, role, ball, previous, [], [ball],
+                    new SoccerSettings(), Roll, out Vector2 spot), "no diagonal attacking run found");
+                Vector2 t = SoccerFormation.ToTeam(SoccerField, attacks, spot);
+                Check((t.X - progress) * SoccerField.Length > 1f && MathF.Abs(t.Y - 0.5f) * SoccerField.Width >= 6f,
+                    "forward waits behind or in the carrier's path");
+                Check(InBandAndField(attacks, role, spot, new SoccerSettings()), "attacking run left the pitch or role band");
+                float sign = role == SoccerRole.LeftForward ? -1f : 1f;
+                Check((t.Y - 0.5f) * sign > 0f, "both forwards chose the same side");
+                previous = spot;
+            }
+        }
+        // All candidate spaces occupied: do not promise a safe run through a marker.
+        var marked = new System.Collections.Generic.List<Vector2>();
+        Vector2 centre = SoccerField.Centre;
+        for (int a = 0; a < 3; a++)
+        for (int w = 0; w < 3; w++)
+            marked.Add(SoccerFormation.ToWorld(SoccerField, 0, new Vector2(0.5f + (8f + a * 4f) / SoccerField.Length,
+                0.5f - (8f + w * 4f) / SoccerField.Width)));
+        Check(!SoccerSupport.ForwardRun(SoccerField, 0, SoccerRole.LeftForward, centre, centre, marked.ToArray(), [],
+            new SoccerSettings(), Roll, out _), "attacker selected a marked run");
+    }
+
+    [Test("Soccer support: forwards can overtake the human carrier while defenders retain their normal speed")]
+    private static void SoccerSupportHumanPace()
+    {
+        foreach (int team in new[] { 0, 1 })
+        {
+            MobStore store = SoccerTeamsStore();
+            int h = SoccerHuman.Select(store, team), f = -1, d = -1;
+            int attacks = SoccerTeams.Attacks(team);
+            for (int i = 0; i < store.Count; i++)
+                if (store.Role[i] >= 0 && SoccerTeams.TeamOf(store.Kind[i]) == team)
+                {
+                    if (store.Role[i] == (int)SoccerRole.LeftForward) f = i;
+                    if (store.Role[i] == (int)SoccerRole.LeftBack) d = i;
+                }
+            Check(f >= 0 && d >= 0, "missing formation players");
+            store.Soccer.Phase = SoccerPhase.Play;
+            store.Soccer.Restart.Clear();
+            store.Soccer.Dribbler = store.Id[h];
+            store.Soccer.Ball = SoccerFormation.ToWorld(SoccerField, attacks, new Vector2(0.65f, 0.5f));
+            Vector2 forward = -MobGoalie.GoalOf(SoccerField, attacks).Inward;
+            Vector2 side = forward.Rotated(Mathf.Pi * 0.5f);
+            store.Position[h] = store.Soccer.Ball - SoccerOffset;
+            store.Velocity[h] = forward * (store.Soccer.Settings.RunSpeed * SoccerHuman.Pace(store, h));
+            foreach (int i in new[] { f, d })
+            {
+                store.Position[i] = store.Position[h] - forward * 10f + side * 12f;
+                store.Spot[i] = store.Position[i] + SoccerOffset + forward * 25f;
+                store.Left[i] = 0f;
+            }
+            const float dt = 1f / 60f;
+            MobSenses senses = SoccerSenses(default);
+            SoccerTeams.Move(store, f, senses, dt);
+            SoccerTeams.Move(store, d, senses, dt);
+            float carrierSpeed = store.Velocity[h].Length();
+            Check(store.Desired[f].Length() / dt > carrierSpeed * 1.1f, "supporting forward cannot catch the faster human");
+            Check(store.Desired[d].Length() / dt < carrierSpeed, "support boost also sped up defenders");
+            store.Soccer.Dribbler = PumpkinKicks.NoHitter;
+            SoccerTeams.Move(store, f, senses, dt);
+            Check(store.Desired[f].Length() / dt < carrierSpeed, "forward retained the boost without the human's possession");
+        }
+    }
+
+    [Test("Soccer support: a forward starting behind the human catches up and offers a pass near the enemy goal")]
+    private static void SoccerSupportAdvancingHuman()
+    {
+        foreach (int team in new[] { 0, 1 })
+        {
+            MobStore store = SoccerTeamsStore();
+            MobKindSettings[] kinds = MobKindSettings.Defaults();
+            int human = SoccerHuman.Select(store, team), attacks = SoccerTeams.Attacks(team);
+            Vector2 forward = -MobGoalie.GoalOf(SoccerField, attacks).Inward;
+            store.Soccer.Phase = SoccerPhase.Play;
+            store.Soccer.Restart.Clear();
+            store.Soccer.HumanStart = false;
+            for (int i = 0; i < store.Count; i++)
+            {
+                if (SoccerTeams.TeamOf(store.Kind[i]) != team)
+                    store.Position[i] = SoccerFormation.ToWorld(SoccerField, attacks, new Vector2(0.2f, 0.05f)) - SoccerOffset;
+                else if (store.Role[i] is (int)SoccerRole.LeftForward or (int)SoccerRole.RightForward)
+                    store.Position[i] = SoccerFormation.ToWorld(SoccerField, attacks,
+                        new Vector2(0.48f, store.Role[i] == (int)SoccerRole.LeftForward ? 0.35f : 0.65f)) - SoccerOffset;
+            }
+            const float dt = 1f / 60f;
+            for (int n = 0; n < 240; n++)
+            {
+                store.Position[human] = SoccerFormation.ToWorld(SoccerField, attacks, new Vector2(0.55f + 0.35f * n / 239f, 0.5f)) - SoccerOffset;
+                store.Heading[human] = MobBrain.HeadingTo(forward, 0f);
+                store.Soccer.HumanInput = new(forward, store.Heading[human], 3f, false, false);
+                store.Soccer.Dribbler = store.Id[human];
+                store.Soccer.DribbleBall = 7;
+                var ball = new KickablePumpkin(7, store.Position[human] + forward * 1.2f, PumpkinState.Resting,
+                    LastHitter: store.Id[human]);
+                MobBrain.Decide(store, kinds, SoccerSenses(ball), dt);
+                for (int i = 0; i < store.Count; i++)
+                    if (i != human) { store.Velocity[i] = store.Desired[i] / dt; store.Position[i] += store.Desired[i]; }
+            }
+            bool offered = false;
+            for (int i = 0; i < store.Count; i++)
+                if (SoccerTeams.TeamOf(store.Kind[i]) == team && store.Role[i] is (int)SoccerRole.LeftForward or (int)SoccerRole.RightForward)
+                {
+                    Vector2 at = SoccerFormation.ToTeam(SoccerField, attacks, store.Position[i] + SoccerOffset);
+                    offered |= (at.X - 0.9f) * SoccerField.Length >= 1f && MathF.Abs(at.Y - 0.5f) * SoccerField.Width >= 6f;
+                }
+            Check(offered, $"team {team}: neither forward got ahead to offer a diagonal pass near goal");
+        }
+    }
+
     // Whether `spot` (world XZ) of `role`, attacking goal `attacks`, lies in its band and the field's margin.
     private static bool InBandAndField(int attacks, SoccerRole role, Vector2 spot, SoccerSettings s)
     {

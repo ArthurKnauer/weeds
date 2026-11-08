@@ -40,6 +40,28 @@ public static class SoccerAssist
         return (offset + Vector3.Up * fall) / MathF.Max(travel, 1e-5f);
     }
 
+    /// <summary>Half-width and half-height of the possible landing area in the goal plane.</summary>
+    public static float ShotUncertainty(PlayingField field, int attacks, Vector2 ball, float angleDegrees)
+    {
+        Vector2 goal = MobGoalie.GoalOf(field, attacks).Line;
+        float range = MathF.Abs((goal - ball).Dot(field.Along));
+        return range * Mathf.Tan(Mathf.DegToRad(Math.Clamp(angleDegrees, 0f, 20f)));
+    }
+
+    /// <summary>Lock one bounded angular error on release. The resulting miss grows with range;
+    /// it can miss outside the goal and is never clamped back into the scoring area.</summary>
+    public static Vector3 ScatterShot(PlayingField field, int attacks, Vector2 ball, Vector3 target,
+        float angleDegrees, ref uint rng)
+    {
+        float angle = Mathf.DegToRad(Math.Clamp(angleDegrees, 0f, 20f));
+        if (angle <= 0f) return target;
+        Vector2 goal = MobGoalie.GoalOf(field, attacks).Line;
+        float range = MathF.Abs((goal - ball).Dot(field.Along));
+        float across = range * Mathf.Tan(MobRandom.Range(ref rng, -angle, angle));
+        float up = range * Mathf.Tan(MobRandom.Range(ref rng, -angle, angle));
+        return target + new Vector3(field.Across.X * across, up, field.Across.Y * across);
+    }
+
     public static void UpdateShotTarget(MobStore store, int i, in MobSenses senses, float dt)
     {
         SoccerMatch match = store.Soccer;
@@ -47,31 +69,41 @@ public static class SoccerAssist
         {
             match.HumanHeld += dt;
             if (senses.Field is PlayingField field)
+            {
                 match.HumanShotAim = ShotTarget(field, SoccerTeams.Attacks(SoccerTeams.TeamOf(store.Kind[i])),
                     PitchSurface.Current?.Level ?? store.GroundHeight[i], match.HumanHeld);
+                Vector2 ball = senses.BallSpan.Length > 0 ? senses.BallSpan[0].Position : store.Position[i];
+                match.HumanShotRadius = ShotUncertainty(field, SoccerTeams.Attacks(SoccerTeams.TeamOf(store.Kind[i])),
+                    ball + senses.WorldOffset, match.Settings.HumanShotErrorDegrees);
+            }
         }
         else if (!MobBrain.Swinging(store, i) && store.KickKind[i] == SoccerKickKind.None)
             match.HumanShotAim = null;
     }
 
-    /// <summary>Prefer the safe receiver closest to goal; an optional cone restricts restart passes to the aimed direction.</summary>
+    /// <summary>Prefer safe receivers in front of the player, then attacking progress and alignment. A cone restricts restart passes.</summary>
     public static bool Pass(in SoccerSituation situation, SoccerSettings settings, ReadOnlySpan<int> ids,
         int previous, out SoccerKickPlan plan, out int receiver, float coneDegrees = 180f)
     {
         plan = default;
         receiver = PumpkinKicks.NoHitter;
         float best = float.NegativeInfinity;
+        bool bestInFront = false;
         Vector2 goal = MobGoalie.GoalOf(situation.Field, situation.Attacks).Line;
         for (int m = 0; m < situation.Mates.Length; m++)
         {
             if (coneDegrees < 180f
-                && MathF.Abs(situation.Facing.AngleTo(situation.Mates[m].At - situation.Ball)) > Mathf.DegToRad(coneDegrees)) continue;
+                && MathF.Abs(situation.Facing.AngleTo(situation.Mates[m].At - situation.Kicker)) > Mathf.DegToRad(coneDegrees)) continue;
             if (!SoccerPassing.TryReceiver(situation, settings, m, out SoccerKickPlan pass)) continue;
-            float score = -situation.Mates[m].At.DistanceTo(goal);
+            Vector2 direction = (situation.Mates[m].At - situation.Kicker).Normalized();
+            float alignment = situation.Facing.Dot(direction);
+            bool inFront = alignment > 0f;
+            float score = -situation.Mates[m].At.DistanceTo(goal) + alignment * 8f;
             if (ids[m] == previous) score += 0.5f;
-            if (score > best)
+            if ((inFront && !bestInFront) || (inFront == bestInFront && score > best))
             {
                 best = score;
+                bestInFront = inFront;
                 receiver = ids[m];
                 plan = pass with { Receiver = m };
             }
@@ -92,7 +124,7 @@ public static class SoccerAssist
         Span<SoccerPlayer> mates = stackalloc SoccerPlayer[store.Count], opponents = stackalloc SoccerPlayer[store.Count];
         Span<int> ids = stackalloc int[store.Count];
         SoccerSituation situation = SoccerDribble.Gather(store, i, senses, field, b.Position,
-            MobBrain.Forward(SoccerHuman.RestartAiming(store, i) ? store.Heading[i] : match.HumanInput.Heading),
+            SoccerPassing.Intention(store, i),
             SoccerTeams.TeamOf(store.Kind[i]), false, mates, ids, opponents, physicalOpponents: true);
         float cone = SoccerHuman.RestartAiming(store, i) ? settings.TapPassConeDegrees : 180f;
         if (Pass(situation, settings, ids, previous, out SoccerKickPlan pass, out int receiver, cone))

@@ -210,6 +210,9 @@ public sealed class SoccerSettings
     public float QuickKickSpeed { get; set; } = 22f;
     /// <summary>The human's charged kick leaves this many degrees above the view's pitch (PlayerSoccer), kept within 0 … 50°.</summary>
     public float LoftAboveViewDegrees { get; set; } = 10f;
+    /// <summary>Human assisted shots: uniform error within ± this angle on each goal-plane axis,
+    /// sampled once on release. Three times the original angle, about ±3 m from halfway on a 105 m pitch.</summary>
+    public float HumanShotErrorDegrees { get; set; } = 3f * 1.0912162f;
     public float SwingSeconds { get; set; } = 0.5f;
     public float LowKickDegrees { get; set; } = 3f;
     public float PassArriveSpeed { get; set; } = 4f;

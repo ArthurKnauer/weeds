@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Meadow.Tests;
@@ -9,6 +10,64 @@ namespace Meadow.Tests;
 public partial class TestRunner
 {
     private const float GhostDt = 1f / 60f;
+
+    [Test("Ghost: alpha colour follows large grass draws while foreground foliage and opaque surfaces retain depth occlusion")]
+    private async Task GhostAlphaDepthOrdering()
+    {
+        var viewport = new SubViewport
+        {
+            Size = new Vector2I(128, 128), OwnWorld3D = true,
+            Msaa3D = Viewport.Msaa.Msaa4X, RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+        };
+        AddChild(viewport);
+        try
+        {
+            viewport.AddChild(new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = 4f, Current = true });
+            var grass = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Green,
+                Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            };
+            var blades = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                Mesh = new QuadMesh { Size = Vector2.One }, InstanceCount = 2 };
+            blades.SetInstanceTransform(0, new Transform3D(Basis.Identity.Scaled(new Vector3(4f, 4f, 1f)), new Vector3(0f, 0f, -8f)));
+            blades.SetInstanceTransform(1, new Transform3D(Basis.Identity.Scaled(new Vector3(0.6f, 4f, 1f)), new Vector3(-1f, 0f, -2f)));
+            // Like the GPU grass: one draw spans near and far geometry, whose sorting centre is near the camera.
+            viewport.AddChild(new MultiMeshInstance3D { Multimesh = blades, MaterialOverride = grass,
+                CustomAabb = new Aabb(new Vector3(-20f, -20f, -30f), new Vector3(40f, 40f, 60f)) });
+            viewport.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.6f, 4f) },
+                Position = new Vector3(1f, 0f, -2f), MaterialOverride = new StandardMaterial3D
+                { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Red } });
+            var material = Ghosts.CreateMaterial(null, new Color(1f, 1f, 1f, 0.5f));
+            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            var ghost = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(3f, 3f) },
+                Position = new Vector3(0f, 0f, -4f), MaterialOverride = material, Visible = false };
+            viewport.AddChild(ghost);
+            async Task<Image> Capture(string suffix)
+            {
+                for (int n = 0; n < 3; n++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                Image image = viewport.GetTexture().GetImage();
+                if (CommandLine.Value("--ghost-capture") is string path) image.SavePng(path + suffix + ".png");
+                return image;
+            }
+            using Image reference = await Capture("-occluders");
+            ghost.Visible = true;
+            material.RenderPriority = 0;
+            using Image before = await Capture("-before");
+            material.RenderPriority = Ghosts.AlphaPriority;
+            using Image after = await Capture("-after");
+            Check(before.GetPixel(64, 64).R < 0.1f, "test did not reproduce distant grass overwriting the ghost");
+            Check(after.GetPixel(64, 64).R > 0.5f, "distant grass still overwrites the ghost");
+            foreach (int x in new[] { 32, 96 })
+            {
+                Color actual = after.GetPixel(x, 64), expected = reference.GetPixel(x, 64);
+                Check(MathF.Abs(actual.R - expected.R) + MathF.Abs(actual.G - expected.G) + MathF.Abs(actual.B - expected.B) < 0.02f,
+                    x == 32 ? "ghost draws through foreground foliage" : "ghost draws through opaque terrain");
+            }
+        }
+        finally { viewport.QueueFree(); }
+    }
 
     [Test("Ghost: nearly parallel upright targets stay finite and normalized over long flights")]
     private static void GhostNearlyParallelUp()

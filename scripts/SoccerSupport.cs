@@ -46,6 +46,44 @@ public static class SoccerSupport
     /// <summary>Whether <paramref name="role"/> looks for a support spot when its team has the ball: midfielders and forwards.</summary>
     public static bool Supports(SoccerRole role) => SoccerFormation.LineOf(role) != SoccerLine.Defence;
 
+    /// <summary>A forward offers a diagonal run ahead of the human carrier, on its own side of the pitch.
+    /// Unlike formation-relative spots, these candidates keep moving ahead as the carrier advances.
+    /// Occupied spots and blocked passing lanes still veto the run.</summary>
+    public static bool ForwardRun(PlayingField field, int attacks, SoccerRole role, Vector2 ball, Vector2 previous,
+        ReadOnlySpan<Vector2> opponents, ReadOnlySpan<Vector2> taken, SoccerSettings s, float deceleration, out Vector2 spot)
+    {
+        spot = previous;
+        if (SoccerFormation.LineOf(role) != SoccerLine.Attack) return false;
+        Vector2 b = SoccerFormation.ToTeam(field, attacks, ball);
+        float side = role == SoccerRole.LeftForward ? -1f : 1f;
+        float best = float.NegativeInfinity;
+        Span<SoccerPlayer> players = opponents.Length <= MaxOpponents ? stackalloc SoccerPlayer[opponents.Length] : new SoccerPlayer[opponents.Length];
+        Players(opponents, s, players);
+        for (int a = 0; a < 3; a++)
+        for (int w = 0; w < 3; w++)
+        {
+            Vector2 candidate = SoccerFormation.ToWorld(field, attacks, new Vector2(
+                MathF.Min(b.X + (8f + a * 4f) / field.Length, 1f - MathF.Max(6f, s.FieldMarginMeters) / field.Length),
+                b.Y + side * (8f + w * 4f) / field.Width));
+            candidate = Keep(field, attacks, role, candidate, s);
+            Vector2 t = SoccerFormation.ToTeam(field, attacks, candidate);
+            float ahead = (t.X - b.X) * field.Length, width = MathF.Abs(t.Y - b.Y) * field.Width;
+            float distance = candidate.DistanceTo(ball);
+            if (ahead < 1f || width < 6f || distance < MathF.Max(0f, s.SupportMinMeters)
+                || distance > MathF.Max(s.SupportMinMeters, s.SupportMaxMeters)
+                || Crowded(candidate, taken, MathF.Max(0f, s.SupportSpacingMeters))
+                || SoccerPlay.Marked(candidate, players, s.MarkedMeters)) continue;
+            float margin = Open(ball, candidate, players, s, deceleration);
+            if (margin < MathF.Max(0f, s.SupportMarginSeconds)) continue;
+            float score = ahead / 10f - width / 30f + MathF.Min(margin, 1f)
+                + (candidate.DistanceTo(previous) < StickMeters ? StickWeight : 0f);
+            if (score <= best) continue;
+            best = score;
+            spot = candidate;
+        }
+        return float.IsFinite(best);
+    }
+
     /// <summary>
     /// How many seconds a low pass from <paramref name="from"/> to <paramref name="to"/> (leaving fast enough to arrive with
     /// <see cref="SoccerSettings.PassArriveSpeed"/> left, the ball slowing by <paramref name="deceleration"/>) beats the soonest of

@@ -5,14 +5,15 @@ using Godot;
 namespace Meadow;
 
 public readonly record struct SoccerHumanInput(Vector2 Move, float Heading, float LoftDegrees, bool KickHeld, bool SlidePressed,
-    bool JumpPressed = false, bool PassPressed = false, bool Assisted = false, float RestartTurn = 0f);
+    bool JumpPressed = false, bool PassPressed = false, bool Assisted = false, float RestartTurn = 0f, float RestartLift = 0f);
 
 /// <summary>Input drives a normal formation slot; the rig, ball, tackle, stun and restart rules are shared with NPCs.</summary>
 public static class SoccerHuman
 {
-    public const float RestartOrbitDegrees = 45f;
+    public const float RestartOrbitDegrees = 150f, RestartLiftDegrees = 45f, RestartDefaultLoftDegrees = 12f;
+    /// <summary>Only the human taking an out-of-play restart enters its stationary aiming controls.</summary>
     public static bool RestartControlsLocked(SoccerMatch match) =>
-        match.Restart.Active && match.Restart.Kind != SoccerRestartKind.Centre;
+        match.Restart.Active && match.Restart.Kind != SoccerRestartKind.Centre && match.Restart.Taker == match.HumanId;
 
     public static bool RestartAiming(MobStore store, int i) => RestartControlsLocked(store.Soccer)
         && store.Soccer.Restart.Delivered && !store.Soccer.Restart.Flying
@@ -107,16 +108,18 @@ public static class SoccerHuman
             if (restartAim && !MobBrain.Swinging(store, i)
                 && !(store.KickKind[i] != SoccerKickKind.None && store.KickAimMob[i] >= 0))
             {
+                match.Restart.AimLoftDegrees = Math.Clamp(match.Restart.AimLoftDegrees
+                    + Math.Clamp(input.RestartLift, -1f, 1f) * RestartLiftDegrees * dt, 0f, 50f);
                 Vector2 ball = match.Restart.Spot - senses.WorldOffset;
                 Vector2 off = store.Position[i] - ball;
                 if (off.LengthSquared() < 1e-5f) off = -match.Restart.Inward;
                 if (input.RestartTurn != 0f || MathF.Abs(off.Length() - SoccerRestart.WaitingBehind) > 0.05f)
                 {
-                    off = off.Normalized().Rotated(-Math.Clamp(input.RestartTurn, -1f, 1f)
+                    off = off.Normalized().Rotated(Math.Clamp(input.RestartTurn, -1f, 1f)
                         * Mathf.DegToRad(RestartOrbitDegrees) * dt) * SoccerRestart.WaitingBehind;
                     orbitStep = ball + off - store.Position[i];
                 }
-                input = input with { Heading = MobBrain.HeadingTo(-off, store.Heading[i]) };
+                input = input with { Heading = MobBrain.HeadingTo(-off, store.Heading[i]), LoftDegrees = match.Restart.AimLoftDegrees };
             }
         }
         else if (input.Assisted) SoccerAssist.UpdateShotTarget(store, i, senses, dt);
@@ -134,7 +137,7 @@ public static class SoccerHuman
         }
         store.Desired[i] = restartLocked ? orbitStep : input.Move.LimitLength(1f) * (s.RunSpeed * SoccerHuman.Pace(store, i) * dt);
         // Out-of-play restarts accept only their taker's pass/kick after delivery.
-        bool mayKick = (!restartLocked || restartAim)
+        bool mayKick = (!match.Restart.Active || match.Restart.Kind == SoccerRestartKind.Centre || restartAim)
             && (match.Phase != SoccerPhase.KickOff || (match.KickOffReady && SoccerTeams.TeamOf(store.Kind[i]) == match.KickingTeam));
         if (input.JumpPressed)
             SoccerHeader.Begin(store, i);
@@ -194,17 +197,13 @@ public static class SoccerHuman
         {
             if (OwnsBall(store, i) && match.HumanPassReceiver != PumpkinKicks.NoHitter && found is KickablePumpkin b)
             {
-                SoccerKick.Plan(store, i, match.HumanPassPlan, match.HumanPassReceiver, b.Position, senses.WorldOffset, s, safePass: !restartAim);
-                store.ChargeLength[i] = 0f; // start as soon as the foot and ball face the selected target
+                SoccerPassing.PlayImmediate(store, i, senses, b, match.HumanPassPlan, match.HumanPassReceiver, events);
             }
             else if (restartAim && found is KickablePumpkin restartBall)
             {
                 Vector2 aim = restartBall.Position + senses.WorldOffset + MobBrain.Forward(input.Heading) * 15f;
-                SoccerKick.Plan(store, i, new SoccerKickPlan(SoccerKickKind.Low, aim, s.QuickKickSpeed),
-                    PumpkinKicks.NoHitter, restartBall.Position, senses.WorldOffset, s);
-                store.ChargeLength[i] = 0f;
-                store.SwingLength[i] = MathF.Max(0.1f, s.SwingSeconds);
-                store.SwingLeft[i] = store.SwingLength[i];
+                SoccerPassing.PlayImmediate(store, i, senses, restartBall,
+                    new SoccerKickPlan(SoccerKickKind.Low, aim, MathF.Max(s.QuickKickSpeed, SoccerPassing.ArriveSpeed)), PumpkinKicks.NoHitter, events);
             }
             match.HumanHeld = 0f;
         }
@@ -233,7 +232,18 @@ public static class SoccerHuman
                 Vector2 ballAt = found?.Position ?? store.Position[i] + MobBrain.Forward(input.Heading);
                 Vector2 aim = store.Position[i] + MobBrain.Forward(input.Heading) * 40f + senses.WorldOffset;
                 Vector3? target = input.Assisted && !restartLocked ? match.HumanShotAim : null;
-                if (target is Vector3 at) aim = new Vector2(at.X, at.Z);
+                if (target is Vector3 at)
+                {
+                    if (senses.Field is PlayingField shotField)
+                    {
+                        match.HumanShotRadius = SoccerAssist.ShotUncertainty(shotField,
+                            SoccerTeams.Attacks(SoccerTeams.TeamOf(store.Kind[i])), ballAt + senses.WorldOffset, s.HumanShotErrorDegrees);
+                        at = SoccerAssist.ScatterShot(shotField, SoccerTeams.Attacks(SoccerTeams.TeamOf(store.Kind[i])),
+                            ballAt + senses.WorldOffset, at, s.HumanShotErrorDegrees, ref store.Rng[i]);
+                    }
+                    target = at;
+                    aim = new Vector2(at.X, at.Z);
+                }
                 SoccerKick.Plan(store, i, new SoccerKickPlan(SoccerKickKind.Low, aim, speed), PumpkinKicks.NoHitter,
                     ballAt, senses.WorldOffset, s);
                 store.KickAngle[i] = target == null ? input.LoftDegrees : -1f;

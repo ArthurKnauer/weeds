@@ -25,6 +25,15 @@ public static class SoccerKick
     /// <summary>A charged kick whose ball doesn't come within reach and cone this long (s) after the wind-up is given up.</summary>
     public const float GiveUpSeconds = 1.5f;
 
+    /// <summary>Explicit launch direction and speed, without a target-height or range correction.
+    /// Shared by the manual kick and its initial-velocity guide.</summary>
+    public static Vector3 ManualVelocity(Vector2 direction, float loftDegrees, float speed)
+    {
+        direction = direction.Normalized();
+        float angle = Mathf.DegToRad(Math.Clamp(loftDegrees, 0f, 50f));
+        return new Vector3(direction.X * Mathf.Cos(angle), Mathf.Sin(angle), direction.Y * Mathf.Cos(angle)) * speed;
+    }
+
     /// <summary>
     /// Plans <paramref name="plan"/> (world XZ) for mob <paramref name="i"/>, the ball at <paramref name="ball"/> (scene XZ),
     /// for receiver <paramref name="receiver"/> (a mob id, or <see cref="PumpkinKicks.NoHitter"/>): its aim turned about the

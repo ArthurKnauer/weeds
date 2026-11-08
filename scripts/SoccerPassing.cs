@@ -1,13 +1,59 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace Meadow;
 
-/// <summary>Assisted passes share one trajectory check, from selection through contact and the receiver's first touch.</summary>
+/// <summary>Assisted passes share one fast ground trajectory, from selection through contact and the receiver's first touch.</summary>
 public static class SoccerPassing
 {
     public const float CallSeconds = 4f;
-    public const float InterceptHeight = 2.8f;
+    /// <summary>Assisted passes arrive fast enough to beat a running player; their named receiver cushions the first touch.</summary>
+    public const float ArriveSpeed = 18f;
+
+    /// <summary>Choose in the direction requested now, before the avatar's turn animation catches up.</summary>
+    public static Vector2 Intention(MobStore store, int i)
+    {
+        if (SoccerHuman.RestartAiming(store, i)) return MobBrain.Forward(store.Heading[i]);
+        SoccerHumanInput input = store.Soccer.HumanInput;
+        return input.Move.LengthSquared() > 0.01f ? input.Move.Normalized() : MobBrain.Forward(input.Heading);
+    }
+
+    /// <summary>J is an immediate command: validate the current ball and receiver, then emit its exact launch this step.</summary>
+    public static bool PlayImmediate(MobStore store, int i, in MobSenses senses, in KickablePumpkin ball,
+        in SoccerKickPlan proposed, int receiver, List<MobEvent>? events)
+    {
+        SoccerMatch match = store.Soccer;
+        SoccerSettings settings = match.Settings;
+        float reach = MathF.Max(settings.ControlReach, settings.KickReach) * store.Scale[i];
+        if (store.Id[i] != match.HumanId || !SoccerHuman.OwnsBall(store, i)
+            || ball.Height > PumpkinKicks.KickHeight || ball.Position.DistanceSquaredTo(store.Position[i]) > reach * reach
+            || (match.Restart.Active && !SoccerRestart.MayPlay(match, store.Id[i]))) return false;
+        SoccerKickPlan plan = proposed;
+        if (receiver != PumpkinKicks.NoHitter)
+        {
+            if (senses.Field is not PlayingField field) return false;
+            Span<SoccerPlayer> mates = stackalloc SoccerPlayer[store.Count], opponents = stackalloc SoccerPlayer[store.Count];
+            Span<int> ids = stackalloc int[store.Count];
+            SoccerSituation situation = SoccerDribble.Gather(store, i, senses, field, ball.Position,
+                Intention(store, i), SoccerTeams.TeamOf(store.Kind[i]), false, mates, ids, opponents,
+                physicalOpponents: true);
+            int target = ids[..situation.Mates.Length].IndexOf(receiver);
+            if (!TryReceiver(situation, settings, target, out plan)) return false;
+        }
+        else if (!SoccerHuman.RestartAiming(store, i)) return false;
+        events?.Add(MobEvent.Of(store, i, MobEventKind.Kicked) with
+        {
+            Pumpkin = ball.Id, Mob = store.Id[i], Target = receiver, Aim = plan.Aim - senses.WorldOffset,
+            Kick = SoccerKickKind.Low, Speed = plan.Speed, LoftDegrees = 0f, AssistedPass = true,
+        });
+        SoccerKick.Cancel(store, i);
+        match.HumanPassReceiver = PumpkinKicks.NoHitter;
+        match.HumanHeld = 0f;
+        if (match.Dribbler == store.Id[i]) match.EndDribble();
+        store.Cooldown[i] = settings.RegainSeconds;
+        return true;
+    }
 
     public static bool TryReceiver(in SoccerSituation situation, SoccerSettings settings, int receiver, out SoccerKickPlan plan)
     {
@@ -19,51 +65,28 @@ public static class SoccerPassing
         int count = situation.Opponents.Length;
         if (situation.HasKeeper) blockers[count++] = situation.Keeper;
         ReadOnlySpan<SoccerPlayer> opponents = blockers[..count];
-        float range = situation.Ball.DistanceTo(mate.At);
-        if (range < settings.PassMinMeters || range > settings.PassMaxMeters) return false;
-        Vector2 low = SoccerPlay.Lead(situation.Ball, mate, SoccerKickKind.Low, settings,
-            situation.RollDeceleration, situation.Gravity, situation.Field, out _, out _);
-        float speed = SoccerPlay.LowSpeed(situation.Ball.DistanceTo(low), settings.PassArriveSpeed, situation.RollDeceleration);
-        if (!SoccerPlay.Marked(low, opponents, settings.MarkedMeters)
-            && SoccerPlay.LineMargin(situation.Ball, low, speed, situation.RollDeceleration, opponents, SoccerPlay.OpponentReaction) >= 0.15f
-            && SoccerPlay.LaneClear(situation.Ball, low, speed, situation.RollDeceleration, opponents, settings.ControlReach, settings.ControlSpeed))
+        float range = situation.Kicker.DistanceTo(mate.At);
+        // The NPC's six-metre minimum excluded visible, open short options and sent J backwards.
+        if (range < MathF.Min(2f, settings.PassMinMeters) || range > settings.PassMaxMeters) return false;
+        Vector2 low = mate.At;
+        float speed = 0f;
+        for (int round = 0; round < 8; round++)
         {
-            plan = new(SoccerKickKind.Low, low, speed, receiver);
-            return true;
+            float distance = situation.Ball.DistanceTo(low);
+            speed = SoccerPlay.LowSpeed(distance, MathF.Max(ArriveSpeed, settings.PassArriveSpeed), situation.RollDeceleration);
+            float seconds = SoccerPlay.RollTime(distance, speed, situation.RollDeceleration);
+            low = situation.Field.Nearest(mate.At + mate.Velocity * seconds, -SoccerPlay.FieldInset);
         }
-        Vector2 landing = SoccerPlay.Lead(situation.Ball, mate, SoccerKickKind.Lob, settings,
-            situation.RollDeceleration, situation.Gravity, situation.Field, out _, out _);
-        float distance = situation.Ball.DistanceTo(landing);
-        float seconds = SoccerPlay.LobSeconds(distance, settings);
-        if (SoccerPlay.Marked(landing, opponents, settings.MarkedMeters)
-            || !ArcClear(situation.Ball, landing, seconds, situation.Gravity, opponents))
-            return false;
-        plan = new(SoccerKickKind.Lob, landing, SoccerPlay.LobSpeed(distance, situation.Gravity, settings), receiver);
+        speed = SoccerPlay.LowSpeed(situation.Ball.DistanceTo(low), MathF.Max(ArriveSpeed, settings.PassArriveSpeed), situation.RollDeceleration);
+        if (situation.Ball.DistanceSquaredTo(low) < 0.01f
+            || SoccerPlay.Marked(low, opponents, settings.MarkedMeters)
+            || SoccerPlay.LineMargin(situation.Ball, low, speed, situation.RollDeceleration, opponents, SoccerPlay.OpponentReaction) < 0.15f
+            || !SoccerPlay.LaneClear(situation.Ball, low, speed, situation.RollDeceleration, opponents, settings.ControlReach, settings.ControlSpeed)) return false;
+        plan = new(SoccerKickKind.Low, low, speed, receiver);
         return true;
     }
 
-    /// <summary>Samples height AND interception time along the parabola, including its take-off and descent.</summary>
-    public static bool ArcClear(Vector2 from, Vector2 to, float seconds, float gravity, ReadOnlySpan<SoccerPlayer> opponents)
-    {
-        if (seconds <= 0f) return false;
-        int samples = Math.Max(16, (int)MathF.Ceiling(seconds / 0.04f));
-        for (int k = 1; k <= samples; k++)
-        {
-            float t = seconds * k / samples;
-            float height = 0.5f * gravity * t * (seconds - t);
-            if (height > InterceptHeight) continue;
-            Vector2 point = from.Lerp(to, (float)k / samples);
-            foreach (SoccerPlayer opponent in opponents)
-            {
-                Vector2 anticipated = opponent.At + opponent.Velocity * MathF.Min(t, SoccerPlay.OpponentReaction);
-                float reach = opponent.Reach + MathF.Max(0f, t + 0.12f - SoccerPlay.OpponentReaction) * opponent.Speed;
-                if (point.DistanceSquaredTo(anticipated) <= reach * reach) return false;
-            }
-        }
-        return true;
-    }
-
-    /// <summary>Honour a call only from the human's team-mate with the ball, and only along a safe low or lobbed path.</summary>
+    /// <summary>Honour a call only from the human's team-mate with the ball, along a safe fast ground path.</summary>
     public static bool Requested(MobStore store, int i, in MobSenses senses, in KickablePumpkin ball)
     {
         SoccerMatch match = store.Soccer;
@@ -100,7 +123,7 @@ public static class SoccerPassing
         store.KickAim[i] = plan.Aim - senses.WorldOffset;
         store.KickKind[i] = plan.Kind;
         store.KickSpeed[i] = plan.Speed;
-        store.KickAngle[i] = -1f;
+        store.KickAngle[i] = 0f;
     }
 
     /// <summary>A named receiver cushions a team-mate's pass at its feet, from either side and at pass speed.</summary>

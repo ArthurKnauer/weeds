@@ -96,6 +96,8 @@ public sealed class SoccerMatch
     public SoccerKickPlan HumanPassPlan;
     /// <summary>Timed shot target in world XYZ, locked on release.</summary>
     public Vector3? HumanShotAim;
+    /// <summary>Goal-plane half-span, updated while aiming and locked from the ball's release position.</summary>
+    public float HumanShotRadius;
     public float HumanCallLeft;
     public bool HumanCallPending;
     /// <summary>How long (s) the human has held LMB for the kick it charges: let go within <see cref="SoccerSettings.TapPassSeconds"/>, it passes.</summary>
@@ -572,6 +574,9 @@ public static class SoccerTeams
                 taken[n++] = store.Spot[i];
         }
         float last = SoccerSupport.LastDefender(field, attacks, defenders[..d]);
+        int human = SoccerDribble.IndexOf(store, match.HumanId);
+        bool humanAttack = human >= 0 && match.Dribbler == match.HumanId && TeamOf(store.Kind[human]) == team
+            && SoccerFormation.ToTeam(field, attacks, ball).X >= 0.5f;
         foreach (SoccerLine line in (ReadOnlySpan<SoccerLine>)[SoccerLine.Attack, SoccerLine.Midfield])
             for (int i = 0; i < store.Count; i++)
             {
@@ -581,8 +586,12 @@ public static class SoccerTeams
                 var role = (SoccerRole)(store.Role[i] % SoccerFormation.Roles);
                 if (SoccerFormation.LineOf(role) != line)
                     continue;
-                store.Spot[i] = SoccerSupport.Spot(field, attacks, role, ball, store.Spot[i], previous[i], opponents[..o], last,
-                    taken[..n], match.Settings, rollDeceleration, out _);
+                if (humanAttack && SoccerSupport.ForwardRun(field, attacks, role, ball, previous[i], opponents[..o], taken[..n],
+                    match.Settings, rollDeceleration, out Vector2 run))
+                    store.Spot[i] = run;
+                else
+                    store.Spot[i] = SoccerSupport.Spot(field, attacks, role, ball, store.Spot[i], previous[i], opponents[..o], last,
+                        taken[..n], match.Settings, rollDeceleration, out _);
                 taken[n++] = store.Spot[i];
             }
     }
@@ -708,6 +717,13 @@ public static class SoccerTeams
         Vector2 target = store.Spot[i];
         // Room for the human: out of its ring, team-mates out of the lane ahead of its run.
         int human = SoccerDribble.IndexOf(store, match.HumanId);
+        // The human has a 1.5× pace advantage. Supporting forwards need enough pace to overtake it,
+        // rather than perpetually chasing a useful spot that moves away faster than they can run.
+        bool supportingRun = settings.SupportSpots && human >= 0 && human != i && match.Phase == SoccerPhase.Play && !match.Restart.Active
+            && match.Dribbler == match.HumanId && team == TeamOf(store.Kind[human]) && store.Role[i] >= 0
+            && SoccerFormation.LineOf((SoccerRole)(store.Role[i] % SoccerFormation.Roles)) == SoccerLine.Attack
+            && SoccerFormation.ToTeam(field, Attacks(team), match.Ball).X >= 0.5f;
+        hurry |= supportingRun;
         if (human >= 0 && human != i)
         {
             target = MakeRoom(store, i, human, at, target, offset, out bool clearing);
@@ -729,6 +745,12 @@ public static class SoccerTeams
         {
             far = distance > settings.FarMeters;
             float speed = MathF.Max(0f, hurry || far ? settings.RunSpeed : settings.JogSpeed) * SoccerHuman.Pace(store, i);
+            if (supportingRun)
+            {
+                float ahead = (at - (store.Position[human] + offset)).Dot(-MobGoalie.GoalOf(field, Attacks(team)).Inward);
+                float catchUp = ahead < 4f ? 1.5f : 1.15f;
+                speed = MathF.Max(speed, settings.RunSpeed * SoccerHuman.Pace(store, human) * catchUp);
+            }
             float slow = settings.SlowMeters > 0f ? Math.Clamp(distance / settings.SlowMeters, MinSlowShare, 1f) : 1f;
             step = to / distance * MathF.Min(speed * slow * dt, distance);
         }

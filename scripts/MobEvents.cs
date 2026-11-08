@@ -40,6 +40,8 @@ public readonly record struct MobEvent(MobEventKind What, MobKind Kind, Vector3 
     public float LoftDegrees { get; init; } = -1f;
     /// <summary>Timed shot target height, locked on release; null for other kicks.</summary>
     public float? TargetHeight { get; init; }
+    /// <summary>A human J pass, validated on input, launches without waiting for the foot's facing or animation.</summary>
+    public bool AssistedPass { get; init; }
     /// <summary>A touch's new velocity for the ball (scene XZ, m/s).</summary>
     public Vector2 Velocity { get; init; }
 

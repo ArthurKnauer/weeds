@@ -21,6 +21,8 @@ public sealed class SoccerRestartState
     public int Team, Taker = PumpkinKicks.NoHitter, Ball;
     public Vector2 Spot, Waiting, Inward;
     public bool Delivered;
+    /// <summary>The human taker's manual launch elevation; W raises it and S lowers it.</summary>
+    public float AimLoftDegrees = SoccerHuman.RestartDefaultLoftDegrees;
     /// <summary>The taker was left to walk behind the spot (<see cref="SoccerRestart.ArrivalOf"/>), for <see cref="WalkWaited"/> s so far.</summary>
     public bool Walking;
     public float WalkWaited;
@@ -45,6 +47,7 @@ public sealed class SoccerRestartState
         Spot = Waiting = Inward = Vector2.Zero;
         Delivered = Walking = Flying = FlightBall = FlightTaker = false;
         WalkWaited = FlightAge = FlightTotal = Waited = 0f;
+        AimLoftDegrees = SoccerHuman.RestartDefaultLoftDegrees;
     }
 }
 

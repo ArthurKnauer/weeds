@@ -358,7 +358,7 @@ public partial class SettingsMenu : Control
         {
             Text = "WASD move and face · J pass / call for the ball · Hold K to aim, release to shoot\n"
                 + "L slide · Space jump/header · Camera: ball without possession, goal with it\n"
-                + "J prefers a safe team-mate nearer goal. Off the ball, J raises your right arm to ask for a pass.\n"
+                + "J sends a fast ground pass, preferring team-mates ahead of your movement or aim. Off the ball, J asks for a pass.\n"
                 + "K moves a target in a figure eight across goal. Time the release: it can go wide or high.\n"
                 + "Assist off: WASD/arrows move · mouse aim · tap LMB pass, hold/release kick · RMB slide",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
@@ -368,7 +368,7 @@ public partial class SettingsMenu : Control
         {
             Text = "Out of play, the ball and its taker vanish in a puff of smoke after 2 s and appear on the spot: "
                 + "if it's yours, use A/D to circle the ball and aim, then J to pass or K to kick. "
-                + "W/S, slide and jump wait until the restart is taken. After a goal the ghost brings the ball back to the centre.",
+                + "A aims left, D right; W/S raise/lower the kick. Only the taker waits to move, slide or jump. After a goal the glowing ball keeps moving until the ghost collects it.",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
         VBoxContainer world = AddTab(tabs, "World");

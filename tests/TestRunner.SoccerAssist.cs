@@ -23,12 +23,13 @@ public partial class TestRunner
         var events = new List<MobEvent>();
         store.Soccer.HumanInput = store.Soccer.HumanInput with { PassPressed = true };
         SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
-        Check(store.KickAimMob[i] == receiver && store.KickKind[i] != SoccerKickKind.None, "J did not prepare its selected pass");
+        Check(events.Count == 1 && events[0].AssistedPass && !MobBrain.Swinging(store, i), "J waited for a physical swing instead of launching immediately");
         store.Soccer.HumanInput = store.Soccer.HumanInput with { PassPressed = false };
         for (int n = 0; n < 60 && events.Count == 0; n++) SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
         MobEvent kick = events.Find(e => e.What == MobEventKind.Kicked);
-        Check(kick.What == MobEventKind.Kicked && kick.Target == receiver && kick.LoftDegrees < 0f,
-            "J did not execute the highlighted, automatically lofted pass");
+        Check(kick.What == MobEventKind.Kicked && kick.Target == receiver && kick.LoftDegrees == 0f
+            && kick.Kick == SoccerKickKind.Low && kick.Speed >= SoccerPassing.ArriveSpeed,
+            "J did not execute the highlighted fast ground pass");
     }
 
     [Test("Keyboard assist: K always offers a moving target at any range, facing and possession, then locks its aim on release")]
@@ -38,6 +39,7 @@ public partial class TestRunner
         foreach (bool owns in new[] { false, true })
         {
             (MobStore store, int i, KickablePumpkin ball) = SoccerTapStore(SoccerField.Along);
+            store.Soccer.Settings.HumanShotErrorDegrees = 0f; // trajectory locking without scatter
             (Vector2 goal, Vector2 inward) = MobGoalie.GoalOf(SoccerField, SoccerTeams.Attacks(SoccerTeams.TeamOf(store.Kind[i])));
             store.Position[i] = goal + inward * distance - SoccerOffset;
             store.Heading[i] = MobBrain.HeadingTo(inward, 0f); // looking away does not hide the target
@@ -58,10 +60,80 @@ public partial class TestRunner
                 "K did not shoot at the timed target");
             Check((kick.Aim + SoccerOffset).DistanceTo(new Vector2(locked.X, locked.Z)) < 1e-4f
                 && kick.TargetHeight == locked.Y, "shot changed the target after release");
-            Check(store.Rng[i] == rng, "timed shot added random scatter");
+            Check(store.Rng[i] == rng, "zero-error shot consumed RNG");
             for (int n = 0; n < 90; n++) SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
             Check(store.Soccer.HumanShotAim == null, "target stayed visible after the swing");
         }
+    }
+
+    [Test("Keyboard assist: tripled shot scatter is bounded to about ±3 m from halfway and scales with range")]
+    private static void KeyboardAssistShotScatter()
+    {
+        var field = new PlayingField(new Vector2(100f, -50f), 0.7f, 105f, 68f);
+        var settings = new SoccerSettings();
+        Check(MathF.Abs(settings.HumanShotErrorDegrees - 3f * 1.0912162f) < 1e-5f,
+            "default angle is not three times the original");
+        float radius = SoccerAssist.ShotUncertainty(field, 0, field.Centre, settings.HumanShotErrorDegrees);
+        Check(MathF.Abs(radius - 3f) < 0.01f, "tripled angle no longer gives about ±3 m from halfway");
+        foreach (int attacks in new[] { 0, 1 })
+        {
+            Vector2 goal = MobGoalie.GoalOf(field, attacks).Line;
+            Vector3 target = new(goal.X, 3f, goal.Y);
+            uint rng = 1234;
+            float minX = 0f, maxX = 0f, minY = 0f, maxY = 0f;
+            for (int n = 0; n < 256; n++)
+            {
+                uint nearRng = rng;
+                Vector3 at = SoccerAssist.ScatterShot(field, attacks, field.Centre, target,
+                    settings.HumanShotErrorDegrees, ref rng);
+                Vector3 error = at - target;
+                float side = new Vector2(error.X, error.Z).Dot(field.Across);
+                minX = MathF.Min(minX, side); maxX = MathF.Max(maxX, side);
+                minY = MathF.Min(minY, error.Y); maxY = MathF.Max(maxY, error.Y);
+                Check(MathF.Abs(side) <= radius + 0.0001f && MathF.Abs(error.Y) <= radius + 0.0001f,
+                    "shot scatter exceeded configured angular bounds");
+                Check(MathF.Abs(new Vector2(error.X, error.Z).Dot(field.Along)) < 1e-4f,
+                    "scatter left the target plane");
+                Vector3 near = SoccerAssist.ScatterShot(field, attacks, field.Centre.Lerp(goal, 0.5f), target,
+                    settings.HumanShotErrorDegrees, ref nearRng);
+                Check((near - target).DistanceTo(error * 0.5f) < 1e-4f, "near shot had the same miss as a long shot");
+            }
+            Check(minX < -0.9f * radius && maxX > 0.9f * radius && minY < -0.9f * radius && maxY > 0.9f * radius,
+                "scatter was biased or did not span the configured range");
+            uint before = rng;
+            Check(SoccerAssist.ScatterShot(field, attacks, field.Centre, target, 0f, ref rng) == target && rng == before,
+                "disabled scatter moved the target or consumed randomness");
+        }
+    }
+
+    [Test("Keyboard assist: shot error is sampled once on release and retained through contact")]
+    private static void KeyboardAssistShotScatterRelease()
+    {
+        (MobStore store, int i, KickablePumpkin ball) = SoccerTapStore(SoccerField.Along);
+        store.Soccer.HumanInput = new(Vector2.Zero, store.Heading[i], 3f, true, false, Assisted: true);
+        var events = new List<MobEvent>();
+        for (int n = 0; n < 30; n++) SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
+        Vector3 marker = store.Soccer.HumanShotAim!.Value;
+        float radius = store.Soccer.HumanShotRadius;
+        float expectedRadius = SoccerAssist.ShotUncertainty(SoccerField, SoccerTeams.Attacks(SoccerTeams.TeamOf(store.Kind[i])),
+            ball.Position + SoccerOffset, store.Soccer.Settings.HumanShotErrorDegrees);
+        Check(MathF.Abs(radius - expectedRadius) < 1e-5f, "preview area does not match the ball's actual shot range");
+        uint before = store.Rng[i];
+        store.Soccer.HumanInput = store.Soccer.HumanInput with { KickHeld = false };
+        SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
+        uint released = store.Rng[i];
+        Vector2 aim = store.KickAim[i];
+        float? height = store.KickTargetHeight[i];
+        Vector3 error = new(aim.X + SoccerOffset.X - marker.X, height!.Value - marker.Y, aim.Y + SoccerOffset.Y - marker.Z);
+        Check(MathF.Abs(new Vector2(error.X, error.Z).Dot(SoccerField.Across)) <= radius + 1e-4f
+            && MathF.Abs(error.Y) <= radius + 1e-4f, "released shot lies outside the displayed uncertainty area");
+        Check(released != before && (aim + SoccerOffset).DistanceTo(new Vector2(marker.X, marker.Z)) > 1e-5f,
+            "release did not add inaccuracy");
+        for (int n = 0; n < 60 && events.Count == 0; n++) SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
+        MobEvent kick = events.Find(e => e.What == MobEventKind.Kicked);
+        Check(kick.What == MobEventKind.Kicked && kick.Aim == aim && kick.TargetHeight == height && store.Rng[i] == released,
+            "shot re-sampled error after release");
+        Check(MathF.Abs(store.Soccer.HumanShotRadius - radius) < 1e-5f, "uncertainty area changed during the swing");
     }
 
     [Test("Keyboard assist: the figure eight loops through the goal centre and beyond both posts and the bar for both teams")]
@@ -280,9 +352,37 @@ public partial class TestRunner
                 store.Soccer.HumanInput = store.Soccer.HumanInput with { KickHeld = true };
                 store.Soccer.HumanShotAim = SoccerAssist.ShotTarget(main.GetNode<Goals>("Goals").Field!,
                     SoccerTeams.Attacks(mobs.HumanTeam), store.GroundHeight[human], 0.25f);
+                PlayingField shotField = main.GetNode<Goals>("Goals").Field!;
+                int attacks = SoccerTeams.Attacks(mobs.HumanTeam);
+                Vector2 goal = MobGoalie.GoalOf(shotField, attacks).Line;
+                Vector2 forward = -MobGoalie.GoalOf(shotField, attacks).Inward;
+                Vector3 centre = WorldOrigin.ToScene(goal.X, store.GroundHeight[human] + 1.5f, goal.Y);
+                store.Soccer.HumanShotAim = new Vector3(goal.X, centre.Y, goal.Y);
+                store.Soccer.HumanShotRadius = SoccerAssist.ShotUncertainty(shotField, attacks, shotField.Centre,
+                    store.Soccer.Settings.HumanShotErrorDegrees);
+                Vector3 direction = new(forward.X, 0f, forward.Y);
+                player.Camera!.GlobalPosition = centre - direction * 16f + Vector3.Up * 3f;
+                player.Camera.LookAt(centre);
+                blur._Process(1f / 60f);
+                blur._Process(1f / 60f);
                 store.Soccer.HumanHeld = 0.25f;
                 for (int n = 0; n < 3; n++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
                 GetViewport().GetTexture().GetImage().SavePng(prefix + "-shot.png");
+                store.Soccer.HumanInput = store.Soccer.HumanInput with { KickHeld = false };
+                store.Soccer.HumanShotAim = null;
+                Vector2 spot = store.Position[human] + (Vector2)WorldOrigin.Offset + forward * SoccerRestart.WaitingBehind;
+                store.Soccer.Restart = new SoccerRestartState { Kind = SoccerRestartKind.KickIn, Team = mobs.HumanTeam,
+                    Taker = store.Id[human], Spot = spot, Delivered = true, AimLoftDegrees = 30f };
+                store.Heading[human] = MobBrain.HeadingTo(forward, 0f);
+                Vector3 placed = WorldOrigin.ToScene(spot.X, store.GroundHeight[human] + PumpkinKicks.Radius, spot.Y);
+                ball.GlobalPosition = placed;
+                player.Camera.GlobalPosition = placed - direction * 9f + Vector3.Up * 5f;
+                player.Camera.LookAt(placed + direction * 3f);
+                blur._Process(1f / 60f);
+                blur._Process(1f / 60f);
+                hud._Process(0f);
+                for (int n = 0; n < 3; n++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                GetViewport().GetTexture().GetImage().SavePng(prefix + "-restart.png");
                 menu.Open();
                 ((Button)menu.FindChild("Cogwheel", true, false)).EmitSignal(BaseButton.SignalName.Pressed);
                 await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);

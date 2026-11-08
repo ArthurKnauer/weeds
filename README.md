@@ -40,17 +40,26 @@ even while standing still. WASD stays relative to the view: W runs toward what y
 There are no manual camera keys in this preset. Turns ease slowly, capped at 65°/s.
 When you are between the ball and attacking goal and the ball is in the opponents'
 half, the camera eases back and turns toward goal while keeping the ball in view.
-J prefers a safe team-mate nearer the attacking goal. If every route is blocked,
+J prioritizes safe team-mates in your current movement or aim direction, then attacking
+progress and alignment. If every route is blocked,
 it keeps the ball. A target outside the view gets a gold arrow at the screen edge.
-Passes choose their power, lead and loft, and recheck their
-trajectory at contact without changing receiver. Off the ball, J raises your right
-arm for four seconds: a team-mate with possession tries a low pass or a lob, checking
-opponents along the whole arc and at its landing. Intended receivers cushion a
+Assisted passes use a flat ground trajectory, arriving at about 18 m/s, and include
+nearby options from 2 m away. They choose their power and lead, recheck their trajectory on input and
+launch immediately without waiting for a turn or foot animation. Off the ball, J raises your right
+arm for four seconds: a team-mate with possession tries a fast ground pass, checking
+opponents along the lane and at its arrival. Intended receivers cushion a
 pass at their feet into a dribble. Holding K always shows a white target moving in a
 figure eight across the attacking goal, at any distance and even without possession.
 The loop extends slightly beyond the posts and crossbar, so release timing can send
 a shot wide or high. Releasing K locks the target; power and loft are chosen
-automatically, without random aim scatter. Off-screen targets get an edge indicator.
+automatically. Each release adds bounded angular error, default ±3.274° horizontally
+and vertically (about ±3 m from halfway, proportionally less close to goal); tune it with
+F7 → Mobs → Soccer → Kicks and decisions → your shot error. Off-screen targets get an
+edge indicator. The goal marker covers the full possible landing area from this
+error, projected onto the goal plane, and grows with range. All aim overlays are
+50% transparent, with no text labels or plus cross. While you carry
+the ball into the attacking half, forwards seek open diagonal runs ahead and to the
+side, with enough running speed to overtake you and offer a pass near goal.
 A soft white omni light follows the human player, lighting only ground and vegetation.
 The third-person camera follows smoothly in world space, staying at least 1.5 times
 your figure's height above its feet, including when following an airborne ball. Mouse movement is ignored in this preset.
@@ -75,14 +84,23 @@ out; the last touch awards a kick-in, corner or goal kick. The ball rolls on, an
 anyone may still kick or slide into it, while everyone takes up their places;
 after 2 s the ball and its taker vanish in a puff of smoke and appear on the
 spot, the taker behind the ball facing in (you too, when the restart is yours:
-then use A/D to circle the ball and aim). During out-of-play restarts, normal
-WASD movement, L and Space are disabled. Only A/D move the taker around the
-delivered ball, always facing through it; J passes in that direction (to a
-team-mate in the aiming cone, or straight ahead), and K kicks on release.
-Normal movement and slide return after the kick/pass. The delivered ball stays
+then use A to aim left and D to aim right, circling the ball at 150°/s). Only the human taking the
+restart enters stationary aiming controls; other players keep their movement,
+slide and jump. A/D move the taker around the delivered ball, always facing
+through it; W/S raise/lower the launch angle (0–50°, initially 12°). J passes in
+that direction (to a team-mate in the aiming cone, or straight ahead), and holding
+K charges a kick up to 30 m/s on release. Normal movement and slide return for the
+taker after the kick/pass. The delivered ball stays
 pinned without collisions until then. The game-start ball has normal collisions. An outward restart, or one that fails to enter the
 field within 2 s, gives the opponent a fresh restart at the same spot. A ball coming gently at a player's front is caught (it settles at the feet, into a dribble) rather than stunning it. A low ball in front of you sticks to your feet on an invisible spring while you dribble; a kick, a tackle or anyone else touching it ends that. At a kick-in, corner or goal kick the opponents keep 9.15 m from the ball. A goalie can jump with its hands reaching the crossbar, with its original jump trigger and timing. A goalie catches a ball reaching its hands in its area when it is slow enough (sure below 8 m/s, less often up to 16 m/s, never faster: hard shots beat it; F7 → Mobs → Soccer → Goalies), holds it 1.5 s while its team moves up (nobody can take it meanwhile; stunned, it drops it), then punts it long upfield. Sliding into a skeleton or zombie stuns it; a kick's foot stuns only opponents. Goals count from the front; the ghost carries the scored ball
 to the centre spot while both teams line up for the conceding team's kick-off, and play goes on the moment it sets the ball down. Death, twice your size, walks outside the pitch. A black card above each goal shows the score of the team defending it.
+
+The restart guide starts at the ball's actual centre and shows its initial launch
+velocity direction; no automatic height or range compensation is added to manual K kicks.
+
+Dribbling counts as the player's latest touch when awarding an out-of-play
+restart. A scored ball glows while continuing to fly, fall and bounce normally;
+physics pauses only when the ghost picks it up.
 
 The old meadow controls remain available with `-- --spectator`:
 

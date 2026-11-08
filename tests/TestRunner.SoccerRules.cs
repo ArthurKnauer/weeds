@@ -443,7 +443,7 @@ public partial class TestRunner
         Check(MathF.Abs(human - 2f * other) < 0.01f && other > 1f, $"human slid {human} m, an NPC {other} m");
     }
 
-    [Test("Soccer rules: during the opponent's restart the human cannot walk, slide, jump or kick")]
+    [Test("Soccer rules: during the opponent's restart the human may move, jump and slide, but cannot kick its ball")]
     private static void SoccerHumanOutOfPlay()
     {
         MobStore store = SoccerTeamsStore();
@@ -454,12 +454,11 @@ public partial class TestRunner
         Check(r.Team == 1 && !SoccerRestart.IsTaker(store, i), "the human should not take the zombies' kick-in");
         var ball = new KickablePumpkin(7, store.Position[i] + MobBrain.Forward(store.Heading[i]) * 0.8f, PumpkinState.Resting);
         var events = new List<MobEvent>();
-        store.Soccer.HumanInput = new(Vector2.One, store.Heading[i], 3f, true, true,
-            JumpPressed: true, PassPressed: true, Assisted: true, RestartTurn: 1f);
+        store.Soccer.HumanInput = new(Vector2.One, store.Heading[i], 3f, true, false,
+            PassPressed: true, Assisted: true, RestartTurn: 1f);
         for (int n = 0; n < 60; n++) SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
-        Check(store.Desired[i] == Vector2.Zero && store.Action[i] != MobAction.Slide
-            && !SoccerHeader.Jumping(store, i) && store.KickKind[i] == SoccerKickKind.None && events.Count == 0,
-            "normal controls remained active while waiting for a restart");
+        Check(store.Desired[i].LengthSquared() > 0f && store.KickKind[i] == SoccerKickKind.None && events.Count == 0,
+            "the non-taker could not move or could kick the restart ball");
     }
 
     [Test("Soccer rules: the human runs 1.5 times as fast and is never moved in a jump by the kick-off after a goal")]
@@ -679,7 +678,7 @@ public partial class TestRunner
         return (store, human, r);
     }
 
-    [Test("Soccer rules: A/D orbit the delivered restart ball at a fixed radius while W/S, slide and jump do nothing")]
+    [Test("Soccer rules: A/D orbit the delivered restart ball at a fixed radius while normal movement, slide and jump are disabled")]
     private static void SoccerRestartOrbitControls()
     {
         (MobStore store, int h, SoccerRestartState r) = HumanKickIn();
@@ -690,6 +689,7 @@ public partial class TestRunner
         var ball = new KickablePumpkin(7, ballAt, PumpkinState.Resting);
         foreach (float turn in new[] { 1f, -1f })
         {
+            Vector2 before = MobBrain.Forward(store.Heading[h]);
             store.Soccer.HumanInput = new(Vector2.One, store.Heading[h], 3f, false, true,
                 JumpPressed: true, Assisted: true, RestartTurn: turn);
             for (int n = 0; n < 30; n++)
@@ -703,6 +703,9 @@ public partial class TestRunner
                 Check(store.Action[h] != MobAction.Slide && !SoccerHeader.Jumping(store, h), "L or Space escaped restart aiming");
             }
             if (turn > 0f) Check(store.Position[h].DistanceTo(start) > 0.5f, "D did not move around the ball");
+            Vector2 screenRight = before.Rotated(Mathf.Pi * 0.5f);
+            Check(MobBrain.Forward(store.Heading[h]).Dot(screenRight) * turn > 0.5f,
+                "D must aim right and A must aim left from the taker's view");
         }
         Check(store.Position[h].DistanceTo(start) < 1e-3f, "A did not reverse D's orbit");
         store.Soccer.HumanInput = store.Soccer.HumanInput with { RestartTurn = 0f };

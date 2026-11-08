@@ -16,7 +16,7 @@ namespace Meadow;
 /// included), rebuilt as it moves, and bounces off the player's body (a capsule following the
 /// player) and the skeletons' near it (<see cref="PlaceMobBodies"/>); flying into a skeleton at
 /// <see cref="StunSpeed"/> or faster stuns it. It is always simulated: it never sleeps (a sleeping body is shoved along by the
-/// bodies at no speed, floating) and freezes only while carried or hanging in the goal it scored in.
+/// bodies at no speed, floating) and freezes while carried or pinned on a restart spot.
 /// A scored ball stays visible until the ghost carries it to the centre spot (<see cref="PlaceForRestart"/>).
 /// Outside balls summon <see cref="Ghosts"/> through <see cref="OutsideField"/>; while carried they have
 /// no collisions and are excluded from hits, scoring, kicks and ordinary physics until <see cref="Drop"/>.
@@ -326,7 +326,7 @@ public partial class Pumpkins : Node3D
         pumpkin.Body.CollisionLayer = pumpkin.RestartLayer;
         pumpkin.Body.CollisionMask = pumpkin.RestartMask;
         pumpkin.RestartLocked = false;
-        if (!pumpkin.Carried && pumpkin.Scoring < 0f) pumpkin.Body.Freeze = false;
+        if (!pumpkin.Carried) pumpkin.Body.Freeze = false;
     }
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
@@ -507,13 +507,15 @@ public partial class Pumpkins : Node3D
             if (!pumpkin.Carried) UnlockRestartBall(pumpkin);
             if (Mobs.Store is MobStore keeping)
                 KeeperCatch(keeping, pumpkin);
-            if (pumpkin.Scoring >= 0f || pumpkin.Carried)
-                continue; // hanging in the goal, glowing (Glow), or carried: frozen
+            if (pumpkin.Carried)
+                continue;
             BuildPatch(pumpkin);
             Vector3 p = pumpkin.Body.GlobalPosition;
             if (AboveGround(p) < -FallDepth)
             {
-                FellThrough(pumpkin, p);
+                if (pumpkin.Scoring >= 0f)
+                    SetDown(pumpkin, p with { Y = GroundHeight(p.X, p.Z) + PumpkinKicks.Radius });
+                else FellThrough(pumpkin, p);
                 continue;
             }
             // A body moved into it (the skeletons' and the player's jump to where they are) can shoot it
@@ -523,9 +525,17 @@ public partial class Pumpkins : Node3D
             float spinCap = pumpkin.SpeedCap / PumpkinKicks.Radius; // rolling at its fastest
             if (pumpkin.Body.AngularVelocity.LengthSquared() > spinCap * spinCap)
                 pumpkin.Body.AngularVelocity = pumpkin.Body.AngularVelocity.Normalized() * spinCap;
-            // A front-entry goal stops the same ball for ghost collection.
             Vector3 last = pumpkin.LastPosition;
             pumpkin.LastPosition = p;
+            // Scoring changes the match, not the rigid body's motion. Keep ground, bounces and rolling alive
+            // until the ghost actually grabs it; it can no longer score again, go out or take part in play.
+            if (pumpkin.Scoring >= 0f)
+            {
+                TellBounce(pumpkin, p, (float)delta);
+                Roll(pumpkin.Body, (float)delta);
+                pumpkin.Velocity = pumpkin.Body.LinearVelocity;
+                continue;
+            }
             if (pumpkin.EntryRestart != null && Goals?.Field is PlayingField entryField
                 && entryField.Contains(WorldOrigin.ToWorld(p), PumpkinKicks.Radius))
                 pumpkin.EntryRestart = null;
@@ -566,13 +576,9 @@ public partial class Pumpkins : Node3D
         }
     }
 
-    /// <summary>Stop and light the scored ball, celebrate, then ask the ghost to return it for kick-off.</summary>
+    /// <summary>Light the still-simulated scored ball, celebrate, then ask the ghost to return it for kick-off.</summary>
     private void Score(Pumpkin pumpkin, Vector3 at, Vector3 left, Vector3 right)
     {
-        RigidBody3D body = pumpkin.Body;
-        body.LinearVelocity = Vector3.Zero;
-        body.AngularVelocity = Vector3.Zero;
-        body.Freeze = true;
         pumpkin.Scoring = 0f;
         pumpkin.Glow ??= new StandardMaterial3D
         {
@@ -732,6 +738,8 @@ public partial class Pumpkins : Node3D
             PostHit?.Invoke(pumpkin.Body.GlobalPosition, pumpkin.Velocity.Length());
             return;
         }
+        if (pumpkin.Scoring >= 0f)
+            return; // a celebrating ball can bounce physically, but never stun or change last-touch attribution
         if (!_mobSlots.TryGetValue(other, out int slot) || slot >= _mobBodyCount)
             return;
         int mob = _mobBodyIds[slot];
@@ -1005,8 +1013,14 @@ public partial class Pumpkins : Node3D
         }
         MobStore? store = Mobs.Store;
         int kicker = store != null ? SoccerDribble.IndexOf(store, happened.Mob) : -1;
-        if (kicker < 0 || !SoccerPlay.MayKick(new Vector2(happened.Position.X, happened.Position.Z), store!.Heading[kicker],
-            new Vector2(p.X, p.Z), happened.Aim, reach, settings.ConeDegrees))
+        int receiver = store != null ? SoccerDribble.IndexOf(store, happened.Target) : -1;
+        // The J command was possession- and trajectory-checked by PlayImmediate. Its heading is cosmetic;
+        // ordinary kicks still need the physical cone, and all launches keep the reach/height/restart checks above.
+        bool immediatePass = happened.AssistedPass && kicker >= 0 && happened.Mob == store!.Soccer.HumanId
+            && ((receiver >= 0 && receiver != kicker && SoccerTeams.TeamOf(store.Kind[receiver]) == SoccerTeams.TeamOf(store.Kind[kicker]))
+                || (happened.Target == PumpkinKicks.NoHitter && SoccerHuman.RestartAiming(store, kicker)));
+        if (kicker < 0 || (!immediatePass && !SoccerPlay.MayKick(new Vector2(happened.Position.X, happened.Position.Z), store!.Heading[kicker],
+            new Vector2(p.X, p.Z), happened.Aim, reach, settings.ConeDegrees)))
         {
             RecordMiss(happened.Position, $"miss: ball or target outside the ±{settings.ConeDegrees:0}° cone");
             return;
@@ -1014,17 +1028,15 @@ public partial class Pumpkins : Node3D
         var to = new Vector3(happened.Aim.X, GroundHeight(happened.Aim.X, happened.Aim.Y) + PumpkinKicks.Radius, happened.Aim.Y);
         float gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity");
         Vector3 launch = SoccerKick.Velocity(p, to, happened.Kick, happened.Speed, gravity, settings);
-        if (happened.TargetHeight is float targetHeight)
+        if (happened.LoftDegrees >= 0f)
+        {
+            launch = SoccerKick.ManualVelocity(happened.Aim - new Vector2(p.X, p.Z), happened.LoftDegrees, happened.Speed);
+        }
+        else if (happened.TargetHeight is float targetHeight)
         {
             to.Y = targetHeight;
             launch = SoccerAssist.ShotVelocity(p, to, gravity, happened.Speed, pumpkin.Body.LinearDamp,
                 1f / Engine.PhysicsTicksPerSecond);
-        }
-        else if (happened.LoftDegrees >= 0f)
-        {
-            Vector2 direction = (happened.Aim - new Vector2(p.X, p.Z)).Normalized();
-            float angle = Mathf.DegToRad(Mathf.Clamp(happened.LoftDegrees, 0f, 50f));
-            launch = new Vector3(direction.X * Mathf.Cos(angle), Mathf.Sin(angle), direction.Y * Mathf.Cos(angle)) * happened.Speed;
         }
         if (outOfPlay)
         {
@@ -1077,7 +1089,7 @@ public partial class Pumpkins : Node3D
     // feet. A ball let go in the air (kicked, stolen, the dribbler stunned) flies on as it was sent.
     private void CushionPass(Pumpkin pumpkin)
     {
-        if (pumpkin.Carried || pumpkin.Receiver < 0 || pumpkin.PassCushioned || Mobs.Store is not MobStore store
+        if (pumpkin.Carried || pumpkin.Scoring >= 0f || pumpkin.Receiver < 0 || pumpkin.PassCushioned || Mobs.Store is not MobStore store
             || store.Soccer.Restart.Active) return;
         int receiver = SoccerDribble.IndexOf(store, pumpkin.Receiver);
         Vector3 at = pumpkin.Body.GlobalPosition;
@@ -1117,6 +1129,14 @@ public partial class Pumpkins : Node3D
         float height = AboveGround(p);
         bool jumping = SoccerHeader.Jumping(store, i);
         float lift = jumping ? SoccerHeader.Lift(store, i) : 0f;
+        // The spring is this player's continuous touch, even when its body never collides with the ball.
+        // Record it on the ball so a dribble over a line belongs to the opponent of this player.
+        if (SoccerDribble.Holds(new Vector2(p.X, p.Z), height, store.Position[i], lift, Mobs.Soccer)
+            && pumpkin.Toucher != store.Id[i])
+        {
+            pumpkin.Toucher = store.Id[i];
+            pumpkin.Touches++;
+        }
         Vector3 force = SoccerDribble.Assist(p, body.LinearVelocity, height, store.Position[i], store.Soccer.DribbleDir, store.Velocity[i],
             body.Mass, gravity, Mobs.Soccer, jumping, lift);
         if (force != Vector3.Zero)

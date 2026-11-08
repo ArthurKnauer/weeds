@@ -241,7 +241,9 @@ public static class GhostFlight
         float left = MathF.Abs(EdgeWay(loop, loop.EdgeOf(new Vector2(ghost.Position.X, ghost.Position.Z)), w));
         Steer(ref ghost, yaw, pitch, Math.Clamp(WatchGain * left, WatchHover, WatchSpeed), PatrolTurnDegrees, ground, dt);
         // Turning wide at speed it would cut over the field: it slides along WatchEdge outside it instead.
-        Vector2 outside = loop.OutsideField(new Vector2(ghost.Position.X, ghost.Position.Z), WatchEdge);
+        // Never a jump (it may start over the field, just after dropping a ball at the centre): at most WatchSpeed m/s.
+        Vector2 here = new(ghost.Position.X, ghost.Position.Z);
+        Vector2 outside = here.MoveToward(loop.OutsideField(here, WatchEdge), WatchSpeed * dt);
         ghost.Position = new Vector3(outside.X, ghost.Position.Y, outside.Y);
     }
 

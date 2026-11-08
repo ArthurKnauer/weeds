@@ -30,9 +30,9 @@ public static class DeathGaze
 }
 
 /// <summary>
-/// The procedural animation of the player's body, Death (assets/player/death.glb, from
-/// death.blend by tools/export_death.py): a hooded robe with no legs and a scythe. Model
-/// space is the GLB's at the rest pose: +Z its front, +X its left, +Y up. It floats
+/// The procedural animation of the player's body, Death (scenes/death.tscn, from
+/// death.blend): a hooded robe with no legs and a scythe, a boombox on its back. Model
+/// space is the blend's at the rest pose: +Z its front, +X its left, +Y up. It floats
 /// <see cref="Hover"/> above the feet, bobbing; the whole body leans into where it moves
 /// (<see cref="Lean"/>; flying, <see cref="FlyLean"/> forward whatever the speed) and squashes and stretches (<see cref="Squash"/>: stretched rising and
 /// falling, squashed on landing with a bounce back past rest, and while crouching). Two main

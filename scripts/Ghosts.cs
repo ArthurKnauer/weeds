@@ -18,7 +18,7 @@ namespace Meadow;
 /// A scored ball (<see cref="Pumpkins.OutsideField"/>, raised only after a goal: balls out of play are teleported to
 /// their restart spot instead, 2026-11-05) it fetches: it grabs the ball, carries it at its face to the centre spot and
 /// sets it down there, then fetches the nearest other waiting ball, and with none left goes back to circling. As it grabs
-/// a ball it plays ghost.wav (<see cref="GrabVolumeDb"/>).
+/// a ball (and as it puts one down at the centre) it plays ghost.wav (<see cref="GrabVolumeDb"/>).
 /// It is silent: its song (<see cref="GhostVoice"/>, the refrain of "Schni Schna Schnappi" on a loop,
 /// <see cref="GhostSynth.Schnappi"/>) is still rendered in the background at start, but switched off at the
 /// user's request (<see cref="Sing"/> is not called).
@@ -44,7 +44,7 @@ public partial class Ghosts : Node3D
     public const int SongRate = 22050;
 
     public const float FadeInSeconds = 0.6f;
-    /// <summary>The additive material's maximum alpha, after fading in.</summary>
+    /// <summary>The material's alpha factor on the texture's own alpha, after fading in.</summary>
     public const float Opacity = 0.5f;
     /// <summary>The texture's brightness factor: above 1 it is emissive, in HDR, so the bloom catches it.</summary>
     [Export(PropertyHint.Range, "0,10,0.05")] public float Glow { get; set; } = 2.5f;
@@ -159,9 +159,8 @@ public partial class Ghosts : Node3D
         {
             AlbedoTexture = _texture,
             AlbedoColor = Tint(0f),
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
         Node3D node = _mesh!.Instantiate<Node3D>();
         foreach (Node child in node.FindChildren("*", nameof(GeometryInstance3D), true, false))
@@ -286,6 +285,7 @@ public partial class Ghosts : Node3D
             if (gap.Length() <= 2f && Pumpkins.RestartTakerReady)
             {
                 Pumpkins.PlaceForRestart(ghost.Ball);
+                ghost.Grab.Play();
                 NextBallOrPatrol(ghost);
             }
             return;
@@ -295,6 +295,7 @@ public partial class Ghosts : Node3D
             return;
         Vector2 velocity = toCentre.Normalized() * GhostFlight.DropSpeed;
         Pumpkins.Drop(ghost.Ball, new Vector3(velocity.X, 0f, velocity.Y));
+        ghost.Grab.Play();
         NextBallOrPatrol(ghost);
     }
 

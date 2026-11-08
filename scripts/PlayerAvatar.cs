@@ -4,15 +4,15 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// The player's body as the third-person camera sees it: Death (assets/player/death.glb,
-/// exported from death.blend by tools/export_death.py), floating, its bones driven by
+/// The player's body as the third-person camera sees it: Death (scenes/death.tscn, inheriting
+/// assets/player/death.blend, a copy of death.blend with its textures packed), boombox on its back, floating, its bones driven by
 /// <see cref="DeathRig"/> from the player's motion and attacks. A top-level node under the
 /// player, so it hides with it, with the slash's trail (<see cref="WeaponTrail"/>); <see cref="PlayerController"/> owns it and updates it once
 /// per frame.
 /// </summary>
 public sealed class PlayerAvatar : IDisposable
 {
-    public const string ScenePath = "res://assets/player/death.glb";
+    public const string ScenePath = "res://scenes/death.tscn";
     /// <summary>The GLB's size to the scene's: Death is about 4.5 m tall in death.blend, 2 m drawn.</summary>
     public const float Scale = 0.45f;
     /// <summary>Death as a ground NPC keeps its robe at the ground instead of hovering.</summary>
@@ -45,7 +45,8 @@ public sealed class PlayerAvatar : IDisposable
         _root.AddChild(GD.Load<PackedScene>(ScenePath).Instantiate());
         parent.AddChild(_root);
         _skeleton = Find<Skeleton3D>(_root) ?? throw new InvalidOperationException($"{ScenePath}: no Skeleton3D");
-        MeshInstance3D body = Find<MeshInstance3D>(_root) ?? throw new InvalidOperationException($"{ScenePath}: no mesh");
+        // The skinned mesh, not the boombox hanging on a bone.
+        MeshInstance3D body = Find<MeshInstance3D>(_root, m => m.Skin != null) ?? throw new InvalidOperationException($"{ScenePath}: no skinned mesh");
         _bottom = body.Mesh.GetAabb().Position.Y;
 
         _head = Bone(HeadBone);
@@ -161,12 +162,12 @@ public sealed class PlayerAvatar : IDisposable
     // The turn b about the point p.
     private static Transform3D About(Vector3 p, Basis b) => new(b, p - b * p);
 
-    private static T? Find<T>(Node node) where T : Node
+    private static T? Find<T>(Node node, Func<T, bool>? where = null) where T : Node
     {
-        if (node is T found)
+        if (node is T found && (where == null || where(found)))
             return found;
         foreach (Node child in node.GetChildren())
-            if (Find<T>(child) is T inner)
+            if (Find<T>(child, where) is T inner)
                 return inner;
         return null;
     }

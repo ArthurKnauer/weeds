@@ -53,6 +53,7 @@
 [ext_resource type="Script" path="res://scripts/Goals.cs" id="52_goals"]
 [ext_resource type="Script" path="res://scripts/Ghosts.cs" id="53_ghosts"]
 [ext_resource type="Script" path="res://scripts/PitchMarkings.cs" id="54_pitch_markings"]
+[ext_resource type="Script" path="res://scripts/StartWhistle.cs" id="55_start_whistle"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -618,6 +619,9 @@ Cutting = NodePath("../GrassCutting")
 [node name="FlightAudio" type="Node" parent="." node_paths=PackedStringArray("Player")]
 script = ExtResource("46_flight_audio")
 Player = NodePath("../Player")
+
+[node name="StartWhistle" type="AudioStreamPlayer" parent="."]
+script = ExtResource("55_start_whistle")
 
 [node name="MobAudio" type="Node3D" parent="." node_paths=PackedStringArray("Mobs")]
 script = ExtResource("45_mob_audio")

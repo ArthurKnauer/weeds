@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Meadow.Tests;
@@ -7,6 +9,119 @@ namespace Meadow.Tests;
 // the field's two goals stand at its ends; a ball scores through the mouth from the front, not wide of the posts, over the bar or without crossing. Marked [Test], run by TestRunner.
 public partial class TestRunner
 {
+    [Test("Goal effects: first and repeat celebration render without errors")]
+    private async Task GoalEffectsFirstUse()
+    {
+        int maxFps = Engine.MaxFps;
+        // Measurements pass --fixed-fps 60; ordinary test runs need the same timing.
+        if (Array.IndexOf(OS.GetCmdlineArgs(), "--fixed-fps") < 0) Engine.MaxFps = 60;
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        Rid viewport = GetViewport().GetViewportRid();
+        RenderingServer.ViewportSetMeasureRenderTime(viewport, true);
+        try
+        {
+            for (int n = 0; n < 90; n++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            main.ProcessMode = ProcessModeEnum.Disabled;
+            main.GetNode<CanvasLayer>("Hud").Visible = false;
+            // Keep GPU submissions current after moving the probe camera; otherwise grass
+            // retains the old view's occlusion/frustum state instead of measuring this view.
+            main.GetNode<GrassField>("Grass").ProcessMode = ProcessModeEnum.Always;
+            PhysicsServer3D.SetActive(false);
+            var pumpkins = main.GetNode<Pumpkins>("Mobs/Pumpkins");
+            var goals = main.GetNode<Goals>("Goals");
+            var mobs = main.GetNode<Mobs>("Mobs");
+            var body = main.GetNode<RigidBody3D>("Mobs/Pumpkins/Pumpkin0");
+            for (int i = 0; i < mobs.Store!.Count; i++)
+                if (mobs.Store.Goal[i] >= 0) mobs.Store.Position[i] += Vector2.One * 500f;
+            goals.ProcessMode = ProcessModeEnum.Always; // particles must run while the match is frozen for measurements
+            var prepared = new HashSet<ulong>();
+            foreach (Node child in goals.GetChildren())
+                if (child is Firework effect)
+                {
+                    prepared.Add(effect.GetInstanceId());
+                    Check(!effect.Busy, "startup warmup never returned its celebration slot");
+                }
+            Check(prepared.Count == 2, "celebrations were not prepared before the first goal");
+            PlayingField field = goals.Field!;
+            (Vector2 line, Vector2 inward) = MobGoalie.GoalOf(field, 1);
+            Vector3 target = WorldOrigin.ToScene(line.X, PitchSurface.Current!.Level + 1.5f, line.Y);
+            Vector3 direction = new(inward.X, 0f, inward.Y);
+            var camera = main.GetNode<PlayerController>("Player").Camera!;
+            camera.GlobalPosition = target + direction * 18f + Vector3.Up * 3f;
+            camera.LookAt(target);
+            var blur = main.GetNode<MotionBlur>("Player/Head/Camera3D/MotionBlur");
+            blur.Visible = false;
+            blur._Process(1f / 60f);
+            var baseline = new List<double>();
+            for (int n = 0; n < 20; n++)
+            {
+                await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                baseline.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(viewport));
+            }
+            baseline.Sort();
+            for (int round = 0; round < 3; round++)
+            {
+                if (round > 0) pumpkins.ResetMatch();
+                mobs.Store!.Soccer.Phase = SoccerPhase.Play;
+                mobs.Store.Soccer.Restart.Clear();
+                body.GlobalPosition = target + direction;
+                body.ForceUpdateTransform();
+                pumpkins._PhysicsProcess(1f / 60f);
+                double pipelines = Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw);
+                ulong start = Time.GetTicksUsec();
+                body.GlobalPosition = target - direction;
+                body.ForceUpdateTransform();
+                pumpkins._PhysicsProcess(1f / 60f);
+                double launchMs = (Time.GetTicksUsec() - start) / 1000.0;
+                Check(goals.Scored == round + 1, "probe did not score through the actual goal path");
+                var used = new HashSet<ulong>();
+                foreach (Node child in goals.GetChildren())
+                    if (child is Firework effect) used.Add(effect.GetInstanceId());
+                Check(used.SetEquals(prepared), "scoring allocated or replaced prepared effects");
+                var gpu = new List<double>();
+                double renderPeak = 0f;
+                ulong last = Time.GetTicksUsec();
+                double framePeak = 0f;
+                for (int n = 0; n < 180; n++)
+                {
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                    ulong now = Time.GetTicksUsec();
+                    framePeak = Math.Max(framePeak, (now - last) / 1000.0); last = now;
+                    if (n < 120) gpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(viewport));
+                    renderPeak = Math.Max(renderPeak, RenderingServer.ViewportGetMeasuredRenderTimeCpu(viewport) + RenderingServer.GetFrameSetupTimeCpu());
+                    if (n == 48)
+                        foreach (Node child in goals.GetChildren())
+                            if (child is Firework { Busy: true } effect)
+                            {
+                                int visible = 0;
+                                foreach (Node burst in effect.GetChildren())
+                                    if (burst is GpuParticles3D { Visible: true }) visible++;
+                                Check(visible == 3, "celebration lost one of its three bursts");
+                            }
+                    if (round == 0 && n == 46) Banner.HideForCapture();
+                    if (round == 0 && n == 48 && CommandLine.Value("--goal-perf-capture") is string path)
+                    {
+                        GetViewport().GetTexture().GetImage().SavePng(path);
+                        last = Time.GetTicksUsec(); // exclude screenshot readback/encoding from frame latency
+                    }
+                }
+                gpu.Sort();
+                GD.Print(FormattableString.Invariant($"GOAL_PERF round={round + 1} launch_cpu_ms={launchMs:F3} frame_peak_ms={framePeak:F3} render_cpu_peak_ms={renderPeak:F3} gpu_base_ms={baseline[baseline.Count / 2]:F3} gpu_ms={gpu[gpu.Count / 2]:F3} gpu_peak_ms={gpu[^1]:F3} draw_compiles={Performance.GetMonitor(Performance.Monitor.PipelineCompilationsDraw) - pipelines}"));
+            }
+            for (int n = 0; n < 30; n++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            foreach (Node child in goals.GetChildren())
+                if (child is Firework effect) Check(!effect.Busy, "completed celebration did not become reusable");
+        }
+        finally
+        {
+            Engine.MaxFps = maxFps;
+            RenderingServer.ViewportSetMeasureRenderTime(viewport, false);
+            PhysicsServer3D.SetActive(true);
+            RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     [Test("Goals: the field's two goals stand half its length ahead and behind its middle, across its long side")]
     private static void GoalsField()
     {

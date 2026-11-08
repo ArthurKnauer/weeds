@@ -45,8 +45,11 @@ has them, their F7 section (all under **F7 → Soccer**, saved under
   kicking team's chaser (or the human, when it is that team's) goes for the
   ball; the other team stays out of the circle; the first touch starts play.
 - **Goals** count only through the front of the mouth (`Goals.TryScore`).
-  The ball stops in the goal and glows white (`Pumpkins.Score`), fireworks
-  go off with `goal.wav`, the score card above the goal (a black panel per
+  The ball keeps moving under physics and glows white (`Pumpkins.Score`)
+  until the ghost picks it up. Fireworks go off with `goal.wav`; their GPU
+  particles, audio players and the ball's glow shader are warmed at startup
+  and reused to avoid first-goal stalls. The score card above the goal (a
+  black panel per
   goal showing the goals of the team defending it, `Goals.ShowScore`)
   counts up. The ghost then flies the **same ball**, still glowing, to the
   centre spot (a `Centre` restart, `Pumpkins.RetrieveGoal`, `Ghosts`); the

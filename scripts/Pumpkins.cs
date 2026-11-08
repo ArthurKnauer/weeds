@@ -449,6 +449,15 @@ public partial class Pumpkins : Node3D
             Id = _nextId, Body = body, Patch = patch, Map = map, Meshes = meshes.ToArray(),
             ToRepick = _nextId * 0.37f % PumpkinKicks.RepickSeconds,
         };
+        pumpkin.Glow = new StandardMaterial3D
+        {
+            AlbedoColor = Colors.White,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            EmissionEnabled = true,
+            Emission = Colors.White,
+        };
+        foreach (GeometryInstance3D instance in pumpkin.Meshes)
+            if (instance is MeshInstance3D visibleMesh) Firework.PrepareGlow(visibleMesh, pumpkin.Glow);
         _nextId++;
         body.BodyEntered += other => OnContact(pumpkin, other);
         BuildPatch(pumpkin);
@@ -580,13 +589,6 @@ public partial class Pumpkins : Node3D
     private void Score(Pumpkin pumpkin, Vector3 at, Vector3 left, Vector3 right)
     {
         pumpkin.Scoring = 0f;
-        pumpkin.Glow ??= new StandardMaterial3D
-        {
-            AlbedoColor = Colors.White,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            EmissionEnabled = true,
-            Emission = Colors.White,
-        };
         Glow(pumpkin);
         foreach (GeometryInstance3D mesh in pumpkin.Meshes)
         {

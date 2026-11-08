@@ -9,7 +9,7 @@ namespace Meadow;
 /// at the ball at <see cref="BigSeconds"/> (<see cref="Big"/>: more sparks, faster, brighter). Each burst
 /// is its own colour; its sparks fly out, fall and fade. Soft round billboards whose colour is their
 /// emission (bright enough for the bloom), blended normally, so they show by day as well as at night.
-/// The node frees itself once the last spark is out and the sound is over.
+/// Prepared instances retain their GPU resources and audio player between celebrations.
 /// </summary>
 public partial class Firework : Node3D
 {
@@ -29,52 +29,135 @@ public partial class Firework : Node3D
 
     private static GradientTexture2D? _dot;
 
-    /// <summary>
-    /// A firework under <paramref name="parent"/> for a ball scored at <paramref name="ball"/> through a goal
-    /// whose top corners are <paramref name="left"/> and <paramref name="right"/> (scene space), playing
-    /// <paramref name="sound"/> from the ball; <paramref name="seed"/> picks the colours.
-    /// </summary>
-    public static Firework Launch(Node parent, Vector3 ball, Vector3 left, Vector3 right, AudioStream? sound, uint seed)
+    private GpuParticles3D[] _bursts = [];
+    private AudioStreamPlayer3D _player = null!;
+    private float _elapsed, _duration;
+    private int _nextBurst, _warmFrames;
+    public bool Busy { get; private set; }
+
+    /// <summary>Allocate and silently render every burst at startup, before the first score.</summary>
+    public static Firework Prepare(Node parent, AudioStream? sound)
     {
         var firework = new Firework();
         parent.AddChild(firework);
-        firework.GlobalPosition = ball;
-        uint rng = seed;
-        firework.Add(left, Small, 0f, ref rng);
-        firework.Add(right, Small, SecondSeconds, ref rng);
-        firework.Add(ball, Big, BigSeconds, ref rng);
-        float seconds = BigSeconds + Big.Seconds;
-        if (sound != null)
+        firework._bursts = [Burst(Colors.White, Small), Burst(Colors.White, Small), Burst(Colors.White, Big)];
+        foreach (GpuParticles3D burst in firework._bursts) firework.AddChild(burst);
+        firework._player = new AudioStreamPlayer3D
         {
-            var player = new AudioStreamPlayer3D { Stream = sound, MaxDistance = SoundDistance, UnitSize = SoundUnitSize, VolumeDb = SoundVolumeDb };
-            firework.AddChild(player);
-            player.Play();
-            seconds = Mathf.Max(seconds, (float)sound.GetLength());
-        }
-        firework.GetTree().CreateTimer(seconds + 0.5f).Timeout += () =>
-        {
-            if (IsInstanceValid(firework))
-                firework.QueueFree();
+            Stream = sound, MaxDistance = SoundDistance, UnitSize = SoundUnitSize, VolumeDb = -80f,
         };
+        firework.AddChild(firework._player);
+        firework._duration = Mathf.Max(BigSeconds + Big.Seconds, (float)(sound?.GetLength() ?? 0)) + 0.5f;
+        // Exercise the same launch path (including audio playback allocation) while inaudible.
+        firework.Play(Vector3.Zero, Vector3.Zero, Vector3.Zero, 1, warm: true);
+        foreach (GpuParticles3D burst in firework._bursts)
+        {
+            var material = (StandardMaterial3D)burst.DrawPass1.SurfaceGetMaterial(0);
+            material.AlbedoColor = new Color(0f, 0f, 0f, 0f);
+            material.EmissionEnergyMultiplier = 0f;
+            burst.Preprocess = 0.1;
+            burst.Restart();
+        }
+        firework._warmFrames = 6;
         return firework;
     }
 
-    // A burst of `kind` at `at` (scene space), going off `delay` s from now, in a colour from `rng`.
-    private void Add(Vector3 at, BurstKind kind, float delay, ref uint rng)
+    /// <summary>Reuse the prepared particles and player, preserving the three original bang timings.</summary>
+    public void Play(Vector3 ball, Vector3 left, Vector3 right, uint seed, bool warm = false)
     {
-        GpuParticles3D burst = Burst(Color.FromHsv(MobRandom.Next01(ref rng), 1f, 1f), kind);
-        AddChild(burst);
-        burst.GlobalPosition = at;
-        if (delay <= 0f)
+        _player.VolumeDb = warm ? -80f : SoundVolumeDb;
+        _warmFrames = 0;
+        GlobalPosition = ball;
+        Vector3[] positions = [left, right, ball];
+        for (int i = 0; i < _bursts.Length; i++)
         {
-            burst.Emitting = true;
+            GpuParticles3D burst = _bursts[i];
+            burst.GlobalPosition = positions[i];
+            burst.Visible = false;
+            burst.Preprocess = 0;
+            var material = (StandardMaterial3D)burst.DrawPass1.SurfaceGetMaterial(0);
+            material.AlbedoColor = Colors.Black;
+            material.Emission = Color.FromHsv(MobRandom.Next01(ref seed), 1f, 1f);
+            material.EmissionEnergyMultiplier = i == 2 ? Big.Energy : Small.Energy;
+        }
+        _elapsed = 0f;
+        _nextBurst = 0;
+        Busy = true;
+        SetProcess(true);
+        EmitNext();
+        if (_player.Stream != null) _player.Play();
+    }
+
+    private void EmitNext()
+    {
+        GpuParticles3D burst = _bursts[_nextBurst++];
+        burst.Visible = true;
+        burst.Restart(); // clear the previous celebration, even when replayed immediately
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_warmFrames > 0)
+        {
+            // Hidden nodes don't compile their draw pipelines: render transparent sparks in view.
+            Camera3D? camera = GetViewport().GetCamera3D();
+            if (camera == null) return;
+            GlobalPosition = camera.GlobalPosition - camera.GlobalBasis.Z * 3f;
+            foreach (GpuParticles3D burst in _bursts) burst.Visible = true;
+            if (--_warmFrames == 0)
+            {
+                _player.Stop();
+                _player.VolumeDb = SoundVolumeDb;
+                Stop();
+            }
             return;
         }
-        GetTree().CreateTimer(delay).Timeout += () =>
+        _elapsed += (float)delta;
+        if (_nextBurst == 1 && _elapsed >= SecondSeconds) EmitNext();
+        if (_nextBurst == 2 && _elapsed >= BigSeconds) EmitNext();
+        if (_elapsed >= _duration) Stop();
+    }
+
+    private void Stop()
+    {
+        foreach (GpuParticles3D burst in _bursts)
         {
-            if (IsInstanceValid(burst))
-                burst.Emitting = true;
-        };
+            burst.Emitting = false;
+            burst.Visible = false;
+        }
+        Busy = false;
+        SetProcess(false);
+    }
+
+    /// <summary>Warm the scored ball's transparent emissive shader with an invisible copy of its mesh.</summary>
+    public static async void PrepareGlow(MeshInstance3D source, StandardMaterial3D glow)
+    {
+        var invisible = (StandardMaterial3D)glow.Duplicate();
+        invisible.AlbedoColor = new Color(1f, 1f, 1f, 0f);
+        invisible.EmissionEnergyMultiplier = 0f;
+        var copy = new MeshInstance3D { Mesh = source.Mesh, MaterialOverride = invisible, CastShadow = source.CastShadow };
+        // A copy at the ball can be offscreen or hidden by its parent. Warm in the
+        // active camera's view, independently of the playable ball's visibility.
+        source.GetViewport().AddChild(copy);
+        try
+        {
+            int rendered = 0;
+            while (rendered < 6)
+            {
+                if (!IsInstanceValid(source) || !source.IsInsideTree() || !IsInstanceValid(copy)) return;
+                Camera3D? camera = source.GetViewport().GetCamera3D();
+                if (camera != null)
+                {
+                    copy.GlobalTransform = new Transform3D(source.GlobalBasis, camera.GlobalPosition - camera.GlobalBasis.Z * 3f);
+                    rendered++;
+                }
+                await RenderingServer.Singleton.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            }
+        }
+        finally
+        {
+            if (IsInstanceValid(copy)) copy.QueueFree();
+        }
     }
 
     // A soft round spark: white, opaque in the middle, fading to nothing at the rim.

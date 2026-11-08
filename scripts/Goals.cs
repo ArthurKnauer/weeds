@@ -66,6 +66,7 @@ public partial class Goals : Node3D
     private int _frames;
     private uint _fireworks;
     private AudioStream? _bang;
+    private readonly List<Firework> _celebrations = new();
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
     public override void _ExitTree()
@@ -88,10 +89,14 @@ public partial class Goals : Node3D
         _material = new PhysicsMaterial { Friction = 0.5f, Bounce = 0f }; // the pumpkin's bounce counts
         _fireworks = MobRandom.Seed(Seed, -3);
         _bang = SoundFiles.Variants("fireworks", 1f);
+        // Two slots allow overlapping goals without allocating effects during play.
+        _celebrations.Add(Firework.Prepare(this, _bang));
+        _celebrations.Add(Firework.Prepare(this, _bang));
     }
 
     private void OnOriginShifted(Vector3 shift)
     {
+        foreach (Firework effect in _celebrations) effect.GlobalPosition -= shift;
         foreach (Standing goal in _standing)
         {
             goal.Body.GlobalPosition -= shift;
@@ -294,8 +299,17 @@ public partial class Goals : Node3D
     /// A firework for a ball scored at <paramref name="ball"/> through a goal with its top corners at
     /// <paramref name="left"/> and <paramref name="right"/> (scene space; <see cref="TryScore"/>), with its sound.
     /// </summary>
-    public void Celebrate(Vector3 ball, Vector3 left, Vector3 right) =>
-        Firework.Launch(this, ball, left, right, _bang, MobRandom.Next(ref _fireworks));
+    public void Celebrate(Vector3 ball, Vector3 left, Vector3 right)
+    {
+        Firework? prepared = _celebrations.Find(effect => !effect.Busy);
+        if (prepared == null)
+        {
+            // More simultaneous celebrations than the pool: retain this extra slot too.
+            prepared = Firework.Prepare(this, _bang);
+            _celebrations.Add(prepared);
+        }
+        prepared.Play(ball, left, right, MobRandom.Next(ref _fireworks));
+    }
 
     /// <summary>
     /// Whether a ball whose centre moved from <paramref name="from"/> to <paramref name="to"/> (scene space,

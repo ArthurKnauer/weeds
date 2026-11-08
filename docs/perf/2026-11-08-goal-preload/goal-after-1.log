@@ -1,0 +1,13 @@
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.354 - Forward+ - Using Device #0: AMD - AMD Radeon RX 6800 (RADV NAVI21)
+
+GOAL_PERF round=1 launch_cpu_ms=4.206 frame_peak_ms=1.853 render_cpu_peak_ms=0.263 gpu_base_ms=0.994 gpu_ms=1.021 gpu_peak_ms=1.544 draw_compiles=0
+GOAL_PERF round=2 launch_cpu_ms=0.150 frame_peak_ms=1.332 render_cpu_peak_ms=0.173 gpu_base_ms=0.994 gpu_ms=1.017 gpu_peak_ms=1.129 draw_compiles=0
+GOAL_PERF round=3 launch_cpu_ms=0.123 frame_peak_ms=1.341 render_cpu_peak_ms=0.279 gpu_base_ms=0.994 gpu_ms=1.017 gpu_peak_ms=1.119 draw_compiles=0
+  ok   Goal effects: first and repeat celebration render without errors
+
+1 passed, 0 failed
+WARNING: 78 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 40 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

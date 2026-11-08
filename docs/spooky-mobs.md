@@ -254,15 +254,18 @@ Measured in Blender 5.2 on 2026-11-01:
     respawns. Each goal is two white posts 12 m apart and a crossbar 6 m
     up, cylinders 0.2 m thick that the ball bounces off (no net), with a
     score card above it. A ball whose centre crosses the mouth **from the
-    front** scores (either way until 2026-11-05): it stops there and glows
-    bright white until the ghost has carried it to the centre spot (until
+    front** scores (either way until 2026-11-05): it keeps its momentum and
+    collisions and glows bright white until the ghost has carried it to the centre spot (until
     2026-11-05 it faded out and lay anew on the centre spot). A firework
     goes off (`scripts/Firework.cs`), timed to the three bangs of
     `fireworks.wav`, which plays from the ball: a small burst (60 sparks,
     3.5–5.5 m/s, emission 1.5) at the goal's top left corner at once,
     another at its top right at 210 ms, and a big one right at the ball at
     670 ms (340 sparks, 11–16 m/s, emission 4); soft sparks whose colour is
-    their emission, bright enough for the bloom. Players walk through the
+    their emission, bright enough for the bloom. Two reusable celebrations
+    and the ball's glow shader are invisibly warmed in the camera's view
+    at startup, including silent firework playback, to avoid first-goal
+    allocations and shader stalls. Players walk through the
     posts.
     *Sounds* (`scripts/PumpkinAudio.cs`): a kick (or the player's hit) plays `ball_kick_01` and
     `_02` together, mixed by a random share (equal power); a bounce off

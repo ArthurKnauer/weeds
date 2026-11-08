@@ -1,0 +1,15 @@
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.354 - Forward+ - Using Device #0: AMD - AMD Radeon RX 6800 (RADV NAVI21)
+
+--- bench (300 frames per step, GPU median ms) ---
+with grass:    1.534 (before 1.534, after 1.535)
+without grass: 0.991
+grass:         0.543
+blades submitted: 504504
+segment tiers: 16@3.75,5@11,3@25,2@100,1 (tallest blade 2.36 m)
+grass compute (part of the grass cost): 0.073
+blades drawn: 77886 (classes 0 / 812 / 0 / 6425 / 0 / 16824 / 0 / 32269 / 0 / 21556, capacity 1024 / 73024 / 1024 / 118024 / 1024 / 176524 / 1024 / 180304 / 1024 / 54799)
+blade vertices drawn: 441252 (812 / 6425 / 16824 / 32269 / 21556 blades per tier)
+blades behind last frame's depth (occlusion culling): 9980
+hzb pyramid build (part of the grass cost): 0.008
+budget: grass <= 0.55 ms on AMD Radeon RX 6800 (RADV NAVI21): OK

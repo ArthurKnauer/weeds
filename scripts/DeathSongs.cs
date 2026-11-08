@@ -70,8 +70,8 @@ public partial class DeathSongs : AudioStreamPlayer3D
 		"res://assets/music/monster_mash.mp3", "res://assets/music/spooky.mp3",
 		"res://assets/music/timewarp.mp3",
 	];
-	/// <summary>Loudness (dB, 0.375 of full), full within this many metres, silent beyond the distance (m); and how high on Death it plays.</summary>
-	public const float SongVolumeDb = -10.0f, SongUnitSize = 20f, SongDistance = 250f, ChestHeight = 2f;
+	/// <summary>Loudness (dB, 1.5× the previous -10 dB amplitude), full within this many metres, silent beyond the distance (m); and how high on Death it plays.</summary>
+	public const float SongVolumeDb = -6.478175f, SongUnitSize = 20f, SongDistance = 250f, ChestHeight = 2f;
 	/// <summary>The "radio" filter, a little: the songs' band (Hz) on their own bus, and the mild distortion (0-1) of a small speaker.</summary>
 	public const float RadioLowHz = 180f, RadioHighHz = 7000f, RadioDrive = 0.05f;
 	/// <summary>The songs play at their original speed and pitch.</summary>

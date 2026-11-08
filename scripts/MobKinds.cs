@@ -279,7 +279,7 @@ public sealed class MobKindSettings
             skeletal.Radius = 0.3f * skeletonScale;
             skeletal.Height = 1.432f * skeletonScale; // the zombie is scaled to the same height
             skeletal.Collides = true;
-            skeletal.Brain.WalkSpeed = 2.4f; // twice the wander brain's default
+            skeletal.Brain.WalkSpeed = 3.6f;
             skeletal.StunSeconds = 2f; // only they are stunned by the player's attack
         }
 

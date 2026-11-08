@@ -70,43 +70,43 @@ world_data_nodes={
 }
 meadow_dryness={
 "type": "float",
-"value": 0.3
+"value": 0.5
 }
 meadow_hue_cool={
 "type": "float",
-"value": 135.0
+"value": 120.0
 }
 meadow_hue_warm={
 "type": "float",
-"value": 10.0
+"value": 60.0
 }
 meadow_hue_amount={
 "type": "float",
-"value": 0.55
+"value": 1.0
 }
 meadow_saturation_amount={
 "type": "float",
-"value": 0.25
+"value": 0.12
 }
 meadow_lightness_amount={
 "type": "float",
-"value": 0.15
+"value": 0.12
 }
 meadow_octave_10cm={
 "type": "float",
-"value": 0.5
+"value": 0.35
 }
 meadow_octave_1m={
 "type": "float",
-"value": 0.6
+"value": 0.35
 }
 meadow_octave_10m={
 "type": "float",
-"value": 1.0
+"value": 0.35
 }
 meadow_octave_100m={
 "type": "float",
-"value": 1.6
+"value": 0.75
 }
 meadow_palette_root={
 "type": "vec3",

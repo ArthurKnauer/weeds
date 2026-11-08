@@ -58,6 +58,7 @@ public partial class Clouds : Node
     {
         ["fog_effect_ground"] = 0f,
         ["atmospheric_density"] = 0f,
+        ["clouds_coverage"] = 1f,
     };
 
     /// <summary>Light-march steps toward the sun: the one entry of the driver's

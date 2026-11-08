@@ -105,10 +105,10 @@ public sealed class SoccerSettings
     /// </summary>
     public float DribbleSpeed { get; set; } = 5.5f;
     public float DribbleTurnDegrees { get; set; } = 120f;
-    public float ControlReach { get; set; } = 1.9f;
-    public float ControlSpeed { get; set; } = 10f;
+    public float ControlReach { get; set; } = 3f;
+    public float ControlSpeed { get; set; } = 20f;
     public float LoseMeters { get; set; } = 4f;
-    public float DribbleHeight { get; set; } = 0.4f;
+    public float DribbleHeight { get; set; } = 1f;
     public float RegainSeconds { get; set; } = 0.8f;
     /// <summary>
     /// A ball counts as done bouncing (<see cref="SoccerDribble.Settled"/>) moving up or down slower than this share of
@@ -123,10 +123,10 @@ public sealed class SoccerSettings
     /// <see cref="AssistReach"/> (m). A kick or slide meeting the ball, a team-mate's or goalie's body touching it, or an
     /// opponent's feet nearer to it than the dribbler's (<see cref="SoccerDribble.Stealer"/>) end the dribble, and the spring with it.
     /// </summary>
-    public float DribbleAhead { get; set; } = 1.35f;
-    public float AssistStiffness { get; set; } = 80f;
-    public float AssistDamping { get; set; } = 17.9f;
-    public float AssistShare { get; set; } = 10f;
+    public float DribbleAhead { get; set; } = 1f;
+    public float AssistStiffness { get; set; } = 300f;
+    public float AssistDamping { get; set; } = 35f;
+    public float AssistShare { get; set; } = 30f;
     public float AssistReach { get; set; } = 4f;
     /// <summary>
     /// In a jump (<see cref="SoccerHeader.Jumping"/>) the spring pulls the ball to <see cref="AirDribbleAhead"/> (m) in front of
@@ -209,7 +209,7 @@ public sealed class SoccerSettings
     /// </summary>
     public float QuickKickSpeed { get; set; } = 22f;
     /// <summary>The human's charged kick leaves this many degrees above the view's pitch (PlayerSoccer), kept within 0 … 50°.</summary>
-    public float LoftAboveViewDegrees { get; set; } = 20f;
+    public float LoftAboveViewDegrees { get; set; } = 10f;
     public float SwingSeconds { get; set; } = 0.5f;
     public float LowKickDegrees { get; set; } = 3f;
     public float PassArriveSpeed { get; set; } = 4f;

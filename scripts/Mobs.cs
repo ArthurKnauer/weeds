@@ -129,7 +129,12 @@ public partial class Mobs : Node3D, IBodies
         Goals.ShowScore(score);
     }
 
-    public void GoalScored(Vector3 at)
+    /// <summary>
+    /// A ball went into a goal at <paramref name="at"/> (scene space), last touched by mob <paramref name="toucher"/> and last
+    /// kicked by <paramref name="lastHitter"/> (ids, <see cref="PumpkinKicks.NoHitter"/> for none): the score, the
+    /// celebration and the scoring team's cheers (its far players laugh at an own goal, <see cref="SoccerCheers.OwnGoal"/>).
+    /// </summary>
+    public void GoalScored(Vector3 at, int toucher = PumpkinKicks.NoHitter, int lastHitter = PumpkinKicks.NoHitter)
     {
         if (_store == null || _spawn.Field is not PlayingField field)
             return;
@@ -143,7 +148,8 @@ public partial class Mobs : Node3D, IBodies
         Vector2 listener = human >= 0 ? _store.Position[human] : new Vector2(Target.GlobalPosition.X, Target.GlobalPosition.Z);
         if (_cheerRng == 0)
             _cheerRng = MobRandom.Seed(_store.Seed, 0xC4EE);
-        foreach (Cheer cheer in SoccerCheers.Plan(SoccerCheers.Players(_store, team), listener, ref _cheerRng))
+        bool ownGoal = SoccerCheers.OwnGoal(_store, goal, toucher, lastHitter);
+        foreach (Cheer cheer in SoccerCheers.Plan(SoccerCheers.Players(_store, team), listener, ref _cheerRng, ownGoal))
             Cheered?.Invoke(team, cheer);
     }
 

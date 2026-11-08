@@ -545,7 +545,7 @@ public partial class Pumpkins : Node3D
             mesh.MaterialOverlay = null; // replace the faint skin glow during the celebration
         }
         Goals?.Celebrate(at, left, right);
-        Mobs.GoalScored(at); // the team that conceded kicks off
+        Mobs.GoalScored(at, pumpkin.Toucher, pumpkin.LastHitter); // the team that conceded kicks off
         RetrieveGoal(pumpkin);
         Scored?.Invoke(at);
     }

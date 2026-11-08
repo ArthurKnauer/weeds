@@ -20,6 +20,7 @@ public partial class Hud : CanvasLayer
     private double _time;
     private bool _soccerHint;
     private bool _keyboardHint;
+    private bool _restartHint;
     private Label? _matchStatus;
     private SoccerAimOverlay? _aimOverlay;
 
@@ -45,13 +46,17 @@ public partial class Hud : CanvasLayer
         _time += GameTime.Unscaled(delta);
         if (Grass.Target is PlayerController player && player.SoccerActive && player.SoccerMobs?.Store is MobStore store)
         {
-            if (!_soccerHint || _keyboardHint != player.KeyboardSoccerControls)
+            bool restarting = SoccerHuman.RestartControlsLocked(store.Soccer);
+            if (!_soccerHint || _keyboardHint != player.KeyboardSoccerControls || _restartHint != restarting)
             {
                 _soccerHint = true;
                 _keyboardHint = player.KeyboardSoccerControls;
+                _restartHint = restarting;
                 _time = 0f;
-                Hint.Text = _keyboardHint
-                    ? "WASD move · J pass / call for the ball · K shoot (hold for power) · L slide · Space jump/header\nCamera follows the ball; when you have it, the goal · Esc team & settings"
+                Hint.Text = restarting
+                    ? "Restart: A/D circle the ball to aim · J pass · hold/release K to kick\nW/S, L and Space wait until play resumes · Esc settings"
+                    : _keyboardHint
+                    ? "WASD move · J pass / call for the ball · Hold K to aim, release to shoot · L slide · Space jump/header\nCamera follows the ball; when you have it, the goal · Esc team & settings"
                     : "WASD move · tap LMB to pass, hold to charge and release to kick · RMB slide · mouse aim · Esc team & settings\nSpace jump/header · B ball debug view · F7 tuning · T stop time · F3 stats · F12 screenshot";
             }
             if (_aimOverlay == null)
@@ -65,6 +70,9 @@ public partial class Hud : CanvasLayer
             SoccerRestartState restart = store.Soccer.Restart;
             string instruction = restart.Active ? $" · {restart.Kind}: {(restart.Delivered ? "ready to kick" : restart.Kind == SoccerRestartKind.Centre ? "ghost returning the ball" : "the ball returns shortly")}" : "";
             if (restart.Active && restart.Taker == store.Soccer.HumanId) instruction += " · your restart";
+            if (SoccerHuman.RestartControlsLocked(store.Soccer))
+                instruction += restart.Delivered && restart.Taker == store.Soccer.HumanId
+                    ? " · A/D aim · J pass · K kick" : " · waiting for restart";
             _matchStatus.Text = $"Your team: {team}{instruction}";
             if (player.KeyboardSoccerControls) _matchStatus.Text += "\nJ pass / call   K shoot   L slide   Space jump";
             if (store.Soccer.HumanCallLeft > 0f) _matchStatus.Text += "\nCalling for the ball";
@@ -105,7 +113,7 @@ public partial class Hud : CanvasLayer
     }
 }
 
-/// <summary>Screen-space rings stay legible above the grass. Both markers display the actual assisted plans.</summary>
+/// <summary>Screen-space rings stay legible above the grass. The shot crosshair displays the timed goal target.</summary>
 public partial class SoccerAimOverlay : Control
 {
     public PlayerController Player { get; set; } = null!;
@@ -113,11 +121,12 @@ public partial class SoccerAimOverlay : Control
 
     public override void _Draw()
     {
-        if (!Player.KeyboardSoccerControls || !Player.InputEnabled || MouseCapture.CursorWanted
+        if (!Player.InputEnabled || MouseCapture.CursorWanted
             || !Player.SoccerActive || Player.SoccerMobs?.Store is not MobStore store
             || GetViewport().GetCamera3D() is not Camera3D camera)
             return;
         SoccerMatch match = store.Soccer;
+        if (!Player.KeyboardSoccerControls && !SoccerHuman.RestartControlsLocked(match)) return;
         int human = SoccerDribble.IndexOf(store, match.HumanId);
         if (human < 0) return;
         bool swinging = MobBrain.Swinging(store, human);
@@ -128,32 +137,37 @@ public partial class SoccerAimOverlay : Control
             Vector3 at = new(store.Position[mate].X, store.GroundHeight[mate] + 2.3f, store.Position[mate].Y);
             Marker(camera, at, UiTheme.Accent, "J  PASS", false);
         }
-        Vector2? shot = match.HumanShotAim;
-        if (swinging && receiver == PumpkinKicks.NoHitter)
-            shot = WorldOrigin.ToWorld(store.KickAim[human]);
-        if ((match.HumanInput.KickHeld || swinging) && shot is Vector2 aim)
+        if (SoccerHuman.RestartAiming(store, human))
         {
-            Vector3 at = WorldOrigin.ToScene(aim.X, store.GroundHeight[human] + 0.5f, aim.Y);
-            Marker(camera, at, new Color(0.5f, 1f, 0.65f), "K  SHOOT", true);
-        }
-        if (match.HumanInput.KickHeld)
-        {
-            Vector3 at = new(store.Position[human].X, store.GroundHeight[human] + 2.6f, store.Position[human].Y);
-            if (!camera.IsPositionBehind(at))
+            Vector2 spot = match.Restart.Spot;
+            Vector3 ball = WorldOrigin.ToScene(spot.X, store.GroundHeight[human] + 0.25f, spot.Y);
+            Vector2 facing = MobBrain.Forward(store.Heading[human]);
+            Vector3 aim = ball + new Vector3(facing.X, 0f, facing.Y) * 5f;
+            if (!camera.IsPositionBehind(ball) && !camera.IsPositionBehind(aim))
             {
-                Vector2 p = camera.UnprojectPosition(at);
-                float power = SoccerPlay.StrengthOf(match.HumanHeld, match.Settings);
-                DrawRect(new Rect2(p - new Vector2(34f, 4f), new Vector2(68f, 8f)), new Color(0f, 0f, 0f, 0.8f));
-                DrawRect(new Rect2(p - new Vector2(32f, 2f), new Vector2(64f * power, 4f)), UiTheme.Accent);
+                Vector2 from = camera.UnprojectPosition(ball), to = camera.UnprojectPosition(aim);
+                DrawLine(from, to, Colors.Black, 5f, true);
+                DrawLine(from, to, Colors.White, 2f, true);
             }
+            Marker(camera, aim, Colors.White, "A/D  AIM", true);
         }
+        Vector3? shot = match.HumanShotAim;
+        if (!match.HumanInput.KickHeld && swinging && receiver == PumpkinKicks.NoHitter
+            && store.KickTargetHeight[human] is float height)
+        {
+            Vector2 aim = WorldOrigin.ToWorld(store.KickAim[human]);
+            shot = new Vector3(aim.X, height, aim.Y);
+        }
+        if ((match.HumanInput.KickHeld || swinging) && shot is Vector3 target)
+            Marker(camera, WorldOrigin.ToScene(target.X, target.Y, target.Z), Colors.White,
+                match.HumanInput.KickHeld ? "RELEASE K" : "K  SHOOT", true);
     }
 
     private void Marker(Camera3D camera, Vector3 at, Color colour, string text, bool cross)
     {
         if (EdgeIndicator(camera, at, GetViewportRect(), out Vector2 edge, out Vector2 direction))
         {
-            if (!cross) DrawEdgeArrow(edge, direction, colour, text);
+            DrawEdgeArrow(edge, direction, colour, text);
             return;
         }
         Vector2 p = camera.UnprojectPosition(at);

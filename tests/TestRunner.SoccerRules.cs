@@ -215,10 +215,11 @@ public partial class TestRunner
             store.Soccer.Phase = SoccerPhase.Play;
             int other = 1 - Math.Max(0, mobs.HumanTeam);
             ((Button)menu.FindChild(other == 0 ? "TeamSkeletons" : "TeamZombies", true, false)).EmitSignal(BaseButton.SignalName.Pressed);
+            bool beganKickOff = mobs.Store!.Soccer.Phase == SoccerPhase.KickOff;
             for (int n = 0; n < 4; n++) await NextFrame();
             store = mobs.Store!;
             Check(store.Soccer.Score[0] == 0 && store.Soccer.Score[1] == 0, "a team pick must reset the score to 0 : 0");
-            Check(store.Soccer.Phase == SoccerPhase.KickOff, "a team pick must start a kick-off");
+            Check(beganKickOff, "a team pick must start a kick-off before normal collisions can start play");
             Check(store.Soccer.KickingTeam == other, "a team pick must start with the picked team's kick-off");
             int i = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
             Check(mobs.HumanTeam == other && i >= 0 && SoccerTeams.TeamOf(store.Kind[i]) == other, "the human must play for the picked team");
@@ -264,6 +265,7 @@ public partial class TestRunner
             Check(body.GlobalTransform == ballBefore && body.LinearVelocity.IsFinite() && body.AngularVelocity.IsFinite(), "frozen ball physics corrupted its transform");
             GameTime.Frozen = false;
             // Actual physics observation starts a kick-in. Preserve the body and its id throughout retrieval.
+            store.Soccer.Phase = SoccerPhase.Play;
             Vector2 outAt = f.At(0.5f, 1.1f);
             Vector3 scene = WorldOrigin.ToScene(outAt.X, PitchSurface.Current!.Level + PumpkinKicks.Radius, outAt.Y);
             body.GlobalPosition = scene;
@@ -298,7 +300,9 @@ public partial class TestRunner
             Check(r.Delivered && !r.Flying && waited >= delay - 0.6f && waited <= delay + PoofTrail.MaxSeconds + 0.1f, $"the ball appeared on its spot after {waited:F2} s, not about {delay} s");
             Check(ghosts.Phase == GhostPhase.Patrol, $"the ghost went for an out ball: {ghosts.Phase}");
             Vector3 destination = pumpkins.RestartDestination(id)!.Value;
-            Check(body.GlobalPosition.DistanceTo(destination) < 0.01f && pumpkins.BallPosition(id) != null && !body.Freeze, "delivered ball lost identity/position, or is frozen (it must stay simulated)");
+            Check(body.GlobalPosition.DistanceTo(destination) < 0.01f && pumpkins.BallPosition(id) != null
+                && body.Freeze && body.CollisionMask == 0,
+                "delivered ball lost identity/position or is not protected from collisions");
             int placed = SoccerDribble.IndexOf(store, r.Taker);
             Check(placed >= 0 && SoccerRestart.Ready(store, (Vector2)WorldOrigin.Offset), "the taker was not put behind the spot");
             Check(poofs.Count == 4 && poofs.FindAll(a => a).Count == 2, $"puffs: {poofs.Count} ({poofs.FindAll(a => a).Count} appearing), expected 2 vanishing and 2 appearing");
@@ -439,7 +443,7 @@ public partial class TestRunner
         Check(MathF.Abs(human - 2f * other) < 0.01f && other > 1f, $"human slid {human} m, an NPC {other} m");
     }
 
-    [Test("Soccer rules: out of play the human still charges, kicks and slides")]
+    [Test("Soccer rules: during the opponent's restart the human cannot walk, slide, jump or kick")]
     private static void SoccerHumanOutOfPlay()
     {
         MobStore store = SoccerTeamsStore();
@@ -450,16 +454,12 @@ public partial class TestRunner
         Check(r.Team == 1 && !SoccerRestart.IsTaker(store, i), "the human should not take the zombies' kick-in");
         var ball = new KickablePumpkin(7, store.Position[i] + MobBrain.Forward(store.Heading[i]) * 0.8f, PumpkinState.Resting);
         var events = new List<MobEvent>();
-        store.Soccer.HumanInput = new(Vector2.Zero, store.Heading[i], 3f, true, false);
-        for (int n = 0; n < 20; n++) SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
-        Check(store.KickKind[i] != SoccerKickKind.None && store.Charge[i] > 0.2f, "the human could not charge out of play");
-        store.Soccer.HumanInput = store.Soccer.HumanInput with { KickHeld = false };
+        store.Soccer.HumanInput = new(Vector2.One, store.Heading[i], 3f, true, true,
+            JumpPressed: true, PassPressed: true, Assisted: true, RestartTurn: 1f);
         for (int n = 0; n < 60; n++) SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
-        Check(events.Exists(e => e.What == MobEventKind.Kicked), "the human's kick out of play never struck");
-        store.SwingLeft[i] = 0f;
-        store.Soccer.HumanInput = new(Vector2.Right, store.Heading[i], 3f, false, true);
-        SoccerHuman.Step(store, i, SoccerSenses(ball), 1f / 60f, events);
-        Check(store.Action[i] == MobAction.Slide, "the human could not slide out of play");
+        Check(store.Desired[i] == Vector2.Zero && store.Action[i] != MobAction.Slide
+            && !SoccerHeader.Jumping(store, i) && store.KickKind[i] == SoccerKickKind.None && events.Count == 0,
+            "normal controls remained active while waiting for a restart");
     }
 
     [Test("Soccer rules: the human runs 1.5 times as fast and is never moved in a jump by the kick-off after a goal")]
@@ -679,12 +679,50 @@ public partial class TestRunner
         return (store, human, r);
     }
 
+    [Test("Soccer rules: A/D orbit the delivered restart ball at a fixed radius while W/S, slide and jump do nothing")]
+    private static void SoccerRestartOrbitControls()
+    {
+        (MobStore store, int h, SoccerRestartState r) = HumanKickIn();
+        r.Delivered = true;
+        store.Position[h] = r.Waiting - SoccerOffset;
+        store.Heading[h] = MobBrain.HeadingTo(r.Inward, 0f);
+        Vector2 start = store.Position[h], ballAt = r.Spot - SoccerOffset;
+        var ball = new KickablePumpkin(7, ballAt, PumpkinState.Resting);
+        foreach (float turn in new[] { 1f, -1f })
+        {
+            store.Soccer.HumanInput = new(Vector2.One, store.Heading[h], 3f, false, true,
+                JumpPressed: true, Assisted: true, RestartTurn: turn);
+            for (int n = 0; n < 30; n++)
+            {
+                SoccerHuman.Step(store, h, SoccerSenses(ball), 1f / 60f, null);
+                store.Position[h] += store.Desired[h];
+                Check(MathF.Abs(store.Position[h].DistanceTo(ballAt) - SoccerRestart.WaitingBehind) < 1e-4f,
+                    "orbit changed distance to the ball");
+                Check(MobBrain.Forward(store.Heading[h]).Dot((ballAt - store.Position[h]).Normalized()) > 0.999f,
+                    "orbit did not face through the ball");
+                Check(store.Action[h] != MobAction.Slide && !SoccerHeader.Jumping(store, h), "L or Space escaped restart aiming");
+            }
+            if (turn > 0f) Check(store.Position[h].DistanceTo(start) > 0.5f, "D did not move around the ball");
+        }
+        Check(store.Position[h].DistanceTo(start) < 1e-3f, "A did not reverse D's orbit");
+        store.Soccer.HumanInput = store.Soccer.HumanInput with { RestartTurn = 0f };
+        SoccerHuman.Step(store, h, SoccerSenses(ball), 1f / 60f, null);
+        Check(store.Desired[h] == Vector2.Zero, "W/S moved the player during restart aiming");
+        SoccerRestart.Played(store);
+        store.Soccer.HumanInput = store.Soccer.HumanInput with { Move = Vector2.Right, SlidePressed = false, JumpPressed = false };
+        SoccerHuman.Step(store, h, SoccerSenses(ball), 1f / 60f, null);
+        Check(store.Desired[h].X > 0f, "normal movement did not return after the restart");
+        store.Soccer.HumanInput = store.Soccer.HumanInput with { SlidePressed = true };
+        SoccerHuman.Step(store, h, SoccerSenses(ball), 1f / 60f, null);
+        Check(store.Action[h] == MobAction.Slide, "L did not return after the restart");
+    }
+
     [Test("Soccer rules: before its teleport the human taker is never driven, and an NPC taker heads for its spot")]
     private static void SoccerHumanTakerFree()
     {
         (MobStore store, int i, SoccerRestartState r) = HumanKickIn();
         Check(r.Team == 0 && SoccerRestart.IsTaker(store, i), "the human is not the kick-in's taker");
-        // Standing still, nothing moves it; walking, it goes where the input says.
+        // Until delivery, normal movement does not move the human away from the restart setup.
         var ball = new KickablePumpkin(7, r.Spot + SoccerField.Across * 20f - SoccerOffset, PumpkinState.Loose);
         var events = new List<MobEvent>();
         store.Soccer.HumanInput = new(Vector2.Zero, store.Heading[i], 3f, false, false);
@@ -692,7 +730,7 @@ public partial class TestRunner
         Check(store.Desired[i].LengthSquared() < 1e-8f, $"the idle human taker was driven {store.Desired[i]}");
         store.Soccer.HumanInput = store.Soccer.HumanInput with { Move = -SoccerField.Across };
         SoccerHuman.Step(store, i, SoccerSenses(ball), 0.1f, events);
-        Check(store.Desired[i].Normalized().Dot(-SoccerField.Across) > 0.999f, $"the human taker did not walk where the input says: {store.Desired[i]}");
+        Check(store.Desired[i] == Vector2.Zero, "normal movement moved the taker before its restart arrived");
 
         // The same kick-in with an NPC taker: it is driven to its spot.
         store = SoccerTeamsStore();

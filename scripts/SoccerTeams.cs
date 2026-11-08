@@ -94,7 +94,8 @@ public sealed class SoccerMatch
     // Assisted previews use world XZ, like SoccerKickPlan, so floating-origin shifts cannot move them.
     public int HumanPassReceiver = PumpkinKicks.NoHitter;
     public SoccerKickPlan HumanPassPlan;
-    public Vector2? HumanShotAim;
+    /// <summary>Timed shot target in world XYZ, locked on release.</summary>
+    public Vector3? HumanShotAim;
     public float HumanCallLeft;
     public bool HumanCallPending;
     /// <summary>How long (s) the human has held LMB for the kick it charges: let go within <see cref="SoccerSettings.TapPassSeconds"/>, it passes.</summary>

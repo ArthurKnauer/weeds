@@ -10,11 +10,31 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 
     Godot_v4.7.2-stable_mono_linux.x86_64 --path .
 
+## Share a macOS test build
+
+Install the matching Godot 4.7.2 .NET export templates, then on macOS run:
+
+    mkdir -p builds/macos
+    touch builds/.gdignore
+    /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path . --export-release macOS "builds/macos/Endless Meadow.app"
+
+The `macOS` preset exports a release build for both Apple Silicon and Intel,
+bundles the .NET runtime, and uses ad-hoc signing without a certificate.
+ASTC texture imports are enabled for Apple Silicon. Tests and unused cloud
+addon examples are excluded. Zip the app before transferring it to preserve
+its bundle and executable permissions. `builds/` is local and gitignored.
+
+After extracting, move the app to Applications and open it. If macOS blocks
+this private test build, try opening it once, then use **System Settings →
+Privacy & Security → Open Anyway**, and confirm **Open**. See
+[Apple's instructions](https://support.apple.com/en-us/102445).
+For public downloads, configure Developer ID signing and notarization;
+choosing Distribution alone does not perform either step.
+
 ## Controls
 The soccer game starts with **Keyboard assist**: **WASD** moves and faces your
 player, **J** passes to the highlighted team-mate or calls for the ball when you
-don't have it, **K** shoots (hold for more
-power, release to kick), **L** slides and **Space** jumps/heads. The camera automatically
+don't have it, **K** shoots (hold to move the target, release to kick), **L** slides and **Space** jumps/heads. The camera automatically
 looks at the ball without possession and at the attacking goal when you control it,
 even while standing still. WASD stays relative to the view: W runs toward what you see.
 There are no manual camera keys in this preset. Turns ease slowly, capped at 65°/s.
@@ -26,11 +46,14 @@ Passes choose their power, lead and loft, and recheck their
 trajectory at contact without changing receiver. Off the ball, J raises your right
 arm for four seconds: a team-mate with possession tries a low pass or a lob, checking
 opponents along the whole arc and at its landing. Intended receivers cushion a
-pass at their feet into a dribble. Shots roughly toward the attacking goal
-within 25 m receive a nudge correcting half the aim error, at most 30° including
-a small random offset (±3°) chosen once on release. Shots can miss, and the keeper
-does not influence their aim. The shot preview and power bar
-appear while charging. Mouse movement is ignored in this preset.
+pass at their feet into a dribble. Holding K always shows a white target moving in a
+figure eight across the attacking goal, at any distance and even without possession.
+The loop extends slightly beyond the posts and crossbar, so release timing can send
+a shot wide or high. Releasing K locks the target; power and loft are chosen
+automatically, without random aim scatter. Off-screen targets get an edge indicator.
+A soft white omni light follows the human player, lighting only ground and vegetation.
+The third-person camera follows smoothly in world space, staying at least 1.5 times
+your figure's height above its feet, including when following an airborne ball. Mouse movement is ignored in this preset.
 
 **Esc → Keyboard controls + automatic camera** switches back to the mouse controls
 below; it is on by default and the choice is saved. The same toggle is also in
@@ -52,9 +75,13 @@ out; the last touch awards a kick-in, corner or goal kick. The ball rolls on, an
 anyone may still kick or slide into it, while everyone takes up their places;
 after 2 s the ball and its taker vanish in a puff of smoke and appear on the
 spot, the taker behind the ball facing in (you too, when the restart is yours:
-then kick it in when you like). Only that taker's inward kick from the spot restarts
-play, and that kick can't go out again until the ball has entered the field (or
-2 s pass). A ball coming gently at a player's front is caught (it settles at the feet, into a dribble) rather than stunning it. A low ball in front of you sticks to your feet on an invisible spring while you dribble; a kick, a tackle or anyone else touching it ends that. At a kick-in, corner or goal kick the opponents keep 9.15 m from the ball. A goalie catches a ball reaching its hands in its area when it is slow enough (sure below 8 m/s, less often up to 16 m/s, never faster: hard shots beat it; F7 → Mobs → Soccer → Goalies), holds it 1.5 s while its team moves up (nobody can take it meanwhile; stunned, it drops it), then punts it long upfield. Sliding into a skeleton or zombie stuns it; a kick's foot stuns only opponents. Goals count from the front; the ghost carries the scored ball
+then use A/D to circle the ball and aim). During out-of-play restarts, normal
+WASD movement, L and Space are disabled. Only A/D move the taker around the
+delivered ball, always facing through it; J passes in that direction (to a
+team-mate in the aiming cone, or straight ahead), and K kicks on release.
+Normal movement and slide return after the kick/pass. The delivered ball stays
+pinned without collisions until then. The game-start ball has normal collisions. An outward restart, or one that fails to enter the
+field within 2 s, gives the opponent a fresh restart at the same spot. A ball coming gently at a player's front is caught (it settles at the feet, into a dribble) rather than stunning it. A low ball in front of you sticks to your feet on an invisible spring while you dribble; a kick, a tackle or anyone else touching it ends that. At a kick-in, corner or goal kick the opponents keep 9.15 m from the ball. A goalie can jump with its hands reaching the crossbar, with its original jump trigger and timing. A goalie catches a ball reaching its hands in its area when it is slow enough (sure below 8 m/s, less often up to 16 m/s, never faster: hard shots beat it; F7 → Mobs → Soccer → Goalies), holds it 1.5 s while its team moves up (nobody can take it meanwhile; stunned, it drops it), then punts it long upfield. Sliding into a skeleton or zombie stuns it; a kick's foot stuns only opponents. Goals count from the front; the ghost carries the scored ball
 to the centre spot while both teams line up for the conceding team's kick-off, and play goes on the moment it sets the ball down. Death, twice your size, walks outside the pitch. A black card above each goal shows the score of the team defending it.
 
 The old meadow controls remain available with `-- --spectator`:

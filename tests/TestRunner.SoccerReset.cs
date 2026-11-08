@@ -26,6 +26,7 @@ public partial class TestRunner
                 PlayingField f = goals.Field!;
                 var body = pumpkins.GetNode<RigidBody3D>("Pumpkin0");
                 MobStore store = mobs.Store!;
+                store.Soccer.Phase = SoccerPhase.Play; // this fixture moves an in-play ball out over the line
                 const float dt = 1f / 60f;
                 // A frame as the game runs it: the physics step first, then the balls' senses, the mobs and the ghost.
                 void Frame()
@@ -62,7 +63,9 @@ public partial class TestRunner
                 store = mobs.Store!;
                 Vector2 at = WorldOrigin.ToWorld(body.GlobalPosition);
                 Check(at.DistanceTo(f.Centre) < 0.3f, $"{when}: after a new match the ball lies {at.DistanceTo(f.Centre):F1} m from the centre spot");
-                Check(!body.Freeze && Array.TrueForAll(pumpkins.BallMeshesVisible(0), v => v), $"{when}: after a new match the ball is frozen or hidden (carried)");
+                Check(!body.Freeze && body.CollisionLayer != 0 && body.CollisionMask != 0
+                    && Array.TrueForAll(pumpkins.BallMeshesVisible(0), v => v),
+                    $"{when}: game-start ball lost its normal collisions");
                 Check(!store.Soccer.Restart.Active && !store.Soccer.Restart.Flying && store.Soccer.Phase == SoccerPhase.KickOff,
                     $"{when}: after a new match the restart is {store.Soccer.Restart.Kind} (flying {store.Soccer.Restart.Flying}), the phase {store.Soccer.Phase}");
             }
@@ -126,7 +129,8 @@ public partial class TestRunner
                 Vector2 at = WorldOrigin.ToWorld(body.GlobalPosition);
                 Check(mobs.HumanTeam == team, $"{how}{(poof ? " in a poof" : "")}: the human plays for team {mobs.HumanTeam}, not the picked {team}");
                 Check(store.Soccer.Score[0] == 0 && store.Soccer.Score[1] == 0, $"{how}{(poof ? " in a poof" : "")}: the score is {store.Soccer.Score[0]} : {store.Soccer.Score[1]}, not 0 : 0");
-                Check(store.Soccer.Phase == SoccerPhase.KickOff, $"{how}{(poof ? " in a poof" : "")}: the phase is {store.Soccer.Phase}, not a kick-off");
+                Check(store.Soccer.Phase is SoccerPhase.KickOff or SoccerPhase.Play && !body.Freeze && body.CollisionMask != 0,
+                    $"{how}: new match ball was collision-locked or the match did not start");
                 Check(at.DistanceTo(f.Centre) < 0.3f, $"{how}{(poof ? " in a poof" : "")}: the ball lies {at.DistanceTo(f.Centre):F1} m from the centre spot");
                 Check(body.LinearVelocity.Length() < 0.3f, $"{how}{(poof ? " in a poof" : "")}: the ball moves at {body.LinearVelocity.Length():F1} m/s");
                 Check(body.AngularVelocity.Length() < 0.5f, $"{how}{(poof ? " in a poof" : "")}: the ball spins at {body.AngularVelocity.Length():F1} rad/s");
@@ -174,7 +178,8 @@ public partial class TestRunner
 
             Vector2 at = WorldOrigin.ToWorld(body.GlobalPosition);
             Check(!menu.Visible && mobs.HumanTeam == team, $"the head's press did not reach the menu (menu open {menu.Visible}, team {mobs.HumanTeam}, picked {team})");
-            Check(mobs.Store!.Soccer.Phase == SoccerPhase.KickOff, $"the phase is {mobs.Store.Soccer.Phase}, not a kick-off");
+            Check(mobs.Store!.Soccer.Phase is SoccerPhase.KickOff or SoccerPhase.Play
+                && !body.Freeze && body.CollisionMask != 0, "new match incorrectly protected the ball from collisions");
             Check(at.DistanceTo(f.Centre) < 0.3f, $"the ball lies {at.DistanceTo(f.Centre):F1} m from the centre spot");
         }
         finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
@@ -279,7 +284,7 @@ public partial class TestRunner
             "a new match kept the last dribble");
     }
 
-    [Test("Soccer reset: a ball set down on its restart spot counts as knocked off it beyond the slack, not for the human taker, not in flight")]
+    [Test("Soccer reset: a ball set down on its restart spot counts as knocked off it beyond the slack, for either taker, not in flight")]
     private static void SoccerRestartKnocked()
     {
         var match = new SoccerMatch();
@@ -294,9 +299,170 @@ public partial class TestRunner
         Check(!SoccerRestart.Knocked(match, off), "a ball counted as knocked off its spot while the taker's poof flies");
         match.Restart.Flying = false;
         match.HumanId = 3;
-        Check(!SoccerRestart.Knocked(match, off), "the human taker's ball was taken back to its spot: it may kick it in from where it lies");
+        Check(SoccerRestart.Knocked(match, off), "the human taker's displaced ball was not recovered");
         Check(SoccerRestart.TakerRing < SoccerRestart.WaitingBehind - 0.3f,
             "the taker's ring round the spot reaches its waiting place behind it: it could never get there round the ball");
+    }
+
+    private static SoccerRestartState PlaceHumanRestart(PhysicsScene s)
+    {
+        int h = SoccerDribble.IndexOf(s.Store, s.Store.Soccer.HumanId);
+        SoccerRestartState r = SoccerRestart.Plan(s.Field, s.Field.Centre, s.Field.At(0.5f, 1.1f), 1, 0);
+        s.Place(h, r.Waiting, r.Inward);
+        SoccerRestart.Start(s.Store, r, s.Offset);
+        Check(r.Taker == s.Store.Soccer.HumanId, "human is not the restart taker");
+        s.Pumpkins.PlaceForRestart(r.Ball);
+        return r;
+    }
+
+    private static Action<MobEvent> BallEvents(PhysicsScene s) =>
+        (Action<MobEvent>)typeof(Mobs).GetField("Happened",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(s.Mobs)!;
+
+    [Test("Soccer reset: the delivered ball ignores body contact, tackles, headers and other kickers; the taker's kick or pass restores normal play")]
+    private async Task SoccerRestartOnlyKickOrPass()
+    {
+        foreach (bool pass in new[] { false, true })
+        {
+            PhysicsScene s = await SoccerPhysicsScene();
+            try
+            {
+                SoccerRestartState r = PlaceHumanRestart(s);
+                int h = SoccerDribble.IndexOf(s.Store, s.Store.Soccer.HumanId);
+                Vector3 spot = s.Body.GlobalPosition;
+                Check(s.Body.Freeze && s.Body.CollisionLayer == 0 && s.Body.CollisionMask == 0,
+                    "restart ball still responds to collisions");
+                s.Place(h, r.Spot, r.Inward); // walk through it, as in the user's repro
+                await s.Run(45);
+                Action<MobEvent> happened = BallEvents(s);
+                foreach (MobEventKind what in new[] { MobEventKind.Headed, MobEventKind.TackledBall })
+                    happened(MobEvent.Of(s.Store, h, what) with
+                    {
+                        Pumpkin = 0, Mob = r.Taker, Aim = r.Spot + r.Inward * 10f - s.Offset,
+                        Velocity = r.Inward * 20f,
+                    });
+                happened(MobEvent.Of(s.Store, h, MobEventKind.Kicked) with
+                {
+                    Pumpkin = 0, Mob = -999, Aim = r.Spot + r.Inward * 10f - s.Offset,
+                    Kick = SoccerKickKind.Low, Speed = 20f,
+                });
+                Check(s.Body.GlobalPosition.DistanceTo(spot) < 0.01f && s.Body.LinearVelocity == Vector3.Zero
+                    && s.Store.Soccer.Restart == r && r.Delivered, "contact displaced or restarted the protected ball");
+                s.Place(h, r.Waiting, r.Inward);
+                int receiver = -1;
+                if (pass)
+                    for (int j = 0; j < s.Store.Count; j++)
+                        if (j != h && s.Store.Role[j] >= 0 && SoccerTeams.TeamOf(s.Store.Kind[j]) == r.Team)
+                        { receiver = s.Store.Id[j]; break; }
+                happened(MobEvent.Of(s.Store, h, MobEventKind.Kicked) with
+                {
+                    Pumpkin = 0, Mob = r.Taker, Target = receiver,
+                    Aim = r.Spot + r.Inward * 15f - s.Offset, Kick = SoccerKickKind.Low, Speed = 20f,
+                });
+                s.Store.Soccer.ForgetDribble();
+                s.Store.Cooldown[h] = s.Settings.RegainSeconds; // SoccerHuman does this after the foot's contact
+                Check(!s.Store.Soccer.Restart.Active && s.Store.Soccer.Phase == SoccerPhase.Play,
+                    $"the taker's {(pass ? "pass" : "kick")} did not resume play");
+                Check(!s.Body.Freeze && s.Body.CollisionLayer != 0 && s.Body.CollisionMask != 0,
+                    "launched ball did not regain its normal collisions");
+                await s.Run(12);
+                Check((s.Ball - r.Spot).Dot(r.Inward) > 1f,
+                    $"{(pass ? "pass" : "kick")}: ball moved only {(s.Ball - r.Spot).Dot(r.Inward):0.00} m after release");
+            }
+            finally { FreePhysicsScene(s); }
+        }
+    }
+
+    [Test("Soccer reset: A/D aim a human restart and J or K releases it before normal movement and slide return")]
+    private async Task SoccerRestartKeyboardRelease()
+    {
+        foreach (bool pass in new[] { true, false })
+        {
+            PhysicsScene s = await SoccerPhysicsScene();
+            try
+            {
+                SoccerRestartState r = PlaceHumanRestart(s);
+                int h = SoccerDribble.IndexOf(s.Store, s.Store.Soccer.HumanId);
+                s.Store.Soccer.HumanInput = new(Vector2.One, s.Store.Heading[h], 3f, false, true,
+                    JumpPressed: true, Assisted: true, RestartTurn: 0.5f);
+                await s.Run(24);
+                Check(s.Store.Soccer.Restart.Active && s.Body.Freeze && s.Body.CollisionMask == 0,
+                    "aiming released the restart ball");
+                Check(MathF.Abs((s.Store.Position[h] + s.Offset).DistanceTo(r.Spot) - SoccerRestart.WaitingBehind) < 0.03f
+                    && s.Store.Action[h] != MobAction.Slide && !SoccerHeader.Jumping(s.Store, h),
+                    "restart aiming allowed normal movement, slide or jump");
+                Vector2 facing = MobBrain.Forward(s.Store.Heading[h]);
+                s.Store.Soccer.HumanInput = new(Vector2.Zero, s.Store.Heading[h], 3f, !pass, false,
+                    PassPressed: pass, Assisted: true);
+                await s.Run(pass ? 1 : 8);
+                s.Store.Soccer.HumanInput = s.Store.Soccer.HumanInput with { PassPressed = false, KickHeld = false };
+                await s.Run(180, n => !s.Store.Soccer.Restart.Active);
+                Check(!s.Store.Soccer.Restart.Active && !s.Body.Freeze && s.Body.CollisionMask != 0,
+                    $"{(pass ? "J" : "K")} did not release: kind {s.Store.KickKind[h]}, charge {s.Store.Charge[h]:0.00}, "
+                    + $"swing {s.Store.SwingLeft[h]:0.00}, receiver {s.Store.KickAimMob[h]}, phase {s.Store.Soccer.Phase}, "
+                    + $"taker {s.Store.Soccer.Restart.Taker}, team {s.Store.Soccer.Restart.Team}, distance {s.Ball.DistanceTo(s.Store.Position[h] + s.Offset):0.00}");
+                Vector2 velocity = new(s.Body.LinearVelocity.X, s.Body.LinearVelocity.Z);
+                Check(velocity.Length() > 1f && velocity.Normalized().Dot(facing) > 0.7f,
+                    $"{(pass ? "J" : "K")} ignored the direction chosen by orbiting the ball");
+                s.Store.Soccer.HumanInput = new(Vector2.Right, s.Store.Heading[h], 3f, false, false, Assisted: true);
+                await s.Run(1);
+                Check(s.Store.Desired[h].LengthSquared() > 0f, "normal movement stayed locked after the kick/pass");
+                await s.Run(30, n => !MobBrain.Swinging(s.Store, h)); // the normal kick animation still plays out
+                s.Store.Soccer.HumanInput = s.Store.Soccer.HumanInput with { SlidePressed = true };
+                await s.Run(1);
+                Check(s.Store.Action[h] == MobAction.Slide, "slide stayed locked after the kick/pass");
+            }
+            finally { FreePhysicsScene(s); }
+        }
+    }
+
+    [Test("Soccer reset: game-start ball keeps normal collisions and can move without a kick")]
+    private async Task SoccerKickOffCollisions()
+    {
+        PhysicsScene s = await SoccerPhysicsScene();
+        try
+        {
+            s.Mobs.NewMatch(0);
+            Check(!s.Body.Freeze && s.Body.CollisionLayer != 0 && s.Body.CollisionMask != 0,
+                "starting the game collision-locked the ball");
+            Vector2 start = s.Ball;
+            s.Body.LinearVelocity = new Vector3(s.Field.Across.X, 0f, s.Field.Across.Y) * 2f;
+            await s.Run(12);
+            Check(!s.Body.Freeze && s.Body.CollisionMask != 0 && s.Ball.DistanceTo(start) > 0.1f,
+                "kickoff was treated like an out-of-play restart");
+        }
+        finally { FreePhysicsScene(s); }
+    }
+
+    [Test("Soccer reset: an outward restart, or one that never enters the field, gives the opponent a fresh restart at the same spot")]
+    private async Task SoccerIllegalRestartForfeited()
+    {
+        foreach (bool outward in new[] { true, false })
+        {
+            PhysicsScene s = await SoccerPhysicsScene();
+            try
+            {
+                SoccerRestartState r = PlaceHumanRestart(s);
+                int h = SoccerDribble.IndexOf(s.Store, s.Store.Soccer.HumanId);
+                Vector2 direction = outward ? -r.Inward : r.Inward;
+                s.Place(h, outward ? r.Spot + r.Inward * 1.3f : r.Waiting, direction);
+                BallEvents(s)(MobEvent.Of(s.Store, h, MobEventKind.Kicked) with
+                {
+                    Pumpkin = 0, Mob = r.Taker, Aim = r.Spot + direction * 15f - s.Offset,
+                    Kick = SoccerKickKind.Low, Speed = outward ? 15f : 0.02f, LoftDegrees = 0f,
+                });
+                await s.Run(180, n => s.Store.Soccer.Restart.Active && s.Store.Soccer.Restart.Team != r.Team);
+                SoccerRestartState next = s.Store.Soccer.Restart;
+                Check(next.Active && next.Team == 1 - r.Team && next.Spot.DistanceTo(r.Spot) < 0.01f,
+                    $"{(outward ? "outward" : "never entered")}: illegal restart was not awarded to the opponent");
+                Check(next.Taker != r.Taker && next.Waited < s.Settings.RestartTeleportSeconds,
+                    "forfeited restart kept its old taker or delivery state");
+                await s.Run(360, n => next.Delivered);
+                Check(next.Delivered && s.Body.Freeze && s.Body.CollisionMask == 0,
+                    "opponent never received a protected restart ball");
+            }
+            finally { FreePhysicsScene(s); }
+        }
     }
 
     // A kick-in on the real ball and players with the physics engine (SoccerPhysicsScene): the ball goes out over the
@@ -344,7 +510,7 @@ public partial class TestRunner
         finally { FreePhysicsScene(s); }
     }
 
-    [Test("Soccer reset: a ball knocked off its restart spot rolls on, is put back after the delay, and the taker kicks it in")]
+    [Test("Soccer reset: an unexpectedly displaced restart ball is pinned back on its spot and the taker kicks it in")]
     private async Task SoccerKnockedBallPutBack()
     {
         (PhysicsScene s, int i) = await KickInScene(4f);
@@ -358,15 +524,13 @@ public partial class TestRunner
             Vector2 knockedTo = r.Spot + r.Inward * 4f;
             s.Body.GlobalPosition = PhysicsScene.Above(knockedTo);
             s.Body.LinearVelocity = new Vector3(r.Inward.X, 0f, r.Inward.Y) * 2f;
-            bool rearmed = false, back = false, ended = false;
+            bool back = false, ended = false;
             await s.Run(60 * 12, n =>
             {
-                rearmed |= r.Active && !r.Delivered;
-                back |= rearmed && r.Delivered && s.Ball.DistanceTo(r.Spot) < 0.1f;
+                back |= r.Delivered && s.Ball.DistanceTo(r.Spot) < 0.1f && s.Body.Freeze;
                 ended = !store.Soccer.Restart.Active;
                 return ended;
             });
-            Check(rearmed, "the ball knocked off its spot still counted as set down there");
             Check(back, "the knocked ball was never put back on its spot");
             Check(ended && store.Soccer.Phase == SoccerPhase.Play, "after the knock the kick-in never ended: the taker waited behind the empty spot");
         }

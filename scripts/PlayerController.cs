@@ -147,6 +147,8 @@ public partial class PlayerController : Node3D
     private float _attackTurn;
     /// <summary>The third-person camera's distance now: pulled in at once by the ground, easing back out.</summary>
     private float _cameraDistance;
+    private Vector3 _cameraWorldPosition;
+    private bool _cameraWorldReady;
     private static readonly StringName PlayerPosition = "player_position";
 
     public bool Flying { get; private set; }
@@ -158,6 +160,7 @@ public partial class PlayerController : Node3D
     {
         if (on != ThirdPerson)
         {
+            _cameraWorldReady = false;
             _cameraDistance = 0f; // eases out from the eyes
             _bodyHeading = float.NaN; // seen from behind, as the eyes looked
         }
@@ -284,6 +287,7 @@ public partial class PlayerController : Node3D
     private void OnOriginShifted(Vector3 shift)
     {
         GlobalPosition -= shift;
+        _cameraWorldPosition -= shift;
         ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
     }
 
@@ -640,11 +644,21 @@ public partial class PlayerController : Node3D
         _gaitPhase = Mathf.PosMod(_gaitPhase, 2f);
     }
 
-    /// <summary>
-    /// How far behind the eyes the third-person camera goes this frame: <see cref="CameraDistance"/>,
-    /// or less where the line from the eyes to it passes within <see cref="CameraClearance"/> of the
-    /// ground (sampled along it); pulled in at once, easing back out.
-    /// </summary>
+    /// <summary>The camera stays at least 1.5 times the controlled figure's full height above its feet.</summary>
+    public float MinimumCameraHeight
+    {
+        get
+        {
+            if (SoccerMobs?.Store is MobStore store)
+            {
+                int human = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
+                if (human >= 0) return 1.5f * SoccerMobs.KindSettings(store.Kind[human]).Height * store.Scale[human];
+            }
+            return 1.5f * (EyeHeight + 0.12f);
+        }
+    }
+
+    /// <summary>Pulls the camera in where its orbit meets ground, and eases it back out.</summary>
     private float ThirdPersonDistance(float dt)
     {
         const int Samples = 12;
@@ -654,6 +668,7 @@ public partial class PlayerController : Node3D
         {
             float d = reach * k / Samples;
             Vector3 point = head * new Vector3(0f, CameraRise * k / Samples, d);
+            point.Y = MathF.Max(point.Y, GlobalPosition.Y + MinimumCameraHeight);
             if (_ground.TryGetHeight(point, out float height) && point.Y < height + CameraClearance)
             {
                 reach = reach * (k - 1) / Samples;
@@ -673,7 +688,20 @@ public partial class PlayerController : Node3D
         Head.Position = new Vector3(0f, _eyeHeight, 0f);
 
         if (ThirdPerson)
-            Camera.Position = new Vector3(0f, CameraRise, ThirdPersonDistance(dt));
+        {
+            float distance = ThirdPersonDistance(dt);
+            Vector3 wanted = Head.GlobalTransform * new Vector3(0f, CameraRise, distance);
+            wanted.Y = MathF.Max(wanted.Y, GlobalPosition.Y + MinimumCameraHeight);
+            if (!_cameraWorldReady || _cameraWorldPosition.DistanceSquaredTo(wanted) > 40f * 40f)
+            {
+                _cameraWorldPosition = wanted;
+                _cameraWorldReady = true;
+            }
+            else
+                _cameraWorldPosition = _cameraWorldPosition.Lerp(wanted, 1f - Mathf.Exp(-8f * dt));
+            _cameraWorldPosition.Y = MathF.Max(_cameraWorldPosition.Y, GlobalPosition.Y + MinimumCameraHeight);
+            Camera.GlobalPosition = _cameraWorldPosition;
+        }
         else
         {
             // Lowest as a foot lands (whole phases); swaying once per left/right pair.

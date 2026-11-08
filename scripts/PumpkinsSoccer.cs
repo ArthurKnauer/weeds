@@ -26,6 +26,7 @@ public partial class Pumpkins
         MatchReset?.Invoke();
         foreach (Pumpkin pumpkin in _pumpkins)
         {
+            UnlockRestartBall(pumpkin);
             if (pumpkin.Carried)
                 Uncarry(pumpkin);
             foreach (GeometryInstance3D mesh in pumpkin.Meshes)
@@ -53,7 +54,10 @@ public partial class Pumpkins
         if (Mobs.Store is not MobStore store || Goals?.Field is null || store.Soccer.Restart.Active) return;
         int toucher = pumpkin.Toucher != PumpkinKicks.NoHitter ? pumpkin.Toucher : pumpkin.LastHitter;
         int team = SoccerTeams.TeamOfMob(store, toucher);
-        SoccerRestartState restart = SoccerRestart.Plan(Goals.Field, from, to, team, pumpkin.Id);
+        SoccerRestartState restart = pumpkin.EntryRestart is SoccerRestartState failed
+            ? SoccerRestart.Forfeit(failed)
+            : SoccerRestart.Plan(Goals.Field, from, to, team, pumpkin.Id);
+        pumpkin.EntryRestart = null;
         SoccerRestart.Start(store, restart, (Vector2)WorldOrigin.Offset);
     }
 
@@ -411,6 +415,7 @@ public partial class Pumpkins
     /// </summary>
     private void SetDown(Pumpkin pumpkin, Vector3 at)
     {
+        UnlockRestartBall(pumpkin);
         pumpkin.Body.GlobalPosition = at;
         // Sent to the physics server now, not at the next transform flush: called from input (a kids' menu head clicked,
         // Mobs.NewMatch), the next flush came after the server's sync of a still moving ball, which wrote its old
@@ -443,9 +448,10 @@ public partial class Pumpkins
         pumpkin.Trapped = 0f;
         pumpkin.ToRepick = 0f;
         pumpkin.Out = default;
+        pumpkin.EntryRestart = null;
     }
 
-    /// <summary>The same physical ball is set down on the spot, at rest but simulated, for the restart's authorized kick.</summary>
+    /// <summary>The ball is pinned on the spot without collisions until its taker kicks or passes it.</summary>
     public void PlaceForRestart(int id)
     {
         Pumpkin? pumpkin = _pumpkins.Find(p => p.Id == id);
@@ -465,5 +471,6 @@ public partial class Pumpkins
             store.Soccer.Restart = new();
             store.Soccer.BallDropped();
         }
+        else LockRestartBall(pumpkin);
     }
 }

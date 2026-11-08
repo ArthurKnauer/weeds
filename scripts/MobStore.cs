@@ -196,6 +196,8 @@ public sealed class MobStore
     public readonly float[] KickSpeed;
     /// <summary>Human camera launch angle; -1 selects the NPC low/lob calculation.</summary>
     public readonly float[] KickAngle;
+    /// <summary>Locked timed shot height in scene/world Y; null for ordinary kicks and passes.</summary>
+    public readonly float?[] KickTargetHeight;
     public readonly int[] KickAimMob;
     /// <summary>
     /// A planned shot an NPC may re-aim at the contact (<see cref="SoccerKickPlan.Shot"/>): its aim error (radians; the
@@ -283,6 +285,7 @@ public sealed class MobStore
         KickAim = new Vector2[capacity];
         KickSpeed = new float[capacity];
         KickAngle = new float[capacity];
+        KickTargetHeight = new float?[capacity];
         KickAimMob = new int[capacity];
         KickError = new float[capacity];
         KickShot = new bool[capacity];
@@ -339,6 +342,7 @@ public sealed class MobStore
         KickAim[i] = Vector2.Zero;
         KickSpeed[i] = 0f;
         KickAngle[i] = -1f;
+        KickTargetHeight[i] = null;
         KickAimMob[i] = PumpkinKicks.NoHitter;
         KickError[i] = 0f;
         KickShot[i] = false;
@@ -391,6 +395,7 @@ public sealed class MobStore
         KickAim[i] = KickAim[last];
         KickSpeed[i] = KickSpeed[last];
         KickAngle[i] = KickAngle[last];
+        KickTargetHeight[i] = KickTargetHeight[last];
         KickAimMob[i] = KickAimMob[last];
         KickError[i] = KickError[last];
         KickShot[i] = KickShot[last];

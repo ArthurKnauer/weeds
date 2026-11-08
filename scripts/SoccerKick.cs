@@ -43,6 +43,7 @@ public static class SoccerKick
             strength = MobRandom.Range(ref rng, -1f, 1f) * MathF.Max(0f, s.StrengthError);
         }
         store.KickAngle[i] = -1f;
+        store.KickTargetHeight[i] = null;
         store.KickKind[i] = plan.Kind;
         store.KickAim[i] = ball + off.Rotated(error);
         store.KickAimMob[i] = receiver;
@@ -85,6 +86,7 @@ public static class SoccerKick
     public static void Cancel(MobStore store, int i)
     {
         store.KickKind[i] = SoccerKickKind.None;
+        store.KickTargetHeight[i] = null;
         store.KickSafePass[i] = false;
         store.Charge[i] = 0f;
         store.ChargeLength[i] = 0f;
@@ -131,7 +133,7 @@ public static class SoccerKick
                 events?.Add(MobEvent.Of(store, i, MobEventKind.Kicked) with
                 {
                     Pumpkin = ballId, Mob = store.Id[i], Target = store.KickAimMob[i], Aim = store.KickAim[i],
-                    Kick = store.KickKind[i], Speed = store.KickSpeed[i], LoftDegrees = store.KickAngle[i],
+                    Kick = store.KickKind[i], Speed = store.KickSpeed[i], LoftDegrees = store.KickAngle[i], TargetHeight = store.KickTargetHeight[i],
                 });
                 result = SoccerKickStep.Struck;
             }

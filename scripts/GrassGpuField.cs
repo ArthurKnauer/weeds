@@ -258,6 +258,7 @@ public sealed class GrassGpuField : IDisposable
         {
             _instance[c] = RenderingServer.InstanceCreate();
             RenderingServer.InstanceSetScenario(_instance[c], scenario);
+            RenderingServer.InstanceSetLayerMask(_instance[c], 1u | Terrain.GroundLightLayer);
             RenderingServer.InstanceSetTransform(_instance[c], Transform3D.Identity);
             RenderingServer.InstanceGeometrySetCastShadowsSetting(_instance[c],
                 ClassCasts(c) ? RenderingServer.ShadowCastingSetting.On : RenderingServer.ShadowCastingSetting.Off);

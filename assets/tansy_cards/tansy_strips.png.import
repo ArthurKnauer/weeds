@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://baxofaygwxt5v"
 path.s3tc="res://.godot/imported/tansy_strips.png-819e9535f5a9f9fdb38f2a62e9cd909c.s3tc.ctex"
+path.etc2="res://.godot/imported/tansy_strips.png-819e9535f5a9f9fdb38f2a62e9cd909c.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tansy_cards/tansy_strips.png"
-dest_files=["res://.godot/imported/tansy_strips.png-819e9535f5a9f9fdb38f2a62e9cd909c.s3tc.ctex"]
+dest_files=["res://.godot/imported/tansy_strips.png-819e9535f5a9f9fdb38f2a62e9cd909c.s3tc.ctex", "res://.godot/imported/tansy_strips.png-819e9535f5a9f9fdb38f2a62e9cd909c.etc2.ctex"]
 
 [params]
 

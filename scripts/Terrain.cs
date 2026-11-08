@@ -16,6 +16,8 @@ namespace Meadow;
 /// </summary>
 public partial class Terrain : MeshInstance3D, IGround
 {
+    /// <summary>Render layer 18: ground and vegetation receiving the human player's light.</summary>
+    public const uint GroundLightLayer = 1u << 17;
     [Export] public Node3D Target { get; set; } = null!;
     [Export] public ShaderMaterial TerrainMaterial { get; set; } = null!;
     [Export] public float Size { get; set; } = 1200f;
@@ -36,6 +38,7 @@ public partial class Terrain : MeshInstance3D, IGround
     {
         if (!NodeRefs.Validate(this))
             return;
+        Layers |= GroundLightLayer;
         Mesh = CreateMesh(Size, Subdivisions);
         ((PlaneMesh)Mesh).Material = TerrainMaterial;
         // The far relief samples the meadow noise through its own, anisotropic sampler.

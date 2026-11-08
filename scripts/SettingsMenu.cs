@@ -356,9 +356,10 @@ public partial class SettingsMenu : Control
         _keyboardSoccer.Name = "KeyboardAssist";
         match.AddChild(new Label
         {
-            Text = "WASD move and face · J pass / call for the ball · K shoot (hold for power)\n"
+            Text = "WASD move and face · J pass / call for the ball · Hold K to aim, release to shoot\n"
                 + "L slide · Space jump/header · Camera: ball without possession, goal with it\n"
                 + "J prefers a safe team-mate nearer goal. Off the ball, J raises your right arm to ask for a pass.\n"
+                + "K moves a target in a figure eight across goal. Time the release: it can go wide or high.\n"
                 + "Assist off: WASD/arrows move · mouse aim · tap LMB pass, hold/release kick · RMB slide",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
@@ -366,7 +367,8 @@ public partial class SettingsMenu : Control
         match.AddChild(new Label
         {
             Text = "Out of play, the ball and its taker vanish in a puff of smoke after 2 s and appear on the spot: "
-                + "if it's yours, kick it in when you like. After a goal the ghost brings the ball back to the centre.",
+                + "if it's yours, use A/D to circle the ball and aim, then J to pass or K to kick. "
+                + "W/S, slide and jump wait until the restart is taken. After a goal the ghost brings the ball back to the centre.",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
         VBoxContainer world = AddTab(tabs, "World");

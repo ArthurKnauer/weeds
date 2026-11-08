@@ -774,7 +774,7 @@ public partial class GrassField : Node3D
             return new Chunk();
 
         // A new node starts without shadows, matching CastsShadow = false.
-        var instance = new MultiMeshInstance3D { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var instance = new MultiMeshInstance3D { Layers = 1u | Terrain.GroundLightLayer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(instance);
         return new Chunk { Instance = instance };
     }

@@ -52,45 +52,46 @@ public partial class TestRunner
         }
     }
 
-    [Test("Soccer view: shot scatter is small, never exceeds the correction cap, and does not react to the goalkeeper")]
-    private static void SoccerViewShotNudge()
-    {
-        var settings = ExactSoccer();
-        var field = new PlayingField(Vector2.Zero, 0.8f, 105f, 68f);
-        (Vector2 line, Vector2 inward) = MobGoalie.GoalOf(field, 0);
-        foreach (float degrees in new[] { -60f, -35f, 0f, 35f, 60f })
-        {
-            var situation = new SoccerSituation { Field = field, Attacks = 0, Ball = line + inward * 20f,
-                Facing = (-inward).Rotated(Mathf.DegToRad(degrees)) };
-            bool lowHelped = SoccerAssist.Shot(situation, settings, -3f, out Vector2 low);
-            bool highHelped = SoccerAssist.Shot(situation, settings, 3f, out Vector2 high);
-            Check(lowHelped && highHelped, "eligible nudge was missing");
-            foreach (Vector2 aim in new[] { low, high })
-                Check(MathF.Abs(situation.Facing.AngleTo(aim - situation.Ball)) <= Mathf.DegToRad(30f) + 1e-4f, "scatter exceeded the total correction cap");
-            Check(low.DistanceTo(high) > 0.1f, "shot scatter did not affect the direction");
-            Check(SoccerAssist.Shot(situation with { HasKeeper = true, Keeper = new SoccerPlayer(line, Vector2.Zero, 7f, 1.5f) }, settings, -3f, out Vector2 keeper)
-                && keeper.DistanceTo(low) < 1e-4f, "goalkeeper position still selected a perfect corner");
-        }
-    }
-
-    [Test("Soccer view: shot preview is stable and only releasing a shot draws its random offset")]
+    [Test("Soccer view: the timed target stays available with no nearby ball and never consumes RNG")]
     private static void SoccerViewShotRelease()
     {
-        (MobStore store, int human, KickablePumpkin original) = SoccerTapStore(SoccerField.Along);
-        (Vector2 goal, Vector2 inward) = MobGoalie.GoalOf(SoccerField, SoccerTeams.Attacks(SoccerTeams.TeamOf(store.Kind[human])));
-        Vector2 facing = (-inward).Rotated(Mathf.DegToRad(35f));
-        store.Position[human] = goal + inward * 20f - SoccerOffset;
-        store.Soccer.Dribbler = store.Id[human];
-        store.Soccer.HumanInput = new(Vector2.Zero, MobBrain.HeadingTo(facing, 0f), 3f, true, false, Assisted: true);
-        var ball = original with { Position = store.Position[human] + facing * 1.2f };
+        (MobStore store, int human, KickablePumpkin ball) = SoccerTapStore(SoccerField.Along);
+        store.Soccer.HumanInput = new(Vector2.Zero, store.Heading[human], 3f, true, false, Assisted: true);
         uint rng = store.Rng[human];
-        SoccerAssist.Preview(store, human, SoccerSenses(ball), ball);
-        Vector2? preview = store.Soccer.HumanShotAim;
-        SoccerAssist.Preview(store, human, SoccerSenses(ball), ball);
-        Check(preview != null && preview == store.Soccer.HumanShotAim && store.Rng[human] == rng, "preview jittered or consumed randomness");
-        Check(SoccerAssist.ReleaseShot(store, human, SoccerSenses(ball), ball.Position, out Vector2 released)
-            && store.Rng[human] != rng && released.DistanceTo(preview!.Value) > 0.001f, "release did not apply the random shot offset");
-        Check(MathF.Abs(facing.AngleTo(released - ball.Position - SoccerOffset)) <= Mathf.DegToRad(30f), "actual release exceeded the correction cap");
+        SoccerHuman.Step(store, human, SoccerSenses(ball with { Position = ball.Position + Vector2.One * 200f }), 0.2f, null);
+        Vector3? preview = store.Soccer.HumanShotAim;
+        SoccerAssist.Preview(store, human, SoccerSenses(ball), null);
+        Check(preview != null && preview == store.Soccer.HumanShotAim && store.Rng[human] == rng,
+            "pass preview removed the shot marker or changed its aim");
+    }
+
+    [Test("Soccer view: late player-follow updates cannot bypass camera smoothing or shake its world position")]
+    private async Task SoccerCameraLateFollowSmooth()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            var player = main.GetNode<PlayerController>("Player");
+            var mobs = main.GetNode<Mobs>("Mobs");
+            for (int n = 0; n < 12 && mobs.Store?.Count == 0; n++) await NextFrame();
+            main.ProcessMode = ProcessModeEnum.Disabled;
+            MobStore store = mobs.Store!;
+            int h = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
+            for (int n = 0; n < 360; n++) player.SoccerKeyboardProcess(store, 1f / 60f, false);
+            Vector3 cameraBefore = player.Camera!.GlobalPosition;
+            store.Position[h] += Vector2.Right * 0.06f;
+            player.FollowSoccer(store); // Mobs does this after the camera was already updated
+            Check(player.Camera.GlobalPosition.DistanceTo(cameraBefore) < 1e-4f,
+                "late player-follow moved the camera a second time");
+            player.SoccerKeyboardProcess(store, 1f / 60f, false);
+            float step = player.Camera.GlobalPosition.DistanceTo(cameraBefore);
+            Check(step > 0f && step < 0.02f, $"camera snapped {step:0.0000} m instead of easing a 0.06 m move");
+            for (int n = 0; n < 120; n++) player.SoccerKeyboardProcess(store, 1f / 60f, false);
+            Check(MathF.Abs(player.Camera.GlobalPosition.X - cameraBefore.X - 0.06f) < 0.001f,
+                "camera smoothing did not settle at the moving player's position");
+        }
+        finally { RemoveChild(main); main.Free(); Input.MouseMode = Input.MouseModeEnum.Visible; }
     }
 
     [Test("Soccer view: main-menu toggle controls the saved preset and the live camera keeps ball and goal visible")]

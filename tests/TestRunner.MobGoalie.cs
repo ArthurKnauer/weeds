@@ -145,13 +145,13 @@ public partial class TestRunner
         Check(swayed, "a goalie with time to spare never swayed side to side");
     }
 
-    [Test("Goalies: the jump's top reaches 1 m below the crossbar (hands up), whatever the goalie's height")]
-    private static void GoalieReachIsOneUnderTheBar()
+    [Test("Goalies: the jump's top reaches the crossbar (hands up), whatever the goalie's height")]
+    private static void GoalieReachIsAtTheBar()
     {
         foreach (float body in new[] { 1.432f * 1.125f, 1.8f, 2.4f })
         {
             float reach = MobGoalie.MaxReach(body, MobGoalie.Scale);
-            Check(Mathf.Abs(reach - (GoalLayout.Height - MobGoalie.ReachBelowBar)) < 1e-3f, $"body {body}: reach {reach}, crossbar {GoalLayout.Height}");
+            Check(Mathf.Abs(reach - GoalLayout.Height) < 1e-3f, $"body {body}: reach {reach}, crossbar {GoalLayout.Height}");
         }
         // The take-off speed gives that height under the mobs' gravity.
         float top = 1.432f * MobGoalie.Scale, speed = MobGoalie.JumpSpeed(top, MobGoalie.Scale);
@@ -159,14 +159,46 @@ public partial class TestRunner
         Check(Mathf.Abs(top + MobGoalie.HandsReach * MobGoalie.Scale + apex - MobGoalie.MaxReach(top, MobGoalie.Scale)) < 1e-3f, "jump speed and reach disagree");
     }
 
-    [Test("Goalies: a shot too high to reach under the bar still makes it jump toward it")]
+    [Test("Goalies: a shot beside the crossbar still makes it jump toward it")]
     private static void GoalieAlwaysTries()
     {
         float top = 1.432f * MobGoalie.Scale, bar = GoalLayout.Height;
-        var shot = new KickablePumpkin(1, Vector2.Zero, PumpkinState.Flying) { Height = bar - 0.3f };
+        var shot = new KickablePumpkin(1, Vector2.Zero, PumpkinState.Flying) { Height = bar + 0.3f };
         Check(MobGoalie.MaxReach(top, MobGoalie.Scale) < shot.Height, "the shot is within reach: bad test");
         Check(MobGoalie.ShouldJump(shot, 0.2f, top, 0f), "no jump at a shot just under the bar");
         Check(!MobGoalie.ShouldJump(shot with { Height = bar + 2f }, 0.2f, top, 0f), "jumped at a ball over the bar");
+    }
+
+    [Test("Goalies: raising maximum reach preserves the original jump trigger and 0.4 second timing")]
+    private static void GoalieOriginalJumpTiming()
+    {
+        float top = 1.432f * MobGoalie.Scale;
+        foreach (float height in new[] { 0.2f, 1f, 3f, GoalLayout.Height, GoalLayout.Height + 2f })
+        foreach (float seconds in new[] { 0.1f, 0.39f, 0.41f, 0.6f, 0.9f })
+        {
+            var ball = new KickablePumpkin(1, Vector2.Zero, PumpkinState.Flying) { Height = height };
+            bool original = seconds <= 0.4f && height > 0.5f * top && height < GoalLayout.Height + PumpkinKicks.Radius;
+            Check(MobGoalie.ShouldJump(ball, seconds, top, 0f) == original,
+                $"jump trigger changed for a {height} m shot {seconds} s away");
+        }
+    }
+
+    [Test("Goalies: the simulated jump reaches the crossbar at different frame steps")]
+    private static void GoalieSimulatedApex()
+    {
+        foreach (float dt in new[] { 1f / 30f, 1f / 60f, 1f / 120f })
+        {
+            var store = new MobStore(1, 1);
+            int i = store.Add(Vector2.Zero, 0f, MobKind.Skeleton);
+            float top = 1.432f * MobGoalie.Scale, highest = 0f;
+            store.Flight[i] = Vector3.Up * MobGoalie.JumpSpeed(top, MobGoalie.Scale, dt);
+            for (int n = 0; n < 300 && store.Flight[i] != Vector3.Zero; n++)
+            {
+                MobBrain.Fly(store, i, store.Lift[i], dt);
+                highest = MathF.Max(highest, top + MobGoalie.HandsReach * MobGoalie.Scale + store.Lift[i]);
+            }
+            Check(MathF.Abs(highest - GoalLayout.Height) < 0.003f, $"{dt:0.0000} s step reached only {highest:0.000} m");
+        }
     }
 
     [Test("Goalies: jump at a ball coming in high and soon; not at a low or distant one, nor one over the bar")]

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cdx82b2hgila8"
 path.s3tc="res://.godot/imported/boombox_proxy_normal.png-2ed07e3864d07116138c99ca49be3e00.s3tc.ctex"
+path.etc2="res://.godot/imported/boombox_proxy_normal.png-2ed07e3864d07116138c99ca49be3e00.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/player/textures/boombox_proxy_normal.png"
-dest_files=["res://.godot/imported/boombox_proxy_normal.png-2ed07e3864d07116138c99ca49be3e00.s3tc.ctex"]
+dest_files=["res://.godot/imported/boombox_proxy_normal.png-2ed07e3864d07116138c99ca49be3e00.s3tc.ctex", "res://.godot/imported/boombox_proxy_normal.png-2ed07e3864d07116138c99ca49be3e00.etc2.ctex"]
 
 [params]
 

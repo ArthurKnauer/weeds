@@ -141,6 +141,13 @@ public static class SoccerRestart
         return new() { Kind = kind, Team = team, Ball = ball, Spot = spot, Inward = inward, Waiting = spot - inward * WaitingBehind };
     }
 
+    /// <summary>An illegal restart gives the other team the ball at the same restart spot.</summary>
+    public static SoccerRestartState Forfeit(SoccerRestartState restart) => new()
+    {
+        Kind = restart.Kind, Team = 1 - restart.Team, Ball = restart.Ball,
+        Spot = restart.Spot, Waiting = restart.Waiting, Inward = restart.Inward,
+    };
+
     /// <summary>Goal <paramref name="defender"/>'s goal kick (team t keeps goal t): its goalie takes it from the box's front.</summary>
     public static SoccerRestartState GoalKick(PlayingField field, int defender, int ball)
     {
@@ -179,13 +186,12 @@ public static class SoccerRestart
     /// Whether <paramref name="match"/>'s restart ball, set down on its spot (<see cref="SoccerRestartState.Delivered"/>), was
     /// knocked off it (by a body: a kick or a tackle tells <see cref="Pumpkins"/> itself) and is to be put back
     /// (<see cref="Pumpkins"/>): its centre <paramref name="ball"/> (world XZ) more than <see cref="SpotSlack"/> from the spot.
-    /// The human taker may kick the ball in wherever it lies, so its ball stays where it went. Left where it went, an NPC
-    /// taker waited behind the empty spot for good: the restart never ended and nobody played on.
+    /// Delivered balls are pinned without collisions; this also recovers an unexpected displacement for either taker.
     /// </summary>
     public static bool Knocked(SoccerMatch match, Vector2 ball)
     {
         SoccerRestartState r = match.Restart;
-        return r.Active && r.Kind != SoccerRestartKind.Centre && r.Delivered && !r.Flying && r.Taker != match.HumanId && !OnSpot(r, ball);
+        return r.Active && r.Kind != SoccerRestartKind.Centre && r.Delivered && !r.Flying && !OnSpot(r, ball);
     }
 
     /// <summary>Whether a ball at <paramref name="ball"/> (world XZ) lies on <paramref name="restart"/>'s spot, within <see cref="SpotSlack"/>.</summary>

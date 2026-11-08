@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://d6ku5y0dppbs"
 path.s3tc="res://.godot/imported/death_death_emissive.png-6075a25f02e320c194a25894c661ff83.s3tc.ctex"
+path.etc2="res://.godot/imported/death_death_emissive.png-6075a25f02e320c194a25894c661ff83.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/player/death_death_emissive.png"
-dest_files=["res://.godot/imported/death_death_emissive.png-6075a25f02e320c194a25894c661ff83.s3tc.ctex"]
+dest_files=["res://.godot/imported/death_death_emissive.png-6075a25f02e320c194a25894c661ff83.s3tc.ctex", "res://.godot/imported/death_death_emissive.png-6075a25f02e320c194a25894c661ff83.etc2.ctex"]
 
 [params]
 

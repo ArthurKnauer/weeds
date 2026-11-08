@@ -1,7 +1,9 @@
 .godot/
+.DS_Store
 .mono/
 bin/
 obj/
+/builds/
 *.user
 .idea/
 __pycache__/

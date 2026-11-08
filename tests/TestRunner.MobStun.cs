@@ -272,10 +272,10 @@ public partial class TestRunner
         Check(events.Count == 0, $"standing stunned told {events.Count} events");
     }
 
-    [Test("Sounds: the skeleton's 15 footsteps and rattle and the attack's 13 wooshes load")]
+    [Test("Sounds: the skeleton's 15 and the zombie's 13 footsteps and the rattle and the attack's 13 wooshes load")]
     private static void SkeletonSoundsLoad()
     {
-        foreach ((string name, int count) in new[] { ("skeleton_footstep", 15), ("woosh", 13), ("skeleton_rattle", 1) })
+        foreach ((string name, int count) in new[] { ("skeleton_footstep", 15), ("zombie_footstep", 13), ("woosh", 13), ("skeleton_rattle", 1) })
         {
             AudioStreamRandomizer variants = SoundFiles.Variants(name, 1f);
             Check(variants.StreamsCount == count, $"{name}: {variants.StreamsCount} sounds, expected {count}");

@@ -5,7 +5,7 @@ namespace Meadow;
 
 /// <summary>
 /// The skeletons' sounds, where they happen (<see cref="Mobs.Happened"/>): a footstep when a foot
-/// lands (<see cref="MobEventKind.Step"/>), a rattle when the player's attack or a ball hits one
+/// lands (<see cref="MobEventKind.Step"/>; a zombie's are <c>zombie_footstep_NN.wav</c>), a rattle when the player's attack or a ball hits one
 /// (<see cref="MobEventKind.Stunned"/>; a zombie growls instead, <c>zombie_growl_NN.wav</c>), a slide as a
 /// slide tackle starts (<see cref="MobEventKind.Slid"/>, <c>slide.wav</c>), from the
 /// recordings (<see cref="SoundFiles"/>: the footsteps' variants at random, never the same twice running).
@@ -35,7 +35,7 @@ public partial class MobAudio : Node3D
     private AudioStreamPlayer3D[] _voices = [];
     /// <summary>The voice to try first: the one after the last started, so the busy one taken is the longest-playing.</summary>
     private int _next;
-    private AudioStreamRandomizer _steps = null!, _rattle = null!, _growl = null!, _slide = null!;
+    private AudioStreamRandomizer _steps = null!, _zombieSteps = null!, _rattle = null!, _growl = null!, _slide = null!;
 
     public int SoundsPlayed { get; private set; }
 
@@ -44,6 +44,7 @@ public partial class MobAudio : Node3D
         if (!NodeRefs.Validate(this))
             return;
         _steps = SoundFiles.Variants("skeleton_footstep", 1.1f);
+        _zombieSteps = SoundFiles.Variants("zombie_footstep", 1.1f);
         _rattle = SoundFiles.Variants("skeleton_rattle", 1.08f);
         _growl = SoundFiles.Variants("zombie_growl", 1.05f);
         _slide = SoundFiles.Variants("slide", 1.06f);
@@ -69,7 +70,7 @@ public partial class MobAudio : Node3D
         bool step = happened.What == MobEventKind.Step;
         (AudioStream stream, float volume, float distance, float height) = happened.What switch
         {
-            MobEventKind.Step => (_steps, StepVolumeDb, StepDistance, StepHeight),
+            MobEventKind.Step => (happened.Kind == MobKind.Zombie ? _zombieSteps : _steps, StepVolumeDb, StepDistance, StepHeight),
             MobEventKind.Slid => (_slide, SlideVolumeDb, HitDistance, StepHeight),
             _ => (happened.Kind == MobKind.Zombie ? _growl : _rattle, RattleVolumeDb, HitDistance, RattleHeight),
         };

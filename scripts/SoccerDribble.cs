@@ -46,6 +46,7 @@ public static class SoccerDribble
     /// </summary>
     public static bool Controls(MobStore store, int i, in KickablePumpkin ball, SoccerSettings s)
     {
+        if (SoccerPassing.CanReceive(store, i, ball)) return true;
         Vector2 off = ball.Position - store.Position[i];
         float reach = s.ControlReach * store.Scale[i];
         return FeetDistanceSquared(store, i, ball) <= reach * reach && ball.Height <= s.DribbleHeight && Settled(ball, s)
@@ -256,10 +257,10 @@ public static class SoccerDribble
         {
             // The human, else the field player the ball came to (it caught it), else the team's chaser: the first that controls it.
             int c = -1;
-            foreach (int candidate in (ReadOnlySpan<int>)[human, toucher, IndexOf(store, match.Chaser[team])])
+            foreach (int candidate in (ReadOnlySpan<int>)[IndexOf(store, ball.Receiver), human, toucher, IndexOf(store, match.Chaser[team])])
                 if (candidate >= 0 && store.Role[candidate] >= 0 && store.Goal[candidate] < 0 && SoccerTeams.TeamOf(store.Kind[candidate]) == team
                     && store.Action[candidate] is MobAction.Chase or MobAction.Play or MobAction.Dribble
-                    && MayTake(store, candidate) && Controls(store, candidate, ball, s)
+                    && (MayTake(store, candidate) || SoccerPassing.CanReceive(store, candidate, ball)) && Controls(store, candidate, ball, s)
                     && (passing < 0 || team == passing || candidate == toucher))
                 {
                     c = candidate;
@@ -403,6 +404,7 @@ public static class SoccerDribble
             return true;
         }
         float pace = SoccerHuman.Pace(store, i);
+        SoccerPassing.Requested(store, i, senses, ball);
         bool kicking = store.KickKind[i] != SoccerKickKind.None || MobBrain.Swinging(store, i);
         Vector2 dir = match.DribbleDir;
         if (store.KickKind[i] != SoccerKickKind.None)
@@ -442,13 +444,17 @@ public static class SoccerDribble
             else
             {
                 int receiver = decision.Kick.Receiver >= 0 ? ids[decision.Kick.Receiver] : PumpkinKicks.NoHitter;
-                SoccerKick.Plan(store, i, decision.Kick, receiver, ball.Position, senses.WorldOffset, s);
+                SoccerKickPlan plan = decision.Kick;
+                bool humanPass = receiver >= 0 && receiver == match.HumanId && match.HumanInput.Assisted;
+                if (!humanPass || SoccerPassing.TryReceiver(situation, s, decision.Kick.Receiver, out plan))
+                    SoccerKick.Plan(store, i, plan, receiver, ball.Position, senses.WorldOffset, s, safePass: humanPass);
             }
         }
 
         // The kick on the run.
         if (store.KickKind[i] != SoccerKickKind.None || MobBrain.Swinging(store, i))
         {
+            if (SoccerKick.ContactNext(store, i, dt)) SoccerPassing.Refresh(store, i, senses, ball);
             if (s.LateAim && SoccerKick.ContactNext(store, i, dt))
             {
                 // The contact is next: the corner is picked against where the goalie is now and where it is heading.
@@ -476,7 +482,7 @@ public static class SoccerDribble
     /// store's count long).
     /// </summary>
     public static SoccerSituation Gather(MobStore store, int i, in MobSenses senses, PlayingField field, Vector2 ball, Vector2 facing, int team,
-        bool backs, Span<SoccerPlayer> mates, Span<int> ids, Span<SoccerPlayer> opponents)
+        bool backs, Span<SoccerPlayer> mates, Span<int> ids, Span<SoccerPlayer> opponents, bool physicalOpponents = false)
     {
         SoccerSettings s = store.Soccer.Settings;
         Vector2 offset = senses.WorldOffset;
@@ -486,9 +492,11 @@ public static class SoccerDribble
         for (int j = 0; j < store.Count; j++)
         {
             int other = SoccerTeams.TeamOf(store.Kind[j]);
-            if (j == i || other < 0 || (store.Role[j] < 0 && store.Goal[j] < 0) || !MobBrain.Overridable(store, j))
+            bool free = MobBrain.Overridable(store, j);
+            if (j == i || other < 0 || (store.Role[j] < 0 && store.Goal[j] < 0)
+                || (!free && (!physicalOpponents || other == team)))
                 continue;
-            float speed = MathF.Max(0.1f, s.RunSpeed) * SoccerHuman.Pace(store, j);
+            float speed = free ? MathF.Max(0.1f, s.RunSpeed) * SoccerHuman.Pace(store, j) : 0f;
             var player = new SoccerPlayer(store.Position[j] + offset, store.Velocity[j], speed, SoccerPlay.OpponentReach);
             if (store.Goal[j] >= 0)
             {

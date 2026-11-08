@@ -286,14 +286,20 @@ public static class GhostFlight
     {
         if (!(dt > 0f))
             return up;
+        up = up.LengthSquared() > 1e-10f ? up.Normalized() : Vector3.Up;
+        target = target.LengthSquared() > 1e-10f ? target.Normalized() : up;
         float t = 1f - MathF.Exp(-UpTurnRate * dt);
-        if (up.Dot(target) < -0.999f)
+        float dot = Math.Clamp(up.Dot(target), -1f, 1f);
+        if (dot > 0.9995f)
+            return up.Lerp(target, t).Normalized(); // a nearly zero cross product is not a reliable rotation axis
+        if (dot < -0.999f)
         {
             // Opposite: turn about any axis across both (slerp has no single way round).
             Vector3 across = MathF.Abs(up.Y) < 0.9f ? Vector3.Up : Vector3.Right;
             return up.Rotated(up.Cross(across).Normalized(), MathF.PI * t).Normalized();
         }
-        return up.Slerp(target, t).Normalized();
+        Vector3 axis = up.Cross(target).Normalized();
+        return up.Rotated(axis, MathF.Acos(dot) * t).Normalized();
     }
 
     /// <summary>

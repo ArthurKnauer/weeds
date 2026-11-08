@@ -91,6 +91,12 @@ public sealed class SoccerMatch
     public SoccerRestartState Restart = new();
     public int HumanId = PumpkinKicks.NoHitter;
     public SoccerHumanInput HumanInput;
+    // Assisted previews use world XZ, like SoccerKickPlan, so floating-origin shifts cannot move them.
+    public int HumanPassReceiver = PumpkinKicks.NoHitter;
+    public SoccerKickPlan HumanPassPlan;
+    public Vector2? HumanShotAim;
+    public float HumanCallLeft;
+    public bool HumanCallPending;
     /// <summary>How long (s) the human has held LMB for the kick it charges: let go within <see cref="SoccerSettings.TapPassSeconds"/>, it passes.</summary>
     public float HumanHeld;
     /// <summary>Match diagnostics: slide attempts and contacts, reset with the match.</summary>
@@ -184,6 +190,12 @@ public sealed class SoccerMatch
         Restart.Clear(); // all of it: a poof, a walk or a taker left over from the last match is no part of this one
         SeenTouches = 0; // the balls' touches start from 0 too (Pumpkins.ResetMatch)
         HumanId = PumpkinKicks.NoHitter;
+        HumanPassReceiver = PumpkinKicks.NoHitter;
+        HumanShotAim = null;
+        HumanInput = default;
+        HumanHeld = 0f;
+        HumanCallLeft = 0f;
+        HumanCallPending = false;
         Slides = SlideBodyHits = SlideBallHits = KickBodyHits = Headers = KeeperCatches = Steals = 0;
         Passes.Reset();
         EndHold();
@@ -329,6 +341,12 @@ public static class SoccerTeams
             return;
         SoccerMatch match = store.Soccer;
         SoccerSettings settings = match.Settings;
+        match.HumanCallLeft = MathF.Max(0f, match.HumanCallLeft - dt);
+        if (match.HumanCallLeft <= 0f || match.Dribbler == match.HumanId)
+        {
+            match.HumanCallLeft = 0f;
+            match.HumanCallPending = false;
+        }
         Vector2 offset = senses.WorldOffset;
         ReadOnlySpan<KickablePumpkin> balls = senses.BallSpan;
         // A ball a goalie holds is out of the players' reach (also as last seen, before the catch hid it).
@@ -496,6 +514,10 @@ public static class SoccerTeams
             }
             float run = MathF.Max(0.1f, kinds[(int)MobGoalie.Keepers[team]].KickRunSpeed);
             int chaser = swinging >= 0 ? swinging : ChooseChaser(seconds, current, settings.ChaserShare, settings.ChaserMeters / run);
+            int receiver = SoccerDribble.IndexOf(store, ball.Receiver);
+            if (match.Dribbler == PumpkinKicks.NoHitter && receiver >= 0 && TeamOf(store.Kind[receiver]) == team
+                && store.Role[receiver] >= 0 && store.Goal[receiver] < 0 && MobBrain.Overridable(store, receiver))
+                chaser = receiver;
             match.Chaser[team] = chaser >= 0 ? store.Id[chaser] : PumpkinKicks.NoHitter;
             // The human dribbling: always one opponent attacks it, the one nearest the ball, free to (one down from a slide
             // hands the job on at once, so the dribbler is never left alone); nobody presses.

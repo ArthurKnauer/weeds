@@ -11,8 +11,33 @@ Open the folder in Godot 4.7 .NET and press F5, or:
     Godot_v4.7.2-stable_mono_linux.x86_64 --path .
 
 ## Controls
+The soccer game starts with **Keyboard assist**: **WASD** moves and faces your
+player, **J** passes to the highlighted team-mate or calls for the ball when you
+don't have it, **K** shoots (hold for more
+power, release to kick), **L** slides and **Space** jumps/heads. The camera automatically
+looks at the ball without possession and at the attacking goal when you control it,
+even while standing still. WASD stays relative to the view: W runs toward what you see.
+There are no manual camera keys in this preset. Turns ease slowly, capped at 65°/s.
+When you are between the ball and attacking goal and the ball is in the opponents'
+half, the camera eases back and turns toward goal while keeping the ball in view.
+J prefers a safe team-mate nearer the attacking goal. If every route is blocked,
+it keeps the ball. A target outside the view gets a gold arrow at the screen edge.
+Passes choose their power, lead and loft, and recheck their
+trajectory at contact without changing receiver. Off the ball, J raises your right
+arm for four seconds: a team-mate with possession tries a low pass or a lob, checking
+opponents along the whole arc and at its landing. Intended receivers cushion a
+pass at their feet into a dribble. Shots roughly toward the attacking goal
+within 25 m receive a nudge correcting half the aim error, at most 30° including
+a small random offset (±3°) chosen once on release. Shots can miss, and the keeper
+does not influence their aim. The shot preview and power bar
+appear while charging. Mouse movement is ignored in this preset.
+
+**Esc → Keyboard controls + automatic camera** switches back to the mouse controls
+below; it is on by default and the choice is saved. The same toggle is also in
+**cogwheel → Match**. Menus can be operated with arrows/Tab and Enter/Space.
+
 You join a random team at launch as its left central midfielder. **Esc → Match →
-Your team** selects Skeletons or Zombies. WASD moves, mouse aims, **tap LMB to
+Your team** selects Skeletons or Zombies. With Keyboard assist off, WASD/arrows move, mouse aims, **tap LMB to
 pass** (shorter than 0.15 s: to the best team-mate within 35° of where you look, led
 to where it runs, low or lobbed over opponents in the way as the NPCs pass; with
 nobody there, the weakest kick that way; F7 → Mobs → Soccer → Kicks and decisions),

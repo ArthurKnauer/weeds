@@ -16,6 +16,9 @@ public partial class InputActions : Node
     public static readonly StringName MoveLeft = "move_left";
     public static readonly StringName MoveRight = "move_right";
     public static readonly StringName Sprint = "sprint";
+    public static readonly StringName SoccerForward = "soccer_forward", SoccerBack = "soccer_back",
+        SoccerLeft = "soccer_left", SoccerRight = "soccer_right", SoccerPass = "soccer_pass",
+        SoccerShoot = "soccer_shoot", SoccerSlide = "soccer_slide";
     /// <summary>Space.</summary>
     public static readonly StringName Jump = "jump";
     /// <summary>Left mouse button: the player's hit, which stuns skeletons (<see cref="PlayerController.AttackedThisFrame"/>).</summary>
@@ -64,6 +67,14 @@ public partial class InputActions : Node
         Add(MoveBack, Key.S, Key.Down);
         Add(MoveLeft, Key.A, Key.Left);
         Add(MoveRight, Key.D, Key.Right);
+        // The assisted preset uses WASD only; the camera follows the ball or attacking goal.
+        Add(SoccerForward, Key.W);
+        Add(SoccerBack, Key.S);
+        Add(SoccerLeft, Key.A);
+        Add(SoccerRight, Key.D);
+        Add(SoccerPass, Key.J);
+        Add(SoccerShoot, Key.K);
+        Add(SoccerSlide, Key.L);
         Add(Sprint, Key.Shift);
         Add(Jump, Key.Space);
         AddMouse(Dash, MouseButton.Right);

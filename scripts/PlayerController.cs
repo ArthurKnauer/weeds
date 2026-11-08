@@ -362,7 +362,8 @@ public partial class PlayerController : Node3D
     {
         if (!InputEnabled)
             return;
-        if (@event is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured)
+        if (@event is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured
+            && !(SoccerActive && KeyboardSoccerControls))
         {
             RotateY(-motion.ScreenRelative.X * MouseSensitivity);
             _pitch = Mathf.Clamp(_pitch - motion.ScreenRelative.Y * MouseSensitivity, -1.5f, 1.5f);
@@ -648,7 +649,7 @@ public partial class PlayerController : Node3D
     {
         const int Samples = 12;
         Transform3D head = Head!.GlobalTransform;
-        float reach = Mathf.Max(0f, CameraDistance);
+        float reach = Mathf.Max(0f, SoccerActive && KeyboardSoccerControls ? _soccerViewDistance : CameraDistance);
         for (int k = 1; k <= Samples; k++)
         {
             float d = reach * k / Samples;

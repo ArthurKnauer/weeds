@@ -54,6 +54,8 @@ public struct RigState
     public float Slide;
     /// <summary>The arms reaching forward to hold a ball (<see cref="RigDrive.Hold"/>), eased: 0 not holding … 1 holding.</summary>
     public float Hold;
+    /// <summary>Right arm raised to ask for a pass (0 … 1), eased independently of both-arm poses.</summary>
+    public float Call;
     /// <summary>
     /// The celebration after a goal (<see cref="SoccerCelebration"/>), as driven (<see cref="RigDrive.Jacks"/>): the jumping
     /// jacks' weight (0 … 1) and their clock (s into them), and the hung head's weight (0 … 1).
@@ -72,7 +74,7 @@ public struct RigState
 /// </summary>
 public readonly record struct RigDrive(Vector2 Velocity, float Heading, float Lift, float Anticipation, float Shock = 0f, float ShockSeed = 0f,
     float KickTime = 0f, float KickLength = 0f, float Charge = 0f, float Slide = 0f, Vector2 Look = default, float Hold = 0f,
-    float Jacks = 0f, float JackTime = 0f, float Gloom = 0f);
+    float Jacks = 0f, float JackTime = 0f, float Gloom = 0f, float Call = 0f);
 
 /// <summary>
 /// The procedural animation of a rigged mob (the skeleton; docs/spooky-mobs.md,
@@ -270,6 +272,7 @@ public static class MobRig
         state.LiftRate = liftRate;
         Spring(ref state.Squash, ref state.SquashRate, 0f, 4.5f, 0.3f, dt);
         Spring(ref state.Arms, ref state.ArmsRate, airborne ? 1f : 0f, 3.5f, 0.55f, dt);
+        state.Call = Mathf.Lerp(state.Call, Mathf.Clamp(drive.Call, 0f, 1f), 1f - Mathf.Exp(-8f * dt));
 
         // The head lags the body (secondary action): it counters the lean and the sway, a step late.
         float sway = state.Gait * Mathf.DegToRad(kind.SwayDegrees) * MathF.Sin(state.Phase);
@@ -414,6 +417,8 @@ public static class MobRig
             armL = armL.Slerp(JackArm(true, jackOpen), jacks);
             armR = armR.Slerp(JackArm(false, jackOpen), jacks);
         }
+        float call = state.Call * (1f - slide) * (1f - Math.Clamp(state.Charge, 0f, 1f)) * (1f - state.KickBlend);
+        if (!shocked && call > 0f) armR = armR.Slerp(JackArm(false, 1f), call);
         bones[(int)RigBone.ArmL] = torso * About(pivots[(int)RigBone.ArmL], armL);
         bones[(int)RigBone.ArmR] = torso * About(pivots[(int)RigBone.ArmR], armR);
 

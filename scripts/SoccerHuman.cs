@@ -4,11 +4,19 @@ using Godot;
 
 namespace Meadow;
 
-public readonly record struct SoccerHumanInput(Vector2 Move, float Heading, float LoftDegrees, bool KickHeld, bool SlidePressed, bool JumpPressed = false);
+public readonly record struct SoccerHumanInput(Vector2 Move, float Heading, float LoftDegrees, bool KickHeld, bool SlidePressed,
+    bool JumpPressed = false, bool PassPressed = false, bool Assisted = false);
 
 /// <summary>Input drives a normal formation slot; the rig, ball, tackle, stun and restart rules are shared with NPCs.</summary>
 public static class SoccerHuman
 {
+    public static bool OwnsBall(MobStore store, int i)
+    {
+        SoccerMatch match = store.Soccer;
+        return match.Dribbler == store.Id[i]
+            || (match.Phase == SoccerPhase.KickOff && match.HumanStart)
+            || (match.Restart.Active && match.Restart.Delivered && match.Restart.Taker == store.Id[i]);
+    }
     /// <summary>Mob <paramref name="i"/>'s speed factor: its pace (<see cref="SoccerStats"/>), times <see cref="SoccerSettings.PlayerSpeedFactor"/> for the human.</summary>
     public static float Pace(MobStore store, int i)
     {
@@ -33,6 +41,10 @@ public static class SoccerHuman
                 store.Soccer.HumanId = store.Id[i];
                 store.Soccer.HumanInput = new(Vector2.Zero, store.Heading[i], 3f, false, false);
                 store.Soccer.HumanHeld = 0f;
+                store.Soccer.HumanPassReceiver = PumpkinKicks.NoHitter;
+                store.Soccer.HumanShotAim = null;
+                store.Soccer.HumanCallLeft = 0f;
+                store.Soccer.HumanCallPending = false;
                 return i;
             }
         return -1;
@@ -81,7 +93,9 @@ public static class SoccerHuman
         // As a restart's taker too it moves only under its input: it and the ball are teleported to the spot
         // (Pumpkins.TeleportForRestart), and it kicks the ball in when it likes.
         store.Action[i] = match.Dribbler == store.Id[i] ? MobAction.Dribble : MobAction.Play;
-        store.Heading[i] = MobBrain.TurnToward(store.Heading[i], input.Heading, Mathf.DegToRad(s.TurnRateDegrees) * dt);
+        bool passing = store.KickKind[i] != SoccerKickKind.None && store.KickAimMob[i] >= 0;
+        if (!passing && !MobBrain.Swinging(store, i))
+            store.Heading[i] = MobBrain.TurnToward(store.Heading[i], input.Heading, Mathf.DegToRad(s.TurnRateDegrees) * dt);
         store.Desired[i] = input.Move.LimitLength(1f) * (s.RunSpeed * SoccerHuman.Pace(store, i) * dt);
         // Out of play the human may still kick and slide (it moves the ball, it doesn't restart play: Pumpkins).
         bool mayKick = match.Phase != SoccerPhase.KickOff || (match.KickOffReady && SoccerTeams.TeamOf(store.Kind[i]) == match.KickingTeam);
@@ -113,25 +127,55 @@ public static class SoccerHuman
                 store.Desired[i] = end - at;
             }
         }
-        if (!mayKick) { SoccerKick.Cancel(store, i); match.HumanHeld = 0f; return; }
+        // J off the ball is a call, including when the opponents have possession; it never swings at their ball.
+        if (input.Assisted && input.PassPressed && !OwnsBall(store, i))
+        {
+            if (!MobBrain.Swinging(store, i)) SoccerKick.Cancel(store, i);
+            match.HumanHeld = 0f;
+            match.HumanCallLeft = SoccerPassing.CallSeconds;
+            match.HumanCallPending = true;
+            match.DecideClock = 0f;
+        }
+        if (!mayKick)
+        {
+            SoccerKick.Cancel(store, i); match.HumanHeld = 0f;
+            match.HumanPassReceiver = PumpkinKicks.NoHitter; match.HumanShotAim = null;
+            return;
+        }
         KickablePumpkin? found = senses.BallSpan.Length > 0 ? senses.BallSpan[0] : null;
+        if (input.Assisted && !passing && !MobBrain.Swinging(store, i)) SoccerAssist.Preview(store, i, senses, found);
+        else if (!input.Assisted)
+        {
+            match.HumanPassReceiver = PumpkinKicks.NoHitter;
+            match.HumanShotAim = null;
+        }
         // Dribbling, the spring holds the ball in front of where the human faces (Pumpkins.AssistDribbler), charging too.
         if (match.Dribbler == store.Id[i])
             match.DribbleDir = match.DribbleHeading = MobBrain.Forward(store.Heading[i]);
-        if (input.KickHeld && !MobBrain.Swinging(store, i))
+        if (input.Assisted && input.PassPressed && !input.KickHeld && !passing && !MobBrain.Swinging(store, i))
+        {
+            if (OwnsBall(store, i) && match.HumanPassReceiver != PumpkinKicks.NoHitter && found is KickablePumpkin b)
+            {
+                SoccerKick.Plan(store, i, match.HumanPassPlan, match.HumanPassReceiver, b.Position, senses.WorldOffset, s, safePass: true);
+                store.ChargeLength[i] = 0f; // start as soon as the foot and ball face the selected target
+            }
+            match.HumanHeld = 0f;
+        }
+        else if (input.KickHeld && !passing && !MobBrain.Swinging(store, i))
         {
             match.HumanHeld += dt;
             store.KickKind[i] = SoccerKickKind.Low;
+            store.KickAimMob[i] = PumpkinKicks.NoHitter;
             store.ChargeLength[i] = MathF.Max(0.01f, s.ChargeSeconds);
             store.Charge[i] = MathF.Min(store.ChargeLength[i], store.Charge[i] + dt);
             store.KickAim[i] = store.Position[i] + MobBrain.Forward(input.Heading) * 40f;
             store.KickAngle[i] = input.LoftDegrees;
         }
-        else if (!input.KickHeld && store.KickKind[i] != SoccerKickKind.None && !MobBrain.Swinging(store, i))
+        else if (!input.KickHeld && !passing && store.KickKind[i] != SoccerKickKind.None && !MobBrain.Swinging(store, i))
         {
             float charge = store.Charge[i];
             // A tap passes (to the mate in the camera's cone, else the weakest kick that way); a hold kicks by its charge.
-            bool tap = match.HumanHeld < s.TapPassSeconds;
+            bool tap = !input.Assisted && match.HumanHeld < s.TapPassSeconds;
             if (!(tap && PlanPass(store, i, senses, found, MobBrain.Forward(input.Heading))))
             {
                 // The foot swings from the run: the ball leaves at the kick's speed plus the human's own along it.
@@ -139,6 +183,7 @@ public static class SoccerHuman
                     + MathF.Max(0f, store.Velocity[i].Dot(MobBrain.Forward(input.Heading)));
                 Vector2 ballAt = found?.Position ?? store.Position[i] + MobBrain.Forward(input.Heading);
                 Vector2 aim = store.Position[i] + MobBrain.Forward(input.Heading) * 40f + senses.WorldOffset;
+                if (input.Assisted && SoccerAssist.ReleaseShot(store, i, senses, ballAt, out Vector2 helped)) aim = helped;
                 SoccerKick.Plan(store, i, new SoccerKickPlan(SoccerKickKind.Low, aim, speed), PumpkinKicks.NoHitter,
                     ballAt, senses.WorldOffset, s);
                 store.KickAngle[i] = input.LoftDegrees;
@@ -149,9 +194,10 @@ public static class SoccerHuman
         }
         if (!input.KickHeld)
             match.HumanHeld = 0f;
-        if (MobBrain.Swinging(store, i))
+        if (MobBrain.Swinging(store, i) || (store.KickKind[i] != SoccerKickKind.None && store.KickAimMob[i] >= 0))
         {
             KickablePumpkin ball = found ?? new KickablePumpkin(-1, store.Position[i] + Vector2.One * 50f, PumpkinState.Flying);
+            if (SoccerKick.ContactNext(store, i, dt)) SoccerPassing.Refresh(store, i, senses, ball);
             SoccerKickStep step = SoccerKick.Step(store, i, ball.Id, ball.Position, ball.Height <= PumpkinKicks.KickHeight, s.ControlReach * store.Scale[i], s, dt, events);
             if (step == SoccerKickStep.Struck && match.Dribbler == store.Id[i])
             {

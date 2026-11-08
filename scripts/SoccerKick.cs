@@ -32,12 +32,12 @@ public static class SoccerKick
     /// ±<see cref="SoccerSettings.StrengthError"/>, both from its own stream (none for the human, whose kick goes where
     /// it aims); its wind-up from the strength meant. Any swing ends.
     /// </summary>
-    public static void Plan(MobStore store, int i, in SoccerKickPlan plan, int receiver, Vector2 ball, Vector2 worldOffset, SoccerSettings s)
+    public static void Plan(MobStore store, int i, in SoccerKickPlan plan, int receiver, Vector2 ball, Vector2 worldOffset, SoccerSettings s, bool safePass = false)
     {
         ref uint rng = ref store.Rng[i];
         Vector2 off = plan.Aim - worldOffset - ball;
         float error = 0f, strength = 0f;
-        if (store.Id[i] != store.Soccer.HumanId)
+        if (store.Id[i] != store.Soccer.HumanId && !safePass)
         {
             error = Mathf.DegToRad(SoccerPlay.Normal(ref rng, store.Stats[i].AimSigmaDegrees(s)));
             strength = MobRandom.Range(ref rng, -1f, 1f) * MathF.Max(0f, s.StrengthError);
@@ -48,6 +48,7 @@ public static class SoccerKick
         store.KickAimMob[i] = receiver;
         store.KickError[i] = error;
         store.KickShot[i] = plan.Shot && plan.Kind == SoccerKickKind.Low && store.Id[i] != store.Soccer.HumanId;
+        store.KickSafePass[i] = safePass && receiver >= 0;
         store.KickSpeed[i] = MathF.Max(0f, plan.Speed * (1f + strength));
         store.Charge[i] = 0f;
         store.ChargeLength[i] = SoccerPlay.ChargeFor(SoccerPlay.StrengthFor(plan.Speed, s), s);
@@ -84,6 +85,7 @@ public static class SoccerKick
     public static void Cancel(MobStore store, int i)
     {
         store.KickKind[i] = SoccerKickKind.None;
+        store.KickSafePass[i] = false;
         store.Charge[i] = 0f;
         store.ChargeLength[i] = 0f;
     }

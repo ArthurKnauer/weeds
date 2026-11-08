@@ -627,7 +627,8 @@ public partial class Mobs : Node3D, IBodies
                     (float jacks, float jackTime, float gloom) = Target.SoccerActive ? SoccerCelebration.Pose(store, i) : default;
                     var drive = new RigDrive(store.Velocity[i], heading[i], pose.Hop, 0f, MobPose.ShockOf(store, i, _kinds[k]), store.ShockSeed[i],
                         swinging ? MobBrain.SwingTime(store, i) : 0f, swinging ? store.SwingLength[i] : 0f, SoccerKick.Level(store, i, Soccer), SoccerSlide.Pose(store, i), Target.SoccerActive ? LookAtBall(store, i, _kinds[k]) : default,
-                        Target.SoccerActive && store.Goal[i] >= 0 && MobGoalie.Holds(store, i) ? 1f : 0f, jacks, jackTime, gloom);
+                        Target.SoccerActive && store.Goal[i] >= 0 && MobGoalie.Holds(store, i) ? 1f : 0f, jacks, jackTime, gloom,
+                        store.Id[i] == store.Soccer.HumanId && store.Soccer.HumanCallLeft > 0f && !SoccerHuman.OwnsBall(store, i) ? 1f : 0f);
                     float phase = store.Rig[i].Phase;
                     MobRig.Animate(ref store.Rig[i], drive, _kinds[k], dt);
                     if (store.Action[i] != MobAction.Slide && MobRig.Stepped(phase, store.Rig[i].Phase, store.Rig[i].Gait))

@@ -455,11 +455,14 @@ public static class MobGoalie
             store.Heading[i] = MobBrain.TurnToward(store.Heading[i], store.TargetHeading[i], Mathf.DegToRad(SoccerKick.TurnRateDegrees) * dt);
             return;
         }
+        var heldBall = new KickablePumpkin(match.KeeperBall, ball, PumpkinState.Loose);
+        SoccerPassing.Requested(store, i, senses, heldBall);
         if (store.KickKind[i] == SoccerKickKind.None && !MobBrain.Swinging(store, i))
         {
             SoccerKickPlan plan = Punt(store, i, field, ball + senses.WorldOffset, senses.BallGravity > 0f ? senses.BallGravity : 9.8f);
             SoccerKick.Plan(store, i, plan, PumpkinKicks.NoHitter, ball, senses.WorldOffset, s);
         }
+        if (SoccerKick.ContactNext(store, i, dt)) SoccerPassing.Refresh(store, i, senses, heldBall);
         SoccerKick.Step(store, i, match.KeeperBall, ball, true, s.ControlReach * store.Scale[i], s, dt, events);
     }
 

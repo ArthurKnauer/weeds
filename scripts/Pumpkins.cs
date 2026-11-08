@@ -148,6 +148,7 @@ public partial class Pumpkins : Node3D
         public int LastHitter = PumpkinKicks.NoHitter;
         /// <summary>The skeleton the last pass went to (a mob id, else <see cref="PumpkinKicks.NoHitter"/>): the ball doesn't stun it.</summary>
         public int Receiver = PumpkinKicks.NoHitter;
+        public bool PassCushioned;
         public int Toucher = PumpkinKicks.NoHitter, Touches;
         /// <summary>The fastest it may fly now (m/s): <see cref="MaxSpeed"/>, or a faster throw's speed until it lands.</summary>
         public float SpeedCap = MaxSpeed;
@@ -511,6 +512,7 @@ public partial class Pumpkins : Node3D
                 OutOfPlay(pumpkin, pumpkin.Out.From, pumpkin.Out.To);
             pumpkin.Tracked = true;
             TellBounce(pumpkin, p, (float)delta);
+            CushionPass(pumpkin);
             AssistDribbler(pumpkin, (float)delta);
             Roll(pumpkin.Body, (float)delta);
             // Bouncing up at a field player's feet, slow enough to control: its first touch traps it, as a catch does.
@@ -703,8 +705,15 @@ public partial class Pumpkins : Node3D
             return; // an idle body
         pumpkin.Toucher = mob;
         pumpkin.Touches++;
-        if ((mob == pumpkin.LastHitter && pumpkin.SinceFlight < OwnKickSeconds) || mob == pumpkin.Receiver)
-            return; // its own kick, or a pass meant for it
+        if (mob == pumpkin.LastHitter && pumpkin.SinceFlight < OwnKickSeconds)
+            return; // its own kick
+        if (mob == pumpkin.Receiver)
+        {
+            pumpkin.Trapped = TrapSeconds;
+            return; // the intended receiver is cushioned by CushionPass before the next senses snapshot
+        }
+        if (Mobs.Store is MobStore touchedStore && SoccerTeams.TeamOfMob(touchedStore, mob) != SoccerTeams.TeamOfMob(touchedStore, pumpkin.LastHitter))
+            pumpkin.Receiver = PumpkinKicks.NoHitter; // an interception ends all assistance to the original receiver
         Vector3 v = pumpkin.Velocity;
         if (Mobs.Store is MobStore keepers && SoccerDribble.IndexOf(keepers, mob) is int k && k >= 0 && keepers.Goal[k] >= 0)
         {
@@ -831,6 +840,7 @@ public partial class Pumpkins : Node3D
             if (pumpkin.Carried)
                 continue;
             RigidBody3D body = pumpkin.Body;
+            CushionPass(pumpkin);
             // Out of play the ball stays kickable until it is teleported to its spot (TeleportForRestart).
             pumpkin.SinceFlight += dt;
             bool slow = body.Freeze || body.Sleeping || body.LinearVelocity.LengthSquared() < RestSpeed * RestSpeed;
@@ -1018,6 +1028,32 @@ public partial class Pumpkins : Node3D
     // The dribble's spring (SoccerDribble.Assist), and in a jump the lift: the held ball rises and falls with the
     // dribbler's feet (SoccerDribble.LiftSpeed). Landed with its dribbler, its bounce is cut (Trapped), so it stays at the
     // feet. A ball let go in the air (kicked, stolen, the dribbler stunned) flies on as it was sent.
+    private void CushionPass(Pumpkin pumpkin)
+    {
+        if (pumpkin.Carried || pumpkin.Receiver < 0 || pumpkin.PassCushioned || Mobs.Store is not MobStore store
+            || store.Soccer.Restart.Active) return;
+        int receiver = SoccerDribble.IndexOf(store, pumpkin.Receiver);
+        Vector3 at = pumpkin.Body.GlobalPosition;
+        var ball = new KickablePumpkin(pumpkin.Id, new Vector2(at.X, at.Z), PumpkinState.Loose)
+        {
+            Height = MathF.Max(0f, AboveGround(at)), Receiver = pumpkin.Receiver, LastHitter = pumpkin.LastHitter,
+            Toucher = pumpkin.Toucher, SinceLaunch = pumpkin.SinceFlight,
+        };
+        if (!SoccerPassing.CanReceive(store, receiver, ball)) return;
+        Vector2 velocity = store.Velocity[receiver];
+        pumpkin.Body.LinearVelocity = new Vector3(velocity.X, 0f, velocity.Y);
+        pumpkin.Body.AngularVelocity = Vector3.Zero;
+        pumpkin.Body.Sleeping = false;
+        pumpkin.Trapped = TrapSeconds;
+        pumpkin.PassCushioned = true;
+        pumpkin.Landed = true;
+        if (pumpkin.Toucher != pumpkin.Receiver)
+        {
+            pumpkin.Toucher = pumpkin.Receiver;
+            pumpkin.Touches++;
+        }
+    }
+
     private void AssistDribbler(Pumpkin pumpkin, float dt)
     {
         bool wasLifted = pumpkin.Lifted;
@@ -1066,6 +1102,7 @@ public partial class Pumpkins : Node3D
         pumpkin.Velocity = velocity; // the throw's jump up isn't a bounce
         pumpkin.Landed = false;
         pumpkin.Receiver = PumpkinKicks.NoHitter; // a pass sets it after the throw
+        pumpkin.PassCushioned = false;
         var level = new Vector3(velocity.X, 0f, velocity.Z);
         body.AngularVelocity = level.LengthSquared() > 1e-6f ? Vector3.Up.Cross(level.Normalized()) * KickSpin : Vector3.Zero;
         pumpkin.SinceFlight = 0f;

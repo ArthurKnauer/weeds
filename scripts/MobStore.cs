@@ -203,6 +203,7 @@ public sealed class MobStore
     /// </summary>
     public readonly float[] KickError;
     public readonly bool[] KickShot;
+    public readonly bool[] KickSafePass;
     public readonly float[] Charge;
     public readonly float[] ChargeLength;
     /// <summary>Each mob's own ways as a field player (<see cref="SoccerStats"/>), drawn by <see cref="Add"/> from a copy of its stream.</summary>
@@ -285,6 +286,7 @@ public sealed class MobStore
         KickAimMob = new int[capacity];
         KickError = new float[capacity];
         KickShot = new bool[capacity];
+        KickSafePass = new bool[capacity];
         Charge = new float[capacity];
         ChargeLength = new float[capacity];
         Stats = new SoccerStats[capacity];
@@ -340,6 +342,7 @@ public sealed class MobStore
         KickAimMob[i] = PumpkinKicks.NoHitter;
         KickError[i] = 0f;
         KickShot[i] = false;
+        KickSafePass[i] = false;
         Charge[i] = 0f;
         ChargeLength[i] = 0f;
         Stats[i] = SoccerStats.Draw(Rng[i]);
@@ -391,6 +394,7 @@ public sealed class MobStore
         KickAimMob[i] = KickAimMob[last];
         KickError[i] = KickError[last];
         KickShot[i] = KickShot[last];
+        KickSafePass[i] = KickSafePass[last];
         Charge[i] = Charge[last];
         ChargeLength[i] = ChargeLength[last];
         Stats[i] = Stats[last];

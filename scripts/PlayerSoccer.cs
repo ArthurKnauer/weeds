@@ -5,6 +5,30 @@ namespace Meadow;
 
 public partial class PlayerController
 {
+    private bool _keyboardSoccerControls = true;
+    private float _soccerViewDistance = 7f;
+    /// <summary>The kid-friendly preset. Spectator movement and mouse controls are independent.</summary>
+    public bool KeyboardSoccerControls
+    {
+        get => _keyboardSoccerControls;
+        set
+        {
+            if (_keyboardSoccerControls == value) return;
+            _keyboardSoccerControls = value;
+            _soccerViewDistance = 7f;
+            if (SoccerMobs?.Store is MobStore store)
+            {
+                int i = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
+                if (i >= 0) SoccerKick.Cancel(store, i);
+                store.Soccer.HumanHeld = 0f;
+                store.Soccer.HumanInput = default;
+                store.Soccer.HumanPassReceiver = PumpkinKicks.NoHitter;
+                store.Soccer.HumanShotAim = null;
+                store.Soccer.HumanCallLeft = 0f;
+                store.Soccer.HumanCallPending = false;
+            }
+        }
+    }
     public Mobs? SoccerMobs { get; set; }
     public bool SoccerActive => SoccerMobs?.Store is MobStore store && SoccerDribble.IndexOf(store, store.Soccer.HumanId) >= 0;
     public void EnableSoccerBody()
@@ -12,6 +36,7 @@ public partial class PlayerController
         _avatar?.Dispose(); _avatar = null;
         SetFlying(false); SetThirdPerson(true);
         _cameraDistance = CameraDistance;
+        _soccerViewDistance = 7f;
         if (CommandLine.Value("--pitch") == null) _pitch = Mathf.DegToRad(-15f);
         if (Head != null) Head.Rotation = new Vector3(_pitch, 0f, 0f);
     }
@@ -25,18 +50,27 @@ public partial class PlayerController
         _grounded = lift <= 0f;
         _bodyHeading = store.Heading[i];
         _velocity = new Vector3(Velocity.X, 0f, Velocity.Y);
-        if (turnCamera) Rotation = Rotation with { Y = store.Heading[i] + Mathf.Pi };
+        if (turnCamera)
+        {
+            Rotation = Rotation with { Y = store.Heading[i] + Mathf.Pi };
+        }
         ShaderGlobals.Publish(PlayerPosition, GlobalPosition);
     }
     private void SoccerProcess(float dt)
     {
         MobStore store = SoccerMobs!.Store!;
-        if (!InputEnabled)
+        if (!InputEnabled || MouseCapture.CursorWanted)
         {
             int i = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
             if (i >= 0 && !MobBrain.Swinging(store, i)) SoccerKick.Cancel(store, i);
+            store.Soccer.HumanHeld = 0f;
         }
-        bool captured = InputEnabled && Input.MouseMode == Input.MouseModeEnum.Captured;
+        bool captured = InputEnabled && Input.MouseMode == Input.MouseModeEnum.Captured && !MouseCapture.CursorWanted;
+        if (KeyboardSoccerControls)
+        {
+            SoccerKeyboardProcess(store, dt, InputEnabled && !MouseCapture.CursorWanted && !BackgroundRun.Active);
+            return;
+        }
         Vector2 move = captured ? Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack) : Vector2.Zero;
         Vector3 wish = GlobalBasis.X * move.X + GlobalBasis.Z * move.Y;
         float angle = Math.Clamp(Mathf.RadToDeg(_pitch) + store.Soccer.Settings.LoftAboveViewDegrees, 0f, 50f);
@@ -47,5 +81,97 @@ public partial class PlayerController
         Crouching = false;
         FollowSoccer(store);
         UpdateCamera(dt, Speed, false);
+    }
+
+    internal void SoccerKeyboardProcess(MobStore store, float dt, bool enabled)
+    {
+        int i = SoccerDribble.IndexOf(store, store.Soccer.HumanId);
+        if (i < 0) return;
+        FollowSoccer(store);
+        if (enabled) UpdateSoccerAutoCamera(store, i, dt);
+        Vector2 move = enabled ? Input.GetVector(InputActions.SoccerLeft, InputActions.SoccerRight,
+            InputActions.SoccerForward, InputActions.SoccerBack) : Vector2.Zero;
+        // The camera follows a world target, not movement, so W can keep chasing it without a steering feedback loop.
+        Vector3 wish = GlobalBasis.X * move.X + GlobalBasis.Z * move.Y;
+        float heading = move.LengthSquared() > 0.01f
+            ? MobBrain.HeadingTo(new Vector2(wish.X, wish.Z), store.Heading[i])
+            : SoccerHuman.OwnsBall(store, i) ? Heading : store.Heading[i];
+        store.Soccer.HumanInput = new(new Vector2(wish.X, wish.Z), heading, 3f,
+            enabled && Input.IsActionPressed(InputActions.SoccerShoot), enabled && Input.IsActionJustPressed(InputActions.SoccerSlide),
+            enabled && Input.IsActionJustPressed(InputActions.Jump), enabled && Input.IsActionJustPressed(InputActions.SoccerPass), true);
+        AttackedThisFrame = JumpedThisFrame = JumpPressedThisFrame = false;
+        Crouching = false;
+        FollowSoccer(store);
+        UpdateCamera(dt, Speed, false);
+    }
+
+    private void UpdateSoccerAutoCamera(MobStore store, int i, float dt)
+    {
+        bool ownsBall = SoccerHuman.OwnsBall(store, i);
+        PlayingField? field = SoccerMobs?.Goals?.Field;
+        Vector3? target = null;
+        int attacks = SoccerTeams.Attacks(SoccerTeams.TeamOf(store.Kind[i]));
+        if (ownsBall && field != null)
+        {
+            Vector2 goal = MobGoalie.GoalOf(field, attacks).Line;
+            target = WorldOrigin.ToScene(goal.X, store.GroundHeight[i] + 0.8f, goal.Y);
+        }
+        else
+        {
+            _pumpkins ??= GetNodeOrNull<Pumpkins>("../Mobs/Pumpkins");
+            target = _pumpkins?.NearestBall(GlobalPosition);
+            if (target == null && store.Soccer.BallId != int.MinValue)
+            {
+                Vector2 ball = store.Soccer.Ball;
+                target = WorldOrigin.ToScene(ball.X, store.GroundHeight[i] + PumpkinKicks.Radius, ball.Y);
+            }
+        }
+        if (target is not Vector3 at) return;
+        Vector3 offset = at - GlobalPosition;
+        Vector2 horizontal = new(offset.X, offset.Z);
+        float distance = horizontal.Length();
+        float blend = 1f - Mathf.Exp(-1.8f * dt);
+        float pitch = Mathf.DegToRad(-18f);
+        if (!ownsBall)
+        {
+            // Include the camera's orbit height, so nearby and airborne balls stay in view as well.
+            float height = offset.Y - _eyeHeight;
+            float length = MathF.Sqrt(distance * distance + height * height);
+            pitch = Mathf.Atan2(height, distance) - Mathf.Asin(Mathf.Clamp(CameraRise / MathF.Max(length, 0.01f), -1f, 1f));
+            pitch = Mathf.Clamp(pitch, Mathf.DegToRad(-45f), Mathf.DegToRad(25f));
+        }
+        float yaw = distance > 0.75f ? MobBrain.HeadingTo(horizontal, Heading) + Mathf.Pi : Rotation.Y;
+        Vector3 eye = GlobalPosition + Vector3.Up * _eyeHeight;
+        float fov = Camera?.Fov ?? BaseFov;
+        Vector2 viewport = GetViewport().GetVisibleRect().Size;
+        float aspect = viewport.X / MathF.Max(1f, viewport.Y);
+        float wantedDistance = 7f;
+        if (!ownsBall && field != null && SoccerView.GoalContext(field, attacks, WorldOrigin.ToWorld(GlobalPosition), WorldOrigin.ToWorld(at)))
+        {
+            Vector2 goal = MobGoalie.GoalOf(field, attacks).Line;
+            Vector3 goalAt = WorldOrigin.ToScene(goal.X, store.GroundHeight[i] + 0.5f, goal.Y);
+            Vector3 side = new(field.Across.X, 0f, field.Across.Y);
+            if (SoccerView.Frame(eye, at, goalAt, side, CameraRise, fov, aspect, out SoccerViewFrame frame))
+            {
+                wantedDistance = frame.Distance;
+                float yawStep = Mathf.Clamp(Mathf.AngleDifference(Rotation.Y, frame.Yaw) * blend,
+                    -Mathf.DegToRad(65f) * dt, Mathf.DegToRad(65f) * dt);
+                float nextPitch = _pitch + Mathf.Clamp((frame.Pitch - _pitch) * blend,
+                    -Mathf.DegToRad(30f) * dt, Mathf.DegToRad(30f) * dt);
+                // Pull back before turning far enough to lose the ball. It remains the primary subject during the transition.
+                if (SoccerView.Fits(at, eye, Rotation.Y + yawStep, nextPitch, _cameraDistance, CameraRise, fov, aspect, 0.9f))
+                {
+                    yaw = frame.Yaw;
+                    pitch = frame.Pitch;
+                }
+            }
+        }
+        _soccerViewDistance += Mathf.Clamp((wantedDistance - _soccerViewDistance) * blend, -8f * dt, 12f * dt);
+        float turn = Mathf.AngleDifference(Rotation.Y, yaw) * blend;
+        float limit = Mathf.DegToRad(65f) * dt;
+        Rotation = Rotation with { Y = Rotation.Y + Mathf.Clamp(turn, -limit, limit) };
+        float pitchStep = Mathf.DegToRad(30f) * dt;
+        _pitch += Mathf.Clamp((pitch - _pitch) * blend, -pitchStep, pitchStep);
+        if (Head != null) Head.Rotation = new Vector3(_pitch, 0f, 0f);
     }
 }

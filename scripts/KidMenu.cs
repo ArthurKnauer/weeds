@@ -22,11 +22,13 @@ public partial class KidMenu : Control
     /// <summary>A team's head was pressed: restart with the human on it (0 skeletons, 1 zombies).</summary>
     public event Action<int>? TeamPicked;
     public event Action? ResumePressed, ExitPressed, SettingsPressed;
+    public event Action<bool>? KeyboardControlsChanged;
 
     private const int HeadPixels = 320;
 
     private readonly Button[] _teamButtons = new Button[TeamKinds.Length];
     private Button _resume = null!;
+    private CheckButton _keyboardControls = null!;
     private bool _headsBuilt;
 
     public override void _Ready()
@@ -44,6 +46,14 @@ public partial class KidMenu : Control
         // The cogwheel, top right: the full menu.
         var top = new HBoxContainer();
         column.AddChild(top);
+        _keyboardControls = new CheckButton
+        {
+            Name = "KeyboardControls", Text = "Keyboard controls + automatic camera", FocusMode = FocusModeEnum.All,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        _keyboardControls.AddThemeFontSizeOverride("font_size", 24);
+        _keyboardControls.Toggled += on => KeyboardControlsChanged?.Invoke(on);
+        top.AddChild(_keyboardControls);
         top.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         Button cog = IconButton(Icons.Cogwheel, new Vector2(72f, 72f), 8f);
         cog.Name = "Cogwheel";
@@ -86,6 +96,8 @@ public partial class KidMenu : Control
         PrepareHeads();
         _resume.GrabFocus();
     }
+
+    public void SetKeyboardControls(bool on) => _keyboardControls.SetPressedNoSignal(on);
 
     private static Control Captioned(Control button, string text, float width = 0f)
     {

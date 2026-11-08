@@ -55,6 +55,7 @@ public partial class SettingsMenu : Control
     private HSlider _timeOfDay = null!, _wind = null!, _volume = null!, _sensitivity = null!;
     private Label _timeOfDayValue = null!;
     private OptionButton _team = null!;
+    private CheckButton _keyboardSoccer = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _thirdPerson = null!, _stats = null!, _perf = null!,
         _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
 
@@ -163,7 +164,8 @@ public partial class SettingsMenu : Control
         Volume: Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus)),
         Sensitivity: Player.MouseSensitivity / _baseSensitivity,
         HeadBob: Player.HeadBobAmount > 0f,
-        TimeOfDay: Settings.SunHours);
+        TimeOfDay: Settings.SunHours,
+        KeyboardSoccerControls: Player.KeyboardSoccerControls);
 
     /// <summary>Applies every saved value the same way its menu control does; unset or unknown ones are skipped.</summary>
     private void Apply(PlayerSettings s)
@@ -192,6 +194,8 @@ public partial class SettingsMenu : Control
             Player.MouseSensitivity = _baseSensitivity * Mathf.Clamp(sensitivity, 0.25f, 3f);
         if (s.HeadBob is bool headBob)
             Player.HeadBobAmount = headBob ? _baseHeadBob : 0f;
+        if (s.KeyboardSoccerControls is bool keyboard)
+            Player.KeyboardSoccerControls = keyboard;
     }
 
     public void Open()
@@ -209,6 +213,7 @@ public partial class SettingsMenu : Control
     {
         _full.Visible = false;
         _kid.Visible = true;
+        _kid.SetKeyboardControls(Player.KeyboardSoccerControls);
         _kid.Present();
     }
 
@@ -218,6 +223,7 @@ public partial class SettingsMenu : Control
         _kid.Visible = false;
         _full.Visible = true;
         Sync();
+        _team.GrabFocus();
     }
 
     public void Close()
@@ -250,6 +256,8 @@ public partial class SettingsMenu : Control
         _sound.ButtonPressed = !AudioServer.IsBusMute(MasterBus);
         _sensitivity.Value = Player.MouseSensitivity / _baseSensitivity;
         _headBob.ButtonPressed = Player.HeadBobAmount > 0f;
+        _keyboardSoccer.ButtonPressed = Player.KeyboardSoccerControls;
+        _kid.SetKeyboardControls(Player.KeyboardSoccerControls);
         _fly.Disabled = _thirdPerson.Disabled = Player.SoccerActive;
         _fly.ButtonPressed = Player.Flying;
         _thirdPerson.ButtonPressed = Player.ThirdPerson;
@@ -311,6 +319,11 @@ public partial class SettingsMenu : Control
         _kid.SettingsPressed += ShowFull;
         _kid.ResumePressed += Close;
         _kid.ExitPressed += () => GetTree().Quit();
+        _kid.KeyboardControlsChanged += on =>
+        {
+            Player.KeyboardSoccerControls = on;
+            Sync();
+        };
         // A head restarts the game with the human on that team (score 0 : 0, a kick-off) and closes the menu into it.
         _kid.TeamPicked += team =>
         {
@@ -339,12 +352,14 @@ public partial class SettingsMenu : Control
         _team.Name = "HumanTeam";
         match.AddChild(new Label { Text = "Switching team starts a new match. A random team is chosen each launch.", AutowrapMode = TextServer.AutowrapMode.WordSmart });
         AddHeader(match, "Controls");
+        _keyboardSoccer = AddCheck(match, "Keyboard assist (automatic camera and aiming)", on => Player.KeyboardSoccerControls = on);
+        _keyboardSoccer.Name = "KeyboardAssist";
         match.AddChild(new Label
         {
-            Text = "WASD move · the mouse aims · Space jump and head\n"
-                + "Tap LMB: pass to a team-mate where you look\n"
-                + "Hold LMB to charge, release to kick: aim down for a low drive, up for a lob\n"
-                + "RMB slide · B ball debug view",
+            Text = "WASD move and face · J pass / call for the ball · K shoot (hold for power)\n"
+                + "L slide · Space jump/header · Camera: ball without possession, goal with it\n"
+                + "J prefers a safe team-mate nearer goal. Off the ball, J raises your right arm to ask for a pass.\n"
+                + "Assist off: WASD/arrows move · mouse aim · tap LMB pass, hold/release kick · RMB slide",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
         AddHeader(match, "Restarts");
@@ -455,7 +470,7 @@ public partial class SettingsMenu : Control
 
     private Button AddButton(Container parent, string text, Action action)
     {
-        var button = new Button { Text = text, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(0f, 30f) };
+        var button = new Button { Text = text, FocusMode = FocusModeEnum.All, CustomMinimumSize = new Vector2(0f, 30f) };
         button.Pressed += action;
         parent.AddChild(button);
         return button;
@@ -463,7 +478,7 @@ public partial class SettingsMenu : Control
 
     private OptionButton AddOption(Container parent, string text, System.Collections.Generic.IEnumerable<string> items, Action<int> selected)
     {
-        var option = new OptionButton { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(220f, 0f) };
+        var option = new OptionButton { FocusMode = FocusModeEnum.All, CustomMinimumSize = new Vector2(220f, 0f) };
         foreach (string item in items)
             option.AddItem(item);
         option.ItemSelected += i => { if (!_syncing) selected((int)i); };
@@ -475,7 +490,7 @@ public partial class SettingsMenu : Control
     {
         var slider = new HSlider
         {
-            MinValue = min, MaxValue = max, Step = step, FocusMode = FocusModeEnum.None,
+            MinValue = min, MaxValue = max, Step = step, FocusMode = FocusModeEnum.All,
             CustomMinimumSize = new Vector2(220f, 24f), SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
         slider.ValueChanged += v => { if (!_syncing) changed(v); };
@@ -485,7 +500,7 @@ public partial class SettingsMenu : Control
 
     private CheckButton AddCheck(Container parent, string text, Action<bool> toggled)
     {
-        var check = new CheckButton { Text = text, FocusMode = FocusModeEnum.None };
+        var check = new CheckButton { Text = text, FocusMode = FocusModeEnum.All };
         check.Toggled += on => { if (!_syncing) toggled(on); };
         parent.AddChild(check);
         return check;

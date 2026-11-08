@@ -64,6 +64,7 @@ public partial class SmokeTest : Node
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
         AddChild(main);
         _player = main.GetNode<PlayerController>("Player");
+        _player.KeyboardSoccerControls = false; // these existing soccer steps exercise the legacy mouse preset
         _terrain = main.GetNode<Terrain>("Terrain");
         _boulders = main.GetNode<Boulders>("Boulders");
         _grass = main.GetNode<GrassField>("Grass");

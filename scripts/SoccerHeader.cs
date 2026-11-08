@@ -146,6 +146,9 @@ public static class SoccerHeader
     public static bool WantsJump(MobStore store, int i, MobKindSettings kind, in KickablePumpkin ball)
     {
         SoccerSettings s = store.Soccer.Settings;
+        // An intended team-mate's pass is for a first touch into dribble. Do not randomly turn it into a header.
+        if (ball.Receiver == store.Id[i] && SoccerTeams.TeamOfMob(store, ball.LastHitter) == SoccerTeams.TeamOf(store.Kind[i]))
+            return false;
         if (store.JumpCooldown[i] > 0f || store.Jump[i] > 0f || ball.Height < AirHeight || ball.LastHitter == store.Id[i]
             || !MobBrain.Overridable(store, i))
             return false;

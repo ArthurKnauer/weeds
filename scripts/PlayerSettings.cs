@@ -13,7 +13,7 @@ namespace Meadow;
 public sealed record PlayerSettings(
     float? Wind = null, bool? MotionBlur = null, bool? SunShafts = null, bool? Fullscreen = null,
     string? Msaa = null, string? ScreenAA = null, float? RenderScale = null, bool? Sound = null, float? Volume = null, float? Sensitivity = null, bool? HeadBob = null,
-    float? TimeOfDay = null)
+    float? TimeOfDay = null, bool? KeyboardSoccerControls = null)
 {
     public const string Path = "user://settings.cfg";
 
@@ -38,6 +38,7 @@ public sealed record PlayerSettings(
         Write(config, "sound", "volume", Volume);
         Write(config, "controls", "mouse_sensitivity", Sensitivity);
         Write(config, "controls", "head_bob", HeadBob);
+        Write(config, "controls", "keyboard_soccer", KeyboardSoccerControls);
     }
 
     public static PlayerSettings ReadFrom(ConfigFile config) => new(
@@ -52,7 +53,8 @@ public sealed record PlayerSettings(
         Volume: ReadFloat(config, "sound", "volume"),
         Sensitivity: ReadFloat(config, "controls", "mouse_sensitivity"),
         HeadBob: ReadBool(config, "controls", "head_bob"),
-        TimeOfDay: ReadFloat(config, "world", "time_of_day"));
+        TimeOfDay: ReadFloat(config, "world", "time_of_day"),
+        KeyboardSoccerControls: ReadBool(config, "controls", "keyboard_soccer"));
 
     /// <summary>The saved settings, or all unset when there is no readable file.</summary>
     public static PlayerSettings Load()

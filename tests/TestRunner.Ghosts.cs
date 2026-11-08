@@ -10,6 +10,18 @@ public partial class TestRunner
 {
     private const float GhostDt = 1f / 60f;
 
+    [Test("Ghost: nearly parallel upright targets stay finite and normalized over long flights")]
+    private static void GhostNearlyParallelUp()
+    {
+        Vector3 up = Vector3.Up;
+        for (int n = 0; n < 6000; n++)
+        {
+            Vector3 target = new Vector3(MathF.Sin(n * 0.01f) * 0.0001f, 1.000001f, MathF.Cos(n * 0.01f) * 0.0001f);
+            up = GhostFlight.TurnUp(up, target, GhostDt);
+            Check(up.IsFinite() && MathF.Abs(up.Length() - 1f) < 1e-4f, "near-parallel orientation became invalid");
+        }
+    }
+
 
 
 

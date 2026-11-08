@@ -8,15 +8,17 @@ namespace Meadow;
 /// <summary>
 /// The ghost: one, from the moment the playing field is placed (<see cref="Goals.Field"/>), for good. It
 /// circles the field by <see cref="GhostFlight"/> (<see cref="GhostFlight.Patrol"/>), weaving up and down
-/// and side to side, drawn with the mesh of assets/ghost/ghost.glb (tools/export_ghost.py) at half its size
-/// (<see cref="Size"/>), unshaded and additive: a pale glow of its grayscale texture (assets/ghost/ghost.png),
-/// its alpha cutting the holes, brightened <see cref="Glow"/> times into HDR, so its bright parts pass the
-/// bloom's threshold (<see cref="Bloom"/>) and glow. Its top points along its flight, and it turns about that
-/// to face the player; it fades in over <see cref="FadeInSeconds"/> and bobs gently. Time stop freezes it;
+/// and side to side, drawn with the mesh of assets/ghost/ghost.glb (tools/export_ghost.py) at three quarters of its size
+/// (<see cref="Size"/>), unshaded and additive: a pale glow of its grayscale texture (assets/ghost/ghost.png, opaque
+/// on black: the black adds nothing), brightened <see cref="Glow"/> times into HDR, so its bright parts pass the
+/// bloom's threshold (<see cref="Bloom"/>) and glow. It floats upright, its top turning along its flight only while it
+/// flies to get a ball (<see cref="GhostFlight.UpTarget"/>, eased), and it turns about its top to face the human
+/// player, always (the ball it carries hangs at its face); it fades in over <see cref="FadeInSeconds"/> and bobs gently. Time stop freezes it;
 /// positions are scene space and move with <see cref="WorldOrigin.Shifted"/>.
 /// A scored ball (<see cref="Pumpkins.OutsideField"/>, raised only after a goal: balls out of play are teleported to
 /// their restart spot instead, 2026-11-05) it fetches: it grabs the ball, carries it at its face to the centre spot and
-/// sets it down there, then fetches the nearest other waiting ball, and with none left goes back to circling.
+/// sets it down there, then fetches the nearest other waiting ball, and with none left goes back to circling. As it grabs
+/// a ball it plays ghost.wav (<see cref="GrabVolumeDb"/>).
 /// It is silent: its song (<see cref="GhostVoice"/>, the refrain of "Schni Schna Schnappi" on a loop,
 /// <see cref="GhostSynth.Schnappi"/>) is still rendered in the background at start, but switched off at the
 /// user's request (<see cref="Sing"/> is not called).
@@ -34,6 +36,10 @@ public partial class Ghosts : Node3D
     [Export(PropertyHint.Range, "0.1,50,0.1")] public float SongUnitSize { get; set; } = 4f;
     /// <summary>The song is silent farther away (m) than this.</summary>
     [Export(PropertyHint.Range, "1,200,0.5")] public float SongDistance { get; set; } = 55f;
+    /// <summary>ghost.wav as it grabs a ball: loudness (dB, at <see cref="GrabUnitSize"/>), full within this many metres, silent beyond the distance (m).</summary>
+    [Export(PropertyHint.Range, "-40,24,0.5")] public float GrabVolumeDb { get; set; } = 3f;
+    [Export(PropertyHint.Range, "0.1,50,0.1")] public float GrabUnitSize { get; set; } = 8f;
+    [Export(PropertyHint.Range, "1,300,0.5")] public float GrabDistance { get; set; } = 120f;
 
     public const int SongRate = 22050;
 
@@ -42,8 +48,8 @@ public partial class Ghosts : Node3D
     public const float Opacity = 0.5f;
     /// <summary>The texture's brightness factor: above 1 it is emissive, in HDR, so the bloom catches it.</summary>
     [Export(PropertyHint.Range, "0,10,0.05")] public float Glow { get; set; } = 2.5f;
-    /// <summary>The ghost is drawn this size of its mesh (about 3 m): 1.5 m.</summary>
-    public const float Size = 0.5f;
+    /// <summary>The ghost is drawn this size of its mesh (about 2.8 m): 2.1 m (1.5 times its first size, 2026-11-08).</summary>
+    public const float Size = 0.75f;
     public const float BobMetres = 0.15f, BobHz = 0.7f;
 
     /// <summary>How many ghosts fly: 0 until the field is placed, then 1.</summary>
@@ -59,10 +65,12 @@ public partial class Ghosts : Node3D
         public Node3D Node = null!;
         public StandardMaterial3D Material = null!;
         public GhostVoice? Voice;
+        /// <summary>Plays ghost.wav as it grabs a ball, following it.</summary>
+        public AudioStreamPlayer3D Grab = null!;
         /// <summary>The ball it fetches or carries, or -1.</summary>
         public int Ball = -1;
-        /// <summary>Which way its face last looked (unit, scene space).</summary>
-        public Vector3 Face = Vector3.Back;
+        /// <summary>Which way its face last looked and its top points (unit, scene space).</summary>
+        public Vector3 Face = Vector3.Back, Up = Vector3.Up;
     }
 
     private Ghost? _ghost;
@@ -70,6 +78,8 @@ public partial class Ghosts : Node3D
     private Texture2D? _texture;
     private IGround _ground = null!;
     private uint _rng;
+    /// <summary>`--ghost-near` ("" plain, "fetch"), or null without it.</summary>
+    private readonly string? _ghostNear = CommandLine.Value("--ghost-near") ?? (CommandLine.Has("--ghost-near") ? "" : null);
     /// <summary>Outside balls it couldn't take this frame (<see cref="Pumpkins.OutsideField"/>: busy with another), by id.</summary>
     private readonly Dictionary<int, Vector3> _waiting = new();
     private Task<float[]>? _songRender = null;
@@ -157,6 +167,13 @@ public partial class Ghosts : Node3D
         foreach (Node child in node.FindChildren("*", nameof(GeometryInstance3D), true, false))
             ((GeometryInstance3D)child).MaterialOverride = material;
         AddChild(node);
+        // Not under the scaled mesh: its distances in metres.
+        var grab = new AudioStreamPlayer3D
+        {
+            Name = "GhostGrab", Stream = GD.Load<AudioStream>(SoundFiles.Folder + "ghost.wav"),
+            VolumeDb = GrabVolumeDb, UnitSize = GrabUnitSize, MaxDistance = GrabDistance,
+        };
+        AddChild(grab);
         PatrolLoop loop = PatrolLoop.Around(field, (Vector2)WorldOrigin.Offset);
         const float angle = -Mathf.Pi / 2f;
         Vector2 at = loop.At(angle), ahead = loop.At(angle + 0.01f) - at;
@@ -164,15 +181,22 @@ public partial class Ghosts : Node3D
         position.Y = GroundHeight(position) + GhostFlight.PatrolHeight;
         var ghost = new Ghost
         {
-            State = GhostFlight.Spawn(position, MobBrain.HeadingTo(ahead, 0f), MobRandom.Next(ref _rng)), Node = node, Material = material,
+            State = GhostFlight.Spawn(position, MobBrain.HeadingTo(ahead, 0f), MobRandom.Next(ref _rng)), Node = node, Material = material, Grab = grab,
         };
-        Place(ghost);
+        Place(ghost, 0f);
         return ghost;
     }
 
     public override void _Process(double delta)
     {
         float dt = Mathf.Min((float)delta, 0.1f); // scaled: time stop freezes it
+        if (_ghostNear != null && _mesh != null && Pumpkins.Goals?.Field is PlayingField shown)
+        {
+            _ghost ??= Create(shown);
+            HoldInView(_ghost, _ghostNear == "fetch"); // also with time stopped, as in a screenshot
+            Place(_ghost, 0f);
+            return;
+        }
         if (_mesh == null || !(dt > 0f) || Pumpkins.Goals?.Field is not PlayingField field)
         {
             _waiting.Clear();
@@ -188,7 +212,7 @@ public partial class Ghosts : Node3D
             GhostFlight.Patrol(ref ghost.State, PatrolLoop.Around(field, (Vector2)WorldOrigin.Offset), GroundHeight(ghost.State.Position), dt,
                 Pumpkins.Foreseen(GhostFlight.WatchSeconds)); // waits off the field where the ball is going
         KeepAboveGround(ghost);
-        Place(ghost);
+        Place(ghost, dt);
         Pumpkins.Collector = ghost.Ball >= 0 ? ghost.Node.GlobalPosition : null; // the players and Death watch it collect
         // Sing(ghost); // song disabled at the user's request
         if (ghost.State.Carrying)
@@ -239,7 +263,10 @@ public partial class Ghosts : Node3D
                 return;
             }
             if (state.Position.DistanceTo(pickup) <= GhostFlight.PickupReach && Pumpkins.Carry(ghost.Ball))
+            {
                 GhostFlight.LiftBall(ref state);
+                ghost.Grab.Play();
+            }
             else
                 GhostFlight.DiveToBall(ref state, ball);
             return;
@@ -298,11 +325,25 @@ public partial class Ghosts : Node3D
         GhostFlight.FetchBall(ref ghost.State, nextAt);
     }
 
+    // `--ghost-near`: 6 m in front of the camera at its height, upright, or as fetching along a dive (its top at once).
+    private void HoldInView(Ghost ghost, bool fetch)
+    {
+        if (GetViewport().GetCamera3D() is not Camera3D camera)
+            return;
+        Vector3 ahead = -camera.GlobalBasis.Z with { Y = 0f };
+        ghost.State.Position = camera.GlobalPosition + ahead.Normalized() * 6f;
+        ghost.State.Phase = fetch ? GhostPhase.Fetch : GhostPhase.Patrol;
+        ghost.State.Pitch = fetch ? -0.6f : 0f;
+        ghost.State.Yaw = MobBrain.HeadingTo(new Vector2(ahead.Z, -ahead.X), 0f); // flying across the view
+        ghost.State.Age = MathF.Max(ghost.State.Age, FadeInSeconds);
+        ghost.Up = GhostFlight.UpTarget(ghost.State);
+    }
+
     // A geometric floor, including the visual bob and the attached ball's lowest possible point.
     // Steering alone cannot prevent a descending curve from crossing a steep patch of terrain.
     private void KeepAboveGround(Ghost ghost)
     {
-        float clearance = ghost.State.Carrying ? GhostFlight.CarryOffset + PumpkinKicks.Radius : 1.25f;
+        float clearance = ghost.State.Carrying ? GhostFlight.CarryOffset + PumpkinKicks.Radius : 1.6f; // its bottom 1.07 m under its centre
         float floor = GroundHeight(ghost.State.Position) + clearance + BobMetres;
         ghost.State.Position.Y = MathF.Max(ghost.State.Position.Y, floor);
     }
@@ -318,14 +359,13 @@ public partial class Ghosts : Node3D
         _ground.TryGetHeight(new Vector3(position.X, 1e6f, position.Z), out float height) ? height : position.Y - 5f;
 
     // The exported mesh's top is +Y, but its textured face is -X. Keep that face toward the player,
-    // perpendicular to the flight; bob and fade in.
-    private void Place(Ghost ghost)
+    // perpendicular to its top; bob and fade in.
+    private void Place(Ghost ghost, float dt)
     {
         ref GhostState s = ref ghost.State;
         Vector3 head = Target.GlobalPosition + new Vector3(0f, Target.CurrentEyeHeight, 0f);
-        if (ghost.Ball >= 0 && Pumpkins.BallPosition(ghost.Ball) is Vector3 ball)
-            head = ball;
-        Basis orientation = GhostFlight.Orientation(s, head, ghost.Face);
+        ghost.Up = GhostFlight.TurnUp(ghost.Up, GhostFlight.UpTarget(s), dt);
+        Basis orientation = GhostFlight.Orientation(ghost.Up, s.Position, head, ghost.Face);
         ghost.Face = -orientation.X;
         Basis basis = orientation.Scaled(Vector3.One * Size);
         float bob = BobMetres * MathF.Sin(MathF.Tau * BobHz * s.Age);
@@ -338,6 +378,7 @@ public partial class Ghosts : Node3D
             s.Position.Y += lift;
         }
         ghost.Node.GlobalTransform = new Transform3D(basis, position);
+        ghost.Grab.GlobalPosition = position;
         ghost.Material.AlbedoColor = Tint(Opacity * Mathf.Clamp(s.Age / FadeInSeconds, 0f, 1f));
     }
 }

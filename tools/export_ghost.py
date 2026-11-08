@@ -2,11 +2,11 @@
 
     blender -b ~/Documents/assets/spooky/ghost/ghost.blend --python tools/export_ghost.py [-- out.glb]
 
-Takes the mesh "Ghost" alone, turned a quarter about Blender's Z: its face, originally -Y,
+Takes the mesh "target" alone, turned a quarter about Blender's Z: its face, originally -Y,
 ends up along -X in the exported mesh (scripts/Ghosts.cs accounts for that), with +Y up.
 Its centre moves to its bounds' centre (it flies and turns about there), without a material: the blend's image paths
-are missing, so the game builds the material from T_Ghost.png (copied beside the glb as ghost.png,
-scaled to TEXTURE_SIZE, grayscale), with its alpha.
+are relative, so the game builds the material from T_Ghost2.png (copied beside the glb as ghost.png,
+scaled to TEXTURE_SIZE, grayscale): opaque, on black, which the additive material leaves out.
 """
 import math
 import os
@@ -16,7 +16,8 @@ import bpy
 import numpy
 from mathutils import Matrix, Vector
 
-MESH = "Ghost"
+MESH = "target"
+TEXTURE = "T_Ghost2.png"
 TEXTURE_SIZE = 1024
 
 
@@ -28,13 +29,13 @@ def centre():
     middle = sum(corners, Vector()) / 8
     obj.data.transform(Matrix.Translation(-middle))
     obj.location = (0.0, 0.0, 0.0)
-    print(f"[export] size {tuple(round(v, 3) for v in obj.dimensions)} m")
+    print(f"[export] size {tuple(round(v, 3) for v in obj.dimensions)} m (Blender X Y Z, after the turn)")
 
 
 def texture(blend_dir, out_dir):
-    """T_Ghost.png scaled to TEXTURE_SIZE and turned grayscale (its luminance; the alpha kept): the
+    """TEXTURE scaled to TEXTURE_SIZE and turned grayscale (its luminance; the alpha kept): the
     game draws the ghost additive, a pale glow."""
-    image = bpy.data.images.load(os.path.join(blend_dir, "T_Ghost.png"))
+    image = bpy.data.images.load(os.path.join(blend_dir, TEXTURE))
     image.scale(TEXTURE_SIZE, TEXTURE_SIZE)
     pixels = numpy.empty(len(image.pixels), dtype=numpy.float32)
     image.pixels.foreach_get(pixels)

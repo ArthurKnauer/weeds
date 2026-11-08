@@ -14,6 +14,7 @@ namespace Meadow;
 /// <item>`--spectator`: keep the legacy Death/free camera; grass benches do so automatically (<see cref="PlayerController"/>).</item>
 /// <item>`--pos=X,Z`, `--yaw=DEG`, `--pitch=DEG`: start pose in world metres and degrees (<see cref="PlayerController"/>).</item>
 /// <item>`--goalie-hold`: a goalie stands in front of the human holding the ball for good, to look at its arms (<see cref="Pumpkins"/>).</item>
+/// <item>`--ghost-near`: the ghost hangs 6 m in front of the camera, facing it, to look at it; `--ghost-near=fetch` tilted as it dives for a ball (<see cref="Ghosts"/>).</item>
 /// <item>`--celebrate`: two skeletons and two zombies stand in front of the human frozen mid-celebration after a goal, jumping jacks and hung heads, to look at the poses (<see cref="Mobs"/>, <see cref="SoccerCelebration"/>).</item>
 /// <item>`--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>
 /// <item>`--clouds=photo|volumetric|none`: which clouds the sky shows (<see cref="Clouds"/>).</item>

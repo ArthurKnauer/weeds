@@ -153,10 +153,10 @@ public static class GhostFlight
     /// </summary>
     public const float ArcSpeed = 22f, ArcAcceleration = 8f;
     /// <summary>
-    /// The ball's offset in front of the face (its near side 0.6 m out, as with the 1.2 m ball), pickup reach,
-    /// release distance from the centre, and carrying height (m).
+    /// The ball's offset in front of the face (its near side 0.9 m out, at the face of the ghost drawn <see cref="Ghosts.Size"/>),
+    /// pickup reach, release distance from the centre, and carrying height (m).
     /// </summary>
-    public const float CarryOffset = 0.6f + PumpkinKicks.Radius, PickupReach = 1.5f, DropDistance = 5f, CarryHeight = 3f;
+    public const float CarryOffset = 0.9f + PumpkinKicks.Radius, PickupReach = 1.5f, DropDistance = 5f, CarryHeight = 3f;
     /// <summary>The ball's gentle horizontal speed toward the centre when released (m/s).</summary>
     public const float DropSpeed = 3f;
     /// <summary>The fetch's sweeping crest and the climb after pickup (m).</summary>
@@ -270,16 +270,39 @@ public static class GhostFlight
         ghost.Position += ghost.Velocity * dt;
     }
 
+    /// <summary>How fast (1/s) the ghost's top turns to <see cref="UpTarget"/>: most of the way in a third of a second.</summary>
+    public const float UpTurnRate = 4f;
+
+    /// <summary>Where the ghost's top points: along its flight while it flies to get a ball (<see cref="GhostPhase.Fetch"/>), else straight up.</summary>
+    public static Vector3 UpTarget(in GhostState ghost) => ghost.Phase == GhostPhase.Fetch ? ghost.Direction : Vector3.Up;
+
     /// <summary>
-    /// The exported mesh's +Y along flight and its textured face (-X) toward <paramref name="head"/>,
-    /// as far as perpendicular to flight allows. When the player lies along flight,
-    /// projects <paramref name="previousFace"/> into the
-    /// new flight plane, with a perpendicular fallback if that too lies along flight.
+    /// The top <paramref name="up"/> (unit) turned toward <paramref name="target"/> (unit) over <paramref name="dt"/> s at
+    /// <see cref="UpTurnRate"/>, eased (the nearer, the slower): no snap when the phase changes. Unit.
     /// </summary>
-    public static Basis Orientation(in GhostState ghost, Vector3 head, Vector3 previousFace)
+    public static Vector3 TurnUp(Vector3 up, Vector3 target, float dt)
     {
-        Vector3 up = ghost.Direction;
-        Vector3 toPlayer = head - ghost.Position;
+        if (!(dt > 0f))
+            return up;
+        float t = 1f - MathF.Exp(-UpTurnRate * dt);
+        if (up.Dot(target) < -0.999f)
+        {
+            // Opposite: turn about any axis across both (slerp has no single way round).
+            Vector3 across = MathF.Abs(up.Y) < 0.9f ? Vector3.Up : Vector3.Right;
+            return up.Rotated(up.Cross(across).Normalized(), MathF.PI * t).Normalized();
+        }
+        return up.Slerp(target, t).Normalized();
+    }
+
+    /// <summary>
+    /// The exported mesh's +Y along <paramref name="up"/> (unit) and its textured face (-X) toward <paramref name="head"/>
+    /// from <paramref name="position"/>, as far as perpendicular to the top allows. When the player lies along the top,
+    /// projects <paramref name="previousFace"/> into the plane across it, with a perpendicular fallback if that too lies
+    /// along it.
+    /// </summary>
+    public static Basis Orientation(Vector3 up, Vector3 position, Vector3 head, Vector3 previousFace)
+    {
+        Vector3 toPlayer = head - position;
         Vector3 face = toPlayer - up * toPlayer.Dot(up);
         if (face.LengthSquared() < 1e-6f)
             face = previousFace - up * previousFace.Dot(up);

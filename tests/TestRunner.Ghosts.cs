@@ -43,22 +43,43 @@ public partial class TestRunner
 
 
 
-    [Test("Ghost: its exported -X face looks toward the player while +Y follows flight, including a player along flight")]
+    [Test("Ghost: its exported -X face looks toward the player about its top (+Y), including a player along the top; upright, its top along its flight only fetching a ball")]
     private static void GhostFacesPlayer()
     {
         GhostState ghost = GhostFlight.Spawn(new Vector3(3f, 5f, -2f), 0.7f, 1u);
         ghost.Pitch = 0.3f;
         Vector3 head = new(-4f, 1.7f, 8f);
-        Basis orientation = GhostFlight.Orientation(ghost, head, Vector3.Back);
-        Vector3 toPlayer = head - ghost.Position;
-        Vector3 projected = (toPlayer - ghost.Direction * toPlayer.Dot(ghost.Direction)).Normalized();
-        Check((-orientation.X).Dot(projected) > 0.9999f, "the textured face (-X) does not face the player");
-        Check(orientation.Y.Dot(ghost.Direction) > 0.9999f, "the top (+Y) does not follow flight");
+        Check(GhostFlight.UpTarget(ghost) == Vector3.Up, "patrolling, its top does not point straight up");
+        foreach (Vector3 up in new[] { Vector3.Up, ghost.Direction })
+        {
+            Basis orientation = GhostFlight.Orientation(up, ghost.Position, head, Vector3.Back);
+            Vector3 toPlayer = head - ghost.Position;
+            Vector3 projected = (toPlayer - up * toPlayer.Dot(up)).Normalized();
+            Check((-orientation.X).Dot(projected) > 0.9999f, $"the textured face (-X) does not face the player (top {up})");
+            Check(orientation.Y.Dot(up) > 0.9999f, $"the top (+Y) is not {up}");
+        }
 
-        // Both the player and the old face along the flight: the fallback still needs a valid basis.
-        orientation = GhostFlight.Orientation(ghost, ghost.Position + ghost.Direction * 10f, ghost.Direction);
-        Check(MathF.Abs(orientation.Determinant() - 1f) < 1e-4f, "looking along flight produced a degenerate orientation");
-        Check(MathF.Abs(orientation.X.Dot(orientation.Y)) < 1e-4f, "the face and top are not perpendicular");
+        // Both the player and the old face along the top: the fallback still needs a valid basis.
+        Basis along = GhostFlight.Orientation(ghost.Direction, ghost.Position, ghost.Position + ghost.Direction * 10f, ghost.Direction);
+        Check(MathF.Abs(along.Determinant() - 1f) < 1e-4f, "looking along the top produced a degenerate orientation");
+        Check(MathF.Abs(along.X.Dot(along.Y)) < 1e-4f, "the face and top are not perpendicular");
+
+        // Fetching, its top turns along its flight, eased (no snap), and back upright after.
+        GhostFlight.FetchBall(ref ghost, new Vector3(20f, 0f, 10f));
+        Check(GhostFlight.UpTarget(ghost) == ghost.Direction, "fetching, its top does not follow its flight");
+        Vector3 top = Vector3.Up;
+        float largest = 0f;
+        for (int n = 0; n < 120; n++)
+        {
+            Vector3 next = GhostFlight.TurnUp(top, ghost.Direction, GhostDt);
+            largest = MathF.Max(largest, top.AngleTo(next));
+            Check(MathF.Abs(next.Length() - 1f) < 1e-4f, "the turned top is not a unit vector");
+            top = next;
+        }
+        Check(top.Dot(ghost.Direction) > 0.999f, "after 2 s its top had not turned along its flight");
+        Check(largest < GhostFlight.UpTurnRate * GhostDt * MathF.PI, $"its top turned {Mathf.RadToDeg(largest):F1} degrees in one step");
+        Check(GhostFlight.TurnUp(-Vector3.Up, Vector3.Up, GhostDt).Dot(-Vector3.Up) < 0.9999f, "a top upside down did not start to turn");
+        Check(GhostFlight.TurnUp(top, Vector3.Up, 0f) == top, "a paused ghost's top turned");
     }
 
     [Test("Ghost patrol: circles the field again and again, weaving in and out and up and down; speed and turns change smoothly; above the ground")]

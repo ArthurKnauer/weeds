@@ -57,7 +57,7 @@ public sealed class DeathPlaylist
 }
 
 /// <summary>
-/// Death's music: the songs in assets/music/ (<see cref="Files"/>, mono Ogg Vorbis from the WAVs in
+/// Death's music: the songs in assets/music/ (<see cref="Files"/>, the original MP3s from
 /// ~/Documents/assets/spooky/songs/) one after another from where Death walks, in the <see cref="DeathPlaylist"/>'s random
 /// order; a new match (<see cref="Pumpkins.MatchReset"/>) starts a new order. Heard across the pitch
 /// (<see cref="UnitSize"/>, <see cref="MaxDistance"/>). A child of the <see cref="DeathWalker"/>, at its chest.
@@ -66,17 +66,16 @@ public partial class DeathSongs : AudioStreamPlayer3D
 {
 	public static readonly string[] Files =
 	[
-		"res://assets/music/audiocoffee_halloween_1.ogg", "res://assets/music/audiocoffee_halloween_2.ogg",
-		"res://assets/music/audiocoffee_halloween_3.ogg", "res://assets/music/audiocoffee_halloween_4.ogg",
-		"res://assets/music/audiocoffee_halloween_5.ogg", "res://assets/music/audiocoffee_halloween_6.ogg",
-		"res://assets/music/audiocoffee_halloween_7.ogg", "res://assets/music/audiocoffee_halloween_8.ogg",
+		"res://assets/music/badmoon.mp3", "res://assets/music/ghostbusters.mp3",
+		"res://assets/music/monster_mash.mp3", "res://assets/music/spooky.mp3",
+		"res://assets/music/timewarp.mp3",
 	];
 	/// <summary>Loudness (dB, 0.375 of full), full within this many metres, silent beyond the distance (m); and how high on Death it plays.</summary>
 	public const float SongVolumeDb = -10.0f, SongUnitSize = 20f, SongDistance = 250f, ChestHeight = 2f;
 	/// <summary>The "radio" filter, a little: the songs' band (Hz) on their own bus, and the mild distortion (0-1) of a small speaker.</summary>
 	public const float RadioLowHz = 180f, RadioHighHz = 7000f, RadioDrive = 0.05f;
-	/// <summary>The songs play at this share of their speed, so slower and lower (pitch scale).</summary>
-	public const float SongSpeed = 0.75f;
+	/// <summary>The songs play at their original speed and pitch.</summary>
+	public const float SongSpeed = 1f;
 	private const string RadioBus = "DeathRadio";
 
 	private AudioStream?[] _songs = [];

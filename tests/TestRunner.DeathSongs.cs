@@ -8,7 +8,7 @@ namespace Meadow.Tests;
 // Death's music (scripts/DeathSongs.cs): the order its songs play in. Marked [Test], run by TestRunner (`--test-filter=death's songs`).
 public partial class TestRunner
 {
-    [Test("Death's songs: a random order of all songs, each once a round; the next round a new order not starting with the song just heard; a reset (a new match) a new order from its start; deterministic by seed")]
+    [Test("Death's songs: a random order of all songs, each once a round; the next round a new order not starting with the song just heard; an explicit reset a new order from its start; deterministic by seed")]
     private static void DeathSongsOrder()
     {
         const int count = 5;

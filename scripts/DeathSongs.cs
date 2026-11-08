@@ -5,8 +5,8 @@ namespace Meadow;
 
 /// <summary>
 /// The order Death's songs play in (<see cref="DeathSongs"/>), as plain logic: a random order of all of them, one after
-/// another; once all have played, a new random order that doesn't start with the song just heard. <see cref="Reset"/> (a
-/// new match) draws a new order from its start.
+/// another; once all have played, a new random order that doesn't start with the song just heard.
+/// <see cref="Reset"/> explicitly reshuffles; a new match advances with <see cref="Next"/>.
 /// </summary>
 public sealed class DeathPlaylist
 {
@@ -59,7 +59,7 @@ public sealed class DeathPlaylist
 /// <summary>
 /// Death's music: the songs in assets/music/ (<see cref="Files"/>, the original MP3s from
 /// ~/Documents/assets/spooky/songs/) one after another from where Death walks, in the <see cref="DeathPlaylist"/>'s random
-/// order; a new match (<see cref="Pumpkins.MatchReset"/>) starts a new order. Heard across the pitch
+/// order; a new match (<see cref="Pumpkins.MatchReset"/>) skips to the next song in that order. Heard across the pitch
 /// (<see cref="UnitSize"/>, <see cref="MaxDistance"/>). A child of the <see cref="DeathWalker"/>, at its chest.
 /// </summary>
 public partial class DeathSongs : AudioStreamPlayer3D
@@ -117,7 +117,7 @@ public partial class DeathSongs : AudioStreamPlayer3D
 
 	public override void _Process(double delta)
 	{
-		// The pumpkins exist once the field has; a new match restarts the music in a new order.
+		// The pumpkins exist once the field has; a new match skips to the next song.
 		if (_pumpkins == null && GetParent()?.GetParent()?.GetNodeOrNull<Pumpkins>("Pumpkins") is Pumpkins pumpkins)
 		{
 			_pumpkins = pumpkins;
@@ -136,8 +136,7 @@ public partial class DeathSongs : AudioStreamPlayer3D
 	{
 		if (_playlist == null)
 			return;
-		_playlist.Reset();
-		PlaySong(_playlist.Current);
+		PlaySong(_playlist.Next());
 	}
 
 	private void PlaySong(int song)

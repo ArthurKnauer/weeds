@@ -1,4 +1,4 @@
-# Endless Meadow
+# Spooky Soccer
 
 Skeletons against zombies on a soccer pitch in an endless, wind-swept meadow at golden hour.
 Godot 4.7 (.NET), Forward+ renderer. The only external assets are photographed
@@ -16,7 +16,7 @@ Install the matching Godot 4.7.2 .NET export templates, then on macOS run:
 
     mkdir -p builds/macos
     touch builds/.gdignore
-    /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path . --export-release macOS "builds/macos/Endless Meadow.app"
+    /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path . --export-release macOS "builds/macos/Spooky Soccer.app"
 
 The `macOS` preset exports a release build for both Apple Silicon and Intel,
 bundles the .NET runtime, and uses ad-hoc signing without a certificate.

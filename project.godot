@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="Endless Meadow"
-config/description="An endless, wind-swept field of grass to wander through."
+config/name="Spooky Soccer"
+config/description="Skeletons against zombies on a soccer pitch in an endless, wind-swept meadow."
 run/main_scene="uid://cjedno081tl51"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="res://icon.svg"

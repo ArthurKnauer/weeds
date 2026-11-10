@@ -10,7 +10,7 @@ Open the folder in Godot 4.7 .NET and press F5, or:
 
     Godot_v4.7.2-stable_mono_linux.x86_64 --path .
 
-## Share a macOS test build
+## Share a macOS build
 
 Install the matching Godot 4.7.2 .NET export templates, then on macOS run:
 
@@ -19,17 +19,18 @@ Install the matching Godot 4.7.2 .NET export templates, then on macOS run:
     /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path . --export-release macOS "builds/macos/Spooky Soccer.app"
 
 The `macOS` preset exports a release build for both Apple Silicon and Intel,
-bundles the .NET runtime, and uses ad-hoc signing without a certificate.
+bundles the .NET runtime, and uses Apple's native `codesign` tool with the
+ad-hoc identity `-`. Export on macOS to generate valid signing entitlements;
+no Apple developer certificate or notarization credentials are needed.
 ASTC texture imports are enabled for Apple Silicon. Tests and unused cloud
 addon examples are excluded. Zip the app before transferring it to preserve
 its bundle and executable permissions. `builds/` is local and gitignored.
 
-After extracting, move the app to Applications and open it. If macOS blocks
-this private test build, try opening it once, then use **System Settings →
-Privacy & Security → Open Anyway**, and confirm **Open**. See
-[Apple's instructions](https://support.apple.com/en-us/102445).
-For public downloads, configure Developer ID signing and notarization;
-choosing Distribution alone does not perform either step.
+After extracting, move the app to Applications and open it. An unnotarized
+test build may require **System Settings → Privacy & Security → Open Anyway**;
+see [Apple's instructions](https://support.apple.com/en-us/102445).
+Public downloads that avoid this warning need Developer ID signing and Apple
+notarization. Choosing Distribution alone does not perform either step.
 
 ## Controls
 The soccer game starts with **Keyboard assist**: **WASD** moves and faces your

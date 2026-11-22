@@ -148,12 +148,12 @@ public partial class TestRunner
         foreach (string path in new[] { Clouds.EffectScript, Clouds.DriverScript })
             foreach (Godot.Collections.Dictionary property in GD.Load<Script>(path).GetScriptPropertyList())
                 names.Add(property["name"].AsString());
-        string prefix = TuningLayout.Volumetric("");
-        var rows = TuningLayout.Entries.OfType<NodeEntry>().Where(e => e.Key.StartsWith(prefix)).ToList();
+        string prefix = GameTuningPanel.VolumetricScheme + ":";
+        var rows = GameTuningSpec().PlacedPaths.Where(p => p.StartsWith(prefix)).ToList();
         Check(rows.Count > 0, "no volumetric cloud rows");
-        foreach (NodeEntry row in rows)
+        foreach (string row in rows)
         {
-            string property = row.Key[prefix.Length..];
+            string property = row[prefix.Length..];
             Check(property == Clouds.LightSteps || names.Contains(property), $"'{property}' is not a setting of SunshineClouds2's effect or driver");
         }
     }
@@ -166,13 +166,13 @@ public partial class TestRunner
         {
             Variant addon = GD.Load<Script>(Clouds.EffectScript).GetPropertyDefaultValue("clouds_coverage");
             Check(addon.VariantType == Variant.Type.Float, "the addon script must give its default coverage");
-            Check(MaterialValues.EqualApprox(clouds.GetVolumetric("clouds_coverage"), addon), "coverage must default to the addon's");
-            Check(MaterialValues.EqualApprox(clouds.GetVolumetric("atmospheric_density"), 0f), "its own atmosphere must default to off");
-            Check(MaterialValues.EqualApprox(clouds.GetVolumetric("fog_effect_ground"), 0f), "its ground haze must default to off");
+            Check(TuningKit.TuningValues.EqualApprox(clouds.GetVolumetric("clouds_coverage"), addon), "coverage must default to the addon's");
+            Check(TuningKit.TuningValues.EqualApprox(clouds.GetVolumetric("atmospheric_density"), 0f), "its own atmosphere must default to off");
+            Check(TuningKit.TuningValues.EqualApprox(clouds.GetVolumetric("fog_effect_ground"), 0f), "its ground haze must default to off");
             Check(clouds.GetVolumetric(Clouds.LightSteps).AsDouble() >= 1.0, "light steps need a default");
             clouds.SetVolumetric("clouds_coverage", 0.5);
-            Check(MaterialValues.EqualApprox(clouds.GetVolumetric("clouds_coverage"), 0.5f), "a set value must be kept before the clouds exist");
-            Check(MaterialValues.EqualApprox(clouds.VolumetricDefault("clouds_coverage"), addon), "setting must not move the default");
+            Check(TuningKit.TuningValues.EqualApprox(clouds.GetVolumetric("clouds_coverage"), 0.5f), "a set value must be kept before the clouds exist");
+            Check(TuningKit.TuningValues.EqualApprox(clouds.VolumetricDefault("clouds_coverage"), addon), "setting must not move the default");
         }
         finally
         {

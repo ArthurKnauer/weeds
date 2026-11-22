@@ -38,7 +38,7 @@ public partial class SmokeTest : Node
     private Boulders _boulders = null!;
     private GrassField _grass = null!;
     private GrassField _flowers = null!;
-    private TuningPanel _tuning = null!;
+    private GameTuningPanel _tuning = null!;
     private FloatingOrigin _origin = null!;
     private FootstepAudio _footsteps = null!;
     private SceneSettings _settings = null!;
@@ -65,7 +65,7 @@ public partial class SmokeTest : Node
         _footsteps = main.GetNode<FootstepAudio>("FootstepAudio");
         _settings = main.GetNode<SceneSettings>("SceneSettings");
         _menu = main.GetNode<SettingsMenu>("Hud/SettingsMenu");
-        _tuning = main.GetNode<TuningPanel>("Hud/TuningPanel");
+        _tuning = main.GetNode<GameTuningPanel>("Hud/TuningPanel");
         _hud = main.GetNode<Hud>("Hud");
         _perf = main.GetNode<PerfPanel>("Hud/PerfPanel");
         _sun = main.GetNode<DirectionalLight3D>("Sun");

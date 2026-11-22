@@ -1,0 +1,62 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://addons/tuning_panel/demo/TuningDemo.cs" id="1_demo"]
+[ext_resource type="Script" path="res://addons/tuning_panel/TuningPanel.cs" id="2_panel"]
+[ext_resource type="Shader" path="res://addons/tuning_panel/demo/demo.gdshader" id="3_shader"]
+
+[sub_resource type="ProceduralSkyMaterial" id="Sky_material"]
+
+[sub_resource type="Sky" id="Sky_demo"]
+sky_material = SubResource("Sky_material")
+
+[sub_resource type="Environment" id="Env_demo"]
+background_mode = 2
+sky = SubResource("Sky_demo")
+fog_enabled = true
+fog_density = 0.02
+
+[sub_resource type="SphereMesh" id="Mesh_ball"]
+
+[sub_resource type="ShaderMaterial" id="Mat_ball"]
+shader = ExtResource("3_shader")
+
+[node name="TuningDemo" type="Node3D"]
+script = ExtResource("1_demo")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_demo")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 0, 0)
+shadow_enabled = true
+
+[node name="Ball" type="MeshInstance3D" parent="."]
+mesh = SubResource("Mesh_ball")
+material_override = SubResource("Mat_ball")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0, 2.4)
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="Hint" type="Label" parent="UI"]
+offset_left = 12.0
+offset_top = 10.0
+offset_right = 200.0
+offset_bottom = 33.0
+text = "F7: tuning panel"
+
+[node name="TuningPanel" type="Control" parent="UI"]
+layout_mode = 3
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -470.0
+offset_top = 10.0
+offset_right = -10.0
+offset_bottom = -10.0
+grow_horizontal = 0
+mouse_filter = 2
+script = ExtResource("2_panel")
+SpecPath = "res://addons/tuning_panel/demo/tuning_demo.json"
+Persist = false

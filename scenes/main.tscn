@@ -12,7 +12,7 @@
 [ext_resource type="Script" uid="uid://ccf35q4ho1f1q" path="res://scripts/CloudField.cs" id="10_clouds"]
 [ext_resource type="Shader" uid="uid://d0186gyvwedps" path="res://shaders/grass_cards.gdshader" id="13_grass_cards"]
 [ext_resource type="Script" uid="uid://l743g6q2t7vt" path="res://scripts/SunGlobals.cs" id="15_sun"]
-[ext_resource type="Script" uid="uid://bp7dofsn1kre4" path="res://scripts/TuningPanel.cs" id="16_tuning"]
+[ext_resource type="Script" path="res://scripts/GameTuningPanel.cs" id="16_tuning"]
 [ext_resource type="Script" uid="uid://b1cgedpto7t4s" path="res://scripts/WindAudio.cs" id="17_wind_audio"]
 [ext_resource type="Script" uid="uid://dt1ei6srpy3tq" path="res://scripts/FloatingOrigin.cs" id="18_origin"]
 [ext_resource type="CompressedTexture2DArray" uid="uid://cbdsuept417sb" path="res://assets/clouds/clouds.png" id="20_clouds"]
@@ -501,27 +501,22 @@ SunShafts = NodePath("../../Player/Head/Camera3D/SunShafts")
 Bloom = NodePath("../../Player/Head/Camera3D/Bloom")
 Above = NodePath("../Stats")
 
-[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Grass", "Motes", "Terrain", "Flowers", "Boulders", "Settings", "DistanceMarkers", "CanopyShadow", "Wind", "CanopySim", "SunShafts", "Clouds")]
+[node name="TuningPanel" type="Control" parent="Hud" unique_id=1615931176 node_paths=PackedStringArray("Settings", "Clouds", "DistanceMarkers")]
 layout_mode = 3
-anchors_preset = 15
+anchor_left = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+offset_left = -560.0
+offset_top = 10.0
+offset_right = -10.0
+offset_bottom = -80.0
+grow_horizontal = 0
 mouse_filter = 2
 script = ExtResource("16_tuning")
-Grass = NodePath("../../Grass")
-Motes = NodePath("../../Player/Motes")
-Terrain = NodePath("../../Terrain")
-Flowers = NodePath("../../Flowers")
-Boulders = NodePath("../../Boulders")
+SpecPath = "res://scenes/main_tuning.json"
 Settings = NodePath("../../SceneSettings")
-DistanceMarkers = NodePath("../../DistanceMarkers")
-CanopyShadow = NodePath("../../Sun/CanopySun")
-Wind = NodePath("../../Wind")
-CanopySim = NodePath("../../CanopySim")
-SunShafts = NodePath("../../Player/Head/Camera3D/SunShafts")
 Clouds = NodePath("../../Clouds")
+DistanceMarkers = NodePath("../../DistanceMarkers")
 
 [node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Commands", "Perf", "Tuning", "MotionBlur", "SunShafts", "DistanceMarkers", "ShadingRate")]
 layout_mode = 3

@@ -317,7 +317,7 @@ or open.
     `- patch_factor * 0.2`.
   - **Uniform:** `far_top_view` (0–1) in `terrain.gdshader`, default 0, so
     the grazing view and the screenshots stay identical. Add a row to
-    `TuningLayout.cs` next to `far_brightness`.
+    `scenes/main_tuning.json` next to `far_brightness`.
   - **Cost:** a dot and a few mixes per far-ground pixel; bench it.
 - [ ] **Wind-bent grass: brighter or darker?** Figure out which is right
   before tuning further; the two approaches are opposite.
@@ -396,8 +396,8 @@ Line numbers below are from those commits and from our tree on 2026-10-17.
     whose normals blend into the field normal anyway. If the hard `sign`
     still sparkles near, use `clamp(u * 4.0, -1.0, 1.0)` (a soft crease).
   - **Uniform:** `uniform float midrib_fold : hint_range(0.0, 1.0, 0.05) = 0.0;`
-    in grass.gdshader's `blade_shading` group. Row in `TuningLayout.cs` →
-    Light → "Blade surface", next to `G("normal_rounding", ...)` (L171):
+    in grass.gdshader's `blade_shading` group. Row in `scenes/main_tuning.json` →
+    Light → "Blade surface", next to `normal_rounding`:
     `G("midrib_fold", "midrib fold")`. Cost: one more vec3 varying and a
     few ALU per pixel; bench.
 
@@ -424,7 +424,7 @@ Line numbers below are from those commits and from our tree on 2026-10-17.
     width axis is.
   - **Uniform:** `uniform float blade_twist : hint_range(0.0, 0.5, 0.05) = 0.0;`
     (half turns over the blade) in grass.gdshader's `blade` group. Row in
-    Blades → "Shape" (`TuningLayout.cs` L113): `G("blade_twist", "twist")`.
+    Blades → "Shape" (`scenes/main_tuning.json`): `{ "label": "twist", "path": "Grass:GrassMaterial:shader_parameter/blade_twist" }`.
     Cost: a sin/cos per vertex; bench.
 
 - [ ] **Dry tips and tallest blades dry follow the dry patches.** Low

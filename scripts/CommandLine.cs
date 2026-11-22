@@ -31,12 +31,12 @@ namespace Meadow;
 /// (as in automated runs, <see cref="SettingsMenu"/>).</item>
 /// <item>`--banner=TEXT`: bold TEXT at the top, why the window is open; `--banner-seconds=N`
 /// adds a countdown to when it closes (<see cref="Banner"/>).</item>
-/// <item>`--tune`: start with the tuning panel open; `--tune=wind` on that tab (<see cref="TuningPanel"/>).</item>
+/// <item>`--tune`: start with the tuning panel open; `--tune=wind` on that tab (<see cref="GameTuningPanel"/>).</item>
 /// <item>`--no-occlusion`: start with occlusion culling off, O (<see cref="GrassGpuField.Occlusion"/>);
 /// `--hzb-probe` only counts what it would cull;
 /// `--hzb-view[=LEVEL]` shows its depth pyramid, Shift+H (<see cref="HzbOverlay"/>).</item>
 /// <item>`--cull-radii`: start with each blade drawn as a line as tall as its culling radius, Ctrl+H (<see cref="GrassField.CullRadii"/>).</item>
-/// <item>`--preset=NAME`: start with a tuning preset, e.g. `large-rocks` (<see cref="TuningPresets"/>).</item>
+/// <item>`--preset=NAME`: start with a tuning preset, e.g. `large-rocks` (the presets of `scenes/main_tuning.json`).</item>
 /// <item>`--distances`: start with the grass distance markers shown (<see cref="GrassDistanceMarkers"/>).</item>
 /// <item>`--wind-view`: start in the wind view, key 2 (<see cref="AppCommands"/>).</item>
 /// <item>`--trample-view`: start in the trample view, key 0 (<see cref="AppCommands"/>).</item>

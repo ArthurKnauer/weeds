@@ -26,8 +26,7 @@ public partial class TestRunner
         string[] globals = System.Text.RegularExpressions.Regex.Matches(source, @"^\s*global uniform \w+ (\w+)", options)
             .Select(m => m.Groups[1].Value).Where(n => n != "sun_direction").ToArray(); // SunGlobals publishes the sun
         Check(globals.Length > 0, "no global uniforms found in grass_canopy.gdshaderinc");
-        var tuned = TuningLayout.Entries.OfType<GlobalFloatEntry>().Select(e => e.Name)
-            .Concat(TuningLayout.Entries.OfType<GlobalColorEntry>().Select(e => e.Name)).ToHashSet();
+        var tuned = GameTuningSpec().PlacedPaths.Where(p => p.StartsWith("global:")).Select(p => p["global:".Length..]).ToHashSet();
         foreach (string name in globals)
         {
             Check(ShaderGlobals.Exists(name), $"project.godot lacks the canopy global '{name}'");
@@ -35,7 +34,7 @@ public partial class TestRunner
         }
         foreach (string path in new[] { "res://shaders/grass.gdshader", "res://shaders/grass_cards.gdshader", "res://shaders/terrain.gdshader" })
         {
-            var uniforms = TuningPanel.TunableUniforms(GD.Load<Shader>(path)).Select(u => u.Name).ToHashSet();
+            var uniforms = TuningKit.TuningResolvers.Uniforms(GD.Load<Shader>(path)).Select(u => u.Name).ToHashSet();
             Check(uniforms.Count > 0, $"{path}: no uniforms found (does it compile?)");
             string[] shadowed = globals.Where(uniforms.Contains).Where(n => !(path.EndsWith("grass_cards.gdshader") && n == "dry_growth")).ToArray();
             Check(shadowed.Length == 0, $"{path} has canopy values as material uniforms: {string.Join(", ", shadowed)}");

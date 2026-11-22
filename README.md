@@ -94,10 +94,9 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/WindSynth.cs` | Procedural wind sound: rumble, whoosh (pitch follows gusts), stereo grass rustle |
 | `scripts/WindAudio.cs` | Drives the synth from the gusts at the ears and in the grass around the listener |
 | `scripts/RoughnessLimiter.cs` | Live access to Godot's screen-space roughness limiter (specular anti-aliasing; Esc menu → Graphics, F7 → Light) |
-| `scripts/TuningLayout.cs` | Where every tuning setting lives: tabs by topic, sections, readable labels; grass and ground settings that must match sit side by side |
-| `scripts/TuningPanel.cs` | F7 overlay built from `TuningLayout` (flowers and motes listed whole by shader group; grass or terrain uniforms missing from the layout land on an "Other" tab), each row resettable to its scene / project default; Copy puts the changed values on the clipboard; changed values are kept in `user://tuning.cfg` |
-| `scripts/TuningPanel.NodeSettings.cs` | The node and project settings the panel tunes besides the shader uniforms (grass fields, wind, canopy shadow and simulation, motes, roughness limiter) |
-| `scripts/TuningRows.cs` | The panel's row widgets: slider with a typed-number readout, colour, check box, dropdown, each with a reset button; one label column fitted to the longest label |
+| `addons/tuning_panel/` | The F7 tuning panel as a reusable addon (C#, any Godot .NET 4.5+ game): tabs of foldable sections of rows laid out by a JSON file, each row a value of the running game by path (node and resource properties, shader uniforms, global shader parameters, or values the game binds in code); controls and ranges from the property hints; presets, per-row and global reset, Copy, changes kept in `user://tuning.cfg`. See its `README.md` and `demo/` |
+| `scenes/main_tuning.json` | This game's tuning layout: every tab, section and row, the presets; paths relative to main.tscn; grass and ground settings that must match sit side by side |
+| `scripts/GameTuningPanel.cs` | The game's F7 panel: the addon plus what only the game knows (shader globals with their linear copies, the volumetric cloud and roughness limiter settings, defaults that follow the lighting preset, uniforms driven by code, `--tune` / `--preset`, mouse capture) |
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
 | `scripts/CanopyShadow.cs` | Soft sun shadows of the grass canopy: splits the sun in two, one light shadowed by a lifted shadow-only copy of the terrain; owns the sun's energy and colour (lighting presets set them through it) and the canopy's fade-out distance |
 | `shaders/sky.gdshader` | Gradient sky, sun disk/glow, optional procedural layer, re-lit photo clouds |

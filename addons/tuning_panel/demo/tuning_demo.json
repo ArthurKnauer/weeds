@@ -1,0 +1,57 @@
+{
+  "title": "Tuning demo",
+  "tabs": [
+    {
+      "title": "Ball",
+      "sections": [
+        {
+          "title": "Shape and motion",
+          "rows": [
+            { "label": "radius (m)", "path": "Ball:mesh:radius", "min": 0.1, "max": 1.5, "step": 0.01 },
+            { "label": "height (m)", "path": "Ball:mesh:height", "min": 0.2, "max": 3, "step": 0.01 },
+            { "label": "spin (°/s)", "path": ".:SpinDegreesPerSecond", "tooltip": "a property of the demo's own script" }
+          ]
+        },
+        {
+          "title": "Picked by hand",
+          "rows": [
+            { "label": "base colour", "path": "Ball:material_override:shader_parameter/albedo" }
+          ]
+        },
+        { "auto": "Ball:material_override" }
+      ]
+    },
+    {
+      "title": "Light",
+      "sections": [
+        {
+          "title": "Sun",
+          "rows": [
+            { "label": "energy", "path": "Sun:light_energy", "max": 4 },
+            { "label": "colour", "path": "Sun:light_color" },
+            { "label": "shadows", "path": "Sun:shadow_enabled" }
+          ]
+        },
+        {
+          "title": "Fog",
+          "rows": [
+            { "label": "on", "path": "WorldEnvironment:environment:fog_enabled" },
+            { "label": "depth fog", "path": "WorldEnvironment:environment:fog_mode", "control": "check" },
+            { "label": "density", "path": "WorldEnvironment:environment:fog_density", "max": 0.2, "when": { "path": "WorldEnvironment:environment:fog_mode", "is": 0 } },
+            { "label": "begins (m)", "path": "WorldEnvironment:environment:fog_depth_begin", "max": 20, "when": { "path": "WorldEnvironment:environment:fog_mode", "is": 1 } }
+          ]
+        },
+        {
+          "title": "Time",
+          "rows": [
+            { "label": "time scale", "path": "time:scale", "tooltip": "a value bound in code (TuningDemo.cs): Engine.time_scale" }
+          ]
+        }
+      ]
+    }
+  ],
+  "presets": [
+    { "name": "Dusk", "values": { "Sun:light_energy": 0.3, "Sun:light_color": "#ffb070", "WorldEnvironment:environment:fog_density": 0.08 } },
+    { "name": "Checker", "values": { "Ball:material_override:shader_parameter/pattern": 2, "Ball:material_override:shader_parameter/stripes": 4 } }
+  ]
+}

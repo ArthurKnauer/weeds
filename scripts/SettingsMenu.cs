@@ -19,7 +19,7 @@ namespace Meadow;
 /// loaded at startup, saved when the menu closes and when the game exits, so
 /// changes made by key (wind, fullscreen) are kept too. Automated runs skip
 /// both, so measurements never depend on a player's file. Tuned values
-/// (<see cref="TuningPanel"/>) are loaded right after these.
+/// (<see cref="GameTuningPanel"/>) are loaded right after these.
 /// </summary>
 public partial class SettingsMenu : Control
 {
@@ -29,7 +29,7 @@ public partial class SettingsMenu : Control
     [Export] public Hud Hud { get; set; } = null!;
     [Export] public AppCommands Commands { get; set; } = null!;
     [Export] public PerfPanel Perf { get; set; } = null!;
-    [Export] public TuningPanel Tuning { get; set; } = null!;
+    [Export] public GameTuningPanel Tuning { get; set; } = null!;
     [Export] public MotionBlur MotionBlur { get; set; } = null!;
     [Export] public SunShafts SunShafts { get; set; } = null!;
     [Export] public GrassDistanceMarkers DistanceMarkers { get; set; } = null!;

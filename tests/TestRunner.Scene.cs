@@ -3,6 +3,7 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Godot;
+using TuningKit;
 
 namespace Meadow.Tests;
 
@@ -20,28 +21,40 @@ public partial class TestRunner
         Check(keys.Distinct().Count() == keys.Length, "view keys must be unique");
     }
 
+    /// <summary>The game's tuning layout (scenes/main_tuning.json), parsed; its errors fail the calling test.</summary>
+    private static TuningSpec GameTuningSpec()
+    {
+        var errors = new List<string>();
+        TuningSpec spec = TuningSpec.Load("res://scenes/main_tuning.json", errors);
+        Check(errors.Count == 0, $"main_tuning.json: {string.Join("; ", errors)}");
+        return spec;
+    }
+
     [Test("Tuning layout places every grass and terrain uniform once")]
     private static void TuningLayoutComplete()
     {
-        foreach (var (target, path) in new[] { (TuningTarget.Grass, "res://shaders/grass.gdshader"), (TuningTarget.Terrain, "res://shaders/terrain.gdshader") })
+        TuningSpec spec = GameTuningSpec();
+        foreach (var (material, path, skip) in new[]
         {
-            var uniforms = TuningPanel.TunableUniforms(GD.Load<Shader>(path)).Select(u => u.Name).ToHashSet();
+            (GameTuningPanel.GrassMaterial, "res://shaders/grass.gdshader", GameTuningPanel.PlantDriven),
+            (GameTuningPanel.TerrainMaterial, "res://shaders/terrain.gdshader", GameTuningPanel.TerrainDriven),
+        })
+        {
+            var uniforms = TuningResolvers.Uniforms(GD.Load<Shader>(path)).Select(u => u.Name).ToHashSet();
             Check(uniforms.Count > 0, $"{path}: no uniforms found");
-            var placed = TuningLayout.PlacedUniforms(target).ToList();
-            var skip = TuningLayout.Untunable(target);
+            string prefix = material + ":shader_parameter/";
+            var placed = spec.PlacedPaths.Where(p => p.StartsWith(prefix)).Select(p => p[prefix.Length..]).ToList();
             string[] twice = placed.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
             string[] missing = uniforms.Where(n => !placed.Contains(n) && !skip.Contains(n)).ToArray();
             string[] unknown = placed.Where(n => !uniforms.Contains(n)).ToArray();
             string[] untunable = placed.Where(skip.Contains).ToArray();
-            Check(twice.Length == 0, $"{target}: placed twice: {string.Join(", ", twice)}");
-            Check(missing.Length == 0, $"{target}: not in TuningLayout (shown on the Other tab): {string.Join(", ", missing)}");
-            Check(unknown.Length == 0, $"{target}: TuningLayout names uniforms {path} lacks: {string.Join(", ", unknown)}");
-            Check(untunable.Length == 0, $"{target}: TuningLayout places driven or copied uniforms: {string.Join(", ", untunable)}");
+            Check(twice.Length == 0, $"{material}: placed twice: {string.Join(", ", twice)}");
+            Check(missing.Length == 0, $"{material}: not in main_tuning.json (shown on the Other tab): {string.Join(", ", missing)}");
+            Check(unknown.Length == 0, $"{material}: main_tuning.json names uniforms {path} lacks: {string.Join(", ", unknown)}");
+            Check(untunable.Length == 0, $"{material}: main_tuning.json places driven or copied uniforms: {string.Join(", ", untunable)}");
         }
-        foreach (string name in TuningLayout.Entries.OfType<GlobalFloatEntry>().Select(e => e.Name)
-            .Concat(TuningLayout.Entries.OfType<GlobalColorEntry>().Select(e => e.Name)))
-            Check(ProjectSettings.HasSetting($"shader_globals/{name}"), $"TuningLayout names global '{name}', which project.godot lacks");
-        Check(TuningLayout.Tabs.Select(t => t.Title).Distinct().Count() == TuningLayout.Tabs.Length, "tab titles must be unique");
+        foreach (string name in spec.PlacedPaths.Where(p => p.StartsWith("global:")).Select(p => p["global:".Length..]))
+            Check(ProjectSettings.HasSetting($"shader_globals/{name}"), $"main_tuning.json names global '{name}', which project.godot lacks");
     }
 
     [Test("Canopy shadow owns the sun: presets set the total, the split follows")]
@@ -94,7 +107,7 @@ public partial class TestRunner
         }
         finally
         {
-            main.GetNode<TuningPanel>("Hud/TuningPanel").ResetAll();
+            main.GetNode<GameTuningPanel>("Hud/TuningPanel").ResetAll();
             settings.ApplyLighting(0);
             RemoveChild(main);
             main.Free();
@@ -158,39 +171,60 @@ public partial class TestRunner
         }
     }
 
+    [Test("Every tuning path and preset value resolves in the main scene")]
+    private async Task TuningPathsResolve()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            await NextFrame();
+            var panel = main.GetNode<GameTuningPanel>("Hud/TuningPanel");
+            Check(panel.Problems.Count == 0, string.Join("; ", panel.Problems));
+            Check(!panel.Unplaced.Any(), $"uniforms on the Other tab: {string.Join(", ", panel.Unplaced)}");
+            panel.SetOpen(true); // builds every row: a value without a control is a problem too
+            Check(panel.Problems.Count == 0, string.Join("; ", panel.Problems));
+            panel.SetOpen(false);
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     [Test("Tuned values round-trip through the saved file")]
     private async Task TunedValuesRoundTrip()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
         AddChild(main);
         // The scene's materials are shared with every later instance: always reset.
-        var panel = main.GetNode<TuningPanel>("Hud/TuningPanel");
+        var panel = main.GetNode<GameTuningPanel>("Hud/TuningPanel");
+        TuningState state = panel.State;
         try
         {
             await NextFrame();
             var grass = main.GetNode<GrassField>("Grass");
             ShaderMaterial material = grass.GrassMaterial!;
             float width = MaterialValues.Float(material, "blade_width", 0f);
-            string global = TuningLayout.Entries.OfType<GlobalFloatEntry>().First().Name;
+            string global = GameTuningSpec().PlacedPaths.First(p => p.StartsWith("global:") && state.Type(p) == Variant.Type.Float)["global:".Length..];
             float globalValue = (float)ShaderGlobals.Get(global).AsDouble();
             float density = grass.BladesPerSquareMeter;
-            Check(panel.ChangedValues().GetSections().Length == 0, "nothing is saved while every value is at its default");
-            var rows = panel.NodeRows.ToList();
-            foreach (NodeEntry entry in TuningLayout.Entries.OfType<NodeEntry>())
-                Check(rows.Count(r => r == entry.Key) == 1, $"node row '{entry.Key}' needs exactly one setting in TuningPanel.NodeTunables");
+            Check(state.ChangedValues().GetSections().Length == 0, "nothing is saved while every value is at its default");
 
             material.SetShaderParameter("blade_width", width * 2f);
             ShaderGlobals.Set(global, globalValue + 0.25f);
             grass.BladesPerSquareMeter = density + 1f;
             RoughnessLimiter.Enabled = !RoughnessLimiter.ProjectEnabled;
             var saved = new ConfigFile();
-            Check(saved.Parse(panel.ChangedValues().EncodeToText()) == Error.Ok, "the saved text must parse");
-            saved.SetValue("Mat_grass", "no_such_uniform", 1f);
-            saved.SetValue("Motes", "amount", "many"); // wrong type: ignored
+            Check(saved.Parse(state.ChangedValues().EncodeToText()) == Error.Ok, "the saved text must parse");
+            saved.SetValue(TuningState.ValuesSection, GameTuningPanel.GrassMaterial + ":shader_parameter/no_such_uniform", 1f);
+            saved.SetValue(TuningState.ValuesSection, "Player/Motes:amount", "many"); // wrong type: ignored
 
             panel.ResetAll();
             Check(Mathf.IsEqualApprox(MaterialValues.Float(material, "blade_width", 0f), width), "reset restores the uniform");
-            panel.ApplyValues(saved);
+            state.ApplyValues(saved);
             Check(Mathf.IsEqualApprox(MaterialValues.Float(material, "blade_width", 0f), width * 2f), "the uniform comes back");
             Check(Mathf.IsEqualApprox((float)ShaderGlobals.Get(global).AsDouble(), globalValue + 0.25f), $"{global} comes back");
             Check(grass.BladesPerSquareMeter == density + 1f, "the grass density comes back");
@@ -211,57 +245,58 @@ public partial class TestRunner
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
         AddChild(main);
-        var panel = main.GetNode<TuningPanel>("Hud/TuningPanel");
+        var panel = main.GetNode<GameTuningPanel>("Hud/TuningPanel");
+        TuningState state = panel.State;
         try
         {
             await NextFrame();
-            Check(TuningPresets.All[0].Values.Length == 0, "the first preset is the defaults");
-            Check(TuningPresets.All.Select(p => p.Name).Distinct().Count() == TuningPresets.All.Length, "preset names must be unique");
-            for (int i = 1; i < TuningPresets.All.Length; i++)
+            Check(state.PresetValues(0).Count == 0, "the first preset is the defaults");
+            Check(state.PresetNames.Count > 1, "main_tuning.json has presets");
+            panel.SetOpen(true); // the rows exist while it is open
+            for (int i = 1; i < state.PresetNames.Count; i++)
             {
-                TuningPreset preset = TuningPresets.All[i];
-                foreach (var (section, key, _) in preset.Values)
-                    Check(panel.IsTunable(section, key), $"preset '{preset.Name}' sets {section}/{key}, which the panel does not tune");
+                string name = state.PresetNames[i];
+                var values = state.PresetValues(i);
                 panel.ApplyPreset(i);
-                foreach (var (section, key, value) in preset.Values.Where(v => v.Section != TuningPanel.GlobalsSection))
-                    Check(MaterialValues.EqualApprox(panel.TunableValue(section, key), value), $"preset '{preset.Name}' leaves {section}/{key} at {panel.TunableValue(section, key)}");
-                foreach (var (section, key, value) in preset.Values.Where(v => v.Section == TuningPanel.GlobalsSection))
-                    Check(Mathf.IsEqualApprox((float)ShaderGlobals.Get(key).AsDouble(), (float)value.AsDouble()), $"preset '{preset.Name}' leaves {key} at {ShaderGlobals.Get(key)}");
+                foreach (var (path, value) in values)
+                    Check(TuningValues.EqualApprox(state.Value(path), value), $"preset '{name}' leaves {path} at {state.Value(path)}");
 
                 var saved = new ConfigFile();
-                Check(saved.Parse(panel.ChangedValues().EncodeToText()) == Error.Ok, "the saved text must parse");
+                Check(saved.Parse(state.ChangedValues().EncodeToText()) == Error.Ok, "the saved text must parse");
 
                 // A row's reset button goes back to the preset's value, not to the default.
-                foreach (var (section, key, value) in preset.Values.Where(v => v.Section == TuningPanel.GlobalsSection))
+                var sliders = values.Where(v => state.Type(v.Key) == Variant.Type.Float).ToList();
+                foreach (var (path, value) in sliders)
                 {
-                    var label = panel.FindChildren("*", "Label", true, false).OfType<Label>().FirstOrDefault(l => l.TooltipText == key);
-                    Check(label != null, $"no tuning row for {key}");
+                    var label = panel.FindChildren("*", "Label", true, false).OfType<Label>().FirstOrDefault(l => l.TooltipText.EndsWith(path));
+                    Check(label != null, $"no tuning row for {path}");
                     if (label == null)
                         continue;
                     Node row = label.GetParent();
                     Button reset = row.GetChildren().OfType<Button>().First(b => b.Text == "↺");
                     HSlider slider = row.GetChildren().OfType<HSlider>().First();
-                    Check(reset.Disabled, $"{key} at the preset's value must not offer a reset");
+                    Check(reset.Disabled, $"{path} at the preset's value must not offer a reset (value {state.Value(path)}, preset {value}, reset target {state.ResetTarget(path)}, slider {slider.Value} of {slider.MinValue}..{slider.MaxValue})");
                     slider.Value = slider.Value == slider.MaxValue ? slider.MinValue : slider.MaxValue;
-                    Check(!reset.Disabled, $"{key} off the preset's value must offer a reset");
+                    Check(!reset.Disabled, $"{path} off the preset's value must offer a reset");
                     reset.EmitSignal(BaseButton.SignalName.Pressed);
-                    Check(Mathf.IsEqualApprox((float)ShaderGlobals.Get(key).AsDouble(), (float)value.AsDouble()), $"the reset button leaves {key} at {ShaderGlobals.Get(key)}, preset '{preset.Name}' has {value}");
+                    Check(TuningValues.EqualApprox(state.Value(path), value), $"the reset button leaves {path} at {state.Value(path)}, preset '{name}' has {value}");
                 }
 
                 // "Reset all" goes back to the preset, not to the defaults.
-                foreach (var (section, key, value) in preset.Values.Where(v => v.Section == TuningPanel.GlobalsSection))
-                    ShaderGlobals.Set(key, (float)value.AsDouble() + 0.1f);
+                foreach (var (path, value) in sliders)
+                    state.Set(path, value.AsDouble() + 0.1);
                 panel.ResetToPreset();
-                foreach (var (section, key, value) in preset.Values.Where(v => v.Section == TuningPanel.GlobalsSection))
-                    Check(Mathf.IsEqualApprox((float)ShaderGlobals.Get(key).AsDouble(), (float)value.AsDouble()), $"reset all leaves {key} at {ShaderGlobals.Get(key)}, preset '{preset.Name}' has {value}");
-                Check(panel.ChangedValues().EncodeToText() == saved.EncodeToText(), "reset all must restore exactly the preset");
+                foreach (var (path, value) in sliders)
+                    Check(TuningValues.EqualApprox(state.Value(path), value), $"reset all leaves {path} at {state.Value(path)}, preset '{name}' has {value}");
+                Check(state.ChangedValues().EncodeToText() == saved.EncodeToText(), "reset all must restore exactly the preset");
 
                 panel.ResetAll();
-                Check(panel.ChangedValues().GetSections().Length == 0, "reset all leaves nothing to save");
-                panel.ApplyValues(saved);
-                Check(panel.ChangedValues().GetValue("tuning_panel", "preset", "").AsString() == preset.Name, $"the saved preset '{preset.Name}' comes back");
+                Check(state.ChangedValues().GetSections().Length == 0, "reset all leaves nothing to save");
+                state.ApplyValues(saved);
+                Check(state.ChangedValues().GetValue(TuningState.PanelSection, TuningState.PresetKey, "").AsString() == name, $"the saved preset '{name}' comes back");
                 panel.ResetAll();
             }
+            panel.SetOpen(false);
         }
         finally
         {
@@ -277,7 +312,7 @@ public partial class TestRunner
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
         AddChild(main);
-        var panel = main.GetNode<TuningPanel>("Hud/TuningPanel");
+        var panel = main.GetNode<GameTuningPanel>("Hud/TuningPanel");
         try
         {
             await NextFrame();
@@ -362,47 +397,6 @@ public partial class TestRunner
         Check(CommandLine.FixedFpsOf(none) == 60.0, "60 without --fixed-fps");
         Check(CommandLine.FixedFpsOf(new[] { "--fixed-fps" }) == 60.0 && CommandLine.FixedFpsOf(new[] { "--fixed-fps", "0" }) == 60.0,
             "60 for a missing or bad --fixed-fps");
-    }
-
-    [Test("Tuning slider range follows the shader hint")]
-    private static void TuningSliderRange()
-    {
-        var hinted = TuningPanel.SliderRange(PropertyHint.Range, "0.1, 3.0", 0.4f);
-        Check(hinted.Min == 0.1f && hinted.Max == 3f && hinted.Step > 0f && hinted.Step <= 0.01f, $"hint_range ignored: {hinted}");
-        var stepped = TuningPanel.SliderRange(PropertyHint.Range, "0,1,0.05", 0.5f);
-        Check(stepped.Step == 0.05f, $"explicit step ignored: {stepped}");
-        var free = TuningPanel.SliderRange(PropertyHint.None, "", 7f);
-        Check(free.Min == 0f && free.Max >= 14f, $"unhinted range must cover twice the value: {free}");
-        var small = TuningPanel.SliderRange(PropertyHint.None, "", 0f);
-        Check(small.Max >= 1f, $"unhinted zero must still get a usable range: {small}");
-        var negative = TuningPanel.SliderRange(PropertyHint.None, "", -2f);
-        Check(negative.Min <= -4f && negative.Max >= 0f, $"negative values need a negative range: {negative}");
-    }
-
-    [Test("Typed tuning numbers parse in any locale")]
-    private static void TuningParseNumber()
-    {
-        Check(TuningRows.ParseNumber(" 1.25 ") == 1.25, "a plain decimal");
-        Check(TuningRows.ParseNumber("0,5") == 0.5, "a decimal comma");
-        Check(TuningRows.ParseNumber("-3") == -3.0, "a negative whole number");
-        Check(TuningRows.ParseNumber(".5") == 0.5, "no leading zero");
-        Check(TuningRows.ParseNumber("1e-3") == 0.001, "an exponent");
-        foreach (string bad in new[] { "", "  ", "abc", "1.2.3", "NaN", "Infinity", "1,000.5" })
-            Check(TuningRows.ParseNumber(bad) == null, $"'{bad}' must be rejected");
-    }
-
-    [Test("Material values compare approximately for tuning")]
-    private static void MaterialValueComparisons()
-    {
-        // A slider writes a float back over the scene's double: still equal.
-        Variant scene = 0.1, slider = 0.1f;
-        Check(MaterialValues.EqualApprox(scene, slider), "a float written back must match its double");
-        Check(!MaterialValues.EqualApprox(0.1, 0.11), "approximate comparison must still see a real change");
-
-        Variant color = new Color(0.1f, 0.2f, 0.3f), vector = new Vector3(0.1f, 0.2f, 0.3f);
-        Check(MaterialValues.EqualApprox(color, vector), "a vec3 colour must match the same Color");
-        Check(MaterialValues.EqualApprox(true, true) && MaterialValues.EqualApprox(3, 3), "the same bool or int is unchanged");
-        Check(!MaterialValues.EqualApprox(3, 4), "a different int is a change");
     }
 
     /// <summary>Samplers that are deliberately left empty (their hint default is wanted).</summary>

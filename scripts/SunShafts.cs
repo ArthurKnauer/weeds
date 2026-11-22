@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace Meadow;
@@ -27,7 +28,8 @@ public partial class SunShafts : Node3D
     /// <summary>The sky emits by its angle to the sun: half as much this far from it (degrees).
     /// The open sky away from the sun would only add an even haze.</summary>
     [Export(PropertyHint.Range, "0.5,90,0.5")] public float GlowDegrees { get; set; } = 8f;
-    [Export(PropertyHint.Range, "4,128,1")] public int Samples { get; set; } = 48;
+    [Export(PropertyHint.Range, "4,128,1")] public int Samples { get => _samples; set => _samples = Math.Clamp(value, 4, 128); }
+    private int _samples = 48;
     /// <summary>Share of the way to the sun each pixel's samples cover: the rays' length.</summary>
     [Export(PropertyHint.Range, "0.05,1,0.01")] public float Reach { get; set; } = 0.9f;
     /// <summary>Weight kept per sample toward the sun: lower keeps the rays nearer the sun.</summary>

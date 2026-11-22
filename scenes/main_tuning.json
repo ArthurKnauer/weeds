@@ -1,0 +1,676 @@
+{
+  "title": "Tuning",
+  "complete": ["Grass:GrassMaterial", "Terrain:TerrainMaterial"],
+  "tabs": [
+    {
+      "title": "Blades",
+      "sections": [
+        {
+          "title": "Field",
+          "rows": [
+            { "label": "blades per m²", "path": "Grass:BladesPerSquareMeter" },
+            { "label": "drawn to (m)", "path": "Grass:MaxDistance", "min": 10, "max": 260, "step": 5, "tooltip": "plants fade out towards it and are not drawn beyond" },
+            { "label": "near boost fades at (m)", "path": "Grass:NearDensityFadeStart", "min": 0, "max": 32, "step": 0.5, "tooltip": "the near density boost starts to blend out here" },
+            { "label": "near boost gone at (m)", "path": "Grass:NearDensityFadeEnd", "min": 0, "max": 32, "step": 0.5, "tooltip": "back to the base density from here" }
+          ]
+        },
+        {
+          "title": "Shape",
+          "rows": [
+            { "label": "height (m)", "path": "global:blade_height", "min": 0.1, "max": 2, "step": 0.005 },
+            { "label": "height variation", "path": "Grass:GrassMaterial:shader_parameter/blade_height_variation" },
+            { "label": "width (m)", "path": "Grass:GrassMaterial:shader_parameter/blade_width" },
+            { "label": "width follows height", "path": "Grass:GrassMaterial:shader_parameter/width_follows_height" },
+            { "label": "taper", "path": "Grass:GrassMaterial:shader_parameter/blade_taper" },
+            { "label": "lean", "path": "Grass:GrassMaterial:shader_parameter/blade_lean" },
+            { "label": "lean spread (upright / flopped)", "path": "Grass:GrassMaterial:shader_parameter/lean_spread" }
+          ]
+        },
+        {
+          "title": "Height patches (global: grass, flowers, ground)",
+          "rows": [
+            { "label": "patch size (m)", "path": "global:height_noise_size", "min": 0.05, "max": 20, "step": 0.05 },
+            { "label": "spread", "path": "global:height_spread", "min": 0, "max": 0.5, "step": 0.01 },
+            { "label": "taller when dry (not flowers)", "path": "global:dry_growth", "min": 0, "max": 0.5, "step": 0.01 }
+          ]
+        },
+        {
+          "title": "Distance thinning",
+          "rows": [
+            { "label": "max widening", "path": "Grass:GrassMaterial:shader_parameter/max_widen" },
+            { "label": "scatter (m)", "path": "Grass:GrassMaterial:shader_parameter/scatter_jitter_max" },
+            { "label": "near boost dithers out", "path": "Grass:GrassMaterial:shader_parameter/near_fade_dither" }
+          ]
+        },
+        {
+          "title": "Tufts",
+          "rows": [
+            { "label": "on (key 9)", "path": "Grass:GrassMaterial:shader_parameter/tufts" },
+            { "label": "size (m)", "path": "Grass:GrassMaterial:shader_parameter/clump_size" },
+            { "label": "height variation", "path": "Grass:GrassMaterial:shader_parameter/clump_height" },
+            { "label": "face outward", "path": "Grass:GrassMaterial:shader_parameter/clump_facing" },
+            { "label": "lean outward", "path": "Grass:GrassMaterial:shader_parameter/clump_splay" },
+            { "label": "own colour", "path": "Grass:GrassMaterial:shader_parameter/clump_color" },
+            { "label": "stiffness spread", "path": "Grass:GrassMaterial:shader_parameter/clump_stiffness" }
+          ]
+        },
+        {
+          "title": "Anti-aliasing",
+          "rows": [
+            { "label": "edge-on blades turn", "path": "Grass:GrassMaterial:shader_parameter/view_thicken" },
+            { "label": "far blades as strips", "path": "Grass:GrassMaterial:shader_parameter/width_strips" },
+            { "label": "strip below (px)", "path": "Grass:GrassMaterial:shader_parameter/quad_width_px" },
+            { "label": "strip blend (px)", "path": "Grass:GrassMaterial:shader_parameter/quad_width_span" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Colour",
+      "sections": [
+        {
+          "title": "Palette (global, sRGB)",
+          "rows": [
+            { "label": "root", "path": "global:meadow_palette_root", "control": "color" },
+            { "label": "lush tip", "path": "global:meadow_palette_lush", "control": "color" },
+            { "label": "lush tip, alternate", "path": "global:meadow_palette_lush_alt", "control": "color" },
+            { "label": "dry", "path": "global:meadow_palette_dry", "control": "color" }
+          ]
+        },
+        {
+          "title": "Dry blades",
+          "rows": [
+            { "label": "dry tips", "path": "Grass:GrassMaterial:shader_parameter/dry_tips" },
+            { "label": "blades with dry tips", "path": "Grass:GrassMaterial:shader_parameter/dry_tip_share" },
+            { "label": "tip starts at (of height)", "path": "Grass:GrassMaterial:shader_parameter/dry_tip_start" },
+            { "label": "tip blend", "path": "Grass:GrassMaterial:shader_parameter/dry_tip_blend" },
+            { "label": "tallest blades dry", "path": "Grass:GrassMaterial:shader_parameter/tall_dry" },
+            { "label": "tallest from (x canopy)", "path": "Grass:GrassMaterial:shader_parameter/tall_dry_from" }
+          ]
+        },
+        {
+          "title": "Root fade with distance",
+          "rows": [
+            { "label": "amount", "path": "Grass:GrassMaterial:shader_parameter/far_root_lift" },
+            { "label": "start (m)", "path": "Grass:GrassMaterial:shader_parameter/root_lift_start" },
+            { "label": "full (m)", "path": "Grass:GrassMaterial:shader_parameter/root_lift_end" }
+          ]
+        },
+        {
+          "title": "Variation (global)",
+          "rows": [
+            { "label": "hue, cool (°)", "path": "global:meadow_hue_cool", "min": 0, "max": 360, "step": 1 },
+            { "label": "hue, warm (°)", "path": "global:meadow_hue_warm", "min": 0, "max": 360, "step": 1 },
+            { "label": "hue amount", "path": "global:meadow_hue_amount", "min": 0, "max": 1.5, "step": 0.01 },
+            { "label": "saturation amount", "path": "global:meadow_saturation_amount", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "lightness amount", "path": "global:meadow_lightness_amount", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "dry patches", "path": "global:meadow_dryness", "min": 0, "max": 2, "step": 0.01 }
+          ]
+        },
+        {
+          "title": "Variation octaves (global)", "folded": true,
+          "rows": [
+            { "label": "10 cm", "path": "global:meadow_octave_10cm", "min": 0, "max": 2, "step": 0.05 },
+            { "label": "1 m", "path": "global:meadow_octave_1m", "min": 0, "max": 2, "step": 0.05 },
+            { "label": "10 m", "path": "global:meadow_octave_10m", "min": 0, "max": 2, "step": 0.05 },
+            { "label": "100 m", "path": "global:meadow_octave_100m", "min": 0, "max": 2, "step": 0.05 }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Light",
+      "sections": [
+        {
+          "title": "Blade surface",
+          "rows": [
+            { "label": "roughness", "path": "Grass:GrassMaterial:shader_parameter/blade_roughness" },
+            { "label": "anisotropy", "path": "Grass:GrassMaterial:shader_parameter/blade_anisotropy" },
+            { "label": "normal rounding", "path": "Grass:GrassMaterial:shader_parameter/normal_rounding" },
+            { "label": "field normal blend", "path": "Grass:GrassMaterial:shader_parameter/ground_normal_blend" },
+            { "label": "translucency", "path": "Grass:GrassMaterial:shader_parameter/translucency" },
+            { "label": "glow toward the sun (global)", "path": "global:forward_scatter", "min": 0, "max": 4, "step": 0.05 },
+            { "label": "glow narrowness (global)", "path": "global:forward_scatter_power", "min": 1, "max": 32, "step": 0.5 }
+          ]
+        },
+        {
+          "title": "Specular",
+          "rows": [
+            { "label": "strength", "path": "Grass:GrassMaterial:shader_parameter/blade_specular" },
+            { "label": "fade start (m)", "path": "Grass:GrassMaterial:shader_parameter/specular_fade_start" },
+            { "label": "gone (m)", "path": "Grass:GrassMaterial:shader_parameter/specular_fade_end" }
+          ]
+        },
+        {
+          "title": "Glints (global: far blades from the specular fade, far ground)",
+          "rows": [
+            { "label": "strength", "path": "global:glint_strength", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "glints per m² (fewer: brighter)", "path": "global:glint_density", "min": 0.1, "max": 20, "step": 0.1 },
+            { "label": "spread around the mirror direction", "path": "global:glint_roughness", "min": 0.02, "max": 1, "step": 0.01 },
+            { "label": "twinkle (redraws/s)", "path": "global:glint_twinkle", "min": 0, "max": 8, "step": 0.05 }
+          ]
+        },
+        {
+          "title": "Fuzz (global: grass, flowers, far ground)",
+          "rows": [
+            { "label": "colour", "path": "global:fuzz_color", "control": "color", "linear": true },
+            { "label": "strength", "path": "global:fuzz_strength", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "edge power", "path": "global:fuzz_power", "min": 0.5, "max": 8, "step": 0.05 },
+            { "label": "sun rim", "path": "global:fuzz_sun", "min": 0, "max": 1, "step": 0.01 }
+          ]
+        },
+        {
+          "title": "Occlusion (global: grass, flowers, far ground)",
+          "rows": [
+            { "label": "sky hidden at depth", "path": "global:root_occlusion", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "light depth (m)", "path": "global:occlusion_depth", "min": 0.02, "max": 2, "step": 0.01 },
+            { "label": "flower top (fraction)", "path": "global:occlusion_top", "min": 0.05, "max": 1, "step": 0.01 }
+          ]
+        },
+        {
+          "title": "Ambient occlusion",
+          "rows": [
+            { "label": "ambient at the root", "path": "Grass:GrassMaterial:shader_parameter/root_ao" },
+            { "label": "darkens sun light", "path": "Grass:GrassMaterial:shader_parameter/ao_light_affect" }
+          ]
+        },
+        {
+          "title": "Sun shadows of the grass",
+          "rows": [
+            { "label": "blades cast within (m)", "path": "Grass:ShadowCastingDistance", "min": 0, "max": 60, "step": 1 },
+            { "label": "canopy shadow", "path": "Sun/CanopySun:Enabled", "tooltip": "the canopy shadows the sun" },
+            { "label": "canopy shadow strength", "path": "Sun/CanopySun:Factor", "tooltip": "share of the sun the canopy's shadow takes" },
+            { "label": "canopy shadow from depth", "path": "Sun/CanopySun:DepthShadow", "tooltip": "shadow from the depth in the canopy (light()); off: a second sun with a shadow map" },
+            { "label": "canopy height share", "path": "Terrain:TerrainMaterial:shader_parameter/canopy_lift" },
+            { "label": "canopy full up to (m)", "path": "Terrain:TerrainMaterial:shader_parameter/canopy_shadow_start" },
+            { "label": "canopy gone at (m)", "path": "Sun/CanopySun:FadeEnd", "tooltip": "the canopy caster is gone at this distance (terrain canopy_shadow_end)" },
+            { "label": "canopy one cascade", "path": "Sun/CanopySun:SingleCascade", "tooltip": "one shadow cascade (two end the shadow at a tenth of the range)" },
+            { "label": "canopy shadow bias", "path": "Sun/CanopySun:shadow_bias", "min": 0, "max": 0.2, "step": 0.005 },
+            { "label": "canopy normal bias", "path": "Sun/CanopySun:shadow_normal_bias", "min": 0, "max": 2, "step": 0.05 }
+          ]
+        },
+        {
+          "title": "Roughness limiter (project, every material)",
+          "rows": [
+            { "label": "enabled", "path": "limiter:enabled", "tooltip": "rendering/anti_aliasing/screen_space_roughness_limiter/enabled" },
+            { "label": "amount", "path": "limiter:amount", "min": 0, "max": 1, "step": 0.01, "tooltip": "rendering/anti_aliasing/screen_space_roughness_limiter/amount" },
+            { "label": "limit", "path": "limiter:limit", "min": 0, "max": 1, "step": 0.01, "tooltip": "rendering/anti_aliasing/screen_space_roughness_limiter/limit" }
+          ]
+        },
+        {
+          "title": "Far shading filter (global: grass, flowers, far ground)",
+          "rows": [
+            { "label": "start (m)", "path": "global:filter_start", "min": 0, "max": 100, "step": 0.5 },
+            { "label": "full (m)", "path": "global:filter_end", "min": 0, "max": 200, "step": 0.5 },
+            { "label": "normal blend", "path": "global:far_normal_blend", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "roughness", "path": "global:far_roughness", "min": 0, "max": 1, "step": 0.01 }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Ground",
+      "sections": [
+        {
+          "title": "Near: soil between the blades",
+          "rows": [
+            { "label": "soil", "path": "Terrain:TerrainMaterial:shader_parameter/soil_color" },
+            { "label": "thatch", "path": "Terrain:TerrainMaterial:shader_parameter/thatch_color" },
+            { "label": "moss cover", "path": "Terrain:TerrainMaterial:shader_parameter/moss_cover" },
+            { "label": "occlusion", "path": "Terrain:TerrainMaterial:shader_parameter/ground_occlusion" },
+            { "label": "relief", "path": "Terrain:TerrainMaterial:shader_parameter/detail_normal_strength" }
+          ]
+        },
+        {
+          "title": "Near: texture", "folded": true,
+          "rows": [
+            { "label": "tile size (m)", "path": "Terrain:TerrainMaterial:shader_parameter/detail_tile" },
+            { "label": "second sample scale", "path": "Terrain:TerrainMaterial:shader_parameter/detail_second_scale" }
+          ]
+        },
+        {
+          "title": "Soil to grass colour",
+          "rows": [
+            { "label": "start (m)", "path": "Terrain:TerrainMaterial:shader_parameter/blend_start" },
+            { "label": "full (m)", "path": "Terrain:TerrainMaterial:shader_parameter/blend_end" }
+          ]
+        },
+        {
+          "title": "Far: grass colour",
+          "rows": [
+            { "label": "brightness", "path": "Terrain:TerrainMaterial:shader_parameter/far_brightness" },
+            { "label": "saturation", "path": "Terrain:TerrainMaterial:shader_parameter/far_saturation" },
+            { "label": "fuzz (x grass fuzz)", "path": "Terrain:TerrainMaterial:shader_parameter/ground_fuzz" },
+            { "label": "translucency", "path": "Terrain:TerrainMaterial:shader_parameter/far_translucency" },
+            { "label": "gust sheen", "path": "Terrain:TerrainMaterial:shader_parameter/wind_sheen" }
+          ]
+        },
+        {
+          "title": "Far: canopy relief",
+          "rows": [
+            { "label": "clump size (m)", "path": "Terrain:TerrainMaterial:shader_parameter/far_clump_size" },
+            { "label": "clump depth (m)", "path": "Terrain:TerrainMaterial:shader_parameter/far_clump_depth" },
+            { "label": "dark hollows", "path": "Terrain:TerrainMaterial:shader_parameter/far_cavity" },
+            { "label": "slope on the normal", "path": "Terrain:TerrainMaterial:shader_parameter/far_relief_normal" },
+            { "label": "sun shadow", "path": "Terrain:TerrainMaterial:shader_parameter/far_relief_shadow" },
+            { "label": "shadow reach (m)", "path": "Terrain:TerrainMaterial:shader_parameter/far_shadow_reach" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Wind",
+      "sections": [
+        {
+          "title": "Gusts (2 shows the wind field on the ground)",
+          "rows": [
+            { "label": "strength", "path": "Wind:Strength", "saved": false, "tooltip": "how hard the wind blows (the pause menu's Wind, saved with the player settings)" },
+            { "label": "travel speed at strength 1 (m/s)", "path": "Wind:Speed", "tooltip": "how fast the gusts travel across the field at strength 1 (x sqrt of the strength)" },
+            { "label": "noise per metre", "path": "Wind:Scale", "min": 0.001, "max": 0.05, "step": 0.0005, "tooltip": "noise texture repeats per metre across the wind (smaller: larger gusts; 0.011 is one tile per 91 m)" },
+            { "label": "direction (°)", "path": "Wind:DirectionDegrees", "min": -180, "max": 180, "step": 1, "tooltip": "mean direction the wind blows towards" },
+            { "label": "direction wander (°)", "path": "Wind:DirectionWanderDegrees", "min": 0, "max": 90, "step": 1, "tooltip": "how far the direction slowly swings either side" },
+            { "label": "strength breathing", "path": "Wind:Breathing", "tooltip": "how much the strength swells and fades over time" },
+            { "label": "length along the wind", "path": "Wind:GustStretch", "tooltip": "gust length along the wind over their width across it" },
+            { "label": "evolve (1: frozen)", "path": "Wind:GustEvolution", "tooltip": "speed of the second gust sample relative to the first; lower: gusts change faster as they travel" }
+          ]
+        },
+        {
+          "title": "Honami waves (crests across the wind)",
+          "rows": [
+            { "label": "wavelength (m)", "path": "Wind:WaveLength", "tooltip": "distance between honami crests" },
+            { "label": "frequency (Hz)", "path": "Wind:WaveFrequency", "tooltip": "crests per second: the plants' sway frequency, independent of the wind strength" },
+            { "label": "strength", "path": "Wind:WaveStrength", "tooltip": "wave bend relative to the gusts'" },
+            { "label": "group noise tile (m)", "path": "Wind:WaveGroupSize", "tooltip": "tile size of the noise that breaks the crests into groups" },
+            { "label": "gone at (m)", "path": "Wind:WaveFadeEnd", "tooltip": "the waves fade out from half this distance to it (they alias on sparse far blades)" }
+          ]
+        },
+        {
+          "title": "Simulation near the player (3)",
+          "rows": [
+            { "label": "on", "path": "CanopySim:Enabled", "tooltip": "grass near the player swings with inertia and passes waves on (key 3); off: it follows the wind field directly" },
+            { "label": "damping (1: no overshoot)", "path": "CanopySim:DampingRatio", "tooltip": "1 follows the wind without overshoot, lower swings back further (natural frequency: the honami frequency)" },
+            { "label": "spread speed (m/s)", "path": "CanopySim:CouplingSpeed", "tooltip": "speed of waves passing from plant to plant; 0: every patch on its own" },
+            { "label": "trampled bend (0: no trail)", "path": "CanopySim:TrampleDepth", "tooltip": "bend (in plant heights) of plants where you walk, pushed to either side of your path; 0: no trail" },
+            { "label": "trampled radius (m)", "path": "CanopySim:TrampleRadius", "tooltip": "plants within it are pressed down, deepest at your position, none at the rim" },
+            { "label": "trail recovery (s)", "path": "CanopySim:TrampleRecovery", "tooltip": "seconds until trampled plants have risen to a third of their bend" }
+          ]
+        },
+        {
+          "title": "Gust noise (texture generated from FastNoiseLite)",
+          "rows": [
+            { "label": "seed", "path": "Wind:NoiseGenerator:seed", "min": 0, "max": 100, "step": 1, "tooltip": "a different gust pattern of the same character" },
+            { "label": "frequency (per texel)", "path": "Wind:NoiseGenerator:frequency", "min": 0.002, "max": 0.05, "step": 0.0005, "tooltip": "noise cells per texel of the 512 px texture (higher: more, smaller gusts per tile)" },
+            { "label": "octaves", "path": "Wind:NoiseGenerator:fractal_octaves", "min": 1, "max": 8, "step": 1, "tooltip": "layers of finer detail on the gusts" },
+            { "label": "octave scale", "path": "Wind:NoiseGenerator:fractal_lacunarity", "min": 1, "max": 4, "step": 0.05, "tooltip": "how much finer each octave is" },
+            { "label": "octave strength", "path": "Wind:NoiseGenerator:fractal_gain", "min": 0, "max": 1, "step": 0.01, "tooltip": "how strong each finer octave is (higher: choppier gusts)" }
+          ]
+        },
+        {
+          "title": "Blades",
+          "rows": [
+            { "label": "bend", "path": "Grass:GrassMaterial:shader_parameter/wind_bend" },
+            { "label": "flutter", "path": "Grass:GrassMaterial:shader_parameter/flutter" },
+            { "label": "sway stiffness by height", "path": "Grass:GrassMaterial:shader_parameter/sway_height_stiffness" },
+            { "label": "soft bend limit from (1.25 = hard)", "path": "Grass:GrassMaterial:shader_parameter/bend_knee" },
+            { "label": "less sway when bent flat", "path": "Grass:GrassMaterial:shader_parameter/wind_upright" },
+            { "label": "gust sheen", "path": "Grass:GrassMaterial:shader_parameter/wind_sheen" },
+            { "label": "sheen saturates at bend", "path": "Wind:SheenSaturation", "tooltip": "bend (strength x gust²) where the gust sheen saturates; the patches contrast most around strength = this / 0.3" },
+            { "label": "turn into the wind (key 4)", "path": "Grass:GrassMaterial:shader_parameter/wind_turn" },
+            { "label": "turn in a full gust", "path": "Grass:GrassMaterial:shader_parameter/wind_twist" }
+          ]
+        },
+        {
+          "title": "Walking through",
+          "rows": [
+            { "label": "push radius (m)", "path": "Grass:GrassMaterial:shader_parameter/push_radius" },
+            { "label": "push strength", "path": "Grass:GrassMaterial:shader_parameter/push_strength" },
+            { "label": "unpushed below (m)", "path": "Grass:GrassMaterial:shader_parameter/push_min_height" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Flowers",
+      "sections": [
+        {
+          "title": "Field",
+          "rows": [
+            { "label": "plants per m²", "path": "Flowers:BladesPerSquareMeter", "min": 0, "max": 5, "step": 0.005 },
+            { "label": "drawn to (m)", "path": "Flowers:MaxDistance", "min": 10, "max": 260, "step": 5, "tooltip": "plants fade out towards it and are not drawn beyond" },
+            { "label": "card height (m)", "path": "Flowers:CardHeight", "min": 0.1, "max": 2, "step": 0.025 }
+          ]
+        },
+        {
+          "title": "Wind (stiffer than the grass)",
+          "rows": [
+            { "label": "bend", "path": "Flowers:GrassMaterial:shader_parameter/wind_bend" },
+            { "label": "flutter", "path": "Flowers:GrassMaterial:shader_parameter/flutter" },
+            { "label": "sway stiffness by height", "path": "Flowers:GrassMaterial:shader_parameter/sway_height_stiffness" },
+            { "label": "soft bend limit from (1.25 = hard)", "path": "Flowers:GrassMaterial:shader_parameter/bend_knee" }
+          ]
+        },
+        { "auto": "Flowers:GrassMaterial" }
+      ]
+    },
+    {
+      "title": "Rocks",
+      "sections": [
+        {
+          "title": "Boulders",
+          "rows": [
+            { "label": "count per hectare", "path": "Boulders:PerHectare", "min": 0, "max": 300, "step": 1, "tooltip": "mean boulders per 10 000 m²" }
+          ]
+        },
+        {
+          "title": "Size (log-normal: many small, a few large)",
+          "rows": [
+            { "label": "median size (m, half are smaller)", "path": "Boulders:MedianSize", "min": 0.05, "max": 5, "step": 0.05, "tooltip": "half the boulders are smaller, metres across" },
+            { "label": "max size (m, a few go beyond)", "path": "Boulders:MaxSize", "min": 0.05, "max": 20, "step": 0.05, "tooltip": "all but the share below are smaller; with the median it sets the spread of ln(size), s = ln(max / median) / z" },
+            { "label": "larger than max (%)", "path": "Boulders:PercentAboveMax", "min": 0.1, "max": 20, "step": 0.1, "tooltip": "this share of the boulders is larger than max (1 %: z = 2.33, 5 %: z = 1.64)" },
+            { "label": "min size (m, none smaller)", "path": "Boulders:MinSize", "min": 0.05, "max": 5, "step": 0.05, "tooltip": "no boulder is smaller (sizes below are drawn again)" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Motes",
+      "sections": [
+        {
+          "title": "Particles",
+          "rows": [
+            { "label": "count", "path": "Player/Motes:amount", "min": 100, "max": 20000, "step": 100 },
+            { "label": "lifetime (s)", "path": "Player/Motes:lifetime", "min": 1, "max": 40, "step": 0.5 }
+          ]
+        },
+        { "auto": "Player/Motes:process_material" }
+      ]
+    },
+    {
+      "title": "Sky",
+      "sections": [
+        {
+          "title": "Sun position",
+          "rows": [
+            { "label": "time of day (h, solar)", "path": "SceneSettings:SunHours", "tooltip": "local solar time (12: the sun due south, or north in the south)" },
+            { "label": "month (0: Jan 1, 12: Dec 24)", "path": "SceneSettings:SunMonth", "tooltip": "0 is January 1st, 12 December 24th, linear in between" },
+            { "label": "latitude (°, N +, S −)", "path": "SceneSettings:SunLatitude", "tooltip": "degrees, 52 is 52 N, -52 is 52 S" }
+          ]
+        },
+        {
+          "title": "Sky colours (global, from the lighting preset)",
+          "rows": [
+            { "label": "zenith", "path": "global:sky_zenith_color", "control": "color" },
+            { "label": "horizon", "path": "global:sky_horizon_color", "control": "color" },
+            { "label": "sunset", "path": "global:sky_sunset_color", "control": "color" }
+          ]
+        },
+        {
+          "title": "Clouds",
+          "rows": [
+            { "label": "clouds", "path": "Clouds:Mode", "tooltip": "which clouds the sky shows; the others cost nothing (--clouds=)" },
+            { "label": "photo cards", "path": "Clouds/Photo:PhotoCardsVisible", "tooltip": "the photo clouds; off: only the relit towers" }
+          ]
+        },
+        {
+          "title": "Relit tower (six-way card, with the photo clouds)",
+          "rows": [
+            { "label": "on", "path": "Clouds/Photo:TowerVisible", "tooltip": "a cumulonimbus baked from six sun directions, relit by the sun" },
+            { "label": "bearing (°, 0 north, 90 east)", "path": "Clouds/Photo:TowerBearing", "min": 0, "max": 360, "step": 1, "tooltip": "compass bearing from the viewer; the sun's bearing puts it against the sun (silver lining)" },
+            { "label": "distance (m)", "path": "Clouds/Photo:TowerDistance", "min": 10000, "max": 120000, "step": 500, "tooltip": "horizontal distance from the viewer" },
+            { "label": "size (× the baked cloud)", "path": "Clouds/Photo:TowerScale", "min": 0.25, "max": 5, "step": 0.05, "tooltip": "the card's size; 1: as baked, 10.9 km wide, 9.6 km tall" },
+            { "label": "sunlight", "path": "Clouds/Photo:TowerSunlight", "min": 0, "max": 3, "step": 0.01, "tooltip": "multiplies the baked sunlight (1: as baked)" },
+            { "label": "skylight", "path": "Clouds/Photo:TowerSkylight", "min": 0, "max": 2, "step": 0.01, "tooltip": "multiplies the skylight on the tower (1: as a Cycles sky-only render)" },
+            { "label": "skylight from the sky bake", "path": "Clouds/Photo:TowerDirectionalSky", "tooltip": "skylight from the baked sky-only render (lobes, bright top, darker base); off: a flat skylight times the opacity" }
+          ]
+        },
+        {
+          "title": "More towers (scattered around the first, shading each other)",
+          "rows": [
+            { "label": "towers (1: only the first)", "path": "Clouds/Photo:TowerCount", "tooltip": "the first tower and copies scattered around it at random bearings, distances, sizes, half of them mirrored" },
+            { "label": "seed", "path": "Clouds/Photo:TowerSeed", "min": 0, "max": 100, "step": 1, "tooltip": "seed of the scattered towers" },
+            { "label": "shadows on each other", "path": "Clouds/Photo:TowerShadows", "tooltip": "a tower's sunlight is dimmed where another stands between it and the sun: no silver lining in another cloud's shadow" },
+            { "label": "shadow softness (m)", "path": "Clouds/Photo:TowerShadowSoftness", "min": 0, "max": 3000, "step": 50, "tooltip": "blur of the shadows, for the clouds' depth (the cards are flat)" },
+            { "label": "shadow size (× the tower)", "path": "Clouds/Photo:TowerShadowScale", "min": 0.25, "max": 4, "step": 0.05, "tooltip": "size of the shadows: each tower's outline scaled about its centre as it casts its shadow; 1: the tower's own size" },
+            { "label": "shadow fade-in (m)", "path": "Clouds/Photo:TowerShadowFadeIn", "min": 0, "max": 10000, "step": 50, "tooltip": "metres towards the sun from a tower's flat plane over which its shadow builds up, so the plane cutting another tower leaves no straight line; clouds are nearly opaque within a few hundred metres" },
+            { "label": "only listed towers cast shadows (optimisation)", "path": "Clouds/Photo:TowerShadowCulling", "tooltip": "each tower tests only the towers listed as able to shade it (CardShadow.Occluders); off: every other tower, for comparison (should look the same)" }
+          ]
+        },
+        {
+          "title": "Volumetric clouds: shape (SunshineClouds2)",
+          "rows": [
+            { "label": "coverage", "path": "volumetric:clouds_coverage", "min": 0, "max": 1, "step": 0.001, "tooltip": "share of the sky the cloud field covers" },
+            { "label": "density", "path": "volumetric:clouds_density", "min": 0, "max": 2, "step": 0.005, "tooltip": "extinction inside the clouds: thin and soft to dense and solid" },
+            { "label": "base (m)", "path": "volumetric:cloud_floor", "min": 0, "max": 10000, "step": 50, "tooltip": "height of the cloud bases above the ground (m)" },
+            { "label": "tops (m)", "path": "volumetric:cloud_ceiling", "min": 500, "max": 30000, "step": 100, "tooltip": "height of the highest tops (m)" },
+            { "label": "edge sharpness", "path": "volumetric:clouds_sharpness", "min": 0, "max": 2, "step": 0.01, "tooltip": "how crisply the edges cut off" },
+            { "label": "edge detail", "path": "volumetric:clouds_detail_power", "min": 0, "max": 3, "step": 0.01, "tooltip": "how much the small noise erodes the edges" },
+            { "label": "billowing (curl)", "path": "volumetric:curl_noise_strength", "min": 0, "max": 50000, "step": 100, "tooltip": "curl-noise distortion: billowing, swirled edges" },
+            { "label": "wind-swept height share", "path": "volumetric:wind_swept_range", "min": 0, "max": 1, "step": 0.01, "tooltip": "height share over which the tops lean with the wind" },
+            { "label": "wind-swept lean (m)", "path": "volumetric:wind_swept_strength", "min": 0, "max": 5000, "step": 10, "tooltip": "how far the tops lean with the wind (m)" }
+          ]
+        },
+        {
+          "title": "Volumetric clouds: sizes", "folded": true,
+          "rows": [
+            { "label": "weather pattern (m)", "path": "volumetric:extra_large_noise_scale", "min": 100, "max": 1000000, "step": 1000, "tooltip": "size of the weather pattern: where cloud fields are (m)" },
+            { "label": "clouds (m)", "path": "volumetric:large_noise_scale", "min": 100, "max": 500000, "step": 500, "tooltip": "size of single clouds (m)" },
+            { "label": "lobes (m)", "path": "volumetric:medium_noise_scale", "min": 100, "max": 100000, "step": 100, "tooltip": "size of their lobes (m)" },
+            { "label": "edge detail (m)", "path": "volumetric:small_noise_scale", "min": 100, "max": 10000, "step": 50, "tooltip": "size of the edge detail (m)" }
+          ]
+        },
+        {
+          "title": "Volumetric clouds: cauliflower detail (alligator noise)",
+          "rows": [
+            { "label": "on", "path": "volumetric:alligator_detail", "tooltip": "displace the cloud surface with alligator noise (cauliflower lobes) instead of eroding it with the small noise" },
+            { "label": "puff size (m)", "path": "volumetric:alligator_cell", "min": 100, "max": 20000, "step": 50, "tooltip": "largest puff size (m)" },
+            { "label": "octaves", "path": "volumetric:alligator_octaves", "min": 1, "max": 8, "step": 1, "tooltip": "octaves, each half the size of the last" },
+            { "label": "octave gain", "path": "volumetric:alligator_gain", "min": 0, "max": 1, "step": 0.01, "tooltip": "weight of each octave against the one before" },
+            { "label": "roundness", "path": "volumetric:alligator_roundness", "min": 0.1, "max": 2, "step": 0.01, "tooltip": "exponent per octave: below 1 rounds cones into domes" },
+            { "label": "relief (m)", "path": "volumetric:alligator_relief", "min": 0, "max": 10000, "step": 10, "tooltip": "how far the puffs push the surface (m)" },
+            { "label": "inward share", "path": "volumetric:alligator_inward", "min": 0, "max": 2, "step": 0.01, "tooltip": "scale of the inward push: below 1 keeps thin necks from being cut" },
+            { "label": "gradient step (m)", "path": "volumetric:alligator_gradient_step", "min": 1, "max": 5000, "step": 10, "tooltip": "finite-difference step of the coarse shape's gradient, which turns it into a distance (m)" },
+            { "label": "surface level", "path": "volumetric:alligator_surface", "min": 0, "max": 1, "step": 0.01, "tooltip": "coarse shape value where the undisplaced surface lies" },
+            { "label": "edge softness (m)", "path": "volumetric:alligator_edge", "min": 1, "max": 2000, "step": 1, "tooltip": "softness of the displaced surface (m)" },
+            { "label": "fill", "path": "volumetric:alligator_fill", "min": 0, "max": 1, "step": 0.01, "tooltip": "least density inside the displaced surface" }
+          ]
+        },
+        {
+          "title": "Volumetric clouds: light",
+          "rows": [
+            { "label": "light absorption", "path": "volumetric:lighting_density", "min": 0, "max": 10, "step": 0.01, "tooltip": "how much light the cloud absorbs on its way from the sun: darker shadow sides" },
+            { "label": "lit / shadow contrast", "path": "volumetric:lighting_sharpness", "min": 0, "max": 2, "step": 0.01, "tooltip": "contrast between the lit and the shadowed sides" },
+            { "label": "forward scattering", "path": "volumetric:clouds_anisotropy", "min": 0, "max": 1, "step": 0.01, "tooltip": "forward scattering: brighter toward the sun, silver linings" },
+            { "label": "powder (dark sunward edges)", "path": "volumetric:clouds_powder", "min": 0, "max": 1, "step": 0.01, "tooltip": "powder effect: darker edges on the side facing the sun" },
+            { "label": "ambient", "path": "volumetric:cloud_ambient_color", "alpha": true, "tooltip": "sky light on the clouds, times the tint (alpha: strength)" },
+            { "label": "ambient tint", "path": "volumetric:cloud_ambient_tint", "alpha": true, "tooltip": "multiplies the ambient colour" },
+            { "label": "occlusion colour", "path": "volumetric:ambient_occlusion_color", "alpha": true, "tooltip": "colour of the occluded insides (alpha: strength)" }
+          ]
+        },
+        {
+          "title": "Volumetric clouds: cost",
+          "rows": [
+            { "label": "resolution", "path": "volumetric:resolution_scale", "choices": ["Native", "Half", "Quarter", "Eighth"], "tooltip": "march resolution, upscaled to the screen: the biggest cost factor" },
+            { "label": "steps per ray", "path": "volumetric:max_step_count", "min": 8, "max": 1000, "step": 1, "tooltip": "most steps along a view ray" },
+            { "label": "light samples per ray", "path": "volumetric:max_lighting_steps", "min": 1, "max": 128, "step": 1, "tooltip": "most light samples along a view ray" },
+            { "label": "steps toward the sun", "path": "volumetric:light_steps", "min": 1, "max": 64, "step": 1, "tooltip": "steps toward the sun per light sample (the driver's shadow steps)" },
+            { "label": "near step (m)", "path": "volumetric:min_step_distance", "min": 10, "max": 5000, "step": 10, "tooltip": "step length near the camera (m)" },
+            { "label": "far step (m)", "path": "volumetric:max_step_distance", "min": 10, "max": 5000, "step": 10, "tooltip": "step length far away (m)" },
+            { "label": "light reach (m)", "path": "volumetric:lighting_travel_distance", "min": 100, "max": 50000, "step": 100, "tooltip": "how far toward the sun light samples reach (m)" },
+            { "label": "detail LOD bias", "path": "volumetric:lod_bias", "min": 0, "max": 2, "step": 0.01, "tooltip": "how soon the detail noise is dropped with distance" },
+            { "label": "temporal smoothing", "path": "volumetric:accumulation_decay", "min": 0, "max": 1, "step": 0.01, "tooltip": "share of last frames kept: smoother, but more smearing" },
+            { "label": "upscale blur", "path": "volumetric:blur_power", "min": 0, "max": 20, "step": 0.1, "tooltip": "upscale blur" },
+            { "label": "upscale blur samples", "path": "volumetric:blur_quality", "min": 0, "max": 6, "step": 1, "tooltip": "upscale blur samples" },
+            { "label": "dither speed", "path": "volumetric:dither_speed", "min": 0, "max": 1000, "step": 0.5, "tooltip": "how fast the step dither changes over frames" }
+          ]
+        },
+        {
+          "title": "Volumetric clouds: drift", "folded": true,
+          "rows": [
+            { "label": "weather pattern (m/s)", "path": "volumetric:extra_large_structures_wind_speed", "min": 0, "max": 500, "step": 1, "tooltip": "drift of the weather pattern (m/s)" },
+            { "label": "clouds (m/s)", "path": "volumetric:large_structures_wind_speed", "min": 0, "max": 500, "step": 1, "tooltip": "drift of single clouds (m/s)" },
+            { "label": "lobes (m/s)", "path": "volumetric:medium_structures_wind_speed", "min": 0, "max": 500, "step": 1, "tooltip": "drift of their lobes (m/s)" },
+            { "label": "edge detail (m/s)", "path": "volumetric:small_structures_wind_speed", "min": 0, "max": 500, "step": 1, "tooltip": "drift and rise of the edge detail (m/s)" }
+          ]
+        },
+        {
+          "title": "Volumetric clouds: their own haze (off: our sky is the atmosphere)", "folded": true,
+          "rows": [
+            { "label": "haze density", "path": "volumetric:atmospheric_density", "min": 0, "max": 2, "step": 0.01, "tooltip": "its own Rayleigh/Mie haze over clouds and sky" },
+            { "label": "on the ground", "path": "volumetric:fog_effect_ground", "min": 0, "max": 1, "step": 0.01, "tooltip": "its haze on the ground too (misses the grass: it draws later)" },
+            { "label": "fog colour share", "path": "volumetric:use_environment_fog", "min": 0, "max": 1, "step": 0.01, "tooltip": "its haze takes the fog colour instead of the atmosphere colour" },
+            { "label": "haze colour", "path": "volumetric:atmosphere_color", "alpha": true, "tooltip": "colour of its haze" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Fog",
+      "sections": [
+        {
+          "title": "Distance fog (colour and density from the lighting preset)",
+          "rows": [
+            { "label": "on", "path": "WorldEnvironment:environment:fog_enabled" },
+            { "label": "colour", "path": "WorldEnvironment:environment:fog_light_color" },
+            { "label": "density", "path": "WorldEnvironment:environment:fog_density", "min": 0, "max": 0.01, "step": 0.0001, "when": { "path": "WorldEnvironment:environment:fog_mode", "is": 0 } },
+            { "label": "amount when full", "path": "WorldEnvironment:environment:fog_density", "min": 0, "max": 1, "step": 0.01, "default": 1, "when": { "path": "WorldEnvironment:environment:fog_mode", "is": 1 } },
+            { "label": "sun scatter", "path": "WorldEnvironment:environment:fog_sun_scatter", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "sky colour in fog", "path": "WorldEnvironment:environment:fog_aerial_perspective", "min": 0, "max": 1, "step": 0.01 }
+          ]
+        },
+        {
+          "title": "Valley mist (height fog, from the lighting preset)",
+          "rows": [
+            { "label": "on", "path": "SceneSettings:ValleyMist" },
+            { "label": "below height (m)", "path": "WorldEnvironment:environment:fog_height", "min": -40, "max": 20, "step": 0.5 },
+            { "label": "thickening per metre", "path": "SceneSettings:ValleyMistDensity", "min": 0, "max": 0.1, "step": 0.001, "tooltip": "fog_height_density while the mist is on (lighting preset)" }
+          ]
+        },
+        {
+          "title": "Clear near field (depth fog instead of distance fog)", "folded": true,
+          "rows": [
+            { "label": "on", "path": "WorldEnvironment:environment:fog_mode", "control": "check" },
+            { "label": "fog begins (m)", "path": "WorldEnvironment:environment:fog_depth_begin", "min": 0, "max": 500, "step": 1 },
+            { "label": "fog full (m, 0: camera far)", "path": "WorldEnvironment:environment:fog_depth_end", "min": 0, "max": 4000, "step": 10 }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Image",
+      "sections": [
+        {
+          "title": "Tonemap (AgX) and adjustment, whole image",
+          "rows": [
+            { "label": "exposure", "path": "WorldEnvironment:environment:tonemap_exposure", "min": 0.25, "max": 4, "step": 0.01 },
+            { "label": "AgX contrast", "path": "WorldEnvironment:environment:tonemap_agx_contrast", "min": 0.5, "max": 3, "step": 0.01 },
+            { "label": "AgX white", "path": "WorldEnvironment:environment:tonemap_agx_white", "min": 1, "max": 40, "step": 0.1 },
+            { "label": "contrast (after tonemap)", "path": "WorldEnvironment:environment:adjustment_contrast", "min": 0.5, "max": 2, "step": 0.01 },
+            { "label": "saturation (after tonemap)", "path": "WorldEnvironment:environment:adjustment_saturation", "min": 0, "max": 2, "step": 0.01 }
+          ]
+        },
+        {
+          "title": "Glow (bloom around bright highlights, such as glints)",
+          "rows": [
+            { "label": "on", "path": "WorldEnvironment:environment:glow_enabled" },
+            { "label": "intensity", "path": "WorldEnvironment:environment:glow_intensity", "min": 0, "max": 4, "step": 0.01 },
+            { "label": "strength (spread)", "path": "WorldEnvironment:environment:glow_strength", "min": 0, "max": 2, "step": 0.01 },
+            { "label": "glows above (HDR)", "path": "WorldEnvironment:environment:glow_hdr_threshold", "min": 0, "max": 4, "step": 0.01 },
+            { "label": "scale above the threshold", "path": "WorldEnvironment:environment:glow_hdr_scale", "min": 0, "max": 4, "step": 0.01 },
+            { "label": "brightness cap", "path": "WorldEnvironment:environment:glow_hdr_luminance_cap", "min": 0, "max": 64, "step": 0.5 },
+            { "label": "bloom (any brightness)", "path": "WorldEnvironment:environment:glow_bloom", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "blend", "path": "WorldEnvironment:environment:glow_blend_mode", "choices": ["additive", "screen", "soft light", "replace", "mix"] },
+            { "label": "mix amount (blend: mix)", "path": "WorldEnvironment:environment:glow_mix", "min": 0, "max": 1, "step": 0.01 }
+          ]
+        },
+        {
+          "title": "Glow size (levels: 1 smallest and sharpest, 7 widest)", "folded": true,
+          "rows": [
+            { "label": "level 1", "path": "WorldEnvironment:environment:glow_levels/1", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "level 2", "path": "WorldEnvironment:environment:glow_levels/2", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "level 3", "path": "WorldEnvironment:environment:glow_levels/3", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "level 4", "path": "WorldEnvironment:environment:glow_levels/4", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "level 5", "path": "WorldEnvironment:environment:glow_levels/5", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "level 6", "path": "WorldEnvironment:environment:glow_levels/6", "min": 0, "max": 1, "step": 0.01 },
+            { "label": "level 7", "path": "WorldEnvironment:environment:glow_levels/7", "min": 0, "max": 1, "step": 0.01 }
+          ]
+        },
+        {
+          "title": "Sun shafts (rays from a low sun past clouds and crests)",
+          "rows": [
+            { "label": "on", "path": "Player/Head/Camera3D/SunShafts:visible", "saved": false, "tooltip": "rays toward a low sun (the pause menu's Sun shafts, saved with the player settings)" },
+            { "label": "strength", "path": "Player/Head/Camera3D/SunShafts:Strength", "tooltip": "ray brightness: the mean bright sky along the line toward the sun, times this" },
+            { "label": "sky emits above (HDR)", "path": "Player/Head/Camera3D/SunShafts:Threshold", "tooltip": "sky luminance (linear HDR) that emits nothing; only the excess casts rays" },
+            { "label": "emission cap", "path": "Player/Head/Camera3D/SunShafts:MaxEmission", "tooltip": "most luminance one sky pixel adds, so the sun disc doesn't drown its glow and the clouds" },
+            { "label": "half emission at (° from the sun)", "path": "Player/Head/Camera3D/SunShafts:GlowDegrees", "tooltip": "the sky emits by its angle to the sun, half as much this far from it; wider: more haze, fewer distinct rays" },
+            { "label": "length (share of the way to the sun)", "path": "Player/Head/Camera3D/SunShafts:Reach", "tooltip": "share of the way to the sun each pixel's samples cover: the rays' length" },
+            { "label": "decay per sample", "path": "Player/Head/Camera3D/SunShafts:Decay", "tooltip": "weight kept per sample toward the sun; lower keeps the rays nearer the sun" },
+            { "label": "samples", "path": "Player/Head/Camera3D/SunShafts:Samples", "tooltip": "per half-resolution pixel; fewer: cheaper, grainier rays" },
+            { "label": "full below sun height (°)", "path": "Player/Head/Camera3D/SunShafts:FullBelowDegrees", "tooltip": "full rays from a sun at most this high" },
+            { "label": "gone above sun height (°)", "path": "Player/Head/Camera3D/SunShafts:GoneAboveDegrees", "tooltip": "no rays from a sun this high or higher (golden hour: about 13°, morning: 37°)" },
+            { "label": "fade with the sun off screen (widths)", "path": "Player/Head/Camera3D/SunShafts:OffScreenFade", "tooltip": "the rays fade out as the sun leaves the screen, gone this far outside (screen widths)" }
+          ]
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Soft greens",
+      "values": {
+        "global:meadow_hue_cool": 120,
+        "global:meadow_hue_warm": 60,
+        "global:meadow_hue_amount": 1,
+        "global:meadow_saturation_amount": 0.12,
+        "global:meadow_lightness_amount": 0.12,
+        "global:meadow_dryness": 0.5,
+        "global:meadow_octave_10cm": 0.35,
+        "global:meadow_octave_1m": 0.35,
+        "global:meadow_octave_10m": 0.35,
+        "global:meadow_octave_100m": 0.75
+      }
+    },
+    {
+      "name": "Insane",
+      "values": {
+        "Grass:GrassMaterial:shader_parameter/blade_width": 0.015,
+        "Grass:BladesPerSquareMeter": 2000,
+        "Flowers:BladesPerSquareMeter": 0,
+        "Sun/CanopySun:Factor": 0.75,
+        "global:blade_height": 0.315,
+        "global:meadow_hue_cool": 120,
+        "global:meadow_hue_warm": 60,
+        "global:meadow_hue_amount": 1,
+        "global:meadow_saturation_amount": 0.12,
+        "global:meadow_lightness_amount": 0.12,
+        "global:meadow_dryness": 0.5,
+        "global:meadow_octave_10cm": 0.35,
+        "global:meadow_octave_1m": 0.35,
+        "global:meadow_octave_10m": 0.35,
+        "global:meadow_octave_100m": 0.75
+      }
+    },
+    {
+      "name": "Blade debug",
+      "values": {
+        "Grass:GrassMaterial:shader_parameter/flutter": 0,
+        "Grass:GrassMaterial:shader_parameter/translucency": 0,
+        "Grass:GrassMaterial:shader_parameter/blade_width": 0.195,
+        "Grass:GrassMaterial:shader_parameter/blade_lean": 0,
+        "Grass:GrassMaterial:shader_parameter/tufts": false,
+        "Grass:GrassMaterial:shader_parameter/normal_rounding": 4,
+        "Grass:BladesPerSquareMeter": 0.1,
+        "Sun/CanopySun:Enabled": false,
+        "Wind:Strength": 0,
+        "global:blade_height": 1.475
+      }
+    },
+    {
+      "name": "Large rocks",
+      "values": {
+        "Boulders:PerHectare": 50,
+        "Boulders:MedianSize": 1,
+        "Boulders:MaxSize": 15
+      }
+    }
+  ]
+}

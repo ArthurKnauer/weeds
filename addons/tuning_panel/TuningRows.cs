@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using Godot;
 
-namespace Meadow;
+namespace TuningKit;
 
 /// <summary>
 /// The row widgets of the <see cref="TuningPanel"/>: a label, the control
@@ -16,6 +16,9 @@ public sealed class TuningRows
 {
     /// <summary>The section the next rows go into.</summary>
     public VBoxContainer? Section { get; set; }
+
+    /// <summary>The input action that discards a typed number (and nothing else: the panel stays open).</summary>
+    public StringName CancelAction { get; set; } = "ui_cancel";
 
     /// <summary>Narrowest and widest label column (px at the 1600x900 base). Longer
     /// labels end in an ellipsis and show in full in their tooltip.</summary>
@@ -101,15 +104,15 @@ public sealed class TuningRows
             slider.SetValueNoSignal(v);
             changed(v);
             readout.Text = Format((float)v, step);
-            reset.Disabled = Mathf.IsEqualApprox(v, initial);
+            reset.Disabled = Same(v, initial);
         }
         reset = AddResetButton(row, () => SetExactly(initial));
-        reset.Disabled = Mathf.IsEqualApprox(value, initial);
+        reset.Disabled = Same(value, initial);
         slider.ValueChanged += v =>
         {
             changed(v);
             readout.Text = Format((float)v, step);
-            reset.Disabled = Mathf.IsEqualApprox(v, initial);
+            reset.Disabled = Same(v, initial);
         };
         readout.Pressed += () => EditNumber(readout, current(), step, SetExactly);
     }
@@ -134,7 +137,7 @@ public sealed class TuningRows
             if (done)
                 return;
             done = true;
-            if (accept && ParseNumber(edit.Text) is double typed)
+            if (accept && TuningValues.ParseNumber(edit.Text) is double typed)
                 apply(typed);
             readout.Visible = true;
             _numberEdit = null;
@@ -144,7 +147,7 @@ public sealed class TuningRows
         edit.FocusExited += () => Finish(true);
         edit.GuiInput += e =>
         {
-            if (e.IsActionPressed(InputActions.PauseMenu))
+            if (e.IsActionPressed(CancelAction))
             {
                 edit.AcceptEvent(); // Esc: closes the field, not the panel
                 Finish(false);
@@ -161,17 +164,6 @@ public sealed class TuningRows
         if (_numberEdit is LineEdit edit && @event is InputEventMouseButton { Pressed: true } click
             && !edit.GetGlobalRect().HasPoint(click.Position))
             edit.ReleaseFocus();
-    }
-
-    /// <summary>A typed number: invariant, a decimal comma also accepted; null unless finite.</summary>
-    public static double? ParseNumber(string text)
-    {
-        text = text.Trim();
-        if (text.Contains(',') && text.Contains('.'))
-            return null;
-        return double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v)
-            ? v
-            : null;
     }
 
     /// <param name="alpha">The picker edits alpha too (a colour whose alpha is a strength).</param>
@@ -209,29 +201,34 @@ public sealed class TuningRows
         };
     }
 
-    /// <summary>A dropdown over <paramref name="choices"/> (an enum uniform: index = value).</summary>
-    public void AddChoice(string label, string tooltip, string[] choices, int value, int initial, Action<int> changed)
+    /// <summary>A dropdown over <paramref name="labels"/>, which stand for <paramref name="values"/>
+    /// (a value not among them shows no item).</summary>
+    public void AddChoice(string label, string tooltip, string[] labels, long[] values, long value, long initial, Action<long> changed)
     {
         HBoxContainer row = AddRow(label, tooltip);
         var list = new OptionButton { FocusMode = Control.FocusModeEnum.None, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        foreach (string choice in choices)
+        foreach (string choice in labels)
             list.AddItem(choice.Trim());
-        list.Selected = value;
+        list.Selected = Array.IndexOf(values, value);
         row.AddChild(list);
         Button reset = null!;
         reset = AddResetButton(row, () =>
         {
-            list.Selected = initial;
+            list.Selected = Array.IndexOf(values, initial);
             changed(initial);
             reset.Disabled = true;
         });
         reset.Disabled = value == initial;
         list.ItemSelected += i =>
         {
-            changed((int)i);
-            reset.Disabled = i == initial;
+            changed(values[i]);
+            reset.Disabled = values[i] == initial;
         };
     }
+
+    /// <summary>Equal at float precision: values stored as floats (0.1f reads back as
+    /// 0.10000000149) must match their double source (0.1 from JSON).</summary>
+    private static bool Same(double a, double b) => Mathf.IsEqualApprox((float)a, (float)b);
 
     /// <summary>A slider readout: at least three decimals, more when the slider's step is finer.</summary>
     private static string Format(float v, double step)

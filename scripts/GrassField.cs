@@ -45,7 +45,8 @@ public partial class GrassField : Node3D
     [ExportGroup("Layout")]
     [Export(PropertyHint.Range, "1,64,or_greater")] public float ChunkSize { get; set; } = 12f;
     /// <summary>Instances (blades, or whole cards) per square metre; 0 disables the grass.</summary>
-    [Export(PropertyHint.Range, "0,200,or_greater")] public float BladesPerSquareMeter { get; set; } = 44f;
+    [Export(PropertyHint.Range, "0,200,or_greater")] public float BladesPerSquareMeter { get => _bladesPerSquareMeter; set => SetBuilt(ref _bladesPerSquareMeter, value); }
+    private float _bladesPerSquareMeter = 44f;
     /// <summary>Blade segments per distance tier, nearest first (<see cref="SegmentTiers"/>):
     /// far blades are a few pixels tall, so their bend needs fewer vertices. The few
     /// blades within 3.75 m get 16, for the same cost as 5 to 25 m and 2 beyond
@@ -80,7 +81,8 @@ public partial class GrassField : Node3D
     }
     /// <summary>Strip atlas metadata for cards (from tools/build_plant_cards.py).</summary>
     [Export(PropertyHint.File, "*.json")] public string CardStripsPath { get; set; } = "";
-    [Export(PropertyHint.Range, "0.1,2,or_greater")] public float CardHeight { get; set; } = 1.2f;
+    [Export(PropertyHint.Range, "0.1,2,or_greater")] public float CardHeight { get => _cardHeight; set => SetBuilt(ref _cardHeight, value); }
+    private float _cardHeight = 1.2f;
     /// <summary>Vertical stretch of the card texture: taller cards at the strip's width.</summary>
     [Export(PropertyHint.Range, "0.5,4,or_greater")] public float CardStretch { get; set; } = 2f;
     /// <summary>How far instances may reach beyond their chunk, so chunk culling bounds stay
@@ -95,14 +97,26 @@ public partial class GrassField : Node3D
     /// <summary>Density multiplier close to the viewer (on top of <see cref="BladesPerSquareMeter"/>),
     /// up to <see cref="NearDensityFadeStart"/>, blending back to the base density by <see cref="NearDensityFadeEnd"/>.</summary>
     [Export(PropertyHint.Range, "1,4,or_greater")] public float NearDensityMultiplier { get; set; } = 1f;
-    [Export(PropertyHint.Range, "0,32,or_greater")] public float NearDensityFadeStart { get; set; } = 5f;
+    [Export(PropertyHint.Range, "0,32,or_greater")] public float NearDensityFadeStart { get => _nearDensityFadeStart; set => SetBuilt(ref _nearDensityFadeStart, value); }
+    private float _nearDensityFadeStart = 5f;
     /// <summary>A long fade hides the boost thinning out; a short one shows grass growing in as you walk.</summary>
-    [Export(PropertyHint.Range, "0,32,or_greater")] public float NearDensityFadeEnd { get; set; } = 10f;
-    [Export(PropertyHint.Range, "1,500,or_greater")] public float MaxDistance { get; set; } = 180f;
+    [Export(PropertyHint.Range, "0,32,or_greater")] public float NearDensityFadeEnd { get => _nearDensityFadeEnd; set => SetBuilt(ref _nearDensityFadeEnd, value); }
+    private float _nearDensityFadeEnd = 10f;
+    [Export(PropertyHint.Range, "1,500,or_greater")] public float MaxDistance { get => _maxDistance; set => SetBuilt(ref _maxDistance, value); }
+    private float _maxDistance = 180f;
     /// <summary>Chunks whose nearest point is closer cast shadows, so it acts in steps of
     /// <see cref="ChunkSize"/>. Further out, grass shadows on grass don't show
     /// (docs/perf/2026-10-14-grass-shadow-distance).</summary>
-    [Export(PropertyHint.Range, "0,100,or_greater")] public float ShadowCastingDistance { get; set; } = 20f;
+    [Export(PropertyHint.Range, "0,100,or_greater")] public float ShadowCastingDistance
+    {
+        get => _shadowCastingDistance;
+        set
+        {
+            _shadowCastingDistance = value;
+            ForceUpdate(); // the chunks pick it up on their next update
+        }
+    }
+    private float _shadowCastingDistance = 20f;
     /// <summary>Over this distance before <see cref="ShadowCastingDistance"/> plants stop casting
     /// shadows one at a time (shader <c>grass_shadow_keep</c>), so the shadows have no edge.</summary>
     [Export(PropertyHint.Range, "0,20,or_greater")] public float ShadowFadeLength { get; set; } = 4f;
@@ -273,6 +287,28 @@ public partial class GrassField : Node3D
                 System.Globalization.CultureInfo.InvariantCulture, out float distance) && distance > 0f)
             MaxDistance = distance;
         Initialize();
+    }
+
+    private bool _rebuildQueued;
+
+    /// <summary>
+    /// Sets a setting the chunks are built from. A change once the field is built
+    /// rebuilds it at the end of the frame, once however many settings change.
+    /// </summary>
+    private void SetBuilt(ref float field, float value)
+    {
+        if (field == value)
+            return;
+        field = value;
+        if (!_initialized || _rebuildQueued)
+            return;
+        _rebuildQueued = true;
+        Callable.From(() =>
+        {
+            _rebuildQueued = false;
+            if (IsInstanceValid(this) && IsInsideTree())
+                Rebuild();
+        }).CallDeferred();
     }
 
     /// <summary>Drops every chunk and LOD and builds them again from the current settings.</summary>

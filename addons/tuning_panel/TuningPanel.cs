@@ -50,9 +50,6 @@ public partial class TuningPanel : Control
     /// <summary>Whether changes are saved to <see cref="SavePath"/> and <see cref="LoadSaved"/> reads them (off for automated runs).</summary>
     [Export] public bool Persist { get; set; } = true;
 
-    /// <summary>Whether the header ends in a close button ("✕"), like a tool window's.</summary>
-    [Export] public bool CloseButton { get; set; } = true;
-
     /// <summary>Theme type variations for the frame (a PanelContainer) and the title (a Label).</summary>
     [Export] public string FrameVariation { get; set; } = DefaultFrameVariation;
     [Export] public string TitleVariation { get; set; } = DefaultTitleVariation;
@@ -308,13 +305,10 @@ public partial class TuningPanel : Control
         AddButton(_header, "Reset all", ResetToPreset);
         foreach (Control control in _headerControls)
             AddToHeader(control);
-        // Last in the header (header controls added later go before it, see AddToHeader).
-        if (CloseButton)
-        {
-            var close = new Button { Text = "✕", Flat = true, FocusMode = FocusModeEnum.None, TooltipText = "Close" };
-            close.Pressed += () => SetOpen(false);
-            _header.AddChild(close);
-        }
+        // The close button ("✕"), always last in the header (header controls added later go before it, see AddToHeader).
+        var close = new Button { Text = "✕", Flat = true, FocusMode = FocusModeEnum.None, TooltipText = "Close" };
+        close.Pressed += () => SetOpen(false);
+        _header.AddChild(close);
 
         // Every tab visible at once: the panel widens instead of scrolling the tab row.
         _tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill, ClipTabs = false };

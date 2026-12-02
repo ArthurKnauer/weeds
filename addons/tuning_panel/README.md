@@ -38,7 +38,8 @@ shows every feature and that the addon's tests run (`demo/tuning_demo.tscn`).
    Set its mouse filter to Ignore.
 2. Set `SpecPath` to the layout file.
 3. F7 opens and closes it (the `toggle_tuning_panel` action, created when the
-   game has none); Esc and the ✕ at the right end of the header close it.
+   game has none); Esc and the ✕ at the right end of the header (always there, after any
+   `AddHeaderControl` controls) close it.
 
 | Export | Default | |
 |---|---|---|
@@ -48,7 +49,6 @@ shows every feature and that the addon's tests run (`demo/tuning_demo.tscn`).
 | `CancelAction` | `ui_cancel` | Closes the panel; discards a number being typed |
 | `SavePath` | `user://tuning.cfg` | |
 | `Persist` | true | Save and load changes (turn it off for automated runs) |
-| `CloseButton` | true | A ✕ close button at the right end of the header (after any `AddHeaderControl` controls) |
 | `FrameVariation`, `TitleVariation` | `TuningFrame`, `TuningTitle` | Theme type variations of the frame (PanelContainer) and title (Label) |
 
 Without a `Theme` on the node the panel uses `TuningTheme.Create()`: a

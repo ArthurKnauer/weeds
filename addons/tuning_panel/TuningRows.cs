@@ -76,7 +76,8 @@ public sealed class TuningRows
         return button;
     }
 
-    public void AddSlider(string label, string tooltip, double min, double max, double step, Func<double> current, double initial, Action<double> changed)
+    /// <summary>Adds a slider row; returns what shows a value set elsewhere (without calling <paramref name="changed"/>).</summary>
+    public Action<double> AddSlider(string label, string tooltip, double min, double max, double step, Func<double> current, double initial, Action<double> changed)
     {
         HBoxContainer row = AddRow(label, tooltip);
         double value = current();
@@ -115,6 +116,14 @@ public sealed class TuningRows
             reset.Disabled = Same(v, initial);
         };
         readout.Pressed += () => EditNumber(readout, current(), step, SetExactly);
+        return v =>
+        {
+            slider.MinValue = Math.Min(slider.MinValue, v);
+            slider.MaxValue = Math.Max(slider.MaxValue, v);
+            slider.SetValueNoSignal(v);
+            readout.Text = Format((float)v, step);
+            reset.Disabled = Same(v, initial);
+        };
     }
 
     /// <summary>
@@ -187,7 +196,8 @@ public sealed class TuningRows
         };
     }
 
-    public void AddCheck(string label, string tooltip, bool value, bool initial, Action<bool> changed)
+    /// <summary>Adds a check box row; returns what shows a value set elsewhere (without calling <paramref name="changed"/>).</summary>
+    public Action<bool> AddCheck(string label, string tooltip, bool value, bool initial, Action<bool> changed)
     {
         HBoxContainer row = AddRow(label, tooltip);
         var check = new CheckBox { ButtonPressed = value, FocusMode = Control.FocusModeEnum.None, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -197,6 +207,11 @@ public sealed class TuningRows
         check.Toggled += on =>
         {
             changed(on);
+            reset.Disabled = on == initial;
+        };
+        return on =>
+        {
+            check.SetPressedNoSignal(on);
             reset.Disabled = on == initial;
         };
     }

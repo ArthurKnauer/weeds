@@ -50,6 +50,9 @@ public partial class TuningPanel : Control
     /// <summary>Whether changes are saved to <see cref="SavePath"/> and <see cref="LoadSaved"/> reads them (off for automated runs).</summary>
     [Export] public bool Persist { get; set; } = true;
 
+    /// <summary>Whether the header ends in a close button ("✕"), like a tool window's.</summary>
+    [Export] public bool CloseButton { get; set; } = true;
+
     /// <summary>Theme type variations for the frame (a PanelContainer) and the title (a Label).</summary>
     [Export] public string FrameVariation { get; set; } = DefaultFrameVariation;
     [Export] public string TitleVariation { get; set; } = DefaultTitleVariation;
@@ -79,6 +82,8 @@ public partial class TuningPanel : Control
     private readonly TuningRows _rows = new();
     /// <summary>Folded state per "tab/section", kept across rebuilds.</summary>
     private readonly Dictionary<string, bool> _folded = new();
+    /// <summary>Per path shown as a slider or check box: shows a value set by code (<see cref="TuningState.Set"/>) in the open panel.</summary>
+    private readonly Dictionary<string, Action<Variant>> _shown = new();
 
     private Node _root = null!;
     private HBoxContainer? _header;
@@ -144,8 +149,12 @@ public partial class TuningPanel : Control
         BuildFrame();
         State.ValueSet += path =>
         {
-            if (Visible && _conditionPaths.Contains(path))
+            if (!Visible)
+                return;
+            if (_conditionPaths.Contains(path))
                 CallDeferred(MethodName.Rebuild);
+            else if (_shown.TryGetValue(path, out var show))
+                show(State.Value(path));
         };
         Visible = false;
         _ready = true;
@@ -299,6 +308,13 @@ public partial class TuningPanel : Control
         AddButton(_header, "Reset all", ResetToPreset);
         foreach (Control control in _headerControls)
             AddToHeader(control);
+        // Last in the header (header controls added later go before it, see AddToHeader).
+        if (CloseButton)
+        {
+            var close = new Button { Text = "✕", Flat = true, FocusMode = FocusModeEnum.None, TooltipText = "Close" };
+            close.Pressed += () => SetOpen(false);
+            _header.AddChild(close);
+        }
 
         // Every tab visible at once: the panel widens instead of scrolling the tab row.
         _tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill, ClipTabs = false };
@@ -325,6 +341,7 @@ public partial class TuningPanel : Control
             return;
         int selected = _tabs.CurrentTab;
         _presetList!.Select(State.Preset);
+        _shown.Clear();
         foreach (Node child in _tabs.GetChildren())
         {
             _tabs.RemoveChild(child);
@@ -435,8 +452,11 @@ public partial class TuningPanel : Control
                 break;
             }
             case "check":
-                _rows.AddCheck(row.Label, tooltip, IsOn(value), IsOn(reset), on => Set(type == Variant.Type.Bool ? on : on ? 1 : 0));
+            {
+                Action<bool> show = _rows.AddCheck(row.Label, tooltip, IsOn(value), IsOn(reset), on => Set(type == Variant.Type.Bool ? on : on ? 1 : 0));
+                _shown[path] = v => show(IsOn(v));
                 break;
+            }
             case "choice" when choices is { } choice:
                 _rows.AddChoice(row.Label, tooltip, choice.Labels, choice.Values, value.AsInt64(), reset.AsInt64(), v => Set(v));
                 break;
@@ -446,8 +466,9 @@ public partial class TuningPanel : Control
                 double step = row.Step ?? hinted.Step;
                 if (type == Variant.Type.Int)
                     step = Math.Max(1, Math.Round(step));
-                _rows.AddSlider(row.Label, tooltip, row.Min ?? hinted.Min, row.Max ?? hinted.Max, step,
+                Action<double> show = _rows.AddSlider(row.Label, tooltip, row.Min ?? hinted.Min, row.Max ?? hinted.Max, step,
                     () => State.Value(path).AsDouble(), reset.AsDouble(), v => Set(v));
+                _shown[path] = v => show(v.AsDouble());
                 break;
             }
             default:

@@ -212,6 +212,13 @@ cloud the same way: coarse data for the light, fine data for the shape.
   particle, whose scattering is precomputed into lookup tables; no ray
   marching at runtime. Like the towers here: copies of one cloud with
   precomputed light.
+- **Nightscape** ([WeebLabs/Nightscape](https://github.com/WeebLabs/Nightscape),
+  MIT, WebGL, found 2026-11-18). A ray-marched cloud deck whose light at a
+  point is two crisp local samples towards the moon plus a baked optical
+  depth beyond them, read from a 256 × 96 × 256 volume, blending to the bake
+  alone with distance. Piece 3's precomputed light volume, working in real
+  time; it bakes once, as its moon never moves. Notes:
+  `docs/sky-research.md` → "Outside Godot: Nightscape".
 
 **For A: volume shadows on other objects**
 

@@ -330,6 +330,83 @@ reference code to read, as we did for the grass.
 Paid or closed itch assets (GameIdea's volumetric sky, Almios' day/night
 sky) were not looked into.
 
+### Outside Godot: Nightscape (read 2026-11-18)
+
+[WeebLabs/Nightscape](https://github.com/WeebLabs/Nightscape) (MIT,
+[live demo](https://weeblabs.github.io/Nightscape/)): a night flight just
+above a moonlit cloud deck, one WebGL 2 / Three.js page (`index.html`,
+~4400 lines), meant to run for hours as a live wallpaper. Most of its work
+went into clouds that never shimmer, boil or pop. Read at its first public
+commit; line numbers below are `index.html`'s.
+
+**What makes it cheap: a frozen world.** The moon never moves, the clouds
+never drift, and the world is a 320 × 320 unit tile repeated forever (every
+noise has whole cycles per tile). So almost everything is baked once at
+load, on the GPU, in chunks across frames:
+
+- **Cloud shape** as a signed-distance-like field (deck, cumulus,
+  cumulonimbus in smooth unions) in a 256 × 96 × 256 3D texture that wraps
+  with the tile. At render time: one bake read plus one live octave of fine
+  billowing (`shapeSD`, ~L640). The README puts the gain at ~5.5× on the
+  cloud pass against building the field per sample.
+- **Optical depth towards the moon** (a ~300 unit march per voxel, so tall
+  clouds cast long soft shadows), **optical depth straight up** (ambient
+  occlusion in basins and under cloud bodies), and how much light from below
+  gets through (the town glow on the deck's underside), in the same texture.
+
+**How it differs from SunshineClouds2** (our Volumetric mode,
+`docs/volumetric-clouds.md`):
+
+| | SunshineClouds2 | Nightscape |
+|---|---|---|
+| Shape per sample | 4–5 noise reads plus curl noise, rebuilt every frame | one baked read plus one detail octave |
+| Empty space | fixed steps, a random offset per pixel and frame | skips by the baked distance, cut to a fifth (near anvils the field changes up to 6.7× faster than true distance) |
+| Sunlight | a second march towards each light at **every** cloud sample: its main cost | two crisp local samples towards the moon, then the baked optical depth beyond; from 55 to 80 units out it blends to the bake alone (`lightAt`, ~L1040) |
+| Ambient | a fixed colour | a height gradient times occlusion from the baked upward optical depth |
+| Scattering | one Henyey-Greenstein lobe, powder | per octave a two-lobe HG mix, three multiple-scattering octaves, powder that fades when backlit |
+| Stability | noisy per frame, accumulated over frames | samples on world-fixed planes; a still camera gives identical frames |
+
+**Techniques worth taking:**
+
+1. **Baked light volume: local crisp samples plus a coarse bake beyond.**
+   This is `docs/hybrid-cloud-lighting.md`'s light volume, working: sharp
+   edges from two short samples at the point, the long shadow from a
+   low-res volume, and a distance blend to bake-only. The reference to read
+   when that plan starts.
+2. **Multiple-scattering octaves**, about ten lines (~L1188):
+   `e = ph0·exp(−od·σ) + 0.34·ph1·exp(−od·σ·0.40) + 0.14·ph2·exp(−od·σ·0.17)`,
+   each `ph` a 70/30 mix of a forward and a back HG lobe, the forward one
+   weaker each octave (g 0.80, 0.42, 0.20). Our notes put most of
+   SunshineClouds2's gap to the photo clouds on the light (multiple
+   scattering, ambient): a small patch to its `sampleLighting` result in our
+   vendored copy is a cheap test.
+3. **Sky occlusion from an upward optical depth** instead of a fixed
+   ambient colour: SunshineClouds2's fixed one gave grey-blue shadow sides
+   at golden hour.
+4. **World-anchored sample planes** (~L1079–L1209), for clouds the camera
+   moves through or close past: samples sit on planes of constant world z,
+   spacing 0.06 units doubling at 5, 10, 20, … units out; over the far half
+   of each band every other plane fades out; near a surface the step drops
+   to a twice-as-fine set of planes; the density ramp at edges widens with
+   distance; the far limit fades over its last 45 units. Its history shows
+   why each piece is there (README, "Development history" 5–10 and 16).
+   Our clouds are mostly far off and seen from the ground, so SunshineClouds2's
+   jitter plus accumulation is probably enough; keep this for later.
+5. **Temporal accumulation and adaptive resolution** as usual (depth
+   reprojection, 3 × 3 neighbourhood clamp; 26–80 % resolution from frame
+   times). Nothing new for us.
+
+**What doesn't carry over:**
+
+- The bakes rely on the static moon and clouds. Our sky plan has a moving
+  sun (`docs/sky-todo.md`, "Time of day") and drifting clouds, so a light
+  volume must be rebaked as they change: incrementally, a few slices a
+  frame, since the sun moves slowly. Nightscape never pays that.
+- Its view is from just above a near deck that fills the screen; ours looks
+  up at distant clouds, where cards (photo, six-way) suit better than a
+  full march.
+- WebGL fragment shaders in one file: ideas to port, not code to vendor.
+
 ## Papers and talks
 
 Atmosphere:

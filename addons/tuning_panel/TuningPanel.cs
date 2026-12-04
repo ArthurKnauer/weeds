@@ -81,6 +81,15 @@ public partial class TuningPanel : Control
     private readonly Dictionary<string, bool> _folded = new();
     /// <summary>Per path shown as a slider or check box: shows a value set by code (<see cref="TuningState.Set"/>) in the open panel.</summary>
     private readonly Dictionary<string, Action<Variant>> _shown = new();
+    /// <summary>Tab pages and sections with an <c>enabledWhen</c> in the open panel (tab: its index in the tab bar, else -1).</summary>
+    private readonly List<(CanvasItem Item, TuningCondition When, int Tab)> _enabled = new();
+    /// <summary>Tab bar indices of the tabs whose <c>enabledWhen</c> does not hold (drawn dimmed).</summary>
+    private readonly HashSet<int> _dimmedTabs = new();
+
+    /// <summary>Modulate of a tab page or section whose <c>enabledWhen</c> does not hold.</summary>
+    public static readonly Color DimmedModulate = new(1, 1, 1, 0.45f);
+    /// <summary>Drawn over the title of a tab whose <c>enabledWhen</c> does not hold.</summary>
+    public static readonly Color DimmedTabOverlay = new(0, 0, 0, 0.55f);
 
     private Node _root = null!;
     private HBoxContainer? _header;
@@ -170,6 +179,12 @@ public partial class TuningPanel : Control
 
     public override void _Input(InputEvent @event) => _rows.Input(@event);
 
+    public override void _Process(double delta)
+    {
+        if (Visible)
+            UpdateEnabled();
+    }
+
     public override void _ExitTree() => Save();
 
     /// <summary>Shows or hides the panel, on <paramref name="tab"/> (a tab title, any case) if given.</summary>
@@ -213,6 +228,9 @@ public partial class TuningPanel : Control
                 _conditionPaths.Add(row.When.Path);
             }
         }
+        // Tabs' and sections' enabledWhen: polled while open (the value may change without the panel, see UpdateEnabled).
+        foreach (TuningCondition condition in Spec.EnabledConditions)
+            AddValue(condition.Path, saved: true);
         var placed = Spec.PlacedPaths.ToHashSet();
         foreach (string material in Spec.AutoPaths.Distinct())
         {
@@ -313,6 +331,13 @@ public partial class TuningPanel : Control
         // Every tab visible at once: the panel widens instead of scrolling the tab row.
         _tabs = new TabContainer { SizeFlagsVertical = SizeFlags.ExpandFill, ClipTabs = false };
         layout.AddChild(_tabs);
+        // A tab bar has no per-tab colour: a disabled tab could not be selected, so a dimmed tab's title is drawn over instead.
+        TabBar bar = _tabs.GetTabBar();
+        bar.Draw += () =>
+        {
+            foreach (int tab in _dimmedTabs.Where(t => t < bar.TabCount))
+                bar.DrawRect(bar.GetTabRect(tab), DimmedTabOverlay);
+        };
     }
 
     /// <summary>After the title and the header controls added before.</summary>
@@ -336,6 +361,7 @@ public partial class TuningPanel : Control
         int selected = _tabs.CurrentTab;
         _presetList!.Select(State.Preset);
         _shown.Clear();
+        _enabled.Clear();
         foreach (Node child in _tabs.GetChildren())
         {
             _tabs.RemoveChild(child);
@@ -351,8 +377,8 @@ public partial class TuningPanel : Control
                 {
                     foreach (var group in _auto.GetValueOrDefault(section.Auto, new()).GroupBy(u => u.Group))
                     {
-                        page ??= BeginTab(tab.Title);
-                        BeginSection(page, group.Key.Length > 0 ? group.Key.Capitalize() : "General", folded: true);
+                        page ??= BeginTab(tab);
+                        Enabled(BeginSection(page, group.Key.Length > 0 ? group.Key.Capitalize() : "General", folded: true), section.EnabledWhen);
                         foreach (var (_, path, label) in group)
                             AddRow(new TuningRow(path, label));
                     }
@@ -361,8 +387,8 @@ public partial class TuningPanel : Control
                 TuningRow[] rows = section.Rows.Where(r => State.Has(r.Path)).ToArray();
                 if (rows.Length == 0)
                     continue;
-                page ??= BeginTab(tab.Title);
-                BeginSection(page, section.Title, section.Folded);
+                page ??= BeginTab(tab);
+                Enabled(BeginSection(page, section.Title, section.Folded), section.EnabledWhen);
                 foreach (TuningRow row in rows.Where(Shown))
                     AddRow(row);
             }
@@ -387,12 +413,54 @@ public partial class TuningPanel : Control
             _startTab = null;
         }
         _tabs.CurrentTab = Mathf.Clamp(selected, 0, _tabs.GetTabCount() - 1);
+        _dimmedTabs.Clear();
+        UpdateEnabled(force: true);
     }
 
     /// <summary>Whether a row's condition holds (a row without one always shows).</summary>
-    private bool Shown(TuningRow row) =>
-        row.When is not TuningCondition when || !State.Has(when.Path)
-        || TuningValues.EqualApprox(State.Value(when.Path), TuningValues.Convert(when.Is, State.Type(when.Path)));
+    private bool Shown(TuningRow row) => Holds(row.When);
+
+    /// <summary>Whether a condition holds (no condition, or one whose path leads nowhere, always does).</summary>
+    private bool Holds(TuningCondition? condition) =>
+        condition is null || !State.Has(condition.Path)
+        || TuningValues.EqualApprox(State.Value(condition.Path), TuningValues.Convert(condition.Is, State.Type(condition.Path)));
+
+    /// <summary>Notes a tab page or section with an <c>enabledWhen</c> for <see cref="UpdateEnabled"/>.</summary>
+    private void Enabled(CanvasItem item, TuningCondition? when, int tab = -1)
+    {
+        if (when != null)
+            _enabled.Add((item, when, tab));
+    }
+
+    /// <summary>
+    /// Dims the tab pages and sections whose <c>enabledWhen</c> does not hold. Polled every frame while
+    /// open: the value may be changed by the game without the panel (a key, a command line switch).
+    /// </summary>
+    private void UpdateEnabled(bool force = false)
+    {
+        bool tabsChanged = force;
+        foreach (var (item, when, tab) in _enabled)
+        {
+            bool on = Holds(when);
+            item.Modulate = on ? Colors.White : DimmedModulate;
+            if (tab >= 0 && (on ? _dimmedTabs.Remove(tab) : _dimmedTabs.Add(tab)))
+                tabsChanged = true;
+        }
+        if (tabsChanged)
+            _tabs?.GetTabBar().QueueRedraw();
+    }
+
+    private VBoxContainer BeginTab(TuningTab tab)
+    {
+        VBoxContainer page = BeginTab(tab.Title);
+        if (tab.EnabledWhen != null)
+        {
+            int index = _tabs!.GetTabCount() - 1;
+            _tabs.GetTabBar().SetTabTooltip(index, $"Inactive while {tab.EnabledWhen.Path} is not {tab.EnabledWhen.Is}; its values still apply when it is.");
+            Enabled(_tabs.GetChild<CanvasItem>(index), tab.EnabledWhen, index);
+        }
+        return page;
+    }
 
     private VBoxContainer BeginTab(string title)
     {
@@ -405,7 +473,7 @@ public partial class TuningPanel : Control
         return page;
     }
 
-    private void BeginSection(VBoxContainer page, string title, bool folded)
+    private FoldableContainer BeginSection(VBoxContainer page, string title, bool folded)
     {
         string key = $"{_tabTitle}/{title}";
         var fold = new FoldableContainer { Title = title, Folded = _folded.GetValueOrDefault(key, folded), FocusMode = FocusModeEnum.None };
@@ -413,6 +481,7 @@ public partial class TuningPanel : Control
         _rows.Section = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         fold.AddChild(_rows.Section);
         page.AddChild(fold);
+        return fold;
     }
 
     private void AddRow(TuningRow row)

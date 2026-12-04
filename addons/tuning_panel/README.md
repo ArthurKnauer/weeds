@@ -17,6 +17,8 @@ parameters.
 - Changed values are saved to `user://tuning.cfg` when the panel closes and
   when the game exits, and loaded by `LoadSaved()`.
 - A row can show only while another value has a given value (`when`).
+- A tab or section can be dimmed while another value does not have a given value
+  (`enabledWhen`): e.g. the settings of a mode that is off, still editable.
 - A material can be listed whole, one folded section per shader uniform group (`auto`).
 
 Requires Godot 4.5 or later with .NET (it uses `FoldableContainer`; written
@@ -101,9 +103,22 @@ Top level: `title`, `tabs`, `presets`, and `complete`: materials whose every
 uniform must show (uniforms no row or `auto` section shows go on an "Other"
 tab, so a new uniform is never hidden).
 
+A tab has a `title`, `sections` and optionally `enabledWhen`.
+
 A section has a `title`, `rows` and `folded` (starts folded), or is `auto`:
 the path of a ShaderMaterial, whose uniforms not placed by a row elsewhere
-are listed, one folded section per uniform group.
+are listed, one folded section per uniform group. It can have `enabledWhen` too
+(on an `auto` section it applies to each of its sections).
+
+`enabledWhen` is a condition like a row's `when`, `{ "path": "...", "is": value }`.
+While it does not hold, the tab (its title and page) or section is drawn dimmed;
+it stays selectable and its rows keep working, so values can be set ahead.
+The value is read every frame while the panel is open, so it follows changes
+the game makes by any means. A tab without it behaves as before.
+
+```json
+{ "title": "Physics", "enabledWhen": { "path": ".:Mode", "is": 1 }, "sections": [ … ] }
+```
 
 A row:
 

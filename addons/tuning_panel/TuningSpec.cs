@@ -5,7 +5,10 @@ using Godot;
 
 namespace TuningKit;
 
-/// <summary>Shows a row only while the value at <see cref="Path"/> equals <see cref="Is"/>.</summary>
+/// <summary>
+/// Holds while the value at <see cref="Path"/> equals <see cref="Is"/>: a row's <c>when</c> (shown only
+/// while it holds) or a tab's or section's <c>enabledWhen</c> (dimmed while it does not).
+/// </summary>
 public sealed record TuningCondition(string Path, Variant Is);
 
 /// <summary>
@@ -31,10 +34,17 @@ public sealed record TuningRow(
 /// A foldable section of rows, or with <see cref="Auto"/> (the path of a
 /// <see cref="ShaderMaterial"/>) every uniform of that material the layout does
 /// not place elsewhere, one folded section per shader uniform group.
+/// <see cref="EnabledWhen"/>: while it does not hold, the section is shown dimmed (its rows still work).
 /// </summary>
-public sealed record TuningSection(string Title, TuningRow[] Rows, bool Folded = false, string? Auto = null);
+public sealed record TuningSection(string Title, TuningRow[] Rows, bool Folded = false, string? Auto = null,
+    TuningCondition? EnabledWhen = null);
 
-public sealed record TuningTab(string Title, TuningSection[] Sections);
+/// <summary>
+/// A tab of sections. <see cref="EnabledWhen"/>: while it does not hold, the tab's title and page are
+/// shown dimmed; it stays selectable and its rows still work (e.g. settings of a mode that is off,
+/// which can be preset before switching to it).
+/// </summary>
+public sealed record TuningTab(string Title, TuningSection[] Sections, TuningCondition? EnabledWhen = null);
 
 /// <summary>A named set of values on top of the defaults (values as JSON gives them, converted on use).</summary>
 public sealed record TuningPresetSpec(string Name, (string Path, Variant Value)[] Values);
@@ -53,6 +63,10 @@ public sealed record TuningSpec(string Title, TuningTab[] Tabs, TuningPresetSpec
 
     /// <summary>Material paths listed whole by an auto section.</summary>
     public IEnumerable<string> AutoPaths => Tabs.SelectMany(t => t.Sections).Select(s => s.Auto).OfType<string>();
+
+    /// <summary>The tabs' and sections' <c>enabledWhen</c> conditions.</summary>
+    public IEnumerable<TuningCondition> EnabledConditions =>
+        Tabs.Select(t => t.EnabledWhen).Concat(Tabs.SelectMany(t => t.Sections).Select(s => s.EnabledWhen)).OfType<TuningCondition>();
 
     public static TuningSpec Empty { get; } = new("Tuning", Array.Empty<TuningTab>(), Array.Empty<TuningPresetSpec>(), Array.Empty<string>());
 
@@ -178,22 +192,35 @@ public sealed record TuningSpec(string Title, TuningTab[] Tabs, TuningPresetSpec
 
         public TuningTab Tab(Godot.Collections.Dictionary obj, string where)
         {
-            Keys(obj, where, "title", "sections");
+            Keys(obj, where, "title", "sections", "enabledWhen");
             string title = String(obj, "title", where, required: true) ?? "?";
             var sections = Objects(obj, "sections", where).Select((s, i) => Section(s, $"{where}.sections[{i}]")).ToArray();
-            return new TuningTab(title, sections);
+            return new TuningTab(title, sections, Condition(obj, "enabledWhen", where));
         }
 
         private TuningSection Section(Godot.Collections.Dictionary obj, string where)
         {
-            Keys(obj, where, "title", "rows", "folded", "auto");
+            Keys(obj, where, "title", "rows", "folded", "auto", "enabledWhen");
             string? auto = String(obj, "auto", where);
             string title = String(obj, "title", where, required: auto == null) ?? "";
             bool folded = Bool(obj, "folded", where, false);
             var rows = Objects(obj, "rows", where).Select((r, i) => Row(r, $"{where}.rows[{i}]")).OfType<TuningRow>().ToArray();
             if (auto != null && rows.Length > 0)
                 Error(where, "an 'auto' section lists its rows itself: drop 'rows'");
-            return new TuningSection(title, rows, folded, auto);
+            return new TuningSection(title, rows, folded, auto, Condition(obj, "enabledWhen", where));
+        }
+
+        /// <summary>A condition <c>{ "path": "...", "is": value }</c> under <paramref name="key"/>, or null.</summary>
+        private TuningCondition? Condition(Godot.Collections.Dictionary obj, string key, string where)
+        {
+            if (!obj.TryGetValue(key, out Variant condition))
+                return null;
+            if (condition.VariantType == Variant.Type.Dictionary
+                && condition.AsGodotDictionary() is var c && c.TryGetValue("path", out Variant p) && p.VariantType == Variant.Type.String
+                && c.TryGetValue("is", out Variant @is) && c.Count == 2)
+                return new TuningCondition(p.AsString(), @is);
+            Error(where, $"'{key}' must be {{ \"path\": \"...\", \"is\": value }}");
+            return null;
         }
 
         private static readonly string[] Controls = { "slider", "check", "choice", "color" };
@@ -211,16 +238,7 @@ public sealed record TuningSpec(string Title, TuningTab[] Tabs, TuningPresetSpec
                 Error(where, $"'control' must be one of {string.Join(", ", Controls)}");
                 control = null;
             }
-            TuningCondition? when = null;
-            if (obj.TryGetValue("when", out Variant condition))
-            {
-                if (condition.VariantType == Variant.Type.Dictionary
-                    && condition.AsGodotDictionary() is var c && c.TryGetValue("path", out Variant p) && p.VariantType == Variant.Type.String
-                    && c.TryGetValue("is", out Variant @is) && c.Count == 2)
-                    when = new TuningCondition(p.AsString(), @is);
-                else
-                    Error(where, "'when' must be { \"path\": \"...\", \"is\": value }");
-            }
+            TuningCondition? when = Condition(obj, "when", where);
             return new TuningRow(path, String(obj, "label", where) ?? path, String(obj, "tooltip", where) ?? "",
                 Number(obj, "min", where), Number(obj, "max", where), Number(obj, "step", where),
                 Strings(obj, "choices", where), control,

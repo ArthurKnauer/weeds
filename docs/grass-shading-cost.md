@@ -1,11 +1,11 @@
 # Grass shading cost: anisotropy, fuzz and rim, transmission
 
 Research for making the blade lighting cheaper without losing its look
-(2026-10-22). Numbers: Apple M5, `--bench-breakdown`
-(`docs/perf/2026-10-22-bench-breakdown`): the grass costs ~5.1–5.4 ms and
-unshaded blades save ~4.9 ms of it, so the lighting is the grass cost. Of
-that: anisotropy ~1.2, fuzz and rim ~1.0, transmission ~0.93, glints
-0.2–0.8 (noisy).
+(2026-10-22). Numbers: RX 6800, 4x MSAA, `--bench-steps`
+(`docs/perf/2026-10-22-lighting-split-rx6800`): the grass costs ~0.50 ms
+and unshaded blades save 0.38 ms of it, so the lighting is most of the
+grass cost. Of that: the shadow the blades receive 0.12, fuzz and rim
+0.026, glints 0.011, transmission 0.010; the rest is Godot's lighting.
 
 ## 1. What each term costs today, from the code
 
@@ -14,8 +14,6 @@ that: anisotropy ~1.2, fuzz and rim ~1.0, transmission ~0.93, glints
 
 - Godot interpolates TANGENT and BINORMAL to the fragment shader (two more
   vec3 interpolants; the fragment reads them for `v_aniso_tangent/binormal`).
-  On a tile-based GPU every interpolant is written per vertex and read back
-  per tile.
 - Godot's scene shader takes its anisotropy path: it bends the normal for
   the sky reflection (IBL) along the binormal. With `blade_specular = 0.15`,
   f0 is 0.0036, so that reflection is faint.
@@ -40,14 +38,12 @@ The rim (`RIM`, in `canopy_light`) adds one more `pow` per light.
 
 **Transmission** (`grass_transmission` in `GRASS_LIGHT`): one dot product
 and `canopy_forward_scatter`, a `pow` with `forward_scatter_power`. Cheap
-ALU, so its 0.93 ms says each term's cost is multiplied by something. See 2.
+ALU, but each term's cost is multiplied by the invocations per pixel. See 2.
 
-## 2. Why simple ALU costs ~1 ms: invocations per pixel
+## 2. Invocations per pixel
 
-At 1600x900 the grass covers maybe 1 M pixels. 1 ms for a few `pow`s
-there means either the fragment shader runs several times per covered
-pixel, or removing a term frees registers and raises occupancy. Likely
-reasons for the first:
+At 1600x900 the grass covers maybe 1 M pixels, and the fragment shader
+runs more often than that. Likely reasons:
 
 - **Quad overdraw.** GPUs shade 2x2 quads. A blade a pixel or two wide fills
   only a few lanes of each quad it touches, and the helper lanes are paid
@@ -55,8 +51,8 @@ reasons for the first:
   ([Fatahalian et al. 2009](https://www.microsoft.com/en-us/research/?p=159994)).
 - **MSAA edges.** With 4x MSAA a pixel that several blades cover is shaded
   once per blade. Grass is almost all edges.
-- The depth prepass and the M5's hidden-surface removal stop most of the
-  overdraw *between* blades, but neither removes the two effects above.
+- The depth prepass stops most of the overdraw *between* blades, but not
+  the two effects above.
 
 That number decides the screen-space question, so measure it first
 (experiment E0).
@@ -89,12 +85,6 @@ Problems:
 - **Edges.** The fuzz lives at blade edges, exactly where a resolved MSAA
   normal buffer averages several blades. Check how Godot resolves
   normal_roughness under MSAA before building on it.
-- **Bandwidth on a tile GPU.** The prepass would store an extra render target
-  for all geometry, and the pass reads it back. Measured elsewhere: a
-  visibility buffer for 200 k grass instances was 44 % *slower* than forward
-  on Apple Silicon. Its second pass missed the cache, and the GPU's hidden
-  surface removal already gave forward most of the gain
-  ([Cinevva](https://app.cinevva.com/blog/2026-05-06-open-world-browser-part-21-visibility-buffer)).
 - **Sky visibility.** Without the canopy depth, fuzz would glow at the root
   as at the tip. Rebuilding it costs world-function ALU per pixel, perhaps
   more than the fuzz.
@@ -128,14 +118,13 @@ invocations per pixel *and* E1 leaves real cost behind.
 
 ## 5. Experiments, in order
 
-Each one is a perf change: bench before and after (`tools/metal_bench.sh`
-on the M5, and `--bench` on the RX 6800), screenshots, and the pixel diff.
+Each one is a perf change: bench before and after (`--bench`),
+screenshots, and the pixel diff.
 
 - **E0, measure the redundancy.** Grass cost with MSAA off vs 4x
   (`--msaa=`). Add a breakdown step for the directional soft-shadow quality
   (project: `soft_shadow_filter_quality=3`, which every grass pixel pays).
-  If possible, read fragment invocations per draw from an Xcode GPU frame
-  capture. This tells whether screen space or cutting the shader is the lever.
+  This tells whether screen space or cutting the shader is the lever.
 - **E1, fuzz: sky colours in linear once.** No visible change expected (diff
   ≈ 0). Bench the fuzz step again.
 - **E2, anisotropy without `ANISOTROPY`.** Tangent from the normal in
@@ -147,45 +136,33 @@ on the M5, and `--bench` on the RX 6800), screenshots, and the pixel diff.
   leave it worth it.
 - **E5, shading LOD for far blades.**
 
-Bench note: on the M5 some breakdown steps vary 0.5–1.7 ms between runs.
-Anisotropy, transmission, fuzz and unshaded blades repeat within ~0.1 ms,
-so they can be compared.
-
 ## 6. Results so far
 
 **E0** (`docs/perf/2026-10-22-shading-redundancy`). The redundancy is real
-and comes from MSAA: at the same pixel count the grass costs 1.8–2.0 ms
-without MSAA and 5.0–5.1 ms with the project's 4x. The frame without grass
-and the unshaded grass (~0.25 ms) don't change, so the blade lighting runs
-about 3x per grass pixel at 4x (~4.7 vs ~1.6 ms): blades are almost all
-edges, and each blade that covers a sample shades the pixel. The near fade
-mode (alpha pass or dither) doesn't change this. Each term scales about
-alike: fuzz and rim ~1.0 → 0.25–0.4, anisotropy ~1.1 → 0.65–0.8,
-transmission ~0.9 → 0.15–0.4 ms. The directional soft-shadow filter costs
-~0.5 ms a frame (quality 3 vs 1), with or without MSAA. Quad overdraw was
-not measured separately; an Xcode frame capture was left out.
+and comes from MSAA: with the project's 4x the blade lighting ran about 3x
+per grass pixel compared with MSAA off, while the frame without grass and
+the unshaded grass didn't change: blades are almost all edges, and each
+blade that covers a sample shades the pixel. The near fade mode (alpha
+pass or dither) doesn't change this, and each term scales about alike.
+Quad overdraw was not measured separately.
 
 **E1** (`docs/perf/2026-10-22-fuzz-linear-sky`). Applied: the shaders read
 linear copies of the sky colours that `ShaderGlobals` keeps. The image is
 identical (≤ 57 pixels differ by 1/255). The gain is within the bench
-noise (grass 5.09 → 5.06 ms, runs spreading 0.1–0.6 ms).
+noise.
 
 **E2** (`docs/perf/2026-10-22-anisotropy-from-normal`). Applied: the
 blades no longer set `ANISOTROPY`, `TANGENT` or `BINORMAL`; `canopy_light`
 builds the frame from up projected onto the flat blade normal, and two
 `vec4` interpolants go. The image is the same but for Godot's anisotropic
 sky reflection (1/255 darker over ~16–19 % of the pixels, a few sparkle
-specks). No measurable gain: grass 4.07 → 4.14 ms in three alternated
-pairs of `--bench-steps=unshaded,anisotropy`, the frame with unshaded
-blades 6.77 → 6.73 and without anisotropy 10.40 → 10.45 (±0.05). So the
-tangent interpolants and the bent-normal IBL cost nothing visible on the
-M5: the anisotropy's cost (~1 ms at 4x) is the GGX in `light()` itself.
-On the RX 6800 the gain shows: grass 0.541 → 0.526 ms (±0.003, three
-alternated rounds).
+specks). Grass 0.541 → 0.526 ms (±0.003, three alternated rounds).
+The anisotropy's cost is mostly the GGX in `light()` itself, not the
+interpolants around it.
 
 **E3** (`docs/perf/2026-10-22-strand-shine-per-vertex`). Applied. RX 6800:
 grass 0.526 → 0.498 ms (−5 %; −8 % with E2, from 0.541), noise ±0.003;
-budget 0.61 → 0.55 ms. Not benched on the M5. The blades
+budget 0.61 → 0.55 ms. The blades
 work out the sun's specular (cndotl × D × G and its Schlick part, the f0
 stays per pixel) and the forward scatter's `pow` in `vertex()`, in the
 spare slots of the canopy depth's varying. Diffuse, rim, fuzz, glints and
@@ -209,15 +186,9 @@ much each invocation costs, and which terms run per invocation at all.
   cost is its per-invocation GGX, not the interpolants around it, which is
   what E3 moves to the vertices. Done: −0.028 ms on the RX 6800.
 - **E4 (screen-space fuzz)** would take the fuzz out of the multiplier too,
-  but the fuzz and rim are only ~1.0 ms at 4x and ~0.3 ms at one invocation
-  per pixel: at most ~0.6 ms saved, and only with MSAA on, before the pass,
-  the normal-buffer reads and the resolved normals at the edges. Low
-  priority.
-- The bench drifts on the M5 (the with-grass frame moves by up to
-  1.8 ms within a run, up in E1's runs, down in E2's, also in nominal
-  thermal state), so 0.2 ms changes need a steadier baseline first
-  (to-do list). Until then compare the frames from the middle of a run
-  ("frame without X"), steady within ±0.05 ms.
+  but the fuzz and rim cost 0.026 ms in all: at most part of that saved,
+  and only with MSAA on, before the pass, the normal-buffer reads and the
+  resolved normals at the edges. Not worth it.
 
 ## 7. What MSAA shades, and whether the lighting can move to screen space
 
@@ -241,7 +212,7 @@ blades:
   on grass that is ~every pixel, so as many lighting invocations as today,
   plus storing and reading a G-buffer per sample. No gain.
 - **Once per pixel, on resolved inputs** (averaged normal, colour, …): the
-  cost of MSAA off (~1.6 ms instead of ~4.7 ms at 4x), but the edge's blades
+  cost of MSAA off (about a third of the 4x lighting), but the edge's blades
   share one averaged normal, and the fuzz and the anisotropic shine are
   edge effects that depend on exactly that normal. The geometry stays
   antialiased; the lighting at the edges would look like MSAA off.
@@ -259,15 +230,14 @@ And in Godot 4.7 it is a large build:
 - The directional shadow map isn't readable from a compositor effect. The
   shine and the transmission need it; we'd render our own sun shadow or
   lose the shadowing.
-- On the M5's tile GPU, writing and re-reading a G-buffer costs bandwidth
-  that forward never pays; elsewhere a visibility buffer for grass was
-  44 % slower than forward on Apple Silicon (section 3).
+- Writing and re-reading a G-buffer costs bandwidth that forward never
+  pays.
 - The gain only exists with MSAA on. With MSAA off the forward pass already
   shades each pixel about once, and the deferred pass would add its own
   cost on top.
 
 Conclusion: moving the whole lighting to screen space could save up to
-~3 ms at 4x, but only by lighting the edges once with averaged inputs
+about two thirds of the 4x lighting, but only by lighting the edges once with averaged inputs
 (a look change), only for players with MSAA on, and through a pipeline
 Godot doesn't offer (G-buffer, shadow map). Per-vertex terms (E3) attack
 the same multiplier, keep the per-blade edges, cost nothing extra with

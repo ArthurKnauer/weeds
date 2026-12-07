@@ -9,6 +9,10 @@ commit is asked for. Don't push unless asked.
 
 ## Performance changes: measure before and after
 
+**The target is the RX 6800 (Linux, Vulkan). Don't think about the Apple M5
+or Metal anymore:** no M5 benches, estimates, comparisons or plans, and
+don't bring it up. Its old measurements in `docs/perf/` are history only.
+
 Every change made for performance gets a before/after GPU measurement, run the
 same way both times:
 
@@ -62,9 +66,6 @@ lighting's cost; Godot can't draw only the depth prepass), blades without
 anisotropy, transmission, fuzz and rim, or glints, or receiving no
 shadows, all blades opaque without the near fade's discard (each through a `BENCH_*` shader define), no flowers, an unshaded terrain, and the directional
 soft-shadow filter at quality 1 instead of the project's 3.
-On the M5 a run's with-grass frame can drift by up to 1.6 ms between its
-start and end (GPU clock state), which moves every step: compare runs whose
-two baselines agree (docs/perf/2026-10-22-fuzz-linear-sky).
 `--bench-quick` measures only with and without the grass, for sweeps;
 `--bench-steps=unshaded,anisotropy` only the named steps (between with and
 without the grass and with it again; names in `GrassBench.StepNames`:
@@ -81,8 +82,7 @@ than measuring by hand.
 **Bench only what you change.** Run only the steps that measure the
 feature being worked on, plus with and without the grass for the budget
 (e.g. for the blade lighting: with/without grass, unshaded blades and the
-term changed), not the full `--bench` or `--bench-breakdown`: on the M5 a
-breakdown run takes ~6–7 min with Instruments' export, a few steps ~1 min.
+term changed), not the full `--bench` or `--bench-breakdown`.
 Use `--bench-steps`; if no step measures the feature, add one. Running
 more than that (a full or breakdown bench, other features' steps) needs the
 user's OK first, also when another session's brief asks for it.
@@ -91,15 +91,6 @@ user's OK first, also when another session's brief asks for it.
 for this GPU and exits with code 1 when it is over. Run it after any shader
 or grass change, not only perf work. When the grass gets cheaper, lower the
 budget to about 10 % above the new measurement.
-
-On Metal (Apple GPUs) Godot has no GPU timestamps and the bench reads
-0.000 ms: run `tools/metal_bench.sh 5` instead (same flags after the
-seconds, e.g. `--bench-quick`). It records the bench with Instruments
-(needs Xcode), prints the same steps and checks the same budget. It only
-measures on AC power with the thermal state nominal (on battery the noise
-was ~10x larger) and exits 3 otherwise; the Mac must be plugged in. Runs
-repeat within ~0.15 ms on the grass and ~0.2 ms per feature: repeat runs
-for smaller changes.
 
 `--fixed-fps 60` keeps runs deterministic (wind, shader `TIME`); all seeds are
 fixed, including the mote particles. Bench and screenshot runs disable player

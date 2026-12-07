@@ -363,27 +363,34 @@ What follows from it:
   (3 of 16 waves), 96 → 10/32 (5 of 16), 80 → 12/32 (6 of 16). 128, 96,
   80, 72 and 64 VGPRs are the steps for 4, 5, 6, 7 and 8 of 16. The
   blades draw with 96, so the next wave needs 16 fewer VGPRs (80).
-- **Occupancy does not limit the blade pass: its arithmetic does.** RGP's
+- **The blade pass is latency bound, not throughput bound.** RGP's
   instruction timing for the costliest blade draw (5-segment tier, event
-  200; 77 of its 18,174 pixel waves sampled): ~1,530 instructions per
-  wave, 73 % of them VALU (85,855 of 117,964 in the sample), only ~29
-  memory loads. The largest single wait, `s_waitcnt vmcnt(0)` after an
-  `image_sample_l`, is 2.3 % of the shader's issue latency, the next
-  (after a `buffer_load_dword`) 1.5 %, and both are mostly hidden by other
-  waves' VALU work. Five waves per SIMD already hide the memory latency,
-  so cutting VGPRs for occupancy buys little. What helps is fewer VALU
-  instructions per pixel (the lighting terms, sections 1–5) or fewer
-  pixel waves.
-- **The blade pixel waves look less than half full** (estimate from
-  RGP's thread counts, not confirmed): event 200 runs 18,174 pixel waves
-  and 1,707 primitive waves for 556,631 threads; less ~64 threads per
-  primitive wave that leaves ~450k pixel threads, ~25 of 64 lanes per
-  wave (~39 %). The grass prepass (event 84) gives ~44 %, the sky's
-  full-screen triangle 100 % (665,168 threads in 10,422 waves). For an
-  ALU-bound shader a wave costs the same however few of its lanes are
-  used, so thin blades may pay for more than twice the pixels they
-  shade. RGP's *Average active lanes* column (Instruction timing,
-  Viewing Options) would confirm it.
+  200; 77 of its 18,174 pixel waves sampled), summed over all 1,528
+  instructions with `tools/rgp_read.py`: VALU 57 % of the shader's issue
+  latency (1,115 instructions per wave), waits on vector memory
+  (`s_waitcnt vmcnt`) 19 % (25 waits), on scalar loads (`lgkmcnt`) 7 %,
+  SALU and branches 13 %, the loads themselves 3 %, the export 0.6 %; no
+  single wait passes 2.3 %. RGP's *Hardware utilization* (each unit's busy
+  share while the analysed waves ran) shows no unit near its limit:
+  **VALU 41 %, VMEM 10 %**, SALU 2.5 %, SMEM 1.5 %. The sky's full-screen
+  shader, with full waves and 8/16 occupancy, keeps its VALU 57 % busy.
+  So the blade waves mostly wait (on dependent arithmetic and on memory)
+  with too few waves per SIMD to cover it. More occupancy (fewer VGPRs:
+  80 for 6 of 16 waves) and fuller waves both attack that; fewer or
+  shorter instruction chains per pixel (the lighting terms, sections 1–5)
+  help either way. (A first reading of the single hottest wait, 2.3 %,
+  suggested occupancy didn't matter: summed over all instructions and with
+  the utilization bars, it does.)
+- **The blade pixel waves are half full.** RGP's Workload panel: event
+  200 shades 554,924 pixels in 18,174 pixel-shader waves, **30.5 of 64
+  lanes per wave (48 %)**; the sky's full-screen triangle 665,167 in
+  10,422, 63.8 of 64. (Its "Total threads" is the shaded pixels plus one
+  per primitive wave.) Thin blades leave half of each wave's lanes idle,
+  and since the waves' cost is mostly ALU, which runs for the whole wave,
+  the blades pay about twice per pixel shaded. Whether "Shaded pixels"
+  counts the 2x2 quads' helper lanes is not documented. RGP's
+  per-instruction *Average active lanes* needs an RX 9000 GPU and AMD's
+  shader instrumentation, so it isn't available here.
 - The flower cards' vertex stage is the heaviest vertex stage here
   (48–56 VGPRs, 12 KB of ISA in the depth passes, 26 KB in the lit one,
   for a quad): their per-vertex setup, as "GPU-drive the flower cards

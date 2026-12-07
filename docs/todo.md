@@ -79,21 +79,23 @@ baked data, per-pixel work moved to vertices (E1/E3 in
 post passes that skip at zero strength. Its SMAA → MSAA win doesn't hold
 for grass (E0: 4x MSAA shades blade pixels ~3x). What's left, in order:
 
-- [ ] **Blade pixel waves less than half full?** (G-T2, 2026-12-07)
-  RGP's thread counts suggest the blades' colour-pass pixel waves use ~25
-  of 64 lanes (~39 %; the sky's full-screen draw 64 of 64), and the
-  shader is ALU bound, so each wave costs the same however empty it is
-  (`docs/grass-shading-cost.md` section 8). First confirm with RGP's
-  *Average active lanes* (Instruction timing → Viewing Options, event
-  200 in `docs/perf/2026-12-07-rgp-capture/`). If it holds, look at what
-  packs more pixels per wave: wave32 for the blade pixel shader (RADV
-  picks wave64 for graphics; `RADV_PERFTEST=pswave32` to test), or fewer,
-  wider blades where they are a pixel or two wide.
-- [ ] **Blade lighting: fewer VALU instructions per pixel** (G-T2): the
-  colour pass is ALU bound (~1,530 instructions per wave, 73 % VALU; the
-  largest memory wait 2.3 % of its latency), not occupancy bound. The
-  per-vertex and cheaper-term ideas in `docs/grass-shading-cost.md`
-  (sections 4–5) are the lever; VGPR cuts for occupancy are not.
+- [ ] **Blade pixel waves half full** (G-T2, 2026-12-07): the blades'
+  colour-pass pixel waves use 30.5 of 64 lanes (RGP: 554,924 shaded pixels
+  in 18,174 waves; the sky's full-screen draw 63.8), so the blades need
+  about twice the waves per pixel, in a pass that is short of waves
+  (latency bound, VALU 41 % busy)
+  (`docs/grass-shading-cost.md` section 8). First test: wave32 for pixel
+  shaders, `RADV_PERFTEST=pswave32` on a bench run (smaller waves waste
+  fewer lanes on thin primitives; check the frame, not only the grass, as
+  it changes every pixel shader). Then what packs more pixels per wave on
+  any GPU: fewer, wider blades where they are a pixel or two wide.
+- [ ] **Blade pixel shader: latency bound at 5 of 16 waves** (G-T2): VALU
+  41 % and VMEM 10 % busy (RGP's hardware utilization; the sky's shader
+  57 % VALU at 8/16), so the waves mostly wait. Two levers: occupancy
+  (96 → 80 VGPRs gives 6 of 16 waves; Godot's lighting code sets much of
+  the count, so find what of ours raises it) and fewer or shorter
+  instruction chains per pixel (`docs/grass-shading-cost.md` sections
+  4–5). Read each change's effect with `tools/rgp_read.py event`.
 - [ ] **Sky: its full-screen draw costs as much as the costliest blade
   tier** (G-T2): 255 µs traced (64-VGPR pixel shader, 665k pixels) vs
   254 µs for the 5-segment blades, in the bench pose's RGP capture.

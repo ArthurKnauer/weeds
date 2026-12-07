@@ -39,17 +39,48 @@ MESA_VK_TRACE=rgp MESA_VK_TRACE_FRAME=230 \
 - `*.rgp` is gitignored; captures stay local
   (`docs/perf/2026-12-07-rgp-capture/bench-pose-frame231.rgp`).
 
-## Analysis: RGP is a GUI only
+## Analysis: RGP is a GUI only, read out by `tools/rgp_read.py`
 
 RGP itself (part of AMD's Radeon Developer Tool Suite, Linux `.tgz` from
 https://gpuopen.com, release notes on
 https://github.com/GPUOpen-Tools/radeon_gpu_profiler/releases; v2.7.1,
-2026-10) only opens captures in its GUI: it has no command line export.
-The suite's other command line tools (`RadeonDeveloperPanelCLI`,
-`RadeonDeveloperServiceCLI`) capture, they don't analyse. So a person
-reads the numbers out of RGP; Claude can't.
+2026-10) only opens captures in its GUI: it has no command line export,
+and the suite's other command line tools only capture. Unpack the suite
+to `~/apps/rdts` (the tools' default) and run `./RadeonGPUProfiler
+<file>.rgp` to look yourself.
 
-Unpack the suite anywhere and run `./RadeonGPUProfiler <file>.rgp`.
+**Reading it automatically:** `tools/rgp_read.py` runs RGP on a virtual
+X display (Xvfb, private D-Bus session, nothing on screen, a temporary
+HOME so your RGP settings stay as they are) and reads its widgets through
+the accessibility interface (AT-SPI); clicks RGP must see as real go to
+the virtual display through XTest. ~20 s per call.
+
+```
+tools/rgp_read.py events  <capture>.rgp [--out events.json]
+tools/rgp_read.py event   <capture>.rgp 200 [--filter 0xfbc2076f5ad4511a] [--stage FS] [--out e200.json] [--shot DIR]
+```
+
+- `events`: all events of the frame with duration and work duration (the
+  Most expensive events table, its histogram range widened to all).
+- `event`: the side panel's workload (durations, wave counts, shaded
+  pixels, `pixels_per_ps_wave`), the per-stage VGPR/SGPR/occupancy table,
+  the Instruction timing statistics, every ISA row (hit count, cost %,
+  latency) and the cost summed by kind (VALU, waits on `vmcnt`/`lgkmcnt`,
+  loads, SALU, export).
+- Not readable as text: the drawn parts (timelines, the occupancy graph,
+  the latency bars' hidden/unhidden split, the *Hardware utilization*
+  bars per unit). `--shot DIR` saves screenshots of the virtual screen
+  for those, `event<ID>-instruction-timing-end.png` with the side panel
+  scrolled to the utilization bars; a failure saves one to
+  `/tmp/rgp_read_failure.png`.
+
+How it works around two obstacles: AMD's bundled Qt is built without the
+accessibility bridge, so RGP runs on the system's Qt 6
+(`LD_LIBRARY_PATH`; RGP uses RUNPATH); and the private D-Bus session
+can't activate the accessibility services itself, so the tool starts
+`at-spi-bus-launcher` and `at-spi2-registryd` directly. Needs Xvfb,
+at-spi2-core, python3-pyatspi, libXtst, the system Qt 6 and ImageMagick
+(all present on Fedora 45 here).
 
 What to read for each pass (pane names from RGP 2.7.1's bundled help,
 `help/rgp/`):
@@ -72,6 +103,9 @@ What to read for each pass (pane names from RGP 2.7.1's bundled help,
   per ISA instruction. Long waits after `s_waitcnt vmcnt` mean texture or
   memory bound, on exports (`exp`) export bound; dense VALU with short
   latencies means ALU bound.
+
+What RGP shows that RADV doesn't support: the per-instruction *Average
+active lanes* (RX 9000 and AMD's shader instrumentation only).
 
 Register counts without RGP: `tools/rgp_code_objects.py <capture>.rgp`
 reads the code objects RADV embeds (every pipeline alive at capture

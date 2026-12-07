@@ -100,12 +100,15 @@ Measured, not applied (revisit if the trade-off changes):
   without it. Bench pose at 4x MSAA (`docs/grass-shading-cost.md`
   section 8): the blades draw with Godot's specialized pipeline (96 VGPRs,
   5 of 16 waves per SIMD; every lit material also has a 168-VGPR
-  ubershader variant). The blade colour pass is ALU bound, not occupancy
-  bound (~1,530 instructions per wave, 73 % VALU, largest memory wait
-  2.3 %); the two nearest segment tiers take 55 % of it; the depth prepass
+  ubershader variant). The blade colour pass is latency bound, not
+  throughput bound (VALU 41 %, VMEM 10 % busy; memory waits ~26 % of its
+  issue latency; corrected 2026-12-08 with `tools/rgp_read.py`, which
+  reads every instruction and the utilization), and its pixel waves are
+  half full (30.5 of 64 lanes); the two nearest segment tiers
+  take 55 % of it; the depth prepass
   is a third of it; the blades cast no shadows (the canopy shadow does).
-  Follow-ups in `docs/todo.md`: half-empty pixel waves, fewer VALU
-  instructions per pixel, the sky's full-screen draw.
+  Follow-ups in `docs/todo.md`: half-full pixel waves, the blade shader's
+  latency (occupancy, instruction chains), the sky's full-screen draw.
 
 ## Look
 

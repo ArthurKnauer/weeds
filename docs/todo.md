@@ -15,7 +15,10 @@ same heading. Sky, sun, clouds and time of day have their own list:
   the sky colours (`ShaderGlobals.LinearCopies`).
 - [ ] **GPU-drive the flower cards too.** `grass_cards.gdshader` still
   draws per chunk with its setup per vertex. The compute side would need a
-  card variant of `grass_blade` and its own pack layout.
+  card variant of `grass_blade` and its own pack layout. Also a GPU
+  utilisation fix: ~120 small per-chunk draws are the "bubble" pattern
+  (each draw too small to fill the GPU, see "From the GPU optimisation
+  talk" below); a profiler capture (G-T2) shows whether it costs anything.
 - [ ] **Grass submit CPU** (0.14 ms a frame, perf panel): reading ~90
   material and global values into the compute's uniform block each frame.
   Could read only what changed, if the tuning panel and presets reported it.
@@ -59,6 +62,55 @@ Measured, not applied (revisit if the trade-off changes):
   it). Risk: anything that sets one material directly drifts out of sync
   again. Moving only the four vertex-stage values back didn't help
   (`docs/perf/2026-10-15-canopy-globals`).
+
+### From the GPU optimisation talk (2026-12-07)
+
+From a one-hour GPU optimisation talk
+(https://www.youtube.com/watch?v=WJU_wdsyr2w). Its main points are already
+in place here: a deterministic bench, culling and LOD, integer hashes,
+baked data, per-pixel work moved to vertices (E1/E3 in
+`docs/grass-shading-cost.md`), per-texture anisotropic filtering, and
+post passes that skip at zero strength. Its SMAA → MSAA win doesn't hold
+for grass (E0: 4x MSAA shades blade pixels ~3x). What's left, in order:
+
+- [ ] **G-T1. No `discard` for fully visible blades.** The near-fade and
+  LOD dither's `discard` is compiled into the default `grass.gdshader`, so
+  every blade takes the late-Z path in the prepass, the opaque pass and
+  the shadow casters, not only the ~fading ones. Measured 2026-10-15 at
+  ~0.03 ms with the toggle off, when the grass cost 1.22 ms
+  (`docs/perf/2026-10-15-near-density-radius`); likely a larger share of
+  today's ~0.5 ms.
+  1. Ceiling first: a `BENCH_NO_DISCARD` define and bench step
+     (`GrassBench.StepNames`, `nodiscard`) that compiles the dither out.
+     Bench `--bench-steps=nodiscard` on the RX 6800. Stop here if it
+     saves < ~0.01 ms.
+  2. If it pays: the compute pass routes blades with `dither_keep == 1`
+     into MultiMeshes drawn with a variant without the dither (the shader
+     already compiles variants, see `GrassField.NearFadeCoverage`); dithering
+     blades keep the current shader. Doubles the indirect draws, so bench
+     the real split, not only the ceiling. Image should match pixel for
+     pixel.
+  3. Keep the alpha-to-coverage mode (`NEAR_FADE_COVERAGE`) working; it has
+     no `discard` but sits in the alpha pass.
+- [ ] **G-T2. Find the limiting unit per pass with Radeon GPU Profiler.**
+  The bench says what a feature costs, not which unit limits it.
+  1. Check that RGP captures work on Linux with RADV (Mesa's RGP trace
+     support) on Godot's Vulkan renderer; note the setup in a short doc.
+  2. Capture the bench pose (frozen time, `--bench` camera) at 4x MSAA.
+     For each pass (shadow cascades, depth prepass, opaque grass, flower
+     cards): duration, wave occupancy, VGPR count, and whether it is ALU,
+     texture, raster or export/blend limited. Also look for idle gaps
+     between the small draws (segment tiers, flower cards).
+  3. Write the findings into `docs/grass-shading-cost.md` and turn each
+     limiter into a todo here.
+- [ ] **G-T3. Player quality settings for grass features that change the
+  look.** None exist yet (`PlayerSettings.cs`, `SettingsMenu.cs`). The
+  talk's rule: a cut that changes the look becomes a setting, not a cut.
+  Candidates, each measured on the RX 6800 first with its existing bench
+  step: grass shadow casting (`shadows`), the directional soft-shadow
+  filter quality (`shadowfilter`), and far-blade shading LOD (E5 in
+  `docs/grass-shading-cost.md`, needs building). Add a setting only where
+  the step saves enough to matter; run the `menu` smoke step after.
 
 ### Culling: what to try next (2026-10-19)
 

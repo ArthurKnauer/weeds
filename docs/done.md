@@ -90,6 +90,23 @@ Measured, not applied (revisit if the trade-off changes):
   LOD submits are culled in the compute pass instead: a finer `LodStep`
   (0.7) no longer saves anything (docs/perf/2026-10-16-gpu-driven-blades).
 
+
+### From the GPU optimisation talk (2026-12-07)
+
+- [X] **G-T2. Find the limiting unit per pass with Radeon GPU Profiler.**
+  Done 2026-12-07. RADV writes RGP captures itself (`MESA_VK_TRACE=rgp`,
+  setup in `docs/rgp-profiling.md`); RGP reads them only in its GUI, and
+  `tools/rgp_code_objects.py` lists the pipelines' register counts
+  without it. Bench pose at 4x MSAA (`docs/grass-shading-cost.md`
+  section 8): the blades draw with Godot's specialized pipeline (96 VGPRs,
+  5 of 16 waves per SIMD; every lit material also has a 168-VGPR
+  ubershader variant). The blade colour pass is ALU bound, not occupancy
+  bound (~1,530 instructions per wave, 73 % VALU, largest memory wait
+  2.3 %); the two nearest segment tiers take 55 % of it; the depth prepass
+  is a third of it; the blades cast no shadows (the canopy shadow does).
+  Follow-ups in `docs/todo.md`: half-empty pixel waves, fewer VALU
+  instructions per pixel, the sky's full-screen draw.
+
 ## Look
 
 - [X] **Far grass: smooth or sparkling?** Sparkle, done 2026-10-20 as

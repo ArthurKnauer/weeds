@@ -79,22 +79,32 @@ baked data, per-pixel work moved to vertices (E1/E3 in
 post passes that skip at zero strength. Its SMAA → MSAA win doesn't hold
 for grass (E0: 4x MSAA shades blade pixels ~3x). What's left, in order:
 
-- [ ] **G-T2. Find the limiting unit per pass with Radeon GPU Profiler.**
-  The bench says what a feature costs, not which unit limits it.
-  1. Check that RGP captures work on Linux with RADV (Mesa's RGP trace
-     support) on Godot's Vulkan renderer; note the setup in a short doc.
-  2. Capture the bench pose (frozen time, `--bench` camera) at 4x MSAA.
-     For each pass (shadow cascades, depth prepass, opaque grass, flower
-     cards): duration, wave occupancy, VGPR count, and whether it is ALU,
-     texture, raster or export/blend limited. Also look for idle gaps
-     between the small draws (segment tiers, flower cards).
-  3. Write the findings into `docs/grass-shading-cost.md` and turn each
-     limiter into a todo here.
+- [ ] **Blade pixel waves less than half full?** (G-T2, 2026-12-07)
+  RGP's thread counts suggest the blades' colour-pass pixel waves use ~25
+  of 64 lanes (~39 %; the sky's full-screen draw 64 of 64), and the
+  shader is ALU bound, so each wave costs the same however empty it is
+  (`docs/grass-shading-cost.md` section 8). First confirm with RGP's
+  *Average active lanes* (Instruction timing → Viewing Options, event
+  200 in `docs/perf/2026-12-07-rgp-capture/`). If it holds, look at what
+  packs more pixels per wave: wave32 for the blade pixel shader (RADV
+  picks wave64 for graphics; `RADV_PERFTEST=pswave32` to test), or fewer,
+  wider blades where they are a pixel or two wide.
+- [ ] **Blade lighting: fewer VALU instructions per pixel** (G-T2): the
+  colour pass is ALU bound (~1,530 instructions per wave, 73 % VALU; the
+  largest memory wait 2.3 % of its latency), not occupancy bound. The
+  per-vertex and cheaper-term ideas in `docs/grass-shading-cost.md`
+  (sections 4–5) are the lever; VGPR cuts for occupancy are not.
+- [ ] **Sky: its full-screen draw costs as much as the costliest blade
+  tier** (G-T2): 255 µs traced (64-VGPR pixel shader, 665k pixels) vs
+  254 µs for the 5-segment blades, in the bench pose's RGP capture.
+  Measure it untraced (a bench step hiding the sky) before optimising.
 - [ ] **G-T3. Player quality settings for grass features that change the
   look.** None exist yet (`PlayerSettings.cs`, `SettingsMenu.cs`). The
   talk's rule: a cut that changes the look becomes a setting, not a cut.
   Candidates, each measured on the RX 6800 first with its existing bench
-  step: grass shadow casting (`shadows`), the directional soft-shadow
+  step: grass shadow casting (`shadows`: 0.000 ms on 2026-12-07, the
+  blades cast none since the canopy shadow, `ShadowCastingDistance = 0`;
+  only a candidate if blade shadows come back), the directional soft-shadow
   filter quality (`shadowfilter`), and far-blade shading LOD (E5 in
   `docs/grass-shading-cost.md`, needs building). Add a setting only where
   the step saves enough to matter; run the `menu` smoke step after.

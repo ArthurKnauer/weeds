@@ -272,3 +272,119 @@ Conclusion: moving the whole lighting to screen space could save up to
 Godot doesn't offer (G-buffer, shadow map). Per-vertex terms (E3) attack
 the same multiplier, keep the per-blade edges, cost nothing extra with
 MSAA off, and stay inside the forward renderer: try them first.
+
+## 8. Registers and occupancy on the RX 6800 (G-T2, 2026-12-07)
+
+First part of G-T2 (`docs/todo.md`): what the compiled pipelines need,
+read from an RGP capture of the bench pose at 4x MSAA
+(`docs/perf/2026-12-07-rgp-capture/`, setup in `docs/rgp-profiling.md`)
+with `tools/rgp_code_objects.py`. The capture holds the code object of
+every pipeline alive at that frame, with RADV's (ACO's) register counts,
+but not their names. To name them, one capture was taken with a tag
+constant in each shader's `vertex()` and in `fragment()` (on `ALBEDO`
+and on `NORMAL`) of grass, flower cards and terrain, then reverted.
+Matching on the shaders' own literals alone misled: the three
+interleaved-gradient-noise constants (0.0671, 0.00584, 52.98) are in
+Godot's shadow filtering too, so every lit pipeline "matched" the grass.
+
+All graphics stages run as wave64. None spill (scratch 0). VGPRs; ISA
+size per stage:
+
+| material | depth / shadow pipelines (vertex · pixel) | lit, large (vertex · pixel) | lit, small (vertex · pixel) |
+|---|---|---|---|
+| grass blades | 3 × 32 · 8 VGPRs (2.4–2.7 KB · ~0.1 KB) | 64 · **168** VGPRs (6.2 · 51 KB) | 64 · **96** VGPRs (5.8 · 21 KB) |
+| flower cards | 4 × 48–56 · 16 (12 KB · 0.6 KB) | 56 · 168 (26 · 52 KB) | 56 · 96 (26 · 21 KB) |
+| terrain | 4 × 32 · 8 (5.3–5.6 KB · ~0) | 32 · 168 (12 · 72 KB) | 32 · 80 (11 · 42 KB) |
+| an untagged Godot material (boulders?) | | 56 · 168 (3.5 · 47 KB) | |
+
+Both lit variants carry the `ALBEDO` and `NORMAL` tags, so neither is
+the depth prepass. The likely explanation: Godot 4.7's Forward+ first
+builds an *ubershader* pipeline that reads its specialization constants
+at run time, then compiles a specialized one in the background and
+switches to it. The large variants would be the ubershaders, the small
+ones the specialized pipelines (constants folded, less than half the
+ISA; for grass and cards they were created later).
+
+**The frame draws the small blade variant** (RGP, Event timing grouped
+by state bucket, filtered by internal pipeline hash
+`0xfbc2076f5ad4511a`): its five `vkCmdDrawIndexedIndirect` calls have
+exactly the bench's blades per segment tier as instance counts. The large
+blade variant (`0x6c593b5119992853`) is not used. Durations include
+the trace's overhead (the frame took 3.2 ms traced vs ~1.88 ms in the
+bench), so only their ratios count:
+
+| tier (segments) | blades | colour pass | per blade |
+|---|---|---|---|
+| 16 (nearest) | 2,199 | 152 µs | 69 ns |
+| 5 | 9,602 | 254 µs | 26 ns |
+| 3 | 22,944 | 152 µs | 6.6 ns |
+| 2 | 33,429 | 121 µs | 3.6 ns |
+| 1 | 23,132 | 58 µs | 2.5 ns |
+| all | 91,306 | 737 µs summed | |
+
+The draws overlap: first to last is 627 µs. (RGP's state bucket rows
+show that span, not a sum, even in its "serialized" grouping: compare
+only per-event durations.) The two nearest tiers, 12 % of the blades,
+take 55 % of the blade colour draws: near blades cover many pixels, so
+the cost there is per pixel.
+
+Other events in the frame (same capture, same overhead):
+
+- **Grass depth-only pipeline** (`0xe0ca343a6f53e81d`, 8-VGPR pixel
+  shader): 37 / 87 / 69 / 41 / 16 µs per tier (nearest first), 251 µs
+  summed, early in the frame: the depth prepass. The blades cast no
+  shadows (`ShadowCastingDistance = 0` in `main.tscn` since the canopy
+  shadow took over, commit 3690379; the bench's `shadows` step measures
+  0.000 ms), and the other two grass depth pipelines
+  (`0x634d9082e383b0c0`, `0x789f9d864384b229`) draw nothing in this frame.
+- **The sky** (`vkCmdDraw(3, 1)`, a full-screen triangle; 64-VGPR pixel
+  shader, 8/16 waves; 665k pixels shaded): **255 µs**, tied with the 5-segment
+  blade tier (254 µs) as the frame's largest single draw. Not grass.
+- Instanced quads (`vkCmdDrawIndexed(6, 3300)`, likely the motes): 12 µs.
+  A chain of halving compute dispatches (HZB or bloom mips): ~10 µs.
+- RGP shows occupancy as waves of 16 per SIMD (64 VGPRs → 8/16), the
+  rule used above.
+
+Internal pipeline hashes in this capture, for RGP's filter box: grass
+depth `0xe0ca343a6f53e81d` (used), `0x634d9082e383b0c0`,
+`0x789f9d864384b229` (unused); cards lit `0xcf27304d98d0583b` (96) /
+`0x781ac857f4e1162a` (168); terrain lit `0x0806d7e7f571c658` (80) /
+`0xc5a6695be2f4591e` (168).
+
+What follows from it:
+
+- **168 VGPRs is Godot's lit pipeline, not ours.** Every lit material
+  lands there, including a plain one with a 3.5 KB vertex stage. The
+  depth and shadow passes, where our code runs without Godot's lighting,
+  need only 8–16 VGPRs in the pixel shader.
+- **Occupancy, from RADV's figure:** RADV reports the waves per SIMD a
+  shader allows on a scale of 32 (floor(1024 / VGPRs), at most 32; RDNA2
+  itself runs at most 16 waves per SIMD, so halve it). 168 VGPRs → 6/32
+  (3 of 16 waves), 96 → 10/32 (5 of 16), 80 → 12/32 (6 of 16). 128, 96,
+  80, 72 and 64 VGPRs are the steps for 4, 5, 6, 7 and 8 of 16. The
+  blades draw with 96, so the next wave needs 16 fewer VGPRs (80).
+- **Occupancy does not limit the blade pass: its arithmetic does.** RGP's
+  instruction timing for the costliest blade draw (5-segment tier, event
+  200; 77 of its 18,174 pixel waves sampled): ~1,530 instructions per
+  wave, 73 % of them VALU (85,855 of 117,964 in the sample), only ~29
+  memory loads. The largest single wait, `s_waitcnt vmcnt(0)` after an
+  `image_sample_l`, is 2.3 % of the shader's issue latency, the next
+  (after a `buffer_load_dword`) 1.5 %, and both are mostly hidden by other
+  waves' VALU work. Five waves per SIMD already hide the memory latency,
+  so cutting VGPRs for occupancy buys little. What helps is fewer VALU
+  instructions per pixel (the lighting terms, sections 1–5) or fewer
+  pixel waves.
+- **The blade pixel waves look less than half full** (estimate from
+  RGP's thread counts, not confirmed): event 200 runs 18,174 pixel waves
+  and 1,707 primitive waves for 556,631 threads; less ~64 threads per
+  primitive wave that leaves ~450k pixel threads, ~25 of 64 lanes per
+  wave (~39 %). The grass prepass (event 84) gives ~44 %, the sky's
+  full-screen triangle 100 % (665,168 threads in 10,422 waves). For an
+  ALU-bound shader a wave costs the same however few of its lanes are
+  used, so thin blades may pay for more than twice the pixels they
+  shade. RGP's *Average active lanes* column (Instruction timing,
+  Viewing Options) would confirm it.
+- The flower cards' vertex stage is the heaviest vertex stage here
+  (48–56 VGPRs, 12 KB of ISA in the depth passes, 26 KB in the lit one,
+  for a quad): their per-vertex setup, as "GPU-drive the flower cards
+  too" in `docs/todo.md` says. Its cost needs RGP's event timing.

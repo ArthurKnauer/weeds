@@ -9,3 +9,4 @@ __pycache__/
 docs/**/*.png
 # macOS Finder metadata, in any folder.
 .DS_Store
+*.rgp

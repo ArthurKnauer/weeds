@@ -18,7 +18,7 @@ namespace Meadow;
 /// same frame); with exit code 1 when the grass is over its
 /// <see cref="GrassBudgetMs"/>. `--bench-breakdown` adds steps that split
 /// the cost further (<see cref="AddBreakdown"/>): half render scale with and
-/// without the grass, unshaded blades, blades without one shading term each,
+/// without the grass, unshaded blades, blades without one shading term each, all blades opaque without the near fade,
 /// no flowers, an unshaded terrain and a lower soft-shadow filter. `--bench-quick` measures only with and
 /// without the grass (for sweeps such as <c>--segment-tiers</c>), still against its
 /// <see cref="GrassBudgetMs"/> on this GPU. `--bench-steps=unshaded,anisotropy`
@@ -69,6 +69,7 @@ public sealed class GrassBench
         ("Blade fuzz and rim", "fuzz", "BENCH_NO_FUZZ", "blade fuzz and rim"),
         ("Blade glints", "glints", "BENCH_NO_GLINTS", "blade glints"),
         ("Blade received shadows", "received", "BENCH_NO_RECEIVED_SHADOWS", "blade received shadows"),
+        ("Blade near fade", "nodiscard", "BENCH_NO_DISCARD", "blade near fade (all blades opaque, no discard)"),
     };
     private const string FlowersName = "Flowers";
     private const string TerrainName = "Terrain shading";

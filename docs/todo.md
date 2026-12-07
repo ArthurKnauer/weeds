@@ -44,6 +44,12 @@ same heading. Sky, sun, clouds and time of day have their own list:
 
 Measured, not applied (revisit if the trade-off changes):
 
+- [ ] **G-T1. No `discard` for fully visible blades** (2026-12-07): ~0 ms.
+  Bench step `nodiscard` (`BENCH_NO_DISCARD`, all blades opaque, no near
+  fade): −0.001 ms at 4x MSAA and 0.002 ms without when no blade fades.
+  The 0.009–0.015 ms it shows with the scene's near fade is the fading
+  blades' own cost, so a discard-free draw class would save nothing
+  (`docs/perf/2026-12-07-no-discard-ceiling`).
 - [ ] **No streak highlights** (`ANISOTROPY`): −0.085 ms. Removes the glossy
   streaks toward the sun, so it's an artistic choice.
 - [ ] **Cull edge-on blades** (G1): −0.047 ms. Thins the far field by 29 %.
@@ -73,25 +79,6 @@ baked data, per-pixel work moved to vertices (E1/E3 in
 post passes that skip at zero strength. Its SMAA → MSAA win doesn't hold
 for grass (E0: 4x MSAA shades blade pixels ~3x). What's left, in order:
 
-- [ ] **G-T1. No `discard` for fully visible blades.** The near-fade and
-  LOD dither's `discard` is compiled into the default `grass.gdshader`, so
-  every blade takes the late-Z path in the prepass, the opaque pass and
-  the shadow casters, not only the ~fading ones. Measured 2026-10-15 at
-  ~0.03 ms with the toggle off, when the grass cost 1.22 ms
-  (`docs/perf/2026-10-15-near-density-radius`); likely a larger share of
-  today's ~0.5 ms.
-  1. Ceiling first: a `BENCH_NO_DISCARD` define and bench step
-     (`GrassBench.StepNames`, `nodiscard`) that compiles the dither out.
-     Bench `--bench-steps=nodiscard` on the RX 6800. Stop here if it
-     saves < ~0.01 ms.
-  2. If it pays: the compute pass routes blades with `dither_keep == 1`
-     into MultiMeshes drawn with a variant without the dither (the shader
-     already compiles variants, see `GrassField.NearFadeCoverage`); dithering
-     blades keep the current shader. Doubles the indirect draws, so bench
-     the real split, not only the ceiling. Image should match pixel for
-     pixel.
-  3. Keep the alpha-to-coverage mode (`NEAR_FADE_COVERAGE`) working; it has
-     no `discard` but sits in the alpha pass.
 - [ ] **G-T2. Find the limiting unit per pass with Radeon GPU Profiler.**
   The bench says what a feature costs, not which unit limits it.
   1. Check that RGP captures work on Linux with RADV (Mesa's RGP trace

@@ -55,12 +55,12 @@ viewport's GPU time leaves out compute dispatched before it renders, so
 they are timed with GPU timestamps and added (`grass compute` line).
 Add `--msaa=4x`, `--screen-aa=smaa` or `--render-scale=1.5` to measure other
 antialiasing (the budget only applies to the project's own).
-`--bench-breakdown` adds eleven steps to find what to optimise: half render
+`--bench-breakdown` adds twelve steps to find what to optimise: half render
 scale with and without the grass (how much of the grass cost goes with
 the pixels), unshaded blades (the
 lighting's cost; Godot can't draw only the depth prepass), blades without
 anisotropy, transmission, fuzz and rim, or glints, or receiving no
-shadows (each through a `BENCH_*` shader define), no flowers, an unshaded terrain, and the directional
+shadows, all blades opaque without the near fade's discard (each through a `BENCH_*` shader define), no flowers, an unshaded terrain, and the directional
 soft-shadow filter at quality 1 instead of the project's 3.
 On the M5 a run's with-grass frame can drift by up to 1.6 ms between its
 start and end (GPU clock state), which moves every step: compare runs whose
@@ -69,7 +69,7 @@ two baselines agree (docs/perf/2026-10-22-fuzz-linear-sky).
 `--bench-steps=unshaded,anisotropy` only the named steps (between with and
 without the grass and with it again; names in `GrassBench.StepNames`:
 `shadows`, `canopy`, `wind`, `fade`, `tufts`, `occlusion`, `shafts`,
-`halfscale`, `unshaded`, `anisotropy`, `transmission`, `fuzz`, `glints`, `received`,
+`halfscale`, `unshaded`, `anisotropy`, `transmission`, `fuzz`, `glints`, `received`, `nodiscard`,
 `flowers`, `terrain`, `shadowfilter`, `bloom`; `bloom` hides the bloom (scripts/Bloom.cs) only
 when named, as it is no part of the grass);
 `--segment-tiers=10@6,4@25,2` (segments@end m, …, segments) and

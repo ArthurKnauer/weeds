@@ -13,6 +13,12 @@ shader_type spatial;
 // The BENCH_NO_* defines (here and in grass_shading.gdshaderinc) each drop
 // one shading term for the breakdown; none of them is set in the game.
 // BENCH_NO_RECEIVED_SHADOWS: the blades receive no shadows (they still cast).
+// BENCH_NO_DISCARD: every blade drawn opaque, without the near fade (no dither
+// discard, no MSAA coverage, so no alpha pass and no prepass alpha test): the
+// most a discard-free draw for fully visible blades could save (docs/todo.md G-T1).
+#ifdef BENCH_NO_DISCARD
+#undef NEAR_FADE_COVERAGE
+#endif
 #ifdef BENCH_UNSHADED
 #ifdef NEAR_FADE_COVERAGE
 render_mode unshaded, cull_disabled, world_vertex_coords, alpha_to_coverage, depth_prepass_alpha;
@@ -232,7 +238,7 @@ void fragment() {
 #ifdef NEAR_FADE_COVERAGE
 	// The share of MSAA samples covered: a see-through blade (none without MSAA).
 	ALPHA = v_dither_keep;
-#else
+#elif !defined(BENCH_NO_DISCARD)
 	// Interleaved gradient noise (Jimenez 2014): an even screen-space threshold in [0, 1).
 	if (v_dither_keep < 1.0 && v_dither_keep <= fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
 		discard;

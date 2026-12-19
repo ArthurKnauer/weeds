@@ -38,6 +38,22 @@ layout(set = 0, binding = 14) uniform sampler3D curl_texture;
 
 vec2 profile_size;
 
+// Meadow patch (distance LOD): the view raymarch's footprint at the sample being taken (m: the width a raymarch texel
+// covers there), 0 = full detail (shadow map, skybox, sample points). light_transmittance() keeps the view sample's.
+// noise_texels = noise_texture's size, to measure the footprint in its texels.
+float sample_footprint = 0.0;
+float noise_texels = 1.0;
+
+// Meadow patch (distance LOD): 1 while the detail noise's texels are larger than the footprint, fading to 0 between
+// detail_fade_start and detail_fade_end footprint widths per texel (params.lod.xy; end <= start: no fade). Finer
+// detail than the footprint can't be resolved and only aliases (the far clouds' flicker at the horizon).
+float detail_lod_fade(float detail_noise_scale) {
+	if (sample_footprint <= 0.0 || params.lod.y <= params.lod.x) {
+		return 1.0;
+	}
+	return 1.0 - smoothstep(params.lod.x, params.lod.y, sample_footprint * noise_texels / detail_noise_scale);
+}
+
 // std140, 1296 bytes (SunshineClouds3.gd's lights_buffer), at the offsets noted here. Radiances in scene units.
 layout(set = 0, binding = 26, std140) uniform Lights {
 	int directional_count; // 0
@@ -158,7 +174,9 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 	if (dimensional_profile <= 0.0) {
 		return 0.0;
 	}
-	float curl_amount = layer.curl_strength * profile.b;
+	// Meadow patch (distance LOD): detail and curl fade out together with the footprint; at 0 neither is read.
+	float lod_fade = detail_lod_fade(layer.detail_noise_scale);
+	float curl_amount = layer.curl_strength * profile.b * lod_fade;
 	if (apply_curl && curl_amount > 0.0) {
 		for (int i = 0; i < params.curl_iterations; i++) {
 			vec3 flow = textureLod(curl_texture, (p - layer.curl_noise_offset) / layer.curl_noise_scale, 0.0).rgb * 2.0 - 1.0;
@@ -171,7 +189,7 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 	// the cut so it reshapes the surface. detail_power masks it by shape (0 at the base surface, 1 in puff cores):
 	// at 1 detail keeps to the soft spans between puffs, at 0 it's everywhere. The mask is <= 1, so detail_reach
 	// still bounds it.
-	float detail_strength = layer.detail_strength * profile.g;
+	float detail_strength = layer.detail_strength * profile.g * lod_fade; // Meadow patch (distance LOD): * lod_fade.
 	float detail_reach = detail_strength * (1.0 - params.noise_mean) / params.noise_deviation * dimensional_profile;
 	if (cloud_noise_composite + detail_reach <= threshold) {
 		return 0.0;
@@ -455,6 +473,13 @@ void main() {
 
 	vec2 jitter = vec2(pcg3d(uvec3(uvec2(pixel), params.frame)).xy) * (1.0 / 4294967296.0);
 	max_distance = min(max_distance, planet_surface_distance(ray_origin, ray_direction));
+	// Meadow patch (distance LOD): the angle a raymarch texel covers along this ray (the next full-res pixel row's ray,
+	// times the raymarch divisor); the footprint at distance t is t times it.
+	vec3 unused_origin;
+	vec3 next_row_direction;
+	camera_ray(pixel + ivec2(0, 1), unused_origin, next_row_direction);
+	float texel_angle = distance(next_row_direction, ray_direction) * float(params.raymarch_resolution);
+	noise_texels = float(textureSize(noise_texture, 0).x);
 	// Each layer's ray stretches (two per layer for spherical shells; enter > exit on a miss). LAYER_COUNT is constant,
 	// so these loops unroll and the arrays stay in registers.
 	float layer_enter[MAX_LAYERS * 2];
@@ -521,9 +546,16 @@ void main() {
 		}
 		// Distance based step (Nubis Evolved).
 		float coarse_step = clamp(params.near_step_size + params.far_step_size_offset * t / params.step_adjustment_distance, params.near_step_size, params.near_step_size + params.far_step_size_offset);
-		float step_size = min(in_cloud ? min(params.cloud_step_size, coarse_step) : coarse_step, span_end - t);
+		// Meadow patch (distance LOD): both steps grow to step_footprints footprints where that's longer, so far rays
+		// reach as far in max_steps as the pixels resolve instead of running out at varying points. At
+		// step_footprints = 0 these are upstream's steps.
+		float min_step = t * texel_angle * params.lod.z;
+		float cloud_step = max(params.cloud_step_size, min_step);
+		coarse_step = max(coarse_step, min_step);
+		float step_size = min(in_cloud ? min(cloud_step, coarse_step) : coarse_step, span_end - t);
 		float sample_t = t + step_size * jitter.x;
 		vec3 p = ray_origin + ray_direction * sample_t;
+		sample_footprint = sample_t * texel_angle; // Meadow patch (distance LOD).
 
 		float dimensional_profile;
 		float height_fraction;
@@ -532,7 +564,7 @@ void main() {
 		if (!in_cloud && extinction > 0.0) {
 			in_cloud = true;
 			empty_samples = 0;
-			if (step_size > params.cloud_step_size) {
+			if (step_size > cloud_step) { // Meadow patch (distance LOD): the grown cloud step, was cloud_step_size.
 				// Found cloud with a coarse step: march this step again at the cloud step size.
 				continue;
 			}
@@ -552,7 +584,9 @@ void main() {
 		// whole rays (e.g. taken at a wisp in the planet's shadow).
 		vec3 point = atmosphere_position(p);
 		float r = length(point);
-		float ms_shape = clamp((dimensional_profile * step_size - 0.1) / 0.9, 0.0, 1.0) * pow(coverage, 0.25)
+		// Meadow patch (distance LOD): shaped at most at cloud_step_size (as the skybox does), so grown steps don't
+		// brighten far clouds.
+		float ms_shape = clamp((dimensional_profile * min(step_size, params.cloud_step_size) - 0.1) / 0.9, 0.0, 1.0) * pow(coverage, 0.25)
 				* pow(height_fraction, params.multiple_scattering_height_power);
 		vec3 light_energy = vec3(0.0);
 		for (int l = 0; l < lights.directional_count; l++) {

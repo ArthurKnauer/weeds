@@ -108,6 +108,12 @@ untuned defaults.
   200` does. A Godot editor opened before the addon arrived rewrites the
   cache without them on every C# build ("Could not find type
   SunshineCloudsGD"): restart the editor once.
+- **Shader changes need a reimport.** The addon loads its `.glsl` as
+  imported `RDShaderFile`s (`.godot/imported`). A game run with `--path`
+  doesn't reimport, so an edited shader has no effect until
+  `--headless --import` (or the editor) reimports it. Editing only a
+  `.glslinc` doesn't trigger the reimport of the `.glsl` files that include
+  it: touch those too. Check the import log for compile errors.
 - **Headless editor runs re-save open scripts.** They rewrite the scripts
   open in the editor's layout (here `GrassField.cs`, `SunGlobals.cs`) with
   tab indentation. Whitespace only: check `git diff -w` and don't commit
@@ -151,6 +157,7 @@ without grass, GPU median ms (two runs each, noise ≤ 0.003 ms):
 | photo | 1.310 / 1.310 | 0.22 |
 | SunshineClouds2 (ours) | 3.035 / 3.036 | 1.94 |
 | SunshineClouds3, its defaults + ours | 5.342 / 5.339 | 4.25 |
+| the same with our distance LOD (2026-12-20) | 3.430 / 3.429 | 2.34 |
 
 One run per setting, from its defaults (frame without grass):
 
@@ -184,6 +191,15 @@ One run per setting, from its defaults (frame without grass):
   noise and far rays run out of `max_steps` at varying points. Tailfin drops
   the fine octaves and softens the edge with distance (`moisture()`'s
   `lod`).
+- **Distance LOD** (our patch, 2026-12-20, `VENDOR.md`): detail and curl
+  fade out with the pixel's footprint, and the view steps grow to it
+  (`detail_fade_start` / `detail_fade_end` / `step_footprints` under
+  Quality; `step_footprints=0,detail_fade_end=0` is upstream's march). It
+  saves 1.9 ms with the image almost unchanged. The far clouds' per-frame
+  noise is not lower, though (measured on frame sequences: it comes from
+  the sampling over the base noise, not the detail). Whether the flicker
+  in motion is gone is for the user to see
+  (`docs/perf/2026-12-20-clouds3-distance-lod/notes.md`).
 
 Look, untuned: puffy tops, flat dark bases and a deck towards the horizon,
 more cloud-like than our SunshineClouds2 setup; the photo cards still win

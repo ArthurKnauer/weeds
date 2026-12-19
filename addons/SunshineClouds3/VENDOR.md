@@ -23,4 +23,17 @@ above.
 
 ## Our changes
 
-None yet.
+Each is marked "Meadow patch" in the code.
+
+- **Distance LOD** (2026-12-20, `docs/perf/2026-12-20-clouds3-distance-lod/`).
+  The view raymarch measures its footprint at each sample: the width a
+  raymarch texel covers there. Detail noise and curl fade out with it
+  (`detail_fade_start` / `detail_fade_end`, in footprints per detail-noise
+  texel, default 1 / 8), and the cloud and coarse steps grow to
+  `step_footprints` footprints (default 1; 0 = upstream's steps). The
+  multiple-scattering shape is clamped at `cloud_step_size`, as in the
+  skybox. Files: `Compute/SunshineClouds3Raymarch.glsl` (`sample_footprint`,
+  `detail_lod_fade()`, `sample_layer_density()`, the raymarch's main),
+  `Compute/SunshineClouds3Common.glslinc` (`params.lod` at 192, formerly
+  `reserved_192`), `SunshineClouds3.gd` (the three settings under Quality,
+  encoded at 192–200). The cloud frame went from 5.34 to 3.43 ms.

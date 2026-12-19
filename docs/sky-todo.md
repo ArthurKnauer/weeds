@@ -135,6 +135,24 @@ Roughly in order; each step is usable on its own.
      (distance × angle per pixel): fade the detail noise (and the curl
      warp) out, let the in-cloud step grow with distance. Should also save
      time. Check: the user sees no flicker at the horizon.
+     *Done 2026-12-20; the user checked the horizon in motion: looks okay*
+     (`docs/perf/2026-12-20-clouds3-distance-lod/notes.md`, "Distance LOD"
+     in `VENDOR.md`). Footprint = distance × the angle of a raymarch
+     texel. Detail and curl fade from 1 to 8 footprints per detail texel
+     (`detail_fade_start` / `_end`), both steps grow to 1 footprint
+     (`step_footprints`). Cloud frame 5.345 → 3.432 ms (cost over a clear
+     sky 4.26 → 2.34 ms; detail fade alone −0.17 ms, the steps the rest);
+     the grass 0.485 → 0.508 ms, within budget. The images barely differ:
+     a slightly softer far deck, nothing near the camera. Measured from
+     frame sequences (`--write-movie`, still camera), the per-frame noise
+     of the far clouds doesn't drop: it comes from the sampling (jitter,
+     a random pixel per 2×2 block) over the base noise, whose 130 m texels
+     are ~3 per footprint at the horizon, not from the detail. Tailfin's
+     wider edge (the cut averaged over the footprint) cut that noise by
+     9–26 % but filled the gaps between far clouds (opaque haze at 0.32/m
+     over a grazing path), so it was dropped. If flicker shows up again:
+     average opacity rather than density at the horizon, or steadier
+     sampling there (step 5).
   2. **Ambient from our sky.** Without its atmosphere SunshineClouds3's sky
      light is a fixed fraction of the sun's irradiance
      (`Compute/SunshineClouds3Resolve.glsl`, `sky_light`), so the clouds

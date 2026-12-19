@@ -248,6 +248,15 @@ const SET_INPUT_COUNT := 9 + VIEW_TEXTURES
 @export_range(100.0, 200000.0, 1.0, "or_greater") var max_distance : float = 150000.0
 ## Traces one random pixel per N x N block each frame; the resolve reconstructs at full resolution.
 @export_enum("Full:1", "Half:2", "Quarter:4") var raymarch_resolution : int = 2
+# Meadow patch (distance LOD): less detail with distance, by the footprint (the width a raymarch texel covers at a
+# view sample: distance x the texel's angle).
+## Footprint, in detail-noise texels, where the detail noise (and curl) start to fade out with distance.
+@export_range(0.0, 64.0, 0.1, "or_greater") var detail_fade_start : float = 1.0
+## Footprint, in detail-noise texels, where detail and curl are gone (neither is read). At or below the start: no fade.
+@export_range(0.0, 64.0, 0.1, "or_greater") var detail_fade_end : float = 8.0
+## View steps are at least this many footprints long, in cloud (where cloud_step_size is shorter) and in empty air.
+## 0 = the steps as set above at any distance.
+@export_range(0.0, 8.0, 0.05, "or_greater") var step_footprints : float = 1.0
 
 @export_group("Accumulation")
 ## Weight of the new frame when blending with the history. 1 = no accumulation.
@@ -2071,6 +2080,10 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		_encode_mat4(params_bytes, 0, projection.inverse())
 		_encode_mat4(params_bytes, 64, Projection(cam_transform))
 		_encode_mat4(params_bytes, 128, state.prev_view_projections[view] if history_valid else view_projection)
+		# Meadow patch (distance LOD), at the formerly reserved 192.
+		params_bytes.encode_float(192, detail_fade_start)
+		params_bytes.encode_float(196, detail_fade_end)
+		params_bytes.encode_float(200, step_footprints)
 		params_bytes.encode_u32(204, state.frame & 0x7FFFFFFF)
 		_encode_vec4(params_bytes, 208, cam_transform.origin - get_planet_center(), 1.0 if spherical_planet else 0.0)
 		params_bytes.encode_u32(224, size.x)

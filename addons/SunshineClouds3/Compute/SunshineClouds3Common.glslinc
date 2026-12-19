@@ -16,7 +16,8 @@ layout(set = 0, binding = 3, std140) uniform Params {
 	mat4 inv_projection; // 0
 	mat4 camera_to_world; // 64
 	mat4 prev_view_projection; // 128, world -> previous frame clip space
-	vec3 reserved_192; // 192
+	// Meadow patch (distance LOD), was reserved: x, y = detail_fade_start, detail_fade_end; z = step_footprints.
+	vec3 lod; // 192
 	uint frame; // 204
 	vec4 planet; // 208, xyz = the camera's offset from the planet centre (m), w = 1 spherical, 0 flat
 	uvec2 screen_size; // 224

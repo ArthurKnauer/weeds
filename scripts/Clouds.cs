@@ -13,13 +13,18 @@ public enum CloudMode
     Volumetric,
     /// <summary>A clear sky.</summary>
     None,
+    /// <summary>Ray-marched volumetric clouds, SunshineClouds3 (<c>addons/SunshineClouds3</c>, vendored;
+    /// being evaluated against SunshineClouds2, <see cref="VolumetricClouds3"/>). Last, so the
+    /// values saved for the other modes stay as they were.</summary>
+    Volumetric3,
 }
 
 /// <summary>
 /// Picks the cloud system, so each can be compared with the others or left
 /// out: one mode is shown, the others draw and cost nothing.
-/// `-- --clouds=photo|volumetric|none` picks one at startup;
-/// `-- --volumetric=property=value,…` sets volumetric settings (numbers, or true / false).
+/// `-- --clouds=photo|volumetric|volumetric3|none` picks one at startup;
+/// `-- --volumetric=property=value,…` sets volumetric settings (numbers, or true / false),
+/// `-- --volumetric3=…` SunshineClouds3's (<see cref="VolumetricClouds3"/>).
 ///
 /// The volumetric clouds are SunshineClouds2's driver node and compositor
 /// effect, made the first time the mode is picked (the addon is GDScript and
@@ -46,6 +51,7 @@ public partial class Clouds : Node
     private CloudMode _mode = CloudMode.Photo;
     private Node? _driver;
     private CompositorEffect? _effect;
+    private readonly VolumetricClouds3 _volumetric3 = new();
 
     /// <summary>The volumetric clouds' settings changed from their defaults, by property:
     /// kept here so they can be tuned (and loaded) before the clouds exist.</summary>
@@ -102,21 +108,31 @@ public partial class Clouds : Node
         }
         if (CommandLine.Value("--volumetric") is string settings)
             SetVolumetricFromCommandLine(settings);
+        if (CommandLine.Value("--volumetric3") is string settings3)
+            _volumetric3.SetFromCommandLine(settings3);
         Photo.Sun = Sun;
         Apply();
     }
 
     public override void _Process(double delta)
     {
+        if (_mode == CloudMode.Volumetric3)
+            _volumetric3.Update(SunEnergyMultiplier());
         if (_driver == null || _mode != CloudMode.Volumetric)
             return;
         // The addon samples its noise at scene position minus this offset: minus the
         // floating origin keeps the clouds put in the world when the origin shifts.
         Vector2I origin = WorldOrigin.Offset;
         _driver.Set(OriginOffset, new Vector3(-origin.X, 0f, -origin.Y));
+        _driver.Set(PowerMultiplier, SunEnergyMultiplier());
+    }
+
+    /// <summary>The whole sun's energy over the tracked light's.</summary>
+    private float SunEnergyMultiplier()
+    {
         float sun = Sun.LightEnergy;
         float total = CanopyShadow?.TotalEnergy ?? sun;
-        _driver.Set(PowerMultiplier, sun > 0f ? total / sun : 1f);
+        return sun > 0f ? total / sun : 1f;
     }
 
     private void Apply()
@@ -129,6 +145,10 @@ public partial class Clouds : Node
             _effect.Enabled = volumetric;
         if (_driver != null)
             _driver.ProcessMode = volumetric ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+        bool volumetric3 = _mode == CloudMode.Volumetric3;
+        if (volumetric3 && !_volumetric3.Created)
+            _volumetric3.Create(this, Camera, Sun);
+        _volumetric3.Show(volumetric3);
     }
 
     private void SetVolumetricFromCommandLine(string settings)

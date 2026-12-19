@@ -158,6 +158,35 @@ public partial class TestRunner
         }
     }
 
+    [Test("SunshineClouds3 settings we change name properties of the vendored addon")]
+    private static void Volumetric3DefaultsNameAddonSettings()
+    {
+        // Guards updates of addons/SunshineClouds3: a renamed setting would silently do nothing
+        // (its own atmosphere back on over our sky, say).
+        var names = new Dictionary<string, HashSet<string>>();
+        foreach (string key in VolumetricClouds3.OurDefaults.Keys)
+        {
+            var (script, property) = VolumetricClouds3.Target(key);
+            if (!names.TryGetValue(script, out var declared))
+            {
+                declared = new HashSet<string>();
+                foreach (Godot.Collections.Dictionary p in GD.Load<Script>(script).GetScriptPropertyList())
+                    declared.Add(p["name"].AsString());
+                names[script] = declared;
+            }
+            Check(declared.Contains(property), $"'{key}': {script} has no property '{property}'");
+        }
+    }
+
+    [Test("SunshineClouds3 command-line values parse as numbers, flags and colours")]
+    private static void Volumetric3ParsesValues()
+    {
+        Check(VolumetricClouds3.ParseValue("0.5") is Variant n && n.VariantType == Variant.Type.Float && Mathf.IsEqualApprox(n.AsSingle(), 0.5f), "0.5 must be a number");
+        Check(VolumetricClouds3.ParseValue("false") is Variant b && b.VariantType == Variant.Type.Bool && !b.AsBool(), "false must be a flag");
+        Check(VolumetricClouds3.ParseValue("#ff8000") is Variant c && c.VariantType == Variant.Type.Color && c.AsColor().IsEqualApprox(new Color(1f, 128f / 255f, 0f)), "#ff8000 must be a colour");
+        Check(VolumetricClouds3.ParseValue("soft") == null, "a word must not parse");
+    }
+
     [Test("Volumetric cloud settings default to the addon's, bar ours")]
     private static void VolumetricSettingsDefaults()
     {

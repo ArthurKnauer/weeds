@@ -1,4 +1,4 @@
-# Volumetric clouds (SunshineClouds2): integration and findings
+# Volumetric clouds (SunshineClouds2, SunshineClouds3): integration and findings
 
 State on 2026-10-20. SunshineClouds2 is in the project as a third cloud
 mode, next to the photo clouds, to be evaluated. Background and the wider
@@ -116,6 +116,79 @@ untuned defaults.
   default values without an instance, which is how `Clouds` gets the
   addon's defaults; it works only in editor builds, so an exported game
   falls back to reading a live instance.
+
+## SunshineClouds3 (being evaluated, 2026-12-19)
+
+The same author's rewrite (`addons/SunshineClouds3/`, vendored unchanged at
+`6d2d09a`, MIT, early: one upstream commit; needs Godot 4.8). It is a fourth
+cloud mode, `--clouds=volumetric3` (`scripts/VolumetricClouds3.cs`), wired
+as SunshineClouds2 is: effect in the camera's compositor, the driver made at
+run time, floating origin and split sun handed over each frame.
+`--volumetric3=key=value,…` sets its settings (`layer.`, `light.`,
+`driver.` prefixes; numbers, true / false, #rrggbb). Not in F7 yet.
+
+What it has over SunshineClouds2 (from its code): Beer-Lambert along the
+view ray, ambient from sky and ground through the cloud above and below a
+sample (Hillaire 2016), interlaced tracing with reprojection that follows
+camera and wind, adaptive steps that re-march a coarse hit, cloud shadows,
+a coarse cloud pass into the environment sky, no motion vectors needed.
+It still marches toward the sun at every sample.
+
+Our defaults (`VolumetricClouds3.OurDefaults`, guarded by a test against
+upstream renames): its atmosphere and skybox off (`sky.gdshader` is the
+atmosphere), the sun's colour not driven by it (our presets own it),
+screen-space shadows (the projector mode needs an engine build with light
+projectors), wind on. Without its atmosphere its sky light is a fixed
+fraction of the sun's irradiance (a clear midday sky), so the clouds are
+grey-neutral under a warm evening sky: to be fed from our sky.
+
+Cost, `--bench=5 --bench-quick`, RX 6800, Godot 4.8, default view, frame
+without grass, GPU median ms (two runs each, noise ≤ 0.003 ms):
+
+| clouds | frame | over none |
+|---|---|---|
+| none | 1.092 / 1.091 | |
+| photo | 1.310 / 1.310 | 0.22 |
+| SunshineClouds2 (ours) | 3.035 / 3.036 | 1.94 |
+| SunshineClouds3, its defaults + ours | 5.342 / 5.339 | 4.25 |
+
+One run per setting, from its defaults (frame without grass):
+
+| change | frame |
+|---|---|
+| `interlace=4` (a quarter of the pixels traced per frame; default half) | 4.672 |
+| `interlace=8` | 4.526 |
+| `raymarch_resolution=4` (quarter; default half) | 4.440 |
+| `cloud_shadows=false` | 5.280 |
+| `light.shadow_samples=2` (default 4) | 4.338 |
+| `max_steps=200` (default 600) | 3.860 |
+| `coverage=0.45` (default 0.611) | 4.780 |
+| `layer.enabled=false` (no clouds at all) | 2.017 |
+| the same with `cloud_shadows=false` | 2.016 |
+| `interlace=8,raymarch_resolution=4,max_steps=200,light.shadow_samples=2` | **2.693** (1.60 over none) |
+| `interlace=4,max_steps=200,light.shadow_samples=2` | 2.860 |
+
+- **About 0.93 ms is fixed**: with no cloud layer and no shadows it still
+  costs that much, in its full-resolution passes. Half of SunshineClouds2's
+  whole cost before a cloud is marched; the first thing to profile.
+- The march itself scales with steps and sun samples far more than with the
+  share of pixels traced.
+- The cheap combination looks almost the same in a still frame, but not in
+  motion: the far clouds at the horizon flicker like nearest-neighbour
+  aliasing (seen by the user in the running game, 2026-12-19); the clouds
+  overhead are mostly fine. Not fixed: the evaluation continues with its
+  defaults (4.25 ms), where the far clouds still flicker, less.
+  Likely cause (from the code, not tested): every noise is sampled at
+  mip 0 at any distance (`sample_density`), and inside a cloud the step is
+  `cloud_step_size` (10 m) at any distance, so far clouds undersample fine
+  noise and far rays run out of `max_steps` at varying points. Tailfin drops
+  the fine octaves and softens the edge with distance (`moisture()`'s
+  `lod`).
+
+Look, untuned: puffy tops, flat dark bases and a deck towards the horizon,
+more cloud-like than our SunshineClouds2 setup; the photo cards still win
+on light (warm backlit rims). Our motes draw in front of the clouds, as they
+should.
 
 ## Next
 

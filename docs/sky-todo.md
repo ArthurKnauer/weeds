@@ -93,6 +93,89 @@ Roughly in order; each step is usable on its own.
   Connecting it to the atmosphere: `docs/sky-research.md` → "Atmosphere and
   clouds: how independent?" (feed its ambient, switch off its ground haze,
   drive `origin_offset`).
+  **2026-12-19:** SunshineClouds3 (the same author's rewrite, Godot 4.8)
+  vendored and wired as `--clouds=volumetric3`; looks more cloud-like than
+  our SunshineClouds2 setup but costs 4.25 ms at its defaults (SunshineClouds2
+  1.94 ms, photo 0.22 ms), and the far clouds at the horizon flicker in
+  motion. Numbers, settings and findings: `docs/volumetric-clouds.md` →
+  "SunshineClouds3". Chosen as the base to improve with Tailfin's ideas
+  (next item) instead of porting Tailfin whole.
+- [ ] **SunshineClouds3: improvements from Tailfin.** Tailfin
+  (https://github.com/felixpy/tailfin, MIT, three.js WebGPU, read on
+  2026-12-19) has the best real-time cloud lighting we found; its cloud code
+  is in `src/atmosphere/clouds/` (TSL shader code in TypeScript, well
+  commented). Port its ideas, not its code, into our copy of SunshineClouds3
+  (`addons/SunshineClouds3/`, vendored unchanged at `6d2d09a`). Mark each
+  patch in the code ("Meadow patch", as in SunshineClouds2) and list it in
+  its `VENDOR.md` → "Our changes".
+  Setup: Godot 4.8 at
+  `~/projects/Godot_v4.8/Godot_v4.8-stable_mono_linux_x86_64/Godot_v4.8-stable_mono_linux.x86_64`.
+  Our wiring and defaults are in `scripts/VolumetricClouds3.cs`
+  (`OurDefaults`: its atmosphere and skybox off, screen-space shadows);
+  `--volumetric3=key=value,…` sets any setting for a run. Measure each step
+  as a performance change (`CLAUDE.md`): `--bench=5 --bench-quick
+  --clouds=volumetric3`, frame without grass against `--clouds=none`
+  (baseline 2026-12-19: 5.34 vs 1.09 ms), two runs before and after, and
+  before/after screenshots with `--clouds=volumetric3`. Bench and
+  screenshots are still frames: flicker and smearing need the user to look
+  in motion (give them the launch command, without `--background`). A
+  Godot editor open while the addon's files change drops its GDScript
+  classes from the class cache on the next C# build ("Could not find type
+  CloudLayer"): ask the user to restart it. Steps, each usable on its own:
+  1. **Less detail with distance** (the horizon flicker). `sample_density`
+     in `Compute/SunshineClouds3Raymarch.glsl` reads every noise at mip 0
+     at any distance, and inside a cloud the march steps
+     `cloud_step_size` (10 m) at any distance, so far clouds alias and far
+     rays run out of `max_steps` at varying points. Tailfin
+     (`cloud-scattering.ts`, `moisture()` and its `lod` argument) fades out
+     the fine octaves and widens the edge smoothstep as the distance grows;
+     its march (`cloud-raymarch-shader.ts`) grows the step in empty air
+     and re-marches only the stretch where a coarse step crossed a
+     boundary. Do the same with the pixel's footprint at the sample
+     (distance × angle per pixel): fade the detail noise (and the curl
+     warp) out, let the in-cloud step grow with distance. Should also save
+     time. Check: the user sees no flicker at the horizon.
+  2. **Ambient from our sky.** Without its atmosphere SunshineClouds3's sky
+     light is a fixed fraction of the sun's irradiance
+     (`Compute/SunshineClouds3Resolve.glsl`, `sky_light`), so the clouds
+     stay grey-neutral under a warm evening sky. First, without a shader
+     change: set `ambient_color`, `ground_color` and `ambient_energy` each
+     frame from the sky preset's colours in `VolumetricClouds3.Update`.
+     Then as Tailfin does (`cloud-scattering.ts`, `cloudRadiance`): sky
+     colour from cloud base to top by height, times the sample's sky
+     visibility, plus ground bounce.
+  3. **Multiple scattering.** SunshineClouds3 adds one empirical term
+     (`ms_volume` × `secondary_phase` in the raymarch's light loop).
+     Tailfin's `cloudPhase` and `cloudRadiance` use three orders: a
+     three-lobe single-scattering phase (g 0.83 clamped, 0.44, −0.33), a
+     broader second order (g 0.3), an isotropic third, each with a softer
+     extinction (`exp(-1.32 τ)` direct, `exp(-0.34 τ)` scattered).
+     FableFlight (https://github.com/FableFlightTeam/FableFlight, MIT,
+     `src/shaders/clouds.wgsl`, `cloud_glow`) adds a glow term so backlit
+     thick cloud doesn't go grey. The aim is the photo cards' warm backlit
+     rims; compare against them in screenshots.
+  4. **A lighting cache instead of the sun march per sample**
+     (`light_transmittance`; 4 samples by default, 2 saved ~1 ms). Tailfin
+     (`cloud-volume.ts`, `cloud-window.ts`) keeps the density and the
+     sun's transmittance in 3D grids that move with the camera without
+     shifting their contents (near 256×256×56 at 160 m, far 208×208×32 at
+     1.2 km; the sun path 18 steps, each 26 % longer), recomputed only
+     when the weather or the sun changes and only for strips that scroll
+     in; each view sample adds one short sun sample (52 m) for the fine
+     detail. Tailfin relights the whole grid on any sun change; ours moves
+     with the time of day, so relight a slice per frame and blend. Gives
+     long shadows between towers and the cloud-shadow map (item above)
+     almost for free. The largest step; plan it first.
+  5. **Sturdier frame reuse**, only if the cheap interlaced settings are
+     wanted again (`interlace=8,raymarch_resolution=4` flickers at the
+     horizon in motion). Tailfin's `cloud-resolve-shader.ts`: a bicubic
+     resolve that keeps its negative lobes (wisps stay sharp), the four
+     central history texels must agree on visibility, reprojection at the
+     opacity-weighted cloud depth, history dropped on camera cuts.
+  Also open, not from Tailfin: about 0.93 ms of SunshineClouds3's cost is
+  fixed (with no cloud layer and no shadows: 2.02 vs 1.09 ms), in its
+  full-resolution passes. Profile it (`docs/rgp-profiling.md`,
+  `tools/rgp_read.py`) before or alongside step 1.
 - [ ] **Photo cards far, volumetric near.** Volumetric clouds overhead and
   to the middle distance, the photo cards' far bands beyond; match colour,
   haze and coverage at the hand-over. Options for photo fidelity with

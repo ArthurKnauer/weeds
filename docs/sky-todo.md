@@ -190,10 +190,18 @@ Roughly in order; each step is usable on its own.
      resolve that keeps its negative lobes (wisps stay sharp), the four
      central history texels must agree on visibility, reprojection at the
      opacity-weighted cloud depth, history dropped on camera cuts.
-  Also open, not from Tailfin: about 0.93 ms of SunshineClouds3's cost is
-  fixed (with no cloud layer and no shadows: 2.02 vs 1.09 ms), in its
-  full-resolution passes. Profile it (`docs/rgp-profiling.md`,
-  `tools/rgp_read.py`) before or alongside step 1.
+  **Fixed overhead** (not from Tailfin; profiled 2026-12-20 with RGP,
+  `docs/perf/2026-12-20-clouds3-fixed-overhead/notes.md`): 0.93 ms with no
+  cloud layer and no shadows (2.017 vs 1.090 ms), half of it the MSAA
+  handling (0.48 ms with MSAA off). Per pass (capture, ms): the resolve
+  0.60 (full res; its MSAA version has 256 VGPRs, 2 waves per SIMD, and
+  no early-out), raymarch interlace pass 2 0.21 (reprojection, a chain of
+  dependent fetches), the MSAA composite 0.11 (two per-sample full-screen
+  draws), the transparent pass after it +0.12. Fixes, by saving: the
+  resolve's far-surface branch into its own pass (~0.2–0.3 ms), MSAA
+  depth read once with a constant sample count (~0.1–0.15), composite
+  only where needed with `gl_SampleMask` (~0.05–0.1), raymarch pass 2
+  folded into the resolve (≤ 0.2), all passes skipped with no layer.
 - [ ] **Photo cards far, volumetric near.** Volumetric clouds overhead and
   to the middle distance, the photo cards' far bands beyond; match colour,
   haze and coverage at the hand-over. Options for photo fidelity with

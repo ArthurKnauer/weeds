@@ -1,13 +1,13 @@
 # Endless Meadow
 
 An endless, wind-swept field of grass at golden hour, explorable in first person.
-Godot 4.7 (.NET), Forward+ renderer. The only external assets are photographed
+Godot 4.8 (.NET), Forward+ renderer. The only external assets are photographed
 clouds and tansy, preprocessed into `assets/clouds/` and `assets/tansy_cards/` (see below).
 
 ## Run
-Open the folder in Godot 4.7 .NET and press F5, or:
+Open the folder in Godot 4.8 .NET and press F5, or:
 
-    Godot_v4.7.2-stable_mono_linux.x86_64 --path .
+    Godot_v4.8-stable_mono_linux.x86_64 --path .
 
 ## Controls
 WASD move · Shift sprint · Space jump · Ctrl or C crouch (hold) · F fly mode (Space up, Ctrl or C down, Shift fast) · T stop time (the world freezes, you still move) · H freeze the grass culling (fly away to see what the view drew, blades tinted by draw class) · Mouse look · wind strength in the menu or F7 → Wind ·
@@ -22,8 +22,8 @@ and a button for every F-key tool). World, Graphics and Sound & controls setting
 
 Tests (need a display; exit code 0 on success):
 
-    Godot_v4.7.2-stable_mono_linux.x86_64 --path . res://tests/run_tests.tscn     # unit + GPU parity tests
-    Godot_v4.7.2-stable_mono_linux.x86_64 --path . res://tests/smoke_test.tscn    # end-to-end: plays the main scene
+    Godot_v4.8-stable_mono_linux.x86_64 --path . res://tests/run_tests.tscn     # unit + GPU parity tests
+    Godot_v4.8-stable_mono_linux.x86_64 --path . res://tests/smoke_test.tscn    # end-to-end: plays the main scene
     python3 -m unittest discover tools                                             # asset tools
 
 The smoke test drives the real scene through input actions: walking, sprinting, jumping,

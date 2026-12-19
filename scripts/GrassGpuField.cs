@@ -390,17 +390,12 @@ public sealed class GrassGpuField : IDisposable
         _capacity[c] = capacity;
     }
 
-    // Godot frees a MultiMesh's buffer but not its indirect command buffer (4.7.2:
-    // _multimesh_allocate_data drops the RID), so free that first, on the render thread.
+    // Freed on the render thread, after the queued compute work that writes its buffers.
+    // Godot 4.8 frees the indirect command buffer with the MultiMesh; 4.7.2 leaked it,
+    // and freeing it here as well now fails ("Attempted to free invalid ID").
     private static void FreeMultiMesh(Rid mm)
     {
-        RenderingServer.CallOnRenderThread(Callable.From(() =>
-        {
-            Rid command = RenderingServer.MultimeshGetCommandBufferRdRid(mm);
-            if (command.IsValid)
-                RenderingServer.GetRenderingDevice()?.FreeRid(command);
-            RenderingServer.FreeRid(mm);
-        }));
+        RenderingServer.CallOnRenderThread(Callable.From(() => RenderingServer.FreeRid(mm)));
     }
 
     /// <summary>Culling bounds of each class's draw (scene space).</summary>

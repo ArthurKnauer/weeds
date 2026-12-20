@@ -60,7 +60,17 @@ public sealed class VolumetricClouds3
         ["cloud_shadow_mode"] = 1,
         [LightPrefix + "drive_light_color"] = false,
         [DriverPrefix + "iterate_wind_in_game"] = true,
+        // Coverage drifts with the base noise (the addon's 2x made the clouds boil);
+        // listed so Update reads them, with cloud_scale, without a script lookup.
+        [LayerPrefix + "coverage_wind_speed"] = 1000f,
+        [LayerPrefix + "base_wind_speed"] = 1000f,
+        ["cloud_scale"] = 1f,
     };
+
+    /// <summary>The clouds' drift speed in m/s along our wind's direction (<c>meadow.drift_speed</c>;
+    /// real cumulus drift at about 5-15 m/s). Negative: the addon's own wind_direction and wind_scale
+    /// (unnormalised (1,0,1) at scale 1: 71 m/s).</summary>
+    public float DriftSpeed { get; set; } = 8f;
 
     private readonly Dictionary<string, Variant> _settings = new(OurDefaults);
     private Node? _driver;
@@ -128,7 +138,8 @@ public sealed class VolumetricClouds3
             case "sky_ambient": SkyAmbient = value.AsBool(); break;
             case "ambient_scale": AmbientScale = value.AsSingle(); break;
             case "sun_color": SunColor = value.AsBool(); break;
-            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color)."); break;
+            case "drift_speed": DriftSpeed = value.AsSingle(); break;
+            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed)."); break;
         }
     }
 
@@ -163,8 +174,22 @@ public sealed class VolumetricClouds3
         // keeps at origin_offset plus the wind: minus the floating origin keeps the clouds put.
         Vector2I origin = WorldOrigin.Offset;
         _driver.Set("origin_offset", new Vector3(-origin.X, 0f, -origin.Y));
+        UpdateWind();
         _lightSettings!.Set("energy_multiplier", energyMultiplier);
         UpdateSkyLight(sunColor, sunEnergy);
+    }
+
+    /// <summary>The driver moves the base noise at wind_direction × wind_scale × 0.05 ×
+    /// base_wind_speed × cloud_scale m/s: aim it along our wind (xz) at <see cref="DriftSpeed"/>.</summary>
+    private void UpdateWind()
+    {
+        if (DriftSpeed < 0f)
+            return;
+        Vector2 wind = ShaderGlobals.Get("wind_direction").AsVector2();
+        wind = wind.LengthSquared() > 1e-8f ? wind.Normalized() : Vector2.Right;
+        float perScale = 0.05f * Setting(LayerPrefix + "base_wind_speed").AsSingle() * Setting("cloud_scale").AsSingle();
+        _driver!.Set("wind_direction", new Vector3(wind.X, 0f, wind.Y));
+        _driver.Set("wind_scale", perScale > 0f ? DriftSpeed / perScale : 0f);
     }
 
     private void UpdateSkyLight(Color sunColor, float sunEnergy)

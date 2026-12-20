@@ -170,6 +170,16 @@ as a shader patch and dropped: subtle and 0.036 ms. `--volumetric3=`
 switch or scale ours; with the first two and `ambient_occlusion=0.99` the
 image is the old one exactly. No cost.
 
+Wind: the addon's default (unnormalised direction (1,0,1), wind_scale 1)
+moved the base noise at 71 m/s, coverage 141, curl 35, detail 18 (+12.5
+rising): far past real cumulus drift (5-15 m/s), and coverage outrunning
+the base made the clouds boil. VolumetricClouds3 now aims the driver along
+our wind's direction (`wind_direction` global, wandering) at
+`meadow.drift_speed` m/s (default 8; measured ~7 m/s while easing in), with
+coverage at the base's speed (`layer.coverage_wind_speed=1000`). Negative
+drift_speed keeps the addon's own wind; `layer.coverage_wind_speed=2000`
+restores its coverage speed. No cost (C# only, no shader change).
+
 Multiple scattering (Meadow patch "scattering orders", Tailfin step 3,
 `docs/perf/2026-12-20-clouds3-multiple-scattering/`): two addon settings.
 `cloud_scattering_orders` (default 1) blends upstream's sun term towards

@@ -48,7 +48,9 @@ public partial class Clouds : Node
     internal const string DriverScript = "res://addons/SunshineClouds2/SunshineCloudsDriver.gd";
     internal const string EffectScript = "res://addons/SunshineClouds2/SunshineClouds.gd";
 
-    private CloudMode _mode = CloudMode.Photo;
+    // The game draws SunshineClouds3; benches, screenshots and tests (every run without the
+    // player's settings) keep the photo cards, so they stay comparable with older ones.
+    private CloudMode _mode = PlayerSettings.Persist ? CloudMode.Volumetric3 : CloudMode.Photo;
     private Node? _driver;
     private CompositorEffect? _effect;
     private readonly VolumetricClouds3 _volumetric3 = new();

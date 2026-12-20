@@ -117,7 +117,7 @@ public partial class Clouds : Node
     public override void _Process(double delta)
     {
         if (_mode == CloudMode.Volumetric3)
-            _volumetric3.Update(SunEnergyMultiplier());
+            _volumetric3.Update(SunEnergyMultiplier(), CanopyShadow?.SunColor ?? Sun.LightColor, CanopyShadow?.TotalEnergy ?? Sun.LightEnergy);
         if (_driver == null || _mode != CloudMode.Volumetric)
             return;
         // The addon samples its noise at scene position minus this offset: minus the

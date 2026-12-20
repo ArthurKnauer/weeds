@@ -1,0 +1,175 @@
+diff --git a/addons/SunshineClouds3/Compute/SunshineClouds3Common.glslinc b/addons/SunshineClouds3/Compute/SunshineClouds3Common.glslinc
+index ff070ea..0e0f098 100644
+--- a/addons/SunshineClouds3/Compute/SunshineClouds3Common.glslinc
++++ b/addons/SunshineClouds3/Compute/SunshineClouds3Common.glslinc
+@@ -10,7 +10,7 @@ layout(set = 0, binding = 1) uniform sampler2D depth_texture;
+ // Must match SunshineClouds3.gd's MAX_DIRECTIONAL_LIGHTS (at most 32, one bit each).
+ #define MAX_DIRECTIONAL_LIGHTS 4
+ 
+-// std140, 512 bytes, written every frame by SunshineClouds3.gd at the offsets noted here.
++// std140, 528 bytes (Meadow patch (sky ambient): was 512), written every frame by SunshineClouds3.gd at the offsets noted here.
+ layout(set = 0, binding = 3, std140) uniform Params {
+ 	// Per frame.
+ 	mat4 inv_projection; // 0
+@@ -40,7 +40,7 @@ layout(set = 0, binding = 3, std140) uniform Params {
+ 	int reserved_300; // 300
+ 	float light_march_distance; // 304
+ 	float light_step_growth; // 308
+-	float reserved_312; // 312
++	float ambient_side_visibility; // 312, Meadow patch (sky ambient), was reserved: sky light past the cloud above
+ 	float max_distance; // 316
+ 	float radiance_scale; // 320
+ 	float ground_height; // 324
+@@ -61,8 +61,16 @@ layout(set = 0, binding = 3, std140) uniform Params {
+ 	// Per light: direction to it (xyz), how much its disc covers what's behind it (w: energy, max 1);
+ 	// weight (rgb: colour * energy, 1 = the atmosphere's own sun), unused (w).
+ 	vec4 atmosphere_lights[MAX_DIRECTIONAL_LIGHTS * 2]; // 384
++	// Meadow patch (sky ambient): sky light colour at the layer floor, and how far it's blended in by height.
++	vec3 ambient_base_color; // 512
++	float ambient_height_blend; // 524
+ } params;
+ 
++// Meadow patch (sky ambient): the resolve's sky light without the atmosphere, shared with the raymarch.
++vec3 fallback_sky_light(vec3 solar_irradiance) {
++	return solar_irradiance * params.radiance_scale * vec3(0.04, 0.06, 0.1); // About a clear midday sky. Each 0.02-0.15, blue highest.
++}
++
+ // Must match SunshineClouds3.gd's MAX_LAYERS.
+ #define MAX_LAYERS 8
+ 
+diff --git a/addons/SunshineClouds3/Compute/SunshineClouds3Raymarch.glsl b/addons/SunshineClouds3/Compute/SunshineClouds3Raymarch.glsl
+index 47d01f3..6e54c8d 100644
+--- a/addons/SunshineClouds3/Compute/SunshineClouds3Raymarch.glsl
++++ b/addons/SunshineClouds3/Compute/SunshineClouds3Raymarch.glsl
+@@ -392,6 +392,8 @@ vec2 cloud_ambient(vec3 p, float extinction, float dimensional_profile) {
+ #endif
+ 		ambient_scattering = mix(ambient_scattering, density_ambient, params.ambient_occlusion);
+ 	}
++	// Meadow patch (sky ambient): sky light that reaches the sample past the cloud above, from the side.
++	ambient_scattering.x = mix(ambient_scattering.x, 1.0, params.ambient_side_visibility);
+ 	return ambient_scattering;
+ }
+ 
+@@ -520,6 +522,11 @@ void main() {
+ 	float light_absorption = 0.0;
+ 	vec3 direct_light = vec3(0.0);
+ 	vec2 amb_intensity = vec2(0.0);
++	// Meadow patch (sky ambient): the sky ambient's share lit in ambient_base_color, added to the direct light at the end
++	// (the resolve has one sky colour, ambient_color). Without the atmosphere only: the resolve's sky light is then the
++	// same everywhere.
++	float base_ambient = 0.0;
++	float base_blend = lights.atmosphere_enabled ? 0.0 : params.ambient_height_blend;
+ 	float weighted_distance = 0.0;
+ 	float light_jitter = jitter.y;
+ 	// Marching at cloud_step_size since a sample found cloud, and the empty samples since.
+@@ -630,6 +637,10 @@ void main() {
+ 		float step_weight = (1.0 - exp(-extinction * step_size)) * (1.0 - light_absorption);
+ 		weighted_distance += sample_t * step_weight;
+ 		direct_light += light_energy * step_weight;
++		// Meadow patch (sky ambient): ambient_base_color at the floor to ambient_color at the ceiling.
++		float base_share = ambient_scattering.x * base_blend * (1.0 - height_fraction);
++		base_ambient += base_share * step_weight;
++		ambient_scattering.x -= base_share;
+ 		amb_intensity += ambient_scattering * step_weight;
+ 		light_absorption += step_weight;
+ 		if (light_absorption > 0.995) {
+@@ -637,6 +648,8 @@ void main() {
+ 			break;
+ 		}
+ 	}
++	// Meadow patch (sky ambient): lit as the resolve lights ambient_color, before cloud_tint (which the resolve applies).
++	direct_light += base_ambient * params.ambient_base_color * fallback_sky_light(ATMOSPHERE.solar_irradiance) * params.ambient_energy;
+ 	imageStore(current_image, texel, vec4(light_absorption, direct_light));
+ 	imageStore(current_b_image, texel, vec4(amb_intensity.x, weighted_distance * 0.001, amb_intensity.y, 0.0));
+ }
+@@ -801,6 +814,7 @@ float skybox_clouds(vec3 ray_origin, vec3 direction, float jitter, out vec3 clou
+ 	float light_absorption = 0.0;
+ 	vec3 direct_light = vec3(0.0);
+ 	vec2 amb_intensity = vec2(0.0);
++	float base_ambient = 0.0; // Meadow patch (sky ambient): as the view raymarch's.
+ 	float weighted_distance = 0.0;
+ 	for (int i = 0; i < steps; i++) {
+ 		float sample_t = t + (float(i) + jitter) * step_size;
+@@ -829,7 +843,12 @@ float skybox_clouds(vec3 ray_origin, vec3 direction, float jitter, out vec3 clou
+ 		float step_weight = (1.0 - exp(-extinction * step_size)) * (1.0 - light_absorption);
+ 		weighted_distance += sample_t * step_weight;
+ 		direct_light += light_energy * step_weight;
+-		amb_intensity += cloud_ambient(p, extinction, dimensional_profile) * step_weight;
++		// Meadow patch (sky ambient): as the view raymarch, ambient_base_color at the floor.
++		vec2 ambient_scattering = cloud_ambient(p, extinction, dimensional_profile);
++		float base_share = ambient_scattering.x * params.ambient_height_blend * (1.0 - height_fraction);
++		base_ambient += base_share * step_weight;
++		ambient_scattering.x -= base_share;
++		amb_intensity += ambient_scattering * step_weight;
+ 		light_absorption += step_weight;
+ 		if (light_absorption > 0.995) {
+ 			light_absorption = 1.0;
+@@ -843,7 +862,8 @@ float skybox_clouds(vec3 ray_origin, vec3 direction, float jitter, out vec3 clou
+ 	// The ambient as the resolve adds it: the sky irradiance at the cloud as an average radiance.
+ 	vec3 point = atmosphere_position(ray_origin + direction * distance_to_cloud);
+ 	vec3 sky_light = atmosphere_sky_irradiance(ATMOSPHERE, point) / PI * params.radiance_scale * sky_settings.atmosphere_tint;
+-	cloud_light = (direct_light + (amb_intensity.x * params.ambient_color + amb_intensity.y * params.ground_color) * sky_light * params.ambient_energy) * sky_settings.cloud_tint;
++	cloud_light = (direct_light + (amb_intensity.x * params.ambient_color + base_ambient * params.ambient_base_color // Meadow patch (sky ambient): + base.
++			+ amb_intensity.y * params.ground_color) * sky_light * params.ambient_energy) * sky_settings.cloud_tint;
+ 	return light_absorption;
+ }
+ 
+diff --git a/addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl b/addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl
+index 7c3893e..19c25f2 100644
+--- a/addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl
++++ b/addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl
+@@ -356,7 +356,7 @@ vec3 composite(vec3 color, vec3 ray_origin, vec3 ray_direction, float surface, f
+ 	if (light_absorption > 0.0) {
+ 		float distance_to_cloud = cloud_distance(result.x, result_b.y);
+ 		// Raymarched direct light (all lights) plus sky irradiance at the cloud as an average radiance.
+-		vec3 sky_light = atmosphere.solar_irradiance * params.radiance_scale * vec3(0.04, 0.06, 0.1); // Without the atmosphere: sky light as a fraction of solar irradiance, about a clear midday sky. Each 0.02-0.15, blue highest.
++		vec3 sky_light = fallback_sky_light(atmosphere.solar_irradiance); // Without the atmosphere: sky light as a fraction of solar irradiance. Meadow patch (sky ambient): shared, was inline.
+ 		if (ATMOSPHERE_ENABLED) {
+ 			vec3 point = atmosphere_position(ray_origin + ray_direction * distance_to_cloud);
+ 			sky_light = atmosphere_sky_irradiance(atmosphere, point) / PI * params.radiance_scale * sky_settings.atmosphere_tint;
+diff --git a/addons/SunshineClouds3/SunshineClouds3.gd b/addons/SunshineClouds3/SunshineClouds3.gd
+index 77f4b43..3f9aa58 100644
+--- a/addons/SunshineClouds3/SunshineClouds3.gd
++++ b/addons/SunshineClouds3/SunshineClouds3.gd
+@@ -19,7 +19,7 @@ const DRAW_SHADER_PATHS := [SHADER_PATH, RESOLVE_SHADER_PATH, ATMOSPHERE_PRECOMP
+ const MAX_SAMPLE_POINTS := 32
+ const SAMPLE_BUFFER_BYTES := MAX_SAMPLE_POINTS * 16
+ const SHADOW_BYTES := 208
+-const PARAMS_BYTES := 512
++const PARAMS_BYTES := 528 # Meadow patch (sky ambient): was 512, + ambient_base_color and ambient_height_blend.
+ ## Cosine to the vertical below which a light is left out of the atmosphere: Bruneton's mu_s_min
+ ## (102 degrees, end of twilight) less 0.03 for points up to ~200 km away, where the vertical has tilted.
+ const ATMOSPHERE_LIGHT_MIN_MU := -0.238
+@@ -138,6 +138,15 @@ const SET_INPUT_COUNT := 9 + VIEW_TEXTURES
+ @export_range(0.0, 2.0, 0.01, "or_greater") var ambient_ground_strength : float = 0.92
+ ## Scales the density-aware ambient's occluding extinction: lower reaches further into the cloud.
+ @export_range(0.0, 1.0, 0.0001, "or_greater") var ambient_extinction_scale : float = 0.1861
++# Meadow patch (sky ambient): the sky light's colour by height in the layer, and sky light from the side.
++## Sky light colour at the layer floor (ambient_color is the ceiling's), blended in by ambient_height_blend. Without
++## the atmosphere only: with it, the atmosphere's sky light is ambient_color's everywhere.
++@export var ambient_base_color : Color = Color(1.0, 0.3889187, 0.2613985)
++## 0: ambient_color at any height. 1: ambient_base_color at the layer floor to ambient_color at its ceiling.
++@export_range(0.0, 1.0, 0.01) var ambient_height_blend : float = 0.0
++## Share of the sky light that reaches a sample past the cloud above it (from the side), for the density-aware
++## ambient: 0 = only through the cloud above, 1 = the whole sky light anywhere.
++@export_range(0.0, 1.0, 0.01) var ambient_side_visibility : float = 0.0
+ 
+ 
+ @export_group("Atmosphere")
+@@ -2104,6 +2113,7 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
+ 		params_bytes.encode_s32(296, max_steps)
+ 		params_bytes.encode_float(304, light_march_distance * cloud_scale)
+ 		params_bytes.encode_float(308, light_step_growth)
++		params_bytes.encode_float(312, ambient_side_visibility) # Meadow patch (sky ambient), was reserved.
+ 		params_bytes.encode_float(316, max_distance * cloud_scale)
+ 		params_bytes.encode_float(320, radiance_scale)
+ 		params_bytes.encode_float(324, ground_height)
+@@ -2121,6 +2131,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
+ 		params_bytes.encode_float(368, ground_color.r)
+ 		params_bytes.encode_float(372, ground_color.g)
+ 		params_bytes.encode_float(376, ground_color.b)
++		# Meadow patch (sky ambient), after the atmosphere lights (384 to 512).
++		_encode_vec4(params_bytes, 512, Vector3(ambient_base_color.r, ambient_base_color.g, ambient_base_color.b), ambient_height_blend)
+ 		rd.buffer_update(params_buffer, 0, PARAMS_BYTES, params_bytes)
+ 
+ 		var color_layer := buffers.get_color_layer(view, msaa)

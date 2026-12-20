@@ -178,6 +178,53 @@ public partial class TestRunner
         }
     }
 
+    [Test("Cloud sky light averages the sky gradient")]
+    private static void CloudSkyLightAverages()
+    {
+        Check(Mathf.IsEqualApprox(CloudSkyLight.AboveZenithWeight(0.45f), 2f / 2.45f), "up: 2 / (falloff + 2)");
+        var grey = new Vector3(0.3f, 0.3f, 0.3f);
+        var light = CloudSkyLight.From(grey, grey, grey, 0.45f, Vector3.Up, Vector3.One, sunlit: false, 1f, new Vector3(0.1f, 0.1f, 0.1f));
+        Check(light.Above.IsEqualApprox(grey), "a uniform sky gives its colour");
+        Check(light.Ground.IsEqualApprox(new Vector3(0.13f, 0.13f, 0.13f)), "ground: albedo × (sun overhead + sky)");
+        var glowing = CloudSkyLight.From(grey, grey, grey, 0.45f, Vector3.Up, Vector3.One, sunlit: true, 1f, Vector3.Zero);
+        Check(glowing.Above.X > grey.X && glowing.Above.X > glowing.Above.Z, "the sun's glow adds warm light");
+    }
+
+    [Test("Cloud sky light mirrors the sky shader and SunshineClouds3's fallback sky light")]
+    private static void CloudSkyLightMirrorsShaders()
+    {
+        // CloudSkyLight and VolumetricClouds3 copy these: a change here must go there too.
+        string common = FileAccess.GetFileAsString("res://shaders/sky_common.gdshaderinc");
+        string sky = FileAccess.GetFileAsString("res://shaders/sky.gdshader");
+        string resolve = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl");
+        Check(common.Contains("pow(max(dot(normalize(dir.xz + vec2(1e-4)), normalize(sun_dir.xz + vec2(1e-4))), 0.0), 2.0)")
+            && common.Contains(FormattableString.Invariant($"sun_side * {CloudSkyLight.SunsetShare:0.0#}")), "sky_horizon() changed: update CloudSkyLight");
+        Check(common.Contains("pow(clamp(dir.y, 0.0, 1.0), sky_horizon_falloff)"), "sky_gradient() changed: update CloudSkyLight");
+        Vector3 w = CloudSkyLight.GlowWarm;
+        Check(sky.Contains(FormattableString.Invariant($"vec3 warm = vec3({w.X:0.0#}, {w.Y:0.0#}, {w.Z:0.0#})")), "the sun glow's tint changed: update CloudSkyLight.GlowWarm");
+        string lobes = string.Join(" + ", CloudSkyLight.GlowLobes.Select(l => FormattableString.Invariant($"{l.Weight:0.0#} * pow(mu, {l.Power:0.0})")));
+        Check(sky.Contains($"sun_glow * ({lobes})"), $"the sun glow's lobes changed: update CloudSkyLight.GlowLobes ({lobes})");
+        Vector3 f = VolumetricClouds3.FallbackSkyFraction;
+        Check(resolve.Contains(FormattableString.Invariant($"vec3({f.X:0.0#}, {f.Y:0.0#}, {f.Z:0.0#})")), "SunshineClouds3's fallback sky light changed: update VolumetricClouds3.FallbackSkyFraction");
+    }
+
+    [Test("SunshineClouds3's ambient is our sky's light in scene units")]
+    private static void Volumetric3AmbientFromSky()
+    {
+        var light = new CloudSkyLight(new Vector3(0.1f, 0.2f, 0.4f), new Vector3(0.05f, 0.06f, 0.02f));
+        var solar = new Vector3(1.474f, 1.8504f, 1.91198f);
+        var (ambient, ground, energy) = VolumetricClouds3.AddonAmbient(light, solar, 2f);
+        // The resolve: ambient_color × energy × solar × radiance_scale (1) × FallbackSkyFraction.
+        Vector3 basis = solar * VolumetricClouds3.FallbackSkyFraction * energy;
+        Vector3 sky = new Vector3(ambient.R, ambient.G, ambient.B) * basis;
+        Vector3 below = new Vector3(ground.R, ground.G, ground.B) * basis;
+        Check(sky.IsEqualApprox(light.Above * 2f) && below.IsEqualApprox(light.Ground * 2f), $"the resolve must get the scaled light, got {sky} and {below}");
+        Check(Mathf.IsEqualApprox(Mathf.Max(ambient.R, Mathf.Max(ambient.G, ambient.B)), 1f), "the sky colour is normalised into the energy");
+        Check(VolumetricClouds3.AddonAmbient(new CloudSkyLight(), solar, 1f).Energy == 0f, "no sky light, no ambient");
+        Vector3 white = solar * VolumetricClouds3.WhiteBalance(solar);
+        Check(Mathf.IsEqualApprox(white.X, white.Y) && Mathf.IsEqualApprox(white.Y, white.Z), "the white balance makes its spectrum grey");
+    }
+
     [Test("SunshineClouds3 command-line values parse as numbers, flags and colours")]
     private static void Volumetric3ParsesValues()
     {

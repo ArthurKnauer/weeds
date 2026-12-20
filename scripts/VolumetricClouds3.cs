@@ -6,7 +6,7 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// SunshineClouds3 (<c>addons/SunshineClouds3</c>, vendored, unchanged): its
+/// SunshineClouds3 (<c>addons/SunshineClouds3</c>, vendored; our patches in its VENDOR.md): its
 /// driver node and compositor effect, made on first use by <see cref="Clouds"/>
 /// for <see cref="CloudMode.Volumetric3"/>. Being evaluated against
 /// SunshineClouds2 (<c>docs/volumetric-clouds.md</c>).
@@ -16,11 +16,17 @@ namespace Meadow;
 /// the floating origin and the whole sun's energy (the sun is split in two
 /// lights, <see cref="CanopyShadow"/>; the clouds track one).
 ///
+/// Its atmosphere is off (our sky is the atmosphere), and without it its sky light is a
+/// fixed fraction of the sun's irradiance, its sunlight white. So each frame the clouds
+/// also get our sky's light (<see cref="CloudSkyLight"/>) as their ambient and ground
+/// bounce, in scene units, and our sun's colour, white balanced against its solar spectrum.
+///
 /// `-- --volumetric3=key=value,…` sets settings before creation: a key is a
 /// property of the effect (<c>SunshineClouds3.gd</c>), or with a prefix of the
 /// first layer (<c>layer.</c>, <c>CloudLayer.gd</c>), the sun's cloud settings
 /// (<c>light.</c>, <c>CloudDirectionalLightSettings.gd</c>) or the driver
-/// (<c>driver.</c>). Values are numbers, true / false or #rrggbb colours.
+/// (<c>driver.</c>), or ours (<c>meadow.</c>: <c>sky_ambient</c>, <c>ambient_scale</c>,
+/// <c>sun_color</c>, see <see cref="SetOurs"/>). Values are numbers, true / false or #rrggbb colours.
 /// </summary>
 public sealed class VolumetricClouds3
 {
@@ -29,15 +35,26 @@ public sealed class VolumetricClouds3
     internal const string LightSettingsScript = "res://addons/SunshineClouds3/Resources/CloudDirectionalLightSettings.gd";
     internal const string LayerScript = "res://addons/SunshineClouds3/Resources/CloudLayer.gd";
 
-    private const string LayerPrefix = "layer.", LightPrefix = "light.", DriverPrefix = "driver.";
+    private const string LayerPrefix = "layer.", LightPrefix = "light.", DriverPrefix = "driver.", OurPrefix = "meadow.";
+
+    /// <summary>Without its atmosphere, SunshineClouds3's resolve lights a cloud with sky light =
+    /// solar irradiance × radiance_scale × this (<c>Compute/SunshineClouds3Resolve.glsl</c>,
+    /// <c>sky_light</c>; guarded by a unit test), times ambient_color × ambient_energy for the sky
+    /// above and ground_color × ambient_energy for the ground below.</summary>
+    internal static readonly Vector3 FallbackSkyFraction = new(0.04f, 0.06f, 0.1f);
 
     /// <summary>Where ours differ from the addon's defaults, by key as above.
     /// Our sky (sky.gdshader) is the atmosphere and the sky light, so its own
     /// atmosphere and skybox are off; our lighting presets own the sun's colour;
     /// its projector shadows need an engine build with light projectors, so the
-    /// shadows are screen space; the clouds drift as SunshineClouds2's do.</summary>
+    /// shadows are screen space; the clouds drift as SunshineClouds2's do. A quarter
+    /// of the sky light reaches a cloud sample past the cloud above it (the ambient
+    /// that ignores density, mixed in), as from the side: a cloud's base then gets sky
+    /// light, not only ground bounce (Tailfin's floor on its sky visibility is about
+    /// the same; docs/perf/2026-12-20-clouds3-sky-ambient).</summary>
     internal static readonly Dictionary<string, Variant> OurDefaults = new()
     {
+        ["ambient_occlusion"] = 0.75f,
         ["atmosphere_enabled"] = false,
         ["skybox_enabled"] = false,
         ["cloud_shadow_mode"] = 1,
@@ -49,12 +66,40 @@ public sealed class VolumetricClouds3
     private Node? _driver;
     private CompositorEffect? _effect;
     private Resource? _lightSettings;
+    private DirectionalLight3D? _sun;
+    private Camera3D? _camera;
+    /// <summary>Its solar spectrum (<c>_solar_irradiance()</c>): its sunlight and fallback sky light are
+    /// this times the colours it's given.</summary>
+    private Vector3 _solar = Vector3.One;
+    /// <summary>The spectrum's luminance over each channel: our sun's white stays white.</summary>
+    private Vector3 _whiteBalance = Vector3.One;
+
+    /// <summary>Our sky's light as the clouds' ambient (<c>meadow.sky_ambient</c>); off: ambient_color,
+    /// ground_color and ambient_energy as set, else the addon's.</summary>
+    public bool SkyAmbient { get; set; } = true;
+    /// <summary>Scales the sky ambient (<c>meadow.ambient_scale</c>).</summary>
+    public float AmbientScale { get; set; } = 1f;
+    /// <summary>Our sun's colour for the clouds' sunlight (<c>meadow.sun_color</c>); off: <c>light.color</c>
+    /// as set, else the addon's white.</summary>
+    public bool SunColor { get; set; } = true;
+
+    private Color _lastAmbient, _lastGround, _lastSunColor;
+    private float _lastEnergy = float.NaN;
+    private static readonly StringName AmbientColor = "ambient_color", GroundColor = "ground_color",
+        AmbientEnergy = "ambient_energy", LightColor = "color", SunGlow = "sun_glow", SkyGround = "ground_color",
+        ZenithGlobal = "sky_zenith_linear", HorizonGlobal = "sky_horizon_linear", SunsetGlobal = "sky_sunset_linear",
+        FalloffGlobal = "sky_horizon_falloff", MoonGlobal = "moon_direction";
 
     public bool Created => _driver != null;
 
     /// <summary>Sets a setting; kept, so it applies on creation when set before.</summary>
     public void Set(string key, Variant value)
     {
+        if (key.StartsWith(OurPrefix))
+        {
+            SetOurs(key[OurPrefix.Length..], value);
+            return;
+        }
         _settings[key] = value;
         if (_driver != null)
             Apply(key, value);
@@ -71,6 +116,19 @@ public sealed class VolumetricClouds3
                 Set(kv[0], value);
             else
                 GD.PushWarning($"Clouds: --volumetric3 value '{kv[1]}' of '{kv[0]}' is no number, true / false or #rrggbb colour.");
+        }
+    }
+
+    /// <summary>Our own settings: <c>sky_ambient</c> and <c>sun_color</c> (true / false),
+    /// <c>ambient_scale</c> (a number).</summary>
+    private void SetOurs(string key, Variant value)
+    {
+        switch (key)
+        {
+            case "sky_ambient": SkyAmbient = value.AsBool(); break;
+            case "ambient_scale": AmbientScale = value.AsSingle(); break;
+            case "sun_color": SunColor = value.AsBool(); break;
+            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color)."); break;
         }
     }
 
@@ -93,8 +151,11 @@ public sealed class VolumetricClouds3
             _driver.ProcessMode = shown ? Node.ProcessModeEnum.Inherit : Node.ProcessModeEnum.Disabled;
     }
 
-    /// <summary>Each frame while shown: the floating origin and the sun's share of its energy.</summary>
-    public void Update(float energyMultiplier)
+    /// <summary>Each frame while shown: the floating origin, the sun's share of its energy,
+    /// and our sky's light and sun colour.</summary>
+    /// <param name="sunColor">The whole sun's colour (sRGB, as a light's).</param>
+    /// <param name="sunEnergy">The whole sun's energy (both lights).</param>
+    public void Update(float energyMultiplier, Color sunColor, float sunEnergy)
     {
         if (_driver == null)
             return;
@@ -103,6 +164,85 @@ public sealed class VolumetricClouds3
         Vector2I origin = WorldOrigin.Offset;
         _driver.Set("origin_offset", new Vector3(-origin.X, 0f, -origin.Y));
         _lightSettings!.Set("energy_multiplier", energyMultiplier);
+        UpdateSkyLight(sunColor, sunEnergy);
+    }
+
+    private void UpdateSkyLight(Color sunColor, float sunEnergy)
+    {
+        Color sunLinear = sunColor.SrgbToLinear();
+        Color cloudSun = SunColor
+            ? new Color(sunLinear.R * _whiteBalance.X, sunLinear.G * _whiteBalance.Y, sunLinear.B * _whiteBalance.Z)
+            : Setting(LightPrefix + LightColor).AsColor();
+        if (cloudSun != _lastSunColor)
+        {
+            _lightSettings!.Set(LightColor, cloudSun);
+            _lastSunColor = cloudSun;
+        }
+
+        Color ambient, ground;
+        float energy;
+        if (SkyAmbient)
+        {
+            var sky = (_camera!.GetWorld3D()?.Environment?.Sky?.SkyMaterial) as ShaderMaterial;
+            Vector3 toLight = _sun!.GlobalBasis.Z.Normalized();
+            // The sky shader's test: once the light is the moon, it lies on moon_direction's side.
+            bool sunlit = toLight.Dot(ShaderGlobals.Get(MoonGlobal).AsVector3()) <= 0f;
+            Color albedo = sky?.GetShaderParameter(SkyGround).AsColor().SrgbToLinear() ?? DefaultGroundAlbedo;
+            CloudSkyLight light = CloudSkyLight.From(
+                ShaderGlobals.Get(ZenithGlobal).AsVector3(), ShaderGlobals.Get(HorizonGlobal).AsVector3(),
+                ShaderGlobals.Get(SunsetGlobal).AsVector3(), ShaderGlobals.Get(FalloffGlobal).AsSingle(),
+                toLight, new Vector3(sunLinear.R, sunLinear.G, sunLinear.B) * sunEnergy, sunlit,
+                sky?.GetShaderParameter(SunGlow).AsSingle() ?? 1f, new Vector3(albedo.R, albedo.G, albedo.B));
+            (ambient, ground, energy) = AddonAmbient(light, _solar, AmbientScale);
+        }
+        else
+        {
+            (ambient, ground, energy) = (Setting(AmbientColor).AsColor(), Setting(GroundColor).AsColor(), Setting(AmbientEnergy).AsSingle());
+        }
+        if (ambient != _lastAmbient || ground != _lastGround || energy != _lastEnergy)
+        {
+            _effect!.Set(AmbientColor, ambient);
+            _effect.Set(GroundColor, ground);
+            _effect.Set(AmbientEnergy, energy);
+            (_lastAmbient, _lastGround, _lastEnergy) = (ambient, ground, energy);
+        }
+    }
+
+    /// <summary>The meadow's albedo if the sky material can't be read: its ground_color's default.</summary>
+    private static readonly Color DefaultGroundAlbedo = new Color(0.32f, 0.34f, 0.26f).SrgbToLinear();
+
+    /// <summary>A setting as given (<see cref="Set"/>), else the addon's default; by key as above.</summary>
+    private Variant Setting(string key)
+    {
+        if (_settings.TryGetValue(key, out Variant value))
+            return value;
+        var (script, property) = Target(key);
+        return GD.Load<Script>(script).GetPropertyDefaultValue(property);
+    }
+
+    /// <summary>The addon's ambient_color, ground_color and ambient_energy that light a cloud
+    /// with our sky's light times <paramref name="scale"/>: its resolve writes scene radiance,
+    /// so a cloud sample that sees the whole sky then scatters exactly the sky's light (at
+    /// scale 1), as a white surface in the scene would.</summary>
+    /// <param name="solar">The addon's solar spectrum, which its fallback sky light is a fraction of.</param>
+    internal static (Color Ambient, Color Ground, float Energy) AddonAmbient(CloudSkyLight light, Vector3 solar, float scale)
+    {
+        Vector3 perUnit = scale * Vector3.One / (solar * FallbackSkyFraction);
+        Vector3 sky = light.Above * perUnit;
+        Vector3 ground = light.Ground * perUnit;
+        float energy = Mathf.Max(sky.X, Mathf.Max(sky.Y, sky.Z));
+        if (energy <= 0f)
+            return (Colors.Black, Colors.Black, 0f);
+        return (ToColor(sky / energy), ToColor(ground / energy), energy);
+    }
+
+    private static Color ToColor(Vector3 v) => new(v.X, v.Y, v.Z);
+
+    /// <summary>Luminance of a linear colour over each of its channels (Rec. 709 weights).</summary>
+    internal static Vector3 WhiteBalance(Vector3 spectrum)
+    {
+        float luminance = 0.2126f * spectrum.X + 0.7152f * spectrum.Y + 0.0722f * spectrum.Z;
+        return new Vector3(luminance / spectrum.X, luminance / spectrum.Y, luminance / spectrum.Z);
     }
 
     public void Create(Node parent, Camera3D camera, DirectionalLight3D sun)
@@ -111,6 +251,10 @@ public sealed class VolumetricClouds3
         _effect.Enabled = false;
         _driver = (Node)GD.Load<GDScript>(DriverScript).New().AsGodotObject();
         _driver.Name = "Volumetric3";
+        _sun = sun;
+        _camera = camera;
+        _solar = _effect.Call("_solar_irradiance").AsVector3();
+        _whiteBalance = WhiteBalance(_solar);
         _driver.ProcessMode = Node.ProcessModeEnum.Disabled;
         _driver.Set("clouds_resource", _effect);
         parent.AddChild(_driver);

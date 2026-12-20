@@ -42,6 +42,12 @@ grass): the full pair stays local for the diff. To commit an image for
 illustration, add a JPEG (`magick in.png -quality 85 out.jpg`, ~0.3 MB) or a
 small PNG crop (`git add -f`), and keep the diff result in `notes.md`.
 
+**Show the user the images.** After a task that changes the image (a
+look change or a performance change with an image diff), open the
+before/after screenshots in the default viewer (`xdg-open`) when reporting,
+so the user sees them without asking. With options to choose between, take
+one screenshot per option and open those too.
+
 Name compared images by what they show first, then before or after:
 `morning-before.png` / `morning-after.png`, not `before-morning.png` /
 `after-morning.png`. Sorted alphabetically, each pair then sits side by side,

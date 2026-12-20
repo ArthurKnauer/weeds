@@ -144,9 +144,31 @@ Our defaults (`VolumetricClouds3.OurDefaults`, guarded by a test against
 upstream renames): its atmosphere and skybox off (`sky.gdshader` is the
 atmosphere), the sun's colour not driven by it (our presets own it),
 screen-space shadows (the projector mode needs an engine build with light
-projectors), wind on. Without its atmosphere its sky light is a fixed
-fraction of the sun's irradiance (a clear midday sky), so the clouds are
-grey-neutral under a warm evening sky: to be fed from our sky.
+projectors), wind on, `ambient_occlusion` 0.75 (see below).
+
+**Light from our sky** (2026-12-20, C#: `VolumetricClouds3.UpdateSkyLight`,
+`scripts/CloudSkyLight.cs`; `docs/perf/2026-12-20-clouds3-sky-ambient/`).
+Without its atmosphere its sky light is a fixed fraction of its solar
+spectrum (a grey of the same brightness day and night), and it lights the
+clouds with `light.color` (white) times that bluish spectrum, never our
+sun's colour. Each frame we now set:
+
+- `ambient_color` / `ambient_energy`: our sky gradient (the
+  `sky_*_linear` globals, night included) averaged over the upper
+  hemisphere, cosine-weighted, plus the sun glow; scaled so the resolve adds
+  our sky's radiance in scene units for a sample that sees the whole sky.
+- `ground_color`: the sky material's `ground_color` as albedo × (sunlight on
+  the ground + sky).
+- `light.color`: our sun's colour, white balanced against its spectrum.
+- `ambient_occlusion` 0.75 (in `OurDefaults`): a quarter of the sky light
+  reaches a sample past the cloud above, as light from the side; without it
+  the bases see only ground bounce and stay dark brown-grey.
+
+The cloud sample's sky colour by height (Tailfin's base → top) was ported
+as a shader patch and dropped: subtle and 0.036 ms. `--volumetric3=`
+`meadow.sky_ambient=false`, `meadow.sun_color=false`, `meadow.ambient_scale=<x>`
+switch or scale ours; with the first two and `ambient_occlusion=0.99` the
+image is the old one exactly. No cost.
 
 Cost, `--bench=5 --bench-quick`, RX 6800, Godot 4.8, default view, frame
 without grass, GPU median ms (two runs each, noise ≤ 0.003 ms):
@@ -158,6 +180,7 @@ without grass, GPU median ms (two runs each, noise ≤ 0.003 ms):
 | SunshineClouds2 (ours) | 3.035 / 3.036 | 1.94 |
 | SunshineClouds3, its defaults + ours | 5.342 / 5.339 | 4.25 |
 | the same with our distance LOD (2026-12-20) | 3.430 / 3.429 | 2.34 |
+| the same with the light from our sky (2026-12-20) | 3.425 / 3.427 | 2.34 |
 
 One run per setting, from its defaults (frame without grass):
 
@@ -204,7 +227,10 @@ One run per setting, from its defaults (frame without grass):
 Look, untuned: puffy tops, flat dark bases and a deck towards the horizon,
 more cloud-like than our SunshineClouds2 setup; the photo cards still win
 on light (warm backlit rims). Our motes draw in front of the clouds, as they
-should.
+should. With the light from our sky (2026-12-20): cream-gold sunlit faces
+and lavender-blue bases at golden hour, light blue-grey bases at noon,
+softer contrast than before; the far deck turns quite saturated blue at
+evening.
 
 ## Next
 
@@ -213,7 +239,8 @@ From `docs/sky-todo.md`:
 1. A fair-weather look in F7 (coverage ~0.5–0.6, density, base height,
    ambient), then make it the default.
 2. The cost at quarter resolution and fewer steps.
-3. Its ambient fed from the sky colours each frame.
+3. ~~Its ambient fed from the sky colours each frame.~~ Done 2026-12-20
+   (above, "Light from our sky").
 4. Then decide: volumetric near and photo cards far, volumetric only, or
    photo only; and whether to change the addon (our copy) for the haze at
    the clouds' distance, a cloud-shadow map, or speed.

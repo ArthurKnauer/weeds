@@ -162,6 +162,26 @@ Roughly in order; each step is usable on its own.
      Then as Tailfin does (`cloud-scattering.ts`, `cloudRadiance`): sky
      colour from cloud base to top by height, times the sample's sky
      visibility, plus ground bounce.
+     *Done 2026-12-20, C# only* (`docs/perf/2026-12-20-clouds3-sky-ambient/notes.md`;
+     `scripts/CloudSkyLight.cs`, `VolumetricClouds3.UpdateSkyLight`). Its
+     sky light was a fixed grey at any time of day, and its sunlight white
+     (our sun's colour never reached it; its solar spectrum made it bluish).
+     Now each frame: ambient = our sky gradient's cosine-weighted mean over
+     the upper hemisphere (+ sun glow), in scene units (4.8× its old value at
+     golden hour), ground bounce = meadow albedo × (sun + sky), sunlight =
+     our sun's colour, white balanced; and `ambient_occlusion` 0.75 so a
+     quarter of the sky light reaches past the cloud above. The ambient alone
+     hardly shows (bases see no sky through the cloud above), the sun colour
+     alone turns the clouds sepia; together with the 0.25 floor: cream-gold
+     sunlit faces, lavender-blue bases at evening, light blue-grey bases at
+     noon. Cost unchanged (cloud frame 3.425 vs 3.423 ms). The shader part
+     (height colour, base → top, plus a visibility floor, as Tailfin) was
+     measured and dropped: the height colour is subtle (bases +12 levels with
+     the floor, invisible without) and costs 0.036 ms (its accumulator in the
+     march); the floor is free but upstream's `ambient_occlusion` gives
+     nearly the same image. The patch is kept in that folder. Open: the far
+     deck goes quite saturated blue at evening (`meadow.ambient_scale`), base
+     contrast is lower than before (taste; the user to judge).
   3. **Multiple scattering.** SunshineClouds3 adds one empirical term
      (`ms_volume` × `secondary_phase` in the raymarch's light loop).
      Tailfin's `cloudPhase` and `cloudRadiance` use three orders: a

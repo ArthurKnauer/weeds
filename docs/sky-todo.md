@@ -114,10 +114,17 @@ Roughly in order; each step is usable on its own.
   7. **Docs**: CLAUDE.md lines on cloud modes, `volumetric-clouds.md`
      trimmed to SC3, VENDOR notes, this file's photo/SC2 items to
      "Not doing", removed docs per the user's answer.
-  Questions: keep a "none" (clear sky) mode? Delete or keep the photo /
-  six-way / SC2 docs as history? Keep `tools/cloud_volumetric_compare.sh`?
-  Is the grass budget to be re-measured with SC3 on, or SC3 off during
-  the bench (steadier grass numbers)?
+  **Answers (user, 2026-12-21):** no "none" mode for the player (step 5
+  drops `CloudMode`); delete the photo / six-way / SC2 docs
+  (`cloud-detail.md`, `six-way-cloud-cards.md`, `hybrid-cloud-lighting.md`,
+  the SC2 part of `volumetric-clouds.md`); delete
+  `tools/cloud_volumetric_compare.sh`; the grass bench runs with the
+  clouds **off** (steadier grass numbers). So step 1 becomes: bench,
+  screenshot and test runs keep a bench-only "clouds off" switch (not a
+  player mode; also the clear-sky reference for measuring the clouds'
+  cost, today's `--clouds=none`), screenshots and the normal game use SC3.
+  Cloud preset still open: `docs/perf/2026-12-20-clouds3-more-detail/`
+  (1 old default … 5 max); the user picks once the F7 rows exist.
 
 - [ ] **Cloud shadows on the meadow.** A scrolling 2D coverage texture
   (matching the cloud layer's noise and drift), projected along the sun

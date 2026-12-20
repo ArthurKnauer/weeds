@@ -951,6 +951,14 @@ func _init() -> void:
 		(Engine.get_main_loop() as SceneTree).process_frame.connect(_check_shader_sources)
 
 
+# Meadow patch (release): frees the GPU resources now, while the RenderingDevice still lives. At exit
+# the host can't rely on the effect being freed before the device (a late free segfaulted).
+# Detach the effect from its compositor first; it draws nothing afterwards.
+func release() -> void:
+	notification(NOTIFICATION_PREDELETE)
+	rd = null
+
+
 func _notification(what : int) -> void:
 	if what != NOTIFICATION_PREDELETE || rd == null:
 		return

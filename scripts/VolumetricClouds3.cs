@@ -283,8 +283,24 @@ public sealed class VolumetricClouds3
         _driver.ProcessMode = Node.ProcessModeEnum.Disabled;
         _driver.Set("clouds_resource", _effect);
         // The floating origin moves the scene: the effect moves its history along (no camera cut).
-        // Both live as long as the game, so the handler is never removed.
-        WorldOrigin.Shifted += shift => _effect.Call("add_origin_shift", shift);
+        var effect = _effect;
+        Action<Vector3> onShifted = shift => effect.Call("add_origin_shift", shift);
+        WorldOrigin.Shifted += onShifted;
+        // At exit something can still hold the effect after the RenderingDevice is gone (seen after
+        // origin shifts), and its late cleanup then segfaulted. So it goes with the driver: off the
+        // compositor and the event, and its GPU resources freed now (`release`, a Meadow patch).
+        _driver.TreeExiting += () =>
+        {
+            WorldOrigin.Shifted -= onShifted;
+            if (GodotObject.IsInstanceValid(camera) && camera.Compositor != null)
+            {
+                var effects = camera.Compositor.CompositorEffects;
+                effects.Remove(effect);
+                camera.Compositor.CompositorEffects = effects;
+            }
+            effect.Enabled = false;
+            effect.Call("release");
+        };
         parent.AddChild(_driver);
         // The driver keeps lights by node path, so it needs the tree first.
         _lightSettings = (Resource)GD.Load<GDScript>(LightSettingsScript).New().AsGodotObject();

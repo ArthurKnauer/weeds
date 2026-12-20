@@ -82,3 +82,9 @@ Each is marked "Meadow patch" in the code.
   by encoding `min(current_frame_weight, max_interlaced_weight / interlace)`
   at 260 when interlaced. File: `SunshineClouds3.gd`. The default (Half,
   0.1 × 2) is unchanged; 1 = upstream.
+- **Release** (2026-12-20). `release()` frees the effect's GPU resources at
+  once (runs its PREDELETE cleanup, then clears `rd`). `scripts/VolumetricClouds3.cs`
+  calls it when the driver leaves the tree, after taking the effect off the
+  compositor: after origin shifts something kept the effect alive past the
+  RenderingDevice, which leaked its pipelines, shaders and buffers at exit and
+  ran the cleanup against a dead device. File: `SunshineClouds3.gd`.

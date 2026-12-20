@@ -65,10 +65,13 @@ public sealed class VolumetricClouds3
         [LayerPrefix + "coverage_wind_speed"] = 1000f,
         [LayerPrefix + "base_wind_speed"] = 1000f,
         ["cloud_scale"] = 1f,
-        // The addon's interlace 2 / raymarch_resolution 2. The cheap 8 / 4 (0.83 ms less) was our
-        // default briefly and rejected by the user as too soft (docs/perf/2026-12-20-clouds3-cheap-default).
-        ["interlace"] = 2,
-        ["raymarch_resolution"] = 2,
+        // Full resolution, picked by the user in F7 (2026-12-21); interlace 8 looked the same to
+        // them as 2 and pays for most of it (docs/perf/2026-12-21-clouds3-full-res). Steps past
+        // 400 and a 4th sun sample showed no gain.
+        ["interlace"] = 8,
+        ["raymarch_resolution"] = 1,
+        ["max_steps"] = 400,
+        [LightPrefix + "shadow_samples"] = 3,
     };
 
     /// <summary>The clouds' drift speed in m/s along our wind's direction (<c>meadow.drift_speed</c>;

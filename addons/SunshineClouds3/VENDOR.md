@@ -37,3 +37,14 @@ Each is marked "Meadow patch" in the code.
   `Compute/SunshineClouds3Common.glslinc` (`params.lod` at 192, formerly
   `reserved_192`), `SunshineClouds3.gd` (the three settings under Quality,
   encoded at 192–200). The cloud frame went from 5.34 to 3.43 ms.
+- **Scattering orders** (2026-12-20,
+  `docs/perf/2026-12-20-clouds3-multiple-scattering/`). The directional
+  lights' term in the view raymarch and the skybox march goes through
+  `sun_scattering()`: upstream's (`upstream_ms()`) blended by
+  `cloud_scattering_orders` towards Tailfin's three orders' phases
+  (`scattering_phases()`, per light per ray), plus FableFlight's
+  `cloud_glow` × `backlit_glow`. Files: `Compute/SunshineClouds3Raymarch.glsl`,
+  `Compute/SunshineClouds3Common.glslinc` (`cloud_scattering_orders` at 300 and
+  `backlit_glow` at 312, formerly `reserved_300` / `reserved_312`),
+  `SunshineClouds3.gd` (the two settings under the phase settings, encoded at
+  300 / 312). 0 / 0 = upstream exactly. +0.066 ms.

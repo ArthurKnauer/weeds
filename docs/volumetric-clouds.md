@@ -170,6 +170,21 @@ as a shader patch and dropped: subtle and 0.036 ms. `--volumetric3=`
 switch or scale ours; with the first two and `ambient_occlusion=0.99` the
 image is the old one exactly. No cost.
 
+Multiple scattering (Meadow patch "scattering orders", Tailfin step 3,
+`docs/perf/2026-12-20-clouds3-multiple-scattering/`): two addon settings.
+`cloud_scattering_orders` (default 1) blends upstream's sun term towards
+Tailfin's orders: the single scattering's phase is Tailfin's three lobes
+(g 0.83 clamped, 0.44, −0.33) instead of one HG at `primary_phase_g`, the
+multiple scattering's a broad mix of isotropic and g 0.3 instead of
+`secondary_phase_g`, plus an isotropic third order towards the tops. The
+extinctions stay upstream's: Tailfin's `exp(-1.32 τ)` / `exp(-0.34 τ)` on our
+light march's optical depth turned thick cloud dark blue-grey.
+`backlit_glow` (default 0.15) adds FableFlight's `cloud_glow` (a g 0.85
+glow and a g 0.9 silver lobe, softly attenuated): towards a low sun the
+cloud around it glows warm (sun colour) instead of going grey; 1, as in
+FableFlight, blows the evening view out. `--volumetric3=cloud_scattering_orders=0,backlit_glow=0`
+gives the old image exactly. Cost 0.066 ms. Omni lights keep upstream's term.
+
 Cost, `--bench=5 --bench-quick`, RX 6800, Godot 4.8, default view, frame
 without grass, GPU median ms (two runs each, noise ≤ 0.003 ms):
 
@@ -181,6 +196,7 @@ without grass, GPU median ms (two runs each, noise ≤ 0.003 ms):
 | SunshineClouds3, its defaults + ours | 5.342 / 5.339 | 4.25 |
 | the same with our distance LOD (2026-12-20) | 3.430 / 3.429 | 2.34 |
 | the same with the light from our sky (2026-12-20) | 3.425 / 3.427 | 2.34 |
+| the same with scattering orders and backlit glow (2026-12-20; this run's none 1.098, before 3.452 / 3.454) | 3.521 / 3.518 | 2.42 |
 
 One run per setting, from its defaults (frame without grass):
 

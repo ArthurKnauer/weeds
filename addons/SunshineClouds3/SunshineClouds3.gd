@@ -116,6 +116,13 @@ const SET_INPUT_COUNT := 9 + VIEW_TEXTURES
 @export_range(0.01, 4.0, 0.001, "or_greater") var multiple_scattering_depth_power : float = 0.07
 ## ms_volume *= pow(height_fraction, multiple_scattering_height_power).
 @export_range(0.01, 4.0, 0.001, "or_greater") var multiple_scattering_height_power : float = 0.43
+# Meadow patch (scattering orders): Tailfin's three scattering orders and FableFlight's backlit glow.
+## Blend from the multiple scattering above (0) to three orders (1): a three-lobe single scattering, a broad second
+## order and an isotropic third, each seeing a softer extinction, so thick cloud stays lit and backlit edges warm.
+@export_range(0.0, 1.0, 0.01) var cloud_scattering_orders : float = 1.0
+## Forward glow of backlit cloud (FableFlight's cloud_glow): a silver lining at thin edges and a glow through thick
+## cloud towards the sun. 0 = off.
+@export_range(0.0, 4.0, 0.01, "or_greater") var backlit_glow : float = 0.15
 @export_subgroup("Fallback Light")
 ## Fallback is just what's used when no lights are assigned to the driver.
 @export_range(-90.0, 90.0, 0.1, "degrees") var fallback_light_elevation : float = 50.0
@@ -2102,6 +2109,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		params_bytes.encode_float(288, far_step_size_offset * cloud_scale)
 		params_bytes.encode_float(292, step_adjustment_distance * cloud_scale)
 		params_bytes.encode_s32(296, max_steps)
+		params_bytes.encode_float(300, cloud_scattering_orders) # Meadow patch (scattering orders), formerly reserved
+		params_bytes.encode_float(312, backlit_glow) # Meadow patch (scattering orders), formerly reserved
 		params_bytes.encode_float(304, light_march_distance * cloud_scale)
 		params_bytes.encode_float(308, light_step_growth)
 		params_bytes.encode_float(316, max_distance * cloud_scale)

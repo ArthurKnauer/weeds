@@ -262,6 +262,41 @@ float henyey_greenstein(float cos_angle, float g) {
 	return num * rsqrt_denom * rsqrt_denom * rsqrt_denom * (1.0 / (4.0 * 3.14159265359)); // 1 / (4 pi): normalises over the sphere.
 }
 
+// Meadow patch (scattering orders): Tailfin's three scattering orders (cloud-scattering.ts, cloudPhase and
+// cloudRadiance) and FableFlight's backlit glow (clouds.wgsl, cloud_glow), per directional light. Phases per view ray:
+// x = single scattering (three lobes, the forward one clamped), y = second order (broad: isotropic and g 0.3),
+// z = FableFlight's glow lobe, w = its silver lobe.
+vec4 scattering_phases(float cos_angle) {
+	float single = 0.38 * min(henyey_greenstein(cos_angle, 0.83), 4.85) + 0.36 * henyey_greenstein(cos_angle, 0.44)
+			+ 0.26 * henyey_greenstein(cos_angle, -0.33);
+	float second = mix(1.0 / (4.0 * 3.14159265359), henyey_greenstein(cos_angle, 0.3), 0.61);
+	return vec4(single, second, 0.06 * henyey_greenstein(cos_angle, 0.85), 0.5 * henyey_greenstein(cos_angle, 0.9));
+}
+
+float upstream_ms(float attenuated_light, float ms_shape, float primary, float secondary) {
+	return attenuated_light * primary + ms_shape * pow(attenuated_light, params.multiple_scattering_depth_power) * secondary;
+}
+
+// Sun light scattered towards the view at a sample, before the light's colour: upstream's term (transmittance *
+// primary phase + ms_volume * secondary phase) blended towards three orders by cloud_scattering_orders, plus the glow.
+// The orders take Tailfin's phases, but keep upstream's extinction for the first two (transmittance, and
+// pow(transmittance, multiple_scattering_depth_power) shaped by ms_shape): Tailfin's exp(-1.32 tau) and
+// exp(-0.34 tau) on our light march's optical depth turned thick cloud dark blue-grey. The third order is
+// Tailfin's: isotropic, exp(-0.17 tau), towards the tops.
+float sun_scattering(float attenuated_light, float ms_shape, float height_fraction, float primary, float secondary, vec4 phases) {
+	float light = upstream_ms(attenuated_light, ms_shape, primary, secondary);
+	float tau = -log(max(attenuated_light, 1e-8));
+	if (params.cloud_scattering_orders > 0.0) {
+		float orders = upstream_ms(attenuated_light, ms_shape, phases.x, phases.y)
+				+ exp(-0.17 * tau) * (0.216 / 17.7) * smoothstep(0.02, 0.92, height_fraction);
+		light = mix(light, orders, params.cloud_scattering_orders);
+	}
+	if (params.backlit_glow > 0.0) {
+		light += params.backlit_glow * (phases.z * (1.0 / (1.0 + 0.3 * tau) + exp(-0.3 * tau)) + phases.w * exp(-0.35 * tau));
+	}
+	return light;
+}
+
 // E2(x): the average of exp(-x / cos) over a hemisphere, within ~5%.
 float hemisphere_transmittance(float x) {
 	return exp(-x) / (x + 1.0 + x / (x + 1.0));
@@ -506,10 +541,12 @@ void main() {
 
 	float primary_phase[MAX_DIRECTIONAL_LIGHTS];
 	float secondary_phase[MAX_DIRECTIONAL_LIGHTS];
+	vec4 order_phases[MAX_DIRECTIONAL_LIGHTS]; // Meadow patch (scattering orders)
 	for (int i = 0; i < lights.directional_count; i++) {
 		float cos_angle = dot(ray_direction, lights.directional[i * 2].xyz);
 		primary_phase[i] = henyey_greenstein(cos_angle, params.primary_phase_g);
 		secondary_phase[i] = henyey_greenstein(cos_angle, params.secondary_phase_g);
+		order_phases[i] = scattering_phases(cos_angle);
 	}
 	// Omni lights and effectors (effectors after omni lights) whose range the ray's span through the layers crosses.
 	uint omni_bits = point_bits(0, lights.omni_count);
@@ -595,9 +632,10 @@ void main() {
 					int(lights.directional[l * 2 + 1].w), light.w);
 			// Golden ratio step so neighbouring light rays along this view ray don't share an offset.
 			light_jitter = fract(light_jitter + 0.61803398875);
-			float ms_volume = ms_shape * pow(attenuated_light, params.multiple_scattering_depth_power);
 			vec3 transmittance = lights.atmosphere_enabled ? GetTransmittanceToSun(ATMOSPHERE, transmittance_texture, r, dot(point, light.xyz) / r) : vec3(1.0);
-			light_energy += (attenuated_light * primary_phase[l] + ms_volume * secondary_phase[l]) * lights.directional[l * 2 + 1].rgb * transmittance;
+			// Meadow patch (scattering orders).
+			light_energy += sun_scattering(attenuated_light, ms_shape, height_fraction, primary_phase[l], secondary_phase[l], order_phases[l])
+					* lights.directional[l * 2 + 1].rgb * transmittance;
 		}
 		for (uint mask = omni_mask; mask != 0u; mask &= mask - 1u) {
 			int l = findLSB(mask);
@@ -787,10 +825,12 @@ float skybox_clouds(vec3 ray_origin, vec3 direction, float jitter, out vec3 clou
 
 	float primary_phase[MAX_DIRECTIONAL_LIGHTS];
 	float secondary_phase[MAX_DIRECTIONAL_LIGHTS];
+	vec4 order_phases[MAX_DIRECTIONAL_LIGHTS]; // Meadow patch (scattering orders)
 	for (int i = 0; i < lights.directional_count; i++) {
 		float cos_angle = dot(direction, lights.directional[i * 2].xyz);
 		primary_phase[i] = henyey_greenstein(cos_angle, params.primary_phase_g);
 		secondary_phase[i] = henyey_greenstein(cos_angle, params.secondary_phase_g);
+		order_phases[i] = scattering_phases(cos_angle);
 	}
 	// The light march's first step for its own step count, as SunshineClouds3.gd's _first_light_step().
 	int light_steps = sky_settings.skybox_cloud_light_steps;
@@ -822,9 +862,10 @@ float skybox_clouds(vec3 ray_origin, vec3 direction, float jitter, out vec3 clou
 			vec4 light = lights.directional[l * 2];
 			float attenuated_light = light_transmittance(p, light.xyz, params.light_march_distance, layers_floor, layers_ceiling, jitter,
 					light_steps, first_light_step);
-			float ms_volume = ms_shape * pow(attenuated_light, params.multiple_scattering_depth_power);
 			vec3 transmittance = lights.atmosphere_enabled ? GetTransmittanceToSun(ATMOSPHERE, transmittance_texture, r, dot(point, light.xyz) / r) : vec3(1.0);
-			light_energy += (attenuated_light * primary_phase[l] + ms_volume * secondary_phase[l]) * lights.directional[l * 2 + 1].rgb * transmittance;
+			// Meadow patch (scattering orders).
+			light_energy += sun_scattering(attenuated_light, ms_shape, height_fraction, primary_phase[l], secondary_phase[l], order_phases[l])
+					* lights.directional[l * 2 + 1].rgb * transmittance;
 		}
 		float step_weight = (1.0 - exp(-extinction * step_size)) * (1.0 - light_absorption);
 		weighted_distance += sample_t * step_weight;

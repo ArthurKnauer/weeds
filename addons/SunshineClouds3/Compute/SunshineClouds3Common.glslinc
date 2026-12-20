@@ -37,10 +37,10 @@ layout(set = 0, binding = 3, std140) uniform Params {
 	float far_step_size_offset; // 288
 	float step_adjustment_distance; // 292
 	int max_steps; // 296
-	int reserved_300; // 300
+	float cloud_scattering_orders; // 300, Meadow patch (scattering orders): 0 = upstream multiple scattering, 1 = three orders
 	float light_march_distance; // 304
 	float light_step_growth; // 308
-	float reserved_312; // 312
+	float backlit_glow; // 312, Meadow patch (scattering orders): FableFlight's glow, 0 = off
 	float max_distance; // 316
 	float radiance_scale; // 320
 	float ground_height; // 324

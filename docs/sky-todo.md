@@ -192,6 +192,16 @@ Roughly in order; each step is usable on its own.
      `src/shaders/clouds.wgsl`, `cloud_glow`) adds a glow term so backlit
      thick cloud doesn't go grey. The aim is the photo cards' warm backlit
      rims; compare against them in screenshots.
+     **Done (2026-12-20, Meadow patch "scattering orders",
+     `docs/perf/2026-12-20-clouds3-multiple-scattering/`):** Tailfin's
+     phases for the orders (three-lobe single, broad second, isotropic
+     third) and FableFlight's glow (`backlit_glow` 0.15), +0.066 ms. Its
+     extinctions (`exp(-1.32 τ)`, `exp(-0.34 τ)`) were tried and dropped: on
+     our optical depth they turned thick cloud dark blue-grey; upstream's
+     stay. Clouds around a low sun now glow warm with brighter rims, as the
+     photo cards; bodies away from the sun are a little darker than before
+     (noon undersides too). Open: that darkening (the user to judge), glow
+     strength (1 blows out the evening view; 0.15 is taste).
   4. **A lighting cache instead of the sun march per sample**
      (`light_transmittance`; 4 samples by default, 2 saved ~1 ms). Tailfin
      (`cloud-volume.ts`, `cloud-window.ts`) keeps the density and the

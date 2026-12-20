@@ -271,10 +271,10 @@ One run per setting, from its defaults (frame without grass):
   0.408 vs 0.413 at the horizon; it was 0.579) and 0.83 ms cheaper, but
   softer (4× fewer pixels traced). Sturdy history costs 0.03 ms and makes
   the default 2 % sharper in motion; still images are unchanged.
-- **Default since 2026-12-20**: our `OurDefaults` set `interlace=8,raymarch_resolution=4`
-  (`docs/perf/2026-12-20-clouds3-cheap-default/notes.md`): about 0.83 ms cheaper, a little softer at
-  cloud edges and the horizon. The addon's defaults back:
-  `--volumetric3=interlace=2,raymarch_resolution=2`.
+- **Default**: `interlace=2,raymarch_resolution=2` (the addon's). The cheap
+  `interlace=8,raymarch_resolution=4` (0.83 ms less) was our default briefly on 2026-12-20 and was
+  rejected by the user: too soft (`docs/perf/2026-12-20-clouds3-cheap-default/notes.md`). More-detail
+  candidates: `docs/perf/2026-12-20-clouds3-more-detail/notes.md`.
 
 Look, untuned: puffy tops, flat dark bases and a deck towards the horizon,
 more cloud-like than our SunshineClouds2 setup; the photo cards still win

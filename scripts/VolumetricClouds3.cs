@@ -65,11 +65,10 @@ public sealed class VolumetricClouds3
         [LayerPrefix + "coverage_wind_speed"] = 1000f,
         [LayerPrefix + "base_wind_speed"] = 1000f,
         ["cloud_scale"] = 1f,
-        // Trace an eighth of the pixels per frame at quarter resolution (addon: 2 / 2): 0.83 ms
-        // cheaper, steady in motion since sturdy history and max_interlaced_weight, a little softer.
-        // The addon's: --volumetric3=interlace=2,raymarch_resolution=2.
-        ["interlace"] = 8,
-        ["raymarch_resolution"] = 4,
+        // The addon's interlace 2 / raymarch_resolution 2. The cheap 8 / 4 (0.83 ms less) was our
+        // default briefly and rejected by the user as too soft (docs/perf/2026-12-20-clouds3-cheap-default).
+        ["interlace"] = 2,
+        ["raymarch_resolution"] = 2,
     };
 
     /// <summary>The clouds' drift speed in m/s along our wind's direction (<c>meadow.drift_speed</c>;

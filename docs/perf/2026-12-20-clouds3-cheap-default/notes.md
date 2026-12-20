@@ -1,5 +1,8 @@
 # SunshineClouds3: `interlace=8,raymarch_resolution=4` as our default
 
+**Rejected by the user: too soft** ("much worse than the detailed clouds before"). The default is back
+to `interlace=2,raymarch_resolution=2`; see `../2026-12-20-clouds3-more-detail/notes.md`.
+
 Change: `OurDefaults` in `scripts/VolumetricClouds3.cs` sets `interlace` 8 and
 `raymarch_resolution` 4 (addon: 2 / 2). This is the cheap setting that sturdy history and
 `max_interlaced_weight` made steady in motion (`../2026-12-20-clouds3-frame-reuse/notes.md`). The old

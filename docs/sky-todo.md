@@ -70,6 +70,55 @@ Roughly in order; each step is usable on its own.
 
 ## 3. Clouds
 
+- [ ] **SunshineClouds3 only: remove the other cloud types, clean up the F7
+  panel.** Decided 2026-12-20. Inventory: `docs/clouds-removal-inventory.md`
+  (~31 MB of assets/addons go). Each step is one commit.
+  1. **New baseline first.** Benches, screenshots and tests run photo clouds
+     without player settings (`Clouds._mode`, 13cc035). Make SC3 the mode
+     for every run; take the bench (with/without grass, `--bench-quick`
+     twice) and the default screenshot as the new baseline in
+     `docs/perf/<date>-clouds3-baseline/`; set `GrassBench.GrassBudgetMs`
+     to ~10 % above (grass cost may move with SC3's GPU share). Check:
+     build, unit tests, bench output for shader errors.
+  2. **SC3 panel scheme** (before removing anything, so settings can be
+     compared at once): `VolumetricClouds3.Get`/`Default`, a "clouds3:"
+     scheme in `GameTuningPanel.cs`, rows in `main_tuning.json`:
+     quality (`interlace`, `raymarch_resolution`, `cloud_step_size`,
+     `max_steps`, `detail_fade_start`/`_end`, `step_footprints`,
+     `light.shadow_samples`), look (`cloud_scattering_orders`,
+     `backlit_glow`, `ambient_occlusion`, `meadow.sky_ambient`,
+     `meadow.sun_color`, `meadow.ambient_scale`), wind
+     (`meadow.drift_speed`, coverage wind), frame reuse (`sturdy_history`,
+     `max_interlaced_weight`, `history_cut_distance`/`_angle`), layer
+     (coverage, density, scale, heights). Mark rows that need the effect
+     rebuilt (resolution/interlace buffers?) and rebuild on change. Test:
+     rows name real addon properties, defaults match. Check: build, unit
+     tests, smoke `tuning`.
+  3. **Remove SunshineClouds2**: `addons/SunshineClouds2/`, its code in
+     `Clouds.cs`, the "volumetric:" scheme and 51 rows, its 2 tests,
+     `project.godot` entry if any. Check: build, unit tests, smoke
+     `tuning`; screenshot identical to step 1.
+  4. **Remove photo clouds and towers**: `CloudField`, `CloudLayout`,
+     `CardShadow`, `TowerField`, `SixWayCard`, `six_way.gdshaderinc`, the
+     sky shader's card/tower code, `assets/clouds/`, cloud tools, their
+     tests and parity shaders, `main.tscn` node `Clouds/Photo`, PerfPanel
+     features (add an SC3 one), cloud shading views, `--tower-*` flags.
+     Check: build, unit tests, smoke `shading`, `lighting`; bench
+     (shader errors) + screenshot: sky pixel-identical to step 1 unless
+     the sky shader's leftovers changed it (explain).
+  5. **Simplify `Clouds.cs`**: drop `CloudMode` (or keep SC3/none), saved
+     player value migration, `--clouds=` values; menu option if any.
+     Check: build, smoke `menu`, `lighting`.
+  6. **Panel clean-up**: remove remaining rows for removed systems; check
+     "global:" rows still bind. Check: smoke `tuning`.
+  7. **Docs**: CLAUDE.md lines on cloud modes, `volumetric-clouds.md`
+     trimmed to SC3, VENDOR notes, this file's photo/SC2 items to
+     "Not doing", removed docs per the user's answer.
+  Questions: keep a "none" (clear sky) mode? Delete or keep the photo /
+  six-way / SC2 docs as history? Keep `tools/cloud_volumetric_compare.sh`?
+  Is the grass budget to be re-measured with SC3 on, or SC3 off during
+  the bench (steadier grass numbers)?
+
 - [ ] **Cloud shadows on the meadow.** A scrolling 2D coverage texture
   (matching the cloud layer's noise and drift), projected along the sun
   onto the ground, multiplied into the sun term of the terrain, grass and

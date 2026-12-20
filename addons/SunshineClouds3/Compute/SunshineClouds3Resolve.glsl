@@ -21,6 +21,9 @@ layout(constant_id = 1) const bool GLOW_SHADOWS = true;
 // On: a second dispatch reconstructing the far surface of silhouette pixels only (msaa_near_image's w), so the main
 // pass doesn't carry that branch's registers (256 VGPRs, 2 waves per SIMD with it).
 layout(constant_id = 2) const bool FAR_PASS = false;
+// Meadow patch (sturdy history): the history is read with a Catmull-Rom filter and only where its four central
+// texels all hold the pixel's surface (sample_history_sturdy()). Off: bilinear over the texels that match.
+layout(constant_id = 3) const bool STURDY_HISTORY = false;
 
 #define CLOUD_SHADOWS
 #include "SunshineClouds3Common.glslinc"
@@ -147,6 +150,46 @@ shared vec4 tile_value[TILE_TEXELS];
 shared vec3 tile_value_b[TILE_TEXELS]; // current_b_texture's
 shared vec2 tile_pixel[TILE_TEXELS]; // the pixel the texel traced
 shared float tile_distance[TILE_TEXELS]; // scene distance at that pixel
+
+// Meadow patch (sturdy history), after Tailfin's cloud-resolve-shader.ts. Bilinear history, read again every
+// frame, blurs fine wisps away while the camera moves; Catmull-Rom keeps its negative lobes, so they stay sharp
+// (5 bilinear taps; the corner weights are left out). The four central texels must all be the pixel's surface
+// and cloud: a mix across a silhouette would invent a value between them, so there the history is dropped.
+vec4 sample_history_sturdy(vec2 uv, float distance, out vec4 value_b, out bool valid, float own_absorption) {
+	vec4 bilinear = sample_history(history_texture, history_b_texture, uv, distance, value_b, valid, own_absorption);
+	if (!valid) {
+		return bilinear;
+	}
+	vec2 size = vec2(params.screen_size);
+	vec2 position = uv * size - 0.5;
+	ivec2 base = ivec2(floor(position));
+	ivec2 last = ivec2(size) - 1;
+	for (int i = 0; i < 4; i++) {
+		ivec2 texel = clamp(base + ivec2(i & 1, i >> 1), ivec2(0), last);
+		vec4 texel_value = texelFetch(history_texture, texel, 0);
+		vec4 texel_b = texelFetch(history_b_texture, texel, 0);
+		if (!same_cloud_own(texel_b.r * 1000.0, distance, texel_value.x, cloud_distance(texel_value.x, texel_b.b), own_absorption)) {
+			valid = false;
+			return vec4(0.0);
+		}
+	}
+	vec2 f = position - vec2(base);
+	vec2 corner = vec2(base) + 0.5;
+	vec2 w0 = -0.5 * f * (1.0 - f) * (1.0 - f);
+	vec2 w3 = -0.5 * f * f * (1.0 - f);
+	vec2 w12 = 1.0 - w0 - w3;
+	vec2 w2 = f * f * (2.0 - 1.5 * f) + 0.5 * f;
+	vec2 center = (corner + w2 / w12) / size;
+	vec2 before = (corner - 1.0) / size;
+	vec2 after = (corner + 2.0) / size;
+	float wc = w12.x * w12.y;
+	vec4 sum = textureLod(history_texture, center, 0.0) * wc
+			+ textureLod(history_texture, vec2(before.x, center.y), 0.0) * (w0.x * w12.y)
+			+ textureLod(history_texture, vec2(after.x, center.y), 0.0) * (w3.x * w12.y)
+			+ textureLod(history_texture, vec2(center.x, before.y), 0.0) * (w0.y * w12.x)
+			+ textureLod(history_texture, vec2(center.x, after.y), 0.0) * (w3.y * w12.x);
+	return max(sum / (w12.x + w12.y - wc), vec4(0.0));
+}
 
 // The pixel's clouds for an opaque scene at max_distance (m): result = absorption and direct light, result_b = sky
 // ambient, weighted distance and ground ambient. Built from the 3x3 raymarch texels around the pixel, tent weighted
@@ -291,7 +334,9 @@ void reconstruct(ivec2 pixel, ivec2 tile_origin, int tile_width, vec3 ray_origin
 			}
 			bool found;
 			vec4 found_b;
-			vec4 found_value = sample_history(history_texture, history_b_texture, prev_uv, max_distance, found_b, found, result.x);
+			vec4 found_value = STURDY_HISTORY // Meadow patch (sturdy history)
+					? sample_history_sturdy(prev_uv, max_distance, found_b, found, result.x)
+					: sample_history(history_texture, history_b_texture, prev_uv, max_distance, found_b, found, result.x);
 			if (!found || max_distance < cloud_distance(found_value.x, found_b.b) * 0.95) {
 				continue;
 			}

@@ -282,6 +282,9 @@ public sealed class VolumetricClouds3
         _whiteBalance = WhiteBalance(_solar);
         _driver.ProcessMode = Node.ProcessModeEnum.Disabled;
         _driver.Set("clouds_resource", _effect);
+        // The floating origin moves the scene: the effect moves its history along (no camera cut).
+        // Both live as long as the game, so the handler is never removed.
+        WorldOrigin.Shifted += shift => _effect.Call("add_origin_shift", shift);
         parent.AddChild(_driver);
         // The driver keeps lights by node path, so it needs the tree first.
         _lightSettings = (Resource)GD.Load<GDScript>(LightSettingsScript).New().AsGodotObject();

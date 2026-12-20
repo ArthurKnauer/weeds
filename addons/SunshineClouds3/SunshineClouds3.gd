@@ -271,6 +271,19 @@ const SET_INPUT_COUNT := 9 + VIEW_TEXTURES
 ## Within this distance the history isn't moved with the wind (fading in linearly): up close the
 ## wind's screen jump ghosts across silhouettes.
 @export_range(0.0, 10000.0, 1.0, "or_greater", "suffix:m") var wind_reprojection_distance : float = 500.0
+# Meadow patch (sturdy history), after Tailfin's cloud-resolve-shader.ts.
+## Reads the history with a Catmull-Rom filter (fine wisps stay sharp in motion) and only where its four central
+## texels agree on the surface. Off: bilinear over the matching texels.
+@export var sturdy_history : bool = true
+# Meadow patch (interlace weight).
+## Interlaced, a freshly traced texel goes into the history with current_frame_weight x interlace (it waits that
+## many frames for its next trace); this caps that weight. Eighth interlace at 0.8 makes each trace pop (flicker at
+## cloud edges in motion). 0.2 is the default interlace (Half) as it was; 1 = no cap (upstream).
+@export_range(0.01, 1.0, 0.01) var max_interlaced_weight : float = 0.2
+## A camera cut: the history is dropped when the camera moves further than this in one frame. 0 = never.
+@export_range(0.0, 10000.0, 1.0, "or_greater", "suffix:m") var history_cut_distance : float = 50.0
+## A camera cut: the history is dropped when the view turns more than this in one frame. 0 = never.
+@export_range(0.0, 180.0, 0.5, "suffix:°") var history_cut_angle : float = 30.0
 
 @export_group("Cloud Shadows")
 ## Renders cloud shadows onto the strongest directional light.
@@ -645,11 +658,24 @@ var next_shader_check := 0
 @export_storage var last_directional_samples := PackedInt32Array()
 
 
+# Meadow patch (origin shift): the host's floating origin moved the scene by -shift (main thread);
+# every viewport's history is moved along on its next render, so the shift is no camera cut.
+var origin_shift_mutex := Mutex.new()
+
+func add_origin_shift(shift : Vector3) -> void:
+	origin_shift_mutex.lock()
+	for state : ViewportState in viewport_states.values():
+		state.origin_shift += shift
+	origin_shift_mutex.unlock()
+
+
 ## Per-viewport state (its textures live in its render buffers).
 class ViewportState:
 	# History: frame count and last view projections, for reprojection.
 	var frame := 0
 	var prev_view_projections : Array[Projection] = []
+	var prev_camera := Transform3D() # Meadow patch (sturdy history): for camera cuts.
+	var origin_shift := Vector3.ZERO # Meadow patch (origin shift): shifts not yet applied to the history.
 
 	# Uniform sets: per view and parity, rebuilt when set_inputs changes or the device drops them.
 	var raymarch_sets : Array[RID] = []
@@ -1277,7 +1303,7 @@ func _create_shaders() -> bool:
 	for pipelines : Array[RID] in [raymarch_pipelines, resolve_pipelines, shadow_pipelines, skybox_pipelines, sample_pipelines, precompute_pipelines]:
 		pipelines.clear()
 	raymarch_pipelines.resize((MAX_LAYERS + 1) * 3 * 2 * 2) # Layer count x interlace pass x MSAA off/on x heightmap off/on.
-	resolve_pipelines.resize(16) # Atmosphere x MSAA x glow shadows x far pass (Meadow patch), each off/on.
+	resolve_pipelines.resize(32) # Atmosphere x MSAA x glow shadows x far pass x sturdy history (Meadow patches), each off/on.
 	# Layer count x heightmap off/on.
 	shadow_pipelines.resize((MAX_LAYERS + 1) * 2)
 	skybox_pipelines.resize((MAX_LAYERS + 1) * 2)
@@ -1301,10 +1327,10 @@ func _load_shader(path : String, version : StringName = &"") -> RID:
 
 ## pipelines[index], created the first time with constant 0 (and 1) set to the given values.
 func _pipeline(pipelines : Array[RID], index : int, pipeline_shader : RID, constant_0 : Variant = null, constant_1 : Variant = null,
-		constant_2 : Variant = null) -> RID:
+		constant_2 : Variant = null, constant_3 : Variant = null) -> RID:
 	if !pipelines[index].is_valid():
 		var constants : Array[RDPipelineSpecializationConstant] = []
-		for value : Variant in [constant_0, constant_1, constant_2]:
+		for value : Variant in [constant_0, constant_1, constant_2, constant_3]:
 			if value != null:
 				var constant := RDPipelineSpecializationConstant.new()
 				constant.constant_id = constants.size()
@@ -2079,6 +2105,25 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 	rd.capture_timestamp("Render Sunshine Clouds")
 	var cam_transform := scene_data.get_cam_transform()
 	var world_to_camera := Projection(cam_transform.affine_inverse())
+	# Meadow patch (sturdy history): a camera cut (teleport, view switch) drops the history, which would
+	# otherwise be reprojected from a view that has nothing to do with this one.
+	# Meadow patch (origin shift): last frame's camera and view projections into this frame's scene
+	# coordinates (a point now at p was at p + shift).
+	origin_shift_mutex.lock()
+	var origin_shift := state.origin_shift
+	state.origin_shift = Vector3.ZERO
+	origin_shift_mutex.unlock()
+	if origin_shift != Vector3.ZERO:
+		state.prev_camera.origin -= origin_shift
+		var to_old := Projection(Transform3D(Basis(), origin_shift))
+		for i in state.prev_view_projections.size():
+			state.prev_view_projections[i] = state.prev_view_projections[i] * to_old
+	if !state.prev_view_projections.is_empty():
+		var moved := cam_transform.origin.distance_to(state.prev_camera.origin)
+		var turned := rad_to_deg((-cam_transform.basis.z).angle_to(-state.prev_camera.basis.z))
+		if (history_cut_distance > 0.0 && moved > history_cut_distance) || (history_cut_angle > 0.0 && turned > history_cut_angle):
+			state.prev_view_projections.clear()
+	state.prev_camera = cam_transform
 	if state.set_inputs.size() != view_count * SET_INPUT_COUNT:
 		state.set_inputs.resize(view_count * SET_INPUT_COUNT)
 		state.set_inputs.fill(0)
@@ -2107,7 +2152,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		params_bytes.encode_u32(236, 1 if history_valid else 0)
 		_encode_vec4(params_bytes, 240, Vector3(ambient_color.r, ambient_color.g, ambient_color.b), ambient_energy)
 		params_bytes.encode_float(256, primary_phase_g)
-		params_bytes.encode_float(260, current_frame_weight)
+		# Meadow patch (interlace weight): the shader scales it by interlace for the traced texels.
+		params_bytes.encode_float(260, minf(current_frame_weight, max_interlaced_weight / interlace) if interlace > 1 else current_frame_weight)
 		params_bytes.encode_s32(264, raymarch_resolution)
 		params_bytes.encode_float(268, cloud_step_size * cloud_scale)
 		params_bytes.encode_float(272, secondary_phase_g)
@@ -2442,8 +2488,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			if far_pass == 1:
 				rd.compute_list_add_barrier(list)
 			rd.compute_list_bind_compute_pipeline(list, _pipeline(resolve_pipelines,
-				int(atmosphere_enabled) + 2 * int(msaa) + 4 * int(atmosphere_glow_shadows) + 8 * far_pass,
-				resolve_msaa_shader if msaa else resolve_shader, atmosphere_enabled, atmosphere_glow_shadows, far_pass == 1))
+				int(atmosphere_enabled) + 2 * int(msaa) + 4 * int(atmosphere_glow_shadows) + 8 * far_pass + 16 * int(sturdy_history),
+				resolve_msaa_shader if msaa else resolve_shader, atmosphere_enabled, atmosphere_glow_shadows, far_pass == 1, sturdy_history))
 			rd.compute_list_bind_uniform_set(list, state.resolve_sets[view * 2 + parity], 0)
 			rd.compute_list_dispatch(list, ceili(size.x / 8.0), ceili(size.y / 8.0), 1)
 		rd.compute_list_end()

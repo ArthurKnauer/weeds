@@ -231,6 +231,20 @@ Roughly in order; each step is usable on its own.
      resolve that keeps its negative lobes (wisps stay sharp), the four
      central history texels must agree on visibility, reprojection at the
      opacity-weighted cloud depth, history dropped on camera cuts.
+     *Done 2026-12-20, the user to check in motion*
+     (`docs/perf/2026-12-20-clouds3-frame-reuse/notes.md`, "Sturdy history"
+     and "Interlace weight" in `VENDOR.md`). Catmull-Rom history read where
+     the four central texels agree, else dropped; camera cuts (50 m / 30° in
+     a frame) drop it; opacity-weighted reprojection was upstream's already.
+     The cheap setting's flicker was not the history filter but the trace
+     weight: interlaced, a fresh texel went in at `current_frame_weight` ×
+     8 = 0.8 and popped; `max_interlaced_weight` 0.2 caps it (the default
+     is unchanged). Measured on a turning camera (`--turn=20`, 60 frames,
+     each frame against the previous one warped by the known turn): horizon
+     noise cheap 0.579 → 0.408, default 0.407 → 0.413; sharpness in motion
+     +2 % (default), +5 % (cheap, against the cap alone). Cost: default
+     3.314 → 3.344 ms, cheap 2.500 → 2.513 (0.83 ms below the default, but
+     visibly softer). Still images unchanged (≤ 310 px differ).
   **Fixed overhead** (not from Tailfin; profiled 2026-12-20 with RGP,
   `docs/perf/2026-12-20-clouds3-fixed-overhead/notes.md`): 0.93 ms with no
   cloud layer and no shadows (2.017 vs 1.090 ms), half of it the MSAA

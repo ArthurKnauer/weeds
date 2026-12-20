@@ -64,3 +64,21 @@ Each is marked "Meadow patch" in the code.
   no atmosphere and no reflections: `_render_callback` returns before any
   pass and drops the viewport's state (history). File: `SunshineClouds3.gd`.
   The 0.93 ms of a clear sky go to ~0.
+- **Sturdy history** (2026-12-20, `docs/perf/2026-12-20-clouds3-frame-reuse/`),
+  after Tailfin's `cloud-resolve-shader.ts`. The resolve reads the history
+  with a 5-tap Catmull-Rom filter (`sample_history_sturdy()`, negative lobes
+  kept, so wisps don't blur away under repeated reprojection) and only
+  where the four central history texels all pass `same_cloud_own()`;
+  otherwise the history is dropped for that candidate. Specialization
+  constant `STURDY_HISTORY` (`sturdy_history`, on). A camera cut
+  (`history_cut_distance` 50 m, `history_cut_angle` 30° in one frame) clears
+  `prev_view_projections` (`ViewportState.prev_camera`). Meadow patch (origin shift): `add_origin_shift()` (called by `scripts/VolumetricClouds3.cs` on `WorldOrigin.Shifted`) moves the history into the new scene coordinates first, so a floating-origin shift is no cut and reprojects correctly. Files:
+  `Compute/SunshineClouds3Resolve.glsl`, `SunshineClouds3.gd` (settings under
+  Accumulation, `_pipeline()` takes a fourth constant, `resolve_pipelines` 32).
+  Off = upstream. +0.03 ms. Reprojection at the opacity-weighted cloud
+  distance is upstream's already.
+- **Interlace weight** (same notes). `max_interlaced_weight` (0.2) caps
+  `current_frame_weight × interlace`, the weight of a freshly traced texel,
+  by encoding `min(current_frame_weight, max_interlaced_weight / interlace)`
+  at 260 when interlaced. File: `SunshineClouds3.gd`. The default (Half,
+  0.1 × 2) is unchanged; 1 = upstream.

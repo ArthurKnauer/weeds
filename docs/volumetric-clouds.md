@@ -208,6 +208,8 @@ without grass, GPU median ms (two runs each, noise ≤ 0.003 ms):
 | the same with the light from our sky (2026-12-20) | 3.425 / 3.427 | 2.34 |
 | the same with scattering orders and backlit glow (2026-12-20; this run's none 1.098, before 3.452 / 3.454) | 3.521 / 3.518 | 2.42 |
 | the same with the resolve's far pass (2026-12-20; none 1.095, before 3.510 / 3.510) | 3.312 / 3.310 | 2.21 |
+| the same with sturdy history (2026-12-20; none 1.097, before 3.311 / 3.317) | 3.348 / 3.339 | 2.25 |
+| cheap: `interlace=8,raymarch_resolution=4`, with sturdy history and the interlace weight cap (before 2.500 / 2.501) | 2.510 / 2.516 | 1.42 |
 
 One run per setting, from its defaults (frame without grass):
 
@@ -254,6 +256,20 @@ One run per setting, from its defaults (frame without grass):
   the sampling over the base noise, not the detail). Whether the flicker
   in motion is gone is for the user to see
   (`docs/perf/2026-12-20-clouds3-distance-lod/notes.md`).
+- **Sturdy frame reuse** (our patches, 2026-12-20, `VENDOR.md`,
+  `docs/perf/2026-12-20-clouds3-frame-reuse/notes.md`): after Tailfin's
+  resolve, the history is read with a Catmull-Rom filter where its four
+  central texels all hold the pixel's surface and dropped where they don't
+  (`sturdy_history`, Accumulation), and a camera cut drops it
+  (`history_cut_distance` 50 m / `history_cut_angle` 30° in one frame).
+  `max_interlaced_weight` (0.2) caps the weight a freshly traced texel gets
+  when interlaced: at `interlace=8` it was 0.8 and every trace popped at
+  cloud edges in motion. The cap leaves the default (Half) as it was. With
+  both, the cheap setting `--volumetric3=interlace=8,raymarch_resolution=4`
+  is as stable in a turn as the default (motion-compensated frame noise
+  0.408 vs 0.413 at the horizon; it was 0.579) and 0.83 ms cheaper, but
+  softer (4× fewer pixels traced). Sturdy history costs 0.03 ms and makes
+  the default 2 % sharper in motion; still images are unchanged.
 
 Look, untuned: puffy tops, flat dark bases and a deck towards the horizon,
 more cloud-like than our SunshineClouds2 setup; the photo cards still win

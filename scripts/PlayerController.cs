@@ -141,6 +141,10 @@ public partial class PlayerController : Node3D
         if (CommandLine.Value("--pos")?.Split(',') is [string xs, string zs]
             && double.TryParse(xs, invariant, out double x) && double.TryParse(zs, invariant, out double z))
             GlobalPosition = WorldOrigin.ToScene(x, GlobalPosition.Y, z);
+        // `--turn=<deg/s>`: turn left at a steady rate, to measure flicker and
+        // smearing in motion (with --write-movie).
+        if (float.TryParse(CommandLine.Value("--turn"), invariant, out float turn))
+            _turnRate = Mathf.DegToRad(turn);
         if (CommandLine.AutomatedRun)
             InputEnabled = false; // a stray mouse move would change the view mid-measurement
         if (_ground.TryGetHeight(GlobalPosition, out float spawnHeight))
@@ -206,6 +210,7 @@ public partial class PlayerController : Node3D
     }
 
     private const float TeleportDistance = 100f;
+    private float _turnRate; // rad/s, from --turn
 
     // Movement runs per rendered frame: there is no physics body, and this
     // keeps the camera perfectly smooth on high refresh rate displays.
@@ -215,6 +220,8 @@ public partial class PlayerController : Node3D
 
         // Unscaled: the player moves while time stands still (GameTime).
         float dt = Mathf.Min((float)GameTime.Unscaled(delta), 0.1f);
+        if (_turnRate != 0f)
+            RotateY(_turnRate * dt);
 
         Vector2 input = InputEnabled
             ? Input.GetVector(InputActions.MoveLeft, InputActions.MoveRight, InputActions.MoveForward, InputActions.MoveBack)

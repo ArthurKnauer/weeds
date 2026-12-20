@@ -245,6 +245,11 @@ Roughly in order; each step is usable on its own.
      +2 % (default), +5 % (cheap, against the cap alone). Cost: default
      3.314 → 3.344 ms, cheap 2.500 → 2.513 (0.83 ms below the default, but
      visibly softer). Still images unchanged (≤ 310 px differ).
+     *Outcome 2026-12-20*: the user approved the cheap setting as our default
+     (`OurDefaults`, `docs/perf/2026-12-20-clouds3-cheap-default/notes.md`); still frames
+     soften slightly at cloud edges and the horizon (RMSE 1.1-1.6 %). Cloud frame 3.344 →
+     2.516 ms (−0.83; two runs, 0.001 apart; clear sky 1.097). Old default:
+     `--volumetric3=interlace=2,raymarch_resolution=2`.
   **Fixed overhead** (not from Tailfin; profiled 2026-12-20 with RGP,
   `docs/perf/2026-12-20-clouds3-fixed-overhead/notes.md`): 0.93 ms with no
   cloud layer and no shadows (2.017 vs 1.090 ms), half of it the MSAA

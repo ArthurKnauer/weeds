@@ -214,6 +214,17 @@ Roughly in order; each step is usable on its own.
      with the time of day, so relight a slice per frame and blend. Gives
      long shadows between towers and the cloud-shadow map (item above)
      almost for free. The largest step; plan it first.
+     **Outcome (2026-12-20, piece 0 measured, not built):** design in
+     `docs/clouds3-lighting-cache.md`. After steps 1–3 the sun march costs
+     far less than the design assumed: frame without grass at
+     `shadow_samples` 4 / 2 / 1 / 0 = 3.509 / 3.160 / 2.989 / 2.774 ms
+     (two runs each, noise ≤ 0.002; clear sky 1.096). The whole march is
+     0.735 ms, the fine first sample the cache keeps 0.215, so the cache
+     can save at most 0.52 ms minus its fetches and update (est. 0.1–0.25):
+     about 0.3–0.4 ms, the threshold set before building, and no more than
+     `shadow_samples=2` gives for free (0.35 ms, coarser march). Stopped
+     before code. The cache's value is now the look (long sun path, long
+     shadows between towers) and the cloud-shadow map, not the speed.
   5. **Sturdier frame reuse**, only if the cheap interlaced settings are
      wanted again (`interlace=8,raymarch_resolution=4` flickers at the
      horizon in motion). Tailfin's `cloud-resolve-shader.ts`: a bicubic

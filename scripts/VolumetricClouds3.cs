@@ -147,6 +147,39 @@ public sealed class VolumetricClouds3
         }
     }
 
+    /// <summary>Defaults of our own settings (<c>meadow.</c>), as the properties start.</summary>
+    private static readonly Dictionary<string, Variant> OurSettingDefaults = new()
+    {
+        ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = 8f,
+    };
+
+    /// <summary>A setting's current value, by key as in <see cref="Set"/>: as set, else its default.</summary>
+    public Variant Get(string key)
+    {
+        if (key.StartsWith(OurPrefix))
+            return key[OurPrefix.Length..] switch
+            {
+                "sky_ambient" => SkyAmbient,
+                "ambient_scale" => AmbientScale,
+                "sun_color" => SunColor,
+                "drift_speed" => DriftSpeed,
+                _ => default,
+            };
+        return _settings.TryGetValue(key, out Variant value) ? value : Default(key);
+    }
+
+    /// <summary>A setting's default: ours where we differ, else the addon's (its script's);
+    /// Nil for a key that names no setting.</summary>
+    public static Variant Default(string key)
+    {
+        if (key.StartsWith(OurPrefix))
+            return OurSettingDefaults.TryGetValue(key[OurPrefix.Length..], out Variant ours) ? ours : default;
+        if (OurDefaults.TryGetValue(key, out Variant value))
+            return value;
+        var (script, property) = Target(key);
+        return GD.Load<Script>(script).GetPropertyDefaultValue(property);
+    }
+
     internal static Variant? ParseValue(string text)
     {
         if (bool.TryParse(text, out bool flag))
@@ -241,13 +274,7 @@ public sealed class VolumetricClouds3
     private static readonly Color DefaultGroundAlbedo = new Color(0.32f, 0.34f, 0.26f).SrgbToLinear();
 
     /// <summary>A setting as given (<see cref="Set"/>), else the addon's default; by key as above.</summary>
-    private Variant Setting(string key)
-    {
-        if (_settings.TryGetValue(key, out Variant value))
-            return value;
-        var (script, property) = Target(key);
-        return GD.Load<Script>(script).GetPropertyDefaultValue(property);
-    }
+    private Variant Setting(string key) => _settings.TryGetValue(key, out Variant value) ? value : Default(key);
 
     /// <summary>The addon's ambient_color, ground_color and ambient_energy that light a cloud
     /// with our sky's light times <paramref name="scale"/>: its resolve writes scene radiance,

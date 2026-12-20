@@ -178,6 +178,32 @@ public partial class TestRunner
         }
     }
 
+    [Test("SunshineClouds3 rows name settings of the vendored addon, defaults as the clouds start")]
+    private static void Clouds3RowsNameAddonSettings()
+    {
+        // A renamed setting would silently do nothing; a default that differs from the start
+        // value would show a fresh row as changed.
+        string prefix = GameTuningPanel.Clouds3Scheme + ":";
+        var rows = GameTuningSpec().PlacedPaths.Where(p => p.StartsWith(prefix)).ToList();
+        Check(rows.Count > 0, "no SunshineClouds3 rows");
+        var clouds = new VolumetricClouds3();
+        foreach (string row in rows)
+        {
+            string key = row[prefix.Length..];
+            Variant @default = VolumetricClouds3.Default(key);
+            Check(@default.VariantType != Variant.Type.Nil, $"'{key}' names no SunshineClouds3 setting");
+            if (!key.StartsWith("meadow."))
+            {
+                var (script, property) = VolumetricClouds3.Target(key);
+                bool declared = false;
+                foreach (Godot.Collections.Dictionary p in GD.Load<Script>(script).GetScriptPropertyList())
+                    declared |= p["name"].AsString() == property;
+                Check(declared, $"'{key}': {script} has no property '{property}'");
+            }
+            Check(clouds.Get(key).Equals(@default), $"'{key}': starts at {clouds.Get(key)}, default {@default}");
+        }
+    }
+
     [Test("Cloud sky light averages the sky gradient")]
     private static void CloudSkyLightAverages()
     {

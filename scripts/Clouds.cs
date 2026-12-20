@@ -55,6 +55,9 @@ public partial class Clouds : Node
     private CompositorEffect? _effect;
     private readonly VolumetricClouds3 _volumetric3 = new();
 
+    /// <summary>SunshineClouds3's settings (F7 "clouds3:" rows), also before the clouds exist.</summary>
+    public VolumetricClouds3 Volumetric3 => _volumetric3;
+
     /// <summary>The volumetric clouds' settings changed from their defaults, by property:
     /// kept here so they can be tuned (and loaded) before the clouds exist.</summary>
     private readonly Dictionary<string, Variant> _volumetric = new();

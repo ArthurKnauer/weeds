@@ -11,6 +11,7 @@ namespace Meadow;
 /// <list type="bullet">
 /// <item>"global:" values go through <see cref="ShaderGlobals"/>, which keeps their linear copies;</item>
 /// <item>"volumetric:" values are SunshineClouds2's settings (<see cref="Clouds.GetVolumetric"/>);</item>
+/// <item>"clouds3:" values are SunshineClouds3's, keys as in <see cref="VolumetricClouds3.Set"/>;</item>
 /// <item>"limiter:" values are the roughness limiter's (<see cref="RoughnessLimiter"/>);</item>
 /// <item>the fog and sky colours and the valley mist default to the current lighting preset's;</item>
 /// <item>uniforms that code drives are left out;</item>
@@ -30,7 +31,7 @@ public partial class GameTuningPanel : TuningPanel
     /// <summary>Path prefix of the environment's properties.</summary>
     public const string Environment = "WorldEnvironment:environment:";
     public const string GrassMaterial = "Grass:GrassMaterial", FlowerMaterial = "Flowers:GrassMaterial", TerrainMaterial = "Terrain:TerrainMaterial";
-    public const string VolumetricScheme = "volumetric", LimiterScheme = "limiter";
+    public const string VolumetricScheme = "volumetric", Clouds3Scheme = "clouds3", LimiterScheme = "limiter";
 
     /// <summary>Terrain uniforms a node sets: <see cref="CanopyShadow.FadeEnd"/> (a row of its own) and the wind
     /// and trample views (keys 2 and 0, <see cref="AppCommands"/>).</summary>
@@ -68,6 +69,7 @@ public partial class GameTuningPanel : TuningPanel
 
         AddScheme("global", Global);
         AddScheme(VolumetricScheme, Volumetric);
+        AddScheme(Clouds3Scheme, Clouds3);
         AddScheme(LimiterScheme, Limiter);
         foreach (string property in LightingPreset.EnvironmentProperties)
             SetDefault(Environment + property, () => Lighting.EnvironmentValue(property));
@@ -134,6 +136,22 @@ public partial class GameTuningPanel : TuningPanel
             Type = @default.VariantType,
             CopyHeading = "; Clouds node: SunshineClouds2 settings (Clouds.SetVolumetric)",
             CopyKey = property,
+        };
+    }
+
+    /// <summary>Applies at once when the clouds exist, else when they are made. Resolution and
+    /// interlace need no rebuild: the addon remakes its buffers when their size changes.</summary>
+    private TuningBinding? Clouds3(string key)
+    {
+        Variant @default = VolumetricClouds3.Default(key);
+        if (@default.VariantType == Variant.Type.Nil)
+            return null;
+        return new TuningBinding(() => Clouds.Volumetric3.Get(key), v => Clouds.Volumetric3.Set(key, v))
+        {
+            Default = () => VolumetricClouds3.Default(key),
+            Type = @default.VariantType,
+            CopyHeading = "; VolumetricClouds3 settings (OurDefaults, or --volumetric3=)",
+            CopyKey = key,
         };
     }
 

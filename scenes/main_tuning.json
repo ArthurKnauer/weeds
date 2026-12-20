@@ -412,6 +412,57 @@
           ]
         },
         {
+          "title": "Clouds: quality and cost (SunshineClouds3)",
+          "rows": [
+            { "label": "raymarch resolution (1 full, 2 half, 4 quarter)", "path": "clouds3:raymarch_resolution", "min": 1, "max": 4, "step": 1, "tooltip": "pixels per ray-march texel on each axis; 1 costs ~+8-10 ms" },
+            { "label": "interlace (1 off, 2, 4, 8)", "path": "clouds3:interlace", "min": 1, "max": 8, "step": 1, "tooltip": "the ray-march traces one of this many texels per frame, the rest come from history" },
+            { "label": "in-cloud step (m)", "path": "clouds3:cloud_step_size", "min": 1, "max": 100, "step": 0.5, "tooltip": "march step inside a cloud near the camera; finer: more detail, more cost" },
+            { "label": "max steps", "path": "clouds3:max_steps", "min": 50, "max": 2000, "step": 10, "tooltip": "steps per ray at most" },
+            { "label": "detail fade start (footprints)", "path": "clouds3:detail_fade_start", "min": 0, "max": 64, "step": 0.1, "tooltip": "detail and curl noise start to fade at this many pixel footprints per detail texel" },
+            { "label": "detail fade end (footprints)", "path": "clouds3:detail_fade_end", "min": 0, "max": 64, "step": 0.1, "tooltip": "...and are gone at this many; later: more far detail" },
+            { "label": "step growth (footprints)", "path": "clouds3:step_footprints", "min": 0, "max": 8, "step": 0.05, "tooltip": "the steps grow to this many pixel footprints with distance; 0: no growth" },
+            { "label": "sun samples", "path": "clouds3:light.shadow_samples", "min": 0, "max": 16, "step": 1, "tooltip": "samples toward the sun per step (self-shadowing)" }
+          ]
+        },
+        {
+          "title": "Clouds: look", "folded": true,
+          "rows": [
+            { "label": "scattering orders", "path": "clouds3:cloud_scattering_orders", "min": 0, "max": 1, "step": 0.01, "tooltip": "multiple scattering: 0 single, 1 full (brighter, softer interiors)" },
+            { "label": "backlit glow", "path": "clouds3:backlit_glow", "min": 0, "max": 4, "step": 0.01, "tooltip": "silver lining against the sun" },
+            { "label": "ambient occlusion", "path": "clouds3:ambient_occlusion", "min": 0, "max": 1, "step": 0.01, "tooltip": "how much the cloud above darkens a sample's sky light" },
+            { "label": "sky light from our sky", "path": "clouds3:meadow.sky_ambient", "tooltip": "ambient and ground bounce from our sky's colours; off: the addon's fixed fraction" },
+            { "label": "sun colour from our sun", "path": "clouds3:meadow.sun_color", "tooltip": "the clouds' sunlight takes our sun's colour; off: white" },
+            { "label": "sky light scale", "path": "clouds3:meadow.ambient_scale", "min": 0, "max": 4, "step": 0.01, "tooltip": "scales the sky light from our sky" }
+          ]
+        },
+        {
+          "title": "Clouds: drift", "folded": true,
+          "rows": [
+            { "label": "drift speed (m/s, along our wind)", "path": "clouds3:meadow.drift_speed", "min": -1, "max": 50, "step": 0.5, "tooltip": "cumulus drift at about 5-15 m/s; negative: the addon's own wind" },
+            { "label": "coverage drift", "path": "clouds3:layer.coverage_wind_speed", "min": 0, "max": 4000, "step": 10, "tooltip": "drift of the coverage noise relative to the base noise (1000: together)" }
+          ]
+        },
+        {
+          "title": "Clouds: frame reuse", "folded": true,
+          "rows": [
+            { "label": "sturdy history", "path": "clouds3:sturdy_history", "tooltip": "keeps the history steadier in motion" },
+            { "label": "max interlaced weight", "path": "clouds3:max_interlaced_weight", "min": 0.01, "max": 1, "step": 0.01, "tooltip": "caps how much a fresh trace counts; high: pops at cloud edges" },
+            { "label": "history cut distance (m)", "path": "clouds3:history_cut_distance", "min": 0, "max": 10000, "step": 1, "tooltip": "camera jump that drops the history" },
+            { "label": "history cut angle (°)", "path": "clouds3:history_cut_angle", "min": 0, "max": 180, "step": 0.5, "tooltip": "camera turn that drops the history" }
+          ]
+        },
+        {
+          "title": "Clouds: layer", "folded": true,
+          "rows": [
+            { "label": "coverage", "path": "clouds3:layer.cloud_coverage", "min": 0, "max": 1, "step": 0.001, "tooltip": "share of the sky the clouds cover" },
+            { "label": "density", "path": "clouds3:layer.density", "min": 0, "max": 1, "step": 0.0001, "tooltip": "extinction inside the clouds" },
+            { "label": "scale", "path": "clouds3:cloud_scale", "min": 0.1, "max": 10, "step": 0.01, "tooltip": "size of the whole cloud field" },
+            { "label": "base noise size (m)", "path": "clouds3:layer.noise_scale", "min": 1000, "max": 100000, "step": 10, "tooltip": "size of the cloud shapes" },
+            { "label": "base (m)", "path": "clouds3:layer.cloud_floor", "min": 0, "max": 10000, "step": 10, "tooltip": "height of the cloud bases" },
+            { "label": "tops (m)", "path": "clouds3:layer.cloud_ceiling", "min": 500, "max": 20000, "step": 10, "tooltip": "height of the highest tops" }
+          ]
+        },
+        {
           "title": "Relit tower (six-way card, with the photo clouds)",
           "rows": [
             { "label": "on", "path": "Clouds/Photo:TowerVisible", "tooltip": "a cumulonimbus baked from six sun directions, relit by the sun" },

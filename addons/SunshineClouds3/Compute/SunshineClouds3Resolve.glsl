@@ -17,6 +17,10 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(constant_id = 0) const bool ATMOSPHERE_ENABLED = true;
 // SunshineClouds3.gd's atmosphere_glow_shadows: air in the opaque scene's shadow gives no glow (glow_shadow_masks()).
 layout(constant_id = 1) const bool GLOW_SHADOWS = true;
+// Meadow patch (resolve far pass): msaa version only. Off: the near surface for every pixel (history, msaa_near_image).
+// On: a second dispatch reconstructing the far surface of silhouette pixels only (msaa_near_image's w), so the main
+// pass doesn't carry that branch's registers (256 VGPRs, 2 waves per SIMD with it).
+layout(constant_id = 2) const bool FAR_PASS = false;
 
 #define CLOUD_SHADOWS
 #include "SunshineClouds3Common.glslinc"
@@ -30,7 +34,7 @@ layout(constant_id = 1) const bool GLOW_SHADOWS = true;
 #ifdef MSAA
 // composite() as colour * a + b in halves: x = a.rg, y = (a.b, b.r), z = b.gb. Near w = far sample bits
 // (msaa_far_samples(), Common). The far image is written only where the pixel has far samples.
-layout(rgba32ui, set = 0, binding = 31) uniform restrict writeonly uimage2D msaa_near_image;
+layout(rgba32ui, set = 0, binding = 31) uniform restrict uimage2D msaa_near_image; // Read by FAR_PASS.
 layout(rgba32ui, set = 0, binding = 32) uniform restrict writeonly uimage2D msaa_far_image;
 #else
 layout(rgba16f, set = 0, binding = 0) uniform restrict image2D color_image;
@@ -385,9 +389,33 @@ uvec4 composite_affine(vec3 ray_origin, vec3 ray_direction, float surface, float
 }
 #endif
 
+#ifdef MSAA
+shared bool group_has_far; // FAR_PASS: any pixel of the group has far samples.
+#endif
+
 void main() {
 	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = ivec2(params.screen_size);
+#ifdef MSAA
+	// Meadow patch (resolve far pass): groups without a silhouette pixel leave before loading the tile.
+	uint pass_far_samples = 0u;
+	if (FAR_PASS) {
+		if (gl_LocalInvocationIndex == 0u) {
+			group_has_far = false;
+		}
+		barrier();
+		if (pixel.x < size.x && pixel.y < size.y) {
+			pass_far_samples = imageLoad(msaa_near_image, pixel).w;
+			if (pass_far_samples != 0u) {
+				group_has_far = true;
+			}
+		}
+		barrier();
+		if (!group_has_far) {
+			return;
+		}
+	}
+#endif
 	int divisor = params.raymarch_resolution;
 	ivec2 texel_max = raymarch_size() - 1;
 	ivec2 group_pixel = ivec2(gl_WorkGroupID.xy) * 8;
@@ -412,9 +440,23 @@ void main() {
 	vec3 ray_direction;
 	camera_ray(pixel, ray_origin, ray_direction);
 #ifdef MSAA
-	// The near surface goes into the history; where the pixel also has far samples, their clouds are reconstructed too.
+	// The near surface goes into the history; where the pixel also has far samples, their clouds are reconstructed too
+	// (by the FAR_PASS dispatch).
 	float near_depth;
 	float far_depth;
+	if (FAR_PASS) {
+		if (pass_far_samples == 0u) {
+			return;
+		}
+		msaa_far_samples(pixel, near_depth, far_depth);
+		float far_surface = surface_distance(pixel, far_depth);
+		vec4 far_result;
+		vec3 far_result_b;
+		reconstruct(pixel, tile_origin, tile_width, ray_origin, ray_direction, scene_distance(far_surface), far_result, far_result_b);
+		imageStore(msaa_far_image, pixel, composite_affine(ray_origin, ray_direction, far_surface,
+				surface_sunlight(ray_origin, ray_direction, far_surface), far_result, far_result_b));
+		return;
+	}
 	uint far_samples = msaa_far_samples(pixel, near_depth, far_depth);
 	float surface = surface_distance(pixel, near_depth);
 #else
@@ -430,17 +472,14 @@ void main() {
 
 	float sunlight = surface_sunlight(ray_origin, ray_direction, surface);
 #ifdef MSAA
-	uvec4 near_composite = composite_affine(ray_origin, ray_direction, surface, sunlight, result, result_b);
+	// Meadow patch (resolve far pass): no cloud and no shadow without the atmosphere is the identity (a = 1, b = 0,
+	// what composite_affine() gives there).
+	uvec4 near_composite = uvec4(packHalf2x16(vec2(1.0)), packHalf2x16(vec2(1.0, 0.0)), 0u, 0u);
+	if (ATMOSPHERE_ENABLED || result.x > 0.0 || sunlight < 1.0) {
+		near_composite = composite_affine(ray_origin, ray_direction, surface, sunlight, result, result_b);
+	}
 	near_composite.w = far_samples;
 	imageStore(msaa_near_image, pixel, near_composite);
-	if (far_samples != 0u) {
-		float far_surface = surface_distance(pixel, far_depth);
-		vec4 far_result;
-		vec3 far_result_b;
-		reconstruct(pixel, tile_origin, tile_width, ray_origin, ray_direction, scene_distance(far_surface), far_result, far_result_b);
-		imageStore(msaa_far_image, pixel, composite_affine(ray_origin, ray_direction, far_surface,
-				surface_sunlight(ray_origin, ray_direction, far_surface), far_result, far_result_b));
-	}
 #else
 	if (!ATMOSPHERE_ENABLED && result.x <= 0.0 && sunlight >= 1.0) {
 		return;

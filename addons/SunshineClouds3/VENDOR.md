@@ -48,3 +48,19 @@ Each is marked "Meadow patch" in the code.
   `backlit_glow` at 312, formerly `reserved_300` / `reserved_312`),
   `SunshineClouds3.gd` (the two settings under the phase settings, encoded at
   300 / 312). 0 / 0 = upstream exactly. +0.066 ms.
+- **Resolve far pass** (2026-12-20,
+  `docs/perf/2026-12-20-clouds3-fixed-overhead-fixes/`). With 3D MSAA the
+  resolve runs twice: the main dispatch does the near surface for every
+  pixel (and writes the identity, a = 1 / b = 0, without computing it where
+  there is no cloud, no shadow and no atmosphere); a second dispatch
+  (specialization constant `FAR_PASS`) reconstructs the far surface of
+  silhouette pixels only, leaving groups without one before their tile
+  load. The main shader no longer carries the far branch's registers.
+  Files: `Compute/SunshineClouds3Resolve.glsl` (`FAR_PASS`, `main`;
+  `msaa_near_image` now readable), `SunshineClouds3.gd` (`_pipeline()`
+  takes a third constant, `resolve_pipelines` 16, the second dispatch).
+  Image identical. −0.20 ms at any cloud cover.
+- **Skip when idle** (2026-12-20, same notes). No layer, no cloud shadows,
+  no atmosphere and no reflections: `_render_callback` returns before any
+  pass and drops the viewport's state (history). File: `SunshineClouds3.gd`.
+  The 0.93 ms of a clear sky go to ~0.

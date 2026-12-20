@@ -197,6 +197,7 @@ without grass, GPU median ms (two runs each, noise ≤ 0.003 ms):
 | the same with our distance LOD (2026-12-20) | 3.430 / 3.429 | 2.34 |
 | the same with the light from our sky (2026-12-20) | 3.425 / 3.427 | 2.34 |
 | the same with scattering orders and backlit glow (2026-12-20; this run's none 1.098, before 3.452 / 3.454) | 3.521 / 3.518 | 2.42 |
+| the same with the resolve's far pass (2026-12-20; none 1.095, before 3.510 / 3.510) | 3.312 / 3.310 | 2.21 |
 
 One run per setting, from its defaults (frame without grass):
 
@@ -217,6 +218,10 @@ One run per setting, from its defaults (frame without grass):
 - **About 0.93 ms is fixed**: with no cloud layer and no shadows it still
   costs that much, in its full-resolution passes. Half of SunshineClouds2's
   whole cost before a cloud is marched; the first thing to profile.
+  Fixed 2026-12-20 (`docs/perf/2026-12-20-clouds3-fixed-overhead-fixes/`):
+  with no layer, no shadows, no atmosphere and no reflections nothing runs
+  (1.099 ms, as none); the resolve's far surface in its own pass saves
+  0.20 ms at any cover (MSAA only). Both Meadow patches, image identical.
 - The march itself scales with steps and sun samples far more than with the
   share of pixels traced.
 - The cheap combination looks almost the same in a still frame, but not in

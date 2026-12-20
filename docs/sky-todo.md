@@ -243,6 +243,12 @@ Roughly in order; each step is usable on its own.
   depth read once with a constant sample count (~0.1–0.15), composite
   only where needed with `gl_SampleMask` (~0.05–0.1), raymarch pass 2
   folded into the resolve (≤ 0.2), all passes skipped with no layer.
+  Outcome (2026-12-20, `docs/perf/2026-12-20-clouds3-fixed-overhead-fixes/`):
+  the far-surface pass and the skip when idle kept, the image identical.
+  Default 3.510 → 3.311 ms (−0.20), no layer 2.026 → 1.099 (fixed overhead
+  0.93 → 0). MSAA depth read once and the composite (discard, per-pixel
+  draws) measured no saving and were dropped; `gl_SampleMask` fails Godot's
+  pipeline check. Raymarch pass 2 into the resolve not tried.
 - [ ] **Photo cards far, volumetric near.** Volumetric clouds overhead and
   to the middle distance, the photo cards' far bands beyond; match colour,
   haze and coverage at the hand-over. Options for photo fidelity with

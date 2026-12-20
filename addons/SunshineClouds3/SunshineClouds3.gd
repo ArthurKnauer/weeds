@@ -1277,7 +1277,7 @@ func _create_shaders() -> bool:
 	for pipelines : Array[RID] in [raymarch_pipelines, resolve_pipelines, shadow_pipelines, skybox_pipelines, sample_pipelines, precompute_pipelines]:
 		pipelines.clear()
 	raymarch_pipelines.resize((MAX_LAYERS + 1) * 3 * 2 * 2) # Layer count x interlace pass x MSAA off/on x heightmap off/on.
-	resolve_pipelines.resize(8) # Atmosphere x MSAA x glow shadows, each off/on.
+	resolve_pipelines.resize(16) # Atmosphere x MSAA x glow shadows x far pass (Meadow patch), each off/on.
 	# Layer count x heightmap off/on.
 	shadow_pipelines.resize((MAX_LAYERS + 1) * 2)
 	skybox_pipelines.resize((MAX_LAYERS + 1) * 2)
@@ -1300,10 +1300,11 @@ func _load_shader(path : String, version : StringName = &"") -> RID:
 
 
 ## pipelines[index], created the first time with constant 0 (and 1) set to the given values.
-func _pipeline(pipelines : Array[RID], index : int, pipeline_shader : RID, constant_0 : Variant = null, constant_1 : Variant = null) -> RID:
+func _pipeline(pipelines : Array[RID], index : int, pipeline_shader : RID, constant_0 : Variant = null, constant_1 : Variant = null,
+		constant_2 : Variant = null) -> RID:
 	if !pipelines[index].is_valid():
 		var constants : Array[RDPipelineSpecializationConstant] = []
-		for value : Variant in [constant_0, constant_1]:
+		for value : Variant in [constant_0, constant_1, constant_2]:
 			if value != null:
 				var constant := RDPipelineSpecializationConstant.new()
 				constant.constant_id = constants.size()
@@ -1806,6 +1807,13 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			for id : int in viewport_states.keys():
 				if !is_instance_id_valid(id):
 					viewport_states.erase(id)
+
+	# Meadow patch (skip when idle): without a layer, cloud shadows, the atmosphere and reflections every pass leaves
+	# the image as it is, so none runs. The viewport's state goes with it: its history is stale once a layer returns.
+	if layer_count == 0 && !cloud_shadows && !atmosphere_enabled && !reflections_enabled \
+			&& positionQueries.is_empty() && !positionQuerying && !positionResetting:
+		viewport_states.erase(buffers.get_instance_id())
+		return
 
 	var state : ViewportState = viewport_states.get(buffers.get_instance_id())
 	if state == null:
@@ -2429,10 +2437,15 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 
 		rd.capture_timestamp("Sunshine Clouds Resolve")
 		list = rd.compute_list_begin()
-		rd.compute_list_bind_compute_pipeline(list, _pipeline(resolve_pipelines, int(atmosphere_enabled) + 2 * int(msaa) + 4 * int(atmosphere_glow_shadows),
-			resolve_msaa_shader if msaa else resolve_shader, atmosphere_enabled, atmosphere_glow_shadows))
-		rd.compute_list_bind_uniform_set(list, state.resolve_sets[view * 2 + parity], 0)
-		rd.compute_list_dispatch(list, ceili(size.x / 8.0), ceili(size.y / 8.0), 1)
+		# Meadow patch (resolve far pass): with MSAA a second dispatch reconstructs the silhouette pixels' far surface.
+		for far_pass in 2 if msaa else 1:
+			if far_pass == 1:
+				rd.compute_list_add_barrier(list)
+			rd.compute_list_bind_compute_pipeline(list, _pipeline(resolve_pipelines,
+				int(atmosphere_enabled) + 2 * int(msaa) + 4 * int(atmosphere_glow_shadows) + 8 * far_pass,
+				resolve_msaa_shader if msaa else resolve_shader, atmosphere_enabled, atmosphere_glow_shadows, far_pass == 1))
+			rd.compute_list_bind_uniform_set(list, state.resolve_sets[view * 2 + parity], 0)
+			rd.compute_list_dispatch(list, ceili(size.x / 8.0), ceili(size.y / 8.0), 1)
 		rd.compute_list_end()
 
 		if msaa:

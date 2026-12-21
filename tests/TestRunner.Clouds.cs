@@ -117,8 +117,10 @@ public partial class TestRunner
         string scene = FileAccess.GetFileAsString("res://shaders/haze.gdshaderinc");
         Check(resolve.Contains("#include \"../../../shaders/sky_haze.gdshaderinc\"") && resolve.Contains("haze_of("), "the resolve must include and call haze_of()");
         Check(scene.Contains("#include \"res://shaders/sky_common.gdshaderinc\"") && scene.Contains("haze_of("), "haze.gdshaderinc must call haze_of()");
-        // Params: six vec4s from 512 (24 floats, VolumetricClouds3.UpdateHaze), the buffer 608 bytes.
-        Check(common.Contains("vec4 haze_params; // 512") && common.Contains("vec4 haze_glow; // 592") && addon.Contains("const PARAMS_BYTES := 608")
+        // Params: six vec4s from 512 (24 floats, VolumetricClouds3.UpdateHaze); the light grid's two vec4s follow
+        // at 608, the buffer 640 bytes.
+        Check(common.Contains("vec4 haze_params; // 512") && common.Contains("vec4 haze_glow; // 592")
+            && common.Contains("vec4 light_cache_origin; // 608") && addon.Contains("const PARAMS_BYTES := 640")
             && addon.Contains("for i in 24:"), "the haze's Params layout changed: update SunshineClouds3.gd and VolumetricClouds3.UpdateHaze");
         foreach (string terrain in new[] { "terrain", "grass", "grass_cards", "boulder" })
             Check(FileAccess.GetFileAsString($"res://shaders/{terrain}.gdshader").Contains("FOG = scene_haze("), $"{terrain}.gdshader must write the shared haze");

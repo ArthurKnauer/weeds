@@ -94,6 +94,11 @@ Roughly in order; each step is usable on its own.
   and the cloud resolve; parameters from `scripts/Haze.cs`. Frame +0.024 ms
   (clouds off), +0.048 (on); `docs/perf/2026-12-21-horizon-haze/notes.md`.
   Left: per-channel extinction, skybox/reflection clouds.
+- [x] **Cheaper far terrain ring** (2026-12-21): the ring (instance uniform
+  `far_ring`, same terrain.gdshader) skips the near detail layers, glints and
+  the far relief's slope samples, all invisible past 600 m. Pixel-bound;
+  0.118 -> 0.077 ms at 40 m, 0.311 -> 0.204 ms at 150 m;
+  `docs/perf/2026-12-21-cheap-far-ring/notes.md`.
 - [ ] **Tailfin comparison follow-ups** (`docs/clouds3-tailfin-comparison.md`,
   2026-12-21; in this order after the haze):
   - [x] Blue-noise ray jitter (golden-ratio per frame) instead of PCG white noise.

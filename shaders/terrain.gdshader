@@ -121,6 +121,9 @@ uniform float canopy_shadow_end = 100.0;
 instance uniform bool canopy_caster = false;
 // The fine grid (Terrain.cs): x = half its side (m), y = the far ring's node step (m); 0: no ring.
 instance uniform vec2 terrain_stitch = vec2(0.0);
+// Set on the far ring (Terrain.cs): it lies wholly past blend_end, so it skips
+// the near ground's detail layers (same per draw: the branch costs nothing).
+instance uniform bool far_ring = false;
 
 // Varyings are grouped into vectors (each varying takes a whole slot, and
 // Metal allows 31; see CLAUDE.md) and named through the defines below.
@@ -215,23 +218,29 @@ void fragment() {
 
 	// Up close: soil, moss and thatch. Two samples (the second turned 90
 	// degrees and larger) blended where one stands higher than the other.
-	vec2 uv1 = world_tile_uv(v_scene_xz, detail_tile);
-	vec2 uv2 = world_tile_uv(v_scene_xz, detail_tile * detail_second_scale);
-	uv2 = vec2(uv2.y, -uv2.x); // u along +z, v along -x
-	vec4 d1 = texture(ground_detail, uv1);
-	vec4 d2 = texture(ground_detail, uv2);
-	float mask = meadow_noise_at(v_scene_xz, 1.0, 2).a;
-	float pick = smoothstep(-0.06, 0.06, d2.a - d1.a + mask * 0.25);
-	vec4 d = mix(d1, d2, pick);
-	vec3 bump = mix(detail_normal(uv1, vec2(1.0, 0.0), vec2(0.0, 1.0)),
-			detail_normal(uv2, vec2(0.0, 1.0), vec2(-1.0, 0.0)), pick);
+	// The far ring sees none of it (far is 1 there): flat defaults.
+	vec4 d = vec4(0.5, 0.0, 0.0, 0.0);
+	vec3 bump = vec3(0.0, 1.0, 0.0);
+	vec3 near_col = vec3(0.0);
+	if (!far_ring) {
+		vec2 uv1 = world_tile_uv(v_scene_xz, detail_tile);
+		vec2 uv2 = world_tile_uv(v_scene_xz, detail_tile * detail_second_scale);
+		uv2 = vec2(uv2.y, -uv2.x); // u along +z, v along -x
+		vec4 d1 = texture(ground_detail, uv1);
+		vec4 d2 = texture(ground_detail, uv2);
+		float mask = meadow_noise_at(v_scene_xz, 1.0, 2).a;
+		float pick = smoothstep(-0.06, 0.06, d2.a - d1.a + mask * 0.25);
+		d = mix(d1, d2, pick);
+		bump = mix(detail_normal(uv1, vec2(1.0, 0.0), vec2(0.0, 1.0)),
+				detail_normal(uv2, vec2(0.0, 1.0), vec2(-1.0, 0.0)), pick);
 
-	float moss_threshold = 1.0 - moss_cover * (1.0 - 0.7 * dryness);
-	float moss = smoothstep(moss_threshold - 0.05, moss_threshold + 0.05, d.b);
-	vec3 straw = mix(thatch_color, MEADOW_DRY, 0.5 * dryness);
-	vec3 near_col = mix(soil_color, mix(root, tip, 0.45), moss);
-	near_col = mix(near_col, straw, d.g);
-	near_col = meadow_tone(near_col, vec3(0.0, meadow.yz)) * d.r * 2.0;
+		float moss_threshold = 1.0 - moss_cover * (1.0 - 0.7 * dryness);
+		float moss = smoothstep(moss_threshold - 0.05, moss_threshold + 0.05, d.b);
+		vec3 straw = mix(thatch_color, MEADOW_DRY, 0.5 * dryness);
+		near_col = mix(soil_color, mix(root, tip, 0.45), moss);
+		near_col = mix(near_col, straw, d.g);
+		near_col = meadow_tone(near_col, vec3(0.0, meadow.yz)) * d.r * 2.0;
+	}
 
 	// Far away: the average colour of a grass canopy seen at a grazing angle.
 	float mottle = world_value_noise(xz * 0.35) * 0.6 + world_value_noise(xz * 1.7) * 0.4;
@@ -255,7 +264,7 @@ void fragment() {
 	float pixel_m = max(length(dFdx(v_scene_xz)), length(dFdy(v_scene_xz)));
 	float step_m = max(min(height_noise_size, far_clump_size), pixel_m);
 	vec2 relief_here = far_relief_at(patch_uv, clump_uv, vec2(0.0), dryness, patch_period, clump_period, true);
-	vec2 relief_slope = vec2(
+	vec2 relief_slope = far_ring ? vec2(0.0) : vec2(
 			far_relief_at(patch_uv, clump_uv, vec2(step_m, 0.0), dryness, patch_period, clump_period, true).x,
 			far_relief_at(patch_uv, clump_uv, vec2(0.0, step_m), dryness, patch_period, clump_period, true).x)
 			- relief_here.x;
@@ -281,7 +290,7 @@ void fragment() {
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	// Glints where the ground stands for the canopy, on its smooth normal.
 	v_glint = 0.0;
-	if (glint_strength > 0.0 && far > 0.0) {
+	if (!far_ring && glint_strength > 0.0 && far > 0.0) {
 		v_glint = glint_factor(v_scene_xz, dist, view, n, sun_direction, glint_pixel_angle(PROJECTION_MATRIX, VIEWPORT_SIZE), TIME)
 				* glint_strength * far;
 	}

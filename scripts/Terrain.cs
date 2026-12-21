@@ -79,6 +79,7 @@ public partial class Terrain : MeshInstance3D, IGround
                 CastShadow = ShadowCastingSetting.Off,
                 CustomAabb = new Aabb(new Vector3(-FarSize * 0.5f, -100f, -FarSize * 0.5f), new Vector3(FarSize, 200f, FarSize)),
             };
+            ring.SetInstanceShaderParameter("far_ring", true);
             AddChild(ring);
         }
     }

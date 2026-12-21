@@ -317,7 +317,7 @@ const vec2 NO_SPAN = vec2(1e30, -1.0);
 // sphere below crosses twice (second). False when there's none.
 bool clip_to_layer(vec3 ray_origin, vec3 ray_direction, float floor_h, float ceiling_h, float max_distance, out vec2 first, out vec2 second) {
 	second = NO_SPAN;
-	if (!spherical_planet()) {
+	if (!spherical_planet() && !curved_planet()) { // Meadow patch (curvature): curved clips like a shell.
 		if (abs(ray_direction.y) < 1e-6) {
 			bool inside = ray_origin.y >= floor_h && ray_origin.y <= ceiling_h;
 			first = vec2(0.0, inside ? max_distance : 0.0);
@@ -743,8 +743,8 @@ void main() {
 		float floor_behind;
 		float floor_ahead;
 		if (!height_crossings(line_point, sun_direction, shadow.march_floor, floor_behind, floor_ahead)) {
-			// Passes over a spherical planet's floor (a low sun): from its lowest point.
-			floor_ahead = -dot(planet_offset(line_point), sun_direction);
+			// Passes over a spherical (or curved, Meadow patch) planet's floor (a low sun): from its lowest point.
+			floor_ahead = planet_lowest_along(line_point, sun_direction);
 		}
 		vec3 entry = line_point + sun_direction * floor_ahead;
 		effector_mask = points_along(entry, sun_direction, 0.0, shadow.march_length, lights.omni_count, lights.effector_count);

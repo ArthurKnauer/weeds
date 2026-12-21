@@ -83,6 +83,11 @@ Roughly in order; each step is usable on its own.
   (79f9be7: match the clouds overhead, drift with them, pop when the map
   re-renders every 12 frames?) and the long evening shadows (fade 10°,
   4dc9dc8). Launch without `--background`, e.g. `--sun=13,6,48` for noon.
+- [x] **Earth curvature for the clouds.** Done 2026-12-21: Tailfin's
+  paraboloid (layer height = y + d²/2R, R = 6360 km), `meadow.curvature`, on
+  by default; far clouds now sink to the horizon (786 m at 100 km).
+  +0.02 ms. `docs/volumetric-clouds.md` → "Earth curvature",
+  `docs/perf/2026-12-21-clouds3-curvature/notes.md`.
 - [x] **Cheaper cloud shadows in the grass.** The shadow-map read moved from
   every pixel to once per blade (at its root, in the flat `v_dither_keep_roll`
   group): clouds-on grass 0.535 -> 0.515 ms, clouds off unchanged (0.49).

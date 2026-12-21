@@ -198,6 +198,25 @@ StandardMaterial3D as a shader, no measurable cost:
 `docs/perf/2026-12-21-boulder-cloud-shadows/`); the include's header says
 how to give any other object the same.
 
+## Earth curvature
+
+The layers used to lie on a flat plane out to max_distance (150 km), so far
+clouds sat too high and never met the horizon. Now (Meadow patch, after
+Tailfin's `cloud-raymarch-shader.ts:58`) the height the layers are found by
+is `y + d²/(2R)`, d the horizontal distance from the camera and R the
+addon's `planet_radius` (6360 km): a layer sinks 8 m at 10 km, 197 m at
+50 km, 786 m at 100 km, 1.77 km at 150 km. World and noise coordinates stay
+flat (the addon's `spherical_planet` breaks the coverage noise). The curve
+is defined once, in `SunshineClouds3Common.glslinc` (`curved_planet()`,
+`planet_height()`, `planet_up()`, `height_crossings()` solving the ray's
+quadratic, `planet_lowest_along()`); the view march, its layer clip (two
+stretches as for the spherical shell), the sun march, the light grid, the
+reflection/skybox pass and the cloud-shadow map and its lookup all go
+through them. The light grid's floor is lowered by the drop at its corners.
+The haze is distance-based and unchanged. Setting `meadow.curvature`
+(on; off for comparison), the addon's `curvature` export. Cost +0.02 ms,
+`docs/perf/2026-12-21-clouds3-curvature/notes.md`.
+
 ## Horizon haze
 
 Since 2026-12-21 the resolve hazes each cloud with the meadow's haze

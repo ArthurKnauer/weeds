@@ -121,3 +121,11 @@ Each is marked "Meadow patch" in the code.
   (`light_cache_origin`, `light_cache_span`), raymarch binding 36, bake
   image binding 37, `SET_INPUT_COUNT` + 1. Measured in
   docs/perf/2026-12-21-clouds3-light-grid/.
+- **Curvature** (2026-12-21, `docs/perf/2026-12-21-clouds3-curvature/`),
+  Tailfin's paraboloid (`cloud-raymarch-shader.ts:58`): export `curvature`
+  (Params `planet.w = -1`), heights `y + d²/(2 planet_radius)` from the
+  camera with flat noise. `curved_planet()`, `planet_lowest_along()` and the
+  curved branches of `planet_height()`, `planet_up()`, `height_crossings()`
+  in `Compute/SunshineClouds3Common.glslinc`; `clip_to_layer()` and the
+  shadow march's floor fallback in `Compute/SunshineClouds3Raymarch.glsl`;
+  the light grid's floor in `_light_cache_heights()`.

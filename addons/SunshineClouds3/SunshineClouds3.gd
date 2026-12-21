@@ -236,6 +236,10 @@ var meadow_haze := PackedFloat32Array()
 ## Breaks coverage noise (still in flat world space), so disable that with this on. Driven light colour is
 ## also wrong when the sun is on the far side of the planet (red instead of its set colour).
 @export var spherical_planet : bool = false
+## Meadow patch (curvature): Tailfin's paraboloid Earth curve. World and noise stay flat; the layers' heights gain
+## d^2 / (2 planet_radius), d the horizontal distance from the camera, so far clouds sink toward the horizon.
+## Ignored with spherical_planet. The curve itself lives in Compute/SunshineClouds3Common.glslinc (planet_height).
+@export var curvature : bool = false
 ## World position of the planet's centre, with spherical_planet.
 @export var planet_center : Vector3 = Vector3(0.0, -6360000.0, 0.0)
 
@@ -1800,6 +1804,10 @@ func _light_cache_heights(frame_layers : Array) -> Vector2:
 	for layer in frame_layers:
 		floor_height = minf(floor_height, layer.cloud_floor * cloud_scale)
 		ceiling = maxf(ceiling, layer.cloud_ceiling * cloud_scale)
+	if curvature && !spherical_planet && floor_height < ceiling:
+		# Meadow patch (curvature): the layers sink by the curve's drop toward the grid's corners.
+		var corner := LIGHT_CACHE_SPAN * 0.5 * sqrt(2.0)
+		floor_height -= corner * corner / (2.0 * planet_radius * 1000.0 * cloud_scale)
 	return Vector2(floor_height, ceiling) if floor_height < ceiling else Vector2(0.0, 1.0)
 
 
@@ -2297,7 +2305,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		params_bytes.encode_float(196, detail_fade_end)
 		params_bytes.encode_float(200, step_footprints)
 		params_bytes.encode_u32(204, state.frame & 0x7FFFFFFF)
-		_encode_vec4(params_bytes, 208, cam_transform.origin - get_planet_center(), 1.0 if spherical_planet else 0.0)
+		# Meadow patch (curvature): w = -1 curved (see planet_height()).
+		_encode_vec4(params_bytes, 208, cam_transform.origin - get_planet_center(), 1.0 if spherical_planet else (-1.0 if curvature else 0.0))
 		params_bytes.encode_u32(224, size.x)
 		params_bytes.encode_u32(228, size.y)
 		params_bytes.encode_s32(232, layer_count)

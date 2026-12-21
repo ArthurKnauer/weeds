@@ -157,17 +157,76 @@ vec3 planet_offset(vec3 world) {
 	return world - params.camera_to_world[3].xyz + params.planet.xyz;
 }
 
-// Height (m) layers and shadows use: world Y, or altitude above the surface on a spherical planet.
+// Meadow patch (curvature): Tailfin's paraboloid Earth curve (cloud-raymarch-shader.ts:58). World and noise
+// coordinates stay flat; only the height layers and shadows use gains d^2 / (2R), d the horizontal distance from the
+// camera, so a layer sinks with distance (786 m at 100 km at R = 6360 km) and meets the horizon. params.planet.w = -1.
+// The single place the curve is defined (planet_height, planet_up, height_crossings and planet_lowest_along follow it).
+bool curved_planet() {
+	return params.planet.w < -0.5;
+}
+
+float curve_drop_scale() { // 1 / (2R), 1/m
+	return 0.5 / (params.planet_radius * 1000.0);
+}
+
+// Height (m) layers and shadows use: world Y, altitude above the surface on a spherical planet, or world Y plus the
+// curve's drop (curved_planet()).
 float planet_height(vec3 world) {
+	if (curved_planet()) {
+		vec2 h = world.xz - params.camera_to_world[3].xz;
+		return world.y + dot(h, h) * curve_drop_scale();
+	}
 	return spherical_planet() ? length(planet_offset(world)) - params.planet_radius * 1000.0 : world.y;
 }
 
 vec3 planet_up(vec3 world) {
+	if (curved_planet()) { // The gradient of planet_height().
+		vec2 h = (world.xz - params.camera_to_world[3].xz) * (2.0 * curve_drop_scale());
+		return normalize(vec3(h.x, 1.0, h.y));
+	}
 	return spherical_planet() ? normalize(planet_offset(world)) : vec3(0.0, 1.0, 0.0);
+}
+
+// Meadow patch (curvature): ray distance of the lowest planet_height() along a line (a spherical planet's closest
+// approach, the curve's vertex; 0 when flat, where there is none).
+float planet_lowest_along(vec3 origin, vec3 direction) {
+	if (curved_planet()) {
+		vec2 h = origin.xz - params.camera_to_world[3].xz;
+		float a = dot(direction.xz, direction.xz);
+		return a > 1e-12 ? -(dot(h, direction.xz) + direction.y / (2.0 * curve_drop_scale())) / a : 0.0;
+	}
+	return spherical_planet() ? -dot(planet_offset(origin), direction) : 0.0;
 }
 
 // Ray distances t0 <= t1 where it crosses height (as planet_height()); equal when flat. False on a miss.
 bool height_crossings(vec3 origin, vec3 direction, float height, out float t0, out float t1) {
+	if (curved_planet()) {
+		// Meadow patch (curvature): planet_height() along the ray is a t^2 + b t + c, convex, so below height lies
+		// between t0 and t1, as inside a spherical shell. Near vertical (a ~ 0) one crossing, the other at infinity.
+		vec2 h = origin.xz - params.camera_to_world[3].xz;
+		float k = curve_drop_scale();
+		float a = dot(direction.xz, direction.xz) * k;
+		float b = direction.y + 2.0 * k * dot(h, direction.xz);
+		float c = origin.y + dot(h, h) * k - height;
+		if (a < 1e-12) {
+			float t = -c / b;
+			t0 = b > 0.0 ? -1e30 : t;
+			t1 = b > 0.0 ? t : 1e30;
+			return abs(b) >= 1e-6;
+		}
+		float discriminant = b * b - 4.0 * a * c;
+		if (discriminant < 0.0) {
+			t0 = 0.0;
+			t1 = 0.0;
+			return false;
+		}
+		float q = -0.5 * (b + (b < 0.0 ? -1.0 : 1.0) * sqrt(discriminant));
+		float r0 = q / a;
+		float r1 = abs(q) > 1e-20 ? c / q : r0;
+		t0 = min(r0, r1);
+		t1 = max(r0, r1);
+		return true;
+	}
 	if (!spherical_planet()) {
 		t0 = (height - origin.y) / direction.y;
 		t1 = t0;

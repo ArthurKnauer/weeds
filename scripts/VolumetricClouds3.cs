@@ -123,6 +123,21 @@ public sealed class VolumetricClouds3
         }
     }
     private bool _meadowShadows = true;
+
+    /// <summary>Earth curvature for the clouds (<c>meadow.curvature</c>): the addon's <c>curvature</c>
+    /// (Meadow patch, Tailfin's paraboloid; the curve is defined in its <c>planet_height()</c>), so far
+    /// clouds sink toward the horizon. Off: the addon's flat layers, for comparison.</summary>
+    public bool Curvature
+    {
+        get => _curvature;
+        set
+        {
+            _curvature = value;
+            _effect?.Set(CurvatureName, value);
+        }
+    }
+    private bool _curvature = true;
+    private static readonly StringName CurvatureName = "curvature";
     private const string ScreenSpaceShadowStrength = "screen_space_shadow_strength";
 
     /// <summary>The addon's screen-space shadows only without ours (else both would darken the meadow).</summary>
@@ -182,7 +197,8 @@ public sealed class VolumetricClouds3
             case "drift_speed": DriftSpeed = value.AsSingle(); break;
             case "shadows": MeadowShadows = value.AsBool(); break;
             case "turn_interlace": TurnInterlaceValue = value.AsInt32(); break;
-            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace)."); break;
+            case "curvature": Curvature = value.AsBool(); break;
+            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace, curvature)."); break;
         }
     }
 
@@ -190,7 +206,7 @@ public sealed class VolumetricClouds3
     private static readonly Dictionary<string, Variant> OurSettingDefaults = new()
     {
         ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = 8f, ["shadows"] = true,
-        ["turn_interlace"] = 0,
+        ["turn_interlace"] = 0, ["curvature"] = true,
     };
 
     /// <summary>A setting's current value, by key as in <see cref="Set"/>: as set, else its default.</summary>
@@ -205,6 +221,7 @@ public sealed class VolumetricClouds3
                 "drift_speed" => DriftSpeed,
                 "shadows" => MeadowShadows,
                 "turn_interlace" => TurnInterlaceValue,
+                "curvature" => Curvature,
                 _ => default,
             };
         return _settings.TryGetValue(key, out Variant value) ? value : Default(key);
@@ -430,6 +447,7 @@ public sealed class VolumetricClouds3
         foreach (var (key, value) in _settings)
             Apply(key, value);
         ApplyScreenSpaceShadows();
+        _effect.Set(CurvatureName, _curvature);
 
         camera.Compositor ??= new Compositor();
         camera.Compositor.CompositorEffects = new Godot.Collections.Array<CompositorEffect>(camera.Compositor.CompositorEffects) { _effect };

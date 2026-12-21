@@ -368,6 +368,15 @@ public sealed class VolumetricClouds3
             sunset = ShaderGlobals.Get(SunsetGlobal).AsVector3(), sun = ShaderGlobals.Get(Haze.SunGlobal).AsVector3(),
             glow = ShaderGlobals.Get(Haze.GlowGlobal).AsVector3();
         float falloff = ShaderGlobals.Get(FalloffGlobal).AsSingle();
+        // The physical sky: its aerial perspective has no froxels at the clouds' resolve (another pass, its own
+        // bindings), so the clouds get the plan's analytic fallback through the same haze_of(): the air's
+        // extinction at the camera (luminance) thinning with its scale height, toward the model's sky gradient.
+        if (ShaderGlobals.Get(SkyModelGlobal).AsInt32() == 1 && AtmosphereLuts.CurrentFallback is { } air && AtmosphereLuts.SkyLight is { } light)
+        {
+            p = new Vector4(Atmosphere.Luminance(air.Extinction) / 1000f, air.ScaleHeightKm * 1000f, air.BaseM, p.W);
+            (zenith, horizon, sunset, falloff) = light.Gradient();
+            glow = Vector3.Zero;
+        }
         float[] v = _hazeNext;
         (v[0], v[1], v[2], v[3]) = (p.X, p.Y, p.Z, p.W);
         (v[4], v[5], v[6], v[7]) = (zenith.X, zenith.Y, zenith.Z, falloff);

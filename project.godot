@@ -84,6 +84,26 @@ atmo_solar_irradiance={
 "type": "vec3",
 "value": Vector3(6.461, 7.0868, 8.2335)
 }
+atmo_aerial={
+"type": "sampler3D",
+"value": ""
+}
+atmo_aerial_view_proj={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+atmo_aerial_params={
+"type": "vec4",
+"value": Vector4(32, 1, 2400, 0)
+}
+atmo_aerial_fallback={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+atmo_sun_direction={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
 player_position={
 "type": "vec3",
 "value": Vector3(0, 0, 0)

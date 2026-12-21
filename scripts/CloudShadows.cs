@@ -18,6 +18,15 @@ internal static class CloudShadows
         On = "cloud_shadow_on", GetShadow = "get_meadow_shadow";
 
     private static Texture2D? _boundMap;
+
+    internal static readonly StringName StrengthGlobal = "cloud_shadow_strength", SoftnessGlobal = "cloud_shadow_softness";
+    /// <summary>The map's RD texture while <see cref="Active"/> (the aerial perspective samples it, plan step 8).</summary>
+    internal static Rid MapRd { get; private set; }
+    /// <summary>The map holds the clouds' shadows this frame.</summary>
+    internal static bool Active { get; private set; }
+    /// <summary>This frame's <see cref="UvRows"/>.</summary>
+    internal static Vector4 RowXValue { get; private set; }
+    internal static Vector4 RowYValue { get; private set; }
     private static float _on = -1f;
 
     /// <summary>The rows mapping a world point p to its shadow-map UV, u = x·(p, 1), v = y·(p, 1):
@@ -60,7 +69,10 @@ internal static class CloudShadows
             (Vector4 x, Vector4 y) = UvRows(shadow[1].AsTransform3D(), Mathf.Max(shadow[2].AsSingle(), 1f));
             RenderingServer.GlobalShaderParameterSet(RowX, x);
             RenderingServer.GlobalShaderParameterSet(RowY, y);
+            (RowXValue, RowYValue) = (x, y);
         }
+        MapRd = active && texture is Texture2Drd rdTexture ? rdTexture.TextureRdRid : default;
+        Active = active;
         SetOn(active);
     }
 
@@ -68,6 +80,7 @@ internal static class CloudShadows
     /// clouds render theirs (an empty sampler global fails the materials' uniform sets).</summary>
     public static void Init()
     {
+        (Active, MapRd) = (false, default);
         Image white = Image.CreateEmpty(1, 1, false, Image.Format.Rgbaf);
         white.Fill(Colors.White);
         _boundMap = ImageTexture.CreateFromImage(white);
@@ -76,7 +89,11 @@ internal static class CloudShadows
     }
 
     /// <summary>Off (clouds hidden or freed): the shaders skip the map.</summary>
-    public static void Off() => SetOn(false);
+    public static void Off()
+    {
+        SetOn(false);
+        (Active, MapRd) = (false, default);
+    }
 
     /// <summary>The clouds are freed: back to the lit placeholder before their map goes.</summary>
     public static void Release() => Init();

@@ -17,23 +17,29 @@ public sealed class AtmosphereLutKernels : IDisposable
 {
     public const string SourcePath = "res://shaders/atmosphere/atmosphere_luts.glsl.gdshaderinc";
     public const int TransmittanceWidth = 256, TransmittanceHeight = 64, MultiScatterSize = 32, SkyViewWidth = 192, SkyViewHeight = 108, AmbientWidth = 8;
+    /// <summary>The aerial perspective's froxels per side (plan step 7: 32 × 32 columns × 32 slices).</summary>
+    public const int AerialSize = 32;
+    /// <summary>Bytes of the aerial pass's block (a mat4 and six vec4).</summary>
+    public const int AerialBytes = 160;
     /// <summary>The clouds' height for the sky light at them (km): SunshineClouds3's <c>cloud_floor</c>, 2000 m.</summary>
     public const float CloudHeightKm = 2f;
     /// <summary>Bytes of the parameter block (five vec4).</summary>
     public const int ParamBytes = 80;
 
     private readonly RenderingDevice _rd;
-    private const int Passes = 4;
+    private const int Passes = 5;
     private readonly Rid[] _shader = new Rid[Passes], _pipeline = new Rid[Passes], _set = new Rid[Passes];
-    private Rid _params, _sampler;
+    private Rid _params, _sampler, _aerialParams, _litShadow, _aerialShadow;
     public Rid Transmittance { get; private set; }
     public Rid MultiScatter { get; private set; }
     public Rid SkyView { get; private set; }
     public Rid Ambient { get; private set; }
+    /// <summary>The aerial perspective, 32³ RGBA16F: rgb the in-scatter, a the mean transmittance.</summary>
+    public Rid Aerial { get; private set; }
 
     private AtmosphereLutKernels(RenderingDevice rd) => _rd = rd;
 
-    /// <summary>The GLSL of one pass (1 transmittance, 2 multiple scattering, 3 sky view, 4 sky light).</summary>
+    /// <summary>The GLSL of one pass (1 transmittance, 2 multiple scattering, 3 sky view, 4 sky light, 5 aerial perspective).</summary>
     public static string PassSource(int pass)
     {
         GdShaderGlsl.Result translated = GdShaderGlsl.Translate(Godot.FileAccess.GetFileAsString(SourcePath), Godot.FileAccess.GetFileAsString);
@@ -52,6 +58,29 @@ public sealed class AtmosphereLutKernels : IDisposable
         Write(b, 32, air.OzoneAbsorption.X, air.OzoneAbsorption.Y, air.OzoneAbsorption.Z, air.OzoneCenterKm);
         Write(b, 48, air.OzoneHalfWidthKm, air.GroundAlbedo, viewRadiusKm, sunCosZenith);
         Write(b, 64, solar.X, solar.Y, solar.Z, cloudHeightKm);
+        return b;
+    }
+
+    /// <summary>The aerial pass's block: <paramref name="invViewProjection"/> takes (ndc x, ndc y, 0.5, 1) to a point
+    /// on the view ray (camera at 0, world axes), <paramref name="margin"/> widens the columns past the view
+    /// (ndc × margin), the mist ceiling (km, world height) and extinction (km⁻¹), the clouds' floor (km), and the
+    /// cloud-shadow map's rows (<see cref="CloudShadows.UvRows"/>), strength and softness; shadows off when
+    /// <paramref name="shadows"/> is false.</summary>
+    public static byte[] AerialBlock(Projection invViewProjection, Vector3 sun, float maxKm, Vector3 cameraScene, float margin,
+        Vector2 mist, float cloudFloorKm, bool shadows, Vector4 shadowX, Vector4 shadowY, float strength, float softness)
+    {
+        var b = new byte[AerialBytes];
+        // Column-major, as std140 reads a mat4.
+        Write(b, 0, invViewProjection.X.X, invViewProjection.X.Y, invViewProjection.X.Z, invViewProjection.X.W);
+        Write(b, 16, invViewProjection.Y.X, invViewProjection.Y.Y, invViewProjection.Y.Z, invViewProjection.Y.W);
+        Write(b, 32, invViewProjection.Z.X, invViewProjection.Z.Y, invViewProjection.Z.Z, invViewProjection.Z.W);
+        Write(b, 48, invViewProjection.W.X, invViewProjection.W.Y, invViewProjection.W.Z, invViewProjection.W.W);
+        Write(b, 64, sun.X, sun.Y, sun.Z, maxKm);
+        Write(b, 80, cameraScene.X, cameraScene.Y, cameraScene.Z, margin);
+        Write(b, 96, mist.X, mist.Y, cloudFloorKm, shadows ? 1f : 0f);
+        Write(b, 112, shadowX.X, shadowX.Y, shadowX.Z, shadowX.W);
+        Write(b, 128, shadowY.X, shadowY.Y, shadowY.Z, shadowY.W);
+        Write(b, 144, strength, softness, 0f, 0f);
         return b;
     }
 
@@ -90,6 +119,20 @@ public sealed class AtmosphereLutKernels : IDisposable
         k.MultiScatter = k.Lut(MultiScatterSize, MultiScatterSize);
         k.SkyView = k.Lut(SkyViewWidth, SkyViewHeight);
         k.Ambient = k.Lut(AmbientWidth, 1);
+        k.Aerial = rd.TextureCreate(new RDTextureFormat
+        {
+            TextureType = RenderingDevice.TextureType.Type3D,
+            Width = AerialSize, Height = AerialSize, Depth = AerialSize, Format = RenderingDevice.DataFormat.R16G16B16A16Sfloat,
+            UsageBits = RenderingDevice.TextureUsageBits.StorageBit | RenderingDevice.TextureUsageBits.SamplingBit
+                | RenderingDevice.TextureUsageBits.CanCopyFromBit,
+        }, new RDTextureView());
+        k._aerialParams = rd.UniformBufferCreate(AerialBytes);
+        var white = new Godot.Collections.Array<byte[]> { new byte[] { 0, 0x3c, 0, 0x3c, 0, 0x3c, 0, 0x3c } };
+        k._litShadow = rd.TextureCreate(new RDTextureFormat
+        {
+            Width = 1, Height = 1, Format = RenderingDevice.DataFormat.R16G16B16A16Sfloat,
+            UsageBits = RenderingDevice.TextureUsageBits.SamplingBit,
+        }, new RDTextureView(), white);
         k._set[0] = k.Set(0, k.Transmittance);
         k._set[1] = k.Set(1, k.MultiScatter, k.Transmittance);
         k._set[2] = k.Set(2, k.SkyView, k.Transmittance, k.MultiScatter);
@@ -121,10 +164,34 @@ public sealed class AtmosphereLutKernels : IDisposable
             sampled.AddId(inputs[i]);
             uniforms.Add(sampled);
         }
+        if (pass == 4)
+        {
+            var aerialBlock = new RDUniform { UniformType = RenderingDevice.UniformType.UniformBuffer, Binding = 5 };
+            aerialBlock.AddId(_aerialParams);
+            uniforms.Add(aerialBlock);
+        }
         return _rd.UniformSetCreate(uniforms, _shader[pass], 0);
     }
 
     public void SetParams(byte[] block) => _rd.BufferUpdate(_params, 0, ParamBytes, block);
+
+    /// <summary>The aerial pass's block (<see cref="AerialBlock"/>).</summary>
+    public void SetAerialParams(byte[] block) => _rd.BufferUpdate(_aerialParams, 0, AerialBytes, block);
+
+    /// <summary>The aerial perspective (reads the transmittance and MS LUTs, and <paramref name="shadowMap"/>,
+    /// the clouds' shadow map, an RD texture; an invalid one is the lit placeholder).</summary>
+    public void DispatchAerial(Rid shadowMap)
+    {
+        Rid shadow = shadowMap.IsValid && _rd.TextureIsValid(shadowMap) ? shadowMap : _litShadow;
+        if (shadow != _aerialShadow || !_set[4].IsValid || !_rd.UniformSetIsValid(_set[4]))
+        {
+            if (_set[4].IsValid && _rd.UniformSetIsValid(_set[4]))
+                _rd.FreeRid(_set[4]);
+            _set[4] = Set(4, Aerial, Transmittance, MultiScatter, shadow);
+            _aerialShadow = shadow;
+        }
+        Dispatch(4, AerialSize / 8, AerialSize / 8);
+    }
 
     /// <summary>Transmittance, then multiple scattering (which reads it).</summary>
     public void DispatchAir()
@@ -151,11 +218,14 @@ public sealed class AtmosphereLutKernels : IDisposable
 
     public void Dispose()
     {
-        foreach (Rid rid in new[] { _set[0], _set[1], _set[2], _set[3], Transmittance, MultiScatter, SkyView, Ambient, _sampler, _params,
-                     _pipeline[0], _pipeline[1], _pipeline[2], _pipeline[3], _shader[0], _shader[1], _shader[2], _shader[3] })
+        if (_set[4].IsValid && !_rd.UniformSetIsValid(_set[4]))
+            _set[4] = default;
+        foreach (Rid rid in new[] { _set[0], _set[1], _set[2], _set[3], _set[4], Transmittance, MultiScatter, SkyView, Ambient, Aerial, _litShadow,
+                     _sampler, _params, _aerialParams,
+                     _pipeline[0], _pipeline[1], _pipeline[2], _pipeline[3], _pipeline[4], _shader[0], _shader[1], _shader[2], _shader[3], _shader[4] })
             if (rid.IsValid)
                 _rd.FreeRid(rid);
-        Transmittance = MultiScatter = SkyView = Ambient = default;
+        Transmittance = MultiScatter = SkyView = Ambient = Aerial = default;
     }
 }
 
@@ -181,7 +251,40 @@ public partial class AtmosphereLuts : Node
     private static readonly StringName TransmittanceGlobal = "atmo_transmittance", MultiScatterGlobal = "atmo_multiscatter",
         SkyViewGlobal = "atmo_skyview", ViewRadiusGlobal = "atmo_view_radius_km", SolarGlobal = "atmo_solar_irradiance",
         ZenithGlobal = "atmo_sky_zenith", HorizonGlobal = "atmo_sky_horizon", SunsetGlobal = "atmo_sky_sunset",
-        FalloffGlobal = "atmo_sky_falloff", GroundGlobal = "atmo_ground_radiance";
+        FalloffGlobal = "atmo_sky_falloff", GroundGlobal = "atmo_ground_radiance",
+        AerialGlobal = "atmo_aerial", AerialViewProjGlobal = "atmo_aerial_view_proj", AerialParamsGlobal = "atmo_aerial_params",
+        AerialFallbackGlobal = "atmo_aerial_fallback", SunGlobal = "atmo_sun_direction";
+
+    /// <summary>The aerial perspective's farthest slice (km, the plan's 0–32 km).</summary>
+    public const float AerialMaxKm = 32f;
+    /// <summary>The froxel columns reach this much past the view's edges (ndc × it).</summary>
+    public const float AerialMargin = 1.05f;
+    /// <summary>The terrain's far ring's half size (m): the sky below the horizon is the haze at its edge.</summary>
+    public float FarRingHalfSize { get; set; } = 2400f;
+    /// <summary>The aerial perspective hazes the scene (Hillaire); off, the scene keeps the old haze_of()
+    /// (the bench step <c>aerial</c>).</summary>
+    public bool AerialEnabled { get; set; } = true;
+    /// <summary>The clouds' shadows in the aerial perspective (light shafts, plan step 8; bench step <c>apshadow</c>).</summary>
+    public bool AerialShadows { get; set; } = true;
+    /// <summary>GPU timestamps around the aerial perspective.</summary>
+    public const string AerialTimestamp = "Atmosphere aerial perspective (compute)";
+    private const string AerialTimestampEnd = "<Atmosphere aerial";
+
+    /// <summary>The haze used where no froxel is (off the view, past <see cref="AerialMaxKm"/>, the clouds'
+    /// resolve): the extinction at the camera (km⁻¹, per channel) thinning with height by e over a
+    /// scale height (km, the extinction-weighted mean of the air's), the colour the sky's behind it.</summary>
+    public static (Vector3 Extinction, float ScaleHeightKm) AerialFallback(AtmosphereParams air, float heightKm)
+    {
+        Vector3 ext = Atmosphere.Extinction(air, heightKm);
+        float rayleigh = Atmosphere.Luminance(air.RayleighScattering) * Mathf.Exp(-heightKm / air.RayleighScaleHeight);
+        float mie = air.MieExtinction * Mathf.Exp(-heightKm / air.MieScaleHeight);
+        float h = (rayleigh * air.RayleighScaleHeight + mie * air.MieScaleHeight) / Mathf.Max(rayleigh + mie, 1e-9f);
+        return (ext, h);
+    }
+
+    /// <summary>The latest fallback haze (published as <c>atmo_aerial_fallback</c>), for the clouds' resolve.</summary>
+    /// <summary>BaseM: the camera's height (m, world), where the extinction is.</summary>
+    public static (Vector3 Extinction, float ScaleHeightKm, float BaseM)? CurrentFallback { get; private set; }
 
     /// <summary>The solar irradiance at the top of the atmosphere in our units, π·K·W (the plan's
     /// "Brightness units", step 6): the sky view is lit by it, the sun disk too. One source for every consumer.
@@ -222,6 +325,8 @@ public partial class AtmosphereLuts : Node
             if (!value)
             {
                 SkyLight = null;
+                CurrentFallback = null;
+                RenderingServer.GlobalShaderParameterSet(AerialParamsGlobal, Vector4.Zero);
                 _ambientRaw = null;
                 CloudSunTint = Vector3.One;
             }
@@ -268,11 +373,20 @@ public partial class AtmosphereLuts : Node
     private bool _failed;
     private volatile bool _ready, _exited;
     private Texture2Drd? _transmittance, _multiscatter, _skyview;
+    private Texture3Drd? _aerial;
     private ImageTexture? _blank;
 
     public override void _EnterTree() => _exited = false;
 
-    public override void _Ready() => ProcessPriority = ProcessOrder.Plants; // after the camera moved
+    public override void _Ready()
+    {
+        ProcessPriority = ProcessOrder.Plants; // after the camera moved
+        // `-- --ap-shadows=off` / `--aerial=off` (to compare looks).
+        if (CommandLine.Value("--ap-shadows") == "off")
+            AerialShadows = false;
+        if (CommandLine.Value("--aerial") == "off")
+            AerialEnabled = false;
+    }
 
     public override void _Process(double delta)
     {
@@ -290,11 +404,39 @@ public partial class AtmosphereLuts : Node
         byte[] block = AtmosphereLutKernels.ParamBlock(_air, radius, sun.Y, solar);
         SetGlobal(ViewRadiusGlobal, radius);
         SetGlobal(SolarGlobal, SolarIrradiance);
+        SetGlobal(SunGlobal, sun);
+        byte[]? aerial = camera != null && AerialEnabled ? AerialFrame(camera, sun) : null;
+        RenderingServer.GlobalShaderParameterSet(AerialParamsGlobal,
+            new Vector4(AerialMaxKm, 1f / AerialMargin, FarRingHalfSize, aerial != null && _aerial != null ? 1f : 0f));
+        var (ext, scale) = AerialFallback(_air, height);
+        CurrentFallback = (ext, scale, height * 1000f);
+        RenderingServer.GlobalShaderParameterSet(AerialFallbackGlobal, new Vector4(ext.X, ext.Y, ext.Z, scale));
+        Rid shadowMap = AerialShadows ? CloudShadows.MapRd : default;
         bool air = _airDirty || RebuildEveryFrame;
         _airDirty = false;
-        RenderingServer.CallOnRenderThread(Callable.From(() => Dispatch(block, air)));
+        RenderingServer.CallOnRenderThread(Callable.From(() => Dispatch(block, air, aerial, shadowMap)));
         UpdateSkyLight(sun, height);
     }
+
+    /// <summary>This frame's aerial block, and publishes the view-projection the shaders look the froxels up
+    /// with (the same as built with: no lag between the froxels and the frame's lookups).</summary>
+    private byte[] AerialFrame(Camera3D camera, Vector3 sun)
+    {
+        var view = new Projection(new Transform3D(camera.GlobalBasis.Orthonormalized().Inverse(), Vector3.Zero));
+        Projection viewProj = camera.GetCameraProjection() * view;
+        RenderingServer.GlobalShaderParameterSet(AerialViewProjGlobal, viewProj);
+        Godot.Environment? env = camera.GetWorld3D()?.Environment;
+        Vector2 mist = env is { FogEnabled: true } ? MistOf(env.FogHeight, env.FogHeightDensity) : Vector2.Zero;
+        bool shadows = AerialShadows && CloudShadows.Active;
+        return AtmosphereLutKernels.AerialBlock(viewProj.Inverse(), sun, AerialMaxKm, camera.GlobalPosition, AerialMargin, mist,
+            AtmosphereLutKernels.CloudHeightKm, shadows, CloudShadows.RowXValue, CloudShadows.RowYValue,
+            ShaderGlobals.Get(CloudShadows.StrengthGlobal).AsSingle(), ShaderGlobals.Get(CloudShadows.SoftnessGlobal).AsSingle());
+    }
+
+    /// <summary>The valley mist layer (atmosphere_maths' <c>atmo_mist_extinction</c>) from the environment's height fog:
+    /// ceiling <paramref name="fogHeight"/> (m, world) in km, extinction 1000 × the fog's thickening per metre (km⁻¹;
+    /// Morning's 0.005 is 5 km⁻¹, a visibility of ~600 m once 20 m below the ceiling).</summary>
+    public static Vector2 MistOf(float fogHeight, float fogHeightDensity) => new(fogHeight / 1000f, Mathf.Max(fogHeightDensity, 0f) * 1000f);
 
     /// <summary>The sky light from the latest read-back, and what follows from it.</summary>
     private void UpdateSkyLight(Vector3 sun, float heightKm)
@@ -339,7 +481,7 @@ public partial class AtmosphereLuts : Node
     // Capped: past the camera's horizon the ratio would grow without bound while both fade out.
     private static float SunRatio(float cloud, float ground) => ground > 1e-4f ? Mathf.Min(cloud / ground, 4f) : 1f;
 
-    private void Dispatch(byte[] block, bool air)
+    private void Dispatch(byte[] block, bool air, byte[]? aerial, Rid shadowMap)
     {
         if (_failed || _exited)
             return;
@@ -374,6 +516,13 @@ public partial class AtmosphereLuts : Node
         _kernels.DispatchAmbient();
         rd.CaptureTimestamp(SkyViewTimestampEnd);
         Interlocked.Increment(ref _skyViewBuilds);
+        if (aerial != null)
+        {
+            rd.CaptureTimestamp(AerialTimestamp);
+            _kernels.SetAerialParams(aerial);
+            _kernels.DispatchAerial(shadowMap);
+            rd.CaptureTimestamp(AerialTimestampEnd);
+        }
         if (!_readPending)
         {
             _readPending = true;
@@ -401,6 +550,8 @@ public partial class AtmosphereLuts : Node
         _transmittance = new Texture2Drd { TextureRdRid = k.Transmittance };
         _multiscatter = new Texture2Drd { TextureRdRid = k.MultiScatter };
         _skyview = new Texture2Drd { TextureRdRid = k.SkyView };
+        _aerial = new Texture3Drd { TextureRdRid = k.Aerial };
+        RenderingServer.GlobalShaderParameterSet(AerialGlobal, _aerial);
         RenderingServer.GlobalShaderParameterSet(TransmittanceGlobal, _transmittance);
         RenderingServer.GlobalShaderParameterSet(MultiScatterGlobal, _multiscatter);
         RenderingServer.GlobalShaderParameterSet(SkyViewGlobal, _skyview);
@@ -414,7 +565,12 @@ public partial class AtmosphereLuts : Node
             _blank ??= ImageTexture.CreateFromImage(Image.CreateEmpty(1, 1, false, Image.Format.Rgbaf));
             foreach (StringName name in new[] { TransmittanceGlobal, MultiScatterGlobal, SkyViewGlobal })
                 RenderingServer.GlobalShaderParameterSet(name, _blank);
+            var blank3d = new ImageTexture3D();
+            blank3d.Create(Image.Format.Rgbaf, 1, 1, 1, false, new Godot.Collections.Array<Image> { Image.CreateEmpty(1, 1, false, Image.Format.Rgbaf) });
+            RenderingServer.GlobalShaderParameterSet(AerialGlobal, blank3d);
+            RenderingServer.GlobalShaderParameterSet(AerialParamsGlobal, Vector4.Zero);
             _transmittance = _multiscatter = _skyview = null;
+            _aerial = null;
         }
         _exited = true;
         _ready = false;

@@ -253,4 +253,54 @@ public static class Atmosphere
         }
         return l * solar;
     }
+
+    /// <summary>The valley mist's ramp below its ceiling (km): atmosphere_maths' ATMO_MIST_RAMP_KM.</summary>
+    public const float MistRampKm = 0.02f;
+
+    /// <summary>The valley mist's extinction (km⁻¹) at a height (km, world, may be below 0): 0 at and above the
+    /// ceiling <paramref name="mist"/>.X (km), rising to <paramref name="mist"/>.Y over <see cref="MistRampKm"/>
+    /// below it (plan step 7; atmosphere_maths' <c>atmo_mist_extinction</c>). It scatters as the Mie aerosol.</summary>
+    public static float MistExtinction(float heightKm, Vector2 mist) =>
+        mist.Y <= 0f || heightKm >= mist.X ? 0f : mist.Y * (1f - Mathf.Exp(-(mist.X - heightKm) / MistRampKm));
+
+    /// <summary>
+    /// The aerial perspective's reference (plan step 7): the in-scatter toward the camera at radius r (on +y)
+    /// from the air over the first <paramref name="distanceKm"/> along <paramref name="dir"/>, and its
+    /// transmittance per channel, as the froxels build it: single scattering with the planet's shadow
+    /// (scaled by <paramref name="cloudSun"/>, the clouds' shadow, 1 lit) plus multiple scattering, the valley
+    /// mist as extra Mie, <paramref name="steps"/> uniform steps.
+    /// </summary>
+    public static (Vector3 InScatter, Vector3 Transmittance) AerialPerspective(AtmosphereParams air, float r, Vector3 dir, Vector3 sun,
+        Vector3 solar, Func<float, float, Vector3> multiScatter, float distanceKm, Vector2 mist = default, float cloudSun = 1f, int steps = 400)
+    {
+        var pos = new Vector3(0f, r, 0f);
+        float cosTheta = dir.Dot(sun);
+        float g = air.MieG;
+        float miePhase = (1f - g * g) / (4f * Mathf.Pi * Mathf.Pow(1f + g * g - 2f * g * cosTheta, 1.5f));
+        float rayleighPhase = 3f / (16f * Mathf.Pi) * (1f + cosTheta * cosTheta);
+        Vector3 l = Vector3.Zero, throughput = Vector3.One;
+        double dt = distanceKm / (double)steps;
+        for (int i = 0; i < steps; i++)
+        {
+            double t = (i + 0.5) * dt;
+            Vector3 p = pos + dir * (float)t;
+            float pr = p.Length();
+            Vector3 up = p / pr;
+            float hRaw = pr - PlanetRadiusKm;
+            float h = Mathf.Max(hRaw, 0f);
+            Vector3 rayleigh = air.RayleighScattering * Mathf.Exp(-h / air.RayleighScaleHeight);
+            float mistExt = MistExtinction(hRaw, mist);
+            float mie = air.MieScattering * Mathf.Exp(-h / air.MieScaleHeight) + mistExt;
+            Vector3 extinction = Extinction(air, h) + Vector3.One * mistExt;
+            Vector3 scattering = rayleigh + Vector3.One * mie;
+            float sunMu = sun.Dot(up);
+            bool shadowed = RaySphere(p - up * 0.01f, sun, PlanetRadiusKm) >= 0.0;
+            Vector3 toSun = shadowed ? Vector3.Zero : Transmittance(air, h, sunMu, 200) * cloudSun;
+            Vector3 s = toSun * (rayleigh * rayleighPhase + Vector3.One * (mie * miePhase)) + multiScatter(pr, sunMu) * scattering;
+            Vector3 sampleT = new(Mathf.Exp(-extinction.X * (float)dt), Mathf.Exp(-extinction.Y * (float)dt), Mathf.Exp(-extinction.Z * (float)dt));
+            l += throughput * (s - s * sampleT) / extinction;
+            throughput *= sampleT;
+        }
+        return (l * solar, throughput);
+    }
 }

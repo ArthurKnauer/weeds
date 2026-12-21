@@ -17,6 +17,7 @@ global uniform sampler2D atmo_transmittance : filter_linear, repeat_disable;
 global uniform float atmo_view_radius_km; // the camera's distance from the planet's centre
 global uniform vec3 atmo_solar_irradiance; // π·K·W, the sun's light above the atmosphere (AtmosphereLuts)
 global uniform vec3 atmo_ground_radiance; // the meadow lit by the model's sun and sky (AtmosphereSkyLight.GroundRadiance)
+#include "res://shaders/aerial.gdshaderinc"
 
 group_uniforms atmosphere;
 uniform vec3 ground_color : source_color = vec3(0.32, 0.34, 0.26);
@@ -112,7 +113,9 @@ vec3 full_moon(vec3 dir, vec3 moon, float pixel_angle) {
 // The physical sky: the sky-view LUT (built for this camera height and sun, with the sun at
 // azimuth 0), the sun disk from the transmittance along the eye ray, limb-darkened
 // (1 - 0.6 (1 - cos)), then the stars and the moon as in the hand-tuned sky. Below the horizon
-// the LUT's own texels (air in-scatter down to the ground) until the aerial perspective (step 7).
+// what the ground at the far ring's edge looks like through the aerial perspective (step 7: the
+// meadow lit by the model, atmo_ground_radiance, behind the air to that edge), so the far terrain
+// meets it without a seam.
 vec3 physical_sky(vec3 dir, float pixel_angle) {
 	vec3 sun = -normalize(moon_direction);
 	float r = atmo_view_radius_km;
@@ -126,6 +129,15 @@ vec3 physical_sky(vec3 dir, float pixel_angle) {
 		float limb = 1.0 - 0.6 * (1.0 - sqrt(max(0.0, 1.0 - min(rn * rn, 1.0))));
 		vec3 t = textureLod(atmo_transmittance, atmo_transmittance_uv(r, dir.y), 0.0).rgb;
 		col += atmo_solar_irradiance * t * (physical_sun_disk_intensity * limb * disk);
+	}
+	if (dir.y < 0.0 && atmo_aerial_params.w > 0.0) {
+		// The meadow continued past the far ring as the ground plane (world y 0): visible only past the
+		// ring's square edge, and toward the horizon ever farther, so ever hazier, into the sky above it.
+		float height_m = max((r - ATMO_BOTTOM_KM) * 1000.0, 1.0);
+		float ring = atmo_aerial_params.z / max(max(abs(dir.x), abs(dir.z)), 1e-4);
+		float d = max(height_m / max(-dir.y, 1e-5), ring);
+		vec4 ap = aerial_perspective(dir * d);
+		col = ap.rgb + ap.a * atmo_ground_radiance;
 	}
 	if (AT_CUBEMAP_PASS) {
 		// The radiance cubemap (Godot's ambient and reflections): no sun disk (the light is the

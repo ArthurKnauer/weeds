@@ -384,7 +384,7 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
     Noon now as bright as the old sky at fixed exposure; golden 22 % and sunset 47 % darker
     (linear mean): step 10.
 
-## Step 7: Aerial perspective volume (agent D)
+## Step 7: Aerial perspective volume (agent D) — done
 
 - **Add** `shaders/atmosphere/aerial.glsl`: 32×32×32 froxels over the main
   camera's frustum (sebh `RenderCameraVolumePS`, as compute with 8×8×1 groups). The slices
@@ -413,8 +413,40 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
   `valley-mist` (the mist preset).
 - **Done when** far hills go blue at noon and orange at sunset, the horizon has no seam at
   `--height=150`, and the cost is ≤ 0.05 ms *est.*. This replaces cloud to-dos 3–5.
+- **As built (2026-12-22), deviations** (docs/visual/2026-12-22-hillaire-aerial/notes.md):
+  - The froxels are pass 5 of `atmosphere_luts.glsl.gdshaderinc` (no `aerial.glsl`): one thread per
+    column (32 × 32, 8 × 8 groups) marching front to back, 3 steps per slice, writing each slice;
+    the slice centres sit at max·((i + 0.5)/32)², so `w = sqrt(d / max)` hits them. A second uniform
+    block (`AtmosphereLutKernels.AerialBlock`) carries the inverse view-projection, the sun, the mist
+    and the cloud-shadow rows. Parity against `Atmosphere.AerialPerspective` (new, C#): ≤ 1.2 % at
+    1-20 km, ≤ 2.8 % with mist; transmittance within 0.05 %.
+  - **No lag, no compositor callback:** the shaders look the froxels up through the view-projection
+    they were built with (global `atmo_aerial_view_proj`, from the same `_Process`), not `SCREEN_UV`,
+    so build and lookup always agree, and `scene_haze()` keeps its signature. The columns reach 5 %
+    past the view. Off the froxels (behind or beside the view, past 32 km) `aerial.gdshaderinc` falls
+    back to the extinction at the camera thinning with its scale height (`atmo_aerial_fallback`) toward
+    the sky view behind the point.
+  - FOG takes one amount: `a = 1 − mean(T)`, rgb = in-scatter / a. The in-scatter is per channel, the
+    extinction applied to the surface is the channel mean (so cloud to-do 3 is only half done).
+  - The mist is `atmo_mist_extinction` (atmosphere_maths, C# `Atmosphere.MistExtinction`): extra Mie
+    below the environment's `FogHeight`, rising over 20 m to 1000 × `FogHeightDensity` km⁻¹, in the
+    froxels only (not in the transmittance/sky LUTs: metres are below their resolution). It reads the
+    environment's height fog, so the valley-mist toggle and the presets drive it; no `AtmosphereLook`
+    fields yet (step 9).
+  - **Clouds:** the resolve keeps `haze_of()` (the existing test holds) and gets the plan's analytic
+    fallback for all distances in Hillaire mode (`VolumetricClouds3.UpdateHaze`: the luminance of the
+    extinction at the camera, its scale height, the model's sky gradient, no glow), not the froxels:
+    binding a 3D texture and its matrix into the addon's resolve is a larger vendor patch. Motes, the
+    fade ball and the reflection clouds are unchanged (they write no `FOG`).
+  - The sky below the horizon (screen pass) is the meadow continued as the ground plane (world y 0)
+    past the far ring, `atmo_ground_radiance` behind the froxels' air: the horizon is continuous, but
+    a brightness step stays at the ring's edge (the rendered, backlit terrain is brighter than the
+    estimate). The cubemap pass is unchanged.
+  - Toggles: `AtmosphereLuts.AerialEnabled` (bench `aerial`, `-- --aerial=off`), `AerialShadows`
+    (bench `apshadow`, `-- --ap-shadows=off`). Cost: AP 0.063 ms compute (incl. 0.029 for the
+    shadows), the Hillaire path 0.092 ms over the old sky, the grass +0.007 ms (the branch).
 
-## Step 8: Cloud shadows in the aerial perspective (agent D)
+## Step 8: Cloud shadows in the aerial perspective (agent D) — done
 
 - **Change** `aerial.glsl`: the sun-visibility term per froxel step samples the
   cloud-shadow map (the `CloudShadows.cs` global, with its row transform) at the step's world
@@ -427,6 +459,12 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
 - **Screenshots:** golden and sunset with broken clouds, toward the sun.
 - **Done when** the shafts are visible and follow the clouds, the cost is ≤ +0.02 ms *est.*, and this
   replaces cloud to-do 9.
+- **As built (2026-12-22):** each froxel step reads SunshineClouds3's shadow map through
+  `CloudShadows.UvRows` (now also kept on the C# side with the map's RD texture), lit outside the map's
+  one tile and above the clouds' floor (2 km), dimming the sun term only (unit test: a black map leaves
+  exactly the multiple scattering). The shafts show from height and over distance (height150-golden:
+  up to 69/255 in the band past the ring) but not at eye height (≤ 1/255): the screen-space shafts stay.
+  Cost +0.029 ms (est. 0.02).
 
 ## Step 9: Weather parameters (agent E)
 

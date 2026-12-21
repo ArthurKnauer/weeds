@@ -6,6 +6,9 @@
 // (parity unit tests in tests/TestRunner.Atmosphere.cs).
 // Lengths in km, coefficients in km⁻¹. Positions are relative to the planet's centre, y up.
 
+#ifndef ATMOSPHERE_MATHS_GDSHADERINC
+#define ATMOSPHERE_MATHS_GDSHADERINC
+
 const float ATMO_PI = 3.14159265358979;
 // Atmosphere.PlanetRadiusKm and TopRadiusKm.
 const float ATMO_BOTTOM_KM = 6360.0;
@@ -54,6 +57,19 @@ void atmo_medium(AtmoAir air, float height, out vec3 rayleigh, out float mie, ou
 	mie = air.mie_scattering * mie_density;
 	float ozone = max(0.0, 1.0 - abs(h - air.ozone_center) / air.ozone_half_width);
 	extinction = rayleigh + vec3(air.mie_extinction * mie_density) + air.ozone_absorption * ozone;
+}
+
+// The valley mist (plan step 7, the preset's MistHeight / MistDensity): an extra Mie layer below
+// mist.x (km, world height, may be below the planet's surface height 0), its extinction (km⁻¹)
+// rising from 0 at the ceiling to mist.y over ATMO_MIST_RAMP_KM below it. It scatters as the Mie
+// aerosol (albedo 1). Only the aerial perspective carries it (its scale, metres, is far below the
+// transmittance LUT's resolution); Atmosphere.MistExtinction is the C# copy.
+const float ATMO_MIST_RAMP_KM = 0.02;
+float atmo_mist_extinction(float height, vec2 mist) {
+	if (mist.y <= 0.0 || height >= mist.x) {
+		return 0.0;
+	}
+	return mist.y * (1.0 - exp(-(mist.x - height) / ATMO_MIST_RAMP_KM));
 }
 
 float atmo_rayleigh_phase(float cos_theta) {
@@ -174,3 +190,5 @@ vec2 atmo_skyview_uv_of(vec3 dir, vec3 sun_dir, float r) {
 	bool ground = atmo_ray_sphere(vec3(0.0, r, 0.0), dir, ATMO_BOTTOM_KM) >= 0.0;
 	return atmo_skyview_uv(ground, dir.y, light_view_cos, r);
 }
+
+#endif

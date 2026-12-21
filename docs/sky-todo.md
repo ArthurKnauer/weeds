@@ -51,16 +51,19 @@ against today's look, unit tests where there is logic.
    gradient colours from the LUT on the CPU), the radiance cubemap /
    ambient, and the clouds' ambient (`CloudSkyLight`) and sun colour. Done
    when: grass, clouds and sky come from one source (test or parity check).
-7. [ ] **Aerial perspective volume** (32³ froxels over the view, per frame)
+7. [x] **Aerial perspective volume** (32³ froxels over the view, per frame)
    replaces the maths inside `haze_of()` (`shaders/sky_haze.gdshaderinc`):
    per-channel extinction (far hills blue at noon, orange at sunset),
    real height fall-off (air ~8 km, particles ~1.2 km) instead of 60 m,
    valley mist / inversion layer as a preset parameter. All users of
    `haze_of()` (terrain, far ring, grass, flowers, boulders, cloud
    resolve) follow; also the reflection clouds, motes, fade ball. Replaces
-   cloud to-dos 3–5.
-8. [ ] **Cloud shadows in the aerial perspective** (light shafts): sample
-   the cloud-shadow map while building the froxels. Replaces cloud to-do 9.
+   cloud to-dos 3–5. *Done 2026-12-22 (Hillaire mode; docs/visual/2026-12-22-hillaire-aerial):
+   the clouds get the analytic fallback, not the froxels; motes, fade ball and reflection clouds
+   unchanged; a brightness step stays at the far ring's edge from 150 m.*
+8. [x] **Cloud shadows in the aerial perspective** (light shafts): sample
+   the cloud-shadow map while building the froxels. Replaces cloud to-do 9. *Done 2026-12-22:
+   visible from height, not at eye height.*
 9. [ ] **Weather parameters**: turbidity, humidity (whiter, denser haze),
    smoke tint as preset and F7 values, changing smoothly at run time.
 10. [ ] **Exposure over the day**: a deterministic curve over sun
@@ -146,7 +149,8 @@ against today's look, unit tests where there is logic.
   2. [ ] **Grid code behind a shader define.** The `light_cache` patch costs
      0.018 ms when off; compile it out unless on. Done when: grid off is
      pixel-identical and cost-equal to the unpatched march.
-  3. [ ] **Per-channel haze extinction.** Godot's `FOG` takes one amount:
+  3. [ ] **Per-channel haze extinction.** *Half done in the Hillaire sky (step 7): the in-scatter is
+     per channel, the surface's extinction the channel mean.* Godot's `FOG` takes one amount:
      write the hazed colour in the scene shaders instead (or `FOG.rgb` with
      a per-channel blend), keep `haze_of()` the single source; check far
      hills turn bluer than near ones. Done when: clouds and terrain use the
@@ -155,14 +159,14 @@ against today's look, unit tests where there is logic.
      the motes and the fade ball still use Godot's fog: move them onto
      `haze_of()` so nothing pops out of the haze. Done when: a horizon
      pose shows no object with a different haze.
-  5. [ ] **Warm sun scatter in the near haze.** The grass lost Godot's
+  5. [x] **Warm sun scatter in the near haze.** *Hillaire sky: the froxels' Mie phase (step 7).* The grass lost Godot's
      `fog_sun_scatter` tint; add a sun-direction term to `haze_of()` (or
      check the glow lobes are enough). Compare a low-sun pose toward the
      sun against before 1a5fed4.
   6. [ ] **Low-sun tint from cloud base to top** (orange base, white tops).
   7. [ ] **Varying cloud base height** and **coverage that doesn't tile**.
   8. [ ] **Octave warping** (each noise octave warps the next) for detail.
-  9. [ ] **Light shafts from the cloud-shadow map** (air between the clouds
+  9. [x] **Light shafts from the cloud-shadow map** *(Hillaire sky step 8)* (air between the clouds
      and the ground).
   10. [ ] **Speed, if needed:** empty-space probes with step-back; coarse-hit
      re-march only where dense (τ > 0.12). Details and Tailfin file:line for

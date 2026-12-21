@@ -78,6 +78,8 @@ public sealed class GrassBench
     private const string BloomName = "Bloom";
     private const string SkyName = "Sky model";
     private const string AtmoLutsName = "Atmosphere LUT rebuild";
+    private const string AerialName = "Aerial perspective";
+    private const string ApShadowName = "Aerial perspective cloud shadows";
     /// <summary>The directional soft-shadow filter quality the breakdown's step drops to (the project uses 3, soft medium).</summary>
     private const RenderingServer.ShadowQuality LowShadowFilter = RenderingServer.ShadowQuality.SoftVeryLow;
 
@@ -85,12 +87,13 @@ public sealed class GrassBench
     /// The `--bench-steps` names, in the bench's order. `halfscale` runs both
     /// half render scale steps (with and without the grass). `bloom`,
     /// `ring`, `sky` (the sky model switched the other way: the Hillaire sky's whole cost) and
-    /// `atmoluts` (the physical sky's air LUTs rebuilt every frame) run only when named.
+    /// `atmoluts` (the physical sky's air LUTs rebuilt every frame), `aerial` (the physical sky's aerial
+    /// perspective swapped for the old haze_of()) and `apshadow` (its cloud shadows off) run only when named.
     /// </summary>
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "sky", "atmoluts" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "sky", "atmoluts", "aerial", "apshadow" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -175,6 +178,20 @@ public sealed class GrassBench
                     l.RebuildEveryFrame = true;
                 },
                 () => { if (Settings()?.Luts is { } l) l.RebuildEveryFrame = false; })));
+            steps.Add(("aerial", new GpuCostProbe.Feature(AerialName,
+                () =>
+                {
+                    if (Settings()?.Luts is not { Enabled: true } l) { GD.PushWarning("GrassBench: aerial needs --sky=hillaire."); return; }
+                    l.AerialEnabled = false;
+                },
+                () => { if (Settings()?.Luts is { } l) l.AerialEnabled = true; })));
+            steps.Add(("apshadow", new GpuCostProbe.Feature(ApShadowName,
+                () =>
+                {
+                    if (Settings()?.Luts is not { Enabled: true } l) { GD.PushWarning("GrassBench: apshadow needs --sky=hillaire."); return; }
+                    l.AerialShadows = false;
+                },
+                () => { if (Settings()?.Luts is { } l) l.AerialShadows = true; })));
         }
         features.AddRange(steps.Where(s => only == null || only.Contains(s.Step)).Select(s => s.Feature));
         return new GrassBench(grass, Probe(features, seconds), shaftsOn);
@@ -241,14 +258,16 @@ public sealed class GrassBench
         SampleFrames = (int)Math.Round(seconds * CommandLine.FixedFps),
     };
 
-    private readonly List<double> _computeMs = new(), _hzbMs = new(), _airMs = new(), _skyViewMs = new();
+    private readonly List<double> _computeMs = new(), _hzbMs = new(), _airMs = new(), _skyViewMs = new(), _aerialMs = new();
 
     /// <param name="computeMs">GPU time of the GPU-driven grass's compute passes, included in <paramref name="gpuMs"/>.</param>
     /// <param name="hzbMs">GPU time of the HZB probe's pyramid build (<see cref="HzbEffect"/>), included in <paramref name="gpuMs"/>.</param>
     /// <param name="airMs">GPU time of the physical sky's air LUT rebuild this frame (0 when none), included in <paramref name="gpuMs"/>.</param>
     /// <param name="skyViewMs">GPU time of its sky-view LUT, included in <paramref name="gpuMs"/>.</param>
-    public void Tick(double gpuMs, double computeMs, double hzbMs = 0.0, double airMs = 0.0, double skyViewMs = 0.0)
+    public void Tick(double gpuMs, double computeMs, double hzbMs = 0.0, double airMs = 0.0, double skyViewMs = 0.0, double aerialMs = 0.0)
     {
+        if (_probe.Running && aerialMs > 0.0)
+            _aerialMs.Add(aerialMs);
         if (_probe.Running && airMs > 0.0)
             _airMs.Add(airMs);
         if (_probe.Running && skyViewMs > 0.0)
@@ -280,7 +299,7 @@ public sealed class GrassBench
             GameTime.Frozen = false;
             var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage, _shaftsOn, _computeMs, _hzbMs);
             bool hillaire = (_grass.GetTree().Root.FindChild("SceneSettings", true, false) as SceneSettings)?.SkyModel == SceneSettings.SkyModelKind.Hillaire;
-            text += SkyText(_probe, hillaire, _airMs, _skyViewMs);
+            text += SkyText(_probe, hillaire, _airMs, _skyViewMs, _aerialMs);
             GD.Print(text);
             return withinBudget ? 0 : 1;
         }
@@ -365,7 +384,7 @@ public sealed class GrassBench
     }
 
     // The sky's lines: not part of the grass cost.
-    private static string SkyText(GpuCostProbe bench, bool hillaire, List<double> airMs, List<double> skyViewMs)
+    private static string SkyText(GpuCostProbe bench, bool hillaire, List<double> airMs, List<double> skyViewMs, List<double> aerialMs)
     {
         var inv = CultureInfo.InvariantCulture;
         string text = "";
@@ -380,6 +399,14 @@ public sealed class GrassBench
             text += string.Format(inv, "\natmosphere air LUTs (compute, per rebuild): {0:0.000} ({1} frames)", Median(airMs), airMs.Count);
         if (skyViewMs.Count > 0)
             text += string.Format(inv, "\natmosphere sky view and sky light (compute, per frame): {0:0.000}", Median(skyViewMs));
+        if (bench.Results.FirstOrDefault(r => r.Name == AerialName) is { } aerial)
+            text += string.Format(inv, "\naerial perspective over the old haze (not part of the grass cost): {0:0.000} (frame without it {1:0.000})",
+                aerial.CostMs, bench.BaselineMs - aerial.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == ApShadowName) is { } apShadow)
+            text += string.Format(inv, "\naerial perspective cloud shadows (not part of the grass cost): {0:0.000} (frame without them {1:0.000})",
+                apShadow.CostMs, bench.BaselineMs - apShadow.CostMs);
+        if (aerialMs.Count > 0)
+            text += string.Format(inv, "\naerial perspective (compute, per frame): {0:0.000}", Median(aerialMs));
         return text;
     }
 

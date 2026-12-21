@@ -24,6 +24,10 @@ uniform sampler2D previous : filter_nearest, repeat_enable;
 uniform vec2 window_origin;
 uniform vec2 previous_origin;
 uniform vec2 player_world;
+// The player's position last step (player_world after a teleport): the
+// path walked this step is the segment between them, so the closest point
+// of the path does not depend on how far apart the frames sample it.
+uniform vec2 previous_player;
 // 1 while the player's feet are on the ground, 0 in the air or flying.
 uniform float contact;
 // Seconds simulated this step.
@@ -63,7 +67,9 @@ void fragment() {
 
 		// Nearer than at any pass so far (whose ask has decayed since): the
 		// closest point of the path so far.
-		vec2 to_player = player_world - world;
+		vec2 walked = player_world - previous_player;
+		vec2 closest = previous_player + walked * clamp(dot(world - previous_player, walked) / max(dot(walked, walked), 1e-8), 0.0, 1.0);
+		vec2 to_player = closest - world;
 		float asked = trample_depth * contact * (1.0 - smoothstep(0.0, trample_radius, length(to_player)));
 		if (asked > peak) {
 			peak = asked;

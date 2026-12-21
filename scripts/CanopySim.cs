@@ -63,7 +63,7 @@ public partial class CanopySim : Node
 
     private static readonly StringName StateGlobal = "canopy_sim";
     private static readonly StringName WindowOrigin = "window_origin", PreviousOrigin = "previous_origin",
-        PlayerWorld = "player_world", StepTime = "step_time", NaturalFrequency = "natural_frequency",
+        PlayerWorld = "player_world", PreviousPlayer = "previous_player", StepTime = "step_time", NaturalFrequency = "natural_frequency",
         Damping = "damping_ratio", Coupling = "coupling_speed", Contact = "contact", TrampleRadiusParam = "trample_radius", TrampleDepthParam = "trample_depth",
         PressTimeParam = "press_time", RecoveryTime = "recovery_time";
 
@@ -76,6 +76,12 @@ public partial class CanopySim : Node
     private bool _hasState;
     private int _next; // the state stepped this frame
     private Vector2 _previousOrigin;
+    /// <summary>The player's world position last step: the trample presses
+    /// along the segment walked since, so the path's sampling does not
+    /// depend on the frame rate.</summary>
+    private Vector2 _previousPlayer;
+    /// <summary>A longer step than this (m) is a teleport, not walked: only its end tramples.</summary>
+    private const float MaxWalkedStep = 1f;
 
     /// <summary>The state stepped most recently (rendered at the end of that frame); null before the first step.</summary>
     public SubViewport? LatestState => _hasState ? _states[1 - _next] : null;
@@ -150,6 +156,7 @@ public partial class CanopySim : Node
             _previousOrigin = origin + new Vector2(GridSize * 4, 0f);
             _hasState = false;
             _restart = false;
+            _previousPlayer = player;
         }
 
         float stepTime = Mathf.Min((float)delta, MaxStep);
@@ -167,6 +174,7 @@ public partial class CanopySim : Node
         trample.SetShaderParameter(WindowOrigin, origin);
         trample.SetShaderParameter(PreviousOrigin, _previousOrigin);
         trample.SetShaderParameter(PlayerWorld, player);
+        trample.SetShaderParameter(PreviousPlayer, (player - _previousPlayer).Length() <= MaxWalkedStep ? _previousPlayer : player);
         trample.SetShaderParameter(Contact, Target.Grounded ? 1f : 0f);
         trample.SetShaderParameter(StepTime, stepTime);
         trample.SetShaderParameter(TrampleRadiusParam, TrampleRadius);
@@ -179,6 +187,7 @@ public partial class CanopySim : Node
         ShaderGlobals.Publish(StateGlobal, new Vector2(_hasState ? 1f : 0f, 1 - _next));
         _hasState = true;
         _previousOrigin = origin;
+        _previousPlayer = player;
         _next = 1 - _next;
     }
 }

@@ -9,11 +9,7 @@ same heading. Sky, sun, clouds and time of day have their own list:
 
 ## Known bugs
 
-- [ ] **Flaky unit test "Trampled canopy: pressed to the sides of the path…"**
-  (2026-12-21): failed once ("walking, the plants -0.13 m to the side bend to
-  that side: (-0.098, -0.865)"), then passed 3 reruns. Unrelated to the change
-  being tested (a cloud default). Reproduce in a loop, find whether the test
-  or the trample simulation is timing-dependent.
+(none)
 
 ## Performance
 

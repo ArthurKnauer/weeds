@@ -27,8 +27,11 @@ public partial class TestRunner : Node
     public override async void _Ready()
     {
         PlayerSettings.Enabled = false; // tests load the main scene: never read or write the player's settings
+        // --only=<text>: run only the tests whose name contains it (e.g. to loop a flaky one).
+        string? only = OS.GetCmdlineUserArgs().FirstOrDefault(arg => arg.StartsWith("--only="))?["--only=".Length..];
         foreach ((TestAttribute test, MethodInfo method) in DiscoverTests())
-            await RunAsync(test.Name, method);
+            if (only == null || test.Name.Contains(only, StringComparison.OrdinalIgnoreCase))
+                await RunAsync(test.Name, method);
 
         GD.Print($"\n{_passed} passed, {_failures.Count} failed");
         foreach (string failure in _failures)

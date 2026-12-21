@@ -11,11 +11,16 @@ namespace Meadow;
 /// <param name="FogHeight">Height (m, world) below which the height fog thickens.</param>
 /// <param name="FogHeightDensity">How fast it thickens per metre below <paramref name="FogHeight"/>,
 /// while the valley mist is on (<see cref="SceneSettings.ValleyMist"/>).</param>
+/// <param name="Look">The physical sky's look; null is <see cref="AtmosphereLook.Default"/>.</param>
 public sealed record LightingPreset(
     string Name, Color SunColor, float SunEnergy,
     Vector3 SkyZenith, Vector3 SkyHorizon, Vector3 SkySunset, Color FogColor, float FogDensity,
-    float FogHeight, float FogHeightDensity)
+    float FogHeight, float FogHeightDensity, AtmosphereLook? Look = null)
 {
+    /// <summary>The physical sky's knobs (<see cref="SceneSettings.SkyModel"/> Hillaire); the sun, sky and
+    /// fog colours above are the hand-tuned sky's only.</summary>
+    public AtmosphereLook Air => Look ?? AtmosphereLook.Default;
+
     /// <summary>The <see cref="Godot.Environment"/> properties a preset sets, by property name.</summary>
     public static readonly string[] EnvironmentProperties = { "fog_light_color", "fog_density", "fog_height" };
 

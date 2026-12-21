@@ -67,6 +67,8 @@ public sealed class VolumetricClouds3
         [LayerPrefix + "coverage_wind_speed"] = 1000f,
         [LayerPrefix + "base_wind_speed"] = 1000f,
         ["cloud_scale"] = 1f,
+        // One planet for the clouds' curvature and the atmosphere (the addon's default is the same 6360).
+        ["planet_radius"] = Atmosphere.PlanetRadiusKm,
         // Full resolution, picked by the user in F7 (2026-12-21); interlace 8 looked the same to
         // them as 2 and pays for most of it (docs/perf/2026-12-21-clouds3-full-res). Steps past
         // 400 and a 4th sun sample showed no gain.

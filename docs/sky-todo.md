@@ -30,12 +30,12 @@ against today's look, unit tests where there is logic.
    units and white balance between the atmosphere and our scene up front;
    check clouds against a low sun (they went dark brown) as soon as the
    clouds take the sky's light (step 6).
-2. [ ] **`Atmosphere` model in C#, tested.** Rayleigh, Mie, ozone, planet
+2. [x] **`Atmosphere` model in C#, tested.** Rayleigh, Mie, ozone, planet
    radius (one value, shared with the clouds' curvature R); transmittance
    by numerical integration. Unit tests: the sun's colour at 60°, 10°, 2°,
    0° against Bruneton/Hillaire reference values, monotonic reddening.
    Done when: tests pass.
-3. [ ] **Sun colour and energy from the atmosphere.** `SceneSettings.ApplySun`
+3. [x] **Sun colour and energy from the atmosphere.** `SceneSettings.ApplySun`
    takes them from the transmittance; presets keep only non-physics
    (turbidity/haze amount, humidity, an artistic tint). Done when: golden
    hour lands near today's look or the difference is explained.

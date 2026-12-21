@@ -174,6 +174,23 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
   - Planet radius: `Atmosphere.PlanetRadiusKm` equals what `VolumetricClouds3` pushes to the addon's `planet_radius`.
 - **Bench:** none (no runtime change). **Screenshots:** none.
 - **Done when** the tests pass and `dotnet build` is clean.
+- **As built (2026-12-21), deviations:**
+  - The integration is a midpoint rule over `t = L·u²` (steps dense near the
+    start, where the air is thickest), not uniform: 40 uniform steps are 0.8 % off a
+    20000-step integral at 10°, the u² mapping stays within 0.25 % at 60/10/2/0°.
+    **The GPU transmittance LUT (step 4) must use the same mapping** for parity.
+  - Closed-form vertical test: within 1e-5 at 400 steps (the integrator converges) and
+    2e-4 at the default 40 (the ozone tent's kink costs 1.5e-4 in blue), not 1e-4 at 40.
+  - Reference values (sebh's air, 1 m up, 20000-step Python integral): T(60°) =
+    (0.9316, 0.8489, 0.7311), T(10°) = (0.7132, 0.4596, 0.2217), T(2°) = (0.3313,
+    0.0854, 0.00617), T(0°) = (0.1070, 0.00963, 5.24e-5).
+  - `W` and `K` are fixed by the *default look's* air (turbidity 2, humidity 0.3), not
+    by sebh's: hazier presets then dim and redden the sun against today's white (step 9).
+    W = (0.918, 1.007, 1.170), K = 2.24.
+  - `FromLook` at humidity 0 gives a Mie absorption share of 10 % (sebh's 4.40/3.996 is
+    9.2 %), as the table says.
+  - The planet radius reaches the addon through `VolumetricClouds3.OurDefaults["planet_radius"]`
+    (it was the addon's default, also 6360).
 
 ## Step 3: Sun colour and energy from the atmosphere (agent A)
 
@@ -192,6 +209,28 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
 - **Done when** golden hour lands near today's look or the difference is
   explained in notes.md (expected: a deeper orange at 8°, since today's golden
   colour is hand-picked).
+- **As built (2026-12-21), deviations:**
+  - The light colour is `W·T` normalised by its **max channel**, not its luminance, and
+    the energy is `K·max`: a luminance-normalised low sun has red > 1, which a Godot
+    light colour should not. The product colour × energy is `K·W·T` either way. It is
+    converted to sRGB (`LinearToSrgb`), as Godot reads light colours.
+  - The height is a fixed 1 m (`Atmosphere.SunHeightKm`), not the camera's:
+    `ApplySun` runs on sun changes, not per frame, so a camera height would depend on
+    when it ran. The camera height comes with the per-frame LUTs (step 5); at 150 m
+    the golden-hour (7.8°) sun is 1 % / 2 % / 4 % brighter in r / g / b (sebh's air).
+  - The toggle is `SceneSettings.SkyModel` (enum `SkyModelKind { HandTuned, Hillaire }`)
+    and `--sky=old|hillaire`, default HandTuned. The `sky_model` global shader
+    parameter, the project setting and the F7 entry come with group B (steps 4-5),
+    where the first shader reads it.
+  - The presets' `AtmosphereLook` is an optional record parameter (`Look`, null =
+    `AtmosphereLook.Default`, read through `LightingPreset.Air`); every preset uses
+    the default for now. The mist fields join in step 7.
+  - The smoke step `lighting` was not run: CLAUDE.md has the user run the smoke test
+    (no `--background`). The unit test `Sky model: old keeps the preset's sun…` covers
+    the old/Hillaire switch on the main scene.
+  - Result (docs/visual/2026-12-21-hillaire-sun/notes.md): golden hour (7.8°) is
+    (1, 0.82, 0.58) × 1.28 vs today's (1, 0.84, 0.64) × 1.70, the same hue, 25 % less
+    energy; noon is white × 1.91; sunset (1.7°) a deep orange × 0.51.
 
 ## Step 4: Transmittance and multiple-scattering LUTs on the GPU (agent B)
 

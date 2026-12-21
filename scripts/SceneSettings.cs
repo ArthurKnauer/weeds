@@ -19,6 +19,8 @@ namespace Meadow;
 /// </summary>
 public partial class SceneSettings : Node
 {
+    public enum SkyModelKind { HandTuned, Hillaire }
+
     [Export] public DirectionalLight3D Sun { get; set; } = null!;
     /// <summary>Owns the sun's colour and energy (it splits the sun in two). Optional: a scene
     /// without the canopy shadow works too, then the presets set them on the sun.</summary>
@@ -47,6 +49,12 @@ public partial class SceneSettings : Node
     [Export(PropertyHint.Range, "0,12,0.05")] public float SunMonth { get => _sunMonth; set { _sunMonth = value; ApplySun(); } }
     /// <summary>Degrees, north positive.</summary>
     [Export(PropertyHint.Range, "-90,90,0.5")] public float SunLatitude { get => _sunLatitude; set { _sunLatitude = value; ApplySun(); } }
+
+    /// <summary>Which sky lights the scene: the hand-tuned one (presets' colours) or the physical
+    /// Hillaire model (docs/hillaire-sky-plan.md). So far the sun's colour and energy follow it;
+    /// `-- --sky=old|hillaire` picks it at startup.</summary>
+    public SkyModelKind SkyModel { get => _skyModel; set { _skyModel = value; ApplySun(); } }
+    private SkyModelKind _skyModel = SkyModelKind.HandTuned;
 
     /// <summary>The full moon's light, which takes over from the sun once it has set.</summary>
     [Export] public Color MoonColor { get; set; } = new(0.62f, 0.72f, 1f);
@@ -126,6 +134,15 @@ public partial class SceneSettings : Node
         {
             (_sunHours, _sunMonth, _sunLatitude) = (hours, month, latitude);
         }
+        if (CommandLine.Value("--sky") is string sky)
+        {
+            if (sky == "old")
+                _skyModel = SkyModelKind.HandTuned;
+            else if (sky == "hillaire")
+                _skyModel = SkyModelKind.Hillaire;
+            else
+                GD.PushWarning($"SceneSettings: --sky={sky}: expected old or hillaire.");
+        }
         ApplySun();
 
         // `-- --lighting=Morning` picks a preset at startup.
@@ -176,10 +193,14 @@ public partial class SceneSettings : Node
         // horizon, the moon just over it), so it never jumps.
         bool moon = sun.Y < -MoonSwitchHeight;
         Vector3 direction = moon ? -sun : sun;
-        float energy = moon
-            ? MoonEnergy * Mathf.SmoothStep(MoonSwitchHeight, MoonSwitchHeight + 0.06f, -sun.Y)
-            : preset.SunEnergy * Mathf.SmoothStep(-MoonSwitchHeight, 0.05f, sun.Y);
-        Color color = moon ? MoonColor : preset.SunColor;
+        float energy;
+        Color color;
+        if (moon)
+            (color, energy) = (MoonColor, MoonEnergy * Mathf.SmoothStep(MoonSwitchHeight, MoonSwitchHeight + 0.06f, -sun.Y));
+        else if (_skyModel == SkyModelKind.Hillaire)
+            (color, energy) = PhysicalSun(sun, preset.Air);
+        else
+            (color, energy) = (preset.SunColor, preset.SunEnergy * Mathf.SmoothStep(-MoonSwitchHeight, 0.05f, sun.Y));
         // Straight up or down LookingAt has no defined roll: tilt it a hair.
         if (Mathf.Abs(direction.Y) > 0.9999f)
             direction = new Vector3(1e-3f, Mathf.Sign(direction.Y), 0f).Normalized();
@@ -197,6 +218,15 @@ public partial class SceneSettings : Node
         float night = NightSky.AmountAt(sun.Y);
         NightSky.Set(night, sun);
         ApplyNightFog(night);
+    }
+
+    /// <summary>The sun's light colour (sRGB, as Godot reads light colours) and energy from the
+    /// atmosphere's transmittance (<see cref="Atmosphere.SunLight"/>): white and 1.9 at 60°, redder and
+    /// dimmer lower, fading out as the disk sets.</summary>
+    public static (Color Color, float Energy) PhysicalSun(Vector3 sun, AtmosphereLook look)
+    {
+        (Vector3 c, float energy) = Atmosphere.SunLight(AtmosphereParams.FromLook(look), sun, Atmosphere.SunHeightKm);
+        return (new Color(c.X, c.Y, c.Z).LinearToSrgb(), energy);
     }
 
     /// <summary>Darkens the haze towards <see cref="NightSky.Fog"/> by the night. Its day

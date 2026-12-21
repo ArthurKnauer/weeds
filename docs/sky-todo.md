@@ -96,7 +96,8 @@ Roughly in order; each step is usable on its own.
   Left: per-channel extinction, skybox/reflection clouds.
 - [ ] **Tailfin comparison follow-ups** (`docs/clouds3-tailfin-comparison.md`,
   2026-12-21; in this order after the haze):
-  - [ ] Blue-noise ray jitter (golden-ratio per frame) instead of PCG white noise.
+  - [x] Blue-noise ray jitter (golden-ratio per frame) instead of PCG white noise.
+    Tried, no visible or measurable gain, not taken: docs/perf/2026-12-21-clouds3-blue-noise/.
   - [ ] Longer steps as the ray grows opaque, exit at T < ~0.02 (check backlit rims).
   - [ ] Skip detail noise in cloud cores (check for flat cores).
   - [ ] Lower interlace while the camera turns (costs +0.9–2 ms while turning).

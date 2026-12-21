@@ -83,11 +83,11 @@ Roughly in order; each step is usable on its own.
   (79f9be7: match the clouds overhead, drift with them, pop when the map
   re-renders every 12 frames?) and the long evening shadows (fade 10°,
   4dc9dc8). Launch without `--background`, e.g. `--sun=13,6,48` for noon.
-- [ ] **Cheaper cloud shadows in the grass.** With the clouds on the grass costs
-  0.535 ms (0.49 with them off): one shadow-map read per pixel in `light()`.
-  Try reading it per vertex (one varying slot, grouped per CLAUDE.md) or per
-  blade; measure with `--clouds=on` before/after. No budget ceiling for the
-  clouds-on cost (the user, 2026-12-21), but bring it down.
+- [x] **Cheaper cloud shadows in the grass.** The shadow-map read moved from
+  every pixel to once per blade (at its root, in the flat `v_dither_keep_roll`
+  group): clouds-on grass 0.535 -> 0.515 ms, clouds off unchanged (0.49).
+  The cards (`grass_cards.gdshader`) still read per pixel.
+  `docs/perf/2026-12-21-cloud-shadow-per-blade/notes.md`.
 - [ ] **SunshineClouds3: improvements from Tailfin.** Tailfin
   (https://github.com/felixpy/tailfin, MIT, three.js WebGPU, read on
   2026-12-19) has the best real-time cloud lighting we found; its cloud code

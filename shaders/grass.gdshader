@@ -97,7 +97,7 @@ varying vec4 v_tip_color_sheen;
 varying vec4 v_blade_normal_far;
 varying vec4 v_flat_normal_dist;
 varying vec4 v_field_normal_glint;
-varying flat vec2 v_dither_keep_roll;
+varying flat vec3 v_dither_keep_roll;
 #define v_root_color v_root_color_height.xyz
 #define v_height v_root_color_height.w
 #define v_tip_color v_tip_color_sheen.xyz
@@ -114,6 +114,9 @@ varying flat vec2 v_dither_keep_roll;
 #define v_dither_keep v_dither_keep_roll.x
 // The blade's random (GrassBlade.roll), for the dry tips.
 #define v_roll v_dither_keep_roll.y
+// The sun the clouds let through at the blade's root (cloud_sun), one read per
+// blade: a cloud's shadow edge is metres wide, a blade centimetres.
+#define v_blade_cloud_sun v_dither_keep_roll.z
 varying vec4 v_depth_sun;
 // Metres below the top of the surrounding grass (negative above it).
 #define v_depth v_depth_sun.x
@@ -137,6 +140,7 @@ void vertex() {
 	float dist = length(b.root.xz - player_position.xz);
 	v_dither_keep = b.dither_keep;
 	v_roll = b.roll;
+	v_blade_cloud_sun = cloud_sun(b.root);
 	// Glints take over from the specular as it fades (glints.gdshaderinc).
 	v_glint = 0.0;
 #ifndef BENCH_NO_GLINTS
@@ -265,7 +269,7 @@ void fragment() {
 	// pixels made the fade obvious (f0 goes with SPECULAR squared).
 	s.specular *= v_dither_keep;
 	GRASS_SHADING_OUTPUT(s, col);
-	GRASS_CLOUD_SUN;
+	v_cloud_sun = v_blade_cloud_sun;
 #ifndef BENCH_NO_ANISOTROPY
 	// Only for our light() (canopy_light, along the blade): Godot's ANISOTROPY
 	// would add tangent interpolants and a bent-normal sky reflection, faint

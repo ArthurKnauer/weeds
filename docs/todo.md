@@ -9,10 +9,6 @@ same heading. Sky, sun, clouds and time of day have their own list:
 
 ## Known bugs
 
-- [ ] **Segfault at exit**, about 1 run in 3, after the smoke test's
-  `origin` and `teleports` steps, in .NET's "Disposing tracked instances".
-  Older than SunshineClouds3. Needs a Godot build with debug symbols to
-  see where.
 - [ ] **Smoke test `origin` flaky**: sometimes fails with "player jumped".
 
 ## Performance

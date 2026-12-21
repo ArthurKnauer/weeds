@@ -4,6 +4,17 @@ Finished items moved from `docs/todo.md`, under the same headings. The
 numbers are as measured at the time; the details are in the `docs/perf/`
 and `docs/visual/` notes they name.
 
+## Known bugs
+
+- [X] **Segfault at exit**, about 1 run in 3, after the smoke test's
+  `origin` and `teleports` steps, in .NET's "Disposing tracked instances".
+  Gone since e864ce4 (photo clouds and relit towers removed), checked
+  2026-12-21 by bisecting with `--only=origin,teleports`: c9330b4 crashed
+  6 of 9 runs, b0ec470 (SunshineClouds2 removed) 5 of 10, e864ce4 0 of 10,
+  HEAD 895940b 0 of 26. The crash came from something in the removed
+  cloud code (CloudField, TowerField, CardShadow, their textures and
+  shaders); not pinned down further, as the code no longer exists.
+
 ## Performance
 
 - [X] **Segment tiers, 16 segments near** (and 1-segment far blades).

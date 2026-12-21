@@ -77,6 +77,17 @@ Roughly in order; each step is usable on its own.
   onto the ground, multiplied into the sun term of the terrain, grass and
   flower shaders as a global. Godot has no directional light cookie; we
   don't need one. Probably the biggest visual win for the cost. Bench.
+- [ ] **Clouds: check in motion (the user).** Stills can't show these:
+  interlace 8 at full resolution (c9330b4; edges popping or smearing when
+  turning? fallback interlace 4, +0.85 ms); the cloud shadows on the meadow
+  (79f9be7: match the clouds overhead, drift with them, pop when the map
+  re-renders every 12 frames?) and the long evening shadows (fade 10°,
+  4dc9dc8). Launch without `--background`, e.g. `--sun=13,6,48` for noon.
+- [ ] **Cheaper cloud shadows in the grass.** With the clouds on the grass costs
+  0.535 ms (0.49 with them off): one shadow-map read per pixel in `light()`.
+  Try reading it per vertex (one varying slot, grouped per CLAUDE.md) or per
+  blade; measure with `--clouds=on` before/after. No budget ceiling for the
+  clouds-on cost (the user, 2026-12-21), but bring it down.
 - [ ] **SunshineClouds3: improvements from Tailfin.** Tailfin
   (https://github.com/felixpy/tailfin, MIT, three.js WebGPU, read on
   2026-12-19) has the best real-time cloud lighting we found; its cloud code

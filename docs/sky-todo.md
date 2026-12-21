@@ -70,99 +70,18 @@ Roughly in order; each step is usable on its own.
 
 ## 3. Clouds
 
-- [ ] **SunshineClouds3 only: remove the other cloud types, clean up the F7
-  panel.** Decided 2026-12-20. Inventory: `docs/clouds-removal-inventory.md`
-  (~31 MB of assets/addons go). Each step is one commit.
-  1. **New baseline first.** Benches, screenshots and tests run photo clouds
-     without player settings (`Clouds._mode`, 13cc035). Make SC3 the mode
-     for every run; take the bench (with/without grass, `--bench-quick`
-     twice) and the default screenshot as the new baseline in
-     `docs/perf/<date>-clouds3-baseline/`; set `GrassBench.GrassBudgetMs`
-     to ~10 % above (grass cost may move with SC3's GPU share). Check:
-     build, unit tests, bench output for shader errors.
-  2. **SC3 panel scheme** (before removing anything, so settings can be
-     compared at once): `VolumetricClouds3.Get`/`Default`, a "clouds3:"
-     scheme in `GameTuningPanel.cs`, rows in `main_tuning.json`:
-     quality (`interlace`, `raymarch_resolution`, `cloud_step_size`,
-     `max_steps`, `detail_fade_start`/`_end`, `step_footprints`,
-     `light.shadow_samples`), look (`cloud_scattering_orders`,
-     `backlit_glow`, `ambient_occlusion`, `meadow.sky_ambient`,
-     `meadow.sun_color`, `meadow.ambient_scale`), wind
-     (`meadow.drift_speed`, coverage wind), frame reuse (`sturdy_history`,
-     `max_interlaced_weight`, `history_cut_distance`/`_angle`), layer
-     (coverage, density, scale, heights). Mark rows that need the effect
-     rebuilt (resolution/interlace buffers?) and rebuild on change. Test:
-     rows name real addon properties, defaults match. Check: build, unit
-     tests, smoke `tuning`.
-  3. **Remove SunshineClouds2**: `addons/SunshineClouds2/`, its code in
-     `Clouds.cs`, the "volumetric:" scheme and 51 rows, its 2 tests,
-     `project.godot` entry if any. Check: build, unit tests, smoke
-     `tuning`; screenshot identical to step 1.
-  4. **Remove photo clouds and towers**: `CloudField`, `CloudLayout`,
-     `CardShadow`, `TowerField`, `SixWayCard`, `six_way.gdshaderinc`, the
-     sky shader's card/tower code, `assets/clouds/`, cloud tools, their
-     tests and parity shaders, `main.tscn` node `Clouds/Photo`, PerfPanel
-     features (add an SC3 one), cloud shading views, `--tower-*` flags.
-     Check: build, unit tests, smoke `shading`, `lighting`; bench
-     (shader errors) + screenshot: sky pixel-identical to step 1 unless
-     the sky shader's leftovers changed it (explain).
-  5. **Simplify `Clouds.cs`**: drop `CloudMode` (or keep SC3/none), saved
-     player value migration, `--clouds=` values; menu option if any.
-     Check: build, smoke `menu`, `lighting`.
-  6. **Panel clean-up**: remove remaining rows for removed systems; check
-     "global:" rows still bind. Check: smoke `tuning`.
-  7. **Docs**: CLAUDE.md lines on cloud modes, `volumetric-clouds.md`
-     trimmed to SC3, VENDOR notes, this file's photo/SC2 items to
-     "Not doing", removed docs per the user's answer.
-  **Answers (user, 2026-12-21):** no "none" mode for the player (step 5
-  drops `CloudMode`); delete the photo / six-way / SC2 docs
-  (`cloud-detail.md`, `six-way-cloud-cards.md`, `hybrid-cloud-lighting.md`,
-  the SC2 part of `volumetric-clouds.md`); delete
-  `tools/cloud_volumetric_compare.sh`; the grass bench runs with the
-  clouds **off** (steadier grass numbers). So step 1 becomes: bench,
-  screenshot and test runs keep a bench-only "clouds off" switch (not a
-  player mode; also the clear-sky reference for measuring the clouds'
-  cost, today's `--clouds=none`), screenshots and the normal game use SC3.
-  Cloud preset still open: `docs/perf/2026-12-20-clouds3-more-detail/`
-  (1 old default … 5 max); the user picks once the F7 rows exist.
-
 - [ ] **Cloud shadows on the meadow.** A scrolling 2D coverage texture
   (matching the cloud layer's noise and drift), projected along the sun
   onto the ground, multiplied into the sun term of the terrain, grass and
   flower shaders as a global. Godot has no directional light cookie; we
   don't need one. Probably the biggest visual win for the cost. Bench.
-- [ ] **Photo clouds lit by the atmosphere**: `photo_lit_tint`, ambient
-  and haze from the sun transmittance and the sky-view LUT instead of
-  fixed colours, so they turn pink at sunset and grey after it.
-- [ ] **Volumetric clouds: evaluate before building.** Vendored and wired
-  as `--clouds=volumetric` (F7 → Sky → Clouds), 2026-10-20
-  (`docs/volumetric-clouds.md`, `docs/done.md` → "Sky"): 2.49 ms over a clear sky with the
-  plugin's defaults (photo clouds: 0.18 ms), untuned. Its settings are in
-  F7 → Sky (shape, sizes, light, cost, drift, its own haze). Next: a
-  fair-weather look, then the cost at quarter resolution and fewer steps. Bench
-  SunshineClouds2 (compositor, compute ray-march, MIT) on the RX 6800 next
-  to the grass budget, with screenshots against the photo clouds. If the
-  cost is acceptable, decide between adopting it and our own Schneider
-  2015 style ray-march (weather map, Perlin-Worley noise, Beer + powder,
-  two-lobe phase, multiple-scattering octaves, quarter resolution with
-  reprojection). Its weather map would then be the cloud-shadow map too.
-  Connecting it to the atmosphere: `docs/sky-research.md` → "Atmosphere and
-  clouds: how independent?" (feed its ambient, switch off its ground haze,
-  drive `origin_offset`).
-  **2026-12-19:** SunshineClouds3 (the same author's rewrite, Godot 4.8)
-  vendored and wired as `--clouds=volumetric3`; looks more cloud-like than
-  our SunshineClouds2 setup but costs 4.25 ms at its defaults (SunshineClouds2
-  1.94 ms, photo 0.22 ms), and the far clouds at the horizon flicker in
-  motion. Numbers, settings and findings: `docs/volumetric-clouds.md` →
-  "SunshineClouds3". Chosen as the base to improve with Tailfin's ideas
-  (next item) instead of porting Tailfin whole.
 - [ ] **SunshineClouds3: improvements from Tailfin.** Tailfin
   (https://github.com/felixpy/tailfin, MIT, three.js WebGPU, read on
   2026-12-19) has the best real-time cloud lighting we found; its cloud code
   is in `src/atmosphere/clouds/` (TSL shader code in TypeScript, well
   commented). Port its ideas, not its code, into our copy of SunshineClouds3
   (`addons/SunshineClouds3/`, vendored unchanged at `6d2d09a`). Mark each
-  patch in the code ("Meadow patch", as in SunshineClouds2) and list it in
+  patch in the code ("Meadow patch") and list it in
   its `VENDOR.md` → "Our changes".
   Setup: Godot 4.8 at
   `~/projects/Godot_v4.8/Godot_v4.8-stable_mono_linux_x86_64/Godot_v4.8-stable_mono_linux.x86_64`.
@@ -170,9 +89,9 @@ Roughly in order; each step is usable on its own.
   (`OurDefaults`: its atmosphere and skybox off, screen-space shadows);
   `--volumetric3=key=value,…` sets any setting for a run. Measure each step
   as a performance change (`CLAUDE.md`): `--bench=5 --bench-quick
-  --clouds=volumetric3`, frame without grass against `--clouds=none`
+  --clouds=on`, frame without grass against `--clouds=none`
   (baseline 2026-12-19: 5.34 vs 1.09 ms), two runs before and after, and
-  before/after screenshots with `--clouds=volumetric3`. Bench and
+  before/after screenshots. Bench and
   screenshots are still frames: flicker and smearing need the user to look
   in motion (give them the launch command, without `--background`). A
   Godot editor open while the addon's files change drops its GDScript
@@ -326,21 +245,6 @@ Roughly in order; each step is usable on its own.
   0.93 → 0). MSAA depth read once and the composite (discard, per-pixel
   draws) measured no saving and were dropped; `gl_SampleMask` fails Godot's
   pipeline check. Raymarch pass 2 into the resolve not tried.
-- [ ] **Photo cards far, volumetric near.** Volumetric clouds overhead and
-  to the middle distance, the photo cards' far bands beyond; match colour,
-  haze and coverage at the hand-over. Options for photo fidelity with
-  dynamic clouds: `docs/sky-research.md` → "Photo fidelity with procedural
-  clouds".
-- [ ] **Relightable baked cloud cards (6-way lighting)**, if photo-quality
-  cards should follow the sun: path-trace simulated clouds offline from six
-  light directions. First card baked from the Cumulonimbus_Field_1
-  VDBs; pipeline, pitfalls and next steps in `docs/six-way-cloud-cards.md`.
-  In the game since 2026-10-21 as the relit tower (F7 → Sky → Relit tower,
-  `--tower-bearing=`; 0.04 ms). Next: judge its look against the photo
-  cards, then more cards (a texture array) and sharper bakes. Sharper:
-  procedural cauliflower detail on the coarse VDB (alligator-noise
-  displacement on a 20 m grid), the game's tower since 2026-10-21; tools,
-  findings and next steps in `docs/cloud-detail.md`.
 - [ ] **Look test: diffusion img2img on volumetric screenshots** (offline,
   Python, e.g. SD-Turbo) before any engine work on an asynchronous
   generated sky.
@@ -355,3 +259,9 @@ Roughly in order; each step is usable on its own.
   ground truth for tests.
 - Physical light units: every light and emission would need retuning;
   relative units plus an exposure curve give the same look.
+- Photo clouds lit by the atmosphere, photo cards far with volumetric
+  near, relightable six-way cloud cards (the relit towers): the photo
+  clouds and towers were removed for SunshineClouds3 only (2026-12-21).
+- Evaluating SunshineClouds2 against the photo clouds: settled,
+  SunshineClouds3 is the cloud system; SunshineClouds2 removed
+  (2026-12-21).

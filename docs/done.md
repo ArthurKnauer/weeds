@@ -510,14 +510,22 @@ Measured, not applied (revisit if the trade-off changes):
 Finished items from `docs/sky-todo.md`.
 
 - [X] **Cloud mode switch** (2026-10-20, `scripts/Clouds.cs`): Photo,
-  Volumetric or None, F7 → Sky → Clouds, `--clouds=`. The modes not shown
-  cost nothing; the default view is identical pixel for pixel
-  (`docs/visual/2026-10-20-cloud-mode`).
+  Volumetric or None, F7 → Sky → Clouds, `--clouds=`. Superseded on
+  2026-12-21 (below): no cloud modes any more.
 - [X] **SunshineClouds2 vendored and wired as the Volumetric mode**
-  (2026-10-20): upstream 2.7 unchanged in `addons/SunshineClouds2`, wired
-  from `Clouds` (camera compositor, floating origin, split sun, its own
-  haze off). Untuned: 2.49 ms over a clear sky, the photo clouds 0.18 ms.
-  Findings: `docs/volumetric-clouds.md`.
+  (2026-10-20): 2.49 ms over a clear sky untuned, the photo clouds 0.18 ms.
+  Removed 2026-12-21 for SunshineClouds3 (below).
+- [X] **SunshineClouds3 only** (2026-12-21): the photo clouds, the relit
+  six-way towers, SunshineClouds2 and the cloud mode removed; SunshineClouds3
+  is the only cloud system, tuned in F7 ("clouds3:" rows). Commits 0273b0d
+  (SC3 for every run, grass bench under a clear sky, budget 0.53 ms),
+  474e342 (F7 rows), c9330b4 (defaults), b0ec470 (SC2 removed), e864ce4
+  (photo clouds and towers removed), 3a44716 (no cloud mode;
+  `Clouds.Shown`, bench-only `--clouds=on|none`), then the docs. Defaults
+  picked by the user: full resolution, interlace 8, 400 steps, 3 sun
+  samples; 2.54 ms over a clear sky (old default 2.27;
+  `docs/perf/2026-12-21-clouds3-full-res/notes.md`). The grass bench runs
+  with the clouds off. Details: `docs/volumetric-clouds.md`.
 - [X] **F7 rows for the volumetric clouds** (2026-10-20): shape, sizes,
   light, cost, drift and its own haze on the Sky tab; tunable before the
   clouds exist. Tests guard the rows against upstream renames.

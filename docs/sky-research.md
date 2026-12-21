@@ -369,7 +369,8 @@ load, on the GPU, in chunks across frames:
 **Techniques worth taking:**
 
 1. **Baked light volume: local crisp samples plus a coarse bake beyond.**
-   This is `docs/hybrid-cloud-lighting.md`'s light volume, working: sharp
+   This is the light volume of the old hybrid cloud lighting plan (removed
+   2026-12-21; see git history), working: sharp
    edges from two short samples at the point, the long shadow from a
    low-res volume, and a distance blend to bake-only. The reference to read
    when that plan starts.

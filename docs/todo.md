@@ -7,6 +7,14 @@ perf rule in `CLAUDE.md`. Finished items move to `docs/done.md`, under the
 same heading. Sky, sun, clouds and time of day have their own list:
 `docs/sky-todo.md`.
 
+## Known bugs
+
+- [ ] **Segfault at exit**, about 1 run in 3, after the smoke test's
+  `origin` and `teleports` steps, in .NET's "Disposing tracked instances".
+  Older than SunshineClouds3. Needs a Godot build with debug symbols to
+  see where.
+- [ ] **Smoke test `origin` flaky**: sometimes fails with "player jumped".
+
 ## Performance
 
 - [ ] **Meadow palette in linear once.** `meadow.gdshaderinc` converts its

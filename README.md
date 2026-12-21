@@ -2,7 +2,8 @@
 
 An endless, wind-swept field of grass at golden hour, explorable in first person.
 Godot 4.8 (.NET), Forward+ renderer. The only external assets are photographed
-clouds and tansy, preprocessed into `assets/clouds/` and `assets/tansy_cards/` (see below).
+tansy, preprocessed into `assets/tansy_cards/`, and the vendored SunshineClouds3
+volumetric clouds (`addons/SunshineClouds3/`).
 
 ## Run
 Open the folder in Godot 4.8 .NET and press F5, or:
@@ -42,9 +43,7 @@ Debug args, after `--` (all read in `scripts/CommandLine.cs`, whose doc comment 
 
 - `--pos=-48,-14 --yaw=150 --pitch=-10`: start pose in world metres and degrees.
 - `--lighting=Morning`: start with a preset (`golden-hour` finds "Golden hour").
-- `--clouds=photo|volumetric|none`: which clouds the sky shows (F7 → Sky → Clouds).
-- `--tower-bearing=DEG`: compass bearing of the relit cloud tower, a six-way card (0 north, 90 east; F7 → Sky → Relit tower).
-- `--tower-skylight=X`, `--tower-card=res://….json`: the tower's skylight multiplier, another six-way card for it.
+- `--clouds=on|none`: clouds on or off (a clear sky; for benches, the clouds' cost; the grass bench runs with them off). `--volumetric3=key=value,…` sets SunshineClouds3 settings.
 - `--msaa=off|2x|4x|8x`, `--screen-aa=off|fxaa|smaa`, `--render-scale=1.5`: start with this antialiasing.
 - `--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode.
 - `--motion-blur=off`: start without the motion blur. `--blur-probe=YAW,PITCH[,FORWARD]`: the blur sees a camera turned by these degrees (and moved forward this many metres) every frame, for screenshots and the bench.
@@ -99,12 +98,8 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/GameTuningPanel.cs` | The game's F7 panel: the addon plus what only the game knows (shader globals with their linear copies, the volumetric cloud and roughness limiter settings, defaults that follow the lighting preset, uniforms driven by code, `--tune` / `--preset`, mouse capture) |
 | `scripts/SunGlobals.cs` | Publishes the sun direction as a global shader parameter |
 | `scripts/CanopyShadow.cs` | Soft sun shadows of the grass canopy: splits the sun in two, one light shadowed by a lifted shadow-only copy of the terrain; owns the sun's energy and colour (lighting presets set them through it) and the canopy's fade-out distance |
-| `shaders/sky.gdshader` | Gradient sky, sun disk/glow, optional procedural layer, re-lit photo clouds |
-| `scripts/Clouds.cs` | Picks the cloud system (photo, volumetric SunshineClouds2, none), F7 → Sky, `--clouds`. Findings: `docs/volumetric-clouds.md`; sky plans: `docs/sky-todo.md`, `docs/sky-research.md` |
-| `scripts/CloudLayout.cs` | Physical cloud placement: distance, base altitude, Earth curvature, wrapping drift |
-| `scripts/CloudField.cs` | Scatters photo clouds and streams their cards to the sky shader each frame |
-| `tools/build_clouds.py` | Turns the cloud photo pack into `assets/clouds/` (texture array + metadata) |
-| `tools/cloud_slice.py`, `tools/cloud_uprez.py` | Procedural cauliflower detail for coarse VDB clouds: a 1 s slice preview and the 3D up-rez for the six-way bake (`docs/cloud-detail.md`) |
+| `shaders/sky.gdshader` | Gradient sky, sun disk/glow, moon, stars |
+| `scripts/Clouds.cs`, `scripts/VolumetricClouds3.cs` | The SunshineClouds3 clouds: wiring, our defaults, the bench-only `--clouds=` switch. Findings: `docs/volumetric-clouds.md`; sky plans: `docs/sky-todo.md`, `docs/sky-research.md` |
 | `scripts/GrassField.cs` | Chunk streaming + shared LOD MultiMeshes, for blades or cards |
 | `scripts/GrassLod.cs`, `scripts/GrassInstances.cs` | The density curve and LOD plan; the shared low-discrepancy instance buffer |
 | `scripts/GrassDistances.cs` | Every distance that changes how a grass field renders (LOD switches, thinning, widening, shading filter, shadows, fade), derived live from the field and its material |
@@ -136,24 +131,11 @@ they neither load nor save the player's settings and ignore player input.
 | `scripts/GpuCostProbe.cs`, `scripts/GpuCostFeatures.cs` | Per-feature GPU cost by switching features off one at a time; scene features to switch |
 | `tests/` | In-engine tests, incl. GPU/CPU height parity, and the end-to-end smoke test |
 
-## Photo clouds
-Source: the *Resource Boy – Cloud Textures* pack (kept outside the project; check its
-licence before redistributing). The sprites store the photo's luminance in alpha, so
-`tools/build_clouds.py` splits each one into opacity (R) and opacity × brightness (G);
-the sky shader re-lights them with the scene's sun and sky colours. To rebuild after
-changing the curated list in the script (needs numpy, opencv-python, pillow):
-
-    python3 tools/build_clouds.py "/path/to/Resource Boy - Cloud Textures" --preview /tmp/clouds.jpg
-    python3 -m unittest discover tools
-
-Cloud counts, distances, altitudes and widths live in `CloudField.DefaultBands`; the
-shader limit `MAX_CLOUDS` must match `CloudField.MaxClouds` (a test checks it).
-
 ## Floating origin
 Scene coordinates are kept small so the camera and vertices stay steady however far you
 go: once the player is more than 1024 m from the scene origin, `FloatingOrigin` shifts the
 world by whole 256 m steps. Everything sampled in world space (terrain, meadow noise, wind,
-flower patches, cloud placement) adds `WorldOrigin.Offset`, in shaders the `world_origin`
+flower patches, cloud drift) adds `WorldOrigin.Offset`, in shaders the `world_origin`
 global; nodes that hold scene positions move themselves on `WorldOrigin.Shifted`. Grass
 chunks are keyed by world cell and each instance's randoms come from integers (chunk cell,
 field seed, instance index), so nothing re-rolls when the origin moves. GPU particles can't

@@ -131,8 +131,13 @@ void sky() {
 		col += sun_col * vec3(1.0, 0.85, 0.65) * disk * sun_disk_intensity;
 	}
 
-	// Below the horizon, fade into hazy ground (mostly hidden by fog).
-	col = mix(col, ground_color * (0.4 + 0.6 * horizon), smoothstep(0.0, -0.06, up));
+	// Below the horizon the visible sky is what fully hazed ground looks like
+	// (haze_of()'s colour: the horizon plus the glow), so the ground past the far
+	// ring's edge fades into it without a dark band. The radiance cubemap (ambient
+	// and reflections) still sees the meadow below.
+	if (AT_CUBEMAP_PASS) {
+		col = mix(col, ground_color * (0.4 + 0.6 * horizon), smoothstep(0.0, -0.06, up));
+	}
 
 	COLOR = col;
 }

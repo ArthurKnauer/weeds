@@ -81,6 +81,14 @@ public sealed class VolumetricClouds3
     /// (unnormalised (1,0,1) at scale 1: 71 m/s).</summary>
     public float DriftSpeed { get; set; } = 8f;
 
+    /// <summary>The interlace while the camera turns (<c>meadow.turn_interlace</c>; 0, the default: the
+    /// base one always). Off by default: interlace 8's smear while turning measured under half a grey
+    /// level, and 4 costs +0.3 ms while turning (docs/perf/2026-12-21-clouds3-turn-interlace).</summary>
+    public int TurnInterlaceValue { get; set; }
+    private readonly TurnInterlace _turn = new();
+    private Vector3 _lastForward;
+    private int _appliedInterlace = -1;
+
     private readonly Dictionary<string, Variant> _settings = new(OurDefaults);
     private Node? _driver;
     private CompositorEffect? _effect;
@@ -173,7 +181,8 @@ public sealed class VolumetricClouds3
             case "sun_color": SunColor = value.AsBool(); break;
             case "drift_speed": DriftSpeed = value.AsSingle(); break;
             case "shadows": MeadowShadows = value.AsBool(); break;
-            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows)."); break;
+            case "turn_interlace": TurnInterlaceValue = value.AsInt32(); break;
+            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace)."); break;
         }
     }
 
@@ -181,6 +190,7 @@ public sealed class VolumetricClouds3
     private static readonly Dictionary<string, Variant> OurSettingDefaults = new()
     {
         ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = 8f, ["shadows"] = true,
+        ["turn_interlace"] = 0,
     };
 
     /// <summary>A setting's current value, by key as in <see cref="Set"/>: as set, else its default.</summary>
@@ -194,6 +204,7 @@ public sealed class VolumetricClouds3
                 "sun_color" => SunColor,
                 "drift_speed" => DriftSpeed,
                 "shadows" => MeadowShadows,
+                "turn_interlace" => TurnInterlaceValue,
                 _ => default,
             };
         return _settings.TryGetValue(key, out Variant value) ? value : Default(key);
@@ -236,10 +247,11 @@ public sealed class VolumetricClouds3
     /// and our sky's light and sun colour.</summary>
     /// <param name="sunColor">The whole sun's colour (sRGB, as a light's).</param>
     /// <param name="sunEnergy">The whole sun's energy (both lights).</param>
-    public void Update(float energyMultiplier, Color sunColor, float sunEnergy)
+    public void Update(float energyMultiplier, Color sunColor, float sunEnergy, float delta)
     {
         if (_driver == null)
             return;
+        UpdateInterlace(delta);
         // The addon samples its noise at scene position minus its offsets, which the driver
         // keeps at origin_offset plus the wind: minus the floating origin keeps the clouds put.
         Vector2I origin = WorldOrigin.Offset;
@@ -249,6 +261,22 @@ public sealed class VolumetricClouds3
         UpdateSkyLight(sunColor, sunEnergy);
         UpdateHaze();
         CloudShadows.Update(_effect!, MeadowShadows);
+    }
+
+    /// <summary>Fewer frames per traced pixel while the camera turns (<see cref="TurnInterlace"/>). The
+    /// history is the resolved image, the same at any interlace, so switching needs no reset.</summary>
+    private void UpdateInterlace(float delta)
+    {
+        Vector3 forward = -_camera!.GlobalBasis.Z.Normalized();
+        float speed = delta > 0f && _lastForward != Vector3.Zero
+            ? Mathf.RadToDeg(_lastForward.AngleTo(forward)) / delta : 0f;
+        _lastForward = forward;
+        int interlace = TurnInterlace.Effective(Get("interlace").AsInt32(), TurnInterlaceValue, _turn.Step(speed, delta));
+        if (interlace != _appliedInterlace)
+        {
+            _effect!.Set("interlace", interlace);
+            _appliedInterlace = interlace;
+        }
     }
 
     /// <summary>The driver moves the base noise at wind_direction × wind_scale × 0.05 ×
@@ -423,6 +451,10 @@ public sealed class VolumetricClouds3
         else if (key.StartsWith(DriverPrefix))
             _driver!.Set(key[DriverPrefix.Length..], value);
         else
+        {
             _effect!.Set(key, value);
+            if (key == "interlace")
+                _appliedInterlace = value.AsInt32();
+        }
     }
 }

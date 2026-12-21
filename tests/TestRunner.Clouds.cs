@@ -9,6 +9,26 @@ namespace Meadow.Tests;
 // Tests of the SunshineClouds3 settings and the clouds' sky light; marked [Test], run by TestRunner.
 public partial class TestRunner
 {
+    [Test("Cloud interlace drops while turning fast, back only after slow for the hold time")]
+    private static void TurnInterlaceHysteresis()
+    {
+        var turn = new TurnInterlace { EnterDegPerSecond = 10f, ExitDegPerSecond = 5f, HoldSeconds = 0.25f };
+        const float dt = 1f / 60f;
+        Check(!turn.Step(8f, dt), "below the enter speed: not turning");
+        Check(turn.Step(20f, dt), "above it: turning");
+        Check(turn.Step(0f, dt), "one still mouse frame keeps it");
+        Check(turn.Step(7f, dt), "between exit and enter keeps it");
+        for (int i = 0; i < 14; i++)
+            turn.Step(0f, dt);
+        Check(turn.Turning, "slow for under the hold time: still turning");
+        Check(turn.Step(30f, dt) && turn.Step(0f, dt), "a new turn restarts the hold");
+        for (int i = 0; i < 16; i++)
+            turn.Step(0f, dt);
+        Check(!turn.Turning, "slow for the hold time: back");
+        Check(TurnInterlace.Effective(8, 4, true) == 4 && TurnInterlace.Effective(8, 4, false) == 8, "4 while turning, 8 else");
+        Check(TurnInterlace.Effective(2, 4, true) == 2 && TurnInterlace.Effective(8, 0, true) == 8, "never above the base; 0 = off");
+    }
+
     [Test("SunshineClouds3 settings we change name properties of the vendored addon")]
     private static void Volumetric3DefaultsNameAddonSettings()
     {

@@ -61,7 +61,7 @@ public partial class Clouds : Node
     public override void _Process(double delta)
     {
         if (_shown)
-            _volumetric3.Update(SunEnergyMultiplier(), CanopyShadow?.SunColor ?? Sun.LightColor, CanopyShadow?.TotalEnergy ?? Sun.LightEnergy);
+            _volumetric3.Update(SunEnergyMultiplier(), CanopyShadow?.SunColor ?? Sun.LightColor, CanopyShadow?.TotalEnergy ?? Sun.LightEnergy, (float)delta);
     }
 
     /// <summary>The whole sun's energy over the tracked light's.</summary>

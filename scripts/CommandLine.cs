@@ -61,7 +61,10 @@ public static class CommandLine
     /// must be reproducible, so it neither reads nor writes a player's files and
     /// takes no player input (a stray mouse move would change the view mid-measurement).
     /// </summary>
-    public static bool AutomatedRun => IsAutomated(OS.GetCmdlineUserArgs(), OS.GetCmdlineArgs());
+    public static bool AutomatedRun => IsAutomated(OS.GetCmdlineUserArgs(), OS.GetCmdlineArgs())
+        // Godot 4.8 leaves --write-movie out of the command line it gives: movie runs read the
+        // player's tuning (interlace 1 etc.) until 2026-12-21.
+        || Engine.GetWriteMoviePath().Length > 0;
 
     /// <summary>The engine's `--fixed-fps N`, or 60 when it is not set.</summary>
     public static double FixedFps => FixedFpsOf(OS.GetCmdlineArgs());

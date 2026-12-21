@@ -100,7 +100,7 @@ Roughly in order; each step is usable on its own.
     Tried, no visible or measurable gain, not taken: docs/perf/2026-12-21-clouds3-blue-noise/.
   - [x] Longer steps as the ray grows opaque, exit at T < ~0.02: taken, step up to 8x, exit at 98 %, -0.65 ms (`docs/perf/2026-12-21-clouds3-adaptive-step/`).
   - [x] Skip detail noise in cloud cores: tried, no gain after the adaptive step (detail fetches are at the edges), not taken (`docs/perf/2026-12-21-clouds3-core-detail/`).
-  - [ ] Lower interlace while the camera turns (costs +0.9–2 ms while turning).
+  - [x] Lower interlace while the camera turns: built as `meadow.turn_interlace`, off by default; the smear at interlace 8 measured under half a grey level, 4 costs +0.2-0.4 ms while turning (docs/perf/2026-12-21-clouds3-turn-interlace). Also fixed: movie runs read the player tuning.
   - [ ] Second tier: empty-space probes with step-back, coarse-hit re-march
     only when dense, octave warping, varying cloud base, untiled coverage,
     low-sun base-to-top tint, shafts from the cloud-shadow map.

@@ -26,6 +26,10 @@ against today's look, unit tests where there is logic.
    `HzbEffect.cs`, results as global shader textures), units against our
    relative units, and the order of the steps below. Done when: the plan
    names files and passes for every step.
+   Lessons from the Bruneton experiment (19003e7): decide the brightness
+   units and white balance between the atmosphere and our scene up front;
+   check clouds against a low sun (they went dark brown) as soon as the
+   clouds take the sky's light (step 6).
 2. [ ] **`Atmosphere` model in C#, tested.** Rayleigh, Mie, ozone, planet
    radius (one value, shared with the clouds' curvature R); transmittance
    by numerical integration. Unit tests: the sun's colour at 60°, 10°, 2°,

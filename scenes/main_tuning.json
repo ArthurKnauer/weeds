@@ -405,12 +405,6 @@
           ]
         },
         {
-          "title": "Clouds",
-          "rows": [
-            { "label": "clouds", "path": "Clouds:Mode", "tooltip": "which clouds the sky shows; the others cost nothing (--clouds=)" }
-          ]
-        },
-        {
           "title": "Clouds: quality and cost (SunshineClouds3)",
           "rows": [
             { "label": "raymarch resolution (1 full, 2 half, 4 quarter)", "path": "clouds3:raymarch_resolution", "min": 1, "max": 4, "step": 1, "tooltip": "pixels per ray-march texel on each axis; 1 costs ~+8-10 ms" },

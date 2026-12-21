@@ -7,8 +7,8 @@ namespace Meadow;
 
 /// <summary>
 /// SunshineClouds3 (<c>addons/SunshineClouds3</c>, vendored; our patches in its VENDOR.md): its
-/// driver node and compositor effect, made on first use by <see cref="Clouds"/>
-/// for <see cref="CloudMode.Volumetric3"/>.
+/// driver node and compositor effect, made when <see cref="Clouds"/>
+/// first shows them.
 ///
 /// The effect goes into the camera's compositor (Godot
 /// uses it instead of the WorldEnvironment's), and each frame the driver gets

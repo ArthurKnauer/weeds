@@ -11,7 +11,7 @@ namespace Meadow;
 /// <list type="bullet">
 /// <item>`--pos=X,Z`, `--yaw=DEG`, `--pitch=DEG`: start pose in world metres and degrees (<see cref="PlayerController"/>).</item>
 /// <item>`--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>
-/// <item>`--clouds=volumetric3|none`: which clouds the sky shows (<see cref="Clouds"/>).</item>
+/// <item>`--clouds=on|none`: show the clouds in a bench (also `volumetric3`), or hide them in any run (<see cref="Clouds"/>).</item>
 /// <item>`--msaa=4x`, `--screen-aa=smaa`, `--render-scale=1.5`: start with this antialiasing (<see cref="Antialiasing"/>).</item>
 /// <item>`--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode (<see cref="ShadingRate"/>).</item>
 /// <item>`--windowed`: stay in a 1600x900 window instead of going fullscreen; the engine's

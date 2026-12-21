@@ -274,10 +274,10 @@ public partial class PerfPanel : Control
                     env.ReflectedLightSource = reflected;
                 }));
 
-            CloudMode clouds = CloudMode.Volumetric3;
+            bool clouds = true;
             features.Add(new GpuCostProbe.Feature("Clouds (SunshineClouds3)",
-                () => { clouds = Clouds.Mode; Clouds.Mode = CloudMode.None; },
-                () => Clouds.Mode = clouds));
+                () => { clouds = Clouds.Shown; Clouds.Shown = false; },
+                () => Clouds.Shown = clouds));
 
             bool glow = false, adjustment = false;
             features.Add(new GpuCostProbe.Feature("Post FX (glow, adjust)",

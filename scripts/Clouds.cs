@@ -1,29 +1,12 @@
-using System;
 using Godot;
 
 namespace Meadow;
 
-/// <summary>Which clouds the sky shows (<see cref="Clouds.Mode"/>).</summary>
-public enum CloudMode
-{
-    /// <summary>Were the photographed cards (removed); kept so the numbers of saved modes stay
-    /// as they were. Shows a clear sky.</summary>
-    Photo,
-    /// <summary>Was SunshineClouds2 (removed); kept so the numbers of saved modes stay as
-    /// they were. Shows a clear sky.</summary>
-    Volumetric,
-    /// <summary>A clear sky.</summary>
-    None,
-    /// <summary>Ray-marched volumetric clouds, SunshineClouds3 (<c>addons/SunshineClouds3</c>, vendored;
-    /// <see cref="VolumetricClouds3"/>). Last, so the
-    /// values saved for the other modes stay as they were.</summary>
-    Volumetric3,
-}
-
 /// <summary>
-/// Picks the cloud system, so each can be compared with the others or left
-/// out: one mode is shown, the others draw and cost nothing.
-/// `-- --clouds=volumetric3|none` picks one at startup;
+/// Owns the sky's clouds, SunshineClouds3 (<see cref="VolumetricClouds3"/>). They are always
+/// shown in the game; hidden, they draw and cost nothing. The grass bench starts under a
+/// clear sky (steadier grass numbers): `-- --clouds=on` (or `volumetric3`) shows them there,
+/// `-- --clouds=none` (or `off`) hides them in any run, for a clear-sky reference;
 /// `-- --volumetric3=…` sets SunshineClouds3's settings (<see cref="VolumetricClouds3"/>).
 /// </summary>
 public partial class Clouds : Node
@@ -35,28 +18,25 @@ public partial class Clouds : Node
     /// <summary>Owns the sun's total energy when it is split. Optional.</summary>
     [Export] public CanopyShadow? CanopyShadow { get; set; }
 
-    // SunshineClouds3 everywhere but the grass bench, which runs under a clear sky (steadier
-    // grass numbers; `--clouds=volumetric3` measures the clouds against it).
-    private CloudMode _mode = CommandLine.Value("--bench") != null ? CloudMode.None : CloudMode.Volumetric3;
+    // Shown everywhere but the grass bench, which runs under a clear sky (steadier grass
+    // numbers; `--clouds=on` measures the clouds against it).
+    private bool _shown = CommandLine.Value("--bench") == null;
     private readonly VolumetricClouds3 _volumetric3 = new();
 
     /// <summary>SunshineClouds3's settings (F7 "clouds3:" rows), also before the clouds exist.</summary>
     public VolumetricClouds3 Volumetric3 => _volumetric3;
 
-    [Export]
-    public CloudMode Mode
+    /// <summary>Whether the sky shows the clouds (the perf panel's clouds toggle, `--clouds=`).</summary>
+    public bool Shown
     {
-        get => _mode;
+        get => _shown;
         set
         {
-            _mode = value;
+            _shown = value;
             if (IsNodeReady())
                 Apply();
         }
     }
-
-    /// <summary>Labels for <see cref="CloudMode"/>, by value.</summary>
-    public static string[] ModeNames => Enum.GetNames<CloudMode>();
 
     public override void _Ready()
     {
@@ -64,10 +44,12 @@ public partial class Clouds : Node
             return;
         if (CommandLine.Value("--clouds") is string name)
         {
-            if (Enum.TryParse(name, ignoreCase: true, out CloudMode mode) && Enum.IsDefined(mode))
-                _mode = mode;
-            else
-                GD.PushWarning($"Clouds: no cloud mode '{name}' (have: {string.Join(", ", ModeNames)}).");
+            switch (name.ToLowerInvariant())
+            {
+                case "on" or "volumetric3": _shown = true; break;
+                case "off" or "none": _shown = false; break;
+                default: GD.PushWarning($"Clouds: '--clouds={name}' is none of on, volumetric3, off, none."); break;
+            }
         }
         if (CommandLine.Value("--volumetric3") is string settings3)
             _volumetric3.SetFromCommandLine(settings3);
@@ -76,7 +58,7 @@ public partial class Clouds : Node
 
     public override void _Process(double delta)
     {
-        if (_mode == CloudMode.Volumetric3)
+        if (_shown)
             _volumetric3.Update(SunEnergyMultiplier(), CanopyShadow?.SunColor ?? Sun.LightColor, CanopyShadow?.TotalEnergy ?? Sun.LightEnergy);
     }
 
@@ -90,9 +72,8 @@ public partial class Clouds : Node
 
     private void Apply()
     {
-        bool volumetric3 = _mode == CloudMode.Volumetric3;
-        if (volumetric3 && !_volumetric3.Created)
+        if (_shown && !_volumetric3.Created)
             _volumetric3.Create(this, Camera, Sun);
-        _volumetric3.Show(volumetric3);
+        _volumetric3.Show(_shown);
     }
 }

@@ -29,6 +29,13 @@ VERSION_DEFINES
 
 layout(constant_id = 0) const uint LAYER_COUNT_U = 1u;
 #define LAYER_COUNT int(LAYER_COUNT_U)
+// Meadow patch (adaptive step), docs/perf/2026-12-21-clouds3-adaptive-step/: the in-cloud step grows by
+// ADAPTIVE_STEP_OPACITY x the opacity in front, to at most ADAPTIVE_STEP_MAX times (Tailfin: 0.92, 2.85x), and a view
+// ray stops at OPAQUE_EXIT opacity (Tailfin 0.981, upstream 0.995). Tuned against stills (low-sun rims included)
+// and the turning-camera noise; 16x saved only 0.08 ms more and showed more.
+#define ADAPTIVE_STEP_OPACITY 8.0
+#define ADAPTIVE_STEP_MAX 8.0
+#define OPAQUE_EXIT 0.98
 layout(set = 0, binding = 2) uniform sampler3D noise_texture;
 // A row per layer, over its height: r = vertical profile, g = detail strength, b = curl strength.
 layout(set = 0, binding = 4) uniform sampler2D profile_texture;
@@ -589,7 +596,10 @@ void main() {
 		float min_step = t * texel_angle * params.lod.z;
 		float cloud_step = max(params.cloud_step_size, min_step);
 		coarse_step = max(coarse_step, min_step);
-		float step_size = min(in_cloud ? min(cloud_step, coarse_step) : coarse_step, span_end - t);
+		// Meadow patch (adaptive step), after Tailfin's cloud-raymarch-shader.ts:354-366: in cloud the step grows with
+		// the opacity in front of it, up to ADAPTIVE_STEP_MAX times, as what lies behind counts less and less.
+		float grow = 1.0 + min(ADAPTIVE_STEP_MAX - 1.0, ADAPTIVE_STEP_OPACITY * light_absorption);
+		float step_size = min(in_cloud ? min(cloud_step, coarse_step) * grow : coarse_step, span_end - t);
 		float sample_t = t + step_size * jitter.x;
 		vec3 p = ray_origin + ray_direction * sample_t;
 		sample_footprint = sample_t * texel_angle; // Meadow patch (distance LOD).
@@ -670,7 +680,7 @@ void main() {
 		direct_light += light_energy * step_weight;
 		amb_intensity += ambient_scattering * step_weight;
 		light_absorption += step_weight;
-		if (light_absorption > 0.995) {
+		if (light_absorption > OPAQUE_EXIT) { // Meadow patch (adaptive step): was 0.995.
 			light_absorption = 1.0;
 			break;
 		}
@@ -872,7 +882,7 @@ float skybox_clouds(vec3 ray_origin, vec3 direction, float jitter, out vec3 clou
 		direct_light += light_energy * step_weight;
 		amb_intensity += cloud_ambient(p, extinction, dimensional_profile) * step_weight;
 		light_absorption += step_weight;
-		if (light_absorption > 0.995) {
+		if (light_absorption > OPAQUE_EXIT) { // Meadow patch (adaptive step): was 0.995.
 			light_absorption = 1.0;
 			break;
 		}

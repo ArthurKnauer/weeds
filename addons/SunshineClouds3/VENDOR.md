@@ -106,3 +106,10 @@ Each is marked "Meadow patch" in the code.
   (`haze_params`, `haze_zenith`, `haze_horizon`, `haze_sunset`, `haze_sun`,
   `haze_glow`); `SunshineClouds3.gd`: `PARAMS_BYTES` 512 -> 608 and
   `meadow_haze` (24 floats, set by the host; empty = off) encoded at 512.
+- **Adaptive step** (2026-12-21, `docs/perf/2026-12-21-clouds3-adaptive-step/`),
+  after Tailfin's `cloud-raymarch-shader.ts:346,354-366`. In cloud the view
+  step grows with the opacity in front of it, `1 + min(7, 8 * opacity)`
+  times (at most 8x), and a view ray stops at 98 % opacity (was 99.5 %).
+  Constants `ADAPTIVE_STEP_OPACITY`, `ADAPTIVE_STEP_MAX`, `OPAQUE_EXIT` in
+  `Compute/SunshineClouds3Raymarch.glsl`. Saves ~0.65 ms of the default
+  clouds; the image moves by under 1 % in a few px.

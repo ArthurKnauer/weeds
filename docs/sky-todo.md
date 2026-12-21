@@ -98,7 +98,7 @@ Roughly in order; each step is usable on its own.
   2026-12-21; in this order after the haze):
   - [x] Blue-noise ray jitter (golden-ratio per frame) instead of PCG white noise.
     Tried, no visible or measurable gain, not taken: docs/perf/2026-12-21-clouds3-blue-noise/.
-  - [ ] Longer steps as the ray grows opaque, exit at T < ~0.02 (check backlit rims).
+  - [x] Longer steps as the ray grows opaque, exit at T < ~0.02: taken, step up to 8x, exit at 98 %, -0.65 ms (`docs/perf/2026-12-21-clouds3-adaptive-step/`).
   - [ ] Skip detail noise in cloud cores (check for flat cores).
   - [ ] Lower interlace while the camera turns (costs +0.9–2 ms while turning).
   - [ ] Second tier: empty-space probes with step-back, coarse-hit re-march

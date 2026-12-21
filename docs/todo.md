@@ -9,7 +9,7 @@ same heading. Sky, sun, clouds and time of day have their own list:
 
 ## Known bugs
 
-- [ ] **Smoke test `origin` flaky**: sometimes fails with "player jumped".
+None open.
 
 ## Performance
 

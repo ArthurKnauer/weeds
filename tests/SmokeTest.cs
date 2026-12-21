@@ -425,13 +425,18 @@ public partial class SmokeTest : Node
         int shifts = _origin.ShiftCount;
         var previous = World;
         double worst = 0;
+        // process_frame is emitted before the nodes' _Process: each sample sees the
+        // move made in the previous frame, so it is divided by that frame's delta
+        // (the current one differs after a hitch and made false "jumps").
+        double moveDelta = GetProcessDeltaTime();
         Input.ActionPress(InputActions.MoveForward);
         Input.ActionPress(InputActions.Sprint);
         for (int i = 0; i < 240; i++)
         {
             await Frames(1);
             var now = World;
-            double moved = Distance(previous, now) / Math.Max(GetProcessDeltaTime(), 1e-3);
+            double moved = Distance(previous, now) / Math.Clamp(moveDelta, 1e-3, 0.1);
+            moveDelta = GetProcessDeltaTime();
             worst = Math.Max(worst, moved);
             previous = now;
             Check(Grounded(), $"left the ground at frame {i} while crossing the shift");

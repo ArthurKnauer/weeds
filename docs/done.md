@@ -6,6 +6,13 @@ and `docs/visual/` notes they name.
 
 ## Known bugs
 
+- [X] **Smoke test `origin` flaky** ("player jumped", 13.5 to 14 m/s): a
+  test bug, not the game. `process_frame` is emitted before the nodes'
+  `_Process`, so each sample saw the move of the previous frame but divided
+  it by the current frame's delta; after a hitch (a long frame followed by
+  a short one) that read up to 16 m/s at a steady 9 m/s, far from the shift.
+  Now divided by the delta of the frame that made the move: exactly 9.0 m/s
+  even with forced hitches, 25 of 25 runs pass.
 - [X] **Segfault at exit**, about 1 run in 3, after the smoke test's
   `origin` and `teleports` steps, in .NET's "Disposing tracked instances".
   Gone since e864ce4 (photo clouds and relit towers removed), checked

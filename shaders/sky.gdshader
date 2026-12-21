@@ -12,11 +12,11 @@ shader_type sky;
 
 global uniform float sky_night; // 0 by day, 1 at night (NightSky.cs)
 global uniform vec3 moon_direction; // opposite the sun
-global uniform int sky_model; // 0 the hand-tuned sky, 1 Hillaire's (SceneSettings.SkyModel)
 global uniform sampler2D atmo_skyview : filter_linear, repeat_disable;
 global uniform sampler2D atmo_transmittance : filter_linear, repeat_disable;
 global uniform float atmo_view_radius_km; // the camera's distance from the planet's centre
-global uniform vec3 atmo_solar_irradiance; // K·W, the sun's light above the atmosphere (AtmosphereLuts)
+global uniform vec3 atmo_solar_irradiance; // π·K·W, the sun's light above the atmosphere (AtmosphereLuts)
+global uniform vec3 atmo_ground_radiance; // the meadow lit by the model's sun and sky (AtmosphereSkyLight.GroundRadiance)
 
 group_uniforms atmosphere;
 uniform vec3 ground_color : source_color = vec3(0.32, 0.34, 0.26);
@@ -29,8 +29,8 @@ uniform float sun_disk_intensity = 18.0;
 group_uniforms physical_sun; // sky_model 1 only
 uniform float physical_sun_angular_radius : hint_range(0.05, 3.0, 0.01) = 0.27; // degrees
 // The disk's radiance over the sun's light: far below the real ~14000, so it saturates AgX's
-// white without drowning the bloom.
-uniform float physical_sun_disk_intensity = 18.0;
+// white without drowning the bloom. 18 / π: the light became π·K·W in step 6, the disk kept its look.
+uniform float physical_sun_disk_intensity = 5.73;
 
 group_uniforms night;
 uniform float moon_angular_radius = 1.6; // degrees
@@ -126,6 +126,13 @@ vec3 physical_sky(vec3 dir, float pixel_angle) {
 		float limb = 1.0 - 0.6 * (1.0 - sqrt(max(0.0, 1.0 - min(rn * rn, 1.0))));
 		vec3 t = textureLod(atmo_transmittance, atmo_transmittance_uv(r, dir.y), 0.0).rgb;
 		col += atmo_solar_irradiance * t * (physical_sun_disk_intensity * limb * disk);
+	}
+	if (AT_CUBEMAP_PASS) {
+		// The radiance cubemap (Godot's ambient and reflections): no sun disk (the light is the
+		// sun), and below the horizon the meadow lit by the model's sun and sky, as the old sky's
+		// cubemap shows its ground there.
+		col = textureLod(atmo_skyview, atmo_skyview_uv_of(dir, sun, r), 0.0).rgb;
+		col = mix(col, atmo_ground_radiance, smoothstep(0.0, -0.06, dir.y));
 	}
 	float up = dir.y;
 	vec3 moon = normalize(moon_direction);

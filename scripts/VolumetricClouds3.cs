@@ -155,7 +155,7 @@ public sealed class VolumetricClouds3
     private float _lastEnergy = float.NaN;
     private static readonly StringName AmbientColor = "ambient_color", GroundColor = "ground_color",
         AmbientEnergy = "ambient_energy", LightColor = "color", SunGlow = "sun_glow", SkyGround = "ground_color",
-        ZenithGlobal = "sky_zenith_linear", HorizonGlobal = "sky_horizon_linear", SunsetGlobal = "sky_sunset_linear",
+        SkyModelGlobal = "sky_model", ZenithGlobal = "sky_zenith_linear", HorizonGlobal = "sky_horizon_linear", SunsetGlobal = "sky_sunset_linear",
         FalloffGlobal = "sky_horizon_falloff", MoonGlobal = "moon_direction";
 
     public bool Created => _driver != null;
@@ -314,8 +314,11 @@ public sealed class VolumetricClouds3
     private void UpdateSkyLight(Color sunColor, float sunEnergy)
     {
         Color sunLinear = sunColor.SrgbToLinear();
+        // The physical sky (step 6): the sun at the clouds' height, less reddened than at the camera.
+        AtmosphereSkyLight? model = ShaderGlobals.Get(SkyModelGlobal).AsInt32() == 1 ? AtmosphereLuts.SkyLight : null;
+        Vector3 tint = model != null ? AtmosphereLuts.CloudSunTint : Vector3.One;
         Color cloudSun = SunColor
-            ? new Color(sunLinear.R * _whiteBalance.X, sunLinear.G * _whiteBalance.Y, sunLinear.B * _whiteBalance.Z)
+            ? new Color(sunLinear.R * _whiteBalance.X * tint.X, sunLinear.G * _whiteBalance.Y * tint.Y, sunLinear.B * _whiteBalance.Z * tint.Z)
             : Setting(LightPrefix + LightColor).AsColor();
         if (cloudSun != _lastSunColor)
         {
@@ -332,7 +335,9 @@ public sealed class VolumetricClouds3
             // The sky shader's test: once the light is the moon, it lies on moon_direction's side.
             bool sunlit = toLight.Dot(ShaderGlobals.Get(MoonGlobal).AsVector3()) <= 0f;
             Color albedo = sky?.GetShaderParameter(SkyGround).AsColor().SrgbToLinear() ?? DefaultGroundAlbedo;
-            CloudSkyLight light = CloudSkyLight.From(
+            CloudSkyLight light = model is AtmosphereSkyLight m
+                ? CloudSkyLight.FromModel(m, toLight, new Vector3(sunLinear.R, sunLinear.G, sunLinear.B) * sunEnergy, new Vector3(albedo.R, albedo.G, albedo.B))
+                : CloudSkyLight.From(
                 ShaderGlobals.Get(ZenithGlobal).AsVector3(), ShaderGlobals.Get(HorizonGlobal).AsVector3(),
                 ShaderGlobals.Get(SunsetGlobal).AsVector3(), ShaderGlobals.Get(FalloffGlobal).AsSingle(),
                 toLight, new Vector3(sunLinear.R, sunLinear.G, sunLinear.B) * sunEnergy, sunlit,

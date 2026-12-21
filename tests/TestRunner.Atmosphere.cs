@@ -162,7 +162,7 @@ public partial class TestRunner
 {
     /// <summary>The LUTs built once on a local device for <paramref name="air"/> (camera 1 m up, sun at
     /// <paramref name="sunElevationDeg"/>, lit by <see cref="AtmosphereLuts.SolarIrradiance"/>), read back as floats (RGBA).</summary>
-    private static (float[] Transmittance, float[] MultiScatter, float[] SkyView) BuildAtmosphereLuts(AtmosphereParams air, float sunElevationDeg)
+    private static (float[] Transmittance, float[] MultiScatter, float[] SkyView, float[] Ambient) BuildAtmosphereLuts(AtmosphereParams air, float sunElevationDeg)
     {
         RenderingDevice rd = RenderingServer.CreateLocalRenderingDevice();
         Check(rd != null, "no local RenderingDevice");
@@ -174,9 +174,11 @@ public partial class TestRunner
                 Mathf.Sin(Mathf.DegToRad(sunElevationDeg)), AtmosphereLuts.SolarIrradiance));
             k.DispatchAir();
             k.DispatchSkyView();
+            k.DispatchAmbient();
             rd!.Submit();
             rd.Sync();
-            return (Halves(rd.TextureGetData(k.Transmittance, 0)), Halves(rd.TextureGetData(k.MultiScatter, 0)), Halves(rd.TextureGetData(k.SkyView, 0)));
+            return (Halves(rd.TextureGetData(k.Transmittance, 0)), Halves(rd.TextureGetData(k.MultiScatter, 0)), Halves(rd.TextureGetData(k.SkyView, 0)),
+                Halves(rd.TextureGetData(k.Ambient, 0)));
         }
         finally
         {
@@ -206,7 +208,7 @@ public partial class TestRunner
     private static void AtmosphereTransmittanceParity()
     {
         var air = Atmosphere.ReferenceAir;
-        var (lut, _, _) = BuildAtmosphereLuts(air, 30f);
+        var (lut, _, _, _) = BuildAtmosphereLuts(air, 30f);
         const int w = AtmosphereLutKernels.TransmittanceWidth, h = AtmosphereLutKernels.TransmittanceHeight;
         float worst = 0f;
         foreach (int x in new[] { 0, 85, 170, w - 1 })
@@ -225,8 +227,8 @@ public partial class TestRunner
     [Test("Atmosphere LUTs: multiple scattering stays below 1 and grows with the ground albedo")]
     private static void AtmosphereMultiScatterBounds()
     {
-        var (_, dark, _) = BuildAtmosphereLuts(Atmosphere.ReferenceAir with { GroundAlbedo = 0.1f }, 30f);
-        var (_, bright, _) = BuildAtmosphereLuts(Atmosphere.ReferenceAir with { GroundAlbedo = 0.6f }, 30f);
+        var (_, dark, _, _) = BuildAtmosphereLuts(Atmosphere.ReferenceAir with { GroundAlbedo = 0.1f }, 30f);
+        var (_, bright, _, _) = BuildAtmosphereLuts(Atmosphere.ReferenceAir with { GroundAlbedo = 0.6f }, 30f);
         float max = 0f;
         for (int i = 0; i < dark.Length; i++)
         {
@@ -240,18 +242,11 @@ public partial class TestRunner
         GD.Print($"    multiple scattering: max {max:0.0000} (albedo 0.6)");
     }
 
-    [Test("Atmosphere LUTs: the sky view matches the C# reference sky at 5 directions within 3 %")]
-    private static void AtmosphereSkyViewParity()
+    /// <summary>The MS LUT read back, sampled as the GPU does (sub-texel uv, bilinear, clamped).</summary>
+    private static Func<float, float, Vector3> MultiScatterSampler(float[] ms)
     {
-        var air = Atmosphere.ReferenceAir;
-        const float elevation = 30f;
-        var (_, ms, sky) = BuildAtmosphereLuts(air, elevation);
-        const int w = AtmosphereLutKernels.SkyViewWidth, h = AtmosphereLutKernels.SkyViewHeight, n = AtmosphereLutKernels.MultiScatterSize;
-        float r = Atmosphere.PlanetRadiusKm + 0.001f;
-        float e = Mathf.DegToRad(elevation);
-        var sun = new Vector3(Mathf.Cos(e), Mathf.Sin(e), 0f);
-        // The MS LUT read back, sampled as the GPU does (sub-texel uv, bilinear, clamped).
-        Vector3 MultiScatter(float pr, float sunMu)
+        const int n = AtmosphereLutKernels.MultiScatterSize;
+        return (pr, sunMu) =>
         {
             float u = Mathf.Clamp(sunMu * 0.5f + 0.5f, 0f, 1f), v = Mathf.Clamp((pr - Atmosphere.PlanetRadiusKm) / (Atmosphere.TopRadiusKm - Atmosphere.PlanetRadiusKm), 0f, 1f);
             u = (u + 0.5f / n) * (n / (n + 1f));
@@ -260,7 +255,97 @@ public partial class TestRunner
             int x0 = (int)fx, y0 = (int)fy, x1 = Math.Min(x0 + 1, n - 1), y1 = Math.Min(y0 + 1, n - 1);
             float tx = fx - x0, ty = fy - y0;
             return Texel(ms, n, x0, y0).Lerp(Texel(ms, n, x1, y0), tx).Lerp(Texel(ms, n, x0, y1).Lerp(Texel(ms, n, x1, y1), tx), ty);
+        };
+    }
+
+    /// <summary>The sky's irradiance on an upward plane at radius r from the C# reference sky: a midpoint
+    /// rule in sin²(zenith) (cosine-weighted, E = π · mean L) and azimuth, the sun at azimuth 0.</summary>
+    private static Vector3 ReferenceIrradiance(AtmosphereParams air, float r, Vector3 sun, Func<float, float, Vector3> ms, int rings, int azimuths)
+    {
+        Vector3 sum = Vector3.Zero;
+        for (int i = 0; i < rings; i++)
+        {
+            float sin2 = (i + 0.5f) / rings, s = Mathf.Sqrt(sin2), c = Mathf.Sqrt(1f - sin2);
+            for (int j = 0; j < azimuths; j++)
+            {
+                float phi = Mathf.Tau * j / azimuths;
+                var dir = new Vector3(Mathf.Cos(phi) * s, c, Mathf.Sin(phi) * s);
+                sum += Atmosphere.SkyRadiance(air, r, dir, sun, AtmosphereLuts.SolarIrradiance, ms, 80);
+            }
         }
+        return sum * (Mathf.Pi / (rings * azimuths));
+    }
+
+    [Test("Sky light: one source: the irradiance (Godot's sky, the clouds' ambient) matches the C# sky, the grass's gradient the sky view")]
+    private static void AtmosphereSkyLightParity()
+    {
+        var air = Atmosphere.ReferenceAir;
+        foreach (float elevation in new[] { 30f, 8f })
+        {
+            var (_, ms, skyView, texels) = BuildAtmosphereLuts(air, elevation);
+            AtmosphereSkyLight light = AtmosphereSkyLight.FromTexels(texels);
+            Func<float, float, Vector3> msAt = MultiScatterSampler(ms);
+            Vector3 sun = SunAt(elevation);
+            float ground = Atmosphere.PlanetRadiusKm + 0.001f, cloud = Atmosphere.PlanetRadiusKm + AtmosphereLutKernels.CloudHeightKm;
+
+            // Irradiance at the camera and at the clouds against a dense C# integral.
+            foreach (var (name, r, gpu) in new[] { ("ground", ground, light.GroundIrradiance), ("cloud", cloud, light.CloudIrradiance) })
+            {
+                Vector3 expected = ReferenceIrradiance(air, r, sun, msAt, 16, 48);
+                float error = RelativeError(gpu, expected);
+                GD.Print($"    sun {elevation} deg, {name} irradiance: GPU {gpu} C# {expected}, {error * 100f:0.0} %");
+                Check(error < 0.05f, $"sun {elevation}: {name} irradiance GPU {gpu} vs C# {expected}");
+            }
+
+            // The clouds' ambient is that irradiance / π.
+            CloudSkyLight clouds = CloudSkyLight.FromModel(light, sun, Vector3.One, new Vector3(0.1f, 0.1f, 0.1f));
+            Check(clouds.Above.IsEqualApprox(light.CloudIrradiance / Mathf.Pi), $"the clouds' ambient {clouds.Above} is not the irradiance / π");
+            Check(clouds.Ground.IsEqualApprox(0.1f * (Vector3.One * sun.Y + light.GroundIrradiance / Mathf.Pi)), "the clouds' ground light: albedo × (sun + sky / π)");
+
+            // The gradient texels are the sky view's: the zenith row of the LUT read back, and the C# sky.
+            const int w = AtmosphereLutKernels.SkyViewWidth;
+            Vector3 zenithRow = Vector3.Zero;
+            for (int x = 0; x < w; x++)
+                zenithRow += Texel(skyView, w, x, 0) / w;
+            Check(RelativeError(light.Zenith, zenithRow) < 0.02f, $"sun {elevation}: zenith texel {light.Zenith} vs the sky view's top row {zenithRow}");
+            float side = Mathf.Sqrt(1f - AtmosphereSkyLight.HorizonUp * AtmosphereSkyLight.HorizonUp);
+            foreach (var (name, gpu, dir) in new[] {
+                         ("zenith", light.Zenith, Vector3.Up),
+                         ("horizon toward", light.HorizonToward, new Vector3(side, AtmosphereSkyLight.HorizonUp, 0f)),
+                         ("horizon away", light.HorizonAway, new Vector3(-side, AtmosphereSkyLight.HorizonUp, 0f)) })
+            {
+                Vector3 expected = Atmosphere.SkyRadiance(air, ground, dir, sun, AtmosphereLuts.SolarIrradiance, msAt);
+                float error = RelativeError(gpu, expected);
+                GD.Print($"    sun {elevation} deg, {name}: GPU {gpu} C# {expected}, {error * 100f:0.0} %");
+                Check(error < 0.04f, $"sun {elevation}: {name} GPU {gpu} vs C# {expected}");
+            }
+
+            // The fitted gradient (sky_common.gdshaderinc's maths, as CloudSkyLight mirrors it) lands on the texels.
+            string common = FileAccess.GetFileAsString("res://shaders/sky_common.gdshaderinc");
+            Check(common.Contains(FormattableString.Invariant($"(dir.y - {AtmosphereSkyLight.HorizonUp:0.0#}) * (1.0 / {1f - AtmosphereSkyLight.HorizonUp:0.0#})")),
+                "sky_gradient's physical height changed: update AtmosphereSkyLight.GradientUp");
+            var (zenith, horizon, sunset, falloff) = light.Gradient();
+            Check(zenith == light.Zenith && horizon == light.HorizonAway, "the gradient's zenith and horizon away from the sun are the texels");
+            Vector3 toward = horizon.Lerp(sunset, CloudSkyLight.SunsetShare);
+            Check(RelativeErrorFloor(toward, light.HorizonToward, 1e-3f) < 1e-3f, $"sky_horizon toward the sun {toward} vs the texel {light.HorizonToward}");
+            float mid = Atmosphere.Luminance((light.MidToward + light.MidAway) * 0.5f);
+            float hMean = Atmosphere.Luminance((light.HorizonToward + light.HorizonAway) * 0.5f);
+            float fitted = Mathf.Lerp(hMean, Atmosphere.Luminance(zenith), Mathf.Pow(AtmosphereSkyLight.GradientUp(AtmosphereSkyLight.MidUp), falloff));
+            Check(Mathf.Abs(fitted / mid - 1f) < 0.01f, $"sun {elevation}: the gradient 45 deg up {fitted} vs the LUT's {mid} (falloff {falloff})");
+            GD.Print($"    sun {elevation} deg: falloff {falloff:0.00}");
+        }
+    }
+
+    [Test("Atmosphere LUTs: the sky view matches the C# reference sky at 5 directions within 3 %")]
+    private static void AtmosphereSkyViewParity()
+    {
+        var air = Atmosphere.ReferenceAir;
+        const float elevation = 30f;
+        var (_, ms, sky, _) = BuildAtmosphereLuts(air, elevation);
+        const int w = AtmosphereLutKernels.SkyViewWidth, h = AtmosphereLutKernels.SkyViewHeight;
+        float r = Atmosphere.PlanetRadiusKm + 0.001f;
+        var sun = SunAt(elevation);
+        Func<float, float, Vector3> MultiScatter = MultiScatterSampler(ms);
         // The zenith, 22 deg up toward and away from the sun, 2 deg up to the side, the horizon toward the sun.
         (string Name, int X, int Y)[] texels = { ("zenith", 96, 0), ("22 toward", 10, 27), ("22 away", 180, 27), ("2 side", 136, 46), ("horizon toward", 20, 52) };
         foreach (var (name, x, y) in texels)
@@ -276,7 +361,7 @@ public partial class TestRunner
         }
     }
 
-    [Test("Atmosphere LUTs: none built in the old sky; in Hillaire's the air LUTs once, the sky view each frame")]
+    [Test("Atmosphere LUTs: none built in the old sky; in Hillaire's the air LUTs once, the sky view and sky light each frame")]
     private async Task AtmosphereLutsDispatches()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
@@ -299,12 +384,17 @@ public partial class TestRunner
             Check(air == 1, $"Hillaire: the air LUTs built {air} times, want once");
             Check(luts.AirBuilds == air, $"steady state: the air LUTs rebuilt ({luts.AirBuilds - air} times in 5 frames)");
             Check(luts.SkyViewBuilds - views >= 4, $"the sky view built {luts.SkyViewBuilds - views} times in 5 frames");
+            for (int i = 0; i < 10 && AtmosphereLuts.SkyLight == null; i++)
+                await NextFrame();
+            Check(luts.SkyLightReads > 0 && AtmosphereLuts.SkyLight is { } light && light.CloudIrradiance.Y > 0f,
+                $"Hillaire: the sky light read back ({luts.SkyLightReads} reads, {AtmosphereLuts.SkyLight})");
             settings.SkyModel = SceneSettings.SkyModelKind.HandTuned;
             await NextFrame();
             views = luts.SkyViewBuilds;
             for (int i = 0; i < 3; i++)
                 await NextFrame();
             Check(luts.SkyViewBuilds == views, "back to old: no more dispatches");
+            Check(AtmosphereLuts.SkyLight == null, "back to old: the clouds no longer get the model's sky light");
         }
         finally
         {

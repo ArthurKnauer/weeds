@@ -8,27 +8,32 @@ namespace Meadow;
 /// <summary>
 /// The physical sky's LUTs on one <see cref="RenderingDevice"/> (docs/hillaire-sky-plan.md
 /// steps 4-5): transmittance (256 × 64) and multiple scattering (32 × 32) when the air changes,
-/// the sky view (192 × 108) every frame, all RGBA16F, written by the compute passes of
+/// the sky view (192 × 108) and the sky light (<see cref="AmbientWidth"/> × 1, <see cref="AtmosphereSkyLight"/>)
+/// every frame, all RGBA16F, written by the compute passes of
 /// <see cref="SourcePath"/>. No Node: <see cref="AtmosphereLuts"/> runs it on the main device
 /// (render thread), the parity tests on a local one.
 /// </summary>
 public sealed class AtmosphereLutKernels : IDisposable
 {
     public const string SourcePath = "res://shaders/atmosphere/atmosphere_luts.glsl.gdshaderinc";
-    public const int TransmittanceWidth = 256, TransmittanceHeight = 64, MultiScatterSize = 32, SkyViewWidth = 192, SkyViewHeight = 108;
+    public const int TransmittanceWidth = 256, TransmittanceHeight = 64, MultiScatterSize = 32, SkyViewWidth = 192, SkyViewHeight = 108, AmbientWidth = 8;
+    /// <summary>The clouds' height for the sky light at them (km): SunshineClouds3's <c>cloud_floor</c>, 2000 m.</summary>
+    public const float CloudHeightKm = 2f;
     /// <summary>Bytes of the parameter block (five vec4).</summary>
     public const int ParamBytes = 80;
 
     private readonly RenderingDevice _rd;
-    private readonly Rid[] _shader = new Rid[3], _pipeline = new Rid[3], _set = new Rid[3];
+    private const int Passes = 4;
+    private readonly Rid[] _shader = new Rid[Passes], _pipeline = new Rid[Passes], _set = new Rid[Passes];
     private Rid _params, _sampler;
     public Rid Transmittance { get; private set; }
     public Rid MultiScatter { get; private set; }
     public Rid SkyView { get; private set; }
+    public Rid Ambient { get; private set; }
 
     private AtmosphereLutKernels(RenderingDevice rd) => _rd = rd;
 
-    /// <summary>The GLSL of one pass (1 transmittance, 2 multiple scattering, 3 sky view).</summary>
+    /// <summary>The GLSL of one pass (1 transmittance, 2 multiple scattering, 3 sky view, 4 sky light).</summary>
     public static string PassSource(int pass)
     {
         GdShaderGlsl.Result translated = GdShaderGlsl.Translate(Godot.FileAccess.GetFileAsString(SourcePath), Godot.FileAccess.GetFileAsString);
@@ -38,15 +43,15 @@ public sealed class AtmosphereLutKernels : IDisposable
     }
 
     /// <summary>The passes' parameter block: the air, the camera's radius from the planet's
-    /// centre (km), the sun's cos(zenith) and the light the sky view is lit by.</summary>
-    public static byte[] ParamBlock(AtmosphereParams air, float viewRadiusKm, float sunCosZenith, Vector3 solar)
+    /// centre (km), the sun's cos(zenith), the light the sky view is lit by and the clouds' height (km).</summary>
+    public static byte[] ParamBlock(AtmosphereParams air, float viewRadiusKm, float sunCosZenith, Vector3 solar, float cloudHeightKm = CloudHeightKm)
     {
         var b = new byte[ParamBytes];
         Write(b, 0, air.RayleighScattering.X, air.RayleighScattering.Y, air.RayleighScattering.Z, air.RayleighScaleHeight);
         Write(b, 16, air.MieScattering, air.MieExtinction, air.MieScaleHeight, air.MieG);
         Write(b, 32, air.OzoneAbsorption.X, air.OzoneAbsorption.Y, air.OzoneAbsorption.Z, air.OzoneCenterKm);
         Write(b, 48, air.OzoneHalfWidthKm, air.GroundAlbedo, viewRadiusKm, sunCosZenith);
-        Write(b, 64, solar.X, solar.Y, solar.Z, 0f);
+        Write(b, 64, solar.X, solar.Y, solar.Z, cloudHeightKm);
         return b;
     }
 
@@ -62,7 +67,7 @@ public sealed class AtmosphereLutKernels : IDisposable
     public static AtmosphereLutKernels? Create(RenderingDevice rd, out string error)
     {
         var k = new AtmosphereLutKernels(rd);
-        for (int pass = 0; pass < 3; pass++)
+        for (int pass = 0; pass < Passes; pass++)
         {
             var source = new RDShaderSource { SourceCompute = PassSource(pass + 1), Language = RenderingDevice.ShaderLanguage.Glsl };
             RDShaderSpirV spirv = rd.ShaderCompileSpirVFromSource(source);
@@ -84,9 +89,11 @@ public sealed class AtmosphereLutKernels : IDisposable
         k.Transmittance = k.Lut(TransmittanceWidth, TransmittanceHeight);
         k.MultiScatter = k.Lut(MultiScatterSize, MultiScatterSize);
         k.SkyView = k.Lut(SkyViewWidth, SkyViewHeight);
+        k.Ambient = k.Lut(AmbientWidth, 1);
         k._set[0] = k.Set(0, k.Transmittance);
         k._set[1] = k.Set(1, k.MultiScatter, k.Transmittance);
         k._set[2] = k.Set(2, k.SkyView, k.Transmittance, k.MultiScatter);
+        k._set[3] = k.Set(3, k.Ambient, k.Transmittance, k.MultiScatter, k.SkyView);
         error = "";
         return k;
     }
@@ -129,6 +136,9 @@ public sealed class AtmosphereLutKernels : IDisposable
     /// <summary>The sky view at the parameters' camera radius and sun (reads both other LUTs).</summary>
     public void DispatchSkyView() => Dispatch(2, (SkyViewWidth + 7) / 8, (SkyViewHeight + 7) / 8);
 
+    /// <summary>The sky light (reads the sky view, so after it).</summary>
+    public void DispatchAmbient() => Dispatch(3, AmbientWidth, 1);
+
     // One compute list per pass: the next reads what this one wrote, the graph orders them.
     private void Dispatch(int pass, int x, int y)
     {
@@ -141,11 +151,11 @@ public sealed class AtmosphereLutKernels : IDisposable
 
     public void Dispose()
     {
-        foreach (Rid rid in new[] { _set[0], _set[1], _set[2], Transmittance, MultiScatter, SkyView, _sampler, _params,
-                     _pipeline[0], _pipeline[1], _pipeline[2], _shader[0], _shader[1], _shader[2] })
+        foreach (Rid rid in new[] { _set[0], _set[1], _set[2], _set[3], Transmittance, MultiScatter, SkyView, Ambient, _sampler, _params,
+                     _pipeline[0], _pipeline[1], _pipeline[2], _pipeline[3], _shader[0], _shader[1], _shader[2], _shader[3] })
             if (rid.IsValid)
                 _rd.FreeRid(rid);
-        Transmittance = MultiScatter = SkyView = default;
+        Transmittance = MultiScatter = SkyView = Ambient = default;
     }
 }
 
@@ -156,20 +166,50 @@ public sealed class AtmosphereLutKernels : IDisposable
 /// renders (as <see cref="GrassGpuField"/>). Publishes the LUTs as global shader textures
 /// (<c>atmo_transmittance</c>, <c>atmo_multiscatter</c>, <c>atmo_skyview</c>) with the camera's
 /// radius (<c>atmo_view_radius_km</c>) and <see cref="SolarIrradiance"/>
-/// (<c>atmo_solar_irradiance</c>). Disabled it dispatches nothing.
+/// (<c>atmo_solar_irradiance</c>). Every frame it also builds the sky light (8 × 1) and reads it back
+/// (asynchronously, a few frames late) as <see cref="SkyLight"/>, from which it publishes the grass's sky
+/// gradient (<c>atmo_sky_zenith</c>, <c>atmo_sky_horizon</c>, <c>atmo_sky_sunset</c>,
+/// <c>atmo_sky_falloff</c>) and the ground under the sky cubemap (<c>atmo_ground_radiance</c>); the
+/// clouds read it too (step 6). Disabled it dispatches nothing.
 /// </summary>
 public partial class AtmosphereLuts : Node
 {
     /// <summary>GPU timestamps around the air LUTs and the sky view (<see cref="PerfPanel"/> adds them to the frame).</summary>
-    public const string AirTimestamp = "Atmosphere air LUTs (compute)", SkyViewTimestamp = "Atmosphere sky view (compute)";
+    public const string AirTimestamp = "Atmosphere air LUTs (compute)", SkyViewTimestamp = "Atmosphere sky view and light (compute)";
     private const string AirTimestampEnd = "<Atmosphere air LUTs", SkyViewTimestampEnd = "<Atmosphere sky view";
 
     private static readonly StringName TransmittanceGlobal = "atmo_transmittance", MultiScatterGlobal = "atmo_multiscatter",
-        SkyViewGlobal = "atmo_skyview", ViewRadiusGlobal = "atmo_view_radius_km", SolarGlobal = "atmo_solar_irradiance";
+        SkyViewGlobal = "atmo_skyview", ViewRadiusGlobal = "atmo_view_radius_km", SolarGlobal = "atmo_solar_irradiance",
+        ZenithGlobal = "atmo_sky_zenith", HorizonGlobal = "atmo_sky_horizon", SunsetGlobal = "atmo_sky_sunset",
+        FalloffGlobal = "atmo_sky_falloff", GroundGlobal = "atmo_ground_radiance";
 
-    /// <summary>The solar irradiance at the top of the atmosphere in our units, K·W (the plan's
-    /// "Brightness units"): the sky view is lit by it, the sun disk too. One source for every consumer.</summary>
-    public static Vector3 SolarIrradiance => Atmosphere.K * Atmosphere.W;
+    /// <summary>The solar irradiance at the top of the atmosphere in our units, π·K·W (the plan's
+    /// "Brightness units", step 6): the sky view is lit by it, the sun disk too. One source for every consumer.
+    /// The π: a Godot light of energy e lights a white Lambertian surface to radiance e·cos (Godot
+    /// multiplies a light's energy by π against its BRDF's 1/π), which a physical irradiance E does at
+    /// E·cos/π. The sun light's energy is K·W·T (<see cref="Atmosphere.SunLight"/>), so the sun's
+    /// irradiance in the same units is π·K·W·T, and the sky must be lit by π·K·W for the sky light
+    /// (Godot's ambient: the cubemap's irradiance / π) and the sun to keep the model's ratio.</summary>
+    public static Vector3 SolarIrradiance => Mathf.Pi * Atmosphere.K * Atmosphere.W;
+
+    /// <summary>The latest sky light read back (null while disabled or before the first read).</summary>
+    public static AtmosphereSkyLight? SkyLight { get; private set; }
+
+    /// <summary>The sun's colour at the clouds' height over its colour at the camera, T(cloud) / T(camera)
+    /// (the clouds see a less reddened sun; the light's colour × energy is the camera's).</summary>
+    public static Vector3 CloudSunTint { get; private set; } = Vector3.One;
+
+    /// <summary>The meadow's albedo under the sky cubemap: <see cref="SkyMaterialGround"/>, else this.</summary>
+    private static readonly Color DefaultGroundAlbedo = new Color(0.32f, 0.34f, 0.26f).SrgbToLinear();
+
+    /// <summary>The sky material's <c>ground_color</c> (linear): the meadow's albedo seen from far away,
+    /// which the old sky's cubemap and the clouds' ground light use too.</summary>
+    public static Vector3 SkyMaterialGround(Viewport? viewport)
+    {
+        var sky = viewport?.FindWorld3D()?.Environment?.Sky?.SkyMaterial as ShaderMaterial;
+        Color c = sky?.GetShaderParameter("ground_color").AsColor().SrgbToLinear() ?? DefaultGroundAlbedo;
+        return new Vector3(c.R, c.G, c.B);
+    }
 
     /// <summary>Whether the LUTs are built and the sky view updated each frame.</summary>
     public bool Enabled
@@ -179,6 +219,12 @@ public partial class AtmosphereLuts : Node
         {
             if (value && !_enabled)
                 _airDirty = true;
+            if (!value)
+            {
+                SkyLight = null;
+                _ambientRaw = null;
+                CloudSunTint = Vector3.One;
+            }
             _enabled = value;
         }
     }
@@ -207,11 +253,15 @@ public partial class AtmosphereLuts : Node
     public int AirBuilds => Volatile.Read(ref _airBuilds);
     /// <summary>Frames whose sky view was built (none while disabled).</summary>
     public int SkyViewBuilds => Volatile.Read(ref _skyViewBuilds);
+    /// <summary>Sky-light read-backs that arrived.</summary>
+    public int SkyLightReads => Volatile.Read(ref _skyLightReads);
 
     private bool _enabled;
     private AtmosphereParams _air = Atmosphere.ReferenceAir;
     private bool _airDirty = true;
-    private int _airBuilds, _skyViewBuilds;
+    private int _airBuilds, _skyViewBuilds, _skyLightReads;
+    private float[]? _ambientRaw;
+    private volatile bool _readPending;
 
     // Render thread.
     private AtmosphereLutKernels? _kernels;
@@ -238,12 +288,56 @@ public partial class AtmosphereLuts : Node
         Color tint = Tint;
         Vector3 solar = SolarIrradiance * new Vector3(tint.R, tint.G, tint.B);
         byte[] block = AtmosphereLutKernels.ParamBlock(_air, radius, sun.Y, solar);
-        RenderingServer.GlobalShaderParameterSet(ViewRadiusGlobal, radius);
-        RenderingServer.GlobalShaderParameterSet(SolarGlobal, SolarIrradiance);
+        SetGlobal(ViewRadiusGlobal, radius);
+        SetGlobal(SolarGlobal, SolarIrradiance);
         bool air = _airDirty || RebuildEveryFrame;
         _airDirty = false;
         RenderingServer.CallOnRenderThread(Callable.From(() => Dispatch(block, air)));
+        UpdateSkyLight(sun, height);
     }
+
+    /// <summary>The sky light from the latest read-back, and what follows from it.</summary>
+    private void UpdateSkyLight(Vector3 sun, float heightKm)
+    {
+        Vector3 groundT = Atmosphere.Transmittance(_air, heightKm, sun.Y);
+        Vector3 cloudT = Atmosphere.Transmittance(_air, AtmosphereLutKernels.CloudHeightKm, sun.Y);
+        CloudSunTint = new Vector3(SunRatio(cloudT.X, groundT.X), SunRatio(cloudT.Y, groundT.Y), SunRatio(cloudT.Z, groundT.Z));
+        float[]? raw = Volatile.Read(ref _ambientRaw);
+        if (raw == null)
+            return;
+        AtmosphereSkyLight light = AtmosphereSkyLight.FromTexels(raw);
+        SkyLight = light;
+        var (zenith, horizon, sunset, falloff) = light.Gradient();
+        SetGlobal(ZenithGlobal, zenith);
+        SetGlobal(HorizonGlobal, horizon);
+        SetGlobal(SunsetGlobal, sunset);
+        SetGlobal(FalloffGlobal, falloff);
+        Vector3 sunLight = Atmosphere.K * Atmosphere.SunAtGround(_air, sun, heightKm);
+        SetGlobal(GroundGlobal, light.GroundRadiance(SkyMaterialGround(GetViewport()), sunLight, sun.Y));
+    }
+
+    private readonly System.Collections.Generic.Dictionary<StringName, Vector3> _published = new();
+
+    // Only on a change: a global the sky shader reads marks the sky (and its radiance cubemap) for an update.
+    private void SetGlobal(StringName name, Vector3 value)
+    {
+        if (_published.TryGetValue(name, out Vector3 last) && last == value)
+            return;
+        _published[name] = value;
+        RenderingServer.GlobalShaderParameterSet(name, value);
+    }
+
+    private void SetGlobal(StringName name, float value)
+    {
+        var v = new Vector3(value, 0f, 0f);
+        if (_published.TryGetValue(name, out Vector3 last) && last == v)
+            return;
+        _published[name] = v;
+        RenderingServer.GlobalShaderParameterSet(name, value);
+    }
+
+    // Capped: past the camera's horizon the ratio would grow without bound while both fade out.
+    private static float SunRatio(float cloud, float ground) => ground > 1e-4f ? Mathf.Min(cloud / ground, 4f) : 1f;
 
     private void Dispatch(byte[] block, bool air)
     {
@@ -277,9 +371,28 @@ public partial class AtmosphereLuts : Node
         }
         rd.CaptureTimestamp(SkyViewTimestamp);
         _kernels.DispatchSkyView();
+        _kernels.DispatchAmbient();
         rd.CaptureTimestamp(SkyViewTimestampEnd);
         Interlocked.Increment(ref _skyViewBuilds);
+        if (!_readPending)
+        {
+            _readPending = true;
+            rd.TextureGetDataAsync(_kernels.Ambient, 0, Callable.From<byte[]>(OnSkyLight));
+        }
         _ready = true;
+    }
+
+    // Render thread, once the copy is done.
+    private void OnSkyLight(byte[] data)
+    {
+        _readPending = false;
+        if (_exited || !_enabled)
+            return;
+        var f = new float[data.Length / 2];
+        for (int i = 0; i < f.Length; i++)
+            f[i] = (float)BitConverter.ToHalf(data, i * 2);
+        Volatile.Write(ref _ambientRaw, f);
+        Interlocked.Increment(ref _skyLightReads);
     }
 
     private void Publish()

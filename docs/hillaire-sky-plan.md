@@ -320,7 +320,7 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
     and shaded clouds go dark navy (their ambient is still the old one): steps 6 and 10.
     The ground/sky seam at `--height=150` is there, as expected until step 7.
 
-## Step 6: Everything lit by the sky follows (agent C)
+## Step 6: Everything lit by the sky follows (agent C) — done
 
 - **`shaders/sky_common.gdshaderinc`:** in Hillaire mode `sky_zenith()` /
   `sky_horizon()` / `sky_gradient()` read the gradient colours from `atmo_skyview`
@@ -350,6 +350,39 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
   (`--sun=19.7,6,48 --yaw=<toward the sun>`).
 - **Done when** grass, clouds and sky come from one source (the parity tests above)
   and no pose shows dark-brown clouds, or the floor is in and explained.
+- **As built (2026-12-22), deviations** (docs/visual/2026-12-21-hillaire-skylight/notes.md):
+  - **Units fix, a factor π:** a Godot light of energy e lights a white Lambertian surface to
+    e·cos (Godot scales light energy by π against the BRDF's 1/π), a physical irradiance E to
+    E·cos/π. With the sun light at K·W·T, the sky must be lit by **π·K·W**
+    (`AtmosphereLuts.SolarIrradiance`), not K·W as "Brightness units" said; steps 4-5 had the
+    sky π times too dark against the sun. The sun disk's intensity went 18 → 5.73 to keep its look.
+  - The golden-hour "navy clouds" of step 5 were gaps of clear sky (they do not react to the
+    clouds' ambient; with the clouds off the pixel is the bare sky), dark from the π error. With
+    the fix and the model's ambient the shaded cloud sides read grey-blue: **no floor** (the
+    `FallbackSkyFraction` floor of the low-sun check is not used). The model's sky light on the
+    clouds is a quarter of the hand-tuned one at golden hour (sky/sun 0.053 vs 0.19).
+  - `atmo_ambient` is pass 4 of `atmosphere_luts.glsl.gdshaderinc` (no `ambient.glsl`), 8 × 1:
+    0 irradiance up at the camera, 1 at the clouds' floor (`AtmosphereLutKernels.CloudHeightKm`,
+    2 km), 2-6 the sky view's zenith, horizon (5 % up) toward/away from the sun and 45° up
+    toward/away; 7 is 0. 256 cosine-weighted directions × 30 steps per irradiance (64 × 20 was 7 %
+    low). The texel list's horizontal planes, ground bounce and sun transmittance at cloud height
+    are not in it: the ground light and T(2 km) / T(camera) (`AtmosphereLuts.CloudSunTint`, capped
+    at 4) come from the C# model on the CPU. Read back with `TextureGetDataAsync` into
+    `AtmosphereSkyLight` (a few frames late), not shader-sampled.
+  - The grass's gradient is the plan's CPU fallback (no texture fetch in the grass): the CPU fits
+    `atmo_sky_zenith/horizon/sunset/falloff` (`AtmosphereSkyLight.Gradient`) to the texels, and in
+    Hillaire mode `sky_gradient` runs its height from the horizon texel (5 % up). The branch on
+    `sky_model` costs ~0.007 ms in the fuzz in both modes and moves 30-50 grass pixels by 1/255 in
+    the old mode (codegen, no logic change).
+  - Godot's ambient stays the cubemap (no `AmbientLightColor`); its pass now drops the sun disk
+    and shows the meadow below the horizon (`atmo_ground_radiance` = ground albedo × (sun + sky
+    irradiance / π)).
+  - The haze keeps the hand-tuned colours (`haze.gdshaderinc` reads `sky_zenith_linear` directly)
+    until step 7.
+  - The sun light still uses a 1 m height: `ApplySun` is not per frame, and at 150 m it is 1-4 %.
+  - Cost: the sky light pass 0.011 ms per frame; the Hillaire path +0.028 ms over the old sky.
+    Noon now as bright as the old sky at fixed exposure; golden 22 % and sunset 47 % darker
+    (linear mean): step 10.
 
 ## Step 7: Aerial perspective volume (agent D)
 

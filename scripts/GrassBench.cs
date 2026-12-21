@@ -379,7 +379,7 @@ public sealed class GrassBench
         if (airMs.Count > 0)
             text += string.Format(inv, "\natmosphere air LUTs (compute, per rebuild): {0:0.000} ({1} frames)", Median(airMs), airMs.Count);
         if (skyViewMs.Count > 0)
-            text += string.Format(inv, "\natmosphere sky view (compute, per frame): {0:0.000}", Median(skyViewMs));
+            text += string.Format(inv, "\natmosphere sky view and sky light (compute, per frame): {0:0.000}", Median(skyViewMs));
         return text;
     }
 

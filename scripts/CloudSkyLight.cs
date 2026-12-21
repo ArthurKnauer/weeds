@@ -50,6 +50,12 @@ public readonly record struct CloudSkyLight(Vector3 Above, Vector3 Ground)
         return new CloudSkyLight(above, groundAlbedo * groundLight);
     }
 
+    /// <summary>The physical sky's light on a cloud (docs/hillaire-sky-plan.md step 6): above, the sky's
+    /// irradiance at the clouds' height / π (the radiance a white surface there has); below, the meadow
+    /// lit by the sun (as a Godot light, colour × energy) and the sky at the ground.</summary>
+    public static CloudSkyLight FromModel(AtmosphereSkyLight sky, Vector3 toLight, Vector3 lightRadiance, Vector3 groundAlbedo) =>
+        new(sky.CloudIrradiance / Mathf.Pi, sky.GroundRadiance(groundAlbedo, lightRadiance, toLight.Y));
+
     /// <summary>Cosine-weighted mean of up^falloff over the upper hemisphere: 2 / (falloff + 2).</summary>
     internal static float AboveZenithWeight(float falloff) => 2f / (falloff + 2f);
 }

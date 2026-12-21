@@ -44,6 +44,26 @@ sky_model={
 "type": "int",
 "value": 0
 }
+atmo_sky_zenith={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+atmo_sky_horizon={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+atmo_sky_sunset={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+atmo_sky_falloff={
+"type": "float",
+"value": 1.0
+}
+atmo_ground_radiance={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 atmo_transmittance={
 "type": "sampler2D",
 "value": ""
@@ -62,7 +82,7 @@ atmo_view_radius_km={
 }
 atmo_solar_irradiance={
 "type": "vec3",
-"value": Vector3(2.0566, 2.2558, 2.6208)
+"value": Vector3(6.461, 7.0868, 8.2335)
 }
 player_position={
 "type": "vec3",

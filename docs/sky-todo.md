@@ -46,7 +46,7 @@ against today's look, unit tests where there is logic.
    hand-tuned gradient. Sun disk at the true 0.27° (a slider), limb
    darkening, transmittance colour. Keep the old sky behind a setting for
    comparison until the user signs off.
-6. [ ] **Everything lit by the sky follows**: the grass's sky light
+6. [x] **Everything lit by the sky follows**: the grass's sky light
    (`sky_common.gdshaderinc` / `sky_gradient`; first try fitting the
    gradient colours from the LUT on the CPU), the radiance cubemap /
    ambient, and the clouds' ambient (`CloudSkyLight`) and sun colour. Done

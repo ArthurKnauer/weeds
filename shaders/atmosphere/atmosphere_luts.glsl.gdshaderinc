@@ -1,6 +1,7 @@
 // GLSL compute, not a Godot shader (the .gdshaderinc extension only keeps Godot from
 // importing it): AtmosphereLuts.cs assembles it with GdShaderGlsl, which inlines the shared
-// maths, and compiles it once per pass (PASS 1 transmittance, 2 multiple scattering, 3 sky view).
+// maths, and compiles it once per pass (PASS 1 transmittance, 2 multiple scattering, 3 sky view,
+// 4 the sky light: irradiance and the sky's gradient texels, read back by the CPU).
 // docs/hillaire-sky-plan.md steps 4-5; sebh's UnrealEngineSkyAtmosphere
 // (RenderSkyRayMarching.hlsl: TransmittanceLut, NewMultiScattCS, SkyViewLutPS).
 
@@ -12,7 +13,7 @@ layout(set = 0, binding = 0, std140) uniform Params {
 	vec4 mie;           // scattering, extinction, scale height, g
 	vec4 ozone;         // xyz absorption, w centre height
 	vec4 misc;          // ozone half width, ground albedo, view radius (km), sun cos(zenith)
-	vec4 solar;         // xyz solar irradiance at the top (K·W × tint), the sky view's light
+	vec4 solar;         // xyz solar irradiance at the top (π·K·W × tint), the sky view's light; w cloud height (km)
 } params;
 
 layout(set = 0, binding = 1, rgba16f) uniform restrict writeonly image2D out_lut;
@@ -21,6 +22,9 @@ layout(set = 0, binding = 2) uniform sampler2D transmittance_lut;
 #endif
 #if PASS >= 3
 layout(set = 0, binding = 3) uniform sampler2D multiscatter_lut;
+#endif
+#if PASS >= 4
+layout(set = 0, binding = 4) uniform sampler2D skyview_lut;
 #endif
 
 AtmoAir air() {
@@ -192,5 +196,53 @@ void main() {
 	vec3 ms_as_1;
 	vec3 L = integrate(vec3(0.0, r, 0.0), dir, sun_dir, 30, true, true, false, true, ms_as_1);
 	imageStore(out_lut, texel, vec4(L * params.solar.xyz, 1.0));
+}
+#endif
+
+#if PASS == 4
+// 8 x 1, one workgroup of 256 threads per texel (AtmosphereSkyLight.cs reads them back):
+// 0 the sky's irradiance on an upward plane at the camera, 1 the same at the clouds' height
+// (256 cosine-weighted directions, 16 x 16 strata, one per thread: E = π · mean(L), 30 steps each,
+// single scattering plus the MS LUT, as the sky view; 64 directions at 20 steps were 7 % low); 2-6 the sky view's own texels for the grass's sky gradient:
+// 2 the zenith, 3 / 4 the horizon (5 % up, where the grass's fuzz clamps its direction) toward /
+// away from the sun, 5 / 6 45 deg up toward / away. 7 is 0.
+layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
+shared vec3 shared_e[256];
+void main() {
+	int texel = int(gl_WorkGroupID.x);
+	uint z = gl_LocalInvocationID.x;
+	float sun_cos = params.misc.w;
+	vec3 sun_dir = normalize(vec3(sqrt(clamp(1.0 - sun_cos * sun_cos, 0.0, 1.0)), sun_cos, 0.0));
+	if (texel <= 1) {
+		float r = texel == 0 ? params.misc.z : ATMO_BOTTOM_KM + params.solar.w;
+		float phi = 2.0 * ATMO_PI * (0.5 + float(z / 16u)) / 16.0;
+		// Cosine-weighted: sin²(zenith) uniform in [0, 1).
+		float sin2 = (0.5 + float(z % 16u)) / 16.0;
+		float s = sqrt(sin2);
+		vec3 dir = vec3(cos(phi) * s, sqrt(1.0 - sin2), sin(phi) * s);
+		vec3 ms_as_1;
+		vec3 L = integrate(vec3(0.0, r, 0.0), dir, sun_dir, 30, true, true, false, true, ms_as_1);
+		shared_e[z] = L * params.solar.xyz * (ATMO_PI / 256.0);
+		barrier();
+		for (uint half_count = 128u; half_count > 0u; half_count >>= 1u) {
+			if (z < half_count) {
+				shared_e[z] += shared_e[z + half_count];
+			}
+			barrier();
+		}
+		if (z == 0u) {
+			imageStore(out_lut, ivec2(texel, 0), vec4(shared_e[0], 1.0));
+		}
+	} else if (z == 0u) {
+		vec3 L = vec3(0.0);
+		if (texel <= 6) {
+			float up = texel == 2 ? 1.0 : (texel <= 4 ? 0.05 : 0.70710678);
+			float toward = (texel == 3 || texel == 5) ? 1.0 : -1.0;
+			float side = sqrt(max(0.0, 1.0 - up * up));
+			vec3 dir = vec3(side * toward, up, 0.0);
+			L = textureLod(skyview_lut, atmo_skyview_uv_of(dir, sun_dir, params.misc.z), 0.0).rgb;
+		}
+		imageStore(out_lut, ivec2(texel, 0), vec4(L, 1.0));
+	}
 }
 #endif

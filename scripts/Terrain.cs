@@ -37,6 +37,8 @@ public partial class Terrain : MeshInstance3D, IGround
 
     /// <summary>The step the mesh follows the target on: the ring's (the grid's without a ring).</summary>
     private float _step;
+    /// <summary>The far ring's node name (GrassBench's `ring` step finds it by it).</summary>
+    public const string FarRingName = "FarRing";
     private static readonly StringName StitchParam = "terrain_stitch";
 
     public override void _EnterTree() => WorldOrigin.Shifted += OnOriginShifted;
@@ -71,7 +73,7 @@ public partial class Terrain : MeshInstance3D, IGround
             SetInstanceShaderParameter(StitchParam, new Vector2(half, FarStep));
             var ring = new MeshInstance3D
             {
-                Name = "FarRing",
+                Name = FarRingName,
                 Mesh = CreateRingMesh(FarSize, Size, FarStep),
                 MaterialOverride = TerrainMaterial,
                 CastShadow = ShadowCastingSetting.Off,

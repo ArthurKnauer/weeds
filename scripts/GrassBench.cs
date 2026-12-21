@@ -72,6 +72,7 @@ public sealed class GrassBench
         ("Blade near fade", "nodiscard", "BENCH_NO_DISCARD", "blade near fade (all blades opaque, no discard)"),
     };
     private const string FlowersName = "Flowers";
+    private const string RingName = "Terrain far ring";
     private const string TerrainName = "Terrain shading";
     private const string ShadowFilterName = "Soft shadow filter";
     private const string BloomName = "Bloom";
@@ -81,12 +82,12 @@ public sealed class GrassBench
     /// <summary>
     /// The `--bench-steps` names, in the bench's order. `halfscale` runs both
     /// half render scale steps (with and without the grass). `bloom`
-    /// runs only when named.
+    /// and `ring` run only when named.
     /// </summary>
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -142,6 +143,15 @@ public sealed class GrassBench
         // Not a grass feature: only when named (`--bench-steps=bloom`).
         if (only != null && bloom != null)
             steps.Add(("bloom", GpuCostFeatures.Hide(BloomName, bloom)));
+        // The terrain's coarse far ring (Terrain.CreateRingMesh), only when named (`--bench-steps=ring`).
+        // Found when the step starts: the terrain may add it after the bench is made.
+        if (only != null)
+        {
+            Node3D? Ring() => grass.GetTree().Root.FindChild(Terrain.FarRingName, true, false) as Node3D;
+            steps.Add(("ring", new GpuCostProbe.Feature(RingName,
+                () => { if (Ring() is { } r) r.Visible = false; else GD.PushWarning("GrassBench: no far ring to hide."); },
+                () => { if (Ring() is { } r) r.Visible = true; })));
+        }
         features.AddRange(steps.Where(s => only == null || only.Contains(s.Step)).Select(s => s.Feature));
         return new GrassBench(grass, Probe(features, seconds), shaftsOn);
     }
@@ -283,6 +293,8 @@ public sealed class GrassBench
         text += BreakdownText(bench, cost);
         if (bench.Results.FirstOrDefault(r => r.Name == BloomName) is { } bloomCost)
             text += string.Format(inv, "\nbloom (not part of the grass cost): {0:0.000} (frame without it {1:0.000})", bloomCost.CostMs, bench.BaselineMs - bloomCost.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == RingName) is { } ringCost)
+            text += string.Format(inv, "\nterrain far ring (not part of the grass cost): {0:0.000} (frame without it {1:0.000})", ringCost.CostMs, bench.BaselineMs - ringCost.CostMs);
         if (computeMs.Count > 0)
         {
             computeMs.Sort();

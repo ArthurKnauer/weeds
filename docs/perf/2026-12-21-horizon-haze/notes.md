@@ -90,3 +90,19 @@ in for it).
 - The addon's skybox/reflection clouds and Godot's own fog on motes and the
   fade ball are not hazed by `haze_of()`.
 - Clouds behind the far ground are hazed by the ground's pixel, not again.
+
+## Addendum: the far ring's real cost
+
+The numbers above were taken while the far ring was culled as back faces
+(fixed in e89779b). New bench step `ring` (`--bench-steps=ring`, hides the
+Terrain's FarRing node), `--bench=5`, RX 6800, two runs each:
+
+| pose | frame with ring | frame without | ring cost | grass |
+|------|-----------------|---------------|-----------|-------|
+| spawn | 1.552 / 1.552 | 1.534 / 1.534 | 0.018 / 0.017 | 0.462 / 0.462 |
+| `--height=40` | 1.574 / 1.573 | 1.461 / 1.461 | 0.112 / 0.112 | 0.212 / 0.213 |
+
+Noise ~0.001 ms. At the spawn the grass hides most of it; from 40 m up the
+ring covers much of the screen and costs 0.11 ms, just over the 0.1 ms mark.
+Not optimised (report first); candidates: a cheaper ring shader variant
+(far pixels are mostly haze) or a coarser FarStep.

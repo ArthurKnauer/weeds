@@ -236,6 +236,30 @@ occlusion_top={
 "type": "float",
 "value": 0.5
 }
+cloud_shadow_map={
+"type": "sampler2D",
+"value": ""
+}
+cloud_shadow_x={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cloud_shadow_y={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+cloud_shadow_on={
+"type": "float",
+"value": 0.0
+}
+cloud_shadow_strength={
+"type": "float",
+"value": 0.85
+}
+cloud_shadow_softness={
+"type": "float",
+"value": 1.0
+}
 canopy_sun_shadow={
 "type": "float",
 "value": 0.0

@@ -29,6 +29,7 @@ global uniform vec3 player_position;
 #include "res://shaders/canopy_sim.gdshaderinc"
 #include "res://shaders/grass_canopy.gdshaderinc"
 #include "res://shaders/canopy_light.gdshaderinc"
+#include "res://shaders/cloud_shadow.gdshaderinc"
 #include "res://shaders/debug_view.gdshaderinc"
 #include "res://shaders/glints.gdshaderinc"
 
@@ -252,6 +253,8 @@ void fragment() {
 				- relief_here.x - far_shadow_reach * rise;
 		v_relief_sun = 1.0 - far_relief_shadow * smoothstep(0.0, 0.1, above) * far;
 	}
+	// The clouds' shadow (cloud_shadow.gdshaderinc) dims the sun with the relief's.
+	v_relief_sun *= cloud_sun((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 
 	// Detail relief on the smooth terrain normal (gentle slopes: tilting by
 	// the horizontal offset is close enough to a full tangent frame).

@@ -46,7 +46,7 @@ public sealed class VolumetricClouds3
     /// Our sky (sky.gdshader) is the atmosphere and the sky light, so its own
     /// atmosphere and skybox are off; our lighting presets own the sun's colour;
     /// its projector shadows need an engine build with light projectors, so the
-    /// shadows are screen space; the clouds drift along our wind. A quarter
+    /// shadows are screen space (and off while <see cref="MeadowShadows"/> puts its map in our own lighting); the clouds drift along our wind. A quarter
     /// of the sky light reaches a cloud sample past the cloud above it (the ambient
     /// that ignores density, mixed in), as from the side: a cloud's base then gets sky
     /// light, not only ground bounce (Tailfin's floor on its sky visibility is about
@@ -99,6 +99,30 @@ public sealed class VolumetricClouds3
     /// as set, else the addon's white.</summary>
     public bool SunColor { get; set; } = true;
 
+    /// <summary>Cloud shadows on the meadow (<c>meadow.shadows</c>, the settings menu): the clouds'
+    /// shadow map dims the sun term of the terrain, grass and flowers (<see cref="CloudShadows"/>),
+    /// and the addon's screen-space shadows are off. Off: the addon's screen-space shadows.</summary>
+    public bool MeadowShadows
+    {
+        get => _meadowShadows;
+        set
+        {
+            _meadowShadows = value;
+            ApplyScreenSpaceShadows();
+        }
+    }
+    private bool _meadowShadows = true;
+    private const string ScreenSpaceShadowStrength = "screen_space_shadow_strength";
+
+    /// <summary>The addon's screen-space shadows only without ours (else both would darken the meadow).</summary>
+    private void ApplyScreenSpaceShadows()
+    {
+        if (_effect == null)
+            return;
+        float strength = _meadowShadows ? 0f : Setting(ScreenSpaceShadowStrength).AsSingle();
+        _effect.Set(ScreenSpaceShadowStrength, strength);
+    }
+
     private Color _lastAmbient, _lastGround, _lastSunColor;
     private float _lastEnergy = float.NaN;
     private static readonly StringName AmbientColor = "ambient_color", GroundColor = "ground_color",
@@ -145,14 +169,15 @@ public sealed class VolumetricClouds3
             case "ambient_scale": AmbientScale = value.AsSingle(); break;
             case "sun_color": SunColor = value.AsBool(); break;
             case "drift_speed": DriftSpeed = value.AsSingle(); break;
-            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed)."); break;
+            case "shadows": MeadowShadows = value.AsBool(); break;
+            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows)."); break;
         }
     }
 
     /// <summary>Defaults of our own settings (<c>meadow.</c>), as the properties start.</summary>
     private static readonly Dictionary<string, Variant> OurSettingDefaults = new()
     {
-        ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = 8f,
+        ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = 8f, ["shadows"] = true,
     };
 
     /// <summary>A setting's current value, by key as in <see cref="Set"/>: as set, else its default.</summary>
@@ -165,6 +190,7 @@ public sealed class VolumetricClouds3
                 "ambient_scale" => AmbientScale,
                 "sun_color" => SunColor,
                 "drift_speed" => DriftSpeed,
+                "shadows" => MeadowShadows,
                 _ => default,
             };
         return _settings.TryGetValue(key, out Variant value) ? value : Default(key);
@@ -199,6 +225,8 @@ public sealed class VolumetricClouds3
             _effect.Enabled = shown;
         if (_driver != null)
             _driver.ProcessMode = shown ? Node.ProcessModeEnum.Inherit : Node.ProcessModeEnum.Disabled;
+        if (!shown)
+            CloudShadows.Off();
     }
 
     /// <summary>Each frame while shown: the floating origin, the sun's share of its energy,
@@ -216,6 +244,7 @@ public sealed class VolumetricClouds3
         UpdateWind();
         _lightSettings!.Set("energy_multiplier", energyMultiplier);
         UpdateSkyLight(sunColor, sunEnergy);
+        CloudShadows.Update(_effect!, MeadowShadows);
     }
 
     /// <summary>The driver moves the base noise at wind_direction × wind_scale × 0.05 ×
@@ -332,6 +361,7 @@ public sealed class VolumetricClouds3
                 camera.Compositor.CompositorEffects = effects;
             }
             effect.Enabled = false;
+            CloudShadows.Release();
             effect.Call("release");
         };
         parent.AddChild(_driver);
@@ -340,6 +370,7 @@ public sealed class VolumetricClouds3
         _driver.Call("add_directional_light", sun, _lightSettings);
         foreach (var (key, value) in _settings)
             Apply(key, value);
+        ApplyScreenSpaceShadows();
 
         camera.Compositor ??= new Compositor();
         camera.Compositor.CompositorEffects = new Godot.Collections.Array<CompositorEffect>(camera.Compositor.CompositorEffects) { _effect };

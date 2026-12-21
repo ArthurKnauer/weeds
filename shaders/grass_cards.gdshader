@@ -228,6 +228,7 @@ void fragment() {
 	vec3 view = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	GrassShading s = grass_shading(grass_light_at_fraction(t), cn, v_field_normal, v_far, view, roughness, transmit, v_dist);
 	GRASS_SHADING_OUTPUT(s, col);
+	GRASS_CLOUD_SUN;
 	DEBUG_VIEW_FRAGMENT(s.plant_normal);
 }
 

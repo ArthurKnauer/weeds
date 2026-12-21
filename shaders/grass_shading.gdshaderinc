@@ -6,6 +6,7 @@
 
 #include "res://shaders/grass_canopy.gdshaderinc"
 #include "res://shaders/canopy_light.gdshaderinc"
+#include "res://shaders/cloud_shadow.gdshaderinc"
 #include "res://shaders/debug_view.gdshaderinc"
 #include "res://shaders/glints.gdshaderinc"
 
@@ -104,6 +105,12 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 light_color, float attenuatio
 	return light_color * (max(-dot(plant_n, l), 0.0) / PI) * scatter * transmission * attenuation;
 }
 
+// The sun the clouds let through at this pixel (cloud_shadow.gdshaderinc), for
+// light(): set by GRASS_CLOUD_SUN in fragment() (a fragment-to-light varying,
+// no interpolator).
+varying float v_cloud_sun;
+#define GRASS_CLOUD_SUN v_cloud_sun = cloud_sun((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz)
+
 #ifdef BENCH_NO_TRANSMISSION
 #define GRASS_TRANSMISSION(attenuation, scatter) vec3(0.0)
 #else
@@ -131,7 +138,7 @@ vec3 grass_transmission(vec3 plant_n, vec3 l, vec3 light_color, float attenuatio
 	{ \
 		vec3 diffuse = DIFFUSE_LIGHT; \
 		vec3 specular = SPECULAR_LIGHT; \
-		float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(sun_through) : 1.0); \
+		float attenuation = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sun(sun_through) * v_cloud_sun : 1.0); \
 		bool vertex_sun = LIGHT_IS_DIRECTIONAL && (sun_per_vertex); \
 		canopy_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, attenuation, LIGHT_IS_DIRECTIONAL, ROUGHNESS, ALBEDO, \
 				vec3(0.0), v_light_rim, 0.5, vertex_sun ? 0.0 : v_light_f0, SPECULAR_AMOUNT, \

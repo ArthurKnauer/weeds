@@ -102,6 +102,34 @@ public partial class TestRunner
         Check(Mathf.IsEqualApprox(white.X, white.Y) && Mathf.IsEqualApprox(white.Y, white.Z), "the white balance makes its spectrum grey");
     }
 
+    [Test("Cloud shadows on the meadow look up SunshineClouds3's shadow map where its resolve does")]
+    private static void CloudShadowUvMatchesAddon()
+    {
+        // CloudShadows.AddonUv copies the resolve's lookup; the shaders get UvRows.
+        string resolve = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl");
+        Check(resolve.Contains("fract((shadow.world_to_light * vec4(world, 1.0)).xy / shadow.extent + 0.5)")
+            && resolve.Contains("vec2(wrapped.x, 1.0 - wrapped.y)"), "the addon's shadow-map lookup changed: update CloudShadows");
+        var random = new RandomNumberGenerator { Seed = 7 };
+        for (int i = 0; i < 64; i++)
+        {
+            Vector3 toSun = new Vector3(random.RandfRange(-1f, 1f), random.RandfRange(0.05f, 1f), random.RandfRange(-1f, 1f)).Normalized();
+            // As the addon builds the light space (shadow_caster_direction → light_to_world).
+            var lightToWorld = new Transform3D(Basis.LookingAt(-toSun, Mathf.Abs(toSun.Y) > 0.99f ? Vector3.Forward : Vector3.Up),
+                new Vector3(random.RandfRange(-500f, 500f), 0f, random.RandfRange(-500f, 500f)));
+            Transform3D worldToLight = lightToWorld.AffineInverse();
+            float extent = random.RandfRange(1000f, 80000f);
+            (Vector4 x, Vector4 y) = CloudShadows.UvRows(worldToLight, extent);
+            var p = new Vector3(random.RandfRange(-30000f, 30000f), random.RandfRange(-200f, 800f), random.RandfRange(-30000f, 30000f));
+            var h = new Vector4(p.X, p.Y, p.Z, 1f);
+            Vector2 ours = new(x.Dot(h), y.Dot(h));
+            ours -= ours.Floor(); // the sampler repeats
+            Vector2 addon = CloudShadows.AddonUv(worldToLight, extent, p);
+            Vector2 d = (ours - addon).Abs();
+            d = new Vector2(Mathf.Min(d.X, 1f - d.X), Mathf.Min(d.Y, 1f - d.Y)); // 0 and 1 are the same texel
+            Check(d.X < 1e-4f && d.Y < 1e-4f, $"uv {ours} vs the addon's {addon} at {p}");
+        }
+    }
+
     [Test("SunshineClouds3 command-line values parse as numbers, flags and colours")]
     private static void Volumetric3ParsesValues()
     {

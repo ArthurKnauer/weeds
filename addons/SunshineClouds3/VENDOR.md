@@ -88,3 +88,13 @@ Each is marked "Meadow patch" in the code.
   compositor: after origin shifts something kept the effect alive past the
   RenderingDevice, which leaked its pipelines, shaders and buffers at exit and
   ran the cleanup against a dead device. File: `SunshineClouds3.gd`.
+- **Meadow shadows** (2026-12-21, `docs/perf/2026-12-21-cloud-shadows-meadow/`).
+  `get_meadow_shadow()` (main thread) returns the shadow map as a
+  `Texture2DRD`, its world-to-light transform, extent and whether it holds
+  shadows, for the host's own lighting (`scripts/CloudShadows.cs`). The
+  render thread records them where it updates the Shadow buffer
+  (`meadow_shadow_*`, under `meadow_shadow_mutex`); `release()` empties the
+  wrapper first; an origin shift (`origin_shift` in the render callback)
+  sets `shadow_keys_ready = 0`, so the map, in scene coordinates, is
+  rendered anew (also fixes upstream's screen-space shadows after a shift).
+  File: `SunshineClouds3.gd`. No cost.

@@ -70,7 +70,9 @@ Roughly in order; each step is usable on its own.
 
 ## 3. Clouds
 
-- [ ] **Cloud shadows on the meadow.** A scrolling 2D coverage texture
+- [x] **Cloud shadows on the meadow.** Done 2026-12-21: SunshineClouds3's own
+  shadow map in the sun term (`docs/volumetric-clouds.md` → "Cloud shadows on
+  the meadow"). Was: A scrolling 2D coverage texture
   (matching the cloud layer's noise and drift), projected along the sun
   onto the ground, multiplied into the sun term of the terrain, grass and
   flower shaders as a global. Godot has no directional light cookie; we

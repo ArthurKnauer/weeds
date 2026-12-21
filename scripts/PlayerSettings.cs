@@ -11,7 +11,7 @@ namespace Meadow;
 /// <see cref="SettingsMenu"/> captures, applies, loads and saves them.
 /// </summary>
 public sealed record PlayerSettings(
-    float? Wind = null, bool? MotionBlur = null, bool? SunShafts = null, bool? Fullscreen = null,
+    float? Wind = null, bool? MotionBlur = null, bool? SunShafts = null, bool? CloudShadows = null, bool? Fullscreen = null,
     string? Msaa = null, string? ScreenAA = null, float? RenderScale = null, bool? Sound = null, float? Volume = null, float? Sensitivity = null, bool? HeadBob = null,
     float? TimeOfDay = null)
 {
@@ -30,6 +30,7 @@ public sealed record PlayerSettings(
         Write(config, "world", "time_of_day", TimeOfDay);
         Write(config, "world", "motion_blur", MotionBlur);
         Write(config, "graphics", "sun_shafts", SunShafts);
+        Write(config, "graphics", "cloud_shadows", CloudShadows);
         Write(config, "world", "fullscreen", Fullscreen);
         Write(config, "graphics", "msaa", Msaa);
         Write(config, "graphics", "screen_aa", ScreenAA);
@@ -44,6 +45,7 @@ public sealed record PlayerSettings(
         Wind: ReadFloat(config, "world", "wind"),
         MotionBlur: ReadBool(config, "world", "motion_blur"),
         SunShafts: ReadBool(config, "graphics", "sun_shafts"),
+        CloudShadows: ReadBool(config, "graphics", "cloud_shadows"),
         Fullscreen: ReadBool(config, "world", "fullscreen"),
         Msaa: ReadString(config, "graphics", "msaa"),
         ScreenAA: ReadString(config, "graphics", "screen_aa"),

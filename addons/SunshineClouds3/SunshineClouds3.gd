@@ -669,6 +669,29 @@ func add_origin_shift(shift : Vector3) -> void:
 	origin_shift_mutex.unlock()
 
 
+# Meadow patch (meadow shadows): the cloud shadow map (rgba16f, r: the sun's transmittance through the
+# clouds at the ground, wrapping every meadow_shadow_extent metres of light space) and its light space,
+# for the host to sample in its own lighting (scripts/CloudShadows.cs). Written on the render thread.
+var meadow_shadow_mutex := Mutex.new()
+var meadow_shadow_world_to_light := Transform3D()
+var meadow_shadow_extent := 1.0
+var meadow_shadow_active := false
+var meadow_shadow_rid := RID()
+var meadow_shadow_texture : Texture2DRD
+
+## The shadow map as a texture (null before its first render), its world-to-light transform, extent (m)
+## and whether it holds shadows (false: no layer, no caster or the sun under the horizon fade).
+## Main thread.
+func get_meadow_shadow() -> Array:
+	meadow_shadow_mutex.lock()
+	if meadow_shadow_rid.is_valid() && (meadow_shadow_texture == null || meadow_shadow_texture.texture_rd_rid != meadow_shadow_rid):
+		if meadow_shadow_texture == null:
+			meadow_shadow_texture = Texture2DRD.new()
+		meadow_shadow_texture.texture_rd_rid = meadow_shadow_rid
+	var result := [meadow_shadow_texture, meadow_shadow_world_to_light, meadow_shadow_extent, meadow_shadow_active]
+	meadow_shadow_mutex.unlock()
+	return result
+
 ## Per-viewport state (its textures live in its render buffers).
 class ViewportState:
 	# History: frame count and last view projections, for reprojection.
@@ -955,6 +978,9 @@ func _init() -> void:
 # the host can't rely on the effect being freed before the device (a late free segfaulted).
 # Detach the effect from its compositor first; it draws nothing afterwards.
 func release() -> void:
+	# Meadow patch (meadow shadows): the wrapper lets go of the map before it is freed.
+	if meadow_shadow_texture != null:
+		meadow_shadow_texture.texture_rd_rid = RID()
 	notification(NOTIFICATION_PREDELETE)
 	rd = null
 
@@ -2065,6 +2091,10 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		# Cleared maps are unshadowed (a key that's blended out still has to be a number).
 		shadow_texture = rd.texture_create(texture_format, RDTextureView.new())
 		rd.texture_clear(shadow_texture, Color(1.0, 1.0, 1.0, 1.0), 0, 1, 0, 1)
+		# Meadow patch (meadow shadows): get_meadow_shadow() wraps it on the main thread.
+		meadow_shadow_mutex.lock()
+		meadow_shadow_rid = shadow_texture
+		meadow_shadow_mutex.unlock()
 		for i in 2:
 			shadow_keys[i] = rd.texture_create(texture_format, RDTextureView.new()) if use_keys else RID()
 			if use_keys:
@@ -2122,6 +2152,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 	state.origin_shift = Vector3.ZERO
 	origin_shift_mutex.unlock()
 	if origin_shift != Vector3.ZERO:
+		# Meadow patch (meadow shadows): the shadow map is in the old scene coordinates; render it anew.
+		shadow_keys_ready = 0
 		state.prev_camera.origin -= origin_shift
 		var to_old := Projection(Transform3D(Basis(), origin_shift))
 		for i in state.prev_view_projections.size():
@@ -2336,6 +2368,12 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 						shadow_bytes.encode_float(172, screen_space_shadow_strength)
 						shadow_bytes.encode_float(176, cloud_shadow_edge_fade * extent * 0.5)
 						rd.buffer_update(shadow_buffer, 0, SHADOW_BYTES, shadow_bytes)
+						# Meadow patch (meadow shadows): the map's light space for the host's own shaders.
+						meadow_shadow_mutex.lock()
+						meadow_shadow_world_to_light = world_to_light
+						meadow_shadow_extent = extent
+						meadow_shadow_active = shadows_active
+						meadow_shadow_mutex.unlock()
 					var groups := ceili(shadow_texture_resolution / 8.0)
 					if render:
 						var list := rd.compute_list_begin()

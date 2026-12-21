@@ -405,6 +405,15 @@
           ]
         },
         {
+          "title": "Cloud shadows on the meadow (global)",
+          "rows": [
+            { "label": "strength", "path": "global:cloud_shadow_strength", "min": 0, "max": 1, "step": 0.01, "tooltip": "share of the direct sun a thick cloud takes from the ground, grass and flowers" },
+            { "label": "softness", "path": "global:cloud_shadow_softness", "min": 0.01, "max": 1, "step": 0.01, "tooltip": "width of the shadow's edge: small = hard edges, 1 = the cloud's own gradient" },
+            { "label": "map steps", "path": "clouds3:cloud_shadow_steps", "min": 1, "max": 64, "step": 1, "tooltip": "march steps per shadow-map texel" },
+            { "label": "map frames between renders", "path": "clouds3:cloud_shadow_update_interval", "min": 1, "max": 64, "step": 1, "tooltip": "the map is rendered every this many frames and blended between" }
+          ]
+        },
+        {
           "title": "Clouds: quality and cost (SunshineClouds3)",
           "rows": [
             { "label": "raymarch resolution (1 full, 2 half, 4 quarter)", "path": "clouds3:raymarch_resolution", "min": 1, "max": 4, "step": 1, "tooltip": "pixels per ray-march texel on each axis; 1 costs ~+8-10 ms" },

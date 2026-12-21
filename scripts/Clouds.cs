@@ -38,6 +38,8 @@ public partial class Clouds : Node
         }
     }
 
+    public override void _EnterTree() => CloudShadows.Init();
+
     public override void _Ready()
     {
         if (!NodeRefs.Validate(this))

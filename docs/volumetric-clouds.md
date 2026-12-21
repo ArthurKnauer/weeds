@@ -148,8 +148,53 @@ cream-gold sunlit faces and lavender-blue bases at golden hour, light
 blue-grey bases at noon; the far deck turns quite saturated blue at evening
 (`meadow.ambient_scale`).
 
+## Cloud shadows on the meadow
+
+2026-12-21 (`docs/perf/2026-12-21-cloud-shadows-meadow/`).
+
+**What SunshineClouds3 did.** It already renders a sun-space shadow map:
+512² over 80 km of light space (156 m texels), each texel marched 32 steps
+along the sun through the clouds' own noise, drift and coverage, re-rendered
+every 12 frames into two keys blended in between, wrapping. In screen-space
+mode (ours) the resolve looked it up at each opaque pixel and darkened the
+*whole* composited colour (sky light, specular and translucency included) by
+at most `cloud_shadow_strength × screen_space_shadow_strength` (0.55 × 0.6).
+On the meadow that was hardly visible (mean darkening 2 % in a noon view,
+even at full screen-space strength) and could not tell the sun from the sky
+light.
+
+**What we do.** No second map and no copy of its noise: the map matches the
+visible clouds because it is theirs. A Meadow patch (`get_meadow_shadow()`)
+hands the map (as a `Texture2DRD`) and its light space to C#;
+`scripts/CloudShadows.cs` turns world-to-light ÷ extent into two UV rows
+(globals `cloud_shadow_x` / `_y`, map `cloud_shadow_map`, repeat sampler),
+and `shaders/cloud_shadow.gdshaderinc` → `cloud_sun(world)` gives the share
+of the direct sun left. Terrain (with the far relief's shadow), grass and
+flowers (`GRASS_CLOUD_SUN` in `fragment()`, a fragment-to-light varying, no
+interpolator) multiply it into the sun's attenuation in their `light()`
+only: the sky light stays, so shadowed grass keeps its colour, and the
+translucency and glints go with the sun. The addon's screen-space shadows
+are off while ours are on (else both would darken). Floating origin: an
+origin shift makes the addon render the map anew (it is in scene
+coordinates). A unit test checks our UV against the resolve's lookup.
+
+Tunables: F7 → "Cloud shadows on the meadow": `strength` (0.85, share of
+the sun a thick cloud takes), `softness` (1: the map's own gradient eased;
+small = hard edges), and the addon's map steps and update interval. The
+addon's `cloud_shadow_horizon_fade` (45°) fades its shadows out towards a
+low sun, so at golden hour (the default view) they are faint; its
+`cloud_shadow_extent` (80 km) sets the texel size (smaller = crisper edges,
+but the map repeats sooner). Settings menu → Graphics → "Cloud shadows on
+the meadow" (off: the addon's screen-space shadows);
+`--volumetric3=meadow.shadows=false` for a run.
+
+Cost (RX 6800, 1600x900, `--bench=5 --bench-quick`, two runs each): clouds
+off, the grass +0.006 ms and the frame without grass +0.004 ms (a uniform
+branch, `cloud_shadow_on` 0); clouds on, the frame with grass unchanged
+(4.086 → 4.08): the grass costs 0.028 ms more (one texture read per
+fragment), the resolve 0.03 ms less (no screen-space shadows). Boulders
+(StandardMaterial3D) get no cloud shadow now.
+
 ## Next
 
-In `docs/sky-todo.md` → "3. Clouds": cloud shadows on the meadow (the
-coverage the clouds draw, projected along the sun onto the ground), and the
-remaining Tailfin ideas (a lighting cache, `docs/clouds3-lighting-cache.md`).
+In `docs/sky-todo.md` → "3. Clouds": the remaining Tailfin ideas (a lighting cache, `docs/clouds3-lighting-cache.md`).

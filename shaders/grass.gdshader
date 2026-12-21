@@ -265,6 +265,7 @@ void fragment() {
 	// pixels made the fade obvious (f0 goes with SPECULAR squared).
 	s.specular *= v_dither_keep;
 	GRASS_SHADING_OUTPUT(s, col);
+	GRASS_CLOUD_SUN;
 #ifndef BENCH_NO_ANISOTROPY
 	// Only for our light() (canopy_light, along the blade): Godot's ANISOTROPY
 	// would add tangent interpolants and a bent-normal sky reflection, faint

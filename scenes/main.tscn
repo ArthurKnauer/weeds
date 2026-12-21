@@ -492,7 +492,7 @@ Settings = NodePath("../../SceneSettings")
 Clouds = NodePath("../../Clouds")
 DistanceMarkers = NodePath("../../DistanceMarkers")
 
-[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Commands", "Perf", "Tuning", "MotionBlur", "SunShafts", "DistanceMarkers", "ShadingRate")]
+[node name="SettingsMenu" type="Control" parent="Hud" unique_id=1446019245 node_paths=PackedStringArray("Player", "Wind", "Settings", "Hud", "Commands", "Perf", "Tuning", "MotionBlur", "SunShafts", "Clouds", "DistanceMarkers", "ShadingRate")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -509,6 +509,7 @@ Perf = NodePath("../PerfPanel")
 Tuning = NodePath("../TuningPanel")
 MotionBlur = NodePath("../../Player/Head/Camera3D/MotionBlur")
 SunShafts = NodePath("../../Player/Head/Camera3D/SunShafts")
+Clouds = NodePath("../../Clouds")
 DistanceMarkers = NodePath("../../DistanceMarkers")
 ShadingRate = NodePath("../../ShadingRate")
 

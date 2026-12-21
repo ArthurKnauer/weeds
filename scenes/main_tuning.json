@@ -397,6 +397,14 @@
           ]
         },
         {
+          "title": "Sky model",
+          "rows": [
+            { "label": "sky", "path": "SceneSettings:SkyModel", "choices": ["old (hand-tuned)", "Hillaire (physical)"], "tooltip": "the hand-tuned sky or the physical one (docs/hillaire-sky-plan.md); also -- --sky=old|hillaire" },
+            { "label": "sun disk radius (°, physical)", "path": "WorldEnvironment:environment:sky:sky_material:shader_parameter/physical_sun_angular_radius", "min": 0.05, "max": 3, "step": 0.01, "tooltip": "the physical sky's sun disk; the real sun is 0.27°" },
+            { "label": "sun disk brightness (physical)", "path": "WorldEnvironment:environment:sky:sky_material:shader_parameter/physical_sun_disk_intensity", "min": 0, "max": 100, "step": 0.5, "tooltip": "the disk's radiance over the sun's light" }
+          ]
+        },
+        {
           "title": "Sky colours (global, from the lighting preset)",
           "rows": [
             { "label": "zenith", "path": "global:sky_zenith_color", "control": "color" },

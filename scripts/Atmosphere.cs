@@ -162,4 +162,95 @@ public static class Atmosphere
             return (Vector3.One, 0f);
         return (wt / max, K * max);
     }
+
+    // ---- The LUTs' mappings and a reference sky, as in shaders/atmosphere_maths.gdshaderinc
+    // (the GPU LUTs' parity tests compare against these) ----
+
+    /// <summary>Radius (km) and cos(zenith) of a transmittance LUT coordinate (Bruneton, sebh).</summary>
+    public static (float R, float Mu) TransmittanceLutParams(float u, float v)
+    {
+        double h = Math.Sqrt((double)TopRadiusKm * TopRadiusKm - (double)PlanetRadiusKm * PlanetRadiusKm);
+        double rho = h * v;
+        double r = Math.Sqrt(rho * rho + (double)PlanetRadiusKm * PlanetRadiusKm);
+        double dMin = TopRadiusKm - r, dMax = rho + h;
+        double d = dMin + u * (dMax - dMin);
+        double mu = d == 0.0 ? 1.0 : (h * h - rho * rho - d * d) / (2.0 * r * d);
+        return ((float)r, (float)Math.Clamp(mu, -1.0, 1.0));
+    }
+
+    /// <summary>The view's cos(zenith) and cos(azimuth from the sun) of a sky-view LUT coordinate
+    /// (texture uv, texel centres at (i + 0.5) / size) at radius r (sebh, non-linear latitude).</summary>
+    public static (float ViewCos, float LightCos) SkyViewLutParams(float u, float v, float r, int width = 192, int height = 108)
+    {
+        double x = (u - 0.5 / width) * (width / (width - 1.0));
+        double y = (v - 0.5 / height) * (height / (height - 1.0));
+        double beta = Math.Acos(Math.Sqrt(Math.Max(0.0, (double)r * r - (double)PlanetRadiusKm * PlanetRadiusKm)) / r);
+        double zenithHorizon = Math.PI - beta;
+        double viewCos;
+        if (y < 0.5)
+        {
+            double c = 1.0 - 2.0 * y;
+            viewCos = Math.Cos(zenithHorizon * (1.0 - c * c));
+        }
+        else
+        {
+            double c = 2.0 * y - 1.0;
+            viewCos = Math.Cos(zenithHorizon + beta * c * c);
+        }
+        return ((float)viewCos, (float)-(x * x * 2.0 - 1.0));
+    }
+
+    private static double RaySphere(Vector3 o, Vector3 d, double radius)
+    {
+        double b = o.Dot(d), c = o.Dot(o) - radius * radius, disc = b * b - c;
+        if (disc < 0.0)
+            return -1.0;
+        double s = Math.Sqrt(disc), t0 = -b - s, t1 = -b + s;
+        return t0 >= 0.0 ? t0 : t1 >= 0.0 ? t1 : -1.0;
+    }
+
+    /// <summary>
+    /// A slow reference of one sky pixel: the in-scatter toward the camera at radius r (on +y) from
+    /// direction <paramref name="dir"/> (unit, y up), lit by <paramref name="solar"/> from
+    /// <paramref name="sun"/>: single scattering (Rayleigh and Henyey-Greenstein Mie phases, the
+    /// planet's shadow, the sun's transmittance from <see cref="Transmittance"/>) plus multiple
+    /// scattering from <paramref name="multiScatter"/> (radius, sun cos(zenith)) × the scattering,
+    /// <paramref name="steps"/> uniform steps with Frostbite's per-step integral. No ground bounce
+    /// (the sky view has none).
+    /// </summary>
+    public static Vector3 SkyRadiance(AtmosphereParams air, float r, Vector3 dir, Vector3 sun, Vector3 solar,
+        Func<float, float, Vector3> multiScatter, int steps = 400)
+    {
+        var pos = new Vector3(0f, r, 0f);
+        double tBottom = RaySphere(pos, dir, PlanetRadiusKm), tTop = RaySphere(pos, dir, TopRadiusKm);
+        double tMax = tBottom >= 0.0 ? (tTop > 0.0 ? Math.Min(tTop, tBottom) : tBottom) : tTop;
+        if (tMax <= 0.0)
+            return Vector3.Zero;
+        float cosTheta = dir.Dot(sun);
+        float g = air.MieG;
+        float miePhase = (1f - g * g) / (4f * Mathf.Pi * Mathf.Pow(1f + g * g - 2f * g * cosTheta, 1.5f));
+        float rayleighPhase = 3f / (16f * Mathf.Pi) * (1f + cosTheta * cosTheta);
+        Vector3 l = Vector3.Zero, throughput = Vector3.One;
+        double dt = tMax / steps;
+        for (int i = 0; i < steps; i++)
+        {
+            double t = (i + 0.5) * dt;
+            Vector3 p = pos + dir * (float)t;
+            float pr = p.Length();
+            Vector3 up = p / pr;
+            float h = Mathf.Max(pr - PlanetRadiusKm, 0f);
+            Vector3 rayleigh = air.RayleighScattering * Mathf.Exp(-h / air.RayleighScaleHeight);
+            float mie = air.MieScattering * Mathf.Exp(-h / air.MieScaleHeight);
+            Vector3 extinction = Extinction(air, h);
+            Vector3 scattering = rayleigh + Vector3.One * mie;
+            float sunMu = sun.Dot(up);
+            bool shadowed = RaySphere(p - up * 0.01f, sun, PlanetRadiusKm) >= 0.0;
+            Vector3 toSun = shadowed ? Vector3.Zero : Transmittance(air, h, sunMu, 200);
+            Vector3 s = toSun * (rayleigh * rayleighPhase + Vector3.One * (mie * miePhase)) + multiScatter(pr, sunMu) * scattering;
+            Vector3 sampleT = new(Mathf.Exp(-extinction.X * (float)dt), Mathf.Exp(-extinction.Y * (float)dt), Mathf.Exp(-extinction.Z * (float)dt));
+            l += throughput * (s - s * sampleT) / extinction;
+            throughput *= sampleT;
+        }
+        return l * solar;
+    }
 }

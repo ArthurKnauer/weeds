@@ -232,7 +232,7 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
     (1, 0.82, 0.58) × 1.28 vs today's (1, 0.84, 0.64) × 1.70, the same hue, 25 % less
     energy; noon is white × 1.91; sunset (1.7°) a deep orange × 0.51.
 
-## Step 4: Transmittance and multiple-scattering LUTs on the GPU (agent B)
+## Step 4: Transmittance and multiple-scattering LUTs on the GPU (agent B) — done
 
 - **Add** `scripts/AtmosphereLuts.cs` (a Node, autoload or child of `Main`, modelled on
   `GrassGpuField.cs`). It uses `RenderingServer.GetRenderingDevice()`, does its work on the render thread
@@ -256,8 +256,24 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
 - **Screenshots:** none yet (nothing reads the LUTs). An old-mode pixel diff = 0.
 - **Done when** parity holds within 0.5 %, the cost is measured (*est.* 0.15 ms per rebuild) and there are 0
   dispatches per frame in steady state.
+- **As built (2026-12-21), deviations** (docs/visual/2026-12-21-hillaire-sky/notes.md):
+  - One compute source, `shaders/atmosphere/atmosphere_luts.glsl.gdshaderinc`, with
+    `PASS` 1/2/3 (transmittance, MS, sky view), not three `.glsl` files: the
+    `.gdshaderinc` extension keeps Godot from importing it (as `grass_cull`), and
+    `AtmosphereLutKernels` compiles it at run time after `GdShaderGlsl.Translate`
+    inlines the maths. The maths include declares no uniforms; the passes read one
+    std140 uniform block (five vec4: air, view radius, sun cos(zenith), light).
+  - `AtmosphereLuts` is a child `SceneSettings` makes (not an autoload or a `Main` child), and
+    `SceneSettings.ApplySun` feeds it the air, tint and sun. The GPU work is in
+    `AtmosphereLutKernels` (no Node), which the parity tests run on a local device.
+  - The transmittance LUT uses the same t = L·u² midpoint rule, 40 steps; parity
+    worst 0.36 % at 16 texels. Each pass is its own compute list (the graph orders
+    the reads after the writes).
+  - Cost: a rebuild of transmittance + MS is 0.03 ms (est. 0.15). `atmoluts` reports
+    the frame delta with a rebuild every frame and the timestamped compute time.
+  - The LUT textures are freed on exit, after the globals are pointed at a 1x1 blank.
 
-## Step 5: Sky-view LUT per frame; `sky.gdshader` reads it (agent B)
+## Step 5: Sky-view LUT per frame; `sky.gdshader` reads it (agent B) — done
 
 - **Add** `shaders/atmosphere/skyview.glsl` (192×108, 30 steps, MS from
   `atmo_multiscatter`) and `shaders/atmosphere/ambient.glsl` (8×1, see the
@@ -281,6 +297,28 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
   saturation.
 - **Done when** the sky comes from the LUT, the old sky is pixel-identical with
   `--sky=old`, and the cost is ≤ 0.05 ms *est.* over the old sky shader.
+- **As built (2026-12-21), deviations** (docs/visual/2026-12-21-hillaire-sky/notes.md):
+  - No `ambient.glsl` yet: its consumers (environment ambient, clouds' `CloudSkyLight`)
+    and the readback come in step 6, which adds it.
+  - The sky view samples each of its 30 t²-spaced segments at the midpoint, not sebh's
+    0.3: 0.3 put the zenith 4.5 % over a 400-step reference; 0.5 is within 1.5 % at all
+    five test directions (zenith 0.4 %). Sky parity is a GPU readback against
+    `Atmosphere.SkyRadiance` (C#, with the MS LUT read back), not a render of the sky shader.
+  - The sun for the sky is `-moon_direction` (the real sun even when the light is the
+    moon); the camera radius is the global `atmo_view_radius_km`, the light
+    `atmo_solar_irradiance` (= `AtmosphereLuts.SolarIrradiance`, K·W), the tint is baked
+    into the sky view. The sun disk's uniforms are new (`physical_sun_angular_radius`
+    0.27°, `physical_sun_disk_intensity` 18, F7 > Sky > Sky model); the old
+    `sun_angular_radius` (1.3°) stays for the old sky, so it stays pixel-identical.
+  - The toggle: `sky_model` (global int, its project.godot value is the project
+    default, 0), `SceneSettings.SkyModel` (exported, F7 choice), `--sky=old|hillaire`.
+    No pause-menu entry.
+  - The sun's light still uses a 1 m height (`Atmosphere.SunHeightKm`); only the sky view
+    follows the camera's height so far.
+  - Cost: +0.013 ms per frame over the old sky (sky view 0.016 ms compute). Look: at fixed
+    exposure the physical sky is much darker than the hand-tuned one, worst at low sun,
+    and shaded clouds go dark navy (their ambient is still the old one): steps 6 and 10.
+    The ground/sky seam at `--height=150` is there, as expected until step 7.
 
 ## Step 6: Everything lit by the sky follows (agent C)
 

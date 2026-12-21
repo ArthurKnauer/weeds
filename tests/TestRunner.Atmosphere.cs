@@ -156,3 +156,162 @@ public partial class TestRunner
         }
     }
 }
+
+// The GPU LUTs (scripts/AtmosphereLuts.cs, plan steps 4-5) against the C# model.
+public partial class TestRunner
+{
+    /// <summary>The LUTs built once on a local device for <paramref name="air"/> (camera 1 m up, sun at
+    /// <paramref name="sunElevationDeg"/>, lit by <see cref="AtmosphereLuts.SolarIrradiance"/>), read back as floats (RGBA).</summary>
+    private static (float[] Transmittance, float[] MultiScatter, float[] SkyView) BuildAtmosphereLuts(AtmosphereParams air, float sunElevationDeg)
+    {
+        RenderingDevice rd = RenderingServer.CreateLocalRenderingDevice();
+        Check(rd != null, "no local RenderingDevice");
+        AtmosphereLutKernels? k = AtmosphereLutKernels.Create(rd!, out string error);
+        try
+        {
+            Check(k != null, error);
+            k!.SetParams(AtmosphereLutKernels.ParamBlock(air, Atmosphere.PlanetRadiusKm + 0.001f,
+                Mathf.Sin(Mathf.DegToRad(sunElevationDeg)), AtmosphereLuts.SolarIrradiance));
+            k.DispatchAir();
+            k.DispatchSkyView();
+            rd!.Submit();
+            rd.Sync();
+            return (Halves(rd.TextureGetData(k.Transmittance, 0)), Halves(rd.TextureGetData(k.MultiScatter, 0)), Halves(rd.TextureGetData(k.SkyView, 0)));
+        }
+        finally
+        {
+            k?.Dispose();
+            rd!.Free();
+        }
+    }
+
+    private static float[] Halves(byte[] data)
+    {
+        var f = new float[data.Length / 2];
+        for (int i = 0; i < f.Length; i++)
+            f[i] = (float)BitConverter.ToHalf(data, i * 2);
+        return f;
+    }
+
+    private static Vector3 Texel(float[] lut, int width, int x, int y) =>
+        new(lut[(y * width + x) * 4], lut[(y * width + x) * 4 + 1], lut[(y * width + x) * 4 + 2]);
+
+    private static float RelativeErrorFloor(Vector3 a, Vector3 b, float floor)
+    {
+        Vector3 d = (a - b).Abs();
+        return Mathf.Max(d.X / Mathf.Max(b.X, floor), Mathf.Max(d.Y / Mathf.Max(b.Y, floor), d.Z / Mathf.Max(b.Z, floor)));
+    }
+
+    [Test("Atmosphere LUTs: the GPU transmittance matches Atmosphere.Transmittance at 16 texels within 0.5 %")]
+    private static void AtmosphereTransmittanceParity()
+    {
+        var air = Atmosphere.ReferenceAir;
+        var (lut, _, _) = BuildAtmosphereLuts(air, 30f);
+        const int w = AtmosphereLutKernels.TransmittanceWidth, h = AtmosphereLutKernels.TransmittanceHeight;
+        float worst = 0f;
+        foreach (int x in new[] { 0, 85, 170, w - 1 })
+            foreach (int y in new[] { 0, 21, 42, h - 1 })
+            {
+                var (r, mu) = Atmosphere.TransmittanceLutParams((x + 0.5f) / w, (y + 0.5f) / h);
+                Vector3 expected = Atmosphere.Transmittance(air, r - Atmosphere.PlanetRadiusKm, mu);
+                Vector3 gpu = Texel(lut, w, x, y);
+                float error = RelativeErrorFloor(gpu, expected, 1e-6f);
+                worst = Mathf.Max(worst, error);
+                Check(error < 0.005f, $"texel ({x}, {y}) r {r} mu {mu}: GPU {gpu} vs C# {expected}");
+            }
+        GD.Print($"    transmittance parity: worst {worst * 100f:0.000} %");
+    }
+
+    [Test("Atmosphere LUTs: multiple scattering stays below 1 and grows with the ground albedo")]
+    private static void AtmosphereMultiScatterBounds()
+    {
+        var (_, dark, _) = BuildAtmosphereLuts(Atmosphere.ReferenceAir with { GroundAlbedo = 0.1f }, 30f);
+        var (_, bright, _) = BuildAtmosphereLuts(Atmosphere.ReferenceAir with { GroundAlbedo = 0.6f }, 30f);
+        float max = 0f;
+        for (int i = 0; i < dark.Length; i++)
+        {
+            if (i % 4 == 3)
+                continue;
+            Check(float.IsFinite(dark[i]) && dark[i] >= 0f && bright[i] <= 1f, $"MS value {i}: {dark[i]} / {bright[i]} out of [0, 1]");
+            Check(bright[i] >= dark[i] - 1e-4f, $"MS value {i}: albedo 0.6 gives {bright[i]}, less than albedo 0.1's {dark[i]}");
+            max = Mathf.Max(max, bright[i]);
+        }
+        Check(max > 0f, "the MS LUT is black");
+        GD.Print($"    multiple scattering: max {max:0.0000} (albedo 0.6)");
+    }
+
+    [Test("Atmosphere LUTs: the sky view matches the C# reference sky at 5 directions within 3 %")]
+    private static void AtmosphereSkyViewParity()
+    {
+        var air = Atmosphere.ReferenceAir;
+        const float elevation = 30f;
+        var (_, ms, sky) = BuildAtmosphereLuts(air, elevation);
+        const int w = AtmosphereLutKernels.SkyViewWidth, h = AtmosphereLutKernels.SkyViewHeight, n = AtmosphereLutKernels.MultiScatterSize;
+        float r = Atmosphere.PlanetRadiusKm + 0.001f;
+        float e = Mathf.DegToRad(elevation);
+        var sun = new Vector3(Mathf.Cos(e), Mathf.Sin(e), 0f);
+        // The MS LUT read back, sampled as the GPU does (sub-texel uv, bilinear, clamped).
+        Vector3 MultiScatter(float pr, float sunMu)
+        {
+            float u = Mathf.Clamp(sunMu * 0.5f + 0.5f, 0f, 1f), v = Mathf.Clamp((pr - Atmosphere.PlanetRadiusKm) / (Atmosphere.TopRadiusKm - Atmosphere.PlanetRadiusKm), 0f, 1f);
+            u = (u + 0.5f / n) * (n / (n + 1f));
+            v = (v + 0.5f / n) * (n / (n + 1f));
+            float fx = Mathf.Clamp(u * n - 0.5f, 0f, n - 1f), fy = Mathf.Clamp(v * n - 0.5f, 0f, n - 1f);
+            int x0 = (int)fx, y0 = (int)fy, x1 = Math.Min(x0 + 1, n - 1), y1 = Math.Min(y0 + 1, n - 1);
+            float tx = fx - x0, ty = fy - y0;
+            return Texel(ms, n, x0, y0).Lerp(Texel(ms, n, x1, y0), tx).Lerp(Texel(ms, n, x0, y1).Lerp(Texel(ms, n, x1, y1), tx), ty);
+        }
+        // The zenith, 22 deg up toward and away from the sun, 2 deg up to the side, the horizon toward the sun.
+        (string Name, int X, int Y)[] texels = { ("zenith", 96, 0), ("22 toward", 10, 27), ("22 away", 180, 27), ("2 side", 136, 46), ("horizon toward", 20, 52) };
+        foreach (var (name, x, y) in texels)
+        {
+            var (viewCos, lightCos) = Atmosphere.SkyViewLutParams((x + 0.5f) / w, (y + 0.5f) / h, r);
+            float viewSin = Mathf.Sqrt(Mathf.Max(0f, 1f - viewCos * viewCos));
+            var dir = new Vector3(viewSin * lightCos, viewCos, viewSin * Mathf.Sqrt(Mathf.Max(0f, 1f - lightCos * lightCos)));
+            Vector3 expected = Atmosphere.SkyRadiance(air, r, dir, sun, AtmosphereLuts.SolarIrradiance, MultiScatter);
+            Vector3 gpu = Texel(sky, w, x, y);
+            float error = RelativeError(gpu, expected);
+            GD.Print($"    sky view {name} (elevation {Mathf.RadToDeg(Mathf.Asin(viewCos)):0.0}): GPU {gpu} C# {expected}, {error * 100f:0.0} %");
+            Check(error < 0.03f, $"{name}: GPU {gpu} vs C# {expected}");
+        }
+    }
+
+    [Test("Atmosphere LUTs: none built in the old sky; in Hillaire's the air LUTs once, the sky view each frame")]
+    private async Task AtmosphereLutsDispatches()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        var settings = main.GetNode<SceneSettings>("SceneSettings");
+        AddChild(main);
+        try
+        {
+            for (int i = 0; i < 3; i++)
+                await NextFrame();
+            AtmosphereLuts luts = settings.Luts!;
+            Check(luts.AirBuilds == 0 && luts.SkyViewBuilds == 0, $"old sky: {luts.AirBuilds} air and {luts.SkyViewBuilds} sky-view builds");
+            Check(ShaderGlobals.Get("sky_model").AsInt32() == 0, "old sky: sky_model 0");
+            settings.SkyModel = SceneSettings.SkyModelKind.Hillaire;
+            Check(ShaderGlobals.Get("sky_model").AsInt32() == 1, "Hillaire: sky_model 1");
+            for (int i = 0; i < 3; i++)
+                await NextFrame();
+            int air = luts.AirBuilds, views = luts.SkyViewBuilds;
+            for (int i = 0; i < 5; i++)
+                await NextFrame();
+            Check(air == 1, $"Hillaire: the air LUTs built {air} times, want once");
+            Check(luts.AirBuilds == air, $"steady state: the air LUTs rebuilt ({luts.AirBuilds - air} times in 5 frames)");
+            Check(luts.SkyViewBuilds - views >= 4, $"the sky view built {luts.SkyViewBuilds - views} times in 5 frames");
+            settings.SkyModel = SceneSettings.SkyModelKind.HandTuned;
+            await NextFrame();
+            views = luts.SkyViewBuilds;
+            for (int i = 0; i < 3; i++)
+                await NextFrame();
+            Check(luts.SkyViewBuilds == views, "back to old: no more dispatches");
+        }
+        finally
+        {
+            settings.SkyModel = SceneSettings.SkyModelKind.HandTuned;
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+}

@@ -51,10 +51,15 @@ public partial class SceneSettings : Node
     [Export(PropertyHint.Range, "-90,90,0.5")] public float SunLatitude { get => _sunLatitude; set { _sunLatitude = value; ApplySun(); } }
 
     /// <summary>Which sky lights the scene: the hand-tuned one (presets' colours) or the physical
-    /// Hillaire model (docs/hillaire-sky-plan.md). So far the sun's colour and energy follow it;
-    /// `-- --sky=old|hillaire` picks it at startup.</summary>
-    public SkyModelKind SkyModel { get => _skyModel; set { _skyModel = value; ApplySun(); } }
+    /// Hillaire model (docs/hillaire-sky-plan.md). The sun's colour and energy and the sky follow it
+    /// (the global shader parameter <c>sky_model</c>, 0 or 1; its project.godot value is the
+    /// default); `-- --sky=old|hillaire` picks it at startup, the F7 panel's Sky tab at run time.</summary>
+    [Export] public SkyModelKind SkyModel { get => _skyModel; set { _skyModel = value; ApplySun(); } }
     private SkyModelKind _skyModel = SkyModelKind.HandTuned;
+    private const string SkyModelGlobal = "sky_model";
+
+    /// <summary>Builds the physical sky's LUTs while <see cref="SkyModel"/> is Hillaire.</summary>
+    public AtmosphereLuts? Luts { get; private set; }
 
     /// <summary>The full moon's light, which takes over from the sun once it has set.</summary>
     [Export] public Color MoonColor { get; set; } = new(0.62f, 0.72f, 1f);
@@ -126,6 +131,9 @@ public partial class SceneSettings : Node
         _valleyMistDensity = _lightings[0].FogHeightDensity;
         ApplyValleyMist();
         _lightings.Add(LightingPreset.Morning);
+        _skyModel = ShaderGlobals.ProjectValue(SkyModelGlobal).AsInt32() == 1 ? SkyModelKind.Hillaire : SkyModelKind.HandTuned;
+        Luts = new AtmosphereLuts { Name = "AtmosphereLuts" };
+        AddChild(Luts);
 
         if (CommandLine.Value("--sun")?.Split(',') is [string h, string m, string lat]
             && float.TryParse(h, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float hours)
@@ -215,9 +223,24 @@ public partial class SceneSettings : Node
             Sun.LightColor = color;
             Sun.LightEnergy = energy;
         }
+        ApplySkyModel(sun, preset);
         float night = NightSky.AmountAt(sun.Y);
         NightSky.Set(night, sun);
         ApplyNightFog(night);
+    }
+
+    /// <summary>The sky shaders' <c>sky_model</c> and the LUTs: in the old mode they dispatch nothing.</summary>
+    private void ApplySkyModel(Vector3 sun, LightingPreset preset)
+    {
+        bool hillaire = _skyModel == SkyModelKind.Hillaire;
+        if (ShaderGlobals.Get(SkyModelGlobal).AsInt32() != (int)_skyModel)
+            ShaderGlobals.Set(SkyModelGlobal, (int)_skyModel);
+        if (Luts == null)
+            return;
+        Luts.Enabled = hillaire;
+        Luts.Air = AtmosphereParams.FromLook(preset.Air);
+        Luts.Tint = preset.Air.Tint;
+        Luts.SunDirection = sun;
     }
 
     /// <summary>The sun's light colour (sRGB, as Godot reads light colours) and energy from the

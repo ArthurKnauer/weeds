@@ -40,6 +40,30 @@ anti_aliasing/quality/use_debanding=true
 
 [shader_globals]
 
+sky_model={
+"type": "int",
+"value": 0
+}
+atmo_transmittance={
+"type": "sampler2D",
+"value": ""
+}
+atmo_multiscatter={
+"type": "sampler2D",
+"value": ""
+}
+atmo_skyview={
+"type": "sampler2D",
+"value": ""
+}
+atmo_view_radius_km={
+"type": "float",
+"value": 6360.001
+}
+atmo_solar_irradiance={
+"type": "vec3",
+"value": Vector3(2.0566, 2.2558, 2.6208)
+}
 player_position={
 "type": "vec3",
 "value": Vector3(0, 0, 0)

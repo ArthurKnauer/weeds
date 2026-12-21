@@ -76,18 +76,21 @@ public sealed class GrassBench
     private const string TerrainName = "Terrain shading";
     private const string ShadowFilterName = "Soft shadow filter";
     private const string BloomName = "Bloom";
+    private const string SkyName = "Sky model";
+    private const string AtmoLutsName = "Atmosphere LUT rebuild";
     /// <summary>The directional soft-shadow filter quality the breakdown's step drops to (the project uses 3, soft medium).</summary>
     private const RenderingServer.ShadowQuality LowShadowFilter = RenderingServer.ShadowQuality.SoftVeryLow;
 
     /// <summary>
     /// The `--bench-steps` names, in the bench's order. `halfscale` runs both
-    /// half render scale steps (with and without the grass). `bloom`
-    /// and `ring` run only when named.
+    /// half render scale steps (with and without the grass). `bloom`,
+    /// `ring`, `sky` (the sky model switched the other way: the Hillaire sky's whole cost) and
+    /// `atmoluts` (the physical sky's air LUTs rebuilt every frame) run only when named.
     /// </summary>
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "sky", "atmoluts" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -151,6 +154,27 @@ public sealed class GrassBench
             steps.Add(("ring", new GpuCostProbe.Feature(RingName,
                 () => { if (Ring() is { } r) r.Visible = false; else GD.PushWarning("GrassBench: no far ring to hide."); },
                 () => { if (Ring() is { } r) r.Visible = true; })));
+        }
+        // The sky (docs/hillaire-sky-plan.md steps 4-5), only when named. Found when the step starts.
+        if (only != null)
+        {
+            SceneSettings? Settings() => grass.GetTree().Root.FindChild("SceneSettings", true, false) as SceneSettings;
+            var model = SceneSettings.SkyModelKind.HandTuned;
+            steps.Add(("sky", new GpuCostProbe.Feature(SkyName,
+                () =>
+                {
+                    if (Settings() is not { } s) { GD.PushWarning("GrassBench: no SceneSettings to switch the sky."); return; }
+                    model = s.SkyModel;
+                    s.SkyModel = model == SceneSettings.SkyModelKind.Hillaire ? SceneSettings.SkyModelKind.HandTuned : SceneSettings.SkyModelKind.Hillaire;
+                },
+                () => { if (Settings() is { } s) s.SkyModel = model; })));
+            steps.Add(("atmoluts", new GpuCostProbe.Feature(AtmoLutsName,
+                () =>
+                {
+                    if (Settings()?.Luts is not { Enabled: true } l) { GD.PushWarning("GrassBench: atmoluts needs --sky=hillaire."); return; }
+                    l.RebuildEveryFrame = true;
+                },
+                () => { if (Settings()?.Luts is { } l) l.RebuildEveryFrame = false; })));
         }
         features.AddRange(steps.Where(s => only == null || only.Contains(s.Step)).Select(s => s.Feature));
         return new GrassBench(grass, Probe(features, seconds), shaftsOn);
@@ -217,12 +241,18 @@ public sealed class GrassBench
         SampleFrames = (int)Math.Round(seconds * CommandLine.FixedFps),
     };
 
-    private readonly List<double> _computeMs = new(), _hzbMs = new();
+    private readonly List<double> _computeMs = new(), _hzbMs = new(), _airMs = new(), _skyViewMs = new();
 
     /// <param name="computeMs">GPU time of the GPU-driven grass's compute passes, included in <paramref name="gpuMs"/>.</param>
     /// <param name="hzbMs">GPU time of the HZB probe's pyramid build (<see cref="HzbEffect"/>), included in <paramref name="gpuMs"/>.</param>
-    public void Tick(double gpuMs, double computeMs, double hzbMs = 0.0)
+    /// <param name="airMs">GPU time of the physical sky's air LUT rebuild this frame (0 when none), included in <paramref name="gpuMs"/>.</param>
+    /// <param name="skyViewMs">GPU time of its sky-view LUT, included in <paramref name="gpuMs"/>.</param>
+    public void Tick(double gpuMs, double computeMs, double hzbMs = 0.0, double airMs = 0.0, double skyViewMs = 0.0)
     {
+        if (_probe.Running && airMs > 0.0)
+            _airMs.Add(airMs);
+        if (_probe.Running && skyViewMs > 0.0)
+            _skyViewMs.Add(skyViewMs);
         if (_probe.Running && computeMs > 0.0)
             _computeMs.Add(computeMs);
         if (_probe.Running && hzbMs > 0.0)
@@ -249,6 +279,8 @@ public sealed class GrassBench
         {
             GameTime.Frozen = false;
             var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage, _shaftsOn, _computeMs, _hzbMs);
+            bool hillaire = (_grass.GetTree().Root.FindChild("SceneSettings", true, false) as SceneSettings)?.SkyModel == SceneSettings.SkyModelKind.Hillaire;
+            text += SkyText(_probe, hillaire, _airMs, _skyViewMs);
             GD.Print(text);
             return withinBudget ? 0 : 1;
         }
@@ -330,6 +362,25 @@ public sealed class GrassBench
             return (text + $"\nbudget: none for {adapter}{(customised ? " with this antialiasing" : "")}", true);
         bool within = cost <= budget;
         return (text + string.Format(inv, "\nbudget: grass <= {0:0.00} ms on {1}: {2}", budget, adapter, within ? "OK" : "OVER BUDGET"), within);
+    }
+
+    // The sky's lines: not part of the grass cost.
+    private static string SkyText(GpuCostProbe bench, bool hillaire, List<double> airMs, List<double> skyViewMs)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        string text = "";
+        double Median(List<double> v) { v.Sort(); return v[v.Count / 2]; }
+        if (bench.Results.FirstOrDefault(r => r.Name == SkyName) is { } sky)
+            text += string.Format(inv, "\nhillaire sky over the old (not part of the grass cost): {0:0.000} (frame with the {1} sky {2:0.000})",
+                hillaire ? sky.CostMs : -sky.CostMs, hillaire ? "old" : "hillaire", bench.BaselineMs - sky.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == AtmoLutsName) is { } luts)
+            text += string.Format(inv, "\natmosphere LUT rebuild every frame (not part of the grass cost): {0:0.000} (frame with it {1:0.000})",
+                -luts.CostMs, bench.BaselineMs - luts.CostMs);
+        if (airMs.Count > 0)
+            text += string.Format(inv, "\natmosphere air LUTs (compute, per rebuild): {0:0.000} ({1} frames)", Median(airMs), airMs.Count);
+        if (skyViewMs.Count > 0)
+            text += string.Format(inv, "\natmosphere sky view (compute, per frame): {0:0.000}", Median(skyViewMs));
+        return text;
     }
 
     private static string BreakdownText(GpuCostProbe bench, double grassMs)

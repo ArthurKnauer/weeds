@@ -3,12 +3,20 @@
 // At night stars and a full moon opposite the sun (NightSky.cs).
 // Sun direction and colour come from the scene's DirectionalLight3D; once the
 // sun has set that light is the moon's (SceneSettings.ApplySun).
+// With sky_model 1 (SceneSettings.SkyModel Hillaire) the physical sky instead: the sky-view LUT
+// (AtmosphereLuts.cs, docs/hillaire-sky-plan.md step 5) and a limb-darkened sun disk.
 shader_type sky;
 
 #include "res://shaders/sky_common.gdshaderinc"
+#include "res://shaders/atmosphere_maths.gdshaderinc"
 
 global uniform float sky_night; // 0 by day, 1 at night (NightSky.cs)
 global uniform vec3 moon_direction; // opposite the sun
+global uniform int sky_model; // 0 the hand-tuned sky, 1 Hillaire's (SceneSettings.SkyModel)
+global uniform sampler2D atmo_skyview : filter_linear, repeat_disable;
+global uniform sampler2D atmo_transmittance : filter_linear, repeat_disable;
+global uniform float atmo_view_radius_km; // the camera's distance from the planet's centre
+global uniform vec3 atmo_solar_irradiance; // K·W, the sun's light above the atmosphere (AtmosphereLuts)
 
 group_uniforms atmosphere;
 uniform vec3 ground_color : source_color = vec3(0.32, 0.34, 0.26);
@@ -17,6 +25,12 @@ uniform float sun_glow = 1.0;
 group_uniforms sun;
 uniform float sun_angular_radius = 1.3; // degrees
 uniform float sun_disk_intensity = 18.0;
+
+group_uniforms physical_sun; // sky_model 1 only
+uniform float physical_sun_angular_radius : hint_range(0.05, 3.0, 0.01) = 0.27; // degrees
+// The disk's radiance over the sun's light: far below the real ~14000, so it saturates AgX's
+// white without drowning the bloom.
+uniform float physical_sun_disk_intensity = 18.0;
 
 group_uniforms night;
 uniform float moon_angular_radius = 1.6; // degrees
@@ -95,49 +109,82 @@ vec3 full_moon(vec3 dir, vec3 moon, float pixel_angle) {
 	return halo + moon_color * moon_disk_intensity * disk * photo;
 }
 
-void sky() {
-	vec3 dir = normalize(EYEDIR);
-	float pixel_angle = length(fwidth(dir));
-	vec3 sun_dir = normalize(LIGHT0_DIRECTION);
-	// The sun may be split into two lights with the same direction (the
-	// canopy sun, CanopyShadow.cs): the sky sees their sum.
-	vec3 sun_col = (LIGHT0_ENABLED ? LIGHT0_COLOR * LIGHT0_ENERGY : vec3(0.0))
-			+ (LIGHT1_ENABLED ? LIGHT1_COLOR * LIGHT1_ENERGY : vec3(0.0));
-	float mu = max(dot(dir, sun_dir), 0.0);
-	float up = dir.y;
-	// Once the sun has set the light is the moon's: the sun lies opposite it.
-	vec3 moon = normalize(moon_direction);
-	bool moonlit = dot(sun_dir, moon) > 0.0;
-	vec3 solar_dir = moonlit ? -sun_dir : sun_dir;
-
-	// Sky gradient, warmed towards the sun.
-	// The horizon turns warm only in the sun's half of the sky (at dusk too).
-	vec3 horizon = sky_horizon(dir, solar_dir);
-	vec3 col = sky_gradient(dir, horizon);
-	if (!moonlit) {
-		col += sun_col * sky_glow_warm * sun_glow * sky_glow_lobes(mu);
+// The physical sky: the sky-view LUT (built for this camera height and sun, with the sun at
+// azimuth 0), the sun disk from the transmittance along the eye ray, limb-darkened
+// (1 - 0.6 (1 - cos)), then the stars and the moon as in the hand-tuned sky. Below the horizon
+// the LUT's own texels (air in-scatter down to the ground) until the aerial perspective (step 7).
+vec3 physical_sky(vec3 dir, float pixel_angle) {
+	vec3 sun = -normalize(moon_direction);
+	float r = atmo_view_radius_km;
+	vec3 col = textureLod(atmo_skyview, atmo_skyview_uv_of(dir, sun, r), 0.0).rgb;
+	float radius = radians(physical_sun_angular_radius);
+	float c = dot(dir, sun);
+	if (c > cos(radius + 2.0 * pixel_angle) && atmo_ray_sphere(vec3(0.0, r, 0.0), dir, ATMO_BOTTOM_KM) < 0.0) {
+		float rn = length(cross(dir, sun)) / sin(radius);
+		float edge = pixel_angle / radius;
+		float disk = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, rn);
+		float limb = 1.0 - 0.6 * (1.0 - sqrt(max(0.0, 1.0 - min(rn * rn, 1.0))));
+		vec3 t = textureLod(atmo_transmittance, atmo_transmittance_uv(r, dir.y), 0.0).rgb;
+		col += atmo_solar_irradiance * t * (physical_sun_disk_intensity * limb * disk);
 	}
-	// Stars and the moon; the stars fade near the horizon.
+	float up = dir.y;
+	vec3 moon = normalize(moon_direction);
 	if (sky_night > 0.0 && up > 0.0) {
 		col += stars(dir, pixel_angle) * smoothstep(0.4, 1.0, sky_night) * smoothstep(0.0, 0.15, up);
 	}
 	if (moon.y > -0.05) {
 		col += full_moon(dir, moon, pixel_angle) * mix(0.35, 1.0, sky_night) * smoothstep(-pixel_angle, pixel_angle, up);
 	}
-	// Sun disk.
-	float disk_cos = cos(radians(sun_angular_radius));
-	float disk = smoothstep(disk_cos - 0.00004, disk_cos + 0.00004, dot(dir, sun_dir));
-	if (!moonlit) {
-		col += sun_col * vec3(1.0, 0.85, 0.65) * disk * sun_disk_intensity;
-	}
+	return col;
+}
 
-	// Below the horizon the visible sky is what fully hazed ground looks like
-	// (haze_of()'s colour: the horizon plus the glow), so the ground past the far
-	// ring's edge fades into it without a dark band. The radiance cubemap (ambient
-	// and reflections) still sees the meadow below.
-	if (AT_CUBEMAP_PASS) {
-		col = mix(col, ground_color * (0.4 + 0.6 * horizon), smoothstep(0.0, -0.06, up));
-	}
+void sky() {
+	vec3 dir = normalize(EYEDIR);
+	float pixel_angle = length(fwidth(dir));
+	if (sky_model == 1) {
+		COLOR = physical_sky(dir, pixel_angle);
+	} else {
+		vec3 sun_dir = normalize(LIGHT0_DIRECTION);
+		// The sun may be split into two lights with the same direction (the
+		// canopy sun, CanopyShadow.cs): the sky sees their sum.
+		vec3 sun_col = (LIGHT0_ENABLED ? LIGHT0_COLOR * LIGHT0_ENERGY : vec3(0.0))
+				+ (LIGHT1_ENABLED ? LIGHT1_COLOR * LIGHT1_ENERGY : vec3(0.0));
+		float mu = max(dot(dir, sun_dir), 0.0);
+		float up = dir.y;
+		// Once the sun has set the light is the moon's: the sun lies opposite it.
+		vec3 moon = normalize(moon_direction);
+		bool moonlit = dot(sun_dir, moon) > 0.0;
+		vec3 solar_dir = moonlit ? -sun_dir : sun_dir;
 
-	COLOR = col;
+		// Sky gradient, warmed towards the sun.
+		// The horizon turns warm only in the sun's half of the sky (at dusk too).
+		vec3 horizon = sky_horizon(dir, solar_dir);
+		vec3 col = sky_gradient(dir, horizon);
+		if (!moonlit) {
+			col += sun_col * sky_glow_warm * sun_glow * sky_glow_lobes(mu);
+		}
+		// Stars and the moon; the stars fade near the horizon.
+		if (sky_night > 0.0 && up > 0.0) {
+			col += stars(dir, pixel_angle) * smoothstep(0.4, 1.0, sky_night) * smoothstep(0.0, 0.15, up);
+		}
+		if (moon.y > -0.05) {
+			col += full_moon(dir, moon, pixel_angle) * mix(0.35, 1.0, sky_night) * smoothstep(-pixel_angle, pixel_angle, up);
+		}
+		// Sun disk.
+		float disk_cos = cos(radians(sun_angular_radius));
+		float disk = smoothstep(disk_cos - 0.00004, disk_cos + 0.00004, dot(dir, sun_dir));
+		if (!moonlit) {
+			col += sun_col * vec3(1.0, 0.85, 0.65) * disk * sun_disk_intensity;
+		}
+
+		// Below the horizon the visible sky is what fully hazed ground looks like
+		// (haze_of()'s colour: the horizon plus the glow), so the ground past the far
+		// ring's edge fades into it without a dark band. The radiance cubemap (ambient
+		// and reflections) still sees the meadow below.
+		if (AT_CUBEMAP_PASS) {
+			col = mix(col, ground_color * (0.4 + 0.6 * horizon), smoothstep(0.0, -0.06, up));
+		}
+
+		COLOR = col;
+	}
 }

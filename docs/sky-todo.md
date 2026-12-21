@@ -39,10 +39,10 @@ against today's look, unit tests where there is logic.
    takes them from the transmittance; presets keep only non-physics
    (turbidity/haze amount, humidity, an artistic tint). Done when: golden
    hour lands near today's look or the difference is explained.
-4. [ ] **Transmittance and multiple-scattering LUTs on the GPU** (rebuilt
+4. [x] **Transmittance and multiple-scattering LUTs on the GPU** (rebuilt
    when the air changes). Parity test against the C# model. Done when:
    parity within a stated tolerance, cost measured.
-5. [ ] **Sky-view LUT per frame; `sky.gdshader` reads it** instead of the
+5. [x] **Sky-view LUT per frame; `sky.gdshader` reads it** instead of the
    hand-tuned gradient. Sun disk at the true 0.27° (a slider), limb
    darkening, transmittance colour. Keep the old sky behind a setting for
    comparison until the user signs off.

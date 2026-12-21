@@ -1,0 +1,196 @@
+// GLSL compute, not a Godot shader (the .gdshaderinc extension only keeps Godot from
+// importing it): AtmosphereLuts.cs assembles it with GdShaderGlsl, which inlines the shared
+// maths, and compiles it once per pass (PASS 1 transmittance, 2 multiple scattering, 3 sky view).
+// docs/hillaire-sky-plan.md steps 4-5; sebh's UnrealEngineSkyAtmosphere
+// (RenderSkyRayMarching.hlsl: TransmittanceLut, NewMultiScattCS, SkyViewLutPS).
+
+#include "res://shaders/atmosphere_maths.gdshaderinc"
+
+// AtmosphereLutKernels.ParamBlock.
+layout(set = 0, binding = 0, std140) uniform Params {
+	vec4 rayleigh;      // xyz scattering, w scale height
+	vec4 mie;           // scattering, extinction, scale height, g
+	vec4 ozone;         // xyz absorption, w centre height
+	vec4 misc;          // ozone half width, ground albedo, view radius (km), sun cos(zenith)
+	vec4 solar;         // xyz solar irradiance at the top (K·W × tint), the sky view's light
+} params;
+
+layout(set = 0, binding = 1, rgba16f) uniform restrict writeonly image2D out_lut;
+#if PASS >= 2
+layout(set = 0, binding = 2) uniform sampler2D transmittance_lut;
+#endif
+#if PASS >= 3
+layout(set = 0, binding = 3) uniform sampler2D multiscatter_lut;
+#endif
+
+AtmoAir air() {
+	return AtmoAir(params.rayleigh.xyz, params.rayleigh.w, params.mie.x, params.mie.y, params.mie.z, params.mie.w,
+			params.ozone.xyz, params.ozone.w, params.misc.x, params.misc.y);
+}
+
+#if PASS >= 2
+// Transmittance from a point (radius r) toward a direction at cos(zenith) mu; 0 below its horizon.
+vec3 transmittance_to(float r, float mu) {
+	return textureLod(transmittance_lut, atmo_transmittance_uv(r, mu), 0.0).rgb;
+}
+
+// The single-scattering march of a ray from `pos` along `dir` (unit), sebh's
+// IntegrateScatteredLuminance: light 1 from sun_dir, Frostbite's per-step integral.
+// mie_ray_phase false: the isotropic phase (the MS pass). ground: add the ground's bounce.
+// Returns the in-scatter; multi_scat_as_1: the scattering integral (sebh's MultiScatAs1).
+vec3 integrate(vec3 pos, vec3 dir, vec3 sun_dir, int steps, bool non_linear, bool mie_ray_phase, bool ground,
+		bool use_ms, out vec3 multi_scat_as_1) {
+	AtmoAir a = air();
+	multi_scat_as_1 = vec3(0.0);
+	float t_bottom = atmo_ray_sphere(pos, dir, ATMO_BOTTOM_KM);
+	float t_top = atmo_ray_sphere(pos, dir, ATMO_TOP_KM);
+	float t_max;
+	if (t_bottom < 0.0) {
+		if (t_top < 0.0) {
+			return vec3(0.0);
+		}
+		t_max = t_top;
+	} else {
+		t_max = t_top > 0.0 ? min(t_top, t_bottom) : t_bottom;
+	}
+	float cos_theta = dot(sun_dir, dir);
+	float mie_phase = atmo_mie_phase(a.mie_g, cos_theta);
+	float rayleigh_phase = atmo_rayleigh_phase(cos_theta);
+	const float uniform_phase = 1.0 / (4.0 * ATMO_PI);
+	vec3 L = vec3(0.0);
+	vec3 throughput = vec3(1.0);
+	float t = 0.0;
+	for (int s = 0; s < steps; s++) {
+		float dt;
+		if (non_linear) {
+			float t0 = float(s) / float(steps);
+			float t1 = float(s + 1) / float(steps);
+			t0 = t_max * t0 * t0;
+			t1 = t_max * t1 * t1;
+			// The segment's midpoint: sebh's 0.3 put the zenith 4.5 % over a 400-step
+			// reference (the samples sit low in each long segment, in denser air).
+			t = t0 + (t1 - t0) * 0.5;
+			dt = t1 - t0;
+		} else {
+			float new_t = t_max * (float(s) + 0.3) / float(steps);
+			dt = new_t - t;
+			t = new_t;
+		}
+		vec3 p = pos + t * dir;
+		float pr = length(p);
+		vec3 up = p / pr;
+		vec3 rayleigh;
+		float mie;
+		vec3 extinction;
+		atmo_medium(a, pr - ATMO_BOTTOM_KM, rayleigh, mie, extinction);
+		vec3 scattering = rayleigh + vec3(mie);
+		vec3 sample_t = exp(-extinction * dt);
+		float sun_mu = dot(sun_dir, up);
+		vec3 to_sun = transmittance_to(pr, sun_mu);
+		vec3 phase_scattering = mie_ray_phase ? vec3(mie * mie_phase) + rayleigh * rayleigh_phase : scattering * uniform_phase;
+		// The planet's shadow (sebh offsets the sphere by 0.01 km along up).
+		float earth = atmo_ray_sphere(p - up * 0.01, sun_dir, ATMO_BOTTOM_KM) >= 0.0 ? 0.0 : 1.0;
+		vec3 ms = vec3(0.0);
+#if PASS >= 3
+		if (use_ms) {
+			ms = textureLod(multiscatter_lut, atmo_multiscatter_uv(pr, sun_mu), 0.0).rgb;
+		}
+#endif
+		vec3 S = earth * to_sun * phase_scattering + ms * scattering;
+		vec3 safe_ext = max(extinction, vec3(1e-9));
+		multi_scat_as_1 += throughput * (scattering - scattering * sample_t) / safe_ext;
+		L += throughput * (S - S * sample_t) / safe_ext;
+		throughput *= sample_t;
+	}
+	if (ground && t_bottom > 0.0 && t_max == t_bottom) {
+		vec3 p = pos + t_bottom * dir;
+		float pr = length(p);
+		vec3 up = p / pr;
+		float sun_mu = dot(sun_dir, up);
+		L += transmittance_to(pr, sun_mu) * throughput * clamp(sun_mu, 0.0, 1.0) * a.ground_albedo / ATMO_PI;
+	}
+	return L;
+}
+#endif
+
+#if PASS == 1
+// 256 x 64, the u² midpoint rule of Atmosphere.Transmittance at 40 steps.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+void main() {
+	ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(texel, ivec2(ATMO_TRANSMITTANCE_SIZE)))) {
+		return;
+	}
+	vec2 uv = (vec2(texel) + 0.5) / ATMO_TRANSMITTANCE_SIZE;
+	float r;
+	float mu;
+	atmo_transmittance_params(uv, r, mu);
+	imageStore(out_lut, texel, vec4(atmo_transmittance_integral(air(), r, mu, 40), 1.0));
+}
+#endif
+
+#if PASS == 2
+// 32 x 32 workgroups of 64 threads: each thread one of 64 directions (8 x 8 on the sphere),
+// summed in shared memory (sebh NewMultiScattCS, Hillaire 2020 eq. 5-10).
+layout(local_size_x = 1, local_size_y = 1, local_size_z = 64) in;
+shared vec3 shared_ms[64];
+shared vec3 shared_l[64];
+void main() {
+	ivec2 texel = ivec2(gl_WorkGroupID.xy);
+	uint z = gl_LocalInvocationID.z;
+	vec2 uv = (vec2(texel) + 0.5) / ATMO_MULTISCATTER_SIZE;
+	uv = vec2(atmo_sub_uv_to_unit(uv.x, ATMO_MULTISCATTER_SIZE), atmo_sub_uv_to_unit(uv.y, ATMO_MULTISCATTER_SIZE));
+	float sun_cos = uv.x * 2.0 - 1.0;
+	vec3 sun_dir = vec3(0.0, sun_cos, sqrt(clamp(1.0 - sun_cos * sun_cos, 0.0, 1.0)));
+	float r = ATMO_BOTTOM_KM + clamp(uv.y + 0.01, 0.0, 1.0) * (ATMO_TOP_KM - ATMO_BOTTOM_KM - 0.01);
+	vec3 pos = vec3(0.0, r, 0.0);
+	float i = 0.5 + float(z / 8u);
+	float j = 0.5 + float(z % 8u);
+	float theta = 2.0 * ATMO_PI * i / 8.0;
+	float phi = acos(1.0 - 2.0 * j / 8.0);
+	vec3 dir = vec3(cos(theta) * sin(phi), cos(phi), sin(theta) * sin(phi));
+	vec3 ms_as_1;
+	vec3 L = integrate(pos, dir, sun_dir, 20, false, false, true, false, ms_as_1);
+	const float sphere = 4.0 * ATMO_PI;
+	shared_ms[z] = ms_as_1 * sphere / 64.0;
+	shared_l[z] = L * sphere / 64.0;
+	barrier();
+	for (uint half_count = 32u; half_count > 0u; half_count >>= 1u) {
+		if (z < half_count) {
+			shared_ms[z] += shared_ms[z + half_count];
+			shared_l[z] += shared_l[z + half_count];
+		}
+		barrier();
+	}
+	if (z == 0u) {
+		const float isotropic = 1.0 / sphere;
+		vec3 f_ms = shared_ms[0] * isotropic;
+		vec3 l2 = shared_l[0] * isotropic;
+		imageStore(out_lut, texel, vec4(l2 / (1.0 - f_ms), 1.0));
+	}
+}
+#endif
+
+#if PASS == 3
+// 192 x 108 at the camera's height, the sun in the x-y plane (azimuth 0), 30 steps
+// spaced t² (sebh's variable sample count, fixed here), single scattering plus the MS LUT.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+void main() {
+	ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(texel, ivec2(ATMO_SKYVIEW_SIZE)))) {
+		return;
+	}
+	vec2 uv = (vec2(texel) + 0.5) / ATMO_SKYVIEW_SIZE;
+	float r = params.misc.z;
+	float view_cos;
+	float light_cos;
+	atmo_skyview_params(uv, r, view_cos, light_cos);
+	float sun_cos = params.misc.w;
+	vec3 sun_dir = normalize(vec3(sqrt(clamp(1.0 - sun_cos * sun_cos, 0.0, 1.0)), sun_cos, 0.0));
+	float view_sin = sqrt(clamp(1.0 - view_cos * view_cos, 0.0, 1.0));
+	vec3 dir = vec3(view_sin * light_cos, view_cos, view_sin * sqrt(clamp(1.0 - light_cos * light_cos, 0.0, 1.0)));
+	vec3 ms_as_1;
+	vec3 L = integrate(vec3(0.0, r, 0.0), dir, sun_dir, 30, true, true, false, true, ms_as_1);
+	imageStore(out_lut, texel, vec4(L * params.solar.xyz, 1.0));
+}
+#endif

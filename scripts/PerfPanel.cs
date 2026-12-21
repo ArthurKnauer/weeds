@@ -127,7 +127,9 @@ public partial class PerfPanel : Control
 
         // The GPU-driven grass culls in compute before the viewport renders: count it too.
         double grassComputeMs = TimestampSpanMs(GrassGpuField.TimestampName);
-        double gpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(_viewport) + grassComputeMs;
+        // So do the physical sky's LUTs (AtmosphereLuts), when built this frame.
+        double atmosphereMs = TimestampSpanMs(AtmosphereLuts.AirTimestamp) + TimestampSpanMs(AtmosphereLuts.SkyViewTimestamp);
+        double gpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(_viewport) + grassComputeMs + atmosphereMs;
         // The real step: while time stands still (T, the bench) delta is 0.
         double frameMs = GameTime.Unscaled(delta) * 1000.0;
         double processMs = Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000.0;
@@ -145,7 +147,8 @@ public partial class PerfPanel : Control
         AccumulatePasses();
 
         _probe?.Tick(gpuMs);
-        _bench?.Tick(gpuMs, grassComputeMs, TimestampSpanMs(HzbEffect.TimestampName));
+        _bench?.Tick(gpuMs, grassComputeMs, TimestampSpanMs(HzbEffect.TimestampName),
+            TimestampSpanMs(AtmosphereLuts.AirTimestamp), TimestampSpanMs(AtmosphereLuts.SkyViewTimestamp));
 
         _windowAge += frameMs / 1000.0;
         if (_windowAge >= WindowSeconds)

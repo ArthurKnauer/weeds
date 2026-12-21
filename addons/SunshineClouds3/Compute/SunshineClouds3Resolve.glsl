@@ -55,6 +55,8 @@ layout(set = 0, binding = 11) uniform sampler3D scattering_texture;
 layout(set = 0, binding = 12) uniform sampler2D irradiance_texture;
 layout(set = 0, binding = 20) uniform sampler2D shadow_map;
 #include "SunshineClouds3Sky.glslinc"
+// Meadow patch (haze): the host's haze maths, shared with its scene shaders (plain GLSL).
+#include "../../../shaders/sky_haze.gdshaderinc"
 
 // atmosphere_aerial_perspective(), none without the atmosphere.
 vec3 aerial_perspective(vec3 ray_origin, vec3 ray_direction, float distance, float glow_scale, uvec4 glow_shadow, float glow_extent,
@@ -417,6 +419,12 @@ vec3 composite(vec3 color, vec3 ray_origin, vec3 ray_direction, float surface, f
 		vec3 transmittance;
 		vec3 in_scatter = aerial_perspective(ray_origin, ray_direction, distance_to_cloud, 1.0 - light_absorption, glow_shadow,
 				surface > 0.0 ? clamp(distance_to_cloud / surface, 1e-3, 1.0) : 1.0, transmittance);
+		// Meadow patch (haze): the host's haze between the camera and the cloud (its scene shaders give the ground the
+		// same), at the opacity-weighted cloud distance (after Tailfin's cloud-raymarch-shader.ts aerial perspective).
+		vec4 haze = haze_of(ray_direction * distance_to_cloud, ray_origin.y, params.haze_params, vec2(0.0),
+				params.haze_zenith.rgb, params.haze_horizon.rgb, params.haze_sunset.rgb, params.haze_zenith.w,
+				params.haze_sun.xyz, params.haze_glow.rgb);
+		cloud_color = mix(cloud_color, haze.rgb * light_absorption, haze.a);
 		color = color * background_visibility + cloud_color * transmittance + in_scatter * light_absorption;
 	}
 	return color;

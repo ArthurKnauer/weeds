@@ -71,18 +71,37 @@ public partial class TestRunner
     private static void CloudSkyLightMirrorsShaders()
     {
         // CloudSkyLight and VolumetricClouds3 copy these: a change here must go there too.
-        string common = FileAccess.GetFileAsString("res://shaders/sky_common.gdshaderinc");
+        // The sky's maths lives in sky_haze.gdshaderinc (shared by the sky, the scene's haze and the clouds' resolve).
+        string common = FileAccess.GetFileAsString("res://shaders/sky_haze.gdshaderinc");
         string sky = FileAccess.GetFileAsString("res://shaders/sky.gdshader");
         string resolve = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl");
         Check(common.Contains("pow(max(dot(normalize(dir.xz + vec2(1e-4)), normalize(sun_dir.xz + vec2(1e-4))), 0.0), 2.0)")
-            && common.Contains(FormattableString.Invariant($"sun_side * {CloudSkyLight.SunsetShare:0.0#}")), "sky_horizon() changed: update CloudSkyLight");
-        Check(common.Contains("pow(clamp(dir.y, 0.0, 1.0), sky_horizon_falloff)"), "sky_gradient() changed: update CloudSkyLight");
+            && common.Contains(FormattableString.Invariant($"sun_side * {CloudSkyLight.SunsetShare:0.0#}")), "sky_horizon_of() changed: update CloudSkyLight");
+        Check(common.Contains("pow(clamp(dir.y, 0.0, 1.0), falloff)"), "sky_gradient_of() changed: update CloudSkyLight");
         Vector3 w = CloudSkyLight.GlowWarm;
-        Check(sky.Contains(FormattableString.Invariant($"vec3 warm = vec3({w.X:0.0#}, {w.Y:0.0#}, {w.Z:0.0#})")), "the sun glow's tint changed: update CloudSkyLight.GlowWarm");
+        Check(common.Contains(FormattableString.Invariant($"const vec3 sky_glow_warm = vec3({w.X:0.0#}, {w.Y:0.0#}, {w.Z:0.0#})")), "the sun glow's tint changed: update CloudSkyLight.GlowWarm");
         string lobes = string.Join(" + ", CloudSkyLight.GlowLobes.Select(l => FormattableString.Invariant($"{l.Weight:0.0#} * pow(mu, {l.Power:0.0})")));
-        Check(sky.Contains($"sun_glow * ({lobes})"), $"the sun glow's lobes changed: update CloudSkyLight.GlowLobes ({lobes})");
+        Check(common.Contains($"return {lobes};"), $"the sun glow's lobes changed: update CloudSkyLight.GlowLobes ({lobes})");
+        Check(sky.Contains("sun_col * sky_glow_warm * sun_glow * sky_glow_lobes(mu)"), "the sky shader must take its glow from sky_haze.gdshaderinc");
         Vector3 f = VolumetricClouds3.FallbackSkyFraction;
         Check(resolve.Contains(FormattableString.Invariant($"vec3({f.X:0.0#}, {f.Y:0.0#}, {f.Z:0.0#})")), "SunshineClouds3's fallback sky light changed: update VolumetricClouds3.FallbackSkyFraction");
+    }
+
+    [Test("The clouds' resolve hazes with the scene's haze function and gets Haze.cs's values")]
+    private static void CloudHazeSharesSceneHaze()
+    {
+        // One haze function (sky_haze.gdshaderinc's haze_of()) for the ground, the plants and the clouds.
+        string resolve = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl");
+        string common = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Common.glslinc");
+        string addon = FileAccess.GetFileAsString("res://addons/SunshineClouds3/SunshineClouds3.gd");
+        string scene = FileAccess.GetFileAsString("res://shaders/haze.gdshaderinc");
+        Check(resolve.Contains("#include \"../../../shaders/sky_haze.gdshaderinc\"") && resolve.Contains("haze_of("), "the resolve must include and call haze_of()");
+        Check(scene.Contains("#include \"res://shaders/sky_common.gdshaderinc\"") && scene.Contains("haze_of("), "haze.gdshaderinc must call haze_of()");
+        // Params: six vec4s from 512 (24 floats, VolumetricClouds3.UpdateHaze), the buffer 608 bytes.
+        Check(common.Contains("vec4 haze_params; // 512") && common.Contains("vec4 haze_glow; // 592") && addon.Contains("const PARAMS_BYTES := 608")
+            && addon.Contains("for i in 24:"), "the haze's Params layout changed: update SunshineClouds3.gd and VolumetricClouds3.UpdateHaze");
+        foreach (string terrain in new[] { "terrain", "grass", "grass_cards", "boulder" })
+            Check(FileAccess.GetFileAsString($"res://shaders/{terrain}.gdshader").Contains("FOG = scene_haze("), $"{terrain}.gdshader must write the shared haze");
     }
 
     [Test("SunshineClouds3's ambient is our sky's light in scene units")]

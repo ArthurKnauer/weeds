@@ -32,6 +32,7 @@ global uniform vec3 player_position;
 #include "res://shaders/cloud_shadow.gdshaderinc"
 #include "res://shaders/debug_view.gdshaderinc"
 #include "res://shaders/glints.gdshaderinc"
+#include "res://shaders/haze.gdshaderinc"
 
 // How much lighter the far canopy looks lying flat (x 0.75; see grass_shading).
 uniform float wind_sheen = 0.7;
@@ -118,6 +119,8 @@ uniform float canopy_shadow_start = 20.0;
 uniform float canopy_shadow_end = 100.0;
 // Set on the caster only.
 instance uniform bool canopy_caster = false;
+// The fine grid (Terrain.cs): x = half its side (m), y = the far ring's node step (m); 0: no ring.
+instance uniform vec2 terrain_stitch = vec2(0.0);
 
 // Varyings are grouped into vectors (each varying takes a whole slot, and
 // Metal allows 31; see CLAUDE.md) and named through the defines below.
@@ -140,6 +143,22 @@ void vertex() {
 	// The vertices are grid nodes (Terrain.cs snaps the mesh to the grid), so
 	// near the player their heights are baked (WorldData.cs).
 	VERTEX.y = world_node_height(VERTEX.xz);
+	if (terrain_stitch.y > 0.0) {
+		// The grid's outer edge meets the far ring's coarser nodes: between two
+		// of them, an edge vertex takes the straight line the ring draws.
+		vec2 local = VERTEX.xz - MODEL_MATRIX[3].xz;
+		vec2 on_edge = step(vec2(terrain_stitch.x - 0.01), abs(local));
+		if (on_edge.x + on_edge.y > 0.0) {
+			vec2 along = on_edge.x > 0.0 ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+			float a = dot(local, along);
+			float a0 = floor(a / terrain_stitch.y + 1e-4) * terrain_stitch.y;
+			float f = (a - a0) / terrain_stitch.y;
+			if (f > 1e-3) {
+				vec2 p0 = VERTEX.xz + along * (a0 - a);
+				VERTEX.y = mix(world_node_height(p0), world_node_height(p0 + along * terrain_stitch.y), f);
+			}
+		}
+	}
 	if (canopy_caster) {
 		float fade = 1.0 - smoothstep(canopy_shadow_start, max(canopy_shadow_end, canopy_shadow_start + 1e-3),
 				length(VERTEX.xz - player_position.xz));
@@ -328,6 +347,9 @@ void fragment() {
 		SPECULAR = 0.0;
 		v_f0 = 0.0;
 	}
+#ifndef DEBUG_VIEW
+	FOG = scene_haze(VERTEX, INV_VIEW_MATRIX, CAMERA_POSITION_WORLD.y);
+#endif
 	DEBUG_VIEW_FRAGMENT(n);
 #endif
 }

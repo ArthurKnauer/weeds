@@ -98,3 +98,11 @@ Each is marked "Meadow patch" in the code.
   sets `shadow_keys_ready = 0`, so the map, in scene coordinates, is
   rendered anew (also fixes upstream's screen-space shadows after a shift).
   File: `SunshineClouds3.gd`. No cost.
+- **Haze** (2026-12-21, `docs/perf/2026-12-21-horizon-haze/`). The resolve's
+  `composite()` hazes the cloud light at the opacity-weighted cloud distance
+  with the host's `haze_of()`, included from `res://shaders/sky_haze.gdshaderinc`
+  (`#include "../../../shaders/sky_haze.gdshaderinc"`, plain GLSL).
+  `Compute/SunshineClouds3Common.glslinc`: six vec4s at 512-607 in Params
+  (`haze_params`, `haze_zenith`, `haze_horizon`, `haze_sunset`, `haze_sun`,
+  `haze_glow`); `SunshineClouds3.gd`: `PARAMS_BYTES` 512 -> 608 and
+  `meadow_haze` (24 floats, set by the host; empty = off) encoded at 512.

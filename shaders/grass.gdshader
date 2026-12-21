@@ -47,6 +47,7 @@ render_mode shadows_disabled;
 #include "res://shaders/grass_common.gdshaderinc"
 #include "res://shaders/grass_shading.gdshaderinc"
 #include "res://shaders/grass_blade.gdshaderinc"
+#include "res://shaders/haze.gdshaderinc"
 
 group_uniforms blade;
 // More blade uniforms (height, width, lean, near fade) and the clumping ones
@@ -275,6 +276,9 @@ void fragment() {
 	// would add tangent interpolants and a bent-normal sky reflection, faint
 	// at this f0 (docs/perf/2026-10-22-anisotropy-from-normal).
 	v_light_anisotropy = blade_anisotropy * (1.0 - v_far);
+#endif
+#ifndef DEBUG_VIEW
+	FOG = scene_haze(VERTEX, INV_VIEW_MATRIX, CAMERA_POSITION_WORLD.y);
 #endif
 	DEBUG_VIEW_FRAGMENT(s.plant_normal);
 #endif

@@ -198,6 +198,19 @@ StandardMaterial3D as a shader, no measurable cost:
 `docs/perf/2026-12-21-boulder-cloud-shadows/`); the include's header says
 how to give any other object the same.
 
+## Horizon haze
+
+Since 2026-12-21 the resolve hazes each cloud with the meadow's haze
+(Meadow patch): `haze_of()` from `shaders/sky_haze.gdshaderinc`, the same
+function the terrain, grass, cards and boulders write as `FOG`, at the
+opacity-weighted cloud distance. Its values (density from the environment's
+fog, scale height 60 m, the sky colours and the sun glow) come from
+`scripts/Haze.cs` through the global shader parameters;
+`VolumetricClouds3.UpdateHaze()` copies them into the addon's
+`meadow_haze` (Params 512-607). The haze thins with height, so a cloud
+overhead keeps its contrast while the deck near the horizon fades into the
+horizon colour. `docs/perf/2026-12-21-horizon-haze/notes.md`.
+
 ## Next
 
 In `docs/sky-todo.md` → "3. Clouds": the remaining Tailfin ideas (a lighting cache, `docs/clouds3-lighting-cache.md`).

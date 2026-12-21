@@ -114,9 +114,8 @@ void sky() {
 	// The horizon turns warm only in the sun's half of the sky (at dusk too).
 	vec3 horizon = sky_horizon(dir, solar_dir);
 	vec3 col = sky_gradient(dir, horizon);
-	vec3 warm = vec3(1.0, 0.62, 0.32);
 	if (!moonlit) {
-		col += sun_col * warm * sun_glow * (0.05 * pow(mu, 4.0) + 0.25 * pow(mu, 24.0) + 0.6 * pow(mu, 400.0));
+		col += sun_col * sky_glow_warm * sun_glow * sky_glow_lobes(mu);
 	}
 	// Stars and the moon; the stars fade near the horizon.
 	if (sky_night > 0.0 && up > 0.0) {

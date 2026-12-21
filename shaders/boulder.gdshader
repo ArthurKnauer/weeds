@@ -14,6 +14,7 @@ global uniform vec3 sun_direction;
 global uniform float occlusion_depth;
 #include "res://shaders/canopy_light.gdshaderinc"
 #include "res://shaders/cloud_shadow.gdshaderinc"
+#include "res://shaders/haze.gdshaderinc"
 
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform sampler2D texture_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -63,6 +64,7 @@ void fragment() {
 	NORMAL_MAP = triplanar_texture(texture_normal, uv1_power_normal, uv1_triplanar_pos).rgb;
 	NORMAL_MAP_DEPTH = normal_scale;
 	v_cloud_sun = cloud_sun((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	FOG = scene_haze(VERTEX, INV_VIEW_MATRIX, CAMERA_POSITION_WORLD.y);
 }
 
 void light() {

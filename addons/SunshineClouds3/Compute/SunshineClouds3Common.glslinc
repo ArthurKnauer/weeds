@@ -10,7 +10,7 @@ layout(set = 0, binding = 1) uniform sampler2D depth_texture;
 // Must match SunshineClouds3.gd's MAX_DIRECTIONAL_LIGHTS (at most 32, one bit each).
 #define MAX_DIRECTIONAL_LIGHTS 4
 
-// std140, 512 bytes, written every frame by SunshineClouds3.gd at the offsets noted here.
+// std140, 608 bytes (Meadow patch (haze): was 512), written every frame by SunshineClouds3.gd at the offsets noted here.
 layout(set = 0, binding = 3, std140) uniform Params {
 	// Per frame.
 	mat4 inv_projection; // 0
@@ -61,6 +61,13 @@ layout(set = 0, binding = 3, std140) uniform Params {
 	// Per light: direction to it (xyz), how much its disc covers what's behind it (w: energy, max 1);
 	// weight (rgb: colour * energy, 1 = the atmosphere's own sun), unused (w).
 	vec4 atmosphere_lights[MAX_DIRECTIONAL_LIGHTS * 2]; // 384
+	// Meadow patch (haze): the host's aerial-perspective haze, haze_of()'s arguments (sky_haze.gdshaderinc).
+	vec4 haze_params; // 512, density (1/m), scale height (m), base height (scene y), on (1) / off (0)
+	vec4 haze_zenith; // 528, w = the sky's horizon falloff
+	vec4 haze_horizon; // 544
+	vec4 haze_sunset; // 560
+	vec4 haze_sun; // 576, towards the light warming the sky
+	vec4 haze_glow; // 592
 } params;
 
 // Must match SunshineClouds3.gd's MAX_LAYERS.

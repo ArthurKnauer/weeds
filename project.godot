@@ -196,6 +196,22 @@ sky_night={
 "type": "float",
 "value": 0.0
 }
+haze_params={
+"type": "vec4",
+"value": Vector4(0.0016, 60, 0, 1)
+}
+haze_mist={
+"type": "vec2",
+"value": Vector2(-4, 0.005)
+}
+haze_glow={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+haze_sun={
+"type": "vec3",
+"value": Vector3(0.454, 0.242, -0.858)
+}
 moon_direction={
 "type": "vec3",
 "value": Vector3(-0.454, -0.242, 0.858)

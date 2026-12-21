@@ -88,6 +88,23 @@ Roughly in order; each step is usable on its own.
   group): clouds-on grass 0.535 -> 0.515 ms, clouds off unchanged (0.49).
   The cards (`grass_cards.gdshader`) still read per pixel.
   `docs/perf/2026-12-21-cloud-shadow-per-blade/notes.md`.
+- [x] **Horizon haze shared by ground, plants and clouds; terrain to 2.4 km**
+  (2026-12-21, Tailfin comparison item 1): `haze_of()` in
+  `shaders/sky_haze.gdshaderinc`, one file for the scene shaders (`FOG`)
+  and the cloud resolve; parameters from `scripts/Haze.cs`. Frame +0.024 ms
+  (clouds off), +0.048 (on); `docs/perf/2026-12-21-horizon-haze/notes.md`.
+  Left: per-channel extinction, skybox/reflection clouds.
+- [ ] **Tailfin comparison follow-ups** (`docs/clouds3-tailfin-comparison.md`,
+  2026-12-21; in this order after the haze):
+  - [ ] Blue-noise ray jitter (golden-ratio per frame) instead of PCG white noise.
+  - [ ] Longer steps as the ray grows opaque, exit at T < ~0.02 (check backlit rims).
+  - [ ] Skip detail noise in cloud cores (check for flat cores).
+  - [ ] Lower interlace while the camera turns (costs +0.9–2 ms while turning).
+  - [ ] Second tier: empty-space probes with step-back, coarse-hit re-march
+    only when dense, octave warping, varying cloud base, untiled coverage,
+    low-sun base-to-top tint, shafts from the cloud-shadow map.
+  - [ ] Sun light on a coarse grid (= the lighting cache): side-by-side look
+    and cost against the sun march, with screenshots.
 - [ ] **SunshineClouds3: improvements from Tailfin.** Tailfin
   (https://github.com/felixpy/tailfin, MIT, three.js WebGPU, read on
   2026-12-19) has the best real-time cloud lighting we found; its cloud code

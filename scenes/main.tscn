@@ -40,6 +40,7 @@
 [ext_resource type="Script" uid="uid://dguk2irc23tf4" path="res://scripts/Clouds.cs" id="42_clouds_mode"]
 [ext_resource type="Texture2D" uid="uid://by4mqqueleqoy" path="res://assets/moon/moon.png" id="47_moon"]
 [ext_resource type="Script" path="res://scripts/Bloom.cs" id="48_bloom"]
+[ext_resource type="Script" path="res://scripts/Haze.cs" id="49_haze"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -295,6 +296,12 @@ Camera = NodePath("../Player/Head/Camera3D")
 Sun = NodePath("../Sun")
 CanopyShadow = NodePath("../Sun/CanopySun")
 
+[node name="Haze" type="Node" parent="." unique_id=1508267433 node_paths=PackedStringArray("Camera", "Sun", "CanopyShadow")]
+script = ExtResource("49_haze")
+Camera = NodePath("../Player/Head/Camera3D")
+Sun = NodePath("../Sun")
+CanopyShadow = NodePath("../Sun/CanopySun")
+
 [node name="Wind" type="Node" parent="." unique_id=99258230]
 script = ExtResource("1_wind")
 Noise = SubResource("Tex_wind")
@@ -367,7 +374,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.73, 0)
 [node name="Camera3D" type="Camera3D" parent="Player/Head" unique_id=763192931]
 current = true
 fov = 72.0
-far = 900.0
+far = 3600.0
 
 [node name="MotionBlur" type="Node3D" parent="Player/Head/Camera3D" unique_id=841339785 node_paths=PackedStringArray("Camera")]
 script = ExtResource("27_motion_blur")

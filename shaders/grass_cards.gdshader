@@ -17,6 +17,7 @@ group_uniforms;
 #define CANOPY_OWN_DRY_GROWTH
 #include "res://shaders/grass_common.gdshaderinc"
 #include "res://shaders/grass_shading.gdshaderinc"
+#include "res://shaders/haze.gdshaderinc"
 
 group_uniforms card;
 uniform sampler2D strips : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -229,6 +230,9 @@ void fragment() {
 	GrassShading s = grass_shading(grass_light_at_fraction(t), cn, v_field_normal, v_far, view, roughness, transmit, v_dist);
 	GRASS_SHADING_OUTPUT(s, col);
 	GRASS_CLOUD_SUN;
+#ifndef DEBUG_VIEW
+	FOG = scene_haze(VERTEX, INV_VIEW_MATRIX, CAMERA_POSITION_WORLD.y);
+#endif
 	DEBUG_VIEW_FRAGMENT(s.plant_normal);
 }
 

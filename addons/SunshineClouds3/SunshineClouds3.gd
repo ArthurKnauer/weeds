@@ -19,7 +19,7 @@ const DRAW_SHADER_PATHS := [SHADER_PATH, RESOLVE_SHADER_PATH, ATMOSPHERE_PRECOMP
 const MAX_SAMPLE_POINTS := 32
 const SAMPLE_BUFFER_BYTES := MAX_SAMPLE_POINTS * 16
 const SHADOW_BYTES := 208
-const PARAMS_BYTES := 512
+const PARAMS_BYTES := 608 # Meadow patch (haze): was 512, the haze fields follow at 512.
 ## Cosine to the vertical below which a light is left out of the atmosphere: Bruneton's mu_s_min
 ## (102 degrees, end of twilight) less 0.03 for points up to ~200 km away, where the vertical has tilted.
 const ATMOSPHERE_LIGHT_MIN_MU := -0.238
@@ -123,6 +123,10 @@ const SET_INPUT_COUNT := 9 + VIEW_TEXTURES
 ## Forward glow of backlit cloud (FableFlight's cloud_glow): a silver lining at thin edges and a glow through thick
 ## cloud towards the sun. 0 = off.
 @export_range(0.0, 4.0, 0.01, "or_greater") var backlit_glow : float = 0.15
+## Meadow patch (haze): the host's aerial-perspective haze on the clouds (its sky_haze.gdshaderinc's haze_of(),
+## included by the resolve), 24 floats in Params' order from 512: params (density 1/m, scale height m, base height
+## scene y, on), zenith (rgb, horizon falloff), horizon, sunset, towards the sun, glow. Empty: no haze.
+var meadow_haze := PackedFloat32Array()
 @export_subgroup("Fallback Light")
 ## Fallback is just what's used when no lights are assigned to the driver.
 @export_range(-90.0, 90.0, 0.1, "degrees") var fallback_light_elevation : float = 50.0
@@ -2224,6 +2228,9 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		params_bytes.encode_float(368, ground_color.r)
 		params_bytes.encode_float(372, ground_color.g)
 		params_bytes.encode_float(376, ground_color.b)
+		# Meadow patch (haze): params.w (on) stays 0 without the host's values.
+		for i in 24:
+			params_bytes.encode_float(512 + i * 4, meadow_haze[i] if meadow_haze.size() == 24 else 0.0)
 		rd.buffer_update(params_buffer, 0, PARAMS_BYTES, params_bytes)
 
 		var color_layer := buffers.get_color_layer(view, msaa)

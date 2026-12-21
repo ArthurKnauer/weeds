@@ -247,6 +247,7 @@ public sealed class VolumetricClouds3
         UpdateWind();
         _lightSettings!.Set("energy_multiplier", energyMultiplier);
         UpdateSkyLight(sunColor, sunEnergy);
+        UpdateHaze();
         CloudShadows.Update(_effect!, MeadowShadows);
     }
 
@@ -303,6 +304,33 @@ public sealed class VolumetricClouds3
             (_lastAmbient, _lastGround, _lastEnergy) = (ambient, ground, energy);
         }
     }
+
+    /// <summary>The meadow's haze (<see cref="Haze"/>'s global shader parameters, the sky's colours) for the
+    /// resolve's haze_of() (Meadow patch, its <c>meadow_haze</c>), so far clouds fade as the far ground does.</summary>
+    private void UpdateHaze()
+    {
+        _haze ??= new float[24];
+        _hazeNext ??= new float[24];
+        Vector4 p = ShaderGlobals.Get(Haze.ParamsGlobal).AsVector4();
+        Vector3 zenith = ShaderGlobals.Get(ZenithGlobal).AsVector3(), horizon = ShaderGlobals.Get(HorizonGlobal).AsVector3(),
+            sunset = ShaderGlobals.Get(SunsetGlobal).AsVector3(), sun = ShaderGlobals.Get(Haze.SunGlobal).AsVector3(),
+            glow = ShaderGlobals.Get(Haze.GlowGlobal).AsVector3();
+        float falloff = ShaderGlobals.Get(FalloffGlobal).AsSingle();
+        float[] v = _hazeNext;
+        (v[0], v[1], v[2], v[3]) = (p.X, p.Y, p.Z, p.W);
+        (v[4], v[5], v[6], v[7]) = (zenith.X, zenith.Y, zenith.Z, falloff);
+        (v[8], v[9], v[10]) = (horizon.X, horizon.Y, horizon.Z);
+        (v[12], v[13], v[14]) = (sunset.X, sunset.Y, sunset.Z);
+        (v[16], v[17], v[18]) = (sun.X, sun.Y, sun.Z);
+        (v[20], v[21], v[22]) = (glow.X, glow.Y, glow.Z);
+        if (System.MemoryExtensions.SequenceEqual<float>(v, _haze))
+            return;
+        (_haze, _hazeNext) = (_hazeNext, _haze);
+        _effect!.Set(MeadowHaze, _haze);
+    }
+
+    private float[]? _haze, _hazeNext;
+    private static readonly StringName MeadowHaze = "meadow_haze";
 
     /// <summary>The meadow's albedo if the sky material can't be read: its ground_color's default.</summary>
     private static readonly Color DefaultGroundAlbedo = new Color(0.32f, 0.34f, 0.26f).SrgbToLinear();

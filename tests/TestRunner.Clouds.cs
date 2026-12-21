@@ -140,24 +140,6 @@ public partial class TestRunner
         Check(total <= photoSlots, $"bands place {total} clouds, shader holds {photoSlots} besides the tower");
     }
 
-    [Test("Volumetric cloud rows name settings of the vendored addon")]
-    private static void VolumetricRowsNameAddonSettings()
-    {
-        // Guards updates of addons/SunshineClouds2: a renamed setting would silently do nothing.
-        var names = new HashSet<string>();
-        foreach (string path in new[] { Clouds.EffectScript, Clouds.DriverScript })
-            foreach (Godot.Collections.Dictionary property in GD.Load<Script>(path).GetScriptPropertyList())
-                names.Add(property["name"].AsString());
-        string prefix = GameTuningPanel.VolumetricScheme + ":";
-        var rows = GameTuningSpec().PlacedPaths.Where(p => p.StartsWith(prefix)).ToList();
-        Check(rows.Count > 0, "no volumetric cloud rows");
-        foreach (string row in rows)
-        {
-            string property = row[prefix.Length..];
-            Check(property == Clouds.LightSteps || names.Contains(property), $"'{property}' is not a setting of SunshineClouds2's effect or driver");
-        }
-    }
-
     [Test("SunshineClouds3 settings we change name properties of the vendored addon")]
     private static void Volumetric3DefaultsNameAddonSettings()
     {
@@ -258,28 +240,6 @@ public partial class TestRunner
         Check(VolumetricClouds3.ParseValue("false") is Variant b && b.VariantType == Variant.Type.Bool && !b.AsBool(), "false must be a flag");
         Check(VolumetricClouds3.ParseValue("#ff8000") is Variant c && c.VariantType == Variant.Type.Color && c.AsColor().IsEqualApprox(new Color(1f, 128f / 255f, 0f)), "#ff8000 must be a colour");
         Check(VolumetricClouds3.ParseValue("soft") == null, "a word must not parse");
-    }
-
-    [Test("Volumetric cloud settings default to the addon's, bar ours")]
-    private static void VolumetricSettingsDefaults()
-    {
-        var clouds = new Clouds();
-        try
-        {
-            Variant addon = GD.Load<Script>(Clouds.EffectScript).GetPropertyDefaultValue("clouds_coverage");
-            Check(addon.VariantType == Variant.Type.Float, "the addon script must give its default coverage");
-            Check(TuningKit.TuningValues.EqualApprox(clouds.GetVolumetric("clouds_coverage"), addon), "coverage must default to the addon's");
-            Check(TuningKit.TuningValues.EqualApprox(clouds.GetVolumetric("atmospheric_density"), 0f), "its own atmosphere must default to off");
-            Check(TuningKit.TuningValues.EqualApprox(clouds.GetVolumetric("fog_effect_ground"), 0f), "its ground haze must default to off");
-            Check(clouds.GetVolumetric(Clouds.LightSteps).AsDouble() >= 1.0, "light steps need a default");
-            clouds.SetVolumetric("clouds_coverage", 0.5);
-            Check(TuningKit.TuningValues.EqualApprox(clouds.GetVolumetric("clouds_coverage"), 0.5f), "a set value must be kept before the clouds exist");
-            Check(TuningKit.TuningValues.EqualApprox(clouds.VolumetricDefault("clouds_coverage"), addon), "setting must not move the default");
-        }
-        finally
-        {
-            clouds.Free();
-        }
     }
 
     [Test("Six-way sun lands in the card's frame")]

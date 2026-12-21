@@ -10,7 +10,6 @@ namespace Meadow;
 /// and what the addon cannot know:
 /// <list type="bullet">
 /// <item>"global:" values go through <see cref="ShaderGlobals"/>, which keeps their linear copies;</item>
-/// <item>"volumetric:" values are SunshineClouds2's settings (<see cref="Clouds.GetVolumetric"/>);</item>
 /// <item>"clouds3:" values are SunshineClouds3's, keys as in <see cref="VolumetricClouds3.Set"/>;</item>
 /// <item>"limiter:" values are the roughness limiter's (<see cref="RoughnessLimiter"/>);</item>
 /// <item>the fog and sky colours and the valley mist default to the current lighting preset's;</item>
@@ -31,7 +30,7 @@ public partial class GameTuningPanel : TuningPanel
     /// <summary>Path prefix of the environment's properties.</summary>
     public const string Environment = "WorldEnvironment:environment:";
     public const string GrassMaterial = "Grass:GrassMaterial", FlowerMaterial = "Flowers:GrassMaterial", TerrainMaterial = "Terrain:TerrainMaterial";
-    public const string VolumetricScheme = "volumetric", Clouds3Scheme = "clouds3", LimiterScheme = "limiter";
+    public const string Clouds3Scheme = "clouds3", LimiterScheme = "limiter";
 
     /// <summary>Terrain uniforms a node sets: <see cref="CanopyShadow.FadeEnd"/> (a row of its own) and the wind
     /// and trample views (keys 2 and 0, <see cref="AppCommands"/>).</summary>
@@ -68,7 +67,6 @@ public partial class GameTuningPanel : TuningPanel
         Persist = PlayerSettings.Persist;
 
         AddScheme("global", Global);
-        AddScheme(VolumetricScheme, Volumetric);
         AddScheme(Clouds3Scheme, Clouds3);
         AddScheme(LimiterScheme, Limiter);
         foreach (string property in LightingPreset.EnvironmentProperties)
@@ -121,21 +119,6 @@ public partial class GameTuningPanel : TuningPanel
             Type = ShaderGlobals.ProjectValue(name).VariantType,
             CopyHeading = "; project.godot [shader_globals]",
             CopyKey = name,
-        };
-    }
-
-    /// <summary>Tunable while another cloud mode shows; they apply once the volumetric clouds are made.</summary>
-    private TuningBinding? Volumetric(string property)
-    {
-        Variant @default = Clouds.VolumetricDefault(property);
-        if (@default.VariantType == Variant.Type.Nil)
-            return null;
-        return new TuningBinding(() => Clouds.GetVolumetric(property), v => Clouds.SetVolumetric(property, v))
-        {
-            Default = () => Clouds.VolumetricDefault(property),
-            Type = @default.VariantType,
-            CopyHeading = "; Clouds node: SunshineClouds2 settings (Clouds.SetVolumetric)",
-            CopyKey = property,
         };
     }
 

@@ -8,10 +8,9 @@ namespace Meadow;
 /// <summary>
 /// SunshineClouds3 (<c>addons/SunshineClouds3</c>, vendored; our patches in its VENDOR.md): its
 /// driver node and compositor effect, made on first use by <see cref="Clouds"/>
-/// for <see cref="CloudMode.Volumetric3"/>. Being evaluated against
-/// SunshineClouds2 (<c>docs/volumetric-clouds.md</c>).
+/// for <see cref="CloudMode.Volumetric3"/>.
 ///
-/// As with SunshineClouds2, the effect goes into the camera's compositor (Godot
+/// The effect goes into the camera's compositor (Godot
 /// uses it instead of the WorldEnvironment's), and each frame the driver gets
 /// the floating origin and the whole sun's energy (the sun is split in two
 /// lights, <see cref="CanopyShadow"/>; the clouds track one).
@@ -47,7 +46,7 @@ public sealed class VolumetricClouds3
     /// Our sky (sky.gdshader) is the atmosphere and the sky light, so its own
     /// atmosphere and skybox are off; our lighting presets own the sun's colour;
     /// its projector shadows need an engine build with light projectors, so the
-    /// shadows are screen space; the clouds drift as SunshineClouds2's do. A quarter
+    /// shadows are screen space; the clouds drift along our wind. A quarter
     /// of the sky light reaches a cloud sample past the cloud above it (the ambient
     /// that ignores density, mixed in), as from the side: a cloud's base then gets sky
     /// light, not only ground bounce (Tailfin's floor on its sky visibility is about

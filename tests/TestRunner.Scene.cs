@@ -400,9 +400,9 @@ public partial class TestRunner
     }
 
     /// <summary>Samplers that are deliberately left empty (their hint default is wanted).</summary>
-    /// <summary>Samplers a material may leave empty: the cloud noise, and the card
+    /// <summary>Samplers a material may leave empty: the card
     /// material maps (read only with use_material_maps).</summary>
-    private static readonly HashSet<string> OptionalSamplers = new() { "cloud_noise", "strips_normal", "strips_material" };
+    private static readonly HashSet<string> OptionalSamplers = new() { "strips_normal", "strips_material" };
 
     /// <summary>
     /// The editor drops shader parameters it cannot match, e.g. when it saves the

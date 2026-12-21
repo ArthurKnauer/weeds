@@ -6,7 +6,8 @@ namespace Meadow;
 /// <summary>Which clouds the sky shows (<see cref="Clouds.Mode"/>).</summary>
 public enum CloudMode
 {
-    /// <summary>The sky shader's clouds: photographed cards and the noise layer (<see cref="CloudField"/>).</summary>
+    /// <summary>Were the photographed cards (removed); kept so the numbers of saved modes stay
+    /// as they were. Shows a clear sky.</summary>
     Photo,
     /// <summary>Was SunshineClouds2 (removed); kept so the numbers of saved modes stay as
     /// they were. Shows a clear sky.</summary>
@@ -22,12 +23,11 @@ public enum CloudMode
 /// <summary>
 /// Picks the cloud system, so each can be compared with the others or left
 /// out: one mode is shown, the others draw and cost nothing.
-/// `-- --clouds=photo|volumetric3|none` picks one at startup;
+/// `-- --clouds=volumetric3|none` picks one at startup;
 /// `-- --volumetric3=…` sets SunshineClouds3's settings (<see cref="VolumetricClouds3"/>).
 /// </summary>
 public partial class Clouds : Node
 {
-    [Export] public CloudField Photo { get; set; } = null!;
     /// <summary>Its compositor gets the volumetric clouds' effect.</summary>
     [Export] public Camera3D Camera { get; set; } = null!;
     /// <summary>The light the volumetric clouds are lit by.</summary>
@@ -71,7 +71,6 @@ public partial class Clouds : Node
         }
         if (CommandLine.Value("--volumetric3") is string settings3)
             _volumetric3.SetFromCommandLine(settings3);
-        Photo.Sun = Sun;
         Apply();
     }
 
@@ -91,7 +90,6 @@ public partial class Clouds : Node
 
     private void Apply()
     {
-        Photo.Shown = _mode == CloudMode.Photo;
         bool volumetric3 = _mode == CloudMode.Volumetric3;
         if (volumetric3 && !_volumetric3.Created)
             _volumetric3.Create(this, Camera, Sun);

@@ -6,8 +6,7 @@ namespace Meadow;
 /// <summary>
 /// Shading debug views (P steps through them, Shift+P back, Ctrl+P to the scene;
 /// settings menu → Debug): one part of the plants', the ground's and the fade ball's shading
-/// at a time (shaders/debug_view.gdshaderinc), or of the clouds' (the sky's
-/// <see cref="SkyViews"/>). Each view swaps their
+/// at a time (shaders/debug_view.gdshaderinc). Each view swaps their
 /// materials to a shader variant compiled with its define
 /// (<see cref="ShaderVariants"/>; the first switch to a view compiles it, a
 /// short hitch), so the scene view runs the unchanged shaders at no cost.
@@ -36,15 +35,6 @@ public partial class ShadingView : Node
     /// less, 0.5 grey equal, white 4 x or more; the rest dark blue. Bend: as
     /// drawn, over its limit (1.25), the room a stronger wind still has: black
     /// upright to white at 0.9 of it, pink at 0.95, red at the limit; the rest dark blue.
-    /// Cloud light: the light on the six-way towers by where it comes from, past
-    /// the other towers' shadows: the sun from behind red, from the front blue,
-    /// from the side, above or below green; the skylight grey; clouds that are
-    /// not relit dim brown, the rest dark grey (sky.gdshader). Cloud shadow depth:
-    /// on the towers, how far towards the sun the tower shading them is, by hue
-    /// (0 km red, 5 yellow, 10 green, 15 cyan, 20+ blue), dark where the sun ray
-    /// passes a gap in it, striped where the shadow is still fading in
-    /// (<see cref="CloudField.TowerShadowFadeIn"/>); dark
-    /// grey with nothing towards the sun.
     /// </summary>
     public static readonly (string Name, string? Define)[] Views =
     {
@@ -64,14 +54,7 @@ public partial class ShadingView : Node
         ("tuft stiffness", "DEBUG_VIEW_TUFT_STIFFNESS"),
         ("sway frequency", "DEBUG_VIEW_SWAY_FREQUENCY"),
         ("bend", "DEBUG_VIEW_BEND"),
-        ("cloud light", "DEBUG_VIEW_CLOUD_LIGHT"),
-        ("cloud shadow depth", "DEBUG_VIEW_CLOUD_SHADOW_DEPTH"),
     };
-
-    /// <summary>Views of the clouds: they swap the sky's shader too, and show the sky
-    /// as the background. The other views leave the sky as it is (a sky variant
-    /// compiles slowly).</summary>
-    public static readonly string[] SkyViews = { "DEBUG_VIEW_CLOUD_LIGHT", "DEBUG_VIEW_CLOUD_SHADOW_DEPTH" };
 
     // The blade views by their blade_view value (1 to 4, mirrored by the
     // BLADE_VIEW_* constants in grass_blade.gdshaderinc): the grass compute
@@ -139,16 +122,6 @@ public partial class ShadingView : Node
             if (bladeView != 0 || System.Array.IndexOf(BladeViewDefines, from) >= 0)
                 material.SetShaderParameter(BladeViewParam, bladeView);
         }
-        bool skyFrom = System.Array.IndexOf(SkyViews, from) >= 0, skyTo = System.Array.IndexOf(SkyViews, to) >= 0;
-        if ((skyFrom || skyTo) && SceneEnvironment()?.Sky?.SkyMaterial is ShaderMaterial { Shader: Shader sky } skyMaterial)
-        {
-            if (skyFrom)
-                sky = ShaderVariants.Without(sky, from!);
-            if (skyTo)
-                sky = ShaderVariants.With(sky, to!);
-            skyMaterial.Shader = sky;
-        }
-
         if (from == null)
         {
             _cameraEnvironment = Camera.Environment;
@@ -160,8 +133,6 @@ public partial class ShadingView : Node
             Camera.Environment = _cameraEnvironment;
             Camera.CullMask |= SceneryLayer;
         }
-        if (to != null && Camera.Environment is Environment env)
-            env.BackgroundMode = skyTo ? Environment.BGMode.Sky : Environment.BGMode.Color;
         Current = index;
     }
 

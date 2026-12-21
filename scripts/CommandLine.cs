@@ -11,15 +11,7 @@ namespace Meadow;
 /// <list type="bullet">
 /// <item>`--pos=X,Z`, `--yaw=DEG`, `--pitch=DEG`: start pose in world metres and degrees (<see cref="PlayerController"/>).</item>
 /// <item>`--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>
-/// <item>`--clouds=photo|volumetric|none`: which clouds the sky shows (<see cref="Clouds"/>).</item>
-/// <item>`--tower-bearing=DEG`: compass bearing of the relit cloud tower, 0 north, 90 east (<see cref="CloudField.TowerBearing"/>).</item>
-/// <item>`--tower-skylight=X`: multiplies the tower's skylight (<see cref="CloudField.TowerSkylight"/>).</item>
-/// <item>`--tower-card=res://….json`: another six-way card for the tower (<see cref="CloudField.TowerPath"/>).</item>
-/// <item>`--tower-count=N`, `--tower-shadows=on|off`: relit towers, and whether they shade each other
-/// (<see cref="CloudField.TowerCount"/>, <see cref="CloudField.TowerShadows"/>); `--tower-shadow-culling=off`:
-/// each tower tests every other one for shadows, not only the listed ones (<see cref="CloudField.TowerShadowCulling"/>);
-/// `--tower-shadow-softness=M`: the shadows' blur in metres (<see cref="CloudField.TowerShadowSoftness"/>);
-/// `--tower-shadow-fade-in=M`: how far towards the sun a shadow builds up (<see cref="CloudField.TowerShadowFadeIn"/>).</item>
+/// <item>`--clouds=volumetric3|none`: which clouds the sky shows (<see cref="Clouds"/>).</item>
 /// <item>`--msaa=4x`, `--screen-aa=smaa`, `--render-scale=1.5`: start with this antialiasing (<see cref="Antialiasing"/>).</item>
 /// <item>`--vrs=off|2x1|1x2|2x2|turning`: variable-rate shading mode (<see cref="ShadingRate"/>).</item>
 /// <item>`--windowed`: stay in a 1600x900 window instead of going fullscreen; the engine's

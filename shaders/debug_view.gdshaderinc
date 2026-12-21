@@ -16,7 +16,7 @@
 #ifndef DEBUG_VIEW_GDSHADERINC
 #define DEBUG_VIEW_GDSHADERINC
 
-#if defined(DEBUG_VIEW_ALBEDO) || defined(DEBUG_VIEW_NORMAL) || defined(DEBUG_VIEW_PLANT_NORMAL) || defined(DEBUG_VIEW_ROUGHNESS) || defined(DEBUG_VIEW_SPECULAR) || defined(DEBUG_VIEW_AO) || defined(DEBUG_VIEW_EMISSION) || defined(DEBUG_VIEW_GLINTS) || defined(DEBUG_VIEW_TUFTS) || defined(DEBUG_VIEW_TUFT_STIFFNESS) || defined(DEBUG_VIEW_SWAY_FREQUENCY) || defined(DEBUG_VIEW_BEND) || defined(DEBUG_VIEW_CLOUD_LIGHT) || defined(DEBUG_VIEW_CLOUD_SHADOW_DEPTH)
+#if defined(DEBUG_VIEW_ALBEDO) || defined(DEBUG_VIEW_NORMAL) || defined(DEBUG_VIEW_PLANT_NORMAL) || defined(DEBUG_VIEW_ROUGHNESS) || defined(DEBUG_VIEW_SPECULAR) || defined(DEBUG_VIEW_AO) || defined(DEBUG_VIEW_EMISSION) || defined(DEBUG_VIEW_GLINTS) || defined(DEBUG_VIEW_TUFTS) || defined(DEBUG_VIEW_TUFT_STIFFNESS) || defined(DEBUG_VIEW_SWAY_FREQUENCY) || defined(DEBUG_VIEW_BEND)
 #define DEBUG_VIEW_DATA
 #endif
 
@@ -72,9 +72,6 @@ vec3 debug_view_direction(vec3 n) {
 #endif
 #endif
 #define DEBUG_VIEW_VALUE(plant_n) debug_view_raw(DEBUG_VIEW_BLADE_COLOR)
-#elif defined(DEBUG_VIEW_CLOUD_LIGHT) || defined(DEBUG_VIEW_CLOUD_SHADOW_DEPTH)
-// The view is the sky's (sky.gdshader): the plants and the ground dark grey.
-#define DEBUG_VIEW_VALUE(plant_n) debug_view_raw(vec3(0.12))
 #endif
 
 // The end of fragment(). Specular 0 also takes the sky's reflection (Godot's

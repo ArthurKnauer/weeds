@@ -27,7 +27,7 @@ public partial class PerfPanel : Control
     [Export] public GpuParticles3D Motes { get; set; } = null!;
     [Export] public DirectionalLight3D Sun { get; set; } = null!;
     [Export] public WorldEnvironment WorldEnvironment { get; set; } = null!;
-    [Export] public CloudField Clouds { get; set; } = null!;
+    [Export] public Clouds Clouds { get; set; } = null!;
     /// <summary>Optional: the bench measures the canopy shadow too when set.</summary>
     [Export] public CanopyShadow? CanopyShadow { get; set; }
     /// <summary>Optional: the bench and the per-feature costs include the wind simulation when set.</summary>
@@ -274,14 +274,10 @@ public partial class PerfPanel : Control
                     env.ReflectedLightSource = reflected;
                 }));
 
-            features.Add(new GpuCostProbe.Feature("Photo clouds",
-                () => Clouds.CloudsVisible = false,
-                () => Clouds.CloudsVisible = true));
-
-            bool tower = false;
-            features.Add(new GpuCostProbe.Feature("Relit tower (six-way)",
-                () => { tower = Clouds.TowerVisible; Clouds.TowerVisible = false; },
-                () => Clouds.TowerVisible = tower));
+            CloudMode clouds = CloudMode.Volumetric3;
+            features.Add(new GpuCostProbe.Feature("Clouds (SunshineClouds3)",
+                () => { clouds = Clouds.Mode; Clouds.Mode = CloudMode.None; },
+                () => Clouds.Mode = clouds));
 
             bool glow = false, adjustment = false;
             features.Add(new GpuCostProbe.Feature("Post FX (glow, adjust)",

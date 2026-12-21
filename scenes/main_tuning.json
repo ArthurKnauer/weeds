@@ -407,8 +407,7 @@
         {
           "title": "Clouds",
           "rows": [
-            { "label": "clouds", "path": "Clouds:Mode", "tooltip": "which clouds the sky shows; the others cost nothing (--clouds=)" },
-            { "label": "photo cards", "path": "Clouds/Photo:PhotoCardsVisible", "tooltip": "the photo clouds; off: only the relit towers" }
+            { "label": "clouds", "path": "Clouds:Mode", "tooltip": "which clouds the sky shows; the others cost nothing (--clouds=)" }
           ]
         },
         {
@@ -460,30 +459,6 @@
             { "label": "base noise size (m)", "path": "clouds3:layer.noise_scale", "min": 1000, "max": 100000, "step": 10, "tooltip": "size of the cloud shapes" },
             { "label": "base (m)", "path": "clouds3:layer.cloud_floor", "min": 0, "max": 10000, "step": 10, "tooltip": "height of the cloud bases" },
             { "label": "tops (m)", "path": "clouds3:layer.cloud_ceiling", "min": 500, "max": 20000, "step": 10, "tooltip": "height of the highest tops" }
-          ]
-        },
-        {
-          "title": "Relit tower (six-way card, with the photo clouds)",
-          "rows": [
-            { "label": "on", "path": "Clouds/Photo:TowerVisible", "tooltip": "a cumulonimbus baked from six sun directions, relit by the sun" },
-            { "label": "bearing (°, 0 north, 90 east)", "path": "Clouds/Photo:TowerBearing", "min": 0, "max": 360, "step": 1, "tooltip": "compass bearing from the viewer; the sun's bearing puts it against the sun (silver lining)" },
-            { "label": "distance (m)", "path": "Clouds/Photo:TowerDistance", "min": 10000, "max": 120000, "step": 500, "tooltip": "horizontal distance from the viewer" },
-            { "label": "size (× the baked cloud)", "path": "Clouds/Photo:TowerScale", "min": 0.25, "max": 5, "step": 0.05, "tooltip": "the card's size; 1: as baked, 10.9 km wide, 9.6 km tall" },
-            { "label": "sunlight", "path": "Clouds/Photo:TowerSunlight", "min": 0, "max": 3, "step": 0.01, "tooltip": "multiplies the baked sunlight (1: as baked)" },
-            { "label": "skylight", "path": "Clouds/Photo:TowerSkylight", "min": 0, "max": 2, "step": 0.01, "tooltip": "multiplies the skylight on the tower (1: as a Cycles sky-only render)" },
-            { "label": "skylight from the sky bake", "path": "Clouds/Photo:TowerDirectionalSky", "tooltip": "skylight from the baked sky-only render (lobes, bright top, darker base); off: a flat skylight times the opacity" }
-          ]
-        },
-        {
-          "title": "More towers (scattered around the first, shading each other)",
-          "rows": [
-            { "label": "towers (1: only the first)", "path": "Clouds/Photo:TowerCount", "tooltip": "the first tower and copies scattered around it at random bearings, distances, sizes, half of them mirrored" },
-            { "label": "seed", "path": "Clouds/Photo:TowerSeed", "min": 0, "max": 100, "step": 1, "tooltip": "seed of the scattered towers" },
-            { "label": "shadows on each other", "path": "Clouds/Photo:TowerShadows", "tooltip": "a tower's sunlight is dimmed where another stands between it and the sun: no silver lining in another cloud's shadow" },
-            { "label": "shadow softness (m)", "path": "Clouds/Photo:TowerShadowSoftness", "min": 0, "max": 3000, "step": 50, "tooltip": "blur of the shadows, for the clouds' depth (the cards are flat)" },
-            { "label": "shadow size (× the tower)", "path": "Clouds/Photo:TowerShadowScale", "min": 0.25, "max": 4, "step": 0.05, "tooltip": "size of the shadows: each tower's outline scaled about its centre as it casts its shadow; 1: the tower's own size" },
-            { "label": "shadow fade-in (m)", "path": "Clouds/Photo:TowerShadowFadeIn", "min": 0, "max": 10000, "step": 50, "tooltip": "metres towards the sun from a tower's flat plane over which its shadow builds up, so the plane cutting another tower leaves no straight line; clouds are nearly opaque within a few hundred metres" },
-            { "label": "only listed towers cast shadows (optimisation)", "path": "Clouds/Photo:TowerShadowCulling", "tooltip": "each tower tests only the towers listed as able to shade it (CardShadow.Occluders); off: every other tower, for comparison (should look the same)" }
           ]
         }
       ]

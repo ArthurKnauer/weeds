@@ -110,7 +110,7 @@ public partial class Boulders : Node3D, IGround, IObstacles
             return;
         _layout = NewLayout();
         _shapes = new BoulderMesh.Shape[_layout.Variants];
-        StandardMaterial3D material = BoulderMesh.Material();
+        ShaderMaterial material = BoulderMesh.Material();
         for (int i = 0; i < _shapes.Length; i++)
         {
             _shapes[i] = BoulderMesh.Create(Seed + i);

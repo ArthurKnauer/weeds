@@ -1,6 +1,23 @@
 // Cloud shadows on the meadow: the share of the direct sun the clouds let
-// through to a ground point, for the sun term of the terrain, grass and
-// flowers (multiplied into ATTENUATION in their light()).
+// through to a world point, for the sun term of the terrain, grass, flowers
+// and boulders (multiplied into ATTENUATION in their light()).
+//
+// Any other lit object gets the shadows the same way (shaders/boulder.gdshader
+// is the plain example; a StandardMaterial3D must first become a shader,
+// e.g. the one Godot generates for it):
+//   1. #include this file, and canopy_light.gdshaderinc for Godot's own direct
+//      term (declare `global uniform vec3 sun_direction;` and
+//      `global uniform float occlusion_depth;` before it, unless
+//      grass_canopy.gdshaderinc is included).
+//   2. A varying float v_cloud_sun, set in fragment() per pixel:
+//      v_cloud_sun = cloud_sun((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+//      (or per vertex in vertex() for large, smooth surfaces, as the terrain).
+//   3. A light() that calls canopy_light(...) with
+//      ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_cloud_sun : 1.0): only the sun
+//      is dimmed, the sky light (ambient) stays. A custom light() replaces
+//      Godot's whole direct term, hence canopy_light.
+// Without clouds cloud_sun() is 1 behind a uniform branch: the object looks
+// as without it.
 //
 // The map is SunshineClouds3's own sun-space shadow map (Meadow patch
 // "meadow shadows", scripts/CloudShadows.cs): the sun's transmittance

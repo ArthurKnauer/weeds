@@ -133,20 +133,21 @@ public static class BoulderMesh
         return new Shape(importer.GetMesh(), aabb.Size.Y / width, TopMap.Bake(positions, indices, TopResolution));
     }
 
-    /// <summary>Grey stone with a fine grain (triplanar noise albedo and normals), mottled by the vertex colours.</summary>
-    public static StandardMaterial3D Material() => new()
+    /// <summary>Grey stone with a fine grain (triplanar noise albedo and normals), mottled by the vertex
+    /// colours, dimmed in the clouds' shadow (shaders/boulder.gdshader: the StandardMaterial3D it was,
+    /// plus cloud_sun() in its light()).</summary>
+    public static ShaderMaterial Material()
     {
-        VertexColorUseAsAlbedo = true,
-        AlbedoColor = new Color(0.52f, 0.52f, 0.51f),
-        AlbedoTexture = Grain(false),
-        NormalEnabled = true,
-        NormalTexture = Grain(true),
-        NormalScale = 0.6f,
-        Roughness = 0.88f,
-        Uv1Triplanar = true,
-        Uv1Scale = new Vector3(1.7f, 1.7f, 1.7f),
-        TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
-    };
+        var material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/boulder.gdshader") };
+        material.SetShaderParameter("albedo", new Color(0.52f, 0.52f, 0.51f));
+        material.SetShaderParameter("texture_albedo", Grain(false));
+        material.SetShaderParameter("texture_normal", Grain(true));
+        material.SetShaderParameter("normal_scale", 0.6f);
+        material.SetShaderParameter("roughness", 0.88f);
+        material.SetShaderParameter("specular", 0.5f);
+        material.SetShaderParameter("uv1_scale", new Vector3(1.7f, 1.7f, 1.7f));
+        return material;
+    }
 
     private static NoiseTexture2D Grain(bool normalMap) => new()
     {

@@ -192,8 +192,11 @@ Cost (RX 6800, 1600x900, `--bench=5 --bench-quick`, two runs each): clouds
 off, the grass +0.006 ms and the frame without grass +0.004 ms (a uniform
 branch, `cloud_shadow_on` 0); clouds on, the frame with grass unchanged
 (4.086 → 4.08): the grass costs 0.028 ms more (one texture read per
-fragment), the resolve 0.03 ms less (no screen-space shadows). Boulders
-(StandardMaterial3D) get no cloud shadow now.
+fragment), the resolve 0.03 ms less (no screen-space shadows). The
+boulders have them too (`shaders/boulder.gdshader`, their former
+StandardMaterial3D as a shader, no measurable cost:
+`docs/perf/2026-12-21-boulder-cloud-shadows/`); the include's header says
+how to give any other object the same.
 
 ## Next
 

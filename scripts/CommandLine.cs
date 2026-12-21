@@ -9,7 +9,7 @@ namespace Meadow;
 /// (`godot --path . -- --bench=5`); keep this list and the README's debug args in step.
 ///
 /// <list type="bullet">
-/// <item>`--pos=X,Z`, `--yaw=DEG`, `--pitch=DEG`: start pose in world metres and degrees (<see cref="PlayerController"/>).</item>
+/// <item>`--pos=X,Z`, `--yaw=DEG`, `--pitch=DEG`: start pose in world metres and degrees; `--height=M` starts flying M m above the ground (<see cref="PlayerController"/>).</item>
 /// <item>`--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>
 /// <item>`--clouds=on|none`: show the clouds in a bench (also `volumetric3`), or hide them in any run (<see cref="Clouds"/>).</item>
 /// <item>`--msaa=4x`, `--screen-aa=smaa`, `--render-scale=1.5`: start with this antialiasing (<see cref="Antialiasing"/>).</item>

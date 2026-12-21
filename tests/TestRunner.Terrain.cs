@@ -314,6 +314,39 @@ public partial class TestRunner
         }
     }
 
+    [Test("Far ring faces up like the terrain grid and splits cells the same way")]
+    private static void TerrainRingWinding()
+    {
+        // Godot culls back faces: the ring must wind as the PlaneMesh grid does
+        // (wound the other way it is culled and the ground beyond the grid vanishes).
+        static float Facing(Vector3[] v, int[] idx, int t) =>
+            (v[idx[t + 1]] - v[idx[t]]).Cross(v[idx[t + 2]] - v[idx[t]]).Y;
+        var grid = Terrain.CreateMesh(12f, 4).GetMeshArrays();
+        Vector3[] gv = grid[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        int[] gi = grid[(int)Mesh.ArrayType.Index].AsInt32Array();
+        float gridSign = Mathf.Sign(Facing(gv, gi, 0));
+        Check(gridSign != 0f, "grid triangle is degenerate");
+
+        const float step = 3f;
+        var ring = Terrain.CreateRingMesh(8 * step, 4 * step, step).SurfaceGetArrays(0);
+        Vector3[] rv = ring[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        int[] ri = ring[(int)Mesh.ArrayType.Index].AsInt32Array();
+        Check(ri.Length == (64 - 16) * 6, $"expected two triangles per ring cell, got {ri.Length / 3}");
+        for (int t = 0; t < ri.Length; t += 3)
+        {
+            Check(Mathf.Sign(Facing(rv, ri, t)) == gridSign, $"ring triangle {t / 3} winds against the grid");
+            Vector3 centroid = (rv[ri[t]] + rv[ri[t + 1]] + rv[ri[t + 2]]) / 3f;
+            Vector2 cell = new(Mathf.Floor(centroid.X / step), Mathf.Floor(centroid.Z / step));
+            float side = (centroid.X / step - cell.X) + (centroid.Z / step - cell.Y) - 1f;
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 v = rv[ri[t + k]];
+                float vertexSide = (v.X / step - cell.X) + (v.Z / step - cell.Y) - 1f;
+                Check(vertexSide * side >= -1e-4f, $"ring triangle {t / 3} crosses the (0, 1)-(1, 0) diagonal of its cell");
+            }
+        }
+    }
+
     [Test("GPU world_sample reads the baked world data")]
     private async Task WorldDataParity()
     {

@@ -85,7 +85,7 @@ public partial class Terrain : MeshInstance3D, IGround
 
     /// <summary>A flat square ring centred on the node, nodes every <paramref name="step"/> m: outer side
     /// <paramref name="size"/>, a hole of side <paramref name="hole"/> (both multiples of 2 × step).
-    /// Wound clockwise seen from above (Godot's front faces), facing up.</summary>
+    /// Wound as PlaneMesh is (Godot culls the other side), facing up; cells split along b-c as the grid.</summary>
     public static ArrayMesh CreateRingMesh(float size, float hole, float step)
     {
         int n = Mathf.RoundToInt(size / step);
@@ -105,7 +105,7 @@ public partial class Terrain : MeshInstance3D, IGround
                 if (x >= holeFrom && x < holeTo && z >= holeFrom && z < holeTo)
                     continue;
                 int a = z * (n + 1) + x, b = a + 1, c = a + n + 1, d = c + 1;
-                indices.AddRange(new[] { a, c, b, b, c, d });
+                indices.AddRange(new[] { a, b, c, b, d, c });
             }
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);

@@ -8,45 +8,59 @@ Sky, sun, clouds and time of day, kept apart from the grass list
 
 Roughly in order; each step is usable on its own.
 
-## 1. One atmosphere drives everything
+## 1. One atmosphere drives everything (Hillaire 2020)
 
-- [ ] **Read the reference code first**: voithos'
-  godot-precomputed-atmosphere (Godot 4.4, compute LUTs, compositor aerial
-  perspective) and Hillaire's `UnrealEngineSkyAtmosphere`. Note what maps
-  onto our compute setup (`GrassGpuField.cs`, `HzbEffect.cs`) and where
-  the LUTs would live (global shader textures, like the canopy data).
-- [ ] **Atmosphere model on the CPU, tested.** A C# `Atmosphere` (Rayleigh,
-  Mie, ozone, planet radius; Earth defaults) with the transmittance along a
-  ray by numerical integration. Unit tests: the sun's colour at 60°, 10°,
-  2° and 0° elevation against values from Bruneton's or Hillaire's
-  reference (or the Prague model via the `colour` library), and its
-  monotonic reddening. This gives the sun colour and energy without a
-  GPU readback.
-- [ ] **Sun colour and energy from the atmosphere**, not the preset.
-  `SceneSettings.ApplySun` takes them from the transmittance; the presets
-  keep only what is not physics (haze amount, an artistic tint). Check:
-  noon, golden hour and sunset screenshots; golden hour should land near
-  today's look (`docs/visual/`), or the difference gets explained.
-- [ ] **Hillaire LUTs on the GPU**: transmittance and multiple scattering
-  (when the atmosphere changes), sky view (per frame), as compute passes.
-  Parity test: the transmittance LUT against the C# model.
-- [ ] **Sky shader reads the sky-view LUT** instead of the gradient. The
-  sun disk gets the true 0.27° radius (a slider; keep ours as an option),
-  limb darkening, and the transmittance colour. Bench, screenshots.
-- [ ] **The grass's sky light follows**: `sky_common.gdshaderinc`'s
-  `sky_gradient` (used by the fuzz) reads the same LUT, so grass and sky
-  still match from one source. Or fit the three gradient colours from the
-  LUT each frame on the CPU, which keeps the grass shaders as they are:
-  try that first and compare.
-- [ ] **Fog and haze from the atmosphere**: `fog_light_color` from the LUT's
-  horizon in-scattering toward the sun, density from the Mie amount. Later
-  replace Godot's fog with Hillaire's aerial perspective volume (a 32³
-  froxel texture sampled in the terrain, grass and flower shaders, or a
-  compositor effect as voithos does): then far hills turn blue at noon and
-  orange toward the sunset.
-- [ ] **Exposure over the day**: a curve of exposure over sun elevation
-  (deterministic for bench and screenshots), so noon isn't blown out and
-  twilight isn't black. Compare with Godot's auto exposure.
+Decided 2026-12-21: make the sky physical before more haze or cloud look
+work; Hillaire's small per-frame LUTs, not Bruneton (clean at the horizon
+from the ground, the air can change every frame, aerial perspective with
+cloud shadows built in). Bruneton stays in the addon as a look reference
+(`docs/visual/2026-12-21-bruneton-sky/`). Each step: bench as a perf
+change, screenshots noon / golden hour / sunset / horizon / `--height=150`
+against today's look, unit tests where there is logic.
+
+1. [ ] **Read the reference code** (research only, no Godot runs):
+   voithos' godot-precomputed-atmosphere (Godot 4 compute LUTs, compositor
+   aerial perspective) and sebh's UnrealEngineSkyAtmosphere. Write
+   `docs/hillaire-sky-plan.md`: the LUTs, their sizes and update rates,
+   where each lives in our code (compute like `GrassGpuField.cs` /
+   `HzbEffect.cs`, results as global shader textures), units against our
+   relative units, and the order of the steps below. Done when: the plan
+   names files and passes for every step.
+2. [ ] **`Atmosphere` model in C#, tested.** Rayleigh, Mie, ozone, planet
+   radius (one value, shared with the clouds' curvature R); transmittance
+   by numerical integration. Unit tests: the sun's colour at 60°, 10°, 2°,
+   0° against Bruneton/Hillaire reference values, monotonic reddening.
+   Done when: tests pass.
+3. [ ] **Sun colour and energy from the atmosphere.** `SceneSettings.ApplySun`
+   takes them from the transmittance; presets keep only non-physics
+   (turbidity/haze amount, humidity, an artistic tint). Done when: golden
+   hour lands near today's look or the difference is explained.
+4. [ ] **Transmittance and multiple-scattering LUTs on the GPU** (rebuilt
+   when the air changes). Parity test against the C# model. Done when:
+   parity within a stated tolerance, cost measured.
+5. [ ] **Sky-view LUT per frame; `sky.gdshader` reads it** instead of the
+   hand-tuned gradient. Sun disk at the true 0.27° (a slider), limb
+   darkening, transmittance colour. Keep the old sky behind a setting for
+   comparison until the user signs off.
+6. [ ] **Everything lit by the sky follows**: the grass's sky light
+   (`sky_common.gdshaderinc` / `sky_gradient`; first try fitting the
+   gradient colours from the LUT on the CPU), the radiance cubemap /
+   ambient, and the clouds' ambient (`CloudSkyLight`) and sun colour. Done
+   when: grass, clouds and sky come from one source (test or parity check).
+7. [ ] **Aerial perspective volume** (32³ froxels over the view, per frame)
+   replaces the maths inside `haze_of()` (`shaders/sky_haze.gdshaderinc`):
+   per-channel extinction (far hills blue at noon, orange at sunset),
+   real height fall-off (air ~8 km, particles ~1.2 km) instead of 60 m,
+   valley mist / inversion layer as a preset parameter. All users of
+   `haze_of()` (terrain, far ring, grass, flowers, boulders, cloud
+   resolve) follow; also the reflection clouds, motes, fade ball. Replaces
+   cloud to-dos 3–5.
+8. [ ] **Cloud shadows in the aerial perspective** (light shafts): sample
+   the cloud-shadow map while building the froxels. Replaces cloud to-do 9.
+9. [ ] **Weather parameters**: turbidity, humidity (whiter, denser haze),
+   smoke tint as preset and F7 values, changing smoothly at run time.
+10. [ ] **Exposure over the day**: a deterministic curve over sun
+   elevation; compare with Godot's auto exposure.
 
 ## 2. Time of day
 

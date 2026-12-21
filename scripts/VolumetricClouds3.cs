@@ -57,6 +57,9 @@ public sealed class VolumetricClouds3
         ["atmosphere_enabled"] = false,
         ["skybox_enabled"] = false,
         ["cloud_shadow_mode"] = 1,
+        // Long evening cloud shadows: full strength down to ~10° sun height; below it the shadow
+        // march (capped) and the stretched map texels would show (docs/perf/2026-12-21-cloud-shadow-low-sun).
+        ["cloud_shadow_horizon_fade"] = 10f,
         [LightPrefix + "drive_light_color"] = false,
         [DriverPrefix + "iterate_wind_in_game"] = true,
         // Coverage drifts with the base noise (the addon's 2x made the clouds boil);

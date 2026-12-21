@@ -309,3 +309,26 @@ at most 0.52 ms, minus its own fetches and update (*est.* 0.1–0.25 ms):
 long sun path (step 6: long shadows between towers at low sun) and the
 cloud-shadow map (step 7). The estimate table above is kept as written
 and is superseded by these numbers.
+
+## Prototype result (2026-12-21)
+
+**Built (off by default):** `--volumetric3=light_cache=true` (Meadow patch
+"light grid"). It is a single near grid, 256 × 256 × 64 R16F over ±20 km ×
+the layers, baked whole each frame. It keeps today's 2 km path, with the
+march's first full-detail step plus one trilinear fetch. Numbers, images
+and the look comparison are in `docs/perf/2026-12-21-clouds3-light-grid/`.
+
+- **Sun march now:** 0.456 ms (3 samples).
+- **Bake:** 0.115 ms a frame when done whole.
+- **Lookup:** saves only 0.067 ms, because the 3D fetch is expensive.
+- **Branch while off:** +0.018 ms.
+- **Net, rebaking every frame:** +0.048 ms. With amortisation it would be
+  about −0.06 ms. `shadow_samples=2`: −0.15 ms.
+
+**Look:** the grid can't be told from the march at noon, backlit or side
+light. Wisp self-shadowing is kept by the fine first step. There are no grid
+artifacts. `shadow_samples=2` washes out sunlit tops at noon.
+
+**Conclusion:** not a speed-up at our sample counts. Its only remaining
+value is the long sun path (step 6) and the shadow map (step 7). The grid is
+in place to try those.

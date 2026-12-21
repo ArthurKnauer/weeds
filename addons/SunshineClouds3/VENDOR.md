@@ -113,3 +113,11 @@ Each is marked "Meadow patch" in the code.
   Constants `ADAPTIVE_STEP_OPACITY`, `ADAPTIVE_STEP_MAX`, `OPAQUE_EXIT` in
   `Compute/SunshineClouds3Raymarch.glsl`. Saves ~0.65 ms of the default
   clouds; the image moves by under 1 % in a few px.
+- **Light grid** (prototype, `light_cache`, off by default): the first
+  directional light's sun march past its first step can come from a
+  256×256×64 R16F world-aligned grid of optical depth around the camera.
+  The grid is baked by compute (the new `light_cache` shader version, every
+  `light_cache_update_interval` frames). Changes: Params grows to 640 bytes
+  (`light_cache_origin`, `light_cache_span`), raymarch binding 36, bake
+  image binding 37, `SET_INPUT_COUNT` + 1. Measured in
+  docs/perf/2026-12-21-clouds3-light-grid/.

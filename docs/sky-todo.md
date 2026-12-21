@@ -104,8 +104,12 @@ Roughly in order; each step is usable on its own.
   - [ ] Second tier: empty-space probes with step-back, coarse-hit re-march
     only when dense, octave warping, varying cloud base, untiled coverage,
     low-sun base-to-top tint, shafts from the cloud-shadow map.
-  - [ ] Sun light on a coarse grid (= the lighting cache): side-by-side look
-    and cost against the sun march, with screenshots.
+  - [x] Sun light on a coarse grid (= the lighting cache): prototype built,
+    off by default (`light_cache`). It looks the same as the march, and
+    `shadow_samples=2` is worse at noon. Cost: +0.05 ms baked every frame,
+    about −0.06 ms if amortised, so not a speed-up. Left open: a long sun
+    path from the grid for low-sun shadows
+    (`docs/perf/2026-12-21-clouds3-light-grid/`).
 - [ ] **SunshineClouds3: improvements from Tailfin.** Tailfin
   (https://github.com/felixpy/tailfin, MIT, three.js WebGPU, read on
   2026-12-19) has the best real-time cloud lighting we found; its cloud code

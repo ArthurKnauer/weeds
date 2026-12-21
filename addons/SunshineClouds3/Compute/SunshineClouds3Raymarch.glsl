@@ -12,6 +12,7 @@ raymarch_msaa_heightmap = "#define RAYMARCH\n#define MSAA\n#define HEIGHTMAP";
 shadow_map_heightmap = "#define SHADOW_MAP\n#define HEIGHTMAP";
 skybox_heightmap = "#define SKYBOX\n#define HEIGHTMAP";
 sample_points_heightmap = "#define SAMPLE_POINTS\n#define HEIGHTMAP";
+light_cache = "#define LIGHT_CACHE_BAKE";
 
 #[compute]
 #version 450
@@ -398,6 +399,12 @@ float light_transmittance(vec3 p, vec3 direction, float max_distance, float laye
 	return exp(-optical_depth);
 }
 
+// Meadow patch (light grid): the light grid's texture coordinates of p (x, z, y order).
+vec3 light_cache_uvw(vec3 p) {
+	vec3 local = (p - params.light_cache_origin.xyz) / params.light_cache_span.xyz;
+	return local.xzy;
+}
+
 // Ambient at a cloud sample as a fraction of the sky's: x = sky (ambient_color), y = ground (ground_color).
 // Density-aware (Hillaire 2016): isotropic sky and ground light through the cloud between the sample and the top or
 // bottom of its layers, at the sample's extinction. The profile ambient is all sky.
@@ -452,6 +459,8 @@ layout(rgba16f, set = 0, binding = 27) uniform restrict writeonly image2D curren
 // distance, a = ground ambient.
 layout(set = 0, binding = 16) uniform sampler2D history_texture;
 layout(set = 0, binding = 17) uniform sampler2D history_b_texture;
+// Meadow patch (light grid): optical depth towards the first directional light, from its first step on.
+layout(set = 0, binding = 36) uniform sampler3D light_cache_texture;
 
 #include "atmosphere/AtmosphereHeader.glslinc"
 #include "atmosphere/AtmosphereDefinitions.glslinc"
@@ -638,8 +647,19 @@ void main() {
 		vec3 light_energy = vec3(0.0);
 		for (int l = 0; l < lights.directional_count; l++) {
 			vec4 light = lights.directional[l * 2];
-			float attenuated_light = light_transmittance(p, light.xyz, params.light_march_distance, layers_floor, layers_ceiling, light_jitter,
-					int(lights.directional[l * 2 + 1].w), light.w);
+			int light_steps = int(lights.directional[l * 2 + 1].w);
+			float attenuated_light;
+			// Meadow patch (light grid): inside the grid, the march's first step here, the rest from the grid.
+			vec3 cache_uvw = light_cache_uvw(p);
+			if (l == 0 && params.light_cache_origin.w > 0.0 && light_steps >= 2 && all(greaterThanEqual(cache_uvw, vec3(0.0)))
+					&& all(lessThanEqual(cache_uvw, vec3(1.0)))) {
+				float unused_profile, unused_height, unused_coverage;
+				float first_depth = sample_density(p + light.xyz * (light.w * light_jitter), false, unused_profile, unused_height, unused_coverage) * light.w;
+				attenuated_light = exp(-(first_depth + textureLod(light_cache_texture, cache_uvw, 0.0).r));
+			} else {
+				attenuated_light = light_transmittance(p, light.xyz, params.light_march_distance, layers_floor, layers_ceiling, light_jitter,
+						light_steps, light.w);
+			}
 			// Golden ratio step so neighbouring light rays along this view ray don't share an offset.
 			light_jitter = fract(light_jitter + 0.61803398875);
 			vec3 transmittance = lights.atmosphere_enabled ? GetTransmittanceToSun(ATMOSPHERE, transmittance_texture, r, dot(point, light.xyz) / r) : vec3(1.0);
@@ -1012,5 +1032,52 @@ void main() {
 	}
 #endif
 	sample_points[index].w = density;
+}
+#endif
+
+#ifdef LIGHT_CACHE_BAKE
+// Meadow patch (light grid): each voxel's optical depth towards the first directional light, as the view's sun march
+// past its first step: the remaining steps (growing from first * growth), at their midpoints, with the voxel's width as
+// the footprint (the detail noise fades out, as Tailfin's coarse field).
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+layout(r16f, set = 0, binding = 37) uniform restrict writeonly image3D light_cache_image;
+
+void main() {
+	ivec3 id = ivec3(gl_GlobalInvocationID);
+	ivec3 size = imageSize(light_cache_image);
+	if (any(greaterThanEqual(id, size))) {
+		return;
+	}
+	profile_size = vec2(textureSize(profile_texture, 0));
+	noise_texels = float(textureSize(noise_texture, 0).x);
+	sample_footprint = params.light_cache_span.w;
+	vec3 local = (vec3(id) + 0.5) / vec3(size);
+	vec3 p = params.light_cache_origin.xyz + local.xzy * params.light_cache_span.xyz;
+	float layers_floor = 1e30;
+	float layers_ceiling = -1e30;
+	for (int l = 0; l < LAYER_COUNT; l++) {
+		layers_floor = min(layers_floor, cloud_layers.layers[l].cloud_floor);
+		layers_ceiling = max(layers_ceiling, LAYER_CEILING(l));
+	}
+	vec4 light = lights.directional[0];
+	int steps = int(lights.directional[1].w);
+	float optical_depth = 0.0;
+	vec2 span;
+	vec2 unused_span;
+	if (lights.directional_count > 0 && steps >= 2
+			&& clip_to_layer(p, light.xyz, layers_floor, layers_ceiling, params.light_march_distance, span, unused_span)) {
+		effector_mask = 0u;
+		float t = span.x + light.w;
+		float step_length = light.w * params.light_step_growth;
+		for (int i = 1; i < steps && t < span.y; i++) {
+			float dt = min(step_length, span.y - t);
+			float unused_profile, unused_height, unused_coverage;
+			optical_depth += sample_density(p + light.xyz * (t + dt * 0.5), false, unused_profile, unused_height, unused_coverage) * dt;
+			t += dt;
+			step_length *= params.light_step_growth;
+		}
+	}
+	imageStore(light_cache_image, id, vec4(optical_depth));
 }
 #endif

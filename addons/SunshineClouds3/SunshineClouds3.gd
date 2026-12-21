@@ -19,7 +19,10 @@ const DRAW_SHADER_PATHS := [SHADER_PATH, RESOLVE_SHADER_PATH, ATMOSPHERE_PRECOMP
 const MAX_SAMPLE_POINTS := 32
 const SAMPLE_BUFFER_BYTES := MAX_SAMPLE_POINTS * 16
 const SHADOW_BYTES := 208
-const PARAMS_BYTES := 608 # Meadow patch (haze): was 512, the haze fields follow at 512.
+const PARAMS_BYTES := 640 # Meadow patch (haze): was 512, the haze fields follow at 512; (light grid) 608-639.
+# Meadow patch (light grid): voxels and the span they cover (m; y = from the layers' floor to their ceiling).
+const LIGHT_CACHE_SIZE := Vector3i(256, 256, 64)
+const LIGHT_CACHE_SPAN := 40960.0
 ## Cosine to the vertical below which a light is left out of the atmosphere: Bruneton's mu_s_min
 ## (102 degrees, end of twilight) less 0.03 for points up to ~200 km away, where the vertical has tilted.
 const ATMOSPHERE_LIGHT_MIN_MU := -0.238
@@ -66,7 +69,7 @@ const MAX_OZONE_NUMBER_DENSITY := 300.0 * 2.687e20 / 15000.0
 const BUFFERS_CONTEXT := &"SunshineClouds3"
 const VIEW_TEXTURE_NAMES : Array[StringName] = [&"history_0", &"history_1", &"raymarch", &"raymarch_b", &"history_b_0", &"history_b_1"]
 const VIEW_TEXTURES := 6
-const SET_INPUT_COUNT := 9 + VIEW_TEXTURES
+const SET_INPUT_COUNT := 10 + VIEW_TEXTURES # Meadow patch (light grid): was 9 +, the grid is the last.
 
 
 @export_group("Layers")
@@ -255,6 +258,14 @@ var meadow_haze := PackedFloat32Array()
 @export_range(1.0, 100000.0, 1.0, "or_greater") var light_march_distance : float = 2000.0
 ## Each light step is this much longer than the previous one. 1 = even steps.
 @export_range(1.0, 3.0, 0.01) var light_step_growth : float = 2.15
+# Meadow patch (light grid, prototype): the first directional light's sun march past its first step from a coarse
+# world-aligned 3D grid of optical depth around the camera (LIGHT_CACHE_SIZE voxels over LIGHT_CACHE_SPAN), baked by
+# compute; the view sample keeps the first, full-detail step. Outside the grid, with the heightmap on or with fewer
+# than 2 sun samples, the march is used. docs/clouds3-lighting-cache.md.
+## Prototype: the sun light past its first step from a coarse grid (Tailfin-style) instead of the march.
+@export var light_cache : bool = false
+## Rebakes the light grid every N frames (1 = every frame; 0 = only once, for measuring the lookup alone).
+@export_range(0, 64) var light_cache_update_interval : int = 1
 ## Maximum distance used for the clouds.
 @export_range(100.0, 200000.0, 1.0, "or_greater") var max_distance : float = 150000.0
 ## Traces one random pixel per N x N block each frame; the resolve reconstructs at full resolution.
@@ -480,6 +491,15 @@ var skybox_pipelines : Array[RID] = []
 var sample_pipelines : Array[RID] = []
 var precompute_pipelines : Array[RID] = []
 var shadow_blend_pipeline : RID
+# Meadow patch (light grid): its bake shader (loaded on first use), pipelines by layer count, texture (a 1-voxel
+# stand-in while off) and when it was last baked.
+var light_cache_shader : RID
+var light_cache_pipelines : Array[RID] = []
+var light_cache_texture : RID
+var light_cache_texture_size := Vector3i.ZERO
+var light_cache_age := 0
+var light_cache_ready := false
+var light_cache_origin := Vector3.ZERO
 var skybox_blend_pipeline : RID
 var msaa_composite_pipelines := {}
 
@@ -998,7 +1018,8 @@ func _notification(what : int) -> void:
 		nearest_sampler, noise_sampler, lut_sampler, background_sampler,
 		params_buffer, layers_buffer, shadow_buffer, sky_buffer, atmosphere_buffer, point_sample_data_buffer, lights_buffer,
 		transmittance_texture, scattering_texture, irradiance_texture, shadow_texture, shadow_keys[0], shadow_keys[1],
-		skybox_texture, skybox_keys[0], skybox_keys[1], black_texture, reflection_shaders[0], reflection_shaders[1], heightmap_buffer]
+		skybox_texture, skybox_keys[0], skybox_keys[1], black_texture, reflection_shaders[0], reflection_shaders[1], heightmap_buffer,
+		light_cache_shader, light_cache_texture]
 	rids.append_array(heightmap_shaders)
 	# Remove a global this effect added (inlined: its own functions can't be called here).
 	if reflection_global != &"" && reflection_global_added:
@@ -1335,6 +1356,13 @@ func _create_shaders() -> bool:
 			rd.free_rid(s)
 	heightmap_shaders = []
 	heightmap_failed = false
+	# Meadow patch (light grid): reloads on next use.
+	if light_cache_shader.is_valid():
+		rd.free_rid(light_cache_shader)
+	light_cache_shader = RID()
+	light_cache_pipelines.clear()
+	light_cache_pipelines.resize(MAX_LAYERS + 1)
+	light_cache_ready = false
 	precompute_shaders = new_shaders.slice(9)
 	sample_shader = new_sample_shader
 
@@ -1753,6 +1781,86 @@ func _next_point(size : int, nearest : bool) -> int:
 				break
 	point_scores[next] = INF
 	return next
+
+
+# Meadow patch (light grid): on while asked for, without the heightmap (its lift isn't baked).
+func _light_cache_on(lifted : bool) -> bool:
+	return light_cache && !lifted
+
+
+# Meadow patch (light grid): the grid's extent in m, x and z LIGHT_CACHE_SPAN, y the layers' floor to ceiling.
+func _light_cache_span(frame_layers : Array) -> Vector3:
+	var span := _light_cache_heights(frame_layers)
+	return Vector3(LIGHT_CACHE_SPAN, maxf(span.y - span.x, 1.0), LIGHT_CACHE_SPAN)
+
+
+func _light_cache_heights(frame_layers : Array) -> Vector2:
+	var floor_height := INF
+	var ceiling := -INF
+	for layer in frame_layers:
+		floor_height = minf(floor_height, layer.cloud_floor * cloud_scale)
+		ceiling = maxf(ceiling, layer.cloud_ceiling * cloud_scale)
+	return Vector2(floor_height, ceiling) if floor_height < ceiling else Vector2(0.0, 1.0)
+
+
+# Meadow patch (light grid): the grid while on, a 1-voxel stand-in while off (the raymarch always binds one).
+func _ensure_light_cache_texture(on : bool) -> void:
+	var wanted := LIGHT_CACHE_SIZE if on else Vector3i.ONE
+	if light_cache_texture.is_valid() && light_cache_texture_size == wanted:
+		return
+	if light_cache_texture.is_valid():
+		_retire(light_cache_texture)
+	var texture_format := RDTextureFormat.new()
+	texture_format.texture_type = RenderingDevice.TEXTURE_TYPE_3D
+	texture_format.width = wanted.x
+	texture_format.height = wanted.y
+	texture_format.depth = wanted.z
+	texture_format.format = RenderingDevice.DATA_FORMAT_R16_SFLOAT
+	texture_format.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT \
+		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
+	light_cache_texture = rd.texture_create(texture_format, RDTextureView.new())
+	rd.texture_clear(light_cache_texture, Color(0.0, 0.0, 0.0, 0.0), 0, 1, 0, 1)
+	light_cache_texture_size = wanted
+	light_cache_ready = false
+
+
+# Meadow patch (light grid): bakes the whole grid around the camera (snapped to voxels, so it doesn't swim).
+# The params buffer's origin is for this frame's raymarch, so it is written before the bake and read by both.
+func _bake_light_cache(camera : Vector3, frame_layers : Array, layer_count : int, density_rids : Array) -> void:
+	if !light_cache_shader.is_valid():
+		light_cache_shader = _load_shader(SHADER_PATH, &"light_cache")
+		if !light_cache_shader.is_valid():
+			light_cache = false
+			return
+		light_cache_pipelines.clear()
+		light_cache_pipelines.resize(MAX_LAYERS + 1)
+	var voxel := LIGHT_CACHE_SPAN / LIGHT_CACHE_SIZE.x
+	var heights := _light_cache_heights(frame_layers)
+	var corner := Vector3(snappedf(camera.x, voxel) - LIGHT_CACHE_SPAN * 0.5, heights.x, snappedf(camera.z, voxel) - LIGHT_CACHE_SPAN * 0.5)
+	if !light_cache_ready || corner != light_cache_origin:
+		light_cache_origin = corner
+		_encode_vec4(params_bytes, 608, light_cache_origin, 1.0)
+		rd.buffer_update(params_buffer, 608, 16, params_bytes.slice(608, 624))
+	var uniforms : Array[RDUniform] = [
+		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, [nearest_sampler, transmittance_texture]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, [noise_sampler, density_rids[0]]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 3, [params_buffer]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 4, [lut_sampler, density_rids[1]]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 13, [noise_sampler, density_rids[2]]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 14, [noise_sampler, density_rids[3]]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 15, [layers_buffer]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 26, [lights_buffer]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 37, [light_cache_texture]),
+	]
+	var cache_set := UniformSetCacheRD.get_cache(light_cache_shader, 0, uniforms)
+	rd.capture_timestamp("Sunshine Clouds Light Grid")
+	var list := rd.compute_list_begin()
+	rd.compute_list_bind_compute_pipeline(list, _pipeline(light_cache_pipelines, layer_count, light_cache_shader, layer_count))
+	rd.compute_list_bind_uniform_set(list, cache_set, 0)
+	rd.compute_list_dispatch(list, ceili(LIGHT_CACHE_SIZE.x / 4.0), ceili(LIGHT_CACHE_SIZE.y / 4.0), ceili(LIGHT_CACHE_SIZE.z / 4.0))
+	rd.compute_list_end()
+	light_cache_ready = true
+	light_cache_age = 0
 
 
 ## First of steps light march steps growing by light_step_growth to span light_march_distance (times
@@ -2231,7 +2339,17 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		# Meadow patch (haze): params.w (on) stays 0 without the host's values.
 		for i in 24:
 			params_bytes.encode_float(512 + i * 4, meadow_haze[i] if meadow_haze.size() == 24 else 0.0)
+		# Meadow patch (light grid): w of the origin = on; w of the span = the voxel's width (the bake's footprint).
+		var cache_on := _light_cache_on(lifted)
+		_encode_vec4(params_bytes, 608, light_cache_origin, 1.0 if cache_on && light_cache_ready else 0.0)
+		_encode_vec4(params_bytes, 624, _light_cache_span(frame_layers), LIGHT_CACHE_SPAN / LIGHT_CACHE_SIZE.x)
 		rd.buffer_update(params_buffer, 0, PARAMS_BYTES, params_bytes)
+		if view == 0 && first_viewport:
+			_ensure_light_cache_texture(cache_on)
+			if cache_on && (!light_cache_ready || (light_cache_update_interval > 0 && light_cache_age + 1 >= light_cache_update_interval)):
+				_bake_light_cache(cam_transform.origin, frame_layers, layer_count, [noise_rid, profile_rid, coverage_rid, curl_rid])
+			else:
+				light_cache_age += 1
 
 		var color_layer := buffers.get_color_layer(view, msaa)
 		var depth_layer := buffers.get_depth_layer(view, msaa)
@@ -2450,6 +2568,7 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		inputs_changed = _set_input(state.set_inputs, base + 6, shadow_texture) || inputs_changed
 		inputs_changed = _set_input(state.set_inputs, base + 7, background_rid) || inputs_changed
 		inputs_changed = _set_input(state.set_inputs, base + 8, heightmap_rid) || inputs_changed
+		inputs_changed = _set_input(state.set_inputs, base + 9 + VIEW_TEXTURES, light_cache_texture) || inputs_changed # Meadow patch (light grid)
 		for i in VIEW_TEXTURES:
 			view_textures[i] = buffers.get_texture_slice(BUFFERS_CONTEXT, VIEW_TEXTURE_NAMES[i], view, 0, 1, 1)
 			inputs_changed = _set_input(state.set_inputs, base + 9 + i, view_textures[i]) || inputs_changed
@@ -2484,6 +2603,7 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 					_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 17, [nearest_sampler, history_b]),
 					_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 26, [lights_buffer]),
 					_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 27, [raymarch_b_texture]),
+					_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 36, [lut_sampler, light_cache_texture]), # Meadow patch (light grid)
 				]
 				if lifted:
 					raymarch_uniforms.append_array(_heightmap_uniforms(heightmap_rid))

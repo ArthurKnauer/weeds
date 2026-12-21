@@ -68,6 +68,10 @@ layout(set = 0, binding = 3, std140) uniform Params {
 	vec4 haze_sunset; // 560
 	vec4 haze_sun; // 576, towards the light warming the sky
 	vec4 haze_glow; // 592
+	// Meadow patch (light grid): the grid's lowest corner (xyz, scene units), w = 1 while ready and on; its extent
+	// (xyz, m), w = a voxel's width. Grid texture x, y, z = world x, z, y.
+	vec4 light_cache_origin; // 608
+	vec4 light_cache_span; // 624
 } params;
 
 // Must match SunshineClouds3.gd's MAX_LAYERS.

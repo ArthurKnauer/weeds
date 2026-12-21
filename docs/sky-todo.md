@@ -77,7 +77,7 @@ Roughly in order; each step is usable on its own.
   onto the ground, multiplied into the sun term of the terrain, grass and
   flower shaders as a global. Godot has no directional light cookie; we
   don't need one. Probably the biggest visual win for the cost. Bench.
-- [ ] **Clouds: check in motion (the user).** Stills can't show these:
+- [x] **Clouds: check in motion (the user).** *2026-12-21: the user: motion looks ok.* Stills can't show these:
   interlace 8 at full resolution (c9330b4; edges popping or smearing when
   turning? fallback interlace 4, +0.85 ms); the cloud shadows on the meadow
   (79f9be7: match the clouds overhead, drift with them, pop when the map
@@ -101,15 +101,45 @@ Roughly in order; each step is usable on its own.
   - [x] Longer steps as the ray grows opaque, exit at T < ~0.02: taken, step up to 8x, exit at 98 %, -0.65 ms (`docs/perf/2026-12-21-clouds3-adaptive-step/`).
   - [x] Skip detail noise in cloud cores: tried, no gain after the adaptive step (detail fetches are at the edges), not taken (`docs/perf/2026-12-21-clouds3-core-detail/`).
   - [x] Lower interlace while the camera turns: built as `meadow.turn_interlace`, off by default; the smear at interlace 8 measured under half a grey level, 4 costs +0.2-0.4 ms while turning (docs/perf/2026-12-21-clouds3-turn-interlace). Also fixed: movie runs read the player tuning.
-  - [ ] Second tier: empty-space probes with step-back, coarse-hit re-march
-    only when dense, octave warping, varying cloud base, untiled coverage,
-    low-sun base-to-top tint, shafts from the cloud-shadow map.
   - [x] Sun light on a coarse grid (= the lighting cache): prototype built,
     off by default (`light_cache`). It looks the same as the march, and
     `shadow_samples=2` is worse at noon. Cost: +0.05 ms baked every frame,
     about −0.06 ms if amortised, so not a speed-up. Left open: a long sun
     path from the grid for low-sun shadows
     (`docs/perf/2026-12-21-clouds3-light-grid/`).
+- [ ] **Clouds: next steps (2026-12-21, actionable, in this order).** Each as
+  a perf/look change (CLAUDE.md): bench `--bench-quick --clouds=on`, poses
+  noon / backlit `--sun=19.5,6,52` / side, before/after screenshots.
+  1. [ ] **Long sun path from the light grid** (low-sun shadows). Bake 12–18
+     steps over 10–20 km into the `light_cache` grid (Tailfin's 21 km path);
+     compare low-sun poses against the 2 km march. Done when: screenshots
+     show longer cloud-on-cloud shadows at a low sun, cost stated; decide
+     with the user whether the grid becomes the default.
+  2. [ ] **Grid code behind a shader define.** The `light_cache` patch costs
+     0.018 ms when off; compile it out unless on. Done when: grid off is
+     pixel-identical and cost-equal to the unpatched march.
+  3. [ ] **Per-channel haze extinction.** Godot's `FOG` takes one amount:
+     write the hazed colour in the scene shaders instead (or `FOG.rgb` with
+     a per-channel blend), keep `haze_of()` the single source; check far
+     hills turn bluer than near ones. Done when: clouds and terrain use the
+     same per-channel maths (parity test), cost stated.
+  4. [ ] **Haze on everything left.** The addon's skybox/reflection clouds,
+     the motes and the fade ball still use Godot's fog: move them onto
+     `haze_of()` so nothing pops out of the haze. Done when: a horizon
+     pose shows no object with a different haze.
+  5. [ ] **Warm sun scatter in the near haze.** The grass lost Godot's
+     `fog_sun_scatter` tint; add a sun-direction term to `haze_of()` (or
+     check the glow lobes are enough). Compare a low-sun pose toward the
+     sun against before 1a5fed4.
+  6. [ ] **Low-sun tint from cloud base to top** (orange base, white tops).
+  7. [ ] **Varying cloud base height** and **coverage that doesn't tile**.
+  8. [ ] **Octave warping** (each noise octave warps the next) for detail.
+  9. [ ] **Light shafts from the cloud-shadow map** (air between the clouds
+     and the ground).
+  10. [ ] **Speed, if needed:** empty-space probes with step-back; coarse-hit
+     re-march only where dense (τ > 0.12). Details and Tailfin file:line for
+     6–10 in `docs/clouds3-tailfin-comparison.md`.
+  Not now: grass cards (postponed far, polygon grass is the focus).
 - [ ] **SunshineClouds3: improvements from Tailfin.** Tailfin
   (https://github.com/felixpy/tailfin, MIT, three.js WebGPU, read on
   2026-12-19) has the best real-time cloud lighting we found; its cloud code

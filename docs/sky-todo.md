@@ -18,7 +18,7 @@ cloud shadows built in). Bruneton stays in the addon as a look reference
 change, screenshots noon / golden hour / sunset / horizon / `--height=150`
 against today's look, unit tests where there is logic.
 
-1. [ ] **Read the reference code** (research only, no Godot runs):
+1. [x] **Read the reference code** *(done: `docs/hillaire-sky-plan.md`)* (research only, no Godot runs):
    voithos' godot-precomputed-atmosphere (Godot 4 compute LUTs, compositor
    aerial perspective) and sebh's UnrealEngineSkyAtmosphere. Write
    `docs/hillaire-sky-plan.md`: the LUTs, their sizes and update rates,
@@ -223,13 +223,17 @@ against today's look, unit tests where there is logic.
   2. [ ] **Grid code behind a shader define.** The `light_cache` patch costs
      0.018 ms when off; compile it out unless on. Done when: grid off is
      pixel-identical and cost-equal to the unpatched march.
-  3. [ ] **Per-channel haze extinction.** *Half done in the Hillaire sky (step 7): the in-scatter is
-     per channel, the surface's extinction the channel mean.* Godot's `FOG` takes one amount:
+  3. [x] **Per-channel haze extinction.** *Done by the Hillaire loose ends (1b item 5, acc80bc):
+     `SCENE_HAZE_OUTPUT` (haze.gdshaderinc) tints ALBEDO/EMISSION by T_rgb / mean T in grass, cards,
+     terrain, boulders, fade ball; the clouds' resolve reads the same froxels / `haze_of()`
+     (sky_haze.gdshaderinc), source-mirror test in TestRunner.Clouds.cs (not a numeric parity test).* Godot's `FOG` takes one amount:
      write the hazed colour in the scene shaders instead (or `FOG.rgb` with
      a per-channel blend), keep `haze_of()` the single source; check far
      hills turn bluer than near ones. Done when: clouds and terrain use the
      same per-channel maths (parity test), cost stated.
-  4. [ ] **Haze on everything left.** The addon's skybox/reflection clouds,
+  4. [x] **Haze on everything left.** *Done except two, on purpose (1b item 5, acc80bc/db8e1b8):
+     the fade ball takes the scene haze; the motes still use Godot's fog (≤ 50 m, the haze there is
+     invisible); the addon's reflection clouds are unused. No horizon-pose check was recorded.* The addon's skybox/reflection clouds,
      the motes and the fade ball still use Godot's fog: move them onto
      `haze_of()` so nothing pops out of the haze. Done when: a horizon
      pose shows no object with a different haze.

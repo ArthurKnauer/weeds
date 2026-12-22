@@ -16,6 +16,8 @@ layout(set = 0, binding = 0, std140) uniform Params {
 	vec4 misc;          // ozone half width, ground albedo, view radius (km), sun cos(zenith)
 	vec4 solar;         // xyz solar irradiance at the top (π·K·W × tint), the sky view's light; w cloud height (km)
 	vec4 smoke;         // xyz extra Mie absorption (smoke), w unused
+	vec4 moon;          // pass 4: xyz toward the moon in the sky view's frame (sun in xy, x toward it), w its weight (0..1)
+	vec4 moon_solar;    // pass 4: xyz the moon's irradiance at the top × its weight, w 1 when it lights the sky light
 } params;
 
 #if PASS == 5
@@ -31,6 +33,9 @@ layout(set = 0, binding = 3) uniform sampler2D multiscatter_lut;
 #endif
 #if PASS == 4
 layout(set = 0, binding = 4) uniform sampler2D skyview_lut;
+#ifdef ATMO_MOON
+layout(set = 0, binding = 5) uniform sampler2D skyview_moon_lut; // the moon's sky view (lit by its unweighted irradiance)
+#endif
 #endif
 
 AtmoAir air() {
@@ -228,7 +233,12 @@ void main() {
 		vec3 dir = vec3(cos(phi) * s, sqrt(1.0 - sin2), sin(phi) * s);
 		vec3 ms_as_1;
 		vec3 L = integrate(vec3(0.0, r, 0.0), dir, sun_dir, 30, true, true, false, true, ms_as_1);
-		shared_e[z] = L * params.solar.xyz * (ATMO_PI / 256.0);
+		vec3 E = L * params.solar.xyz;
+#ifdef ATMO_MOON
+		// The moonlit sky (sky-todo 2): the variant AtmosphereLuts dispatches while the moon lights the sky.
+		E += integrate(vec3(0.0, r, 0.0), dir, normalize(params.moon.xyz), 30, true, true, false, true, ms_as_1) * params.moon_solar.xyz;
+#endif
+		shared_e[z] = E * (ATMO_PI / 256.0);
 		barrier();
 		for (uint half_count = 128u; half_count > 0u; half_count >>= 1u) {
 			if (z < half_count) {
@@ -247,6 +257,9 @@ void main() {
 			float side = sqrt(max(0.0, 1.0 - up * up));
 			vec3 dir = vec3(side * toward, up, 0.0);
 			L = textureLod(skyview_lut, atmo_skyview_uv_of(dir, sun_dir, params.misc.z), 0.0).rgb;
+#ifdef ATMO_MOON
+			L += params.moon.w * textureLod(skyview_moon_lut, atmo_skyview_uv_of(dir, normalize(params.moon.xyz), params.misc.z), 0.0).rgb;
+#endif
 		}
 		imageStore(out_lut, ivec2(texel, 0), vec4(L, 1.0));
 	}
@@ -274,6 +287,8 @@ layout(set = 0, binding = 5, std140) uniform Aerial {
 	vec4 shadow_x;      // CloudShadows.UvRows: scene point (m) to the shadow map's uv
 	vec4 shadow_y;
 	vec4 shadow;        // x strength, y softness (cloud_shadow.gdshaderinc), z the debug test map (0 off, 1 stripes, 2 hole, 3 full)
+	vec4 moon;          // xyz toward the moon (world)
+	vec4 moon_light;    // rgb the moon's irradiance over the sun's × its weight, w 1 when the moon lights the haze
 } aerial;
 
 const int AERIAL_STEPS = 3;
@@ -331,6 +346,14 @@ void main() {
 	float cos_theta = dot(sun_dir, dir);
 	float mie_phase = atmo_mie_phase(a.mie_g, cos_theta);
 	float rayleigh_phase = atmo_rayleigh_phase(cos_theta);
+	// The moonlit haze (the ATMO_MOON variant, dispatched while the moon lights the haze): the same single scattering plus MS along the moon (its own phase and planet shadow;
+	// the clouds' shadow map is the one light's, applied to both: whichever is not the light is ~1e-3 of it or less).
+#ifdef ATMO_MOON
+	vec3 moon_dir = aerial.moon.xyz;
+	float moon_cos = dot(moon_dir, dir);
+	float moon_mie_phase = atmo_mie_phase(a.mie_g, moon_cos);
+	float moon_rayleigh_phase = atmo_rayleigh_phase(moon_cos);
+#endif
 	vec3 L = vec3(0.0);
 	vec3 L_lit = vec3(0.0); // the same without the clouds' shadows
 	vec3 throughput = vec3(1.0);
@@ -361,6 +384,17 @@ void main() {
 			vec3 sun_term = transmittance_to(pr, sun_mu) * (rayleigh * rayleigh_phase + vec3(mie * mie_phase));
 			vec3 S = (earth * clouds) * sun_term + ms * scattering;
 			vec3 S_lit = earth * sun_term + ms * scattering;
+#ifdef ATMO_MOON
+			{
+				float moon_mu = dot(moon_dir, up);
+				float moon_earth = atmo_ray_sphere(p - up * 0.01, moon_dir, ATMO_BOTTOM_KM) >= 0.0 ? 0.0 : 1.0;
+				vec3 moon_ms = textureLod(multiscatter_lut, atmo_multiscatter_uv(pr, moon_mu), 0.0).rgb;
+				vec3 moon_term = transmittance_to(pr, moon_mu) * (rayleigh * moon_rayleigh_phase + vec3(mie * moon_mie_phase));
+				vec3 moon_ms_s = moon_ms * scattering * aerial.moon_light.rgb;
+				S += (moon_earth * clouds) * moon_term * aerial.moon_light.rgb + moon_ms_s;
+				S_lit += moon_earth * moon_term * aerial.moon_light.rgb + moon_ms_s;
+			}
+#endif
 			vec3 safe_ext = max(extinction, vec3(1e-9));
 			L += throughput * (S - S * sample_t) / safe_ext;
 			L_lit += throughput * (S_lit - S_lit * sample_t) / safe_ext;

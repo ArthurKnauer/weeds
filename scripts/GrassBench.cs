@@ -78,6 +78,7 @@ public sealed class GrassBench
     private const string BloomName = "Bloom";
     private const string AtmoLutsName = "Atmosphere LUT rebuild";
     private const string AerialName = "Aerial perspective";
+    private const string PurkinjeName = "Purkinje shift";
     private const string ApShadowName = "Aerial perspective cloud shadows";
     private const string WeatherName = "Weather changing every frame";
     private const string SunSweepName = "Sun moving every frame";
@@ -95,7 +96,7 @@ public sealed class GrassBench
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "atmoluts", "aerial", "apshadow", "weather", "sunsweep" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "atmoluts", "aerial", "apshadow", "weather", "sunsweep", "purkinje" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -159,6 +160,14 @@ public sealed class GrassBench
             steps.Add(("ring", new GpuCostProbe.Feature(RingName,
                 () => { if (Ring() is { } r) r.Visible = false; else GD.PushWarning("GrassBench: no far ring to hide."); },
                 () => { if (Ring() is { } r) r.Visible = true; })));
+        }
+        // The night's Purkinje shift (PurkinjeShift; runs only with the sun low: `--sun=23,6,52`), only when named.
+        if (only != null)
+        {
+            Node3D? Purkinje() => grass.GetTree().Root.FindChild("PurkinjeShift", true, false) as Node3D;
+            steps.Add(("purkinje", new GpuCostProbe.Feature(PurkinjeName,
+                () => { if (Purkinje() is { } p) p.Visible = false; else GD.PushWarning("GrassBench: no PurkinjeShift to hide."); },
+                () => { if (Purkinje() is { } p) p.Visible = true; })));
         }
         // The sky (docs/hillaire-sky-plan.md), only when named. Found when the step starts.
         if (only != null)
@@ -414,6 +423,9 @@ public sealed class GrassBench
         if (bench.Results.FirstOrDefault(r => r.Name == AerialName) is { } aerial)
             text += string.Format(inv, "\naerial perspective over no haze (not part of the grass cost): {0:0.000} (frame without it {1:0.000})",
                 aerial.CostMs, bench.BaselineMs - aerial.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == PurkinjeName) is { } purkinje)
+            text += string.Format(inv, "\nPurkinje shift (not part of the grass cost): {0:0.000} (frame without it {1:0.000})",
+                purkinje.CostMs, bench.BaselineMs - purkinje.CostMs);
         if (bench.Results.FirstOrDefault(r => r.Name == ApShadowName) is { } apShadow)
             text += string.Format(inv, "\naerial perspective cloud shadows (not part of the grass cost): {0:0.000} (frame without them {1:0.000})",
                 apShadow.CostMs, bench.BaselineMs - apShadow.CostMs);

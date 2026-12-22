@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cqgs1fyh8ddlv"
+path="res://.godot/imported/purkinje_copy.glsl-261718febfa03049f7df1457fa83442d.res"
+
+[deps]
+
+source_file="res://shaders/purkinje_copy.glsl"
+dest_files=["res://.godot/imported/purkinje_copy.glsl-261718febfa03049f7df1457fa83442d.res"]
+
+[params]
+

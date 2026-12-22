@@ -169,8 +169,22 @@ against today's look, unit tests where there is logic.
   with the sun's energy, no pop at the sun→moon switch (docs/visual/2026-12-22-twilight-low-sun).*
 - [x] **Night sky**: stars (a catalogue texture, rotating with
   latitude and time), the moon with its phase and as the light (done in 1b item 4).
-- [ ] **Night sky, rest**: the Purkinje blue shift (Jensen 2001); the moon in the
-  aerial-perspective froxels and the sky light read back (clouds' ambient); Milky Way.
+- [x] **Moonlit haze and sky light**: the moon in the aerial-perspective froxels and the sky light
+  read back (clouds' ambient, the grass's sky gradient).
+  *Done 2026-12-22 (docs/visual/2026-12-22-night-sky-rest): not a switch but the sum. The froxel march adds
+  the moon's single scattering + MS beside the sun's, and the sky-light pass adds the moonlit sky (its
+  irradiance and the moon's sky view in the gradient texels), both × a weight (`AtmosphereLuts.MoonLightWeight`:
+  0 while the moon's direct light is < 1/1000 of the sun's, 1 from 1/100, i.e. from just before sunset), so the
+  day's image is unchanged (a shader variant, `ATMO_MOON`, runs only then) and nothing pops (sweep
+  20.0–21.0 h). Cost at night +0.023 ms. The ground under a low moon
+  stays dark: Godot's ambient already had the moonlit sky (the cubemap); the darkness is the exposure
+  (open: exposure item below).*
+- [x] **Purkinje blue shift** (Jensen et al. 2001): per pixel on the HDR image before tonemapping
+  (`PurkinjeShift`/`PurkinjeEffect`, `shaders/purkinje.glsl`): rods' share from the absolute luminance
+  (photopic above 4 cd/m², scotopic below 0.01), scotopic luminance shown at chromaticity (0.25, 0.25).
+  Runs only with the sun below 2° (bench step `purkinje`, 0.034 ms). *Done 2026-12-22; the gold low
+  moonlight turns near neutral, moonlit clouds blue-grey.*
+- [ ] **Milky Way**.
   *Idea (2026-12-22, not built): when the moon's ground irradiance beats the sun's, dispatch the
   froxel pass with the moon's direction and irradiance (the moon's ParamBlock, as SkyViewMoon) instead
   of the sun's: no extra cost; needs a cross-fade in twilight (a second volume, +0.034 ms) to avoid a pop.*

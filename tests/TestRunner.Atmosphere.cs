@@ -406,7 +406,7 @@ public partial class TestRunner
     /// <paramref name="shadows"/> (default: with the black map) turns the cloud shadows on; without the black map they
     /// then read the lit placeholder. Also returns the MS LUT and the shadow loss read back.</summary>
     private static (float[] Aerial, float[] MultiScatter, float[] Loss) BuildAerial(AtmosphereParams air, float sunElevationDeg, Vector2 mist,
-        bool blackShadow, bool? shadows = null)
+        bool blackShadow, bool? shadows = null, Vector3 moon = default, float moonShare = 0f)
     {
         RenderingDevice rd = RenderingServer.CreateLocalRenderingDevice();
         Check(rd != null, "no local RenderingDevice");
@@ -425,9 +425,10 @@ public partial class TestRunner
                 }, new RDTextureView(), new Godot.Collections.Array<byte[]> { new byte[8] });
             var centre = new Vector4(0f, 0f, 0f, 0.5f);
             k.SetAerialParams(AtmosphereLutKernels.AerialBlock(Projection.Identity, SunAt(sunElevationDeg), AtmosphereLuts.AerialMaxKm,
-                Vector3.Zero, AtmosphereLuts.AerialMargin, mist, AtmosphereLutKernels.CloudHeightKm, shadows ?? blackShadow, centre, centre, 1f, 0.5f));
+                Vector3.Zero, AtmosphereLuts.AerialMargin, mist, AtmosphereLutKernels.CloudHeightKm, shadows ?? blackShadow, centre, centre, 1f, 0.5f,
+                0, moon, Vector3.One * moonShare));
             k.DispatchAir();
-            k.DispatchAerial(shadow);
+            k.DispatchAerial(shadow, moonShare > 0f);
             rd!.Submit();
             rd.Sync();
             return (Halves(rd.TextureGetData(k.Aerial, 0)), Halves(rd.TextureGetData(k.MultiScatter, 0)), Halves(rd.TextureGetData(k.AerialShadowLoss, 0)));

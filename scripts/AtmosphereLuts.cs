@@ -21,16 +21,20 @@ public sealed class AtmosphereLutKernels : IDisposable
     /// 32 × 32 × 32; sky-todo 1b item 8: 96 × 54 columns, ~1.1° each at the default FOV, so the clouds'
     /// shadow shafts are not one smeared column wide). Passed to the GLSL as defines (<see cref="PassSource"/>).</summary>
     public const int AerialColumnsX = 96, AerialColumnsY = 54, AerialSlices = 32;
-    /// <summary>Bytes of the aerial pass's block (a mat4 and six vec4).</summary>
-    public const int AerialBytes = 160;
+    /// <summary>Bytes of the aerial pass's block (a mat4 and eight vec4).</summary>
+    public const int AerialBytes = 192;
     /// <summary>The clouds' height for the sky light at them (km): SunshineClouds3's <c>cloud_floor</c>, 2000 m.</summary>
     public const float CloudHeightKm = 2f;
-    /// <summary>Bytes of the parameter block (five vec4).</summary>
-    public const int ParamBytes = 96;
+    /// <summary>Bytes of the parameter block (eight vec4).</summary>
+    public const int ParamBytes = 128;
 
     private readonly RenderingDevice _rd;
     private const int Passes = 5;
-    private readonly Rid[] _shader = new Rid[Passes], _pipeline = new Rid[Passes], _set = new Rid[Passes];
+    // Indices past the passes: the sky light and the aerial perspective with the moon (ATMO_MOON), dispatched
+    // only while it lights them, so the day's passes carry none of its code (it cost 0.012 ms skipped by a branch).
+    private const int AmbientMoon = Passes, AerialMoon = Passes + 1, Variants = Passes + 2;
+    private readonly Rid[] _shader = new Rid[Variants], _pipeline = new Rid[Variants], _set = new Rid[Variants];
+    private Rid _aerialMoonShadow;
     private Rid _params, _moonParams, _moonSet, _sampler, _aerialParams, _litShadow, _aerialShadow;
     public Rid Transmittance { get; private set; }
     public Rid MultiScatter { get; private set; }
@@ -49,18 +53,23 @@ public sealed class AtmosphereLutKernels : IDisposable
     private AtmosphereLutKernels(RenderingDevice rd) => _rd = rd;
 
     /// <summary>The GLSL of one pass (1 transmittance, 2 multiple scattering, 3 sky view, 4 sky light, 5 aerial perspective).</summary>
-    public static string PassSource(int pass)
+    public static string PassSource(int pass, bool moon = false)
     {
         GdShaderGlsl.Result translated = GdShaderGlsl.Translate(Godot.FileAccess.GetFileAsString(SourcePath), Godot.FileAccess.GetFileAsString);
         if (translated.Uniforms.Count > 0)
             throw new FormatException($"{SourcePath}: the atmosphere's shared maths must declare no Godot uniforms");
-        return $"#version 450\n#define PASS {pass}\n#define AERIAL_COLUMNS_X {AerialColumnsX}\n#define AERIAL_COLUMNS_Y {AerialColumnsY}\n"
+        return $"#version 450\n#define PASS {pass}\n{(moon ? "#define ATMO_MOON\n" : "")}#define AERIAL_COLUMNS_X {AerialColumnsX}\n#define AERIAL_COLUMNS_Y {AerialColumnsY}\n"
             + $"#define AERIAL_SLICES {AerialSlices}\n{translated.Code}";
     }
 
     /// <summary>The passes' parameter block: the air, the camera's radius from the planet's
-    /// centre (km), the sun's cos(zenith), the light the sky view is lit by and the clouds' height (km).</summary>
-    public static byte[] ParamBlock(AtmosphereParams air, float viewRadiusKm, float sunCosZenith, Vector3 solar, float cloudHeightKm = CloudHeightKm)
+    /// centre (km), the sun's cos(zenith), the light the sky view is lit by and the clouds' height (km).
+    /// The sky light pass (4) also adds the moonlit sky: <paramref name="moonInSunFrame"/> is toward the moon in the
+    /// sky view's frame (the sun in the xy plane, x toward it; <see cref="MoonInSunFrame"/>), <paramref name="moonSolar"/>
+    /// the moon's irradiance at the top (as <paramref name="solar"/>, × <paramref name="moonWeight"/>, <see cref="AtmosphereLuts.MoonLightWeight"/>;
+    /// zero: none), which also scales the moon's sky view (lit by the unweighted irradiance) in the gradient texels.</summary>
+    public static byte[] ParamBlock(AtmosphereParams air, float viewRadiusKm, float sunCosZenith, Vector3 solar, float cloudHeightKm = CloudHeightKm,
+        Vector3 moonInSunFrame = default, Vector3 moonSolar = default, float moonWeight = 0f)
     {
         var b = new byte[ParamBytes];
         Write(b, 0, air.RayleighScattering.X, air.RayleighScattering.Y, air.RayleighScattering.Z, air.RayleighScaleHeight);
@@ -69,6 +78,8 @@ public sealed class AtmosphereLutKernels : IDisposable
         Write(b, 48, air.OzoneHalfWidthKm, air.GroundAlbedo, viewRadiusKm, sunCosZenith);
         Write(b, 64, solar.X, solar.Y, solar.Z, cloudHeightKm);
         Write(b, 80, air.MieAbsorption.X, air.MieAbsorption.Y, air.MieAbsorption.Z, 0f);
+        Write(b, 96, moonInSunFrame.X, moonInSunFrame.Y, moonInSunFrame.Z, moonWeight);
+        Write(b, 112, moonSolar.X, moonSolar.Y, moonSolar.Z, moonSolar == Vector3.Zero ? 0f : 1f);
         return b;
     }
 
@@ -76,9 +87,11 @@ public sealed class AtmosphereLutKernels : IDisposable
     /// on the view ray (camera at 0, world axes), <paramref name="margin"/> widens the columns past the view
     /// (ndc × margin), the mist ceiling (km, world height) and extinction (km⁻¹), the clouds' floor (km), and the
     /// cloud-shadow map's rows (<see cref="CloudShadows.UvRows"/>), strength and softness; shadows off when
-    /// <paramref name="shadows"/> is false.</summary>
+    /// <paramref name="shadows"/> is false. The moonlit haze: <paramref name="moon"/> toward the moon (world), <paramref name="moonOverSun"/>
+    /// its irradiance over the sun's (rgb, × <see cref="AtmosphereLuts.MoonLightWeight"/>; zero skips the moon's term).</summary>
     public static byte[] AerialBlock(Projection invViewProjection, Vector3 sun, float maxKm, Vector3 cameraScene, float margin,
-        Vector2 mist, float cloudFloorKm, bool shadows, Vector4 shadowX, Vector4 shadowY, float strength, float softness, int shadowTest = 0)
+        Vector2 mist, float cloudFloorKm, bool shadows, Vector4 shadowX, Vector4 shadowY, float strength, float softness, int shadowTest = 0,
+        Vector3 moon = default, Vector3 moonOverSun = default)
     {
         var b = new byte[AerialBytes];
         // Column-major, as std140 reads a mat4.
@@ -92,7 +105,23 @@ public sealed class AtmosphereLutKernels : IDisposable
         Write(b, 112, shadowX.X, shadowX.Y, shadowX.Z, shadowX.W);
         Write(b, 128, shadowY.X, shadowY.Y, shadowY.Z, shadowY.W);
         Write(b, 144, strength, softness, shadowTest, 0f);
+        Write(b, 160, moon.X, moon.Y, moon.Z, 0f);
+        Write(b, 176, moonOverSun.X, moonOverSun.Y, moonOverSun.Z, moonOverSun == Vector3.Zero ? 0f : 1f);
         return b;
+    }
+
+    /// <summary>Toward the moon in the sky view's frame (the sun at azimuth 0 in the xy plane, as the sky light pass
+    /// builds it): the moon's height kept, its azimuth taken relative to the sun's (the side, ±z, does not matter there).</summary>
+    public static Vector3 MoonInSunFrame(Vector3 sun, Vector3 moon)
+    {
+        moon = moon.Normalized();
+        var s = new Vector2(sun.X, sun.Z);
+        var m = new Vector2(moon.X, moon.Z);
+        float ml = m.Length();
+        if (ml < 1e-6f)
+            return new Vector3(0f, Mathf.Sign(moon.Y), 0f);
+        float d = s.Length() < 1e-6f ? 0f : s.AngleTo(m);
+        return new Vector3(Mathf.Cos(d) * ml, moon.Y, Mathf.Abs(Mathf.Sin(d)) * ml);
     }
 
     private static void Write(byte[] b, int at, float x, float y, float z, float w)
@@ -107,9 +136,10 @@ public sealed class AtmosphereLutKernels : IDisposable
     public static AtmosphereLutKernels? Create(RenderingDevice rd, out string error)
     {
         var k = new AtmosphereLutKernels(rd);
-        for (int pass = 0; pass < Passes; pass++)
+        for (int variant = 0; variant < Variants; variant++)
         {
-            var source = new RDShaderSource { SourceCompute = PassSource(pass + 1), Language = RenderingDevice.ShaderLanguage.Glsl };
+            int pass = variant == AmbientMoon ? 3 : variant == AerialMoon ? 4 : variant;
+            var source = new RDShaderSource { SourceCompute = PassSource(pass + 1, variant >= Passes), Language = RenderingDevice.ShaderLanguage.Glsl };
             RDShaderSpirV spirv = rd.ShaderCompileSpirVFromSource(source);
             if (!string.IsNullOrEmpty(spirv.CompileErrorCompute))
             {
@@ -117,8 +147,8 @@ public sealed class AtmosphereLutKernels : IDisposable
                 k.Dispose();
                 return null;
             }
-            k._shader[pass] = rd.ShaderCreateFromSpirV(spirv, $"atmosphere_lut_pass{pass + 1}");
-            k._pipeline[pass] = rd.ComputePipelineCreate(k._shader[pass]);
+            k._shader[variant] = rd.ShaderCreateFromSpirV(spirv, $"atmosphere_lut_pass{pass + 1}{(variant >= Passes ? "_moon" : "")}");
+            k._pipeline[variant] = rd.ComputePipelineCreate(k._shader[variant]);
         }
         k._params = rd.UniformBufferCreate(ParamBytes);
         k._moonParams = rd.UniformBufferCreate(ParamBytes);
@@ -152,6 +182,7 @@ public sealed class AtmosphereLutKernels : IDisposable
         k._set[1] = k.Set(1, k.MultiScatter, k.Transmittance);
         k._set[2] = k.Set(2, k.SkyView, k.Transmittance, k.MultiScatter);
         k._set[3] = k.Set(3, k.Ambient, k.Transmittance, k.MultiScatter, k.SkyView);
+        k._set[AmbientMoon] = k.Set(AmbientMoon, k.Ambient, k.Transmittance, k.MultiScatter, k.SkyView, k.SkyViewMoon);
         k._moonSet = k.SetWith(2, k.SkyViewMoon, k._moonParams, k.Transmittance, k.MultiScatter);
         error = "";
         return k;
@@ -182,7 +213,7 @@ public sealed class AtmosphereLutKernels : IDisposable
             sampled.AddId(inputs[i]);
             uniforms.Add(sampled);
         }
-        if (pass == 4)
+        if (pass == 4 || pass == AerialMoon)
         {
             var aerialBlock = new RDUniform { UniformType = RenderingDevice.UniformType.UniformBuffer, Binding = 5 };
             aerialBlock.AddId(_aerialParams);
@@ -207,18 +238,21 @@ public sealed class AtmosphereLutKernels : IDisposable
     public void SetAerialParams(byte[] block) => _rd.BufferUpdate(_aerialParams, 0, AerialBytes, block);
 
     /// <summary>The aerial perspective (reads the transmittance and MS LUTs, and <paramref name="shadowMap"/>,
-    /// the clouds' shadow map, an RD texture; an invalid one is the lit placeholder).</summary>
-    public void DispatchAerial(Rid shadowMap)
+    /// the clouds' shadow map, an RD texture; an invalid one is the lit placeholder).
+    /// <paramref name="moon"/>: the variant with the moonlit haze (the block's moon must be set).</summary>
+    public void DispatchAerial(Rid shadowMap, bool moon = false)
     {
         Rid shadow = shadowMap.IsValid && _rd.TextureIsValid(shadowMap) ? shadowMap : _litShadow;
-        if (shadow != _aerialShadow || !_set[4].IsValid || !_rd.UniformSetIsValid(_set[4]))
+        int v = moon ? AerialMoon : 4;
+        ref Rid bound = ref moon ? ref _aerialMoonShadow : ref _aerialShadow;
+        if (shadow != bound || !_set[v].IsValid || !_rd.UniformSetIsValid(_set[v]))
         {
-            if (_set[4].IsValid && _rd.UniformSetIsValid(_set[4]))
-                _rd.FreeRid(_set[4]);
-            _set[4] = Set(4, Aerial, Transmittance, MultiScatter, shadow);
-            _aerialShadow = shadow;
+            if (_set[v].IsValid && _rd.UniformSetIsValid(_set[v]))
+                _rd.FreeRid(_set[v]);
+            _set[v] = Set(v, Aerial, Transmittance, MultiScatter, shadow);
+            bound = shadow;
         }
-        Dispatch(4, (AerialColumnsX + 7) / 8, (AerialColumnsY + 7) / 8);
+        Dispatch(v, (AerialColumnsX + 7) / 8, (AerialColumnsY + 7) / 8);
     }
 
     /// <summary>Transmittance, then multiple scattering (which reads it).</summary>
@@ -231,8 +265,9 @@ public sealed class AtmosphereLutKernels : IDisposable
     /// <summary>The sky view at the parameters' camera radius and sun (reads both other LUTs).</summary>
     public void DispatchSkyView() => Dispatch(2, (SkyViewWidth + 7) / 8, (SkyViewHeight + 7) / 8);
 
-    /// <summary>The sky light (reads the sky view, so after it).</summary>
-    public void DispatchAmbient() => Dispatch(3, AmbientWidth, 1);
+    /// <summary>The sky light (reads the sky view, so after it).
+    /// <paramref name="moon"/>: the variant that adds the moonlit sky (reads the moon's sky view, so after it).</summary>
+    public void DispatchAmbient(bool moon = false) => Dispatch(moon ? AmbientMoon : 3, AmbientWidth, 1);
 
     // One compute list per pass: the next reads what this one wrote, the graph orders them.
     private void Dispatch(int pass, int x, int y) => Dispatch(_pipeline[pass], _set[pass], x, y);
@@ -248,11 +283,18 @@ public sealed class AtmosphereLutKernels : IDisposable
 
     public void Dispose()
     {
-        if (_set[4].IsValid && !_rd.UniformSetIsValid(_set[4]))
-            _set[4] = default;
-        foreach (Rid rid in new[] { _set[0], _set[1], _set[2], _set[3], _set[4], _moonSet, Transmittance, MultiScatter, SkyView, SkyViewMoon, Ambient, Aerial, AerialShadowLoss, _litShadow,
-                     _sampler, _params, _moonParams, _aerialParams,
-                     _pipeline[0], _pipeline[1], _pipeline[2], _pipeline[3], _pipeline[4], _shader[0], _shader[1], _shader[2], _shader[3], _shader[4] })
+        foreach (int v in new[] { 4, AerialMoon })
+            if (_set[v].IsValid && !_rd.UniformSetIsValid(_set[v]))
+                _set[v] = default;
+        // Sets before the textures and shaders they use; freeing a shader frees its pipeline.
+        foreach (Rid rid in _set)
+            if (rid.IsValid)
+                _rd.FreeRid(rid);
+        foreach (Rid rid in new[] { _moonSet, Transmittance, MultiScatter, SkyView, SkyViewMoon, Ambient, Aerial, AerialShadowLoss, _litShadow,
+                     _sampler, _params, _moonParams, _aerialParams })
+            if (rid.IsValid)
+                _rd.FreeRid(rid);
+        foreach (Rid rid in _shader)
             if (rid.IsValid)
                 _rd.FreeRid(rid);
         Transmittance = MultiScatter = SkyView = SkyViewMoon = Ambient = Aerial = AerialShadowLoss = default;
@@ -345,6 +387,9 @@ public partial class AtmosphereLuts : Node
     public Vector3 MoonOverSun { get; set; }
     /// <summary>The directional light's direction (sun or moon) for the clouds' sun tint (<see cref="CloudSunTint"/>).</summary>
     public Vector3 LightDirection { get; set; } = Vector3.Up;
+
+    /// <summary>Toward the sun as the sky was last built (the night's Purkinje shift reads its height).</summary>
+    public static Vector3 CurrentSun { get; private set; } = Vector3.Up;
 
     /// <summary>The latest sky light read back (null while disabled or before the first read).</summary>
     public static AtmosphereSkyLight? SkyLight { get; private set; }
@@ -455,15 +500,23 @@ public partial class AtmosphereLuts : Node
         Vector3 sun = SunDirection.Normalized();
         Color tint = Tint;
         Vector3 solar = SolarIrradiance * new Vector3(tint.R, tint.G, tint.B);
-        byte[] block = AtmosphereLutKernels.ParamBlock(_air, radius, sun.Y, solar);
         Vector3 moon = MoonDirection.Normalized();
         Vector3 moonSolar = solar * MoonOverSun;
+        // The moon lights the haze and the sky light too once its direct light on the ground is no longer
+        // lost in the sun's (faded in, so the switch does not pop; 0 by day keeps the day's image as it was).
+        float moonWeight = MoonLightWeight(
+            Atmosphere.Luminance(Atmosphere.SunAtGround(_air, sun, height)) * Mathf.Max(sun.Y, 0f),
+            Atmosphere.Luminance(Atmosphere.SunAtGround(_air, moon, height) * MoonOverSun) * Mathf.Max(moon.Y, 0f));
+        MoonWeight = moonWeight;
+        byte[] block = AtmosphereLutKernels.ParamBlock(_air, radius, sun.Y, solar, AtmosphereLutKernels.CloudHeightKm,
+            AtmosphereLutKernels.MoonInSunFrame(sun, moon), moonSolar * moonWeight, moonWeight);
         byte[] moonBlock = AtmosphereLutKernels.ParamBlock(_air, radius, moon.Y, moonSolar);
         SetGlobal(MoonIrradianceGlobal, SolarIrradiance * MoonOverSun);
         SetGlobal(ViewRadiusGlobal, radius);
         SetGlobal(SolarGlobal, SolarIrradiance);
         SetGlobal(SunGlobal, sun);
-        byte[]? aerial = camera != null && AerialEnabled ? AerialFrame(camera, sun) : null;
+        CurrentSun = sun;
+        byte[]? aerial = camera != null && AerialEnabled ? AerialFrame(camera, sun, moon, MoonOverSun * moonWeight) : null;
         RenderingServer.GlobalShaderParameterSet(AerialParamsGlobal,
             new Vector4(AerialMaxKm, 1f / AerialMargin, FarRingHalfSize, aerial != null && _aerial != null ? 1f : 0f));
         var (ext, scale) = AerialFallback(_air, height);
@@ -476,13 +529,13 @@ public partial class AtmosphereLuts : Node
             aerial != null && _aerialLoss != null && AerialShadows && CloudShadows.Active ? 1f : 0f));
         bool air = _airDirty || RebuildEveryFrame;
         _airDirty = false;
-        RenderingServer.CallOnRenderThread(Callable.From(() => Dispatch(block, moonBlock, air, aerial, shadowMap)));
+        RenderingServer.CallOnRenderThread(Callable.From(() => Dispatch(block, moonBlock, air, aerial, shadowMap, moonWeight > 0f)));
         UpdateSkyLight(sun, height);
     }
 
     /// <summary>This frame's aerial block, and publishes the view-projection the shaders look the froxels up
     /// with (the same as built with: no lag between the froxels and the frame's lookups).</summary>
-    private byte[] AerialFrame(Camera3D camera, Vector3 sun)
+    private byte[] AerialFrame(Camera3D camera, Vector3 sun, Vector3 moon, Vector3 moonOverSun)
     {
         var view = new Projection(new Transform3D(camera.GlobalBasis.Orthonormalized().Inverse(), Vector3.Zero));
         Projection viewProj = camera.GetCameraProjection() * view;
@@ -493,8 +546,23 @@ public partial class AtmosphereLuts : Node
         return AtmosphereLutKernels.AerialBlock(viewProj.Inverse(), sun, AerialMaxKm, camera.GlobalPosition, AerialMargin, mist,
             AtmosphereLutKernels.CloudHeightKm, shadows, CloudShadows.RowXValue, CloudShadows.RowYValue,
             ShaderGlobals.Get(CloudShadows.StrengthGlobal).AsSingle(), ShaderGlobals.Get(CloudShadows.SoftnessGlobal).AsSingle(),
-            ShaftDebug.ShadowTest);
+            ShaftDebug.ShadowTest, moon, moonOverSun);
     }
+
+    /// <summary>How much of the moon's light the haze and the sky light take (0..1), from the luminance of the sun's
+    /// and the moon's direct light on the flat ground: 0 while the moon's is under 1/1000 of the sun's (by day, 1/400 000),
+    /// 1 from 1/100 on (from just before sunset); smooth between, where the moon's share is too small to see.</summary>
+    public static float MoonLightWeight(float sunGround, float moonGround)
+    {
+        if (moonGround <= 0f)
+            return 0f;
+        if (sunGround <= 0f)
+            return 1f;
+        return Mathf.SmoothStep(1e-3f, 1e-2f, moonGround / sunGround);
+    }
+
+    /// <summary>This frame's <see cref="MoonLightWeight"/> (tests, debugging).</summary>
+    public float MoonWeight { get; private set; }
 
     /// <summary>The valley mist layer (atmosphere_maths' <c>atmo_mist_extinction</c>) from the environment's height fog:
     /// ceiling <paramref name="fogHeight"/> (m, world) in km, extinction 1000 × the fog's thickening per metre (km⁻¹;
@@ -554,7 +622,7 @@ public partial class AtmosphereLuts : Node
     // Capped: past the camera's horizon the ratio would grow without bound while both fade out.
     private static float SunRatio(float cloud, float ground) => ground > 1e-4f ? Mathf.Min(cloud / ground, 4f) : 1f;
 
-    private void Dispatch(byte[] block, byte[] moonBlock, bool air, byte[]? aerial, Rid shadowMap)
+    private void Dispatch(byte[] block, byte[] moonBlock, bool air, byte[]? aerial, Rid shadowMap, bool moon)
     {
         if (_failed || _exited)
             return;
@@ -586,15 +654,15 @@ public partial class AtmosphereLuts : Node
         }
         rd.CaptureTimestamp(SkyViewTimestamp);
         _kernels.DispatchSkyView();
-        _kernels.DispatchAmbient();
         _kernels.DispatchSkyViewMoon(moonBlock);
+        _kernels.DispatchAmbient(moon); // with the moon: reads both sky views
         rd.CaptureTimestamp(SkyViewTimestampEnd);
         Interlocked.Increment(ref _skyViewBuilds);
         if (aerial != null)
         {
             rd.CaptureTimestamp(AerialTimestamp);
             _kernels.SetAerialParams(aerial);
-            _kernels.DispatchAerial(shadowMap);
+            _kernels.DispatchAerial(shadowMap, moon);
             rd.CaptureTimestamp(AerialTimestampEnd);
         }
         if (!_readPending)

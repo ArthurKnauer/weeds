@@ -41,6 +41,7 @@
 [ext_resource type="Texture2D" uid="uid://by4mqqueleqoy" path="res://assets/moon/moon.png" id="47_moon"]
 [ext_resource type="Script" path="res://scripts/Bloom.cs" id="48_bloom"]
 [ext_resource type="Script" path="res://scripts/Haze.cs" id="49_haze"]
+[ext_resource type="Script" path="res://scripts/PurkinjeShift.cs" id="50_purkinje"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -383,6 +384,10 @@ Camera = NodePath("..")
 
 [node name="Bloom" type="Node3D" parent="Player/Head/Camera3D" node_paths=PackedStringArray("Camera")]
 script = ExtResource("48_bloom")
+Camera = NodePath("..")
+
+[node name="PurkinjeShift" type="Node3D" parent="Player/Head/Camera3D" node_paths=PackedStringArray("Camera")]
+script = ExtResource("50_purkinje")
 Camera = NodePath("..")
 
 [node name="Motes" type="GPUParticles3D" parent="Player" unique_id=107237702]

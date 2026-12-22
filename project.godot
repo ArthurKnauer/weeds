@@ -116,6 +116,14 @@ atmo_aerial={
 "type": "sampler3D",
 "value": ""
 }
+atmo_aerial_shadow_loss={
+"type": "sampler3D",
+"value": ""
+}
+atmo_aerial_shadow_params={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 atmo_aerial_view_proj={
 "type": "mat4",
 "value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)

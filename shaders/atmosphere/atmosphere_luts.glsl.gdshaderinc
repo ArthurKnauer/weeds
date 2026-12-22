@@ -254,14 +254,18 @@ void main() {
 #endif
 
 #if PASS == 5
-// The aerial perspective (sebh RenderCameraVolumePS, as compute): 32 x 32 columns over the main
-// camera's view (AtmosphereLuts.AerialViewProjection, a margin wider), each marched front to back
-// over 32 slices at distances max·((i + 0.5) / 32)² (texel centres at w = sqrt(d / max)), 3 steps a
+// The aerial perspective (sebh RenderCameraVolumePS, as compute): AERIAL_COLUMNS_X x _Y columns over the
+// main camera's view (AtmosphereLuts.AerialViewProjection, a margin wider), each marched front to back
+// over AERIAL_SLICES slices at distances max·((i + 0.5) / n)² (texel centres at w = sqrt(d / max)), 3 steps a
 // slice. Per froxel: rgb the in-scatter from the camera to the slice (× the solar irradiance and
 // tint, as the sky view), a the transmittance averaged over the channels. Single scattering with
 // the planet's and the clouds' shadows (step 8: SunshineClouds3's sun-space shadow map at each step,
-// the sun term only), plus the MS LUT and the valley mist.
+// the sun term only), plus the MS LUT and the valley mist. out_shadow_loss: the in-scatter the clouds'
+// shadows took out (the same march without them, minus the shadowed; exactly 0 where the clouds let
+// all the sun through), for the sky above the horizon (sky-todo 1b item 8).
+// AERIAL_COLUMNS_X/_Y and AERIAL_SLICES come from AtmosphereLutKernels.PassSource.
 layout(set = 0, binding = 4) uniform sampler2D cloud_shadow_map;
+layout(set = 0, binding = 6, rgba16f) uniform restrict writeonly image3D out_shadow_loss;
 layout(set = 0, binding = 5, std140) uniform Aerial {
 	mat4 inv_view_proj; // (ndc x, ndc y, 0.5, 1) to a point on the view ray, camera at 0, world axes
 	vec4 sun;           // xyz toward the sun (world), w the farthest slice (km)
@@ -272,7 +276,6 @@ layout(set = 0, binding = 5, std140) uniform Aerial {
 	vec4 shadow;        // x strength, y softness (cloud_shadow.gdshaderinc)
 } aerial;
 
-const int AERIAL_SIZE = 32;
 const int AERIAL_STEPS = 3;
 
 // The share of the direct sun the clouds let through at scene point p (m), height h (km):
@@ -294,10 +297,11 @@ float aerial_cloud_sun(vec3 p, float h) {
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 void main() {
 	ivec2 column = ivec2(gl_GlobalInvocationID.xy);
-	if (any(greaterThanEqual(column, ivec2(AERIAL_SIZE)))) {
+	ivec2 columns = ivec2(AERIAL_COLUMNS_X, AERIAL_COLUMNS_Y);
+	if (any(greaterThanEqual(column, columns))) {
 		return;
 	}
-	vec2 ndc = ((vec2(column) + 0.5) / float(AERIAL_SIZE) * 2.0 - 1.0) * aerial.camera.w;
+	vec2 ndc = ((vec2(column) + 0.5) / vec2(columns) * 2.0 - 1.0) * aerial.camera.w;
 	vec4 on_ray = aerial.inv_view_proj * vec4(ndc, 0.5, 1.0);
 	vec3 dir = normalize(on_ray.xyz / on_ray.w);
 	AtmoAir a = air();
@@ -308,10 +312,11 @@ void main() {
 	float mie_phase = atmo_mie_phase(a.mie_g, cos_theta);
 	float rayleigh_phase = atmo_rayleigh_phase(cos_theta);
 	vec3 L = vec3(0.0);
+	vec3 L_lit = vec3(0.0); // the same without the clouds' shadows
 	vec3 throughput = vec3(1.0);
 	float t_prev = 0.0;
-	for (int slice = 0; slice < AERIAL_SIZE; slice++) {
-		float f = (float(slice) + 0.5) / float(AERIAL_SIZE);
+	for (int slice = 0; slice < AERIAL_SLICES; slice++) {
+		float f = (float(slice) + 0.5) / float(AERIAL_SLICES);
 		float t_slice = aerial.sun.w * f * f;
 		float dt = (t_slice - t_prev) / float(AERIAL_STEPS);
 		for (int s = 0; s < AERIAL_STEPS; s++) {
@@ -333,14 +338,17 @@ void main() {
 			float earth = atmo_ray_sphere(p - up * 0.01, sun_dir, ATMO_BOTTOM_KM) >= 0.0 ? 0.0 : 1.0;
 			float clouds = aerial_cloud_sun(aerial.camera.xyz + dir * (t * 1000.0), h);
 			vec3 ms = textureLod(multiscatter_lut, atmo_multiscatter_uv(pr, sun_mu), 0.0).rgb;
-			vec3 S = (earth * clouds) * transmittance_to(pr, sun_mu) * (rayleigh * rayleigh_phase + vec3(mie * mie_phase))
-					+ ms * scattering;
+			vec3 sun_term = transmittance_to(pr, sun_mu) * (rayleigh * rayleigh_phase + vec3(mie * mie_phase));
+			vec3 S = (earth * clouds) * sun_term + ms * scattering;
+			vec3 S_lit = earth * sun_term + ms * scattering;
 			vec3 safe_ext = max(extinction, vec3(1e-9));
 			L += throughput * (S - S * sample_t) / safe_ext;
+			L_lit += throughput * (S_lit - S_lit * sample_t) / safe_ext;
 			throughput *= sample_t;
 		}
 		t_prev = t_slice;
 		imageStore(out_aerial, ivec3(column, slice), vec4(L * params.solar.xyz, dot(throughput, vec3(1.0 / 3.0))));
+		imageStore(out_shadow_loss, ivec3(column, slice), vec4(max(L_lit - L, vec3(0.0)) * params.solar.xyz, 0.0));
 	}
 }
 #endif

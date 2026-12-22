@@ -14,6 +14,8 @@ global uniform sampler3D atmo_aerial : filter_linear, repeat_disable;
 global uniform mat4 atmo_aerial_view_proj;  // world offset from the camera to the froxels' clip space
 global uniform vec4 atmo_aerial_params;     // x farthest slice (km), y 1 / margin, z far ring's half size (m), w on
 global uniform vec4 atmo_aerial_fallback;   // rgb extinction at the camera (km⁻¹), w its scale height (km)
+global uniform sampler3D atmo_aerial_shadow_loss : filter_linear, repeat_disable; // beside atmo_aerial: the sun light the clouds' shadows took out (rgb)
+global uniform vec4 atmo_aerial_shadow_params; // x the clouds' floor (km, world height), w on
 global uniform vec3 atmo_sun_direction;     // toward the sun (the sky view's)
 
 // The air between the camera and a point to_point (m, world axes) away: rgb the light it scatters
@@ -45,6 +47,18 @@ vec4 aerial_perspective_rgb(vec3 to_point, out vec3 t_rgb) {
 vec4 aerial_perspective(vec3 to_point) {
 	vec3 t_rgb;
 	return aerial_perspective_rgb(to_point, t_rgb);
+}
+
+// The single-scattered sun light the clouds' shadows took out of the air between the camera and a
+// point to_point (m) away (AtmosphereLutKernels.AerialShadowLoss: unshadowed minus shadowed in-scatter,
+// exactly 0 without clouds); 0 off the froxels. The sky above the horizon subtracts it from the sky
+// view (which has no cloud shadows) up to the clouds' floor: in-world sun shafts (sky-todo 1b item 8).
+vec3 aerial_shadow_loss(vec3 to_point) {
+	vec3 uvw;
+	if (atmo_aerial_shadow_params.w <= 0.0 || !aerial_froxel_uvw(to_point, atmo_aerial_view_proj, atmo_aerial_params, uvw)) {
+		return vec3(0.0);
+	}
+	return textureLod(atmo_aerial_shadow_loss, uvw, 0.0).rgb;
 }
 
 #endif

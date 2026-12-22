@@ -105,7 +105,7 @@ against today's look, unit tests where there is logic.
    SunshineClouds3 and Tailfin do, then build. *Done: second coverage read
    + Tailfin's shear/lift flow, `meadow.evolution` (on), +0.11 ms
    (`docs/perf/2026-12-22-clouds3-evolution/`).*
-8. [ ] **In-world volumetric sun shafts through the clouds** (crepuscular
+8. [~] **In-world volumetric sun shafts through the clouds** (crepuscular
    rays: huge lit columns of air under broken cloud). Research first:
    why the aerial-perspective cloud shadows (step 8) are invisible at eye
    height (air too thin? froxel resolution / 32 km range? shadow map
@@ -118,6 +118,10 @@ against today's look, unit tests where there is logic.
    item 7: options 1+2 (shadowed air on the sky above the horizon, finer
    froxel columns) plus a hazy shaft weather; option 3 (per-pixel march)
    only if still too soft.*
+   *Options 1+2 built (2026-12-22, docs/visual/2026-12-22-world-shafts/): the sky above the horizon
+   subtracts the clouds' shadowed in-scatter up to their floor, froxels 96 × 54 × 32; +~0.01 ms. Partial:
+   physical but a smooth 5–7 % darkening of the sky under a cloud's shadow, no visible bands even in
+   `--weather=hazy-summer`. Next: option 3 (per-pixel march), for the user to decide.*
 
 ## 2. Time of day
 

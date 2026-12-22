@@ -183,6 +183,17 @@ vec3 physical_sky(vec3 dir, float pixel_angle, vec3 camera) {
 		vec3 t = textureLod(atmo_transmittance, atmo_transmittance_uv(r, dir.y), 0.0).rgb;
 		col += atmo_solar_irradiance * t * (physical_sun_disk_intensity * limb * disk);
 	}
+	if (dir.y > 0.0 && !AT_CUBEMAP_PASS && atmo_aerial_params.w > 0.0) {
+		// In-world sun shafts: the air up to the clouds' floor (or the froxels' end) under the clouds'
+		// shadows. The sky view has no cloud shadows, so take out the sun light they cut off there
+		// (a difference, not a ratio: the sky view's air beyond, above the clouds, stays lit). The
+		// clouds composite over this with their own (already shadowed) aerial perspective.
+		float floor_m = (atmo_aerial_shadow_params.x - (r - ATMO_BOTTOM_KM)) * 1000.0;
+		if (floor_m > 0.0) {
+			float d = min(floor_m / dir.y, atmo_aerial_params.x * 1000.0 * 0.999);
+			col = max(col - aerial_shadow_loss(dir * d), vec3(0.0));
+		}
+	}
 	if (dir.y < 0.0 && atmo_aerial_params.w > 0.0) {
 		// The meadow continued past the far ring as the ground plane (world y 0): visible only past the
 		// ring's square edge, and toward the horizon ever farther, so ever hazier, into the sky above it.

@@ -403,8 +403,10 @@ public partial class TestRunner
     /// <summary>The froxels built on a local device: camera 1 m up, the view-projection identity (column (x, y)
     /// looks along (ndc x, ndc y, 0.5)), the sun at <paramref name="sunElevationDeg"/> toward +x. With
     /// <paramref name="blackShadow"/> the clouds' shadow map is one opaque texel covering everything, strength 1.
-    /// Also returns the MS LUT read back.</summary>
-    private static (float[] Aerial, float[] MultiScatter) BuildAerial(AtmosphereParams air, float sunElevationDeg, Vector2 mist, bool blackShadow)
+    /// <paramref name="shadows"/> (default: with the black map) turns the cloud shadows on; without the black map they
+    /// then read the lit placeholder. Also returns the MS LUT and the shadow loss read back.</summary>
+    private static (float[] Aerial, float[] MultiScatter, float[] Loss) BuildAerial(AtmosphereParams air, float sunElevationDeg, Vector2 mist,
+        bool blackShadow, bool? shadows = null)
     {
         RenderingDevice rd = RenderingServer.CreateLocalRenderingDevice();
         Check(rd != null, "no local RenderingDevice");
@@ -423,12 +425,12 @@ public partial class TestRunner
                 }, new RDTextureView(), new Godot.Collections.Array<byte[]> { new byte[8] });
             var centre = new Vector4(0f, 0f, 0f, 0.5f);
             k.SetAerialParams(AtmosphereLutKernels.AerialBlock(Projection.Identity, SunAt(sunElevationDeg), AtmosphereLuts.AerialMaxKm,
-                Vector3.Zero, AtmosphereLuts.AerialMargin, mist, AtmosphereLutKernels.CloudHeightKm, blackShadow, centre, centre, 1f, 0.5f));
+                Vector3.Zero, AtmosphereLuts.AerialMargin, mist, AtmosphereLutKernels.CloudHeightKm, shadows ?? blackShadow, centre, centre, 1f, 0.5f));
             k.DispatchAir();
             k.DispatchAerial(shadow);
             rd!.Submit();
             rd.Sync();
-            return (Halves(rd.TextureGetData(k.Aerial, 0)), Halves(rd.TextureGetData(k.MultiScatter, 0)));
+            return (Halves(rd.TextureGetData(k.Aerial, 0)), Halves(rd.TextureGetData(k.MultiScatter, 0)), Halves(rd.TextureGetData(k.AerialShadowLoss, 0)));
         }
         finally
         {
@@ -439,24 +441,24 @@ public partial class TestRunner
         }
     }
 
-    private const int AerialColumn = 16;
+    private const int AerialColumnX = 48, AerialColumnY = 27;
 
-    /// <summary>Column <see cref="AerialColumn"/>'s view direction (identity view-projection) and slice i's distance (km).</summary>
+    /// <summary>Column (<see cref="AerialColumnX"/>, <see cref="AerialColumnY"/>)'s view direction (identity view-projection) and slice i's distance (km).</summary>
     private static Vector3 AerialDir()
     {
-        float ndc = ((AerialColumn + 0.5f) / AtmosphereLutKernels.AerialSize * 2f - 1f) * AtmosphereLuts.AerialMargin;
-        return new Vector3(ndc, ndc, 0.5f).Normalized();
+        float Ndc(int c, int n) => ((c + 0.5f) / n * 2f - 1f) * AtmosphereLuts.AerialMargin;
+        return new Vector3(Ndc(AerialColumnX, AtmosphereLutKernels.AerialColumnsX), Ndc(AerialColumnY, AtmosphereLutKernels.AerialColumnsY), 0.5f).Normalized();
     }
 
     private static float AerialSliceKm(int i)
     {
-        float f = (i + 0.5f) / AtmosphereLutKernels.AerialSize;
+        float f = (i + 0.5f) / AtmosphereLutKernels.AerialSlices;
         return AtmosphereLuts.AerialMaxKm * f * f;
     }
 
     private static Vector4 Froxel(float[] v, int x, int y, int z)
     {
-        int n = AtmosphereLutKernels.AerialSize, at = ((z * n + y) * n + x) * 4;
+        int at = ((z * AtmosphereLutKernels.AerialColumnsY + y) * AtmosphereLutKernels.AerialColumnsX + x) * 4;
         return new Vector4(v[at], v[at + 1], v[at + 2], v[at + 3]);
     }
 
@@ -469,13 +471,13 @@ public partial class TestRunner
         float r = Atmosphere.PlanetRadiusKm + 0.001f;
         foreach (Vector2 mist in new[] { Vector2.Zero, AtmosphereLuts.MistOf(50f, 0.005f) })
         {
-            var (froxels, ms) = BuildAerial(air, elevation, mist, false);
+            var (froxels, ms, _) = BuildAerial(air, elevation, mist, false);
             Func<float, float, Vector3> msAt = MultiScatterSampler(ms);
             foreach (int slice in new[] { 5, 12, 25 })
             {
                 float d = AerialSliceKm(slice);
                 var (l, t) = Atmosphere.AerialPerspective(air, r, dir, sun, AtmosphereLuts.SolarIrradiance, msAt, d, mist);
-                Vector4 gpu = Froxel(froxels, AerialColumn, AerialColumn, slice);
+                Vector4 gpu = Froxel(froxels, AerialColumnX, AerialColumnY, slice);
                 var gl = new Vector3(gpu.X, gpu.Y, gpu.Z);
                 float meanT = (t.X + t.Y + t.Z) / 3f;
                 float le = RelativeError(gl, l), te = Mathf.Abs(gpu.W - meanT) / meanT;
@@ -509,8 +511,8 @@ public partial class TestRunner
     {
         var air = Atmosphere.ReferenceAir;
         const float elevation = 20f;
-        var (lit, ms) = BuildAerial(air, elevation, Vector2.Zero, false);
-        var (shadowed, _) = BuildAerial(air, elevation, Vector2.Zero, true);
+        var (lit, ms, _) = BuildAerial(air, elevation, Vector2.Zero, false);
+        var (shadowed, _, loss) = BuildAerial(air, elevation, Vector2.Zero, true);
         Func<float, float, Vector3> msAt = MultiScatterSampler(ms);
         Vector3 dir = AerialDir(), sun = SunAt(elevation);
         float r = Atmosphere.PlanetRadiusKm + 0.001f;
@@ -518,10 +520,32 @@ public partial class TestRunner
         {
             float d = AerialSliceKm(slice);
             var (msOnly, _) = Atmosphere.AerialPerspective(air, r, dir, sun, AtmosphereLuts.SolarIrradiance, msAt, d, default, 0f);
-            Vector4 s = Froxel(shadowed, AerialColumn, AerialColumn, slice), l = Froxel(lit, AerialColumn, AerialColumn, slice);
+            Vector4 s = Froxel(shadowed, AerialColumnX, AerialColumnY, slice), l = Froxel(lit, AerialColumnX, AerialColumnY, slice);
             GD.Print($"    shadowed {d:0.0} km: {s.X:0.0000} (MS only {msOnly.X:0.0000}, lit {l.X:0.0000})");
             Check(s.X <= msOnly.X * 1.05f && s.Y <= msOnly.Y * 1.05f && s.Z <= msOnly.Z * 1.05f, $"slice {slice}: shadowed {s} over MS only {msOnly}");
             Check(s.X < l.X && Mathf.IsEqualApprox(s.W, l.W), $"slice {slice}: the shadow must dim only the in-scatter ({s} vs lit {l})");
+            // The loss the sky subtracts is what the shadow took out: lit minus shadowed (half-float rounding).
+            Vector4 o = Froxel(loss, AerialColumnX, AerialColumnY, slice);
+            var want = new Vector3(l.X - s.X, l.Y - s.Y, l.Z - s.Z);
+            Check(RelativeError(new Vector3(o.X, o.Y, o.Z), want) < 0.02f, $"slice {slice}: loss {o} vs lit - shadowed {want}");
         }
+    }
+
+    [Test("Aerial perspective: with the cloud shadows on but a clear map, the shadow loss is exactly 0 and the froxels match no shadows bit for bit")]
+    private static void AerialShadowLossClearIsZero()
+    {
+        var air = Atmosphere.ReferenceAir;
+        var (off, _, _) = BuildAerial(air, 20f, Vector2.Zero, false, false);
+        var (on, _, loss) = BuildAerial(air, 20f, Vector2.Zero, false, true);
+        int nonZero = 0, differ = 0;
+        for (int i = 0; i < loss.Length; i++)
+        {
+            if ((i & 3) != 3 && loss[i] != 0f)
+                nonZero++;
+            if (on[i] != off[i])
+                differ++;
+        }
+        Check(nonZero == 0, $"{nonZero} loss channels not 0 under a clear map");
+        Check(differ == 0, $"{differ} froxel channels differ between a clear map and no shadows");
     }
 }

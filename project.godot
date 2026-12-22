@@ -84,6 +84,26 @@ atmo_skyview={
 "type": "sampler2D",
 "value": ""
 }
+atmo_skyview_moon={
+"type": "sampler2D",
+"value": ""
+}
+atmo_moon_irradiance={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+star_cells={
+"type": "sampler2D",
+"value": ""
+}
+moon_disk_scale={
+"type": "float",
+"value": 1.0
+}
+star_basis={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
 atmo_view_radius_km={
 "type": "float",
 "value": 6360.001
@@ -235,10 +255,6 @@ wind_scale={
 sun_direction={
 "type": "vec3",
 "value": Vector3(0.454, 0.242, -0.858)
-}
-sky_night={
-"type": "float",
-"value": 0.0
 }
 haze_params={
 "type": "vec4",

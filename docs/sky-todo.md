@@ -87,7 +87,8 @@ against today's look, unit tests where there is logic.
    the ring); no step at the ring's edge.
 3. [x] **Screen-space sun shafts: comparison shots** *2026-12-22: the user keeps them (only rays at eye height; 0.1 ms; `docs/visual/2026-12-22-sun-shafts/`).* on/off at eye height
    and from height, golden hour and sunset, for the user's decision.
-4. [ ] **Physical moon and stars**: moon brightness/colour/phase physically
+4. [x] **Physical moon and stars** (done 2026-12-22, docs/visual/2026-12-22-moon-stars:
+   Yale BSC5 stars, moon place/phase/light, the moon's own sky view, pre-exposure): moon brightness/colour/phase physically
    scaled against the Hillaire sun; stars from a real catalogue
    distribution (magnitude → brightness, B-V → colour temperature, point
    size not "bold"), extinction and twilight fade through the atmosphere.
@@ -125,9 +126,10 @@ against today's look, unit tests where there is logic.
 - [ ] **Shadows at low sun**: long shadows near sunrise and sunset stretch
   the shadow map; check the canopy shadow and blade shadows, fade them as
   the sun sets.
-- [ ] **Night sky** (later): stars (a catalogue texture, rotating with
-  latitude and time), the moon with its phase and as a second light,
-  the Purkinje blue shift (Jensen 2001).
+- [x] **Night sky**: stars (a catalogue texture, rotating with
+  latitude and time), the moon with its phase and as the light (done in 1b item 4).
+- [ ] **Night sky, rest**: the Purkinje blue shift (Jensen 2001); the moon in the
+  aerial-perspective froxels and the sky light read back (clouds' ambient); Milky Way.
 
 ## 3. Clouds
 

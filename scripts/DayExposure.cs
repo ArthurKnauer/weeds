@@ -42,6 +42,32 @@ public static class DayExposure
         return Table[^1].Exposure;
     }
 
+    /// <summary>The pre-exposure (<see cref="AtmosphereLuts.PreExposure"/>) over the sun's elevation (degrees,
+    /// multiplier), log-linear between, held flat outside: the eye adapting from daylight to the night, where
+    /// the full moon gives 1/400 000 of the sun's light. 1 by day and through civil twilight's first half (the
+    /// day's pictures are unchanged), then rising with the twilight's fall into the night. Night's value: the
+    /// full moon high lights the meadow about as the old hand-tuned moon (energy 0.3) did.</summary>
+    public static readonly (float ElevationDeg, float PreExposure)[] PreExposureTable =
+    {
+        (-15f, 6e4f), (-12f, 8e3f), (-9f, 1e3f), (-6f, 60f), (-3f, 1f),
+    };
+
+    public static float PreExposureAt(float elevationDeg)
+    {
+        var t = PreExposureTable;
+        if (elevationDeg <= t[0].ElevationDeg)
+            return t[0].PreExposure;
+        for (int i = 1; i < t.Length; i++)
+        {
+            if (elevationDeg <= t[i].ElevationDeg)
+            {
+                float f = (elevationDeg - t[i - 1].ElevationDeg) / (t[i].ElevationDeg - t[i - 1].ElevationDeg);
+                return Mathf.Exp(Mathf.Lerp(Mathf.Log(t[i - 1].PreExposure), Mathf.Log(t[i].PreExposure), f));
+            }
+        }
+        return t[^1].PreExposure;
+    }
+
     /// <summary>The elevation (degrees) of a unit direction toward the sun.</summary>
     public static float Elevation(Vector3 sun) => Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(sun.Normalized().Y, -1f, 1f)));
 }

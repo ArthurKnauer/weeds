@@ -22,7 +22,6 @@ public partial class Haze : Node
     [Export(PropertyHint.Range, "-100,500,1,suffix:m")] public float BaseHeight { get; set; } = 0f;
 
     internal static readonly StringName ParamsGlobal = "haze_params", SunGlobal = "haze_sun";
-    private static readonly StringName MoonGlobal = "moon_direction";
 
     public override void _Ready()
     {
@@ -40,9 +39,7 @@ public partial class Haze : Node
             return;
         ShaderGlobals.Publish(ParamsGlobal, new Vector4(env.FogDensity, ScaleHeight, BaseHeight, env.FogEnabled ? 1f : 0f));
 
-        Vector3 toSun = Sun.GlobalBasis.Z.Normalized();
-        // The sky shader's test: once the light is the moon, it lies on moon_direction's side.
-        bool sunlit = toSun.Dot(ShaderGlobals.Get(MoonGlobal).AsVector3()) <= 0f;
-        ShaderGlobals.Publish(SunGlobal, sunlit ? toSun : -toSun);
+        // The sun's direction, also when the light is the moon.
+        ShaderGlobals.Publish(SunGlobal, NightSky.SunDirection.Normalized());
     }
 }

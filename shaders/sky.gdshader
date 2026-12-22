@@ -1,13 +1,19 @@
 // The physical sky (Hillaire): the sky-view LUT (AtmosphereLuts.cs, docs/hillaire-sky-plan.md
 // step 5) and a limb-darkened sun disk; the clouds are SunshineClouds3's (VolumetricClouds3.cs),
-// drawn over it. At night stars and a full moon opposite the sun (NightSky.cs).
+// drawn over it. At night the moon (its own sky view, its phase and place, SkyEphemeris.cs), the
+// stars of the Yale Bright Star Catalogue (StarCatalogue.cs) and the night sky's glow, all in the
+// sun's units (pre-exposed, AtmosphereLuts.PreExposure), dimmed by the air along the ray.
 shader_type sky;
 
 #include "res://shaders/sky_haze.gdshaderinc"
 #include "res://shaders/atmosphere_maths.gdshaderinc"
 
-global uniform float sky_night; // 0 by day, 1 at night (NightSky.cs)
-global uniform vec3 moon_direction; // opposite the sun
+global uniform vec3 moon_direction; // toward the moon (NightSky.cs)
+global uniform float moon_disk_scale; // the moon disk's light over Lommel–Seeliger's at this phase (SkyEphemeris)
+global uniform mat4 star_basis;      // scene directions to the stars' equatorial frame (NightSky.cs)
+global uniform sampler2D star_cells : filter_nearest, repeat_disable; // StarCatalogue.cs
+global uniform sampler2D atmo_skyview_moon : filter_linear, repeat_disable; // the sky lit by the moon
+global uniform vec3 atmo_moon_irradiance; // the moon's light above the atmosphere (as atmo_solar_irradiance)
 global uniform sampler2D atmo_skyview : filter_linear, repeat_disable;
 global uniform sampler2D atmo_transmittance : filter_linear, repeat_disable;
 global uniform float atmo_view_radius_km; // the camera's distance from the planet's centre
@@ -32,95 +38,144 @@ uniform float physical_sun_angular_radius : hint_range(0.05, 3.0, 0.01) = 0.27; 
 uniform float physical_sun_disk_intensity = 5.73;
 
 group_uniforms night;
-uniform float moon_angular_radius = 1.6; // degrees
-uniform vec3 moon_color : source_color = vec3(0.92, 0.94, 1.0);
-// The nearside as LRO photographed it (assets/moon), 128 px: the disk's brightness is
-// this times the photo's (linear; mean 0.1, its brightest craters 0.48).
+// The nearside as LRO photographed it (assets/moon), 128 px, linear; its mean is MOON_PHOTO_MEAN.
 uniform sampler2D moon_texture : source_color, hint_default_white, filter_linear_mipmap, repeat_disable;
-uniform float moon_disk_intensity = 3.5;
-uniform float star_cells = 220.0;    // star grid cells across each face of a cube around the eye
-uniform float star_density = 0.12;   // share of the cells that hold a star
-uniform float star_brightness = 2.5; // the brightest stars; most are far fainter
 
-// Hashes of a 2D cell, each in [0, 1).
-vec3 star_hash(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-	q += dot(q, q.yxz + 33.33);
-	return fract((q.xxy + q.yzz) * q.zyx);
-}
+// The moon's mean angular radius (SkyEphemeris.MoonAngularRadiusDeg, 0.259°) in radians.
+const float MOON_RADIUS = 0.00452;
+const float MOON_PHOTO_MEAN = 0.1;
+// 1 / the moon's solid angle (π · MOON_RADIUS²): its disk's radiance over its irradiance.
+const float MOON_PER_SR = 15580.0;
+// The eye's local adaptation to the moon's disk: its brightness (before the photo's detail) rolls off
+// toward this radiance, x / (1 + x / max), so the full moon at night keeps its maria instead of a
+// white blob (its physical radiance is ~10⁵ × the moonlit meadow's), while a moon in twilight or by
+// day, at or under it, keeps its physical brightness against the sky.
+uniform float moon_disk_max = 8.0;
+// The brightest star's irradiance over the sun's (Sirius, V −1.46): to skip the stars where they can't show.
+const float BRIGHTEST_STAR = 7.7e-11;
+// The natural night sky's glow (airglow, zodiacal light, faint stars): V 21.6 mag/arcsec² at the zenith,
+// as radiance over the sun's irradiance per steradian: 10^(−0.4 (21.6 + 26.74)) · 206265².
+const float NIGHT_GLOW = 1.9e-9;
 
-// Stars: at most one per cell of a grid on each face of a cube around the eye,
-// kept off the cell's edges so it is never cut there; about a pixel wide,
-// twinkling, most faint. Black where no star is.
-vec3 stars(vec3 dir, float pixel_angle) {
-	vec3 a = abs(dir);
-	vec2 uv;
-	float face;
-	if (a.x >= a.y && a.x >= a.z) {
-		uv = dir.yz / a.x;
-		face = dir.x > 0.0 ? 0.0 : 1.0;
-	} else if (a.y >= a.z) {
-		uv = dir.xz / a.y;
-		face = dir.y > 0.0 ? 2.0 : 3.0;
+// The equatorial direction of the cell (face, g in cells) of the star texture (StarCatalogue.Cell's inverse).
+vec3 star_cell_direction(int face, vec2 g, float cells) {
+	vec2 uv = g / cells * 2.0 - 1.0;
+	vec3 d;
+	if (face < 2) {
+		d = vec3(face == 0 ? 1.0 : -1.0, uv.x, uv.y);
+	} else if (face < 4) {
+		d = vec3(uv.x, face == 2 ? 1.0 : -1.0, uv.y);
 	} else {
-		uv = dir.xy / a.z;
-		face = dir.z > 0.0 ? 4.0 : 5.0;
+		d = vec3(uv.x, uv.y, face == 4 ? 1.0 : -1.0);
 	}
-	vec2 g = (uv * 0.5 + 0.5) * star_cells;
-	vec2 cell = floor(g);
-	vec3 h = star_hash(cell + face * 1013.0);
-	if (h.x >= star_density) {
-		return vec3(0.0);
-	}
-	vec2 centre = cell + 0.3 + 0.4 * h.yz;
-	// A face's uv spans about 2 per radian near its centre: cells / 2 cells per radian.
-	float pixel = max(pixel_angle * star_cells * 0.5, 1e-4);
-	float d = length(g - centre) / pixel;
-	float magnitude = h.x / star_density; // uniform in [0, 1)
-	float bright = star_brightness * exp2(-7.0 * magnitude);
-	float twinkle = 0.75 + 0.25 * sin(TIME * (1.5 + 3.0 * h.y) + h.z * 40.0);
-	vec3 tint = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.86, 0.72), fract(h.y * 7.31));
-	return tint * bright * twinkle * exp(-1.4 * d * d);
+	return normalize(d);
 }
 
-// The full moon in direction dir: the photographed disk (moon_texture), its
-// rim antialiased by pixel_angle, and a faint halo. moon: the unit
-// direction to it.
-vec3 full_moon(vec3 dir, vec3 moon, float pixel_angle) {
+// The stars (StarCatalogue.cs: the Yale Bright Star Catalogue in cells of a cube in equatorial
+// coordinates) as point sources: each star's irradiance (over the sun's, times its colour) spread over a
+// Gaussian about a pixel wide (σ = 0.6 px) whose integral is the irradiance, so a star's light doesn't
+// depend on the resolution; the bloom spreads the brightest. The pixel's cell and the three toward its
+// nearest corner, as a star near a cell's edge reaches over it (stars on a face's edge lose that side).
+vec3 stars(vec3 dir, float pixel_angle) {
+	vec3 d = mat3(star_basis) * dir;
+	vec3 a = abs(d);
+	vec2 uv;
+	int face;
+	if (a.x >= a.y && a.x >= a.z) {
+		uv = d.yz / a.x;
+		face = d.x > 0.0 ? 0 : 1;
+	} else if (a.y >= a.z) {
+		uv = d.xz / a.y;
+		face = d.y > 0.0 ? 2 : 3;
+	} else {
+		uv = d.xy / a.z;
+		face = d.z > 0.0 ? 4 : 5;
+	}
+	ivec2 size = textureSize(star_cells, 0);
+	float cells = float(size.y);
+	vec2 g = (uv * 0.5 + 0.5) * cells;
+	ivec2 cell = ivec2(floor(g));
+	ivec2 toward = ivec2(sign(fract(g) - 0.5));
+	float sigma = 0.6 * pixel_angle;
+	float inv = 1.0 / (2.0 * sigma * sigma);
+	vec3 sum = vec3(0.0);
+	for (int k = 0; k < 4; k++) {
+		ivec2 c = cell + ivec2(k & 1, k >> 1) * toward;
+		if (c.x < 0 || c.y < 0 || c.x >= size.y || c.y >= size.y) {
+			continue;
+		}
+		vec4 t = texelFetch(star_cells, ivec2(face * size.y + c.x, c.y), 0);
+		if (t.r + t.g + t.b <= 0.0) {
+			continue;
+		}
+		vec2 offset = (vec2(mod(t.a, 256.0), floor(t.a / 256.0)) + 0.5) / 256.0;
+		vec3 s = star_cell_direction(face, vec2(c) + offset, cells);
+		vec3 e = s - d;
+		sum += t.rgb * exp(-dot(e, e) * inv);
+	}
+	return sum * inv / PI;
+}
+
+// The moon's disk toward dir: the photographed nearside (moon_texture, normalised to its mean) lit by the
+// sun with the Lommel–Seeliger law (cos i / (cos i + cos e): a flat full moon, a terminator that fades),
+// scaled by moon_disk_scale so the disk's light follows the phase curve (SkyEphemeris.MoonOverSun),
+// its rim antialiased by pixel_angle. irradiance: the moon's light at the eye (through the air).
+vec3 moon_disk(vec3 dir, vec3 moon, vec3 sun, float pixel_angle, vec3 irradiance) {
 	float c = dot(dir, moon);
-	if (c <= 0.0) {
+	if (c < cos(MOON_RADIUS + 2.0 * pixel_angle)) {
 		return vec3(0.0);
 	}
-	vec3 halo = moon_color * (0.012 * pow(c, 80.0) + 0.05 * pow(c, 2000.0));
 	vec3 right = normalize(cross(moon, abs(moon.y) < 0.999 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
 	vec3 up = cross(right, moon);
-	float t = tan(radians(moon_angular_radius));
+	float t = tan(MOON_RADIUS);
 	vec2 local = vec2(dot(dir, right), dot(dir, up)) / (c * t);
 	float r = length(local);
-	float edge = pixel_angle / t;
+	float edge = pixel_angle / MOON_RADIUS;
 	float disk = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, r);
-	if (disk <= 0.0) {
-		return halo;
-	}
-	// Explicit LOD: derivatives are unreliable past the early returns.
+	vec2 l = local / max(r, 1.0);
+	float cos_e = sqrt(max(1.0 - dot(l, l), 0.0));
+	vec3 n = right * l.x + up * l.y - moon * cos_e;
+	float cos_i = max(dot(n, sun), 0.0);
+	float lit = 2.0 * cos_i / max(cos_i + cos_e, 1e-4);
 	float lod = log2(max(pixel_angle * float(textureSize(moon_texture, 0).x) / (2.0 * t), 1e-4));
-	vec3 photo = textureLod(moon_texture, vec2(0.5 + 0.5 * local.x, 0.5 - 0.5 * local.y), lod).rgb;
-	return halo + moon_color * moon_disk_intensity * disk * photo;
+	vec3 photo = textureLod(moon_texture, vec2(0.5 + 0.5 * l.x, 0.5 - 0.5 * l.y), lod).rgb / MOON_PHOTO_MEAN;
+	vec3 radiance = irradiance * (MOON_PER_SR * lit * moon_disk_scale);
+	float lum = dot(radiance, vec3(0.2126, 0.7152, 0.0722));
+	return radiance / (1.0 + lum / moon_disk_max) * photo * disk;
 }
 
 // The physical sky: the sky-view LUT (built for this camera height and sun, with the sun at
 // azimuth 0), the sun disk from the transmittance along the eye ray, limb-darkened
-// (1 - 0.6 (1 - cos)), then the stars and the moon. Below the horizon
+// (1 - 0.6 (1 - cos)); the moon's sky, the night glow, the stars and the moon. Below the horizon
 // the meadow continued past the far ring: the far terrain's own albedo (far_meadow.gdshaderinc) at
 // the ground point, lit by the model's sun (under the clouds' shadow) and sky, behind the aerial
 // perspective, so the far terrain meets it without a seam.
 vec3 physical_sky(vec3 dir, float pixel_angle, vec3 camera) {
-	vec3 sun = -normalize(moon_direction);
+	vec3 sun = normalize(atmo_sun_direction);
+	vec3 moon = normalize(moon_direction);
 	float r = atmo_view_radius_km;
-	vec3 col = textureLod(atmo_skyview, atmo_skyview_uv_of(dir, sun, r), 0.0).rgb;
+	// The sky lit by the sun, by the moon, and the night's own glow (outside the air: dimmed with the stars).
+	vec3 sky = textureLod(atmo_skyview, atmo_skyview_uv_of(dir, sun, r), 0.0).rgb
+		+ textureLod(atmo_skyview_moon, atmo_skyview_uv_of(dir, moon, r), 0.0).rgb;
+	vec3 glow = atmo_solar_irradiance * NIGHT_GLOW;
+	vec3 col = sky;
+	bool open_sky = atmo_ray_sphere(vec3(0.0, r, 0.0), dir, ATMO_BOTTOM_KM) < 0.0;
+	if (open_sky) {
+		vec3 t = textureLod(atmo_transmittance, atmo_transmittance_uv(r, dir.y), 0.0).rgb;
+		col += glow * t;
+		// The stars where they can show: the brightest's peak over a thousandth of the sky.
+		float sigma = 0.6 * pixel_angle;
+		float peak = BRIGHTEST_STAR * atmo_solar_irradiance.g / (2.0 * PI * sigma * sigma);
+		if (!AT_CUBEMAP_PASS && peak > 1e-3 * col.g) {
+			col += stars(dir, pixel_angle) * atmo_solar_irradiance * t;
+		}
+		if (!AT_CUBEMAP_PASS && dot(atmo_moon_irradiance, vec3(1.0)) > 0.0) {
+			col += moon_disk(dir, moon, sun, pixel_angle, atmo_moon_irradiance * t);
+		}
+	}
 	float radius = radians(physical_sun_angular_radius);
 	float c = dot(dir, sun);
-	if (c > cos(radius + 2.0 * pixel_angle) && atmo_ray_sphere(vec3(0.0, r, 0.0), dir, ATMO_BOTTOM_KM) < 0.0) {
+	if (c > cos(radius + 2.0 * pixel_angle) && open_sky) {
 		float rn = length(cross(dir, sun)) / sin(radius);
 		float edge = pixel_angle / radius;
 		float disk = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, rn);
@@ -144,16 +199,7 @@ vec3 physical_sky(vec3 dir, float pixel_angle, vec3 camera) {
 	if (AT_CUBEMAP_PASS) {
 		// The radiance cubemap (Godot's ambient and reflections): no sun disk (the light is the
 		// sun), and below the horizon the meadow lit by the model's sun and sky.
-		col = textureLod(atmo_skyview, atmo_skyview_uv_of(dir, sun, r), 0.0).rgb;
-		col = mix(col, atmo_ground_radiance, smoothstep(0.0, -0.06, dir.y));
-	}
-	float up = dir.y;
-	vec3 moon = normalize(moon_direction);
-	if (sky_night > 0.0 && up > 0.0) {
-		col += stars(dir, pixel_angle) * smoothstep(0.4, 1.0, sky_night) * smoothstep(0.0, 0.15, up);
-	}
-	if (moon.y > -0.05) {
-		col += full_moon(dir, moon, pixel_angle) * mix(0.35, 1.0, sky_night) * smoothstep(-pixel_angle, pixel_angle, up);
+		col = mix(sky + glow, atmo_ground_radiance, smoothstep(0.0, -0.06, dir.y));
 	}
 	return col;
 }

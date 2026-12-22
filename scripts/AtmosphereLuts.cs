@@ -29,10 +29,12 @@ public sealed class AtmosphereLutKernels : IDisposable
     private readonly RenderingDevice _rd;
     private const int Passes = 5;
     private readonly Rid[] _shader = new Rid[Passes], _pipeline = new Rid[Passes], _set = new Rid[Passes];
-    private Rid _params, _sampler, _aerialParams, _litShadow, _aerialShadow;
+    private Rid _params, _moonParams, _moonSet, _sampler, _aerialParams, _litShadow, _aerialShadow;
     public Rid Transmittance { get; private set; }
     public Rid MultiScatter { get; private set; }
     public Rid SkyView { get; private set; }
+    /// <summary>The sky view lit by the moon (the sky view pass with the moon's parameter block).</summary>
+    public Rid SkyViewMoon { get; private set; }
     public Rid Ambient { get; private set; }
     /// <summary>The aerial perspective, 32³ RGBA16F: rgb the in-scatter, a the mean transmittance.</summary>
     public Rid Aerial { get; private set; }
@@ -111,6 +113,7 @@ public sealed class AtmosphereLutKernels : IDisposable
             k._pipeline[pass] = rd.ComputePipelineCreate(k._shader[pass]);
         }
         k._params = rd.UniformBufferCreate(ParamBytes);
+        k._moonParams = rd.UniformBufferCreate(ParamBytes);
         k._sampler = rd.SamplerCreate(new RDSamplerState
         {
             MinFilter = RenderingDevice.SamplerFilter.Linear, MagFilter = RenderingDevice.SamplerFilter.Linear,
@@ -119,6 +122,7 @@ public sealed class AtmosphereLutKernels : IDisposable
         k.Transmittance = k.Lut(TransmittanceWidth, TransmittanceHeight);
         k.MultiScatter = k.Lut(MultiScatterSize, MultiScatterSize);
         k.SkyView = k.Lut(SkyViewWidth, SkyViewHeight);
+        k.SkyViewMoon = k.Lut(SkyViewWidth, SkyViewHeight);
         k.Ambient = k.Lut(AmbientWidth, 1);
         k.Aerial = rd.TextureCreate(new RDTextureFormat
         {
@@ -138,6 +142,7 @@ public sealed class AtmosphereLutKernels : IDisposable
         k._set[1] = k.Set(1, k.MultiScatter, k.Transmittance);
         k._set[2] = k.Set(2, k.SkyView, k.Transmittance, k.MultiScatter);
         k._set[3] = k.Set(3, k.Ambient, k.Transmittance, k.MultiScatter, k.SkyView);
+        k._moonSet = k.SetWith(2, k.SkyViewMoon, k._moonParams, k.Transmittance, k.MultiScatter);
         error = "";
         return k;
     }
@@ -149,11 +154,13 @@ public sealed class AtmosphereLutKernels : IDisposable
             | RenderingDevice.TextureUsageBits.CanCopyFromBit,
     }, new RDTextureView());
 
-    private Rid Set(int pass, Rid output, params Rid[] inputs)
+    private Rid Set(int pass, Rid output, params Rid[] inputs) => SetWith(pass, output, _params, inputs);
+
+    private Rid SetWith(int pass, Rid output, Rid paramBlock, params Rid[] inputs)
     {
         var uniforms = new Godot.Collections.Array<RDUniform>();
         var block = new RDUniform { UniformType = RenderingDevice.UniformType.UniformBuffer, Binding = 0 };
-        block.AddId(_params);
+        block.AddId(paramBlock);
         uniforms.Add(block);
         var image = new RDUniform { UniformType = RenderingDevice.UniformType.Image, Binding = 1 };
         image.AddId(output);
@@ -175,6 +182,13 @@ public sealed class AtmosphereLutKernels : IDisposable
     }
 
     public void SetParams(byte[] block) => _rd.BufferUpdate(_params, 0, ParamBytes, block);
+
+    /// <summary>The moon's sky view (<see cref="ParamBlock"/> with the moon's height and light).</summary>
+    public void DispatchSkyViewMoon(byte[] block)
+    {
+        _rd.BufferUpdate(_moonParams, 0, ParamBytes, block);
+        Dispatch(_pipeline[2], _moonSet, (SkyViewWidth + 7) / 8, (SkyViewHeight + 7) / 8);
+    }
 
     /// <summary>The aerial pass's block (<see cref="AerialBlock"/>).</summary>
     public void SetAerialParams(byte[] block) => _rd.BufferUpdate(_aerialParams, 0, AerialBytes, block);
@@ -208,11 +222,13 @@ public sealed class AtmosphereLutKernels : IDisposable
     public void DispatchAmbient() => Dispatch(3, AmbientWidth, 1);
 
     // One compute list per pass: the next reads what this one wrote, the graph orders them.
-    private void Dispatch(int pass, int x, int y)
+    private void Dispatch(int pass, int x, int y) => Dispatch(_pipeline[pass], _set[pass], x, y);
+
+    private void Dispatch(Rid pipeline, Rid set, int x, int y)
     {
         long list = _rd.ComputeListBegin();
-        _rd.ComputeListBindComputePipeline(list, _pipeline[pass]);
-        _rd.ComputeListBindUniformSet(list, _set[pass], 0);
+        _rd.ComputeListBindComputePipeline(list, pipeline);
+        _rd.ComputeListBindUniformSet(list, set, 0);
         _rd.ComputeListDispatch(list, (uint)x, (uint)y, 1);
         _rd.ComputeListEnd();
     }
@@ -221,12 +237,12 @@ public sealed class AtmosphereLutKernels : IDisposable
     {
         if (_set[4].IsValid && !_rd.UniformSetIsValid(_set[4]))
             _set[4] = default;
-        foreach (Rid rid in new[] { _set[0], _set[1], _set[2], _set[3], _set[4], Transmittance, MultiScatter, SkyView, Ambient, Aerial, _litShadow,
-                     _sampler, _params, _aerialParams,
+        foreach (Rid rid in new[] { _set[0], _set[1], _set[2], _set[3], _set[4], _moonSet, Transmittance, MultiScatter, SkyView, SkyViewMoon, Ambient, Aerial, _litShadow,
+                     _sampler, _params, _moonParams, _aerialParams,
                      _pipeline[0], _pipeline[1], _pipeline[2], _pipeline[3], _pipeline[4], _shader[0], _shader[1], _shader[2], _shader[3], _shader[4] })
             if (rid.IsValid)
                 _rd.FreeRid(rid);
-        Transmittance = MultiScatter = SkyView = Ambient = Aerial = default;
+        Transmittance = MultiScatter = SkyView = SkyViewMoon = Ambient = Aerial = default;
     }
 }
 
@@ -249,7 +265,7 @@ public partial class AtmosphereLuts : Node
     private const string AirTimestampEnd = "<Atmosphere air LUTs", SkyViewTimestampEnd = "<Atmosphere sky view";
 
     private static readonly StringName TransmittanceGlobal = "atmo_transmittance", MultiScatterGlobal = "atmo_multiscatter",
-        SkyViewGlobal = "atmo_skyview", ViewRadiusGlobal = "atmo_view_radius_km", SolarGlobal = "atmo_solar_irradiance",
+ SkyViewGlobal = "atmo_skyview", SkyViewMoonGlobal = "atmo_skyview_moon", MoonIrradianceGlobal = "atmo_moon_irradiance", ViewRadiusGlobal = "atmo_view_radius_km", SolarGlobal = "atmo_solar_irradiance",
         ZenithGlobal = "atmo_sky_zenith", HorizonGlobal = "atmo_sky_horizon", SunsetGlobal = "atmo_sky_sunset",
         FalloffGlobal = "atmo_sky_falloff", GroundGlobal = "atmo_ground_radiance",
         GroundSunGlobal = "atmo_ground_sun", GroundSkyGlobal = "atmo_ground_sky",
@@ -293,8 +309,22 @@ public partial class AtmosphereLuts : Node
     /// multiplies a light's energy by π against its BRDF's 1/π), which a physical irradiance E does at
     /// E·cos/π. The sun light's energy is K·W·T (<see cref="Atmosphere.SunLight"/>), so the sun's
     /// irradiance in the same units is π·K·W·T, and the sky must be lit by π·K·W for the sky light
-    /// (Godot's ambient: the cubemap's irradiance / π) and the sun to keep the model's ratio.</summary>
-    public static Vector3 SolarIrradiance => Mathf.Pi * Atmosphere.K * Atmosphere.W;
+    /// (Godot's ambient: the cubemap's irradiance / π) and the sun to keep the model's ratio.
+    /// Times <see cref="PreExposure"/>.</summary>
+    public static Vector3 SolarIrradiance => Mathf.Pi * Atmosphere.K * Atmosphere.W * PreExposure;
+
+    /// <summary>The eye's adaptation applied to the light sources rather than at the tonemap (pre-exposure,
+    /// <see cref="DayExposure.PreExposureAt"/>): 1 by day, about 10⁵ at night, so the moonlit scene (1/400 000
+    /// of the sun) stays well inside the half-float buffers. Every light (sun, moon, stars, sky) is scaled by it
+    /// alike, so their ratios stay physical. Set by <see cref="SceneSettings"/>.</summary>
+    public static float PreExposure { get; set; } = 1f;
+
+    /// <summary>Toward the moon, and its irradiance over the sun's (rgb: <see cref="SkyEphemeris.MoonOverSun"/>
+    /// × <see cref="SkyEphemeris.MoonTint"/>; zero lights nothing). The moon's sky view is lit by it.</summary>
+    public Vector3 MoonDirection { get; set; } = Vector3.Down;
+    public Vector3 MoonOverSun { get; set; }
+    /// <summary>The directional light's direction (sun or moon) for the clouds' sun tint (<see cref="CloudSunTint"/>).</summary>
+    public Vector3 LightDirection { get; set; } = Vector3.Up;
 
     /// <summary>The latest sky light read back (null while disabled or before the first read).</summary>
     public static AtmosphereSkyLight? SkyLight { get; private set; }
@@ -375,7 +405,7 @@ public partial class AtmosphereLuts : Node
     private AtmosphereLutKernels? _kernels;
     private bool _failed;
     private volatile bool _ready, _exited;
-    private Texture2Drd? _transmittance, _multiscatter, _skyview;
+    private Texture2Drd? _transmittance, _multiscatter, _skyview, _skyviewMoon;
     private Texture3Drd? _aerial;
     private ImageTexture? _blank;
 
@@ -405,6 +435,10 @@ public partial class AtmosphereLuts : Node
         Color tint = Tint;
         Vector3 solar = SolarIrradiance * new Vector3(tint.R, tint.G, tint.B);
         byte[] block = AtmosphereLutKernels.ParamBlock(_air, radius, sun.Y, solar);
+        Vector3 moon = MoonDirection.Normalized();
+        Vector3 moonSolar = solar * MoonOverSun;
+        byte[] moonBlock = AtmosphereLutKernels.ParamBlock(_air, radius, moon.Y, moonSolar);
+        SetGlobal(MoonIrradianceGlobal, SolarIrradiance * MoonOverSun);
         SetGlobal(ViewRadiusGlobal, radius);
         SetGlobal(SolarGlobal, SolarIrradiance);
         SetGlobal(SunGlobal, sun);
@@ -417,7 +451,7 @@ public partial class AtmosphereLuts : Node
         Rid shadowMap = AerialShadows ? CloudShadows.MapRd : default;
         bool air = _airDirty || RebuildEveryFrame;
         _airDirty = false;
-        RenderingServer.CallOnRenderThread(Callable.From(() => Dispatch(block, air, aerial, shadowMap)));
+        RenderingServer.CallOnRenderThread(Callable.From(() => Dispatch(block, moonBlock, air, aerial, shadowMap)));
         UpdateSkyLight(sun, height);
     }
 
@@ -443,8 +477,12 @@ public partial class AtmosphereLuts : Node
     /// <summary>The sky light from the latest read-back, and what follows from it.</summary>
     private void UpdateSkyLight(Vector3 sun, float heightKm)
     {
-        Vector3 groundT = Atmosphere.Transmittance(_air, heightKm, sun.Y);
-        Vector3 cloudT = Atmosphere.Transmittance(_air, AtmosphereLutKernels.CloudHeightKm, sun.Y);
+        // Along the light the clouds are lit by: once the moon is the light, the sun's ratio (deep red, ×4
+        // where the sun has just set: its light still reaches the clouds, not the ground) tinted the
+        // moonlit clouds red-brown.
+        Vector3 toLight = LightDirection.Normalized();
+        Vector3 groundT = Atmosphere.Transmittance(_air, heightKm, toLight.Y);
+        Vector3 cloudT = Atmosphere.Transmittance(_air, AtmosphereLutKernels.CloudHeightKm, toLight.Y);
         CloudSunTint = new Vector3(SunRatio(cloudT.X, groundT.X), SunRatio(cloudT.Y, groundT.Y), SunRatio(cloudT.Z, groundT.Z));
         float[]? raw = Volatile.Read(ref _ambientRaw);
         if (raw == null)
@@ -456,9 +494,13 @@ public partial class AtmosphereLuts : Node
         SetGlobal(HorizonGlobal, horizon);
         SetGlobal(SunsetGlobal, sunset);
         SetGlobal(FalloffGlobal, falloff);
-        Vector3 sunLight = Atmosphere.K * Atmosphere.SunAtGround(_air, sun, heightKm);
-        SetGlobal(GroundGlobal, light.GroundRadiance(SkyMaterialGround(GetViewport()), sunLight, sun.Y));
-        SetGlobal(GroundSunGlobal, sunLight * Mathf.Max(sun.Y, 0f));
+        Vector3 sunLight = Atmosphere.K * PreExposure * Atmosphere.SunAtGround(_air, sun, heightKm);
+        Vector3 moon = MoonDirection.Normalized();
+        Vector3 moonLight = Atmosphere.K * PreExposure * Atmosphere.SunAtGround(_air, moon, heightKm) * MoonOverSun;
+        // The sun's and the moon's light on the flat ground (each × its cosine).
+        Vector3 ground = sunLight * Mathf.Max(sun.Y, 0f) + moonLight * Mathf.Max(moon.Y, 0f);
+        SetGlobal(GroundGlobal, light.GroundRadiance(SkyMaterialGround(GetViewport()), ground, 1f));
+        SetGlobal(GroundSunGlobal, ground);
         SetGlobal(GroundSkyGlobal, light.GroundIrradiance / Mathf.Pi);
     }
 
@@ -485,7 +527,7 @@ public partial class AtmosphereLuts : Node
     // Capped: past the camera's horizon the ratio would grow without bound while both fade out.
     private static float SunRatio(float cloud, float ground) => ground > 1e-4f ? Mathf.Min(cloud / ground, 4f) : 1f;
 
-    private void Dispatch(byte[] block, bool air, byte[]? aerial, Rid shadowMap)
+    private void Dispatch(byte[] block, byte[] moonBlock, bool air, byte[]? aerial, Rid shadowMap)
     {
         if (_failed || _exited)
             return;
@@ -518,6 +560,7 @@ public partial class AtmosphereLuts : Node
         rd.CaptureTimestamp(SkyViewTimestamp);
         _kernels.DispatchSkyView();
         _kernels.DispatchAmbient();
+        _kernels.DispatchSkyViewMoon(moonBlock);
         rd.CaptureTimestamp(SkyViewTimestampEnd);
         Interlocked.Increment(ref _skyViewBuilds);
         if (aerial != null)
@@ -554,6 +597,8 @@ public partial class AtmosphereLuts : Node
         _transmittance = new Texture2Drd { TextureRdRid = k.Transmittance };
         _multiscatter = new Texture2Drd { TextureRdRid = k.MultiScatter };
         _skyview = new Texture2Drd { TextureRdRid = k.SkyView };
+        _skyviewMoon = new Texture2Drd { TextureRdRid = k.SkyViewMoon };
+        RenderingServer.GlobalShaderParameterSet(SkyViewMoonGlobal, _skyviewMoon);
         _aerial = new Texture3Drd { TextureRdRid = k.Aerial };
         RenderingServer.GlobalShaderParameterSet(AerialGlobal, _aerial);
         RenderingServer.GlobalShaderParameterSet(TransmittanceGlobal, _transmittance);
@@ -567,13 +612,13 @@ public partial class AtmosphereLuts : Node
         {
             // Off the LUTs before they are freed.
             _blank ??= ImageTexture.CreateFromImage(Image.CreateEmpty(1, 1, false, Image.Format.Rgbaf));
-            foreach (StringName name in new[] { TransmittanceGlobal, MultiScatterGlobal, SkyViewGlobal })
+            foreach (StringName name in new[] { TransmittanceGlobal, MultiScatterGlobal, SkyViewGlobal, SkyViewMoonGlobal })
                 RenderingServer.GlobalShaderParameterSet(name, _blank);
             var blank3d = new ImageTexture3D();
             blank3d.Create(Image.Format.Rgbaf, 1, 1, 1, false, new Godot.Collections.Array<Image> { Image.CreateEmpty(1, 1, false, Image.Format.Rgbaf) });
             RenderingServer.GlobalShaderParameterSet(AerialGlobal, blank3d);
             RenderingServer.GlobalShaderParameterSet(AerialParamsGlobal, Vector4.Zero);
-            _transmittance = _multiscatter = _skyview = null;
+            _transmittance = _multiscatter = _skyview = _skyviewMoon = null;
             _aerial = null;
         }
         _exited = true;

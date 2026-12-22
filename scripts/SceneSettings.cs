@@ -120,12 +120,10 @@ public partial class SceneSettings : Node
     /// <summary>Builds the physical sky's LUTs.</summary>
     public AtmosphereLuts? Luts { get; private set; }
 
-    /// <summary>The full moon's light, which takes over from the sun once it has set.</summary>
-    [Export] public Color MoonColor { get; set; } = new(0.62f, 0.72f, 1f);
-    [Export] public float MoonEnergy { get; set; } = 0.3f;
-
-    /// <summary>How far (unit direction's y) below the horizon the sun is when the light turns to the moon.</summary>
-    private const float MoonSwitchHeight = 0.01f;
+    /// <summary>The moon's age in days (0 new, 14.77 full; `-- --moon=<days>`): its place and phase
+    /// (<see cref="SkyEphemeris"/>). Full by default.</summary>
+    public float MoonAge { get => _moonAge; set { _moonAge = value; ApplySun(); } }
+    private float _moonAge = SkyEphemeris.FullMoonAge;
 
     private Color _dayFog;
     /// <summary>The haze colour <see cref="ApplyNightFog"/> set last.</summary>
@@ -201,6 +199,8 @@ public partial class SceneSettings : Node
         {
             (_sunHours, _sunMonth, _sunLatitude) = (hours, month, latitude);
         }
+        if (float.TryParse(CommandLine.Value("--moon"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float age))
+            _moonAge = age;
         if (CommandLine.Value("--exposure") is string exposure)
         {
             if (float.TryParse(exposure, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float fixedExposure))
@@ -280,16 +280,17 @@ public partial class SceneSettings : Node
         if (_lightings.Count == 0)
             return;
         Vector3 sun = SolarPosition.Direction(_sunHours, _sunMonth, _sunLatitude);
-        // The light turns to the moon where neither shines (the sun just under the
-        // horizon, the moon just over it), so it never jumps.
-        bool moon = sun.Y < -MoonSwitchHeight;
-        Vector3 direction = moon ? -sun : sun;
-        float energy;
-        Color color;
-        if (moon)
-            (color, energy) = (MoonColor, MoonEnergy * Mathf.SmoothStep(MoonSwitchHeight, MoonSwitchHeight + 0.06f, -sun.Y));
-        else
-            (color, energy) = PhysicalSun(sun, _air.Current);
+        float pre = DayExposure.PreExposureAt(DayExposure.Elevation(sun));
+        AtmosphereLuts.PreExposure = pre;
+        Vector3 moonDir = SkyEphemeris.MoonDirection(_sunHours, _sunMonth, _sunLatitude, _moonAge);
+        float moonOverSun = SkyEphemeris.MoonOverSun(SkyEphemeris.PhaseAngleDeg(_moonAge));
+        var (sunColor, sunEnergy) = PhysicalSun(sun, _air.Current);
+        var (moonColor, moonEnergy) = PhysicalMoon(moonDir, moonOverSun, _air.Current);
+        // The light is whichever shines brighter: they cross where both are faint (the sun setting).
+        bool moon = moonEnergy > sunEnergy;
+        Vector3 direction = moon ? moonDir : sun;
+        Color color = moon ? moonColor : sunColor;
+        float energy = (moon ? moonEnergy : sunEnergy) * pre;
         // Straight up or down LookingAt has no defined roll: tilt it a hair.
         if (Mathf.Abs(direction.Y) > 0.9999f)
             direction = new Vector3(1e-3f, Mathf.Sign(direction.Y), 0f).Normalized();
@@ -304,9 +305,16 @@ public partial class SceneSettings : Node
             Sun.LightColor = color;
             Sun.LightEnergy = energy;
         }
+        if (Luts != null)
+        {
+            Luts.MoonDirection = moonDir;
+            Luts.MoonOverSun = SkyEphemeris.MoonTint * moonOverSun;
+            Luts.LightDirection = direction;
+        }
         ApplyAtmosphere(sun);
         float night = NightSky.AmountAt(sun.Y);
-        NightSky.Set(night, sun);
+        NightSky.Set(night, sun, moonDir, SkyEphemeris.EquatorialToScene(_sunHours, _sunMonth, _sunLatitude),
+            SkyEphemeris.PhaseAngleDeg(_moonAge));
         ApplyNightFog(night);
     }
 
@@ -364,6 +372,16 @@ public partial class SceneSettings : Node
     {
         (Vector3 c, float energy) = Atmosphere.SunLight(AtmosphereParams.FromLook(look), sun, Atmosphere.SunHeightKm);
         return (new Color(c.X, c.Y, c.Z).LinearToSrgb(), energy);
+    }
+
+    /// <summary>The moonlight as a Godot light (sRGB colour, energy before <see cref="AtmosphereLuts.PreExposure"/>):
+    /// the sun's light through the atmosphere along the moon's direction (<see cref="Atmosphere.SunLight"/>), times
+    /// the moon's irradiance over the sun's (<see cref="SkyEphemeris.MoonOverSun"/>), tinted by the regolith.</summary>
+    public static (Color Color, float Energy) PhysicalMoon(Vector3 moon, float moonOverSun, AtmosphereLook look)
+    {
+        (Vector3 c, float energy) = Atmosphere.SunLight(AtmosphereParams.FromLook(look), moon, Atmosphere.SunHeightKm);
+        c *= SkyEphemeris.MoonTint;
+        return (new Color(c.X, c.Y, c.Z).LinearToSrgb(), energy * moonOverSun);
     }
 
     /// <summary>Darkens the haze towards <see cref="NightSky.Fog"/> by the night. Its day

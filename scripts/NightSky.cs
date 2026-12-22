@@ -3,10 +3,10 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// How far night has fallen, from the sun's height. The sky shader gets it as
-/// <c>sky_night</c> for the stars, and the full moon's direction (opposite the
-/// sun) as <c>moon_direction</c>.
-/// <see cref="SceneSettings"/> sets it with the sun.
+/// The night sky's shader globals (sky.gdshader): the moon's direction (<c>moon_direction</c>,
+/// <see cref="SkyEphemeris.MoonDirection"/>), the rotation from scene directions to the stars' equatorial
+/// frame (<c>star_basis</c>) and the star catalogue (<c>star_cells</c>, <see cref="StarCatalogue"/>);
+/// and how far night has fallen, for the haze's colour. <see cref="SceneSettings"/> sets it with the sun.
 /// </summary>
 public static class NightSky
 {
@@ -16,25 +16,38 @@ public static class NightSky
     /// <summary>0 by day, 1 at night.</summary>
     public static float Amount { get; private set; }
 
+    /// <summary>Toward the sun (the haze's glow follows it, Haze.cs).</summary>
+    public static Vector3 SunDirection { get; private set; } = Vector3.Up;
+
     /// <summary>Night by the sun's height (the y of its unit direction): day until just
     /// after sunset, full night once the sun is about 12° down (nautical dusk).</summary>
     public static float AmountAt(float sunHeight) => 1f - Mathf.SmoothStep(-0.21f, 0.03f, sunHeight);
 
-    private static readonly StringName NightGlobal = "sky_night", MoonGlobal = "moon_direction";
+    private static readonly StringName MoonGlobal = "moon_direction", BasisGlobal = "star_basis", CellsGlobal = "star_cells",
+        DiskScaleGlobal = "moon_disk_scale";
+    private static bool _starsPublished;
 
-    public static void Set(float amount, Vector3 sunDirection)
+    /// <param name="equatorialToScene"><see cref="SkyEphemeris.EquatorialToScene"/> for the scene's time.</param>
+    /// <param name="phaseAngleDeg">The moon's phase angle (<see cref="SkyEphemeris.PhaseAngleDeg"/>).</param>
+    public static void Set(float amount, Vector3 sun, Vector3 moon, Basis equatorialToScene, float phaseAngleDeg)
     {
-        ShaderGlobals.Publish(MoonGlobal, -sunDirection);
-        if (amount == Amount)
-            return;
+        if (!_starsPublished)
+        {
+            RenderingServer.GlobalShaderParameterSet(CellsGlobal, StarCatalogue.Texture());
+            _starsPublished = true;
+        }
+        SunDirection = sun;
+        ShaderGlobals.Publish(MoonGlobal, moon);
+        // As a mat4 (as atmo_aerial_view_proj): the shader takes its mat3.
+        ShaderGlobals.Publish(BasisGlobal, new Projection(new Transform3D(equatorialToScene.Transposed(), Vector3.Zero)));
+        ShaderGlobals.Publish(DiskScaleGlobal, 1f / Mathf.Max(SkyEphemeris.LommelSeeligerDiskMean(phaseAngleDeg), 1e-3f));
         Amount = amount;
-        ShaderGlobals.Publish(NightGlobal, amount);
     }
 
     /// <summary>Back to day (when the scene leaves, so the next one doesn't start at night).</summary>
     public static void Reset()
     {
         Amount = 0f;
-        ShaderGlobals.Publish(NightGlobal, 0f);
+        SunDirection = Vector3.Up;
     }
 }

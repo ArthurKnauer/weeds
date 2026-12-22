@@ -234,6 +234,9 @@ public partial class SmokeTest : Node
     private async Task StopTime()
     {
         // A running day (1 min per day: 0.4 h per second) moves the sun; T stops it below.
+        // A weather or preset change (as the lighting step's) blends on in real time, frozen or not: let it end.
+        while (_settings.AirBlending)
+            await Frames(1);
         float dayLength = _settings.DayLength, startHours = _settings.SunHours;
         _settings.DayLength = 1f;
         Image moving = Frame();
@@ -246,7 +249,9 @@ public partial class SmokeTest : Node
         Check(GameTime.Frozen, "T must stop time");
         // The HUD runs on real time (the hint fades, toasts expire): compare the world only.
         _hud.Visible = false;
-        await Frames(1);
+        // The sky's slow refreshes (the clouds' panorama every 32 frames, blended between its last two
+        // renders) still catch up with the sun's last step: let them, then nothing may change.
+        await Frames(64);
         Image still = Frame();
         float frozenHours = _settings.SunHours;
         await Frames(30);

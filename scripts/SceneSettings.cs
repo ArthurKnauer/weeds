@@ -93,6 +93,8 @@ public partial class SceneSettings : Node
 
     /// <summary>The physical sky's air now (mid-blend while the weather changes).</summary>
     public AtmosphereLook Air => _air.Current;
+    /// <summary>Whether a change of weather or lighting preset is still blending in (on real time: also while time stands still).</summary>
+    public bool AirBlending => _air.Blending;
     /// <summary>The look the weather (or lighting preset) gives, before any F7 edit.</summary>
     public AtmosphereLook WeatherLook(int weather) => weather > 0 && weather <= WeatherPreset.All.Length
         ? WeatherPreset.All[weather - 1].Look

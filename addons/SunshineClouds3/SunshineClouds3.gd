@@ -739,6 +739,9 @@ func get_meadow_shadow() -> Array:
 class ViewportState:
 	# History: frame count and last view projections, for reprojection.
 	var frame := 0
+	# Meadow patch (time freeze): last frame's params (frame number left out) and layers, while time stands still.
+	var frozen_params := PackedByteArray()
+	var frozen_layers := PackedByteArray()
 	var prev_view_projections : Array[Projection] = []
 	var prev_camera := Transform3D() # Meadow patch (sturdy history): for camera cuts.
 	var origin_shift := Vector3.ZERO # Meadow patch (origin shift): shifts not yet applied to the history.
@@ -2408,7 +2411,24 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		var aerial_on := meadow_aerial_texture.is_valid() && rd.texture_is_valid(meadow_aerial_texture) && meadow_aerial.size() == 24
 		for i in 24:
 			params_bytes.encode_float(640 + i * 4, meadow_aerial[i] if aerial_on else 0.0)
+		# Meadow patch (time freeze): with time stopped (engine time scale 0) and nothing changed since the last frame
+		# (camera, light, layers, settings), the resolve keeps the history as it is (a negative frame weight) instead of
+		# trading one jittered sample for the next forever, so a frozen world renders identical frames. Raymarch and
+		# reconstruction still run, so a frozen frame costs what a running one does (the bench stops time too).
+		var hold := false
+		if Engine.time_scale == 0.0 && history_valid && view_count == 1:
+			var key := params_bytes.duplicate()
+			key.encode_u32(204, 0)
+			hold = key == state.frozen_params && layers_bytes == state.frozen_layers
+			state.frozen_params = key
+			state.frozen_layers = layers_bytes.duplicate()
+		else:
+			state.frozen_params.clear()
+		var frame_weight := params_bytes.decode_float(260)
+		if hold:
+			params_bytes.encode_float(260, -frame_weight)
 		rd.buffer_update(params_buffer, 0, PARAMS_BYTES, params_bytes)
+		params_bytes.encode_float(260, frame_weight) # The panorama's pass uploads params_bytes again later.
 		if view == 0 && first_viewport:
 			_ensure_light_cache_texture(cache_on)
 			if cache_on && (!light_cache_ready || (light_cache_update_interval > 0 && light_cache_age + 1 >= light_cache_update_interval)):

@@ -282,7 +282,7 @@ void reconstruct(ivec2 pixel, ivec2 tile_origin, int tile_width, vec3 ray_origin
 	// How much of this frame's values go into the history.
 	vec4 current = closest;
 	vec3 current_b = closest_b;
-	float current_weight = params.current_frame_weight;
+	float current_weight = abs(params.current_frame_weight); // Meadow patch (time freeze): negative = hold (main())
 	if (weight_sum > 0.0) {
 		result = weighted_sum / weight_sum;
 		result_b = weighted_sum_b / weight_sum;
@@ -294,7 +294,7 @@ void reconstruct(ivec2 pixel, ivec2 tile_origin, int tile_width, vec3 ray_origin
 				current = traced_sum / traced_weight;
 				current_b = traced_sum_b / traced_weight;
 			}
-			current_weight = min(params.current_frame_weight * float(params.interlace) * traced_weight / weight_sum, 1.0);
+			current_weight = min(abs(params.current_frame_weight) * float(params.interlace) * traced_weight / weight_sum, 1.0);
 			// Reprojected texels are the history itself, so clamp to the traced ones' range when there are at
 			// least max(9 / interlace, 3) of them; fewer make it too narrow (flicker).
 			if (traced_count >= max((9 + params.interlace - 1) / params.interlace, 3)) {
@@ -532,6 +532,12 @@ void main() {
 	vec4 result;
 	vec3 result_b;
 	reconstruct(pixel, tile_origin, tile_width, ray_origin, ray_direction, max_distance, result, result_b);
+	if (params.current_frame_weight < 0.0) {
+		// Meadow patch (time freeze): nothing changed with time stopped; keep the history as it is (after the
+		// reconstruction, so the frame costs the same).
+		result = texelFetch(history_texture, pixel, 0);
+		result_b = texelFetch(history_b_texture, pixel, 0).gba;
+	}
 	imageStore(accumulation_image, pixel, result);
 	imageStore(accumulation_b_image, pixel, vec4(max_distance * 0.001, result_b));
 

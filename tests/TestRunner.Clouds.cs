@@ -151,6 +151,34 @@ public partial class TestRunner
         Check(!plain.Contains("light_cache_") && !plain.Contains("params.light_cache"), "light grid code outside LIGHT_GRID slows the default clouds");
     }
 
+    [Test("The light grid's sun path grows as the sun sinks, its corner stays on the world's voxels, and jumps rebake it")]
+    private static void LightGridPlan()
+    {
+        var effect = GD.Load<GDScript>("res://addons/SunshineClouds3/SunshineClouds3.gd");
+        float Path(float degrees) => effect.Call("light_grid_path", 2000f, 16000f, Mathf.Sin(Mathf.DegToRad(degrees))).AsSingle();
+        Check(Mathf.IsEqualApprox(Path(90f), 2000f), $"an overhead sun keeps the march's 2 km, got {Path(90f)}");
+        Check(Mathf.IsEqualApprox(Path(2f), 16000f) && Mathf.IsEqualApprox(Path(-5f), 16000f), "a low or set sun takes the longest path");
+        for (float d = 89f; d >= -5f; d -= 1f)
+            Check(Path(d) >= Path(d + 1f), $"the path must not shrink as the sun sinks ({d} degrees)");
+        Check(effect.Call("light_grid_path", 2000f, 1000f, 0.05f).AsSingle() == 2000f, "never shorter than the march");
+
+        const float voxel = 320f, span = 81920f;
+        Vector3 Corner(Vector3 camera, Vector3 lattice) => effect.Call("light_grid_corner", camera, voxel, span, lattice, 1700f).AsVector3();
+        var camera = new Vector3(1030f, 60f, -470f);
+        Vector3 corner = Corner(camera, Vector3.Zero);
+        Vector3 centre = corner + new Vector3(span / 2f, 0f, span / 2f);
+        Check(Mathf.Abs(centre.X - camera.X) <= voxel / 2f && Mathf.Abs(centre.Z - camera.Z) <= voxel / 2f && corner.Y == 1700f, $"the camera must be in the middle, centre {centre}");
+        Check(Corner(camera + new Vector3(20f, 5f, 20f), Vector3.Zero) == corner, "a small step must not move the grid");
+        // An origin shift of 256 m quanta is no whole number of voxels: the lattice takes up the rest.
+        var shift = new Vector3(1024f, 0f, -256f);
+        Vector3 lattice = new(Mathf.PosMod(-shift.X, voxel), 0f, Mathf.PosMod(-shift.Z, voxel));
+        Check(Corner(camera - shift, lattice).IsEqualApprox(corner - shift), "an origin shift must leave the voxels where they were in the world");
+
+        bool Stale(Vector3 moved, float degrees) => effect.Call("light_grid_stale", corner, corner + moved, voxel, Vector3.Right, Vector3.Right.Rotated(Vector3.Up, Mathf.DegToRad(degrees))).AsBool();
+        Check(!Stale(new Vector3(voxel, 0f, 0f), 1f), "a walk and a running day rebake over several frames");
+        Check(Stale(Vector3.Zero, 5f) && Stale(new Vector3(0f, 0f, 20f * voxel), 0f), "a sun jump or a teleport rebakes at once");
+    }
+
     [Test("SunshineClouds3's ambient is our sky's light in scene units")]
     private static void Volumetric3AmbientFromSky()
     {

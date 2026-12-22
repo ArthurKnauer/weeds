@@ -332,3 +332,8 @@ artifacts. `shadow_samples=2` washes out sunlit tops at noon.
 **Conclusion:** not a speed-up at our sample counts. Its only remaining
 value is the long sun path (step 6) and the shadow map (step 7). The grid is
 in place to try those.
+
+**Long sun path (2026-12-22):** step 6 is built, still off by default: up to
+16 km at a low sun, a grid 82 km wide (320 m voxels), rebaked over 16 frames
+into a second texture (no cross-fade needed), see
+`docs/perf/2026-12-22-clouds3-long-sun-path/`.

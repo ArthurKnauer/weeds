@@ -113,19 +113,28 @@ Each is marked "Meadow patch" in the code.
   Constants `ADAPTIVE_STEP_OPACITY`, `ADAPTIVE_STEP_MAX`, `OPAQUE_EXIT` in
   `Compute/SunshineClouds3Raymarch.glsl`. Saves ~0.65 ms of the default
   clouds; the image moves by under 1 % in a few px.
-- **Light grid** (prototype, `light_cache`, off by default): the first
-  directional light's sun march past its first step can come from a
-  256×256×64 R16F world-aligned grid of optical depth around the camera.
-  The grid is baked by compute (the new `light_cache` shader version, every
-  `light_cache_update_interval` frames). Changes: Params grows to 640 bytes
-  (`light_cache_origin`, `light_cache_span`), raymarch binding 36, bake
-  image binding 37, `SET_INPUT_COUNT` + 1. Measured in
-  docs/perf/2026-12-21-clouds3-light-grid/. The view's code for it sits
-  behind the define `LIGHT_GRID`, in raymarch versions of its own
-  (`raymarch_light_grid`, `raymarch_msaa_light_grid`), compiled with the bake
-  the first time the grid is on (`_ensure_light_cache_shaders()`); off, the
-  plain versions' SPIR-V is byte for byte the march without the patch and no
-  grid texture exists (docs/perf/2026-12-22-clouds3-long-sun-path/).
+- **Light grid** (`light_cache`, off by default): the first directional
+  light's sun march past its first step can come from a 256×256×64 R16F
+  world-aligned grid of optical depth, 82 km wide around the camera
+  (`LIGHT_CACHE_SPAN`). Its sun path is longer the lower the sun
+  (`light_grid_path()`: `light_march_distance` under a high sun, up to
+  `light_cache_distance` 16 km, `light_cache_steps` 16 growing by
+  `light_cache_growth` 1.26, after Tailfin's 21 km path), so low-sun shadows
+  reach from cloud to cloud. The grid is baked by compute (the `light_cache`
+  shader version, its push constants) into a second texture over
+  `light_cache_update_interval` (16) frames, then swapped in
+  (`_plan_light_cache()`); a sun jump, a teleport or a history reset rebakes
+  it at once (`light_grid_stale()`). An origin shift moves it along
+  (`_shift_light_cache()`). The view blends into the march over the outer
+  7.5 % (`LIGHT_CACHE_FADE`). The view's code sits behind the define
+  `LIGHT_GRID`, in raymarch versions of its own (`raymarch_light_grid`,
+  `raymarch_msaa_light_grid`), compiled with the bake the first time the grid
+  is on (`_ensure_light_cache_shaders()`); off, the plain versions' SPIR-V is
+  byte for byte the march without the patch and no grid texture exists. Also:
+  Params `light_cache_origin`, `light_cache_span` (608-639), raymarch binding
+  36, bake image binding 37, `SET_INPUT_COUNT` + 1. Measured in
+  docs/perf/2026-12-21-clouds3-light-grid/ (2 km prototype) and
+  docs/perf/2026-12-22-clouds3-long-sun-path/.
 - **Curvature** (2026-12-21, `docs/perf/2026-12-21-clouds3-curvature/`),
   Tailfin's paraboloid (`cloud-raymarch-shader.ts:58`): export `curvature`
   (Params `planet.w = -1`), heights `y + d²/(2 planet_radius)` from the

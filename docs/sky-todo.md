@@ -252,7 +252,10 @@ against today's look, unit tests where there is logic.
 - [ ] **Clouds: next steps (2026-12-21, actionable, in this order).** Each as
   a perf/look change (CLAUDE.md): bench `--bench-quick --clouds=on`, poses
   noon / backlit `--sun=19.5,6,52` / side, before/after screenshots.
-  1. [ ] **Long sun path from the light grid** (low-sun shadows). Bake 12–18
+  1. [ ] **Long sun path from the light grid** (low-sun shadows). *Built 2026-12-22, off by
+     default (`--volumetric3=light_cache=true`; `docs/perf/2026-12-22-clouds3-long-sun-path/`):
+     up to 16 km, long cloud-on-cloud shadows at a low sun, noon unchanged; −0.03 to +0.04 ms spread
+     over 16 frames, +1.6 to +1.8 ms if rebaked every frame. Open: the user decides on the default.* Bake 12–18
      steps over 10–20 km into the `light_cache` grid (Tailfin's 21 km path);
      compare low-sun poses against the 2 km march. Done when: screenshots
      show longer cloud-on-cloud shadows at a low sun, cost stated; decide

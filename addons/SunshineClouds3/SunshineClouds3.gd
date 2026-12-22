@@ -22,7 +22,7 @@ const SHADOW_BYTES := 208
 const PARAMS_BYTES := 736 # Meadow patch (haze): was 512, the haze fields follow at 512; (light grid) 608-639; (aerial froxels) 640-735.
 # Meadow patch (light grid): voxels and the span they cover (m; y = from the layers' floor to their ceiling).
 const LIGHT_CACHE_SIZE := Vector3i(256, 256, 64)
-const LIGHT_CACHE_SPAN := 40960.0
+const LIGHT_CACHE_SPAN := 81920.0
 ## Cosine to the vertical below which a light is left out of the atmosphere: Bruneton's mu_s_min
 ## (102 degrees, end of twilight) less 0.03 for points up to ~200 km away, where the vertical has tilted.
 const ATMOSPHERE_LIGHT_MIN_MU := -0.238
@@ -268,14 +268,23 @@ var meadow_aerial_dummy : RID
 @export_range(1.0, 100000.0, 1.0, "or_greater") var light_march_distance : float = 2000.0
 ## Each light step is this much longer than the previous one. 1 = even steps.
 @export_range(1.0, 3.0, 0.01) var light_step_growth : float = 2.15
-# Meadow patch (light grid, prototype): the first directional light's sun march past its first step from a coarse
-# world-aligned 3D grid of optical depth around the camera (LIGHT_CACHE_SIZE voxels over LIGHT_CACHE_SPAN), baked by
-# compute; the view sample keeps the first, full-detail step. Outside the grid, with the heightmap on or with fewer
-# than 2 sun samples, the march is used. docs/clouds3-lighting-cache.md.
-## Prototype: the sun light past its first step from a coarse grid (Tailfin-style) instead of the march.
+# Meadow patch (light grid): the first directional light's march past its first step from a coarse world-aligned 3D grid
+# of optical depth around the camera (LIGHT_CACHE_SIZE voxels over LIGHT_CACHE_SPAN), baked by compute; the view sample
+# keeps the first, full-detail step. The grid's cost goes with its voxels, not the view's samples, so it can afford a far
+# longer path: a low sun's shadows reach from cloud to cloud. Outside the grid (blended over its last
+# LIGHT_CACHE_FADE), with the heightmap on or with fewer than 2 sun samples, the march is used.
+# docs/clouds3-lighting-cache.md.
+## The sun light past its first step from a coarse grid (Tailfin-style) instead of the march.
 @export var light_cache : bool = false
-## Rebakes the light grid every N frames (1 = every frame; 0 = only once, for measuring the lookup alone).
-@export_range(0, 64) var light_cache_update_interval : int = 1
+## Spreads a rebake of the light grid over N frames, then shows it (1 = whole every frame; 0 = only once, for measuring
+## the lookup alone).
+@export_range(0, 64) var light_cache_update_interval : int = 16
+## Longest sun path of the light grid, reached at a low sun; a high sun keeps light_march_distance (light_grid_path()).
+@export_range(1000.0, 40000.0, 100.0, "or_greater", "suffix:m") var light_cache_distance : float = 16000.0
+## Steps along the light grid's sun path, each light_cache_growth times the last.
+@export_range(1, 64) var light_cache_steps : int = 16
+## Each step of the light grid's sun path is this much longer than the previous one.
+@export_range(1.0, 3.0, 0.01) var light_cache_growth : float = 1.26
 ## Maximum distance used for the clouds.
 @export_range(100.0, 200000.0, 1.0, "or_greater") var max_distance : float = 150000.0
 ## Traces one random pixel per N x N block each frame; the resolve reconstructs at full resolution.
@@ -509,10 +518,19 @@ var light_cache_pipelines : Array[RID] = []
 # off/on), loaded on first use by _ensure_light_cache_shaders(); the plain versions carry no grid code.
 var light_grid_shaders : Array[RID] = []
 var light_grid_pipelines : Array[RID] = []
+# The grid shown, and the one baking behind it a few slabs a frame (none at an interval of 0 or 1).
 var light_cache_texture : RID
-var light_cache_age := 0
+var light_cache_back : RID
 var light_cache_ready := false
 var light_cache_origin := Vector3.ZERO
+var light_cache_sun := Vector3.UP
+# The back grid's corner, sun and next slab (0: nothing baked yet), fixed while it bakes.
+var light_cache_back_origin := Vector3.ZERO
+var light_cache_back_sun := Vector3.UP
+var light_cache_back_slab := 0
+# The voxel lattice's offset in scene coordinates: it stays put in the world over origin shifts.
+var light_cache_lattice := Vector3.ZERO
+var light_cache_push := PackedByteArray()
 var skybox_blend_pipeline : RID
 var msaa_composite_pipelines := {}
 
@@ -1045,7 +1063,7 @@ func _notification(what : int) -> void:
 		params_buffer, layers_buffer, shadow_buffer, sky_buffer, atmosphere_buffer, point_sample_data_buffer, lights_buffer,
 		transmittance_texture, scattering_texture, irradiance_texture, shadow_texture, shadow_keys[0], shadow_keys[1],
 		skybox_texture, skybox_keys[0], skybox_keys[1], black_texture, reflection_shaders[0], reflection_shaders[1], heightmap_buffer,
-		light_cache_shader, light_cache_texture, meadow_aerial_dummy]
+		light_cache_shader, light_cache_texture, light_cache_back, meadow_aerial_dummy]
 	rids.append_array(heightmap_shaders)
 	rids.append_array(light_grid_shaders) # Meadow patch (light grid)
 	# Remove a global this effect added (inlined: its own functions can't be called here).
@@ -1877,15 +1895,26 @@ func _meadow_aerial_rid() -> RID:
 	return meadow_aerial_dummy
 
 
-# Meadow patch (light grid): the grid while on, none while off (the plain raymarch versions don't bind it).
-func _ensure_light_cache_texture(on : bool) -> void:
-	if light_cache_texture.is_valid() == on:
-		return
-	light_cache_ready = false
-	if !on:
-		_retire(light_cache_texture)
-		light_cache_texture = RID()
-		return
+# Meadow patch (light grid): the grids while on, none while off (the plain raymarch versions don't bind one).
+func _ensure_light_cache_textures(on : bool) -> void:
+	var back_on := on && light_cache_update_interval > 1
+	if light_cache_texture.is_valid() != on:
+		light_cache_ready = false
+		if on:
+			light_cache_texture = _create_light_cache_texture()
+		else:
+			_retire(light_cache_texture)
+			light_cache_texture = RID()
+	if light_cache_back.is_valid() != back_on:
+		light_cache_back_slab = 0
+		if back_on:
+			light_cache_back = _create_light_cache_texture()
+		else:
+			_retire(light_cache_back)
+			light_cache_back = RID()
+
+
+func _create_light_cache_texture() -> RID:
 	var texture_format := RDTextureFormat.new()
 	texture_format.texture_type = RenderingDevice.TEXTURE_TYPE_3D
 	texture_format.width = LIGHT_CACHE_SIZE.x
@@ -1894,20 +1923,77 @@ func _ensure_light_cache_texture(on : bool) -> void:
 	texture_format.format = RenderingDevice.DATA_FORMAT_R16_SFLOAT
 	texture_format.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT \
 		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
-	light_cache_texture = rd.texture_create(texture_format, RDTextureView.new())
-	rd.texture_clear(light_cache_texture, Color(0.0, 0.0, 0.0, 0.0), 0, 1, 0, 1)
+	var texture := rd.texture_create(texture_format, RDTextureView.new())
+	rd.texture_clear(texture, Color(0.0, 0.0, 0.0, 0.0), 0, 1, 0, 1)
+	return texture
 
 
-# Meadow patch (light grid): bakes the whole grid around the camera (snapped to voxels, so it doesn't swim).
-# The params buffer's origin is for this frame's raymarch, so it is written before the bake and read by both.
-func _bake_light_cache(camera : Vector3, frame_layers : Array, layer_count : int, density_rids : Array) -> void:
+## The light grid's sun path (m): as deep down through the layers as march goes under an overhead sun, so march under a
+## high sun and longer the lower it stands, up to longest. up: the sine of the sun's height.
+static func light_grid_path(march : float, longest : float, up : float) -> float:
+	return clampf(march / maxf(up, 1e-4), march, maxf(march, longest))
+
+
+## The light grid's lower corner in scene coordinates: centred on the camera, snapped to the voxel lattice (offset by
+## lattice), so the grid doesn't swim.
+static func light_grid_corner(camera : Vector3, voxel : float, span : float, lattice : Vector3, floor_height : float) -> Vector3:
+	return Vector3(snappedf(camera.x - lattice.x, voxel) + lattice.x - span * 0.5, floor_height,
+		snappedf(camera.z - lattice.z, voxel) + lattice.z - span * 0.5)
+
+
+## Whether the light grid shown is too old to show while the next one bakes: the sun jumped (over 3 degrees) or the
+## camera left its middle (over 8 voxels).
+static func light_grid_stale(corner : Vector3, wanted_corner : Vector3, voxel : float, sun : Vector3, wanted_sun : Vector3) -> bool:
+	return sun.dot(wanted_sun) < cos(deg_to_rad(3.0)) \
+		|| maxf(absf(corner.x - wanted_corner.x), absf(corner.z - wanted_corner.z)) > 8.5 * voxel
+
+
+# Meadow patch (light grid): the origin shift moves the grids with the scene; their lattice stays on the world.
+func _shift_light_cache(shift : Vector3) -> void:
 	var voxel := LIGHT_CACHE_SPAN / LIGHT_CACHE_SIZE.x
-	var heights := _light_cache_heights(frame_layers)
-	var corner := Vector3(snappedf(camera.x, voxel) - LIGHT_CACHE_SPAN * 0.5, heights.x, snappedf(camera.z, voxel) - LIGHT_CACHE_SPAN * 0.5)
-	if !light_cache_ready || corner != light_cache_origin:
+	light_cache_origin -= shift
+	light_cache_back_origin -= shift
+	light_cache_lattice = (light_cache_lattice - shift).posmod(voxel)
+
+
+# Meadow patch (light grid): before the frame's params are encoded: shows the back grid if it is done, and picks this
+# frame's bake: [texture, corner, sun, first slab, slabs], empty for none. A slab is 4 voxels along the texture's y.
+func _plan_light_cache(camera : Vector3, sun : Vector3, frame_layers : Array) -> Array:
+	var slabs := ceili(LIGHT_CACHE_SIZE.y / 4.0)
+	if light_cache_back_slab >= slabs:
+		var shown := light_cache_texture
+		light_cache_texture = light_cache_back
+		light_cache_back = shown
+		light_cache_origin = light_cache_back_origin
+		light_cache_sun = light_cache_back_sun
+		light_cache_back_slab = 0
+	var voxel := LIGHT_CACHE_SPAN / LIGHT_CACHE_SIZE.x
+	var corner := light_grid_corner(camera, voxel, LIGHT_CACHE_SPAN, light_cache_lattice, _light_cache_heights(frame_layers).x)
+	if !light_cache_ready || light_cache_update_interval == 1 \
+			|| (light_cache_update_interval > 1 && light_grid_stale(light_cache_origin, corner, voxel, light_cache_sun, sun)):
+		light_cache_ready = true
 		light_cache_origin = corner
-		_encode_vec4(params_bytes, 608, light_cache_origin, 1.0)
-		rd.buffer_update(params_buffer, 608, 16, params_bytes.slice(608, 624))
+		light_cache_sun = sun
+		light_cache_back_slab = 0
+		return [light_cache_texture, corner, sun, 0, slabs]
+	if light_cache_update_interval <= 1:
+		return []
+	if light_cache_back_slab == 0:
+		light_cache_back_origin = corner
+		light_cache_back_sun = sun
+	var first := light_cache_back_slab
+	light_cache_back_slab = mini(first + ceili(float(slabs) / light_cache_update_interval), slabs)
+	return [light_cache_back, light_cache_back_origin, light_cache_back_sun, first, light_cache_back_slab - first]
+
+
+# Meadow patch (light grid): bakes what _plan_light_cache() picked.
+func _bake_light_cache(bake : Array, up : Vector3, layer_count : int, density_rids : Array) -> void:
+	var sun : Vector3 = bake[2]
+	light_cache_push.resize(48)
+	_encode_vec4(light_cache_push, 0, bake[1], light_cache_growth)
+	_encode_vec4(light_cache_push, 16, sun, light_grid_path(light_march_distance, light_cache_distance, sun.dot(up)) * cloud_scale)
+	light_cache_push.encode_s32(32, bake[3])
+	light_cache_push.encode_s32(36, light_cache_steps)
 	var uniforms : Array[RDUniform] = [
 		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, [nearest_sampler, transmittance_texture]),
 		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, [noise_sampler, density_rids[0]]),
@@ -1917,17 +2003,16 @@ func _bake_light_cache(camera : Vector3, frame_layers : Array, layer_count : int
 		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 14, [noise_sampler, density_rids[3]]),
 		_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 15, [layers_buffer]),
 		_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 26, [lights_buffer]),
-		_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 37, [light_cache_texture]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 37, [bake[0]]),
 	]
 	var cache_set := UniformSetCacheRD.get_cache(light_cache_shader, 0, uniforms)
 	rd.capture_timestamp("Sunshine Clouds Light Grid")
 	var list := rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(list, _pipeline(light_cache_pipelines, layer_count, light_cache_shader, layer_count))
 	rd.compute_list_bind_uniform_set(list, cache_set, 0)
-	rd.compute_list_dispatch(list, ceili(LIGHT_CACHE_SIZE.x / 4.0), ceili(LIGHT_CACHE_SIZE.y / 4.0), ceili(LIGHT_CACHE_SIZE.z / 4.0))
+	rd.compute_list_set_push_constant(list, light_cache_push, light_cache_push.size())
+	rd.compute_list_dispatch(list, ceili(LIGHT_CACHE_SIZE.x / 4.0), bake[4], ceili(LIGHT_CACHE_SIZE.z / 4.0))
 	rd.compute_list_end()
-	light_cache_ready = true
-	light_cache_age = 0
 
 
 ## First of steps light march steps growing by light_step_growth to span light_march_distance (times
@@ -2349,9 +2434,12 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 	if history_reset:
 		state.prev_view_projections.clear()
 		shadow_keys_ready = 0
+		light_cache_ready = false # Meadow patch (light grid)
 	if origin_shift != Vector3.ZERO:
 		# Meadow patch (meadow shadows): the shadow map is in the old scene coordinates; render it anew.
 		shadow_keys_ready = 0
+		if first_viewport: # Meadow patch (light grid)
+			_shift_light_cache(origin_shift)
 		state.prev_camera.origin -= origin_shift
 		var to_old := Projection(Transform3D(Basis(), origin_shift))
 		for i in state.prev_view_projections.size():
@@ -2427,7 +2515,12 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		for i in 24:
 			params_bytes.encode_float(512 + i * 4, meadow_haze[i] if meadow_haze.size() == 24 else 0.0)
 		# Meadow patch (light grid): w of the origin = on; w of the span = the voxel's width (the bake's footprint).
-		var cache_on := _light_cache_on(lifted)
+		var cache_on := !frame_light_directions.is_empty() && _light_cache_on(lifted)
+		var light_cache_bake := []
+		if view == 0 && first_viewport:
+			_ensure_light_cache_textures(cache_on)
+			if cache_on:
+				light_cache_bake = _plan_light_cache(cam_transform.origin, frame_light_directions[0], frame_layers)
 		_encode_vec4(params_bytes, 608, light_cache_origin, 1.0 if cache_on && light_cache_ready else 0.0)
 		_encode_vec4(params_bytes, 624, _light_cache_span(frame_layers), LIGHT_CACHE_SPAN / LIGHT_CACHE_SIZE.x)
 		# Meadow patch (aerial froxels): on (703 + 16 floats: params.w) only with the host's texture and values.
@@ -2452,12 +2545,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			params_bytes.encode_float(260, -frame_weight)
 		rd.buffer_update(params_buffer, 0, PARAMS_BYTES, params_bytes)
 		params_bytes.encode_float(260, frame_weight) # The panorama's pass uploads params_bytes again later.
-		if view == 0 && first_viewport:
-			_ensure_light_cache_texture(cache_on)
-			if cache_on && (!light_cache_ready || (light_cache_update_interval > 0 && light_cache_age + 1 >= light_cache_update_interval)):
-				_bake_light_cache(cam_transform.origin, frame_layers, layer_count, [noise_rid, profile_rid, coverage_rid, curl_rid])
-			else:
-				light_cache_age += 1
+		if !light_cache_bake.is_empty():
+			_bake_light_cache(light_cache_bake, get_planet_up(cam_transform.origin), layer_count, [noise_rid, profile_rid, coverage_rid, curl_rid])
 
 		var color_layer := buffers.get_color_layer(view, msaa)
 		var depth_layer := buffers.get_depth_layer(view, msaa)

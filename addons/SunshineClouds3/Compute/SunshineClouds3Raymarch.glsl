@@ -435,6 +435,9 @@ float light_transmittance(vec3 p, vec3 direction, float max_distance, float laye
 }
 
 #ifdef LIGHT_GRID
+// The outer share of the light grid (of its width, on each side) over which it blends into the march.
+const float LIGHT_CACHE_FADE = 0.075;
+
 // Meadow patch (light grid): the light grid's texture coordinates of p (x, z, y order).
 vec3 light_cache_uvw(vec3 p) {
 	vec3 local = (p - params.light_cache_origin.xyz) / params.light_cache_span.xyz;
@@ -689,10 +692,13 @@ void main() {
 			int light_steps = int(lights.directional[l * 2 + 1].w);
 			float attenuated_light;
 #ifdef LIGHT_GRID
-			// Meadow patch (light grid): inside the grid, the march's first step here, the rest from the grid.
+			// Meadow patch (light grid): inside the grid, the march's first step here, the rest from the grid. Towards the
+			// grid's sides more and more samples march instead (a coin per sample, blended by the history), so the grid's
+			// longer path ends without a seam.
 			vec3 cache_uvw = light_cache_uvw(p);
-			if (l == 0 && params.light_cache_origin.w > 0.0 && light_steps >= 2 && all(greaterThanEqual(cache_uvw, vec3(0.0)))
-					&& all(lessThanEqual(cache_uvw, vec3(1.0)))) {
+			vec2 from_side = min(cache_uvw.xy, 1.0 - cache_uvw.xy) / LIGHT_CACHE_FADE;
+			if (l == 0 && params.light_cache_origin.w > 0.0 && light_steps >= 2
+					&& min(from_side.x, from_side.y) > fract(light_jitter * 7.0)) {
 				float unused_profile, unused_height, unused_coverage;
 				float first_depth = sample_density(p + light.xyz * (light.w * light_jitter), false, unused_profile, unused_height, unused_coverage) * light.w;
 				attenuated_light = exp(-(first_depth + textureLod(light_cache_texture, cache_uvw, 0.0).r));
@@ -1078,15 +1084,25 @@ void main() {
 #endif
 
 #ifdef LIGHT_CACHE_BAKE
-// Meadow patch (light grid): each voxel's optical depth towards the first directional light, as the view's sun march
-// past its first step: the remaining steps (growing from first * growth), at their midpoints, with the voxel's width as
-// the footprint (the detail noise fades out, as Tailfin's coarse field).
+// Meadow patch (light grid): each voxel's optical depth towards the first directional light past the view's own first
+// step: bake.steps steps to the end of the sun path, each growth times the last, sampled at their midpoints, with the
+// voxel's width as the footprint (the detail noise fades out, as in Tailfin's coarse field).
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 
 layout(r16f, set = 0, binding = 37) uniform restrict writeonly image3D light_cache_image;
 
+// A bake may be spread over frames: its corner and sun stay as they were at its first slab.
+layout(push_constant, std430) uniform BakeConstants {
+	vec4 corner; // xyz = the grid's lower corner, w = step growth
+	vec4 sun; // xyz = towards the light, w = path length
+	int first_slab; // workgroups along y
+	int steps;
+	int pad0;
+	int pad1;
+} bake;
+
 void main() {
-	ivec3 id = ivec3(gl_GlobalInvocationID);
+	ivec3 id = ivec3(gl_GlobalInvocationID) + ivec3(0, bake.first_slab * 4, 0);
 	ivec3 size = imageSize(light_cache_image);
 	if (any(greaterThanEqual(id, size))) {
 		return;
@@ -1095,29 +1111,29 @@ void main() {
 	noise_texels = float(textureSize(noise_texture, 0).x);
 	sample_footprint = params.light_cache_span.w;
 	vec3 local = (vec3(id) + 0.5) / vec3(size);
-	vec3 p = params.light_cache_origin.xyz + local.xzy * params.light_cache_span.xyz;
+	vec3 p = bake.corner.xyz + local.xzy * params.light_cache_span.xyz;
 	float layers_floor = 1e30;
 	float layers_ceiling = -1e30;
 	for (int l = 0; l < LAYER_COUNT; l++) {
 		layers_floor = min(layers_floor, cloud_layers.layers[l].cloud_floor);
 		layers_ceiling = max(layers_ceiling, LAYER_CEILING(l));
 	}
-	vec4 light = lights.directional[0];
-	int steps = int(lights.directional[1].w);
+	float first_step = lights.directional[0].w; // the view sample's own
 	float optical_depth = 0.0;
 	vec2 span;
 	vec2 unused_span;
-	if (lights.directional_count > 0 && steps >= 2
-			&& clip_to_layer(p, light.xyz, layers_floor, layers_ceiling, params.light_march_distance, span, unused_span)) {
+	if (clip_to_layer(p, bake.sun.xyz, layers_floor, layers_ceiling, bake.sun.w, span, unused_span)) {
 		effector_mask = 0u;
-		float t = span.x + light.w;
-		float step_length = light.w * params.light_step_growth;
-		for (int i = 1; i < steps && t < span.y; i++) {
+		float t = span.x + first_step;
+		float growth = bake.corner.w;
+		float length_left = max(bake.sun.w - first_step, 1.0);
+		float step_length = growth > 1.0001 ? length_left * (growth - 1.0) / (pow(growth, float(bake.steps)) - 1.0) : length_left / float(bake.steps);
+		for (int i = 0; i < bake.steps && t < span.y; i++) {
 			float dt = min(step_length, span.y - t);
 			float unused_profile, unused_height, unused_coverage;
-			optical_depth += sample_density(p + light.xyz * (t + dt * 0.5), false, unused_profile, unused_height, unused_coverage) * dt;
+			optical_depth += sample_density(p + bake.sun.xyz * (t + dt * 0.5), false, unused_profile, unused_height, unused_coverage) * dt;
 			t += dt;
-			step_length *= params.light_step_growth;
+			step_length *= growth;
 		}
 	}
 	imageStore(light_cache_image, id, vec4(optical_depth));

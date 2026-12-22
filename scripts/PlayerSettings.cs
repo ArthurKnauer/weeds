@@ -13,7 +13,7 @@ namespace Meadow;
 public sealed record PlayerSettings(
     float? Wind = null, bool? MotionBlur = null, bool? SunShafts = null, bool? CloudShadows = null, bool? Fullscreen = null,
     string? Msaa = null, string? ScreenAA = null, float? RenderScale = null, bool? Sound = null, float? Volume = null, float? Sensitivity = null, bool? HeadBob = null,
-    float? TimeOfDay = null, float? CloudCoverage = null, int? CloudSeed = null)
+    float? TimeOfDay = null, float? DayLength = null, float? CloudCoverage = null, int? CloudSeed = null)
 {
     public const string Path = "user://settings.cfg";
 
@@ -28,6 +28,7 @@ public sealed record PlayerSettings(
     {
         Write(config, "world", "wind", Wind);
         Write(config, "world", "time_of_day", TimeOfDay);
+        Write(config, "world", "day_length", DayLength);
         Write(config, "world", "cloud_coverage", CloudCoverage);
         Write(config, "world", "cloud_seed", CloudSeed);
         Write(config, "world", "motion_blur", MotionBlur);
@@ -57,6 +58,7 @@ public sealed record PlayerSettings(
         Sensitivity: ReadFloat(config, "controls", "mouse_sensitivity"),
         HeadBob: ReadBool(config, "controls", "head_bob"),
         TimeOfDay: ReadFloat(config, "world", "time_of_day"),
+        DayLength: ReadFloat(config, "world", "day_length"),
         CloudCoverage: ReadFloat(config, "world", "cloud_coverage"),
         CloudSeed: ReadInt(config, "world", "cloud_seed"));
 

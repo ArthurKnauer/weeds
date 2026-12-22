@@ -141,10 +141,12 @@ against today's look, unit tests where there is logic.
 
 ## 2. Time of day
 
-- [ ] **Time runs**: `SunHours` advances with a day-length setting
+- [x] **Time runs**: `SunHours` advances with a day-length setting
   (minutes per day, 0 = stopped, the default so screenshots stay fixed),
   in F7 and on the command line. Stopped by T with everything else
-  (`GameTime`).
+  (`GameTime`). *Done 2026-12-22 (docs/visual/2026-12-22-time-runs/): `SceneSettings.DayLength`
+  via `DayClock`, `--day-length=<min>`, F7 and the World tab; default image pixel-identical;
+  pops at the sun/moon light switch not yet checked frame by frame.*
 - [ ] **Sky cubemap cost while the sun moves**: measure `Sky.process_mode`
   (automatic / incremental / real-time) and `radiance_size` with a moving
   sun; the ambient and reflections must follow without a hitch.

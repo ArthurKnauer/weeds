@@ -49,8 +49,8 @@ public partial class SettingsMenu : Control
     // Built in _Ready (Build).
     private TabContainer _tabs = null!;
     private OptionButton _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
-    private HSlider _timeOfDay = null!, _wind = null!, _cloudCoverage = null!, _volume = null!, _sensitivity = null!;
-    private Label _timeOfDayValue = null!;
+    private HSlider _timeOfDay = null!, _dayLength = null!, _wind = null!, _cloudCoverage = null!, _volume = null!, _sensitivity = null!;
+    private Label _timeOfDayValue = null!, _dayLengthValue = null!;
     private SpinBox _cloudSeed = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
         _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _cloudShadows = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
@@ -142,6 +142,7 @@ public partial class SettingsMenu : Control
         Sensitivity: Player.MouseSensitivity / _baseSensitivity,
         HeadBob: Player.HeadBobAmount > 0f,
         TimeOfDay: Settings.SunHours,
+        DayLength: Settings.DayLength,
         CloudCoverage: Clouds.Volumetric3.Get(VolumetricClouds3.CoverageKey).AsSingle(),
         CloudSeed: Clouds.Volumetric3.Seed);
 
@@ -150,6 +151,8 @@ public partial class SettingsMenu : Control
     {
         if (s.TimeOfDay is float hours)
             Settings.SunHours = Mathf.Clamp(hours, 0f, 24f);
+        if (s.DayLength is float minutes)
+            Settings.DayLength = Mathf.Clamp(minutes, 0f, DayClock.MaxDayMinutes);
         if (s.Wind is float wind)
             Wind.Strength = Mathf.Clamp(wind, 0f, WindController.MaxStrength);
         if (s.CloudCoverage is float coverage)
@@ -211,6 +214,8 @@ public partial class SettingsMenu : Control
         _syncing = true;
         _timeOfDay.Value = Settings.SunHours;
         _timeOfDayValue.Text = ClockTime(Settings.SunHours);
+        _dayLength.Value = Settings.DayLength;
+        _dayLengthValue.Text = DayLengthText(Settings.DayLength);
         _wind.Value = Wind.Strength;
         _cloudCoverage.Value = Clouds.Volumetric3.Get(VolumetricClouds3.CoverageKey).AsSingle();
         _cloudSeed.Value = Clouds.Volumetric3.Seed;
@@ -292,6 +297,14 @@ public partial class SettingsMenu : Control
         });
         _timeOfDayValue = new Label { CustomMinimumSize = new Vector2(48f, 0f), HorizontalAlignment = HorizontalAlignment.Right };
         _timeOfDay.GetParent().AddChild(_timeOfDayValue);
+        _dayLength = AddSlider(world, "Day length", 0.0, DayClock.MaxDayMinutes, 0.5, v =>
+        {
+            Settings.DayLength = (float)v;
+            _dayLengthValue.Text = DayLengthText(Settings.DayLength);
+        });
+        _dayLength.TooltipText = "Real minutes per day; 0 stops the time of day";
+        _dayLengthValue = new Label { CustomMinimumSize = new Vector2(48f, 0f), HorizontalAlignment = HorizontalAlignment.Right };
+        _dayLength.GetParent().AddChild(_dayLengthValue);
         _wind = AddSlider(world, "Wind", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v);
         _cloudCoverage = AddSlider(world, "Cloud coverage", 0.0, 1.0, 0.01,
             v => Clouds.Volumetric3.Set(VolumetricClouds3.CoverageKey, VolumetricClouds3.ClampCoverage((float)v)));
@@ -362,6 +375,8 @@ public partial class SettingsMenu : Control
     }
 
     /// <summary>Solar time as a clock reads it: 18.5 is "18:30".</summary>
+    private static string DayLengthText(float minutes) => minutes <= 0f ? "stop" : $"{minutes:0.#} min";
+
     private static string ClockTime(float hours)
     {
         int minutes = Mathf.RoundToInt(hours * 60f) % (24 * 60);

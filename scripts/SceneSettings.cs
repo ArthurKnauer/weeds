@@ -44,6 +44,10 @@ public partial class SceneSettings : Node
     // (ComparableRunHours); a time saved in the player's settings wins.
     /// <summary>Local solar time, 0 to 24.</summary>
     [Export(PropertyHint.Range, "0,24,0.05")] public float SunHours { get => _sunHours; set { _sunHours = value; ApplySun(); } }
+    /// <summary>Real minutes per 24 hours of <see cref="SunHours"/> (<see cref="DayClock"/>); 0 stops the day,
+    /// the default, so screenshots and benches stay fixed. `-- --day-length=<min>` sets it; T stops it too.</summary>
+    [Export(PropertyHint.Range, "0,120,0.5")] public float DayLength { get => _dayLength; set => _dayLength = Mathf.Max(value, 0f); }
+    private float _dayLength;
     /// <summary>0 (January 1st) to 12 (December 24th).</summary>
     [Export(PropertyHint.Range, "0,12,0.05")] public float SunMonth { get => _sunMonth; set { _sunMonth = value; ApplySun(); } }
     /// <summary>Degrees, north positive.</summary>
@@ -199,6 +203,13 @@ public partial class SceneSettings : Node
         {
             (_sunHours, _sunMonth, _sunLatitude) = (hours, month, latitude);
         }
+        if (CommandLine.Value("--day-length") is string dayLength)
+        {
+            if (float.TryParse(dayLength, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float minutes))
+                DayLength = minutes;
+            else
+                GD.PushWarning($"SceneSettings: --day-length={dayLength}: expected minutes per day.");
+        }
         if (float.TryParse(CommandLine.Value("--moon"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float age))
             _moonAge = age;
         if (CommandLine.Value("--exposure") is string exposure)
@@ -259,6 +270,14 @@ public partial class SceneSettings : Node
 
     public override void _Process(double delta)
     {
+        // The day runs on the scaled step: T (GameTime.Frozen) stops it. ApplySun below or here, once.
+        bool sunMoved = false;
+        if (_dayLength > 0f)
+        {
+            float hours = DayClock.Advance(_sunHours, delta, _dayLength);
+            sunMoved = hours != _sunHours;
+            _sunHours = hours;
+        }
         if (WeatherSweep)
         {
             // A blend that never ends: the turbidity swings 2 → 6 → 2 over 4 s of frames (deterministic).
@@ -267,7 +286,7 @@ public partial class SceneSettings : Node
             _air.SetTarget(_sweepFrom! with { Turbidity = 2f + 4f * swing }, false);
             ApplySun();
         }
-        else if (_air.Advance((float)GameTime.Unscaled(delta)))
+        else if (_air.Advance((float)GameTime.Unscaled(delta)) || sunMoved)
             ApplySun();
     }
 

@@ -42,4 +42,24 @@ public partial class TestRunner
         Check(Mathf.IsEqualApprox(SolarPosition.Direction(9.3f, 3.1f, 47f).Length(), 1f), "unit vector");
         Check(SolarPosition.Direction(0f, 6f, 52f).Y < 0f, "midnight: below the horizon");
     }
+
+    [Test("Day clock: the day length sets the pace, 0 stops it, midnight wraps without a jump")]
+    private static void DayClockAdvance()
+    {
+        Check(DayClock.Advance(18.5f, 1.0, 0f) == 18.5f, "day length 0: stopped");
+        Check(DayClock.Advance(18.5f, 0.0, 10f) == 18.5f, "no step (T): stopped");
+        // A 24-minute day: one real minute is one hour.
+        Check(Mathf.IsEqualApprox(DayClock.Advance(6f, 60.0, 24f), 7f), "24 min day: 60 s is 1 h");
+        Check(Mathf.IsEqualApprox(DayClock.Advance(23.5f, 60.0, 24f), 0.5f), "wraps past midnight");
+        // Many small steps add up like one big one (no drift from float rounding over a day).
+        float h = 12f;
+        for (int i = 0; i < 60 * 60; i++)
+            h = DayClock.Advance(h, 1.0 / 60.0, 1f); // 60 s of frames, a 1-minute day: one full turn
+        Check(Mathf.Abs(h - 12f) < 0.01f, $"a full day returns to noon, got {h}");
+        // Midnight is seamless: sun, moon and stars at 24 h equal those at 0 h.
+        Check(SolarPosition.Direction(23.9999f, 6f, 52f).DistanceTo(SolarPosition.Direction(0f, 6f, 52f)) < 1e-3f, "sun continuous at midnight");
+        Check(SkyEphemeris.MoonDirection(23.9999f, 6f, 52f, 10f).DistanceTo(SkyEphemeris.MoonDirection(0f, 6f, 52f, 10f)) < 1e-3f, "moon continuous at midnight");
+        Basis a = SkyEphemeris.EquatorialToScene(23.9999f, 6f, 52f), b = SkyEphemeris.EquatorialToScene(0f, 6f, 52f);
+        Check((a.X - b.X).Length() + (a.Y - b.Y).Length() + (a.Z - b.Z).Length() < 1e-3f, "stars continuous at midnight");
+    }
 }

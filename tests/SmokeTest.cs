@@ -233,10 +233,14 @@ public partial class SmokeTest : Node
     // Timers stop with time (their default), so this step counts frames.
     private async Task StopTime()
     {
+        // A running day (1 min per day: 0.4 h per second) moves the sun; T stops it below.
+        float dayLength = _settings.DayLength, startHours = _settings.SunHours;
+        _settings.DayLength = 1f;
         Image moving = Frame();
         await Frames(30);
         float running = FrameDifference(moving, Frame());
         Check(running > 0.05f, $"the meadow must move while time runs (frame difference {running:0.000})");
+        Check(_settings.SunHours != startHours, $"the day must run with a day length set (still {startHours:0.000} h)");
 
         await Tap(InputActions.ToggleTimeFreeze);
         Check(GameTime.Frozen, "T must stop time");
@@ -244,8 +248,10 @@ public partial class SmokeTest : Node
         _hud.Visible = false;
         await Frames(1);
         Image still = Frame();
+        float frozenHours = _settings.SunHours;
         await Frames(30);
         float frozen = FrameDifference(still, Frame());
+        Check(_settings.SunHours == frozenHours, $"T must stop the day ({frozenHours:0.000} h -> {_settings.SunHours:0.000} h)");
         _hud.Visible = true;
         Check(frozen < 0.01f, $"nothing may move while time stands still (frame difference {frozen:0.000})");
 
@@ -258,6 +264,8 @@ public partial class SmokeTest : Node
 
         await Tap(InputActions.ToggleTimeFreeze);
         Check(!GameTime.Frozen, "T again must restart time");
+        _settings.DayLength = dayLength;
+        _settings.SunHours = startHours;
         Step($"stop time: frame difference {running:0.00} running, {frozen:0.000} stopped; walked {walked:0.0} m while stopped");
     }
 

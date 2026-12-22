@@ -129,6 +129,15 @@ against today's look, unit tests where there is logic.
    through the layer), the air out to 32 km uniformly shadowed; at noon its gaps are cloud-sized blobs
    seen across. Next, for the user: range (froxels and the map farther toward the sun) and gaps in the
    low-sun map before option 3.*
+   *Conditions checked (2026-12-22, docs/visual/2026-12-22-shaft-conditions/): with broken cloud
+   (coverage 0.45) and the sun 17–27° high the air does hold radial shafts (`shaft-ray`: 0.4–0.7
+   contrast across the sky), but in the final image they come out as a smooth 5–8/255 darkening whose
+   variation across columns is under 1/255: invisible, also from 150 m. The low-sun map does not close
+   the clouds' gaps (cov 0.4: 72 % lit vs 52 % clear sky at the sun's elevation; hazy default: 3 % vs
+   5 %), so no map fix. The limit is the magnitude of the shadowed in-scatter, not range, map or
+   resolution: option 3 and range would sharpen and extend a ~1/255 signal. Next, for the user: why the
+   loss is so small at these poses (the in-scatter share of the first 32 km vs the sky, the haze's
+   scattering) before any more build.*
 
 ## 2. Time of day
 

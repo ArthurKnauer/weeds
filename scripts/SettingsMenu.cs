@@ -6,7 +6,7 @@ namespace Meadow;
 
 /// <summary>
 /// Pause and settings menu (Esc, or when the window loses focus), in four
-/// tabs: World (time of day, wind), Graphics (fullscreen, motion blur, sun shafts,
+/// tabs: World (time of day, wind, cloud coverage and seed), Graphics (fullscreen, motion blur, sun shafts,
 /// <see cref="Antialiasing"/>), Sound & controls, and Debug (a toggle or button for every debug tool
 /// otherwise reached by key, plus the grass distance markers).
 ///
@@ -49,8 +49,9 @@ public partial class SettingsMenu : Control
     // Built in _Ready (Build).
     private TabContainer _tabs = null!;
     private OptionButton _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
-    private HSlider _timeOfDay = null!, _wind = null!, _volume = null!, _sensitivity = null!;
+    private HSlider _timeOfDay = null!, _wind = null!, _cloudCoverage = null!, _volume = null!, _sensitivity = null!;
     private Label _timeOfDayValue = null!;
+    private SpinBox _cloudSeed = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
         _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _cloudShadows = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
 
@@ -140,7 +141,9 @@ public partial class SettingsMenu : Control
         Volume: Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus)),
         Sensitivity: Player.MouseSensitivity / _baseSensitivity,
         HeadBob: Player.HeadBobAmount > 0f,
-        TimeOfDay: Settings.SunHours);
+        TimeOfDay: Settings.SunHours,
+        CloudCoverage: Clouds.Volumetric3.Get(VolumetricClouds3.CoverageKey).AsSingle(),
+        CloudSeed: Clouds.Volumetric3.Seed);
 
     /// <summary>Applies every saved value the same way its menu control does; unset or unknown ones are skipped.</summary>
     private void Apply(PlayerSettings s)
@@ -149,6 +152,10 @@ public partial class SettingsMenu : Control
             Settings.SunHours = Mathf.Clamp(hours, 0f, 24f);
         if (s.Wind is float wind)
             Wind.Strength = Mathf.Clamp(wind, 0f, WindController.MaxStrength);
+        if (s.CloudCoverage is float coverage)
+            Clouds.Volumetric3.Set(VolumetricClouds3.CoverageKey, VolumetricClouds3.ClampCoverage(coverage));
+        if (s.CloudSeed is int seed)
+            Clouds.Volumetric3.Seed = seed; // clamped by the property
         if (s.MotionBlur is bool blur)
             MotionBlur.Visible = blur;
         if (s.SunShafts is bool shafts)
@@ -205,6 +212,8 @@ public partial class SettingsMenu : Control
         _timeOfDay.Value = Settings.SunHours;
         _timeOfDayValue.Text = ClockTime(Settings.SunHours);
         _wind.Value = Wind.Strength;
+        _cloudCoverage.Value = Clouds.Volumetric3.Get(VolumetricClouds3.CoverageKey).AsSingle();
+        _cloudSeed.Value = Clouds.Volumetric3.Seed;
         _motionBlur.ButtonPressed = MotionBlur.Visible;
         _sunShafts.ButtonPressed = SunShafts.Visible;
         _cloudShadows.ButtonPressed = Clouds.Volumetric3.MeadowShadows;
@@ -284,6 +293,19 @@ public partial class SettingsMenu : Control
         _timeOfDayValue = new Label { CustomMinimumSize = new Vector2(48f, 0f), HorizontalAlignment = HorizontalAlignment.Right };
         _timeOfDay.GetParent().AddChild(_timeOfDayValue);
         _wind = AddSlider(world, "Wind", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v);
+        _cloudCoverage = AddSlider(world, "Cloud coverage", 0.0, 1.0, 0.01,
+            v => Clouds.Volumetric3.Set(VolumetricClouds3.CoverageKey, VolumetricClouds3.ClampCoverage((float)v)));
+        _cloudSeed = new SpinBox
+        {
+            MinValue = 0, MaxValue = VolumetricClouds3.MaxSeed, Step = 1, Rounded = true,
+            CustomMinimumSize = new Vector2(120f, 0f), SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        _cloudSeed.ValueChanged += v => { if (!_syncing) Clouds.Volumetric3.Seed = (int)v; };
+        HBoxContainer seedRow = AddRow(world, "Cloud seed");
+        seedRow.AddChild(_cloudSeed);
+        var randomSeed = new Button { Text = "Random", FocusMode = FocusModeEnum.None };
+        randomSeed.Pressed += () => _cloudSeed.Value = 1 + (int)(GD.Randi() % VolumetricClouds3.MaxSeed);
+        seedRow.AddChild(randomSeed);
 
         VBoxContainer graphics = AddTab(tabs, "Graphics");
         _fullscreen = AddCheck(graphics, "Fullscreen  (F11)", on => { if (AppCommands.IsFullscreen != on) Trigger(InputActions.ToggleFullscreen); });

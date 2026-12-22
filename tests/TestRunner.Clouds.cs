@@ -9,6 +9,36 @@ namespace Meadow.Tests;
 // Tests of the SunshineClouds3 settings and the clouds' sky light; marked [Test], run by TestRunner.
 public partial class TestRunner
 {
+    [Test("Cloud seed: 0 is no offset, others deterministic, distinct and in range; seed and coverage clamp")]
+    private static void CloudSeedOffset()
+    {
+        Check(VolumetricClouds3.SeedOffset(0) == Vector2.Zero, "seed 0 must keep the addon's pattern");
+        Check(VolumetricClouds3.SeedOffset(7) == VolumetricClouds3.SeedOffset(7), "the same seed must give the same offset");
+        // Pinned: the mapping must not drift, or saved seeds would show other skies.
+        Vector2 one = VolumetricClouds3.SeedOffset(1);
+        Check(one == new Vector2(50767f, 91033f), $"seed 1 must map to (50767, 91033), got {one}");
+        var seen = new HashSet<Vector2>();
+        for (int seed = 1; seed <= 1000; seed++)
+        {
+            Vector2 o = VolumetricClouds3.SeedOffset(seed);
+            Check(o.X >= 0f && o.X < VolumetricClouds3.SeedRange && o.Y >= 0f && o.Y < VolumetricClouds3.SeedRange,
+                $"seed {seed}: offset {o} out of range");
+            Check(o.X == MathF.Floor(o.X) && o.Y == MathF.Floor(o.Y), $"seed {seed}: offset {o} not whole metres");
+            seen.Add(o);
+        }
+        Check(seen.Count == 1000, $"seeds 1-1000 must give distinct offsets, got {seen.Count}");
+        Check(one.DistanceTo(VolumetricClouds3.SeedOffset(2)) > 1000f, "neighbouring seeds must land far apart");
+        Check(VolumetricClouds3.ClampSeed(-5) == 0 && VolumetricClouds3.ClampSeed(VolumetricClouds3.MaxSeed + 1) == VolumetricClouds3.MaxSeed
+            && VolumetricClouds3.ClampSeed(12) == 12, "seeds clamp to 0..MaxSeed");
+        Check(VolumetricClouds3.ClampCoverage(-1f) == 0f && VolumetricClouds3.ClampCoverage(2f) == 1f
+            && VolumetricClouds3.ClampCoverage(float.NaN) == 0f && VolumetricClouds3.ClampCoverage(0.4f) == 0.4f, "coverage clamps to 0..1");
+        var clouds = new VolumetricClouds3();
+        clouds.Set("meadow.seed", 12);
+        Check(clouds.Seed == 12 && clouds.Get("meadow.seed").AsInt32() == 12, "meadow.seed sets and reads the seed");
+        clouds.Seed = 99999;
+        Check(clouds.Seed == VolumetricClouds3.MaxSeed, "the property clamps");
+    }
+
     [Test("Cloud interlace drops while turning fast, back only after slow for the hold time")]
     private static void TurnInterlaceHysteresis()
     {

@@ -55,6 +55,21 @@ public partial class Clouds : Node
         }
         if (CommandLine.Value("--volumetric3") is string settings3)
             _volumetric3.SetFromCommandLine(settings3);
+        // After --volumetric3=, so these win: the same values the settings menu sets.
+        if (CommandLine.Value("--cloud-coverage") is string coverage)
+        {
+            if (float.TryParse(coverage, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float c))
+                _volumetric3.Set(VolumetricClouds3.CoverageKey, VolumetricClouds3.ClampCoverage(c));
+            else
+                GD.PushWarning($"Clouds: '--cloud-coverage={coverage}' is no number (0 to 1).");
+        }
+        if (CommandLine.Value("--cloud-seed") is string seed)
+        {
+            if (int.TryParse(seed, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int n))
+                _volumetric3.Seed = n;
+            else
+                GD.PushWarning($"Clouds: '--cloud-seed={seed}' is no whole number (0 to {VolumetricClouds3.MaxSeed}).");
+        }
         Apply();
     }
 

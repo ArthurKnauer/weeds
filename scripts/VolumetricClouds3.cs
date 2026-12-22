@@ -88,6 +88,50 @@ public sealed class VolumetricClouds3
     /// level, and 4 costs +0.3 ms while turning (docs/perf/2026-12-21-clouds3-turn-interlace).</summary>
     public int TurnInterlaceValue { get; set; }
     private readonly TurnInterlace _turn = new();
+
+    /// <summary>The cloud pattern (<c>meadow.seed</c>, the settings menu, <c>--cloud-seed=</c>): every noise of
+    /// the clouds is offset by <see cref="SeedOffset"/>, so each seed is another sky, the same every run;
+    /// 0 is the addon's own pattern. A change drops the clouds' history and redraws their shadow map
+    /// (<c>reset_history</c>, Meadow patch), so the old clouds don't smear into the new.</summary>
+    public int Seed
+    {
+        get => _seed;
+        set
+        {
+            value = ClampSeed(value);
+            if (value == _seed)
+                return;
+            _seed = value;
+            _effect?.Call("reset_history");
+        }
+    }
+    private int _seed;
+
+    /// <summary>Seeds run 0 to this.</summary>
+    public const int MaxSeed = 9999;
+    /// <summary>The coverage key the settings menu drives (one layer, so one value): F7 shows the same.</summary>
+    public const string CoverageKey = LayerPrefix + "cloud_coverage";
+    /// <summary>Seed offsets fall in [0, this) metres on each axis: past the largest noise tile
+    /// (the coverage noise, 68 km), so the base, coverage, detail and curl noises all land elsewhere.</summary>
+    internal const float SeedRange = 100000f;
+
+    internal static int ClampSeed(int seed) => Math.Clamp(seed, 0, MaxSeed);
+
+    internal static float ClampCoverage(float coverage) => float.IsFinite(coverage) ? Math.Clamp(coverage, 0f, 1f) : 0f;
+
+    /// <summary>The noise offset (x, z in metres) of a seed: 0 for seed 0, else a hash (splitmix64)
+    /// spread over [0, <see cref="SeedRange"/>), deterministic and the same on every machine.</summary>
+    internal static Vector2 SeedOffset(int seed)
+    {
+        if (seed == 0)
+            return Vector2.Zero;
+        ulong z = (ulong)seed * 0x9E3779B97F4A7C15UL;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+        z ^= z >> 31;
+        // Whole metres: exact in a float at this range, and the same on any platform.
+        return new Vector2((uint)z % (uint)SeedRange, (uint)(z >> 32) % (uint)SeedRange);
+    }
     private Vector3 _lastForward;
     private int _appliedInterlace = -1;
 
@@ -198,7 +242,8 @@ public sealed class VolumetricClouds3
             case "shadows": MeadowShadows = value.AsBool(); break;
             case "turn_interlace": TurnInterlaceValue = value.AsInt32(); break;
             case "curvature": Curvature = value.AsBool(); break;
-            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace, curvature)."); break;
+            case "seed": Seed = value.AsInt32(); break;
+            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace, curvature, seed)."); break;
         }
     }
 
@@ -206,7 +251,7 @@ public sealed class VolumetricClouds3
     private static readonly Dictionary<string, Variant> OurSettingDefaults = new()
     {
         ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = 8f, ["shadows"] = true,
-        ["turn_interlace"] = 0, ["curvature"] = true,
+        ["turn_interlace"] = 0, ["curvature"] = true, ["seed"] = 0,
     };
 
     /// <summary>A setting's current value, by key as in <see cref="Set"/>: as set, else its default.</summary>
@@ -222,6 +267,7 @@ public sealed class VolumetricClouds3
                 "shadows" => MeadowShadows,
                 "turn_interlace" => TurnInterlaceValue,
                 "curvature" => Curvature,
+                "seed" => Seed,
                 _ => default,
             };
         return _settings.TryGetValue(key, out Variant value) ? value : Default(key);
@@ -272,7 +318,9 @@ public sealed class VolumetricClouds3
         // The addon samples its noise at scene position minus its offsets, which the driver
         // keeps at origin_offset plus the wind: minus the floating origin keeps the clouds put.
         Vector2I origin = WorldOrigin.Offset;
-        _driver.Set("origin_offset", new Vector3(-origin.X, 0f, -origin.Y));
+        // The seed's offset rides on it: the driver moves every noise offset along with it.
+        Vector2 seed = SeedOffset(_seed);
+        _driver.Set("origin_offset", new Vector3(seed.X - origin.X, 0f, seed.Y - origin.Y));
         UpdateWind();
         _lightSettings!.Set("energy_multiplier", energyMultiplier);
         UpdateSkyLight(sunColor, sunEnergy);

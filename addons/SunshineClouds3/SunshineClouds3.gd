@@ -703,6 +703,15 @@ func add_origin_shift(shift : Vector3) -> void:
 	origin_shift_mutex.unlock()
 
 
+# Meadow patch (history reset): the host changed the cloud pattern at once (a new seed): every viewport drops
+# its history and renders its shadow map anew on its next render, so the old clouds don't smear into the new.
+func reset_history() -> void:
+	origin_shift_mutex.lock()
+	for state : ViewportState in viewport_states.values():
+		state.history_reset = true
+	origin_shift_mutex.unlock()
+
+
 # Meadow patch (meadow shadows): the cloud shadow map (rgba16f, r: the sun's transmittance through the
 # clouds at the ground, wrapping every meadow_shadow_extent metres of light space) and its light space,
 # for the host to sample in its own lighting (scripts/CloudShadows.cs). Written on the render thread.
@@ -733,6 +742,7 @@ class ViewportState:
 	var prev_view_projections : Array[Projection] = []
 	var prev_camera := Transform3D() # Meadow patch (sturdy history): for camera cuts.
 	var origin_shift := Vector3.ZERO # Meadow patch (origin shift): shifts not yet applied to the history.
+	var history_reset := false # Meadow patch (history reset): drop the history on the next render.
 
 	# Uniform sets: per view and parity, rebuilt when set_inputs changes or the device drops them.
 	var raymarch_sets : Array[RID] = []
@@ -2293,7 +2303,12 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 	origin_shift_mutex.lock()
 	var origin_shift := state.origin_shift
 	state.origin_shift = Vector3.ZERO
+	var history_reset := state.history_reset
+	state.history_reset = false
 	origin_shift_mutex.unlock()
+	if history_reset:
+		state.prev_view_projections.clear()
+		shadow_keys_ready = 0
 	if origin_shift != Vector3.ZERO:
 		# Meadow patch (meadow shadows): the shadow map is in the old scene coordinates; render it anew.
 		shadow_keys_ready = 0

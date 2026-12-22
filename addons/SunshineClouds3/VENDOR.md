@@ -138,3 +138,9 @@ Each is marked "Meadow patch" in the code.
   `aerial_extinction` (720); `SunshineClouds3.gd`: `PARAMS_BYTES` 640 -> 736, `meadow_aerial_texture`
   (RD RID, set by the host; invalid = off, a 1x1x1 stand-in is bound), `meadow_aerial` (24 floats),
   `SET_INPUT_COUNT` + 1.
+
+- **History reset** (2026-12-22, `docs/visual/2026-12-22-cloud-controls/`). `reset_history()` (main
+  thread; called by `scripts/VolumetricClouds3.cs` when the cloud seed changes) makes every viewport
+  clear `prev_view_projections` and render its meadow shadow map anew (`shadow_keys_ready = 0`) on its
+  next render, so a jump of the noise offsets doesn't reproject the old clouds. File: `SunshineClouds3.gd`
+  (`ViewportState.history_reset`).

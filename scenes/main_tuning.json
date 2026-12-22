@@ -469,6 +469,7 @@
           "title": "Clouds: layer", "folded": true,
           "rows": [
             { "label": "coverage", "path": "clouds3:layer.cloud_coverage", "min": 0, "max": 1, "step": 0.001, "tooltip": "share of the sky the clouds cover" },
+            { "label": "seed (pattern; 0: the addon's)", "path": "clouds3:meadow.seed", "min": 0, "max": 9999, "step": 1, "tooltip": "offsets every cloud noise: each seed is another sky (also in the settings menu)" },
             { "label": "density", "path": "clouds3:layer.density", "min": 0, "max": 1, "step": 0.0001, "tooltip": "extinction inside the clouds" },
             { "label": "scale", "path": "clouds3:cloud_scale", "min": 0.1, "max": 10, "step": 0.01, "tooltip": "size of the whole cloud field" },
             { "label": "base noise size (m)", "path": "clouds3:layer.noise_scale", "min": 1000, "max": 100000, "step": 10, "tooltip": "size of the cloud shapes" },

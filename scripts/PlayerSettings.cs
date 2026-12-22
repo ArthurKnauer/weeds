@@ -13,7 +13,7 @@ namespace Meadow;
 public sealed record PlayerSettings(
     float? Wind = null, bool? MotionBlur = null, bool? SunShafts = null, bool? CloudShadows = null, bool? Fullscreen = null,
     string? Msaa = null, string? ScreenAA = null, float? RenderScale = null, bool? Sound = null, float? Volume = null, float? Sensitivity = null, bool? HeadBob = null,
-    float? TimeOfDay = null)
+    float? TimeOfDay = null, float? CloudCoverage = null, int? CloudSeed = null)
 {
     public const string Path = "user://settings.cfg";
 
@@ -28,6 +28,8 @@ public sealed record PlayerSettings(
     {
         Write(config, "world", "wind", Wind);
         Write(config, "world", "time_of_day", TimeOfDay);
+        Write(config, "world", "cloud_coverage", CloudCoverage);
+        Write(config, "world", "cloud_seed", CloudSeed);
         Write(config, "world", "motion_blur", MotionBlur);
         Write(config, "graphics", "sun_shafts", SunShafts);
         Write(config, "graphics", "cloud_shadows", CloudShadows);
@@ -54,7 +56,9 @@ public sealed record PlayerSettings(
         Volume: ReadFloat(config, "sound", "volume"),
         Sensitivity: ReadFloat(config, "controls", "mouse_sensitivity"),
         HeadBob: ReadBool(config, "controls", "head_bob"),
-        TimeOfDay: ReadFloat(config, "world", "time_of_day"));
+        TimeOfDay: ReadFloat(config, "world", "time_of_day"),
+        CloudCoverage: ReadFloat(config, "world", "cloud_coverage"),
+        CloudSeed: ReadInt(config, "world", "cloud_seed"));
 
     /// <summary>The saved settings, or all unset when there is no readable file.</summary>
     public static PlayerSettings Load()
@@ -84,6 +88,12 @@ public sealed record PlayerSettings(
             config.SetValue(section, key, v);
     }
 
+    private static void Write(ConfigFile config, string section, string key, int? value)
+    {
+        if (value is int v)
+            config.SetValue(section, key, v);
+    }
+
     private static void Write(ConfigFile config, string section, string key, bool? value)
     {
         if (value is bool v)
@@ -105,6 +115,10 @@ public sealed record PlayerSettings(
             { VariantType: Variant.Type.Int } v => v.AsInt64(),
             _ => null,
         };
+
+    private static int? ReadInt(ConfigFile config, string section, string key) =>
+        Get(config, section, key) is { VariantType: Variant.Type.Int } v && v.AsInt64() is >= int.MinValue and <= int.MaxValue
+            ? (int)v.AsInt64() : null;
 
     private static bool? ReadBool(ConfigFile config, string section, string key) =>
         Get(config, section, key) is { VariantType: Variant.Type.Bool } v ? v.AsBool() : null;

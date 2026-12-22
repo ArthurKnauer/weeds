@@ -327,7 +327,8 @@ public partial class TestRunner
     private static void PlayerSettingsRoundTrip()
     {
         var saved = new PlayerSettings(Wind: 1.75f, MotionBlur: false, SunShafts: true, Fullscreen: true,
-            Msaa: "4×", ScreenAA: "SMAA", RenderScale: 1.5f, Sound: false, Volume: 0.4f, Sensitivity: 1.5f, HeadBob: false);
+            Msaa: "4×", ScreenAA: "SMAA", RenderScale: 1.5f, Sound: false, Volume: 0.4f, Sensitivity: 1.5f, HeadBob: false,
+            CloudCoverage: 0.35f, CloudSeed: 42);
         var config = new ConfigFile();
         saved.WriteTo(config);
         var parsed = new ConfigFile();
@@ -345,6 +346,10 @@ public partial class TestRunner
         Check(loaded.Wind == 1.2f, $"wind must load, got {loaded.Wind}");
         Check(loaded.MotionBlur == null, "a value of the wrong type must stay unset");
         Check(loaded.Msaa == null && loaded.Volume == null && loaded.Sensitivity == null, "missing values must stay unset");
+        Check(config.Parse("[world]\ncloud_seed=2.5\ncloud_coverage=1\n") == Error.Ok, "test config must parse");
+        loaded = PlayerSettings.ReadFrom(config);
+        Check(loaded.CloudSeed == null, "a fractional seed must stay unset");
+        Check(loaded.CloudCoverage == 1f, $"a whole-number coverage must load, got {loaded.CloudCoverage}");
     }
 
     [Test("Command line reads flags, values and the fixed fps")]

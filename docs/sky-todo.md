@@ -85,7 +85,7 @@ against today's look, unit tests where there is logic.
    2026-12-22): the ground below the horizon beyond 2.4 km is flat grey
    (`atmo_ground_radiance`). Take its colour from the far terrain (or extend
    the ring); no step at the ring's edge.
-3. [ ] **Screen-space sun shafts: comparison shots** on/off at eye height
+3. [x] **Screen-space sun shafts: comparison shots** *2026-12-22: the user keeps them (only rays at eye height; 0.1 ms; `docs/visual/2026-12-22-sun-shafts/`).* on/off at eye height
    and from height, golden hour and sunset, for the user's decision.
 4. [ ] **Physical moon and stars**: moon brightness/colour/phase physically
    scaled against the Hillaire sun; stars from a real catalogue

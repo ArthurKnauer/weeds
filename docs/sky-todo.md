@@ -114,6 +114,10 @@ against today's look, unit tests where there is logic.
    volumetric fog + cloud shadow, Nubis, Frostbite, epipolar sampling,
    Tailfin, Godot volumetric fog with a cloud-shadow density/light
    texture). Then a plan with cost *est.*; maybe a weather knob.
+   *Research done (`docs/volumetric-sun-shafts.md`); the user: build after
+   item 7: options 1+2 (shadowed air on the sky above the horizon, finer
+   froxel columns) plus a hazy shaft weather; option 3 (per-pixel march)
+   only if still too soft.*
 
 ## 2. Time of day
 

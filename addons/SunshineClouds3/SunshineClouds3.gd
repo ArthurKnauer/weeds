@@ -505,8 +505,11 @@ var shadow_blend_pipeline : RID
 # stand-in while off) and when it was last baked.
 var light_cache_shader : RID
 var light_cache_pipelines : Array[RID] = []
+# The raymarch versions that read the grid (no MSAA, MSAA) and their pipelines (layer count x interlace pass x MSAA
+# off/on), loaded on first use by _ensure_light_cache_shaders(); the plain versions carry no grid code.
+var light_grid_shaders : Array[RID] = []
+var light_grid_pipelines : Array[RID] = []
 var light_cache_texture : RID
-var light_cache_texture_size := Vector3i.ZERO
 var light_cache_age := 0
 var light_cache_ready := false
 var light_cache_origin := Vector3.ZERO
@@ -1044,6 +1047,7 @@ func _notification(what : int) -> void:
 		skybox_texture, skybox_keys[0], skybox_keys[1], black_texture, reflection_shaders[0], reflection_shaders[1], heightmap_buffer,
 		light_cache_shader, light_cache_texture, meadow_aerial_dummy]
 	rids.append_array(heightmap_shaders)
+	rids.append_array(light_grid_shaders) # Meadow patch (light grid)
 	# Remove a global this effect added (inlined: its own functions can't be called here).
 	if reflection_global != &"" && reflection_global_added:
 		RenderingServer.global_shader_parameter_remove(reflection_global)
@@ -1385,6 +1389,10 @@ func _create_shaders() -> bool:
 	light_cache_shader = RID()
 	light_cache_pipelines.clear()
 	light_cache_pipelines.resize(MAX_LAYERS + 1)
+	for s : RID in light_grid_shaders:
+		if s.is_valid():
+			rd.free_rid(s)
+	light_grid_shaders = []
 	light_cache_ready = false
 	precompute_shaders = new_shaders.slice(9)
 	sample_shader = new_sample_shader
@@ -1808,7 +1816,29 @@ func _next_point(size : int, nearest : bool) -> int:
 
 # Meadow patch (light grid): on while asked for, without the heightmap (its lift isn't baked).
 func _light_cache_on(lifted : bool) -> bool:
-	return light_cache && !lifted
+	return light_cache && !lifted && _ensure_light_cache_shaders()
+
+
+# Meadow patch (light grid): the bake's shader and the raymarch versions that read the grid, compiled the first time the
+# grid is on. False, with light_cache off (the march), if one fails.
+func _ensure_light_cache_shaders() -> bool:
+	if !light_grid_shaders.is_empty():
+		return true
+	var shaders : Array[RID] = [_load_shader(SHADER_PATH, &"light_cache"), _load_shader(SHADER_PATH, &"raymarch_light_grid"),
+		_load_shader(SHADER_PATH, &"raymarch_msaa_light_grid")]
+	if shaders.has(RID()):
+		for s in shaders:
+			if s.is_valid():
+				rd.free_rid(s)
+		light_cache = false
+		return false
+	light_cache_shader = shaders[0]
+	light_cache_pipelines.clear()
+	light_cache_pipelines.resize(MAX_LAYERS + 1)
+	light_grid_shaders = shaders.slice(1)
+	light_grid_pipelines.clear()
+	light_grid_pipelines.resize((MAX_LAYERS + 1) * 3 * 2)
+	return true
 
 
 # Meadow patch (light grid): the grid's extent in m, x and z LIGHT_CACHE_SPAN, y the layers' floor to ceiling.
@@ -1830,7 +1860,6 @@ func _light_cache_heights(frame_layers : Array) -> Vector2:
 	return Vector2(floor_height, ceiling) if floor_height < ceiling else Vector2(0.0, 1.0)
 
 
-# Meadow patch (light grid): the grid while on, a 1-voxel stand-in while off (the raymarch always binds one).
 # Meadow patch (aerial froxels): the host's froxels, else a 1x1x1 stand-in (params.aerial_params.w is then 0).
 func _meadow_aerial_rid() -> RID:
 	if meadow_aerial_texture.is_valid() && rd.texture_is_valid(meadow_aerial_texture):
@@ -1848,36 +1877,30 @@ func _meadow_aerial_rid() -> RID:
 	return meadow_aerial_dummy
 
 
+# Meadow patch (light grid): the grid while on, none while off (the plain raymarch versions don't bind it).
 func _ensure_light_cache_texture(on : bool) -> void:
-	var wanted := LIGHT_CACHE_SIZE if on else Vector3i.ONE
-	if light_cache_texture.is_valid() && light_cache_texture_size == wanted:
+	if light_cache_texture.is_valid() == on:
 		return
-	if light_cache_texture.is_valid():
+	light_cache_ready = false
+	if !on:
 		_retire(light_cache_texture)
+		light_cache_texture = RID()
+		return
 	var texture_format := RDTextureFormat.new()
 	texture_format.texture_type = RenderingDevice.TEXTURE_TYPE_3D
-	texture_format.width = wanted.x
-	texture_format.height = wanted.y
-	texture_format.depth = wanted.z
+	texture_format.width = LIGHT_CACHE_SIZE.x
+	texture_format.height = LIGHT_CACHE_SIZE.y
+	texture_format.depth = LIGHT_CACHE_SIZE.z
 	texture_format.format = RenderingDevice.DATA_FORMAT_R16_SFLOAT
 	texture_format.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT \
 		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
 	light_cache_texture = rd.texture_create(texture_format, RDTextureView.new())
 	rd.texture_clear(light_cache_texture, Color(0.0, 0.0, 0.0, 0.0), 0, 1, 0, 1)
-	light_cache_texture_size = wanted
-	light_cache_ready = false
 
 
 # Meadow patch (light grid): bakes the whole grid around the camera (snapped to voxels, so it doesn't swim).
 # The params buffer's origin is for this frame's raymarch, so it is written before the bake and read by both.
 func _bake_light_cache(camera : Vector3, frame_layers : Array, layer_count : int, density_rids : Array) -> void:
-	if !light_cache_shader.is_valid():
-		light_cache_shader = _load_shader(SHADER_PATH, &"light_cache")
-		if !light_cache_shader.is_valid():
-			light_cache = false
-			return
-		light_cache_pipelines.clear()
-		light_cache_pipelines.resize(MAX_LAYERS + 1)
 	var voxel := LIGHT_CACHE_SPAN / LIGHT_CACHE_SIZE.x
 	var heights := _light_cache_heights(frame_layers)
 	var corner := Vector3(snappedf(camera.x, voxel) - LIGHT_CACHE_SPAN * 0.5, heights.x, snappedf(camera.z, voxel) - LIGHT_CACHE_SPAN * 0.5)
@@ -2659,6 +2682,10 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			view_textures[i] = buffers.get_texture_slice(BUFFERS_CONTEXT, VIEW_TEXTURE_NAMES[i], view, 0, 1, 1)
 			inputs_changed = _set_input(state.set_inputs, base + 9 + i, view_textures[i]) || inputs_changed
 		var raymarch_shader := (heightmap_shaders[int(msaa)] if lifted else (raymarch_msaa_shader if msaa else shader))
+		var view_pipelines := raymarch_pipelines
+		if cache_on: # Meadow patch (light grid): never lifted, so raymarch_base below fits its pipelines too.
+			raymarch_shader = light_grid_shaders[int(msaa)]
+			view_pipelines = light_grid_pipelines
 		if inputs_changed \
 				|| !rd.uniform_set_is_valid(state.raymarch_sets[view * 2]) || !rd.uniform_set_is_valid(state.raymarch_sets[view * 2 + 1]) \
 				|| !rd.uniform_set_is_valid(state.resolve_sets[view * 2]) || !rd.uniform_set_is_valid(state.resolve_sets[view * 2 + 1]):
@@ -2689,8 +2716,9 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 					_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 17, [nearest_sampler, history_b]),
 					_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 26, [lights_buffer]),
 					_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 27, [raymarch_b_texture]),
-					_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 36, [lut_sampler, light_cache_texture]), # Meadow patch (light grid)
 				]
+				if cache_on: # Meadow patch (light grid)
+					raymarch_uniforms.append(_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 36, [lut_sampler, light_cache_texture]))
 				if lifted:
 					raymarch_uniforms.append_array(_heightmap_uniforms(heightmap_rid))
 				state.raymarch_sets[view * 2 + set_parity] = UniformSetCacheRD.get_cache(raymarch_shader, 0, raymarch_uniforms)
@@ -2732,11 +2760,11 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			for interlace_pass in 2:
 				var count := per_tile if interlace_pass == 0 else 16 - per_tile
 				var block_width := 4 if count % 4 == 0 else (count / 2 if count % 2 == 0 else count)
-				rd.compute_list_bind_compute_pipeline(list, _pipeline(raymarch_pipelines, raymarch_base + interlace_pass + 1, raymarch_shader, layer_count, interlace_pass + 1))
+				rd.compute_list_bind_compute_pipeline(list, _pipeline(view_pipelines, raymarch_base + interlace_pass + 1, raymarch_shader, layer_count, interlace_pass + 1))
 				rd.compute_list_bind_uniform_set(list, raymarch_set, 0)
 				rd.compute_list_dispatch(list, ceili(tiles.x * block_width / 8.0), ceili(tiles.y * (count / block_width) / 8.0), 1)
 		else:
-			rd.compute_list_bind_compute_pipeline(list, _pipeline(raymarch_pipelines, raymarch_base, raymarch_shader, layer_count, 0))
+			rd.compute_list_bind_compute_pipeline(list, _pipeline(view_pipelines, raymarch_base, raymarch_shader, layer_count, 0))
 			rd.compute_list_bind_uniform_set(list, raymarch_set, 0)
 			rd.compute_list_dispatch(list, ceili(size.x / (8.0 * raymarch_resolution)), ceili(size.y / (8.0 * raymarch_resolution)), 1)
 		rd.compute_list_end()

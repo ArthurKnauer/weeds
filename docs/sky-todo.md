@@ -257,7 +257,9 @@ against today's look, unit tests where there is logic.
      compare low-sun poses against the 2 km march. Done when: screenshots
      show longer cloud-on-cloud shadows at a low sun, cost stated; decide
      with the user whether the grid becomes the default.
-  2. [ ] **Grid code behind a shader define.** The `light_cache` patch costs
+  2. [x] **Grid code behind a shader define.** *Done 2026-12-22
+     (`docs/perf/2026-12-22-clouds3-long-sun-path/`): off, the shader is byte for byte the
+     unpatched march's; −0.012 ms, 0 px.* The `light_cache` patch costs
      0.018 ms when off; compile it out unless on. Done when: grid off is
      pixel-identical and cost-equal to the unpatched march.
   3. [x] **Per-channel haze extinction.** *Done by the Hillaire loose ends (1b item 5, acc80bc):

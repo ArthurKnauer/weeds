@@ -13,6 +13,8 @@ shadow_map_heightmap = "#define SHADOW_MAP\n#define HEIGHTMAP";
 skybox_heightmap = "#define SKYBOX\n#define HEIGHTMAP";
 sample_points_heightmap = "#define SAMPLE_POINTS\n#define HEIGHTMAP";
 light_cache = "#define LIGHT_CACHE_BAKE";
+raymarch_light_grid = "#define RAYMARCH\n#define LIGHT_GRID";
+raymarch_msaa_light_grid = "#define RAYMARCH\n#define MSAA\n#define LIGHT_GRID";
 
 #[compute]
 #version 450
@@ -22,6 +24,8 @@ VERSION_DEFINES
 // Everything that samples cloud density: the view raymarch, the sun space shadow map, the skybox (each of those two
 // with a blend pass for when not rendered every frame) and queued points (add_sample()). The _heightmap versions,
 // used while SunshineClouds3.gd's heightmap is on, lift the layers over the terrain.
+// Meadow patch (light grid): the _light_grid versions, used while light_cache is on, read the sun light past its first
+// step from the grid light_cache bakes; the plain ones carry none of it (as a runtime branch it cost 0.018 ms off).
 
 #ifdef SHADOW_MAP
 #define CLOUD_SHADOWS
@@ -430,11 +434,13 @@ float light_transmittance(vec3 p, vec3 direction, float max_distance, float laye
 	return exp(-optical_depth);
 }
 
+#ifdef LIGHT_GRID
 // Meadow patch (light grid): the light grid's texture coordinates of p (x, z, y order).
 vec3 light_cache_uvw(vec3 p) {
 	vec3 local = (p - params.light_cache_origin.xyz) / params.light_cache_span.xyz;
 	return local.xzy;
 }
+#endif
 
 // Ambient at a cloud sample as a fraction of the sky's: x = sky (ambient_color), y = ground (ground_color).
 // Density-aware (Hillaire 2016): isotropic sky and ground light through the cloud between the sample and the top or
@@ -490,8 +496,10 @@ layout(rgba16f, set = 0, binding = 27) uniform restrict writeonly image2D curren
 // distance, a = ground ambient.
 layout(set = 0, binding = 16) uniform sampler2D history_texture;
 layout(set = 0, binding = 17) uniform sampler2D history_b_texture;
+#ifdef LIGHT_GRID
 // Meadow patch (light grid): optical depth towards the first directional light, from its first step on.
 layout(set = 0, binding = 36) uniform sampler3D light_cache_texture;
+#endif
 
 #include "atmosphere/AtmosphereHeader.glslinc"
 #include "atmosphere/AtmosphereDefinitions.glslinc"
@@ -680,6 +688,7 @@ void main() {
 			vec4 light = lights.directional[l * 2];
 			int light_steps = int(lights.directional[l * 2 + 1].w);
 			float attenuated_light;
+#ifdef LIGHT_GRID
 			// Meadow patch (light grid): inside the grid, the march's first step here, the rest from the grid.
 			vec3 cache_uvw = light_cache_uvw(p);
 			if (l == 0 && params.light_cache_origin.w > 0.0 && light_steps >= 2 && all(greaterThanEqual(cache_uvw, vec3(0.0)))
@@ -687,7 +696,9 @@ void main() {
 				float unused_profile, unused_height, unused_coverage;
 				float first_depth = sample_density(p + light.xyz * (light.w * light_jitter), false, unused_profile, unused_height, unused_coverage) * light.w;
 				attenuated_light = exp(-(first_depth + textureLod(light_cache_texture, cache_uvw, 0.0).r));
-			} else {
+			} else
+#endif
+			{
 				attenuated_light = light_transmittance(p, light.xyz, params.light_march_distance, layers_floor, layers_ceiling, light_jitter,
 						light_steps, light.w);
 			}

@@ -141,6 +141,16 @@ public partial class TestRunner
             Check(FileAccess.GetFileAsString($"res://shaders/{terrain}.gdshader").Contains("SCENE_HAZE_OUTPUT;"), $"{terrain}.gdshader must write the shared haze");
     }
 
+    [Test("The clouds' plain raymarch carries no light grid code")]
+    private static void LightGridBehindDefine()
+    {
+        // As a runtime branch the grid cost the march 0.018 ms while off: it belongs behind LIGHT_GRID.
+        string raymarch = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Raymarch.glsl");
+        string plain = System.Text.RegularExpressions.Regex.Replace(raymarch, @"#ifdef LIGHT_(GRID|CACHE_BAKE)\n.*?#endif\n", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+        Check(raymarch.Contains("light_cache_texture") && raymarch.Contains("raymarch_msaa_light_grid = "), "the light grid's raymarch versions are gone");
+        Check(!plain.Contains("light_cache_") && !plain.Contains("params.light_cache"), "light grid code outside LIGHT_GRID slows the default clouds");
+    }
+
     [Test("SunshineClouds3's ambient is our sky's light in scene units")]
     private static void Volumetric3AmbientFromSky()
     {

@@ -120,7 +120,12 @@ Each is marked "Meadow patch" in the code.
   `light_cache_update_interval` frames). Changes: Params grows to 640 bytes
   (`light_cache_origin`, `light_cache_span`), raymarch binding 36, bake
   image binding 37, `SET_INPUT_COUNT` + 1. Measured in
-  docs/perf/2026-12-21-clouds3-light-grid/.
+  docs/perf/2026-12-21-clouds3-light-grid/. The view's code for it sits
+  behind the define `LIGHT_GRID`, in raymarch versions of its own
+  (`raymarch_light_grid`, `raymarch_msaa_light_grid`), compiled with the bake
+  the first time the grid is on (`_ensure_light_cache_shaders()`); off, the
+  plain versions' SPIR-V is byte for byte the march without the patch and no
+  grid texture exists (docs/perf/2026-12-22-clouds3-long-sun-path/).
 - **Curvature** (2026-12-21, `docs/perf/2026-12-21-clouds3-curvature/`),
   Tailfin's paraboloid (`cloud-raymarch-shader.ts:58`): export `curvature`
   (Params `planet.w = -1`), heights `y + d²/(2 planet_radius)` from the

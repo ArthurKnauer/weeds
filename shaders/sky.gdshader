@@ -1,12 +1,14 @@
 // The physical sky (Hillaire): the sky-view LUT (AtmosphereLuts.cs, docs/hillaire-sky-plan.md
 // step 5) and a limb-darkened sun disk; the clouds are SunshineClouds3's (VolumetricClouds3.cs),
 // drawn over it. At night the moon (its own sky view, its phase and place, SkyEphemeris.cs), the
-// stars of the Yale Bright Star Catalogue (StarCatalogue.cs) and the night sky's glow, all in the
+// stars of the Yale Bright Star Catalogue (StarCatalogue.cs), the Milky Way of the fainter ones
+// (MilkyWay.cs) and the night sky's glow, all in the
 // sun's units (pre-exposed, AtmosphereLuts.PreExposure), dimmed by the air along the ray.
 shader_type sky;
 
 #include "res://shaders/sky_haze.gdshaderinc"
 #include "res://shaders/atmosphere_maths.gdshaderinc"
+#include "res://shaders/milky_way.gdshaderinc"
 
 global uniform vec3 moon_direction; // toward the moon (NightSky.cs)
 global uniform float moon_disk_scale; // the moon disk's light over Lommel–Seeliger's at this phase (SkyEphemeris)
@@ -53,7 +55,8 @@ const float MOON_PER_SR = 15580.0;
 uniform float moon_disk_max = 8.0;
 // The brightest star's irradiance over the sun's (Sirius, V −1.46): to skip the stars where they can't show.
 const float BRIGHTEST_STAR = 7.7e-11;
-// The natural night sky's glow (airglow, zodiacal light, faint stars): V 21.6 mag/arcsec² at the zenith,
+// The natural night sky's glow (airglow, zodiacal light, the faint stars of the darkest sky; the Milky Way's
+// come on top, milky_way.gdshaderinc): V 21.6 mag/arcsec² at the zenith,
 // as radiance over the sun's irradiance per steradian: 10^(−0.4 (21.6 + 26.74)) · 206265².
 const float NIGHT_GLOW = 1.9e-9;
 
@@ -120,7 +123,9 @@ vec3 stars(vec3 dir, float pixel_angle) {
 // sun with the Lommel–Seeliger law (cos i / (cos i + cos e): a flat full moon, a terminator that fades),
 // scaled by moon_disk_scale so the disk's light follows the phase curve (SkyEphemeris.MoonOverSun),
 // its rim antialiased by pixel_angle. irradiance: the moon's light at the eye (through the air).
-vec3 moon_disk(vec3 dir, vec3 moon, vec3 sun, float pixel_angle, vec3 irradiance) {
+// cover: how much of the pixel the disk fills, lit or not (it hides what is behind it).
+vec3 moon_disk(vec3 dir, vec3 moon, vec3 sun, float pixel_angle, vec3 irradiance, out float cover) {
+	cover = 0.0;
 	float c = dot(dir, moon);
 	if (c < cos(MOON_RADIUS + 2.0 * pixel_angle)) {
 		return vec3(0.0);
@@ -132,6 +137,7 @@ vec3 moon_disk(vec3 dir, vec3 moon, vec3 sun, float pixel_angle, vec3 irradiance
 	float r = length(local);
 	float edge = pixel_angle / MOON_RADIUS;
 	float disk = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, r);
+	cover = disk;
 	vec2 l = local / max(r, 1.0);
 	float cos_e = sqrt(max(1.0 - dot(l, l), 0.0));
 	vec3 n = right * l.x + up * l.y - moon * cos_e;
@@ -163,15 +169,23 @@ vec3 physical_sky(vec3 dir, float pixel_angle, vec3 camera) {
 	if (open_sky) {
 		vec3 t = textureLod(atmo_transmittance, atmo_transmittance_uv(r, dir.y), 0.0).rgb;
 		col += glow * t;
-		// The stars where they can show: the brightest's peak over a thousandth of the sky.
+		vec3 disk = vec3(0.0);
+		float behind = 1.0; // what the moon leaves to see of the sky behind it
+		if (!AT_CUBEMAP_PASS && dot(atmo_moon_irradiance, vec3(1.0)) > 0.0) {
+			float cover;
+			disk = moon_disk(dir, moon, sun, pixel_angle, atmo_moon_irradiance * t, cover);
+			behind -= cover;
+		}
+		// The stars and the Milky Way where they can show: the brightest's peak over a thousandth of the sky.
 		float sigma = 0.6 * pixel_angle;
 		float peak = BRIGHTEST_STAR * atmo_solar_irradiance.g / (2.0 * PI * sigma * sigma);
 		if (!AT_CUBEMAP_PASS && peak > 1e-3 * col.g) {
-			col += stars(dir, pixel_angle) * atmo_solar_irradiance * t;
+			col += stars(dir, pixel_angle) * atmo_solar_irradiance * t * behind;
 		}
-		if (!AT_CUBEMAP_PASS && dot(atmo_moon_irradiance, vec3(1.0)) > 0.0) {
-			col += moon_disk(dir, moon, sun, pixel_angle, atmo_moon_irradiance * t);
+		if (!AT_CUBEMAP_PASS && milky_way_peak.g * atmo_solar_irradiance.g > 1e-3 * sky.g) {
+			col += milky_way_light(mat3(star_basis) * dir) * atmo_solar_irradiance * t * behind;
 		}
+		col += disk;
 	}
 	float radius = radians(physical_sun_angular_radius);
 	float c = dot(dir, sun);

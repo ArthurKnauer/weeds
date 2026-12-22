@@ -100,6 +100,14 @@ moon_disk_scale={
 "type": "float",
 "value": 1.0
 }
+milky_way={
+"type": "sampler2D",
+"value": ""
+}
+milky_way_peak={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 star_basis={
 "type": "mat4",
 "value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)

@@ -5,7 +5,7 @@ namespace Meadow;
 /// <summary>
 /// The night sky's shader globals (sky.gdshader): the moon's direction (<c>moon_direction</c>,
 /// <see cref="SkyEphemeris.MoonDirection"/>), the rotation from scene directions to the stars' equatorial
-/// frame (<c>star_basis</c>) and the star catalogue (<c>star_cells</c>, <see cref="StarCatalogue"/>);
+/// frame (<c>star_basis</c>) and the star catalogue (<c>star_cells</c>, <see cref="StarCatalogue"/>) with the <see cref="MilkyWay"/>;
 /// and how far night has fallen, for the haze's colour. <see cref="SceneSettings"/> sets it with the sun.
 /// </summary>
 public static class NightSky
@@ -34,6 +34,7 @@ public static class NightSky
         if (!_starsPublished)
         {
             RenderingServer.GlobalShaderParameterSet(CellsGlobal, StarCatalogue.Texture());
+            MilkyWay.Publish();
             _starsPublished = true;
         }
         SunDirection = sun;

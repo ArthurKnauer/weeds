@@ -192,7 +192,10 @@ against today's look, unit tests where there is logic.
 - [x] **Eye adaptation** *Done 2026-12-22 (same folder): Godot's auto exposure within ±0.6 stops of the day curve
   (`EyeAdaptation`), 0.01 ms; off in benches, screenshots and tests (`--eye-adaptation=on`), Esc menu and F7.
   Limits: its key is set for 1080 lines (Godot's metering skips part of the picture at other sizes).*
-- [ ] **Milky Way**.
+- [x] **Milky Way** *Done 2026-12-22 (docs/visual/2026-12-22-milky-way): NASA's Deep Star Maps scaled to the
+  Pioneer 10/11 photometry (20.35 mag/arcsec² in Sagittarius), the catalogue's stars cut out, 0 ms by day, ≤ 0.015 ms
+  at night. **Not visible yet**: the night's exposure is set for a full moon; it wants about x20 on moonless nights
+  (open, the user's decision, with the black new-moon ground).*
   *Idea (2026-12-22, not built): when the moon's ground irradiance beats the sun's, dispatch the
   froxel pass with the moon's direction and irradiance (the moon's ParamBlock, as SkyViewMoon) instead
   of the sun's: no extra cost; needs a cross-fade in twilight (a second volume, +0.034 ms) to avoid a pop.*

@@ -79,6 +79,7 @@ public sealed class GrassBench
     private const string AtmoLutsName = "Atmosphere LUT rebuild";
     private const string AerialName = "Aerial perspective";
     private const string PurkinjeName = "Purkinje shift";
+    private const string MilkyWayName = "Milky Way";
     private const string ApShadowName = "Aerial perspective cloud shadows";
     private const string WeatherName = "Weather changing every frame";
     private const string AdaptationName = "Eye adaptation";
@@ -93,12 +94,12 @@ public sealed class GrassBench
     /// `atmoluts` (the physical sky's air LUTs rebuilt every frame), `aerial` (the physical sky's aerial
     /// perspective off: no haze), `apshadow` (its cloud shadows off) and `weather` (the physical
     /// sky's air changing every frame: sun, air LUTs, sky light) and `sunsweep` (the sun moving every frame: the sky's radiance cubemap redrawn)
-    /// and `adaptation` (eye adaptation on: off in benches) run only when named.
+    /// and `milkyway` (the night sky without it) and `adaptation` (eye adaptation on: off in benches) run only when named.
     /// </summary>
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "atmoluts", "aerial", "apshadow", "weather", "sunsweep", "purkinje", "adaptation" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "atmoluts", "aerial", "apshadow", "weather", "sunsweep", "purkinje", "milkyway", "adaptation" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -171,6 +172,8 @@ public sealed class GrassBench
                 () => { if (Purkinje() is { } p) p.Visible = false; else GD.PushWarning("GrassBench: no PurkinjeShift to hide."); },
                 () => { if (Purkinje() is { } p) p.Visible = true; })));
         }
+        if (only != null)
+            steps.Add(("milkyway", new GpuCostProbe.Feature(MilkyWayName, () => MilkyWay.Visible = false, () => MilkyWay.Visible = true)));
         // The sky (docs/hillaire-sky-plan.md), only when named. Found when the step starts.
         if (only != null)
         {
@@ -439,6 +442,9 @@ public sealed class GrassBench
         if (bench.Results.FirstOrDefault(r => r.Name == PurkinjeName) is { } purkinje)
             text += string.Format(inv, "\nPurkinje shift (not part of the grass cost): {0:0.000} (frame without it {1:0.000})",
                 purkinje.CostMs, bench.BaselineMs - purkinje.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == MilkyWayName) is { } milkyWay)
+            text += string.Format(inv, "\nMilky Way (not part of the grass cost): {0:0.000} (frame without it {1:0.000})",
+                milkyWay.CostMs, bench.BaselineMs - milkyWay.CostMs);
         if (bench.Results.FirstOrDefault(r => r.Name == ApShadowName) is { } apShadow)
             text += string.Format(inv, "\naerial perspective cloud shadows (not part of the grass cost): {0:0.000} (frame without them {1:0.000})",
                 apShadow.CostMs, bench.BaselineMs - apShadow.CostMs);

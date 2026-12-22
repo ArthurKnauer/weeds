@@ -13,6 +13,7 @@ global uniform vec3 sun_direction;
 global uniform float occlusion_depth;
 #include "res://shaders/canopy_light.gdshaderinc"
 #include "res://shaders/debug_view.gdshaderinc"
+#include "res://shaders/haze.gdshaderinc"
 
 uniform vec4 albedo : source_color = vec4(1.0);
 
@@ -23,6 +24,10 @@ void fragment() {
 	ALBEDO = albedo.rgb;
 	ROUGHNESS = BALL_ROUGHNESS;
 	SPECULAR = BALL_SPECULAR;
+#ifndef DEBUG_VIEW
+	// The scene's aerial perspective (and valley mist), as on the meadow around it.
+	SCENE_HAZE_OUTPUT;
+#endif
 	DEBUG_VIEW_FRAGMENT((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 

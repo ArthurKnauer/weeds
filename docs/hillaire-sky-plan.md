@@ -440,6 +440,10 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
     extinction at the camera, its scale height, the model's sky gradient, no glow), not the froxels:
     binding a 3D texture and its matrix into the addon's resolve is a larger vendor patch. Motes, the
     fade ball and the reflection clouds are unchanged (they write no `FOG`).
+    *Later (2026-12-22, docs/visual/2026-12-22-hillaire-loose-ends):* the resolve reads the froxels
+    (binding 38, Params 640-735, `VolumetricClouds3.SetAerial`), `haze_of()` only past 32 km / off-view;
+    surfaces get per-channel transmittance (`SCENE_HAZE_OUTPUT` tints ALBEDO/EMISSION by T_rgb / mean T,
+    FOG keeps the mean); the fade ball is hazed.
   - The sky below the horizon (screen pass) is the meadow continued as the ground plane (world y 0)
     past the far ring, `atmo_ground_radiance` behind the froxels' air: the horizon is continuous, but
     a brightness step stays at the ring's edge (the rendered, backlit terrain is brighter than the

@@ -93,9 +93,12 @@ against today's look, unit tests where there is logic.
    distribution (magnitude → brightness, B-V → colour temperature, point
    size not "bold"), extinction and twilight fade through the atmosphere.
    Fix the red-brown moonlit cloud cut-outs.
-5. [ ] **Hillaire loose ends**: the clouds read the aerial-perspective
+5. [x] **Hillaire loose ends** (done 2026-12-22, docs/visual/2026-12-22-hillaire-loose-ends): the clouds read the aerial-perspective
    froxels; per-channel extinction on surfaces (FOG is one amount); haze on
-   motes, fade ball, reflection clouds.
+   motes, fade ball, reflection clouds. *Done: froxels in the clouds' resolve
+   (haze_of() past 32 km), per-channel transmittance (ALBEDO/EMISSION tint,
+   SCENE_HAZE_OUTPUT), the fade ball. Motes left (≤ 50 m, invisible); the
+   addon's reflection clouds are unused. Moonlit haze stays under "Night sky, rest".*
 6. [ ] **Main menu cloud controls** below time of day and wind: cloud
    coverage and cloud seed.
 7. [ ] **Clouds evolve with the wind** (not only drift): research what
@@ -130,6 +133,9 @@ against today's look, unit tests where there is logic.
   latitude and time), the moon with its phase and as the light (done in 1b item 4).
 - [ ] **Night sky, rest**: the Purkinje blue shift (Jensen 2001); the moon in the
   aerial-perspective froxels and the sky light read back (clouds' ambient); Milky Way.
+  *Idea (2026-12-22, not built): when the moon's ground irradiance beats the sun's, dispatch the
+  froxel pass with the moon's direction and irradiance (the moon's ParamBlock, as SkyViewMoon) instead
+  of the sun's: no extra cost; needs a cross-fade in twilight (a second volume, +0.034 ms) to avoid a pop.*
 
 ## 3. Clouds
 

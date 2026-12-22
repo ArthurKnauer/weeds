@@ -387,6 +387,7 @@ Camera = NodePath("..")
 
 [node name="Motes" type="GPUParticles3D" parent="Player" unique_id=107237702]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+visible = false
 cast_shadow = 0
 amount = 3300
 lifetime = 13.0

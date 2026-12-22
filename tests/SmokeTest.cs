@@ -189,6 +189,11 @@ public partial class SmokeTest : Node
 
     private async Task Motes()
     {
+        // Motes are off by default (hidden in main.tscn); show them for this check.
+        _motes.Visible = true;
+        _motes.Restart();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         // Motes are born half a lifetime's drift upwind; only if they really ride
         // the wind does the cloud end up centred on the player instead.
         var bounds = _motes.CaptureAabb();

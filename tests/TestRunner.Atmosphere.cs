@@ -123,8 +123,8 @@ public partial class TestRunner
         Check(SceneSettings.PhysicalSun(SunAt(0f), look).Energy > 0f, "the sun at the horizon still shines");
     }
 
-    [Test("Sky model: old keeps the preset's sun, Hillaire takes it from the atmosphere")]
-    private async Task SkyModelSun()
+    [Test("The sun takes its colour and energy from the atmosphere, the exposure the day curve")]
+    private async Task AtmosphereSun()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
         var canopy = main.GetNode<CanopyShadow>("Sun/CanopySun");
@@ -133,27 +133,18 @@ public partial class TestRunner
         try
         {
             await NextFrame();
-            Check(settings.SkyModel == SceneSettings.SkyModelKind.HandTuned, "the hand-tuned sky by default");
             settings.SunHours = 13f;
             settings.ApplyLighting(1);
-            LightingPreset morning = settings.Lightings[1];
-            Check(canopy.SunColor == morning.SunColor && canopy.TotalEnergy == morning.SunEnergy, "old: exactly the preset's sun");
-
-            settings.SkyModel = SceneSettings.SkyModelKind.Hillaire;
-            var (color, energy) = SceneSettings.PhysicalSun(SolarPosition.Direction(13f, settings.SunMonth, settings.SunLatitude), morning.Air);
-            Check(canopy.SunColor.IsEqualApprox(color) && Mathf.IsEqualApprox(canopy.TotalEnergy, energy), "Hillaire: the atmosphere's sun");
+            // The preset's air blends in over a few seconds: the sun follows the air of the moment.
+            var (color, energy) = SceneSettings.PhysicalSun(SolarPosition.Direction(13f, settings.SunMonth, settings.SunLatitude), settings.Air);
+            Check(canopy.SunColor.IsEqualApprox(color) && Mathf.IsEqualApprox(canopy.TotalEnergy, energy), "the atmosphere's sun");
             var env = main.GetNode<WorldEnvironment>("WorldEnvironment");
             float expected = DayExposure.At(DayExposure.Elevation(SolarPosition.Direction(13f, settings.SunMonth, settings.SunLatitude)));
             Check(env.CameraAttributes is CameraAttributesPractical { AutoExposureEnabled: false } day && Mathf.IsEqualApprox(day.ExposureMultiplier, expected),
-                $"Hillaire: the day exposure curve's {expected}");
-
-            settings.SkyModel = SceneSettings.SkyModelKind.HandTuned;
-            Check(canopy.SunColor == morning.SunColor && canopy.TotalEnergy == morning.SunEnergy, "back to old: the preset's sun again");
-            Check(env.CameraAttributes == null, "back to old: the scene's own camera attributes (none)");
+                $"the day exposure curve's {expected}");
         }
         finally
         {
-            settings.SkyModel = SceneSettings.SkyModelKind.HandTuned;
             settings.ApplyLighting(0);
             RemoveChild(main);
             main.Free();
@@ -368,44 +359,39 @@ public partial class TestRunner
         }
     }
 
-    [Test("Atmosphere LUTs: none built in the old sky; in Hillaire's the air LUTs once, the sky view and sky light each frame")]
+    [Test("Atmosphere LUTs: the air LUTs once, the sky view and sky light each frame; none while disabled")]
     private async Task AtmosphereLutsDispatches()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
         var settings = main.GetNode<SceneSettings>("SceneSettings");
         AddChild(main);
+        AtmosphereLuts? luts = null;
         try
         {
             for (int i = 0; i < 3; i++)
                 await NextFrame();
-            AtmosphereLuts luts = settings.Luts!;
-            Check(luts.AirBuilds == 0 && luts.SkyViewBuilds == 0, $"old sky: {luts.AirBuilds} air and {luts.SkyViewBuilds} sky-view builds");
-            Check(ShaderGlobals.Get("sky_model").AsInt32() == 0, "old sky: sky_model 0");
-            settings.SkyModel = SceneSettings.SkyModelKind.Hillaire;
-            Check(ShaderGlobals.Get("sky_model").AsInt32() == 1, "Hillaire: sky_model 1");
-            for (int i = 0; i < 3; i++)
-                await NextFrame();
+            luts = settings.Luts!;
             int air = luts.AirBuilds, views = luts.SkyViewBuilds;
             for (int i = 0; i < 5; i++)
                 await NextFrame();
-            Check(air == 1, $"Hillaire: the air LUTs built {air} times, want once");
+            Check(air == 1, $"the air LUTs built {air} times, want once");
             Check(luts.AirBuilds == air, $"steady state: the air LUTs rebuilt ({luts.AirBuilds - air} times in 5 frames)");
             Check(luts.SkyViewBuilds - views >= 4, $"the sky view built {luts.SkyViewBuilds - views} times in 5 frames");
             for (int i = 0; i < 10 && AtmosphereLuts.SkyLight == null; i++)
                 await NextFrame();
             Check(luts.SkyLightReads > 0 && AtmosphereLuts.SkyLight is { } light && light.CloudIrradiance.Y > 0f,
-                $"Hillaire: the sky light read back ({luts.SkyLightReads} reads, {AtmosphereLuts.SkyLight})");
-            settings.SkyModel = SceneSettings.SkyModelKind.HandTuned;
+                $"the sky light read back ({luts.SkyLightReads} reads, {AtmosphereLuts.SkyLight})");
+            luts.Enabled = false;
             await NextFrame();
             views = luts.SkyViewBuilds;
             for (int i = 0; i < 3; i++)
                 await NextFrame();
-            Check(luts.SkyViewBuilds == views, "back to old: no more dispatches");
-            Check(AtmosphereLuts.SkyLight == null, "back to old: the clouds no longer get the model's sky light");
+            Check(luts.SkyViewBuilds == views, "disabled: no more dispatches");
         }
         finally
         {
-            settings.SkyModel = SceneSettings.SkyModelKind.HandTuned;
+            if (luts != null)
+                luts.Enabled = true;
             RemoveChild(main);
             main.Free();
             Input.MouseMode = Input.MouseModeEnum.Visible;

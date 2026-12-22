@@ -58,6 +58,8 @@ shift (WorldOrigin) must be undone so that height is world height.
 
 ### The old sky stays selectable
 
+*Superseded 2026-12-22: the old sky was removed, see "Old sky removed" after step 10.*
+
 - A global shader parameter `sky_model` (int, project setting, default `0` until the user signs
   off, then `1`), set by `SceneSettings.SkyModel` (enum `HandTuned`,
   `Hillaire`). It has a CLI flag `--sky=old|hillaire`, an F7 tuning entry and a
@@ -517,6 +519,23 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
     `auto` is Godot's auto exposure (speed 4), for comparison only.
   - Aim "noon and sunset equally bright" was relaxed to the brief's "golden and sunset darker than noon
     but readable": linear mean noon 0.194, golden 0.176, sunset 0.078, twilight 0.015 (old 0.199 / 0.227 / 0.188 / 0.087). Twilight is dark (the physical sky at −4° is dim); moonlit clouds there show red-brown cut-outs (not from this step, see notes).
+
+## Old sky removed (2026-12-22) — done
+
+The user approved Hillaire as the only sky (sky-todo 1b item 1). Gone: `sky_model` and every branch
+on it (`sky.gdshader`, `sky_common.gdshaderinc`, `haze.gdshaderinc`), `SceneSettings.SkyModel` /
+`SkyModelKind`, `--sky`, the F7 "sky" choice and the "Sky colours" section, the globals
+`sky_{zenith,horizon,sunset}_{color,linear}`, `sky_horizon_falloff`, `haze_mist`, `haze_glow`, the night
+blend of the sky colours (`NightSky.Colors`, `ShaderGlobals.LinearCopies`), the presets' sun colour and
+energy and sky colours, the old sun disk and glow uniforms (`sun_angular_radius`, `sun_disk_intensity`,
+`sun_glow`), `CloudSkyLight.From` (the clouds' old sky light), the scene shaders' `haze_of()` path and
+the bench step `sky`. With `--aerial=off` the scene now has no haze. Kept: `FallbackSkyFraction` (the
+addon's own normalisation, `AddonAmbient` needs it), `haze_of()` in `sky_haze.gdshaderinc` (the clouds'
+resolve still hazes with it, fed the analytic fallback), `Haze.cs` (the switch and the light's direction
+for the clouds), the environment fog fields of the presets. The clouds keep their light until the first
+sky-light readback (no hand-tuned fallback). Images: pixel-identical to `--sky=hillaire` except ≤ 466
+far-grass pixels by 1-2/255 (shader recompiled without the branches); grass 0.472 → 0.469 ms
+(`docs/visual/2026-12-22-old-sky-removed/notes.md`).
 
 ---
 

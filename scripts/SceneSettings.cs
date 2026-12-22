@@ -19,8 +19,6 @@ namespace Meadow;
 /// </summary>
 public partial class SceneSettings : Node
 {
-    public enum SkyModelKind { HandTuned, Hillaire }
-
     [Export] public DirectionalLight3D Sun { get; set; } = null!;
     /// <summary>Owns the sun's colour and energy (it splits the sun in two). Optional: a scene
     /// without the canopy shadow works too, then the presets set them on the sun.</summary>
@@ -40,8 +38,8 @@ public partial class SceneSettings : Node
     }
 
     // Where the sun stands (SolarPosition): local solar time, month and
-    // latitude; below the horizon it fades out. The lighting preset gives its
-    // colour, energy, sky and fog. `-- --sun=18.5,6,52` sets all three.
+    // latitude; below the horizon it fades out. The air gives its colour and
+    // energy, the lighting preset the air and fog. `-- --sun=18.5,6,52` sets all three.
     // The game, benches, screenshots and tests all start at golden hour
     // (ComparableRunHours); a time saved in the player's settings wins.
     /// <summary>Local solar time, 0 to 24.</summary>
@@ -50,14 +48,6 @@ public partial class SceneSettings : Node
     [Export(PropertyHint.Range, "0,12,0.05")] public float SunMonth { get => _sunMonth; set { _sunMonth = value; ApplySun(); } }
     /// <summary>Degrees, north positive.</summary>
     [Export(PropertyHint.Range, "-90,90,0.5")] public float SunLatitude { get => _sunLatitude; set { _sunLatitude = value; ApplySun(); } }
-
-    /// <summary>Which sky lights the scene: the hand-tuned one (presets' colours) or the physical
-    /// Hillaire model (docs/hillaire-sky-plan.md). The sun's colour and energy and the sky follow it
-    /// (the global shader parameter <c>sky_model</c>, 0 or 1; its project.godot value is the
-    /// default); `-- --sky=old|hillaire` picks it at startup, the F7 panel's Sky tab at run time.</summary>
-    [Export] public SkyModelKind SkyModel { get => _skyModel; set { _skyModel = value; ApplySun(); } }
-    private SkyModelKind _skyModel = SkyModelKind.HandTuned;
-    private const string SkyModelGlobal = "sky_model";
 
     /// <summary>The physical sky's weather (plan step 9): 0 the lighting preset's own air, then
     /// <see cref="WeatherPreset.All"/>. A change blends over <see cref="AtmosphereBlend.Seconds"/>;
@@ -119,7 +109,7 @@ public partial class SceneSettings : Node
 
     /// <summary>The physical sky's exposure (plan step 10): the curve over the sun's elevation
     /// (<see cref="DayExposure"/>, the default), fixed 1, or Godot's auto exposure;
-    /// `-- --exposure=curve|fixed|auto|<multiplier>`. The old sky always keeps the scene's own.</summary>
+    /// `-- --exposure=curve|fixed|auto|<multiplier>`.</summary>
     [Export] public DayExposure.Mode Exposure { get => _exposure; set { _exposure = value; ApplySun(); } }
     private DayExposure.Mode _exposure = DayExposure.Mode.Curve;
     /// <summary>The physical sky's exposure multiplier in the Fixed mode (`-- --exposure=1.4`, to tune the curve).</summary>
@@ -127,7 +117,7 @@ public partial class SceneSettings : Node
     private CameraAttributes? _authoredAttributes;
     private CameraAttributesPractical? _dayAttributes;
 
-    /// <summary>Builds the physical sky's LUTs while <see cref="SkyModel"/> is Hillaire.</summary>
+    /// <summary>Builds the physical sky's LUTs.</summary>
     public AtmosphereLuts? Luts { get; private set; }
 
     /// <summary>The full moon's light, which takes over from the sun once it has set.</summary>
@@ -161,8 +151,6 @@ public partial class SceneSettings : Node
 
     private bool _valleyMist;
     private float _valleyMistDensity;
-
-    private static readonly string[] SkyGlobals = { "sky_zenith_color", "sky_horizon_color", "sky_sunset_color" };
 
     private readonly List<LightingPreset> _lightings = new();
 
@@ -203,8 +191,7 @@ public partial class SceneSettings : Node
         _lightings.Add(LightingPreset.Morning);
         _authoredAttributes = WorldEnvironment.CameraAttributes;
         _air.SetTarget(_lightings[0].Air, false);
-        _skyModel = ShaderGlobals.ProjectValue(SkyModelGlobal).AsInt32() == 1 ? SkyModelKind.Hillaire : SkyModelKind.HandTuned;
-        Luts = new AtmosphereLuts { Name = "AtmosphereLuts" };
+        Luts = new AtmosphereLuts { Name = "AtmosphereLuts", Enabled = true };
         AddChild(Luts);
 
         if (CommandLine.Value("--sun")?.Split(',') is [string h, string m, string lat]
@@ -213,15 +200,6 @@ public partial class SceneSettings : Node
             && float.TryParse(lat, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float latitude))
         {
             (_sunHours, _sunMonth, _sunLatitude) = (hours, month, latitude);
-        }
-        if (CommandLine.Value("--sky") is string sky)
-        {
-            if (sky == "old")
-                _skyModel = SkyModelKind.HandTuned;
-            else if (sky == "hillaire")
-                _skyModel = SkyModelKind.Hillaire;
-            else
-                GD.PushWarning($"SceneSettings: --sky={sky}: expected old or hillaire.");
         }
         if (CommandLine.Value("--exposure") is string exposure)
         {
@@ -259,9 +237,6 @@ public partial class SceneSettings : Node
         Lighting = Mathf.Clamp(index, 0, _lightings.Count - 1);
         LightingPreset preset = _lightings[Lighting];
 
-        ShaderGlobals.Set(SkyGlobals[0], preset.SkyZenith);
-        ShaderGlobals.Set(SkyGlobals[1], preset.SkyHorizon);
-        ShaderGlobals.Set(SkyGlobals[2], preset.SkySunset);
         if (WorldEnvironment.Environment is { } env)
         {
             foreach (string property in LightingPreset.EnvironmentProperties)
@@ -274,17 +249,17 @@ public partial class SceneSettings : Node
         ApplySun(); // the sun's colour, and the night over the preset's haze
     }
 
-    /// <summary>Sends the physical sky's air to <paramref name="look"/>: blended at run time in the Hillaire
-    /// sky, at once while the scene starts (command line, screenshots) or in the old sky (nothing shows it).</summary>
+    /// <summary>Sends the physical sky's air to <paramref name="look"/>: blended at run time, at once while
+    /// the scene starts (command line, screenshots).</summary>
     private void Retarget(AtmosphereLook look)
     {
-        _air.SetTarget(look, _started && _skyModel == SkyModelKind.Hillaire);
+        _air.SetTarget(look, _started);
         ApplySun();
     }
 
     public override void _Process(double delta)
     {
-        if (WeatherSweep && _skyModel == SkyModelKind.Hillaire)
+        if (WeatherSweep)
         {
             // A blend that never ends: the turbidity swings 2 → 6 → 2 over 4 s of frames (deterministic).
             _sweepFrame++;
@@ -296,15 +271,14 @@ public partial class SceneSettings : Node
             ApplySun();
     }
 
-    /// <summary>The sun's direction (<see cref="SolarPosition"/>), colour and energy (the
-    /// preset's, faded out as it sets), and the night (<see cref="NightSky"/>). Once the sun
+    /// <summary>The sun's direction (<see cref="SolarPosition"/>), colour and energy (from the
+    /// atmosphere, <see cref="PhysicalSun"/>), and the night (<see cref="NightSky"/>). Once the sun
     /// is down the light is the full moon's, opposite it: it rises as the sun sets.</summary>
     private void ApplySun()
     {
         // Not while the scene loads: golden hour is captured from the sun first.
         if (_lightings.Count == 0)
             return;
-        LightingPreset preset = _lightings[Lighting];
         Vector3 sun = SolarPosition.Direction(_sunHours, _sunMonth, _sunLatitude);
         // The light turns to the moon where neither shines (the sun just under the
         // horizon, the moon just over it), so it never jumps.
@@ -314,10 +288,8 @@ public partial class SceneSettings : Node
         Color color;
         if (moon)
             (color, energy) = (MoonColor, MoonEnergy * Mathf.SmoothStep(MoonSwitchHeight, MoonSwitchHeight + 0.06f, -sun.Y));
-        else if (_skyModel == SkyModelKind.Hillaire)
-            (color, energy) = PhysicalSun(sun, _air.Current);
         else
-            (color, energy) = (preset.SunColor, preset.SunEnergy * Mathf.SmoothStep(-MoonSwitchHeight, 0.05f, sun.Y));
+            (color, energy) = PhysicalSun(sun, _air.Current);
         // Straight up or down LookingAt has no defined roll: tilt it a hair.
         if (Mathf.Abs(direction.Y) > 0.9999f)
             direction = new Vector3(1e-3f, Mathf.Sign(direction.Y), 0f).Normalized();
@@ -332,22 +304,18 @@ public partial class SceneSettings : Node
             Sun.LightColor = color;
             Sun.LightEnergy = energy;
         }
-        ApplySkyModel(sun, preset);
+        ApplyAtmosphere(sun);
         float night = NightSky.AmountAt(sun.Y);
         NightSky.Set(night, sun);
         ApplyNightFog(night);
     }
 
-    /// <summary>The sky shaders' <c>sky_model</c> and the LUTs: in the old mode they dispatch nothing.</summary>
-    private void ApplySkyModel(Vector3 sun, LightingPreset preset)
+    /// <summary>The exposure and the LUTs' air and sun.</summary>
+    private void ApplyAtmosphere(Vector3 sun)
     {
-        bool hillaire = _skyModel == SkyModelKind.Hillaire;
-        if (ShaderGlobals.Get(SkyModelGlobal).AsInt32() != (int)_skyModel)
-            ShaderGlobals.Set(SkyModelGlobal, (int)_skyModel);
         if (Luts == null)
             return;
-        ApplyExposure(sun, hillaire);
-        Luts.Enabled = hillaire;
+        ApplyExposure(sun);
         AtmosphereLook look = _air.Current;
         Luts.Air = AtmosphereParams.FromLook(look);
         Luts.Tint = look.Tint;
@@ -365,10 +333,10 @@ public partial class SceneSettings : Node
         return mist;
     }
 
-    /// <summary>The physical sky's exposure (<see cref="Exposure"/>); the old sky gets the scene's own camera attributes back.</summary>
-    private void ApplyExposure(Vector3 sun, bool hillaire)
+    /// <summary>The physical sky's exposure (<see cref="Exposure"/>); fixed at 1, the scene's own camera attributes.</summary>
+    private void ApplyExposure(Vector3 sun)
     {
-        if (!hillaire || (_exposure == DayExposure.Mode.Fixed && FixedExposure == 1f))
+        if (_exposure == DayExposure.Mode.Fixed && FixedExposure == 1f)
         {
             if (WorldEnvironment.CameraAttributes != _authoredAttributes)
                 WorldEnvironment.CameraAttributes = _authoredAttributes;
@@ -424,11 +392,6 @@ public partial class SceneSettings : Node
         Godot.Environment? env = WorldEnvironment.Environment;
         return new LightingPreset(
             name,
-            Sun.LightColor,
-            CanopyShadow?.TotalEnergy ?? Sun.LightEnergy,
-            ShaderGlobals.Get(SkyGlobals[0]).AsVector3(),
-            ShaderGlobals.Get(SkyGlobals[1]).AsVector3(),
-            ShaderGlobals.Get(SkyGlobals[2]).AsVector3(),
             env?.FogLightColor ?? Colors.White,
             env?.FogDensity ?? 0f,
             env?.FogHeight ?? 0f,

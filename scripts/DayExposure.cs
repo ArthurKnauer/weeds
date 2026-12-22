@@ -8,7 +8,7 @@ namespace Meadow;
 /// frames before). The physical sky is much darker at low sun than at noon (as real light is); the curve
 /// opens the exposure as the sun sinks, as an eye or a camera would, but less than the light falls, so
 /// golden hour and sunset still read darker than noon. Past civil twilight (−6°) it closes again to
-/// <see cref="Table"/>'s night value by −12°: the night is lit by the hand-tuned moon (SceneSettings),
+/// <see cref="Table"/>'s night value by −12°: the night is lit by the moon light (SceneSettings),
 /// tuned at about exposure 1, which a twilight exposure would turn into daylight. Pure logic, no Node.
 /// </summary>
 public static class DayExposure

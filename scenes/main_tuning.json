@@ -397,17 +397,16 @@
           ]
         },
         {
-          "title": "Sky model",
+          "title": "Sun disk",
           "rows": [
-            { "label": "sky", "path": "SceneSettings:SkyModel", "choices": ["old (hand-tuned)", "Hillaire (physical)"], "tooltip": "the hand-tuned sky or the physical one (docs/hillaire-sky-plan.md); also -- --sky=old|hillaire" },
-            { "label": "sun disk radius (°, physical)", "path": "WorldEnvironment:environment:sky:sky_material:shader_parameter/physical_sun_angular_radius", "min": 0.05, "max": 3, "step": 0.01, "tooltip": "the physical sky's sun disk; the real sun is 0.27°" },
-            { "label": "sun disk brightness (physical)", "path": "WorldEnvironment:environment:sky:sky_material:shader_parameter/physical_sun_disk_intensity", "min": 0, "max": 100, "step": 0.5, "tooltip": "the disk's radiance over the sun's light" }
+            { "label": "radius (°)", "path": "WorldEnvironment:environment:sky:sky_material:shader_parameter/physical_sun_angular_radius", "min": 0.05, "max": 3, "step": 0.01, "tooltip": "the real sun is 0.27°" },
+            { "label": "brightness", "path": "WorldEnvironment:environment:sky:sky_material:shader_parameter/physical_sun_disk_intensity", "min": 0, "max": 100, "step": 0.5, "tooltip": "the disk's radiance over the sun's light" }
           ]
         },
         {
-          "title": "Weather (physical sky)",
+          "title": "Weather",
           "rows": [
-            { "label": "weather", "path": "SceneSettings:Weather", "choices": ["lighting preset", "clear", "hazy summer", "humid morning", "smoky"], "tooltip": "the physical sky's air (Hillaire only); changes blend over 3 s; also -- --weather=" },
+            { "label": "weather", "path": "SceneSettings:Weather", "choices": ["lighting preset", "clear", "hazy summer", "humid morning", "smoky"], "tooltip": "the air; changes blend over 3 s; also -- --weather=" },
             { "label": "turbidity", "path": "SceneSettings:Turbidity", "min": 1, "max": 10, "step": 0.1, "tooltip": "aerosol amount: × the Mie scattering (2 clear, 5 hazy, 8 very hazy)" },
             { "label": "humidity", "path": "SceneSettings:Humidity", "min": 0, "max": 1, "step": 0.01, "tooltip": "whiter, taller haze: Mie scale height 1.2 → 2 km, less forward-peaked, less absorbing" },
             { "label": "ozone", "path": "SceneSettings:Ozone", "min": 0, "max": 2, "step": 0.01, "tooltip": "× the ozone layer's absorption (the twilight sky's blue)" },
@@ -415,14 +414,6 @@
             { "label": "sky tint (artistic)", "path": "SceneSettings:AirTint", "control": "color", "tooltip": "multiplies the sky and haze in-scatter only, never the sun" },
             { "label": "mist ceiling (m)", "path": "SceneSettings:MistHeight", "min": -40, "max": 40, "step": 0.5, "tooltip": "valley mist below this world height" },
             { "label": "mist density (1/km)", "path": "SceneSettings:MistDensity", "min": 0, "max": 30, "step": 0.1, "tooltip": "the mist's extinction 20 m below its ceiling; 0 none (then the valley-mist toggle's value)" }
-          ]
-        },
-        {
-          "title": "Sky colours (global, from the lighting preset)",
-          "rows": [
-            { "label": "zenith", "path": "global:sky_zenith_color", "control": "color" },
-            { "label": "horizon", "path": "global:sky_horizon_color", "control": "color" },
-            { "label": "sunset", "path": "global:sky_sunset_color", "control": "color" }
           ]
         },
         {

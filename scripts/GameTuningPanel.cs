@@ -71,9 +71,6 @@ public partial class GameTuningPanel : TuningPanel
         AddScheme(LimiterScheme, Limiter);
         foreach (string property in LightingPreset.EnvironmentProperties)
             SetDefault(Environment + property, () => Lighting.EnvironmentValue(property));
-        SetDefault("global:sky_zenith_color", () => Lighting.SkyZenith);
-        SetDefault("global:sky_horizon_color", () => Lighting.SkyHorizon);
-        SetDefault("global:sky_sunset_color", () => Lighting.SkySunset);
         SetDefault("SceneSettings:ValleyMistDensity", () => Lighting.FogHeightDensity);
         // The physical sky's air defaults to the weather's (or the lighting preset's) look.
         SetDefault("SceneSettings:Turbidity", () => Weather.Turbidity);

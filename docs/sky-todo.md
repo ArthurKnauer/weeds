@@ -74,7 +74,8 @@ against today's look, unit tests where there is logic.
 
 ## 1b. After the Hillaire sky (2026-12-22, the user's list, in this order)
 
-1. [ ] **Hillaire is the only sky**: remove the old hand-tuned sky's code,
+1. [x] **Hillaire is the only sky** (done 2026-12-22,
+   docs/visual/2026-12-22-old-sky-removed): remove the old hand-tuned sky's code,
    options, settings, flags (`--sky`, F7 entry, `sky_model` branches, old
    preset colour fields, `FallbackSkyFraction`, old haze maths). Images must
    match today's `--sky=hillaire` pixel for pixel (or explain); grass gets

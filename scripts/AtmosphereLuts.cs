@@ -231,8 +231,7 @@ public sealed class AtmosphereLutKernels : IDisposable
 }
 
 /// <summary>
-/// Runs <see cref="AtmosphereLutKernels"/> for the game while the sky is Hillaire's
-/// (<see cref="SceneSettings.SkyModel"/>): the air LUTs when <see cref="Air"/> changes, the sky
+/// Runs <see cref="AtmosphereLutKernels"/> for the game's sky (while <see cref="Enabled"/>): the air LUTs when <see cref="Air"/> changes, the sky
 /// view every frame from the camera's height and the sun, on the render thread before the frame
 /// renders (as <see cref="GrassGpuField"/>). Publishes the LUTs as global shader textures
 /// (<c>atmo_transmittance</c>, <c>atmo_multiscatter</c>, <c>atmo_skyview</c>) with the camera's
@@ -262,8 +261,8 @@ public partial class AtmosphereLuts : Node
     public const float AerialMargin = 1.05f;
     /// <summary>The terrain's far ring's half size (m): the sky below the horizon is the haze at its edge.</summary>
     public float FarRingHalfSize { get; set; } = 2400f;
-    /// <summary>The aerial perspective hazes the scene (Hillaire); off, the scene keeps the old haze_of()
-    /// (the bench step <c>aerial</c>).</summary>
+    /// <summary>The aerial perspective hazes the scene; off, the scene has no haze
+    /// (`--aerial=off`, the bench step <c>aerial</c>).</summary>
     public bool AerialEnabled { get; set; } = true;
     /// <summary>The clouds' shadows in the aerial perspective (light shafts, plan step 8; bench step <c>apshadow</c>).</summary>
     public bool AerialShadows { get; set; } = true;
@@ -307,7 +306,7 @@ public partial class AtmosphereLuts : Node
     private static readonly Color DefaultGroundAlbedo = new Color(0.32f, 0.34f, 0.26f).SrgbToLinear();
 
     /// <summary>The sky material's <c>ground_color</c> (linear): the meadow's albedo seen from far away,
-    /// which the old sky's cubemap and the clouds' ground light use too.</summary>
+    /// which the sky's cubemap and the clouds' ground light use too.</summary>
     public static Vector3 SkyMaterialGround(Viewport? viewport)
     {
         var sky = viewport?.FindWorld3D()?.Environment?.Sky?.SkyMaterial as ShaderMaterial;

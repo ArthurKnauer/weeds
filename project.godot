@@ -40,10 +40,6 @@ anti_aliasing/quality/use_debanding=true
 
 [shader_globals]
 
-sky_model={
-"type": "int",
-"value": 0
-}
 atmo_sky_zenith={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
@@ -224,34 +220,6 @@ wind_scale={
 "type": "float",
 "value": 0.011
 }
-sky_zenith_color={
-"type": "vec3",
-"value": Vector3(0.16, 0.38, 0.78)
-}
-sky_horizon_color={
-"type": "vec3",
-"value": Vector3(0.74, 0.84, 0.92)
-}
-sky_sunset_color={
-"type": "vec3",
-"value": Vector3(1, 0.78, 0.52)
-}
-sky_zenith_linear={
-"type": "vec3",
-"value": Vector3(0.021981, 0.11928, 0.570482)
-}
-sky_horizon_linear={
-"type": "vec3",
-"value": Vector3(0.507079, 0.67386, 0.827571)
-}
-sky_sunset_linear={
-"type": "vec3",
-"value": Vector3(1, 0.570482, 0.233022)
-}
-sky_horizon_falloff={
-"type": "float",
-"value": 0.45
-}
 sun_direction={
 "type": "vec3",
 "value": Vector3(0.454, 0.242, -0.858)
@@ -263,14 +231,6 @@ sky_night={
 haze_params={
 "type": "vec4",
 "value": Vector4(0.0016, 60, 0, 1)
-}
-haze_mist={
-"type": "vec2",
-"value": Vector2(-4, 0.005)
-}
-haze_glow={
-"type": "vec3",
-"value": Vector3(0, 0, 0)
 }
 haze_sun={
 "type": "vec3",

@@ -40,7 +40,7 @@ public readonly record struct AtmosphereSkyLight(Vector3 GroundIrradiance, Vecto
     }
 
     /// <summary>
-    /// The hand-tuned gradient's parameters (<c>sky_common.gdshaderinc</c>: zenith, horizon, sunset,
+    /// The analytic gradient's parameters (<c>sky_common.gdshaderinc</c>: zenith, horizon, sunset,
     /// falloff) fitted to the model, so the grass's cheap analytic sky shows the physical sky's colours:
     /// the zenith and the horizon away from the sun are the LUT's; the sunset colour is set so that
     /// <c>sky_horizon_of</c>'s 85 % share toward the sun lands on the LUT's horizon there; the falloff

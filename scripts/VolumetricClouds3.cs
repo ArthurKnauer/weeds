@@ -154,9 +154,7 @@ public sealed class VolumetricClouds3
     private Color _lastAmbient, _lastGround, _lastSunColor;
     private float _lastEnergy = float.NaN;
     private static readonly StringName AmbientColor = "ambient_color", GroundColor = "ground_color",
-        AmbientEnergy = "ambient_energy", LightColor = "color", SunGlow = "sun_glow", SkyGround = "ground_color",
-        SkyModelGlobal = "sky_model", ZenithGlobal = "sky_zenith_linear", HorizonGlobal = "sky_horizon_linear", SunsetGlobal = "sky_sunset_linear",
-        FalloffGlobal = "sky_horizon_falloff", MoonGlobal = "moon_direction";
+        AmbientEnergy = "ambient_energy", LightColor = "color", SkyGround = "ground_color";
 
     public bool Created => _driver != null;
 
@@ -315,7 +313,7 @@ public sealed class VolumetricClouds3
     {
         Color sunLinear = sunColor.SrgbToLinear();
         // The physical sky (step 6): the sun at the clouds' height, less reddened than at the camera.
-        AtmosphereSkyLight? model = ShaderGlobals.Get(SkyModelGlobal).AsInt32() == 1 ? AtmosphereLuts.SkyLight : null;
+        AtmosphereSkyLight? model = AtmosphereLuts.SkyLight;
         Vector3 tint = model != null ? AtmosphereLuts.CloudSunTint : Vector3.One;
         Color cloudSun = SunColor
             ? new Color(sunLinear.R * _whiteBalance.X * tint.X, sunLinear.G * _whiteBalance.Y * tint.Y, sunLinear.B * _whiteBalance.Z * tint.Z)
@@ -328,21 +326,17 @@ public sealed class VolumetricClouds3
 
         Color ambient, ground;
         float energy;
-        if (SkyAmbient)
+        if (SkyAmbient && model is { } m)
         {
             var sky = (_camera!.GetWorld3D()?.Environment?.Sky?.SkyMaterial) as ShaderMaterial;
             Vector3 toLight = _sun!.GlobalBasis.Z.Normalized();
-            // The sky shader's test: once the light is the moon, it lies on moon_direction's side.
-            bool sunlit = toLight.Dot(ShaderGlobals.Get(MoonGlobal).AsVector3()) <= 0f;
             Color albedo = sky?.GetShaderParameter(SkyGround).AsColor().SrgbToLinear() ?? DefaultGroundAlbedo;
-            CloudSkyLight light = model is AtmosphereSkyLight m
-                ? CloudSkyLight.FromModel(m, toLight, new Vector3(sunLinear.R, sunLinear.G, sunLinear.B) * sunEnergy, new Vector3(albedo.R, albedo.G, albedo.B))
-                : CloudSkyLight.From(
-                ShaderGlobals.Get(ZenithGlobal).AsVector3(), ShaderGlobals.Get(HorizonGlobal).AsVector3(),
-                ShaderGlobals.Get(SunsetGlobal).AsVector3(), ShaderGlobals.Get(FalloffGlobal).AsSingle(),
-                toLight, new Vector3(sunLinear.R, sunLinear.G, sunLinear.B) * sunEnergy, sunlit,
-                sky?.GetShaderParameter(SunGlow).AsSingle() ?? 1f, new Vector3(albedo.R, albedo.G, albedo.B));
+            CloudSkyLight light = CloudSkyLight.FromModel(m, toLight, new Vector3(sunLinear.R, sunLinear.G, sunLinear.B) * sunEnergy, new Vector3(albedo.R, albedo.G, albedo.B));
             (ambient, ground, energy) = AddonAmbient(light, _solar, AmbientScale);
+        }
+        else if (SkyAmbient)
+        {
+            return; // the LUTs' first readback has not arrived yet: keep the light as it is
         }
         else
         {
@@ -357,26 +351,21 @@ public sealed class VolumetricClouds3
         }
     }
 
-    /// <summary>The meadow's haze (<see cref="Haze"/>'s global shader parameters, the sky's colours) for the
-    /// resolve's haze_of() (Meadow patch, its <c>meadow_haze</c>), so far clouds fade as the far ground does.</summary>
+    /// <summary>The physical sky's haze for the resolve's haze_of() (Meadow patch, its <c>meadow_haze</c>), so far
+    /// clouds fade as the far ground does: its aerial perspective has no froxels at the clouds' resolve (another
+    /// pass, its own bindings), so the clouds get the plan's analytic fallback: the air's extinction at the camera
+    /// (luminance) thinning with its scale height, toward the model's sky gradient, no glow. <see cref="Haze"/>
+    /// gives the switch and the light's direction.</summary>
     private void UpdateHaze()
     {
+        if (AtmosphereLuts.CurrentFallback is not { } air || AtmosphereLuts.SkyLight is not { } light)
+            return;
         _haze ??= new float[24];
         _hazeNext ??= new float[24];
         Vector4 p = ShaderGlobals.Get(Haze.ParamsGlobal).AsVector4();
-        Vector3 zenith = ShaderGlobals.Get(ZenithGlobal).AsVector3(), horizon = ShaderGlobals.Get(HorizonGlobal).AsVector3(),
-            sunset = ShaderGlobals.Get(SunsetGlobal).AsVector3(), sun = ShaderGlobals.Get(Haze.SunGlobal).AsVector3(),
-            glow = ShaderGlobals.Get(Haze.GlowGlobal).AsVector3();
-        float falloff = ShaderGlobals.Get(FalloffGlobal).AsSingle();
-        // The physical sky: its aerial perspective has no froxels at the clouds' resolve (another pass, its own
-        // bindings), so the clouds get the plan's analytic fallback through the same haze_of(): the air's
-        // extinction at the camera (luminance) thinning with its scale height, toward the model's sky gradient.
-        if (ShaderGlobals.Get(SkyModelGlobal).AsInt32() == 1 && AtmosphereLuts.CurrentFallback is { } air && AtmosphereLuts.SkyLight is { } light)
-        {
-            p = new Vector4(Atmosphere.Luminance(air.Extinction) / 1000f, air.ScaleHeightKm * 1000f, air.BaseM, p.W);
-            (zenith, horizon, sunset, falloff) = light.Gradient();
-            glow = Vector3.Zero;
-        }
+        Vector3 sun = ShaderGlobals.Get(Haze.SunGlobal).AsVector3(), glow = Vector3.Zero;
+        p = new Vector4(Atmosphere.Luminance(air.Extinction) / 1000f, air.ScaleHeightKm * 1000f, air.BaseM, p.W);
+        (Vector3 zenith, Vector3 horizon, Vector3 sunset, float falloff) = light.Gradient();
         float[] v = _hazeNext;
         (v[0], v[1], v[2], v[3]) = (p.X, p.Y, p.Z, p.W);
         (v[4], v[5], v[6], v[7]) = (zenith.X, zenith.Y, zenith.Z, falloff);

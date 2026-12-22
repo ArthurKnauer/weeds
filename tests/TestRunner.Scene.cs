@@ -57,21 +57,19 @@ public partial class TestRunner
             Check(ProjectSettings.HasSetting($"shader_globals/{name}"), $"main_tuning.json names global '{name}', which project.godot lacks");
     }
 
-    [Test("Canopy shadow owns the sun: presets set the total, the split follows")]
+    [Test("Canopy shadow owns the sun: the sun sets the total, the split follows")]
     private async Task CanopyShadowOwnsSun()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
         var sun = main.GetNode<DirectionalLight3D>("Sun");
         var canopy = main.GetNode<CanopyShadow>("Sun/CanopySun");
         var settings = main.GetNode<SceneSettings>("SceneSettings");
-        float authored = sun.LightEnergy;
         float factor = canopy.Factor;
         AddChild(main);
         try
         {
             await NextFrame();
-            float golden = settings.Lightings[0].SunEnergy;
-            Check(Mathf.IsEqualApprox(golden, authored), $"golden hour captured {golden}, the authored sun has {authored}");
+            float golden = canopy.TotalEnergy;
             // From depth (the default): one whole sun, the shaders take Factor of it.
             Check(canopy.DepthShadow, "the canopy shadow comes from depth by default");
             Check(Mathf.IsEqualApprox(sun.LightEnergy, golden) && !canopy.Visible, "from depth, the sun is whole");
@@ -83,15 +81,16 @@ public partial class TestRunner
             Check(Mathf.IsEqualApprox(sun.LightEnergy + canopy.LightEnergy, golden), "the two lights must add up to the sun");
             Check(Mathf.IsEqualApprox(canopy.LightEnergy, golden * factor), "the canopy light gets Factor of the sun");
 
-            settings.ApplyLighting(1);
-            LightingPreset morning = settings.Lightings[1];
-            Check(Mathf.IsEqualApprox(sun.LightEnergy + canopy.LightEnergy, morning.SunEnergy), "a preset sets the total");
-            Check(canopy.LightColor.IsEqualApprox(morning.SunColor) && sun.LightColor.IsEqualApprox(morning.SunColor), "both lights take the preset's colour");
+            settings.SunHours = 13f;
+            float total = canopy.TotalEnergy;
+            Check(!Mathf.IsEqualApprox(total, golden), $"a new sun sets a new total ({total})");
+            Check(Mathf.IsEqualApprox(sun.LightEnergy + canopy.LightEnergy, total), "the two lights add up to the new total");
+            Check(canopy.LightColor.IsEqualApprox(canopy.SunColor) && sun.LightColor.IsEqualApprox(canopy.SunColor), "both lights take the sun's colour");
 
             canopy.Factor = 0.5f;
-            Check(Mathf.IsEqualApprox(canopy.LightEnergy, morning.SunEnergy * 0.5f), "Factor splits the total at once");
+            Check(Mathf.IsEqualApprox(canopy.LightEnergy, total * 0.5f), "Factor splits the total at once");
             canopy.Enabled = false;
-            Check(Mathf.IsEqualApprox(sun.LightEnergy, morning.SunEnergy) && !canopy.Visible, "off, the sun is whole");
+            Check(Mathf.IsEqualApprox(sun.LightEnergy, total) && !canopy.Visible, "off, the sun is whole");
             canopy.Enabled = true;
 
             canopy.FadeEnd = 50f;
@@ -118,9 +117,10 @@ public partial class TestRunner
     [Test("Main scene starts from project globals, not a previous run's")]
     private async Task MainSceneResetsGlobals()
     {
-        // A previous run (or test) left a tuned sky and limiter behind.
-        const string zenith = "sky_zenith_color";
-        ShaderGlobals.Set(zenith, new Vector3(1f, 0f, 1f));
+        // A previous run (or test) left a tuned global and limiter behind.
+        const string tuned = "cloud_shadow_strength";
+        float project = ShaderGlobals.ProjectValue(tuned).AsSingle();
+        ShaderGlobals.Set(tuned, project + 0.25f);
         RoughnessLimiter.Enabled = !RoughnessLimiter.ProjectEnabled;
 
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
@@ -128,10 +128,7 @@ public partial class TestRunner
         try
         {
             await NextFrame();
-            var settings = main.GetNode<SceneSettings>("SceneSettings");
-            Vector3 project = ShaderGlobals.ProjectValue(zenith).AsVector3();
-            Check(settings.Lightings[0].SkyZenith.IsEqualApprox(project),
-                $"golden hour captured the leftover sky {settings.Lightings[0].SkyZenith} instead of the project's {project}");
+            Check(Mathf.IsEqualApprox(ShaderGlobals.Get(tuned).AsSingle(), project), $"the scene started from the leftover {tuned} {ShaderGlobals.Get(tuned)}");
             Check(RoughnessLimiter.Enabled == RoughnessLimiter.ProjectEnabled, "the roughness limiter kept a previous run's setting");
         }
         finally
@@ -140,35 +137,8 @@ public partial class TestRunner
             main.Free();
             Input.MouseMode = Input.MouseModeEnum.Visible;
         }
-        Check(ShaderGlobals.Get(zenith).AsVector3().IsEqualApprox(ShaderGlobals.ProjectValue(zenith).AsVector3()),
+        Check(Mathf.IsEqualApprox(ShaderGlobals.Get(tuned).AsSingle(), project),
             "leaving the main scene must not leave its globals behind");
-    }
-
-    [Test("The sky colours' linear copies follow them, and project.godot declares them converted")]
-    private static void SkyLinearCopies()
-    {
-        foreach (var (srgb, linear) in ShaderGlobals.LinearCopies)
-        {
-            Check(ShaderGlobals.Exists(linear), $"project.godot lacks {linear}");
-            Vector3 project = ShaderGlobals.ProjectValue(srgb).AsVector3();
-            Vector3 declared = ShaderGlobals.ProjectValue(linear).AsVector3();
-            Vector3 error = (declared - ShaderGlobals.Linear(project)).Abs();
-            // project.godot stores them to 6 decimals.
-            Check(Mathf.Max(error.X, Mathf.Max(error.Y, error.Z)) < 1e-5f,
-                $"{linear} in project.godot is {declared}, {srgb} {project} in linear is {ShaderGlobals.Linear(project)}");
-            try
-            {
-                var tuned = new Vector3(0.5f, 0.02f, 1f);
-                ShaderGlobals.Set(srgb, tuned);
-                Check(ShaderGlobals.Get(linear).AsVector3().IsEqualApprox(new Vector3(0.21404114f, 0.0015479876f, 1f)),
-                    $"setting {srgb} to {tuned} left {linear} at {ShaderGlobals.Get(linear)}");
-            }
-            finally
-            {
-                ShaderGlobals.Reset(srgb);
-            }
-            Check(ShaderGlobals.Get(linear).AsVector3().IsEqualApprox(ShaderGlobals.Linear(project)), $"resetting {srgb} left {linear} at {ShaderGlobals.Get(linear)}");
-        }
     }
 
     [Test("Every tuning path and preset value resolves in the main scene")]

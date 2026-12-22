@@ -75,48 +75,28 @@ public partial class TestRunner
         }
     }
 
-    [Test("Cloud sky light averages the sky gradient")]
-    private static void CloudSkyLightAverages()
-    {
-        Check(Mathf.IsEqualApprox(CloudSkyLight.AboveZenithWeight(0.45f), 2f / 2.45f), "up: 2 / (falloff + 2)");
-        var grey = new Vector3(0.3f, 0.3f, 0.3f);
-        var light = CloudSkyLight.From(grey, grey, grey, 0.45f, Vector3.Up, Vector3.One, sunlit: false, 1f, new Vector3(0.1f, 0.1f, 0.1f));
-        Check(light.Above.IsEqualApprox(grey), "a uniform sky gives its colour");
-        Check(light.Ground.IsEqualApprox(new Vector3(0.13f, 0.13f, 0.13f)), "ground: albedo × (sun overhead + sky)");
-        var glowing = CloudSkyLight.From(grey, grey, grey, 0.45f, Vector3.Up, Vector3.One, sunlit: true, 1f, Vector3.Zero);
-        Check(glowing.Above.X > grey.X && glowing.Above.X > glowing.Above.Z, "the sun's glow adds warm light");
-    }
-
-    [Test("Cloud sky light mirrors the sky shader and SunshineClouds3's fallback sky light")]
+    [Test("Cloud sky light mirrors sky_haze.gdshaderinc and SunshineClouds3's fallback sky light")]
     private static void CloudSkyLightMirrorsShaders()
     {
-        // CloudSkyLight and VolumetricClouds3 copy these: a change here must go there too.
-        // The sky's maths lives in sky_haze.gdshaderinc (shared by the sky, the scene's haze and the clouds' resolve).
+        // CloudSkyLight, AtmosphereSkyLight and VolumetricClouds3 copy these: a change here must go there too.
         string common = FileAccess.GetFileAsString("res://shaders/sky_haze.gdshaderinc");
-        string sky = FileAccess.GetFileAsString("res://shaders/sky.gdshader");
         string resolve = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl");
         Check(common.Contains("pow(max(dot(normalize(dir.xz + vec2(1e-4)), normalize(sun_dir.xz + vec2(1e-4))), 0.0), 2.0)")
-            && common.Contains(FormattableString.Invariant($"sun_side * {CloudSkyLight.SunsetShare:0.0#}")), "sky_horizon_of() changed: update CloudSkyLight");
-        Check(common.Contains("pow(clamp(dir.y, 0.0, 1.0), falloff)"), "sky_gradient_of() changed: update CloudSkyLight");
-        Vector3 w = CloudSkyLight.GlowWarm;
-        Check(common.Contains(FormattableString.Invariant($"const vec3 sky_glow_warm = vec3({w.X:0.0#}, {w.Y:0.0#}, {w.Z:0.0#})")), "the sun glow's tint changed: update CloudSkyLight.GlowWarm");
-        string lobes = string.Join(" + ", CloudSkyLight.GlowLobes.Select(l => FormattableString.Invariant($"{l.Weight:0.0#} * pow(mu, {l.Power:0.0})")));
-        Check(common.Contains($"return {lobes};"), $"the sun glow's lobes changed: update CloudSkyLight.GlowLobes ({lobes})");
-        Check(sky.Contains("sun_col * sky_glow_warm * sun_glow * sky_glow_lobes(mu)"), "the sky shader must take its glow from sky_haze.gdshaderinc");
+            && common.Contains(FormattableString.Invariant($"sun_side * {CloudSkyLight.SunsetShare:0.0#}")), "sky_horizon_of() changed: update CloudSkyLight.SunsetShare");
         Vector3 f = VolumetricClouds3.FallbackSkyFraction;
         Check(resolve.Contains(FormattableString.Invariant($"vec3({f.X:0.0#}, {f.Y:0.0#}, {f.Z:0.0#})")), "SunshineClouds3's fallback sky light changed: update VolumetricClouds3.FallbackSkyFraction");
     }
 
-    [Test("The clouds' resolve hazes with the scene's haze function and gets Haze.cs's values")]
+    [Test("The clouds' resolve hazes with haze_of() and the scene shaders write the shared haze")]
     private static void CloudHazeSharesSceneHaze()
     {
-        // One haze function (sky_haze.gdshaderinc's haze_of()) for the ground, the plants and the clouds.
+        // The clouds' resolve hazes with sky_haze.gdshaderinc's haze_of(), fed the physical sky's analytic fallback.
         string resolve = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl");
         string common = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Common.glslinc");
         string addon = FileAccess.GetFileAsString("res://addons/SunshineClouds3/SunshineClouds3.gd");
         string scene = FileAccess.GetFileAsString("res://shaders/haze.gdshaderinc");
         Check(resolve.Contains("#include \"../../../shaders/sky_haze.gdshaderinc\"") && resolve.Contains("haze_of("), "the resolve must include and call haze_of()");
-        Check(scene.Contains("#include \"res://shaders/sky_common.gdshaderinc\"") && scene.Contains("haze_of("), "haze.gdshaderinc must call haze_of()");
+        Check(scene.Contains("aerial_fog("), "haze.gdshaderinc must write the aerial perspective");
         // Params: six vec4s from 512 (24 floats, VolumetricClouds3.UpdateHaze); the light grid's two vec4s follow
         // at 608, the buffer 640 bytes.
         Check(common.Contains("vec4 haze_params; // 512") && common.Contains("vec4 haze_glow; // 592")

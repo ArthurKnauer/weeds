@@ -11,7 +11,7 @@ skies do, which Godot projects and papers to build on.
   (`Presets.cs`: golden hour, read from the scene, and Morning). They do not
   follow the sun: moving the hour to noon keeps the golden-hour colours.
   Below the horizon the sun only fades out (`SceneSettings.ApplySun`).
-- **Sky** (`sky.gdshader`, `sky_common.gdshaderinc`): a hand-tuned gradient
+- **Sky** (as of the research; replaced by Hillaire's 2026-12-22) (`sky.gdshader`, `sky_common.gdshaderinc`): a hand-tuned gradient
   (zenith, horizon, sunset colours as shader globals), a Mie-like glow
   (three `pow` lobes), a 1.3° sun disk (the real sun is 0.27°), a noise
   cloud layer on a virtual plane, and photographed cloud cards

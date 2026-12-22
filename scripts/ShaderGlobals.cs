@@ -19,22 +19,8 @@ public static class ShaderGlobals
     private static readonly Dictionary<StringName, Variant> Values = new();
     private static readonly Dictionary<StringName, Variant> Driven = new();
     private static readonly Dictionary<StringName, Variant> ProjectValues = new();
-    /// <summary>sRGB colour globals and the linear copy of each the shaders read (sky_common.gdshaderinc).
-    /// project.godot declares the copies with the converted values too, for the editor (checked by a unit test).</summary>
-    public static readonly IReadOnlyDictionary<string, string> LinearCopies = new Dictionary<string, string>
-    {
-        ["sky_zenith_color"] = "sky_zenith_linear",
-        ["sky_horizon_color"] = "sky_horizon_linear",
-        ["sky_sunset_color"] = "sky_sunset_linear",
-    };
     // Converting a string to a StringName makes finalizable garbage: once per name.
     private static readonly Dictionary<string, StringName> Names = new();
-    private static readonly Dictionary<StringName, StringName> LinearCopyNames =
-        LinearCopies.ToDictionary(p => Name(p.Key), p => Name(p.Value));
-    /// <summary>The night's colour of each linear copy (<see cref="NightSky"/>), by its sRGB global.</summary>
-    private static readonly Dictionary<StringName, Vector3> NightLinear =
-        NightSky.Colors.ToDictionary(p => Name(p.Key), p => Linear(p.Value));
-
     private static StringName Name(string name)
     {
         if (!Names.TryGetValue(name, out StringName? sname))
@@ -99,26 +85,5 @@ public static class ShaderGlobals
     private static void Apply(StringName name, Variant value)
     {
         RenderingServer.GlobalShaderParameterSet(name, value);
-        if (LinearCopyNames.TryGetValue(name, out StringName? copy))
-        {
-            Vector3 linear = Linear(value.AsVector3());
-            if (NightSky.Amount > 0f && NightLinear.TryGetValue(name, out Vector3 night))
-                linear = linear.Lerp(night, NightSky.Amount);
-            Publish(copy, linear);
-        }
-    }
-
-    /// <summary>Publishes the linear copies again, after the night changed.</summary>
-    public static void RefreshLinearCopies()
-    {
-        foreach (StringName name in LinearCopyNames.Keys)
-            Apply(name, Get(name));
-    }
-
-    /// <summary>An sRGB colour global (vec3) in linear, as Godot converts colours.</summary>
-    public static Vector3 Linear(Vector3 srgb)
-    {
-        Color c = new Color(srgb.X, srgb.Y, srgb.Z).SrgbToLinear();
-        return new Vector3(c.R, c.G, c.B);
     }
 }

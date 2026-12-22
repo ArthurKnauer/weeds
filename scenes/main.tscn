@@ -45,9 +45,6 @@
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
 shader_parameter/ground_color = Color(0.32, 0.34, 0.26, 1)
-shader_parameter/sun_glow = 1.0
-shader_parameter/sun_angular_radius = 1.3
-shader_parameter/sun_disk_intensity = 18.0
 shader_parameter/moon_texture = ExtResource("47_moon")
 
 [sub_resource type="Sky" id="Sky_main"]
@@ -296,11 +293,10 @@ Camera = NodePath("../Player/Head/Camera3D")
 Sun = NodePath("../Sun")
 CanopyShadow = NodePath("../Sun/CanopySun")
 
-[node name="Haze" type="Node" parent="." unique_id=1508267433 node_paths=PackedStringArray("Camera", "Sun", "CanopyShadow")]
+[node name="Haze" type="Node" parent="." unique_id=1508267433 node_paths=PackedStringArray("Camera", "Sun")]
 script = ExtResource("49_haze")
 Camera = NodePath("../Player/Head/Camera3D")
 Sun = NodePath("../Sun")
-CanopyShadow = NodePath("../Sun/CanopySun")
 
 [node name="Wind" type="Node" parent="." unique_id=99258230]
 script = ExtResource("1_wind")

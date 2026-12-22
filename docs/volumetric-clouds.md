@@ -51,6 +51,8 @@ projectors), wind on, `ambient_occlusion` 0.75 (see below).
 
 **Light from our sky** (2026-12-20, C#: `VolumetricClouds3.UpdateSkyLight`,
 `scripts/CloudSkyLight.cs`; `docs/perf/2026-12-20-clouds3-sky-ambient/`).
+*Since 2026-12-22 the light is the physical sky's only (`CloudSkyLight.FromModel`, Hillaire plan
+step 6); the hand-tuned average described here was removed with the old sky.*
 Without its atmosphere its sky light is a fixed fraction of its solar
 spectrum (a grey of the same brightness day and night), and it lights the
 clouds with `light.color` (white) times that bluish spectrum, never our
@@ -218,6 +220,10 @@ The haze is distance-based and unchanged. Setting `meadow.curvature`
 `docs/perf/2026-12-21-clouds3-curvature/notes.md`.
 
 ## Horizon haze
+
+*Since 2026-12-22 the scene shaders write the aerial perspective instead and the clouds get the
+physical sky's analytic fallback through the same `haze_of()` (Hillaire plan step 7); the sky colours
+and the glow below are gone with the old sky.*
 
 Since 2026-12-21 the resolve hazes each cloud with the meadow's haze
 (Meadow patch): `haze_of()` from `shaders/sky_haze.gdshaderinc`, the same

@@ -75,6 +75,14 @@ public partial class GameTuningPanel : TuningPanel
         SetDefault("global:sky_horizon_color", () => Lighting.SkyHorizon);
         SetDefault("global:sky_sunset_color", () => Lighting.SkySunset);
         SetDefault("SceneSettings:ValleyMistDensity", () => Lighting.FogHeightDensity);
+        // The physical sky's air defaults to the weather's (or the lighting preset's) look.
+        SetDefault("SceneSettings:Turbidity", () => Weather.Turbidity);
+        SetDefault("SceneSettings:Humidity", () => Weather.Humidity);
+        SetDefault("SceneSettings:Ozone", () => Weather.Ozone);
+        SetDefault("SceneSettings:SmokeTint", () => Weather.SmokeTint);
+        SetDefault("SceneSettings:AirTint", () => Weather.Tint);
+        SetDefault("SceneSettings:MistHeight", () => Weather.MistHeight);
+        SetDefault("SceneSettings:MistDensity", () => Weather.MistDensity);
 
         Exclude(new[] { GrassMaterial, FlowerMaterial }.SelectMany(m => PlantDriven.Select(p => $"{m}:shader_parameter/{p}"))
             .Concat(TerrainDriven.Select(p => $"{TerrainMaterial}:shader_parameter/{p}")));
@@ -106,6 +114,8 @@ public partial class GameTuningPanel : TuningPanel
     }
 
     private static string? StartPreset => CommandLine.Value("--preset");
+
+    private AtmosphereLook Weather => Settings.WeatherLook(Settings.Weather);
 
     private LightingPreset Lighting => Settings.Lightings[Mathf.Clamp(Settings.Lighting, 0, Settings.Lightings.Count - 1)];
 

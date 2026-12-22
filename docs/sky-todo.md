@@ -64,10 +64,13 @@ against today's look, unit tests where there is logic.
 8. [x] **Cloud shadows in the aerial perspective** (light shafts): sample
    the cloud-shadow map while building the froxels. Replaces cloud to-do 9. *Done 2026-12-22:
    visible from height, not at eye height.*
-9. [ ] **Weather parameters**: turbidity, humidity (whiter, denser haze),
-   smoke tint as preset and F7 values, changing smoothly at run time.
-10. [ ] **Exposure over the day**: a deterministic curve over sun
-   elevation; compare with Godot's auto exposure.
+9. [x] **Weather parameters**: turbidity, humidity (whiter, denser haze),
+   smoke tint as preset and F7 values, changing smoothly at run time. *Done 2026-12-22
+   (docs/visual/2026-12-22-hillaire-weather): weathers Clear, Hazy summer, Humid morning, Smoky; the
+   mist is part of the look; a change blends over 3 s.*
+10. [x] **Exposure over the day**: a deterministic curve over sun
+   elevation; compare with Godot's auto exposure. *Done 2026-12-22: `DayExposure`, Hillaire only,
+   closing again into the night (the moon is hand-tuned).*
 
 ## 2. Time of day
 

@@ -15,6 +15,7 @@ layout(set = 0, binding = 0, std140) uniform Params {
 	vec4 ozone;         // xyz absorption, w centre height
 	vec4 misc;          // ozone half width, ground albedo, view radius (km), sun cos(zenith)
 	vec4 solar;         // xyz solar irradiance at the top (π·K·W × tint), the sky view's light; w cloud height (km)
+	vec4 smoke;         // xyz extra Mie absorption (smoke), w unused
 } params;
 
 #if PASS == 5
@@ -34,7 +35,7 @@ layout(set = 0, binding = 4) uniform sampler2D skyview_lut;
 
 AtmoAir air() {
 	return AtmoAir(params.rayleigh.xyz, params.rayleigh.w, params.mie.x, params.mie.y, params.mie.z, params.mie.w,
-			params.ozone.xyz, params.ozone.w, params.misc.x, params.misc.y);
+			params.ozone.xyz, params.ozone.w, params.misc.x, params.misc.y, params.smoke.xyz);
 }
 
 #if PASS >= 2

@@ -29,6 +29,7 @@ struct AtmoAir {
 	float ozone_center;
 	float ozone_half_width;
 	float ground_albedo;
+	vec3 mie_absorption; // extra Mie absorption per channel (smoke), km⁻¹ at the ground
 };
 
 // Nearest t >= 0 where the ray o + t·d meets the sphere of radius `radius` around the
@@ -56,7 +57,7 @@ void atmo_medium(AtmoAir air, float height, out vec3 rayleigh, out float mie, ou
 	float mie_density = exp(-h / air.mie_height);
 	mie = air.mie_scattering * mie_density;
 	float ozone = max(0.0, 1.0 - abs(h - air.ozone_center) / air.ozone_half_width);
-	extinction = rayleigh + vec3(air.mie_extinction * mie_density) + air.ozone_absorption * ozone;
+	extinction = rayleigh + (vec3(air.mie_extinction) + air.mie_absorption) * mie_density + air.ozone_absorption * ozone;
 }
 
 // The valley mist (plan step 7, the preset's MistHeight / MistDensity): an extra Mie layer below

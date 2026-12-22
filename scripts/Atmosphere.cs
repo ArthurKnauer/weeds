@@ -15,8 +15,30 @@ namespace Meadow;
 /// <param name="Tint">Artistic multiplier on the sky and aerial in-scatter only, never the sun.</param>
 public sealed record AtmosphereLook(float Turbidity, float Humidity, float Ozone, Color Tint)
 {
-    /// <summary>The plan's defaults: turbidity 2, humidity 0.3, ozone 1, white tint.</summary>
+    /// <summary>The plan's defaults: turbidity 2, humidity 0.3, ozone 1, white tint, no smoke, no mist.</summary>
     public static readonly AtmosphereLook Default = new(2f, 0.3f, 1f, Colors.White);
+
+    /// <summary>Smoke: the aerosol's single-scattering albedo per channel (linear, 0.2–1). White is clean
+    /// haze; a brown (more absorbed in blue) adds per-channel Mie absorption, so the sun reddens and the
+    /// haze browns (plan step 9).</summary>
+    public Color SmokeTint { get; init; } = Colors.White;
+    /// <summary>The valley mist's ceiling (m, world height): an extra Mie layer below it (plan step 7).</summary>
+    public float MistHeight { get; init; } = -4f;
+    /// <summary>The valley mist's extinction once 20 m below its ceiling (km⁻¹); 0 is no mist. 5 km⁻¹ is a
+    /// visibility of about 600 m.</summary>
+    public float MistDensity { get; init; }
+
+    /// <summary>Componentwise blend from <paramref name="a"/> (t 0) to <paramref name="b"/> (t 1).</summary>
+    public static AtmosphereLook Lerp(AtmosphereLook a, AtmosphereLook b, float t) =>
+        new(Mathf.Lerp(a.Turbidity, b.Turbidity, t), Mathf.Lerp(a.Humidity, b.Humidity, t), Mathf.Lerp(a.Ozone, b.Ozone, t), a.Tint.Lerp(b.Tint, t))
+        {
+            SmokeTint = a.SmokeTint.Lerp(b.SmokeTint, t),
+            MistHeight = Mathf.Lerp(a.MistHeight, b.MistHeight, t),
+            MistDensity = Mathf.Lerp(a.MistDensity, b.MistDensity, t),
+        };
+
+    /// <summary>The valley mist for the aerial perspective: ceiling (km, world height) and extinction (km⁻¹).</summary>
+    public Vector2 Mist => new(MistHeight / 1000f, Mathf.Max(MistDensity, 0f));
 }
 
 /// <summary>
@@ -29,6 +51,9 @@ public sealed record AtmosphereParams(
     Vector3 OzoneAbsorption, float OzoneCenterKm, float OzoneHalfWidthKm,
     float GroundAlbedo)
 {
+    /// <summary>Extra Mie absorption per channel (km⁻¹ at the ground, the Mie profile): smoke (<see cref="AtmosphereLook.SmokeTint"/>).</summary>
+    public Vector3 MieAbsorption { get; init; } = Vector3.Zero;
+
     /// <summary>sebh's defaults: a clear atmosphere.</summary>
     public static readonly AtmosphereParams Default = new(
         new Vector3(5.802e-3f, 13.558e-3f, 33.1e-3f), 8f,
@@ -50,7 +75,16 @@ public sealed record AtmosphereParams(
             MieScaleHeight = Mathf.Lerp(1.2f, 2.0f, h),
             MieG = Mathf.Lerp(0.8f, 0.7f, h),
             OzoneAbsorption = Default.OzoneAbsorption * look.Ozone,
+            MieAbsorption = SmokeAbsorption(scattering, look.SmokeTint),
         };
+    }
+
+    /// <summary>The absorption that gives scattering <paramref name="scattering"/> the albedo <paramref name="smoke"/>
+    /// per channel: σa = σs·(1/albedo − 1), zero for white.</summary>
+    public static Vector3 SmokeAbsorption(float scattering, Color smoke)
+    {
+        static float Of(float albedo, float s) => s * (1f / Mathf.Clamp(albedo, 0.2f, 1f) - 1f);
+        return new Vector3(Of(smoke.R, scattering), Of(smoke.G, scattering), Of(smoke.B, scattering));
     }
 }
 
@@ -85,7 +119,7 @@ public static class Atmosphere
         float rayleigh = Mathf.Exp(-heightKm / air.RayleighScaleHeight);
         float mie = Mathf.Exp(-heightKm / air.MieScaleHeight);
         float ozone = Mathf.Max(0f, 1f - Mathf.Abs(heightKm - air.OzoneCenterKm) / air.OzoneHalfWidthKm);
-        return air.RayleighScattering * rayleigh + Vector3.One * (air.MieExtinction * mie) + air.OzoneAbsorption * ozone;
+        return air.RayleighScattering * rayleigh + (Vector3.One * air.MieExtinction + air.MieAbsorption) * mie + air.OzoneAbsorption * ozone;
     }
 
     /// <summary>The transmittance from a height (km) to the top of the atmosphere along a ray at

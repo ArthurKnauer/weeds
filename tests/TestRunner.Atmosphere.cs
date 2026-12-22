@@ -142,9 +142,14 @@ public partial class TestRunner
             settings.SkyModel = SceneSettings.SkyModelKind.Hillaire;
             var (color, energy) = SceneSettings.PhysicalSun(SolarPosition.Direction(13f, settings.SunMonth, settings.SunLatitude), morning.Air);
             Check(canopy.SunColor.IsEqualApprox(color) && Mathf.IsEqualApprox(canopy.TotalEnergy, energy), "Hillaire: the atmosphere's sun");
+            var env = main.GetNode<WorldEnvironment>("WorldEnvironment");
+            float expected = DayExposure.At(DayExposure.Elevation(SolarPosition.Direction(13f, settings.SunMonth, settings.SunLatitude)));
+            Check(env.CameraAttributes is CameraAttributesPractical { AutoExposureEnabled: false } day && Mathf.IsEqualApprox(day.ExposureMultiplier, expected),
+                $"Hillaire: the day exposure curve's {expected}");
 
             settings.SkyModel = SceneSettings.SkyModelKind.HandTuned;
             Check(canopy.SunColor == morning.SunColor && canopy.TotalEnergy == morning.SunEnergy, "back to old: the preset's sun again");
+            Check(env.CameraAttributes == null, "back to old: the scene's own camera attributes (none)");
         }
         finally
         {
@@ -205,9 +210,11 @@ public partial class TestRunner
     }
 
     [Test("Atmosphere LUTs: the GPU transmittance matches Atmosphere.Transmittance at 16 texels within 0.5 %")]
-    private static void AtmosphereTransmittanceParity()
+    private static void AtmosphereTransmittanceParity() => TransmittanceParity(Atmosphere.ReferenceAir);
+
+    /// <summary>The GPU transmittance LUT for <paramref name="air"/> against the C# model at 16 texels, within 0.5 %.</summary>
+    private static void TransmittanceParity(AtmosphereParams air, float floor = 1e-6f)
     {
-        var air = Atmosphere.ReferenceAir;
         var (lut, _, _, _) = BuildAtmosphereLuts(air, 30f);
         const int w = AtmosphereLutKernels.TransmittanceWidth, h = AtmosphereLutKernels.TransmittanceHeight;
         float worst = 0f;
@@ -217,7 +224,7 @@ public partial class TestRunner
                 var (r, mu) = Atmosphere.TransmittanceLutParams((x + 0.5f) / w, (y + 0.5f) / h);
                 Vector3 expected = Atmosphere.Transmittance(air, r - Atmosphere.PlanetRadiusKm, mu);
                 Vector3 gpu = Texel(lut, w, x, y);
-                float error = RelativeErrorFloor(gpu, expected, 1e-6f);
+                float error = RelativeErrorFloor(gpu, expected, floor);
                 worst = Mathf.Max(worst, error);
                 Check(error < 0.005f, $"texel ({x}, {y}) r {r} mu {mu}: GPU {gpu} vs C# {expected}");
             }

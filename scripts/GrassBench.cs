@@ -80,6 +80,7 @@ public sealed class GrassBench
     private const string AtmoLutsName = "Atmosphere LUT rebuild";
     private const string AerialName = "Aerial perspective";
     private const string ApShadowName = "Aerial perspective cloud shadows";
+    private const string WeatherName = "Weather changing every frame";
     /// <summary>The directional soft-shadow filter quality the breakdown's step drops to (the project uses 3, soft medium).</summary>
     private const RenderingServer.ShadowQuality LowShadowFilter = RenderingServer.ShadowQuality.SoftVeryLow;
 
@@ -88,12 +89,13 @@ public sealed class GrassBench
     /// half render scale steps (with and without the grass). `bloom`,
     /// `ring`, `sky` (the sky model switched the other way: the Hillaire sky's whole cost) and
     /// `atmoluts` (the physical sky's air LUTs rebuilt every frame), `aerial` (the physical sky's aerial
-    /// perspective swapped for the old haze_of()) and `apshadow` (its cloud shadows off) run only when named.
+    /// perspective swapped for the old haze_of()), `apshadow` (its cloud shadows off) and `weather` (the physical
+    /// sky's air changing every frame: sun, air LUTs, sky light) run only when named.
     /// </summary>
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "sky", "atmoluts", "aerial", "apshadow" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "sky", "atmoluts", "aerial", "apshadow", "weather" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -192,6 +194,13 @@ public sealed class GrassBench
                     l.AerialShadows = false;
                 },
                 () => { if (Settings()?.Luts is { } l) l.AerialShadows = true; })));
+            steps.Add(("weather", new GpuCostProbe.Feature(WeatherName,
+                () =>
+                {
+                    if (Settings() is not { SkyModel: SceneSettings.SkyModelKind.Hillaire } s) { GD.PushWarning("GrassBench: weather needs --sky=hillaire."); return; }
+                    s.WeatherSweep = true;
+                },
+                () => { if (Settings() is { } s) s.WeatherSweep = false; })));
         }
         features.AddRange(steps.Where(s => only == null || only.Contains(s.Step)).Select(s => s.Feature));
         return new GrassBench(grass, Probe(features, seconds), shaftsOn);
@@ -395,6 +404,9 @@ public sealed class GrassBench
         if (bench.Results.FirstOrDefault(r => r.Name == AtmoLutsName) is { } luts)
             text += string.Format(inv, "\natmosphere LUT rebuild every frame (not part of the grass cost): {0:0.000} (frame with it {1:0.000})",
                 -luts.CostMs, bench.BaselineMs - luts.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == WeatherName) is { } weather)
+            text += string.Format(inv, "\nweather changing every frame (not part of the grass cost): {0:0.000} (frame with it {1:0.000})",
+                -weather.CostMs, bench.BaselineMs - weather.CostMs);
         if (airMs.Count > 0)
             text += string.Format(inv, "\natmosphere air LUTs (compute, per rebuild): {0:0.000} ({1} frames)", Median(airMs), airMs.Count);
         if (skyViewMs.Count > 0)

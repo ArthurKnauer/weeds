@@ -24,7 +24,7 @@ public sealed class AtmosphereLutKernels : IDisposable
     /// <summary>The clouds' height for the sky light at them (km): SunshineClouds3's <c>cloud_floor</c>, 2000 m.</summary>
     public const float CloudHeightKm = 2f;
     /// <summary>Bytes of the parameter block (five vec4).</summary>
-    public const int ParamBytes = 80;
+    public const int ParamBytes = 96;
 
     private readonly RenderingDevice _rd;
     private const int Passes = 5;
@@ -58,6 +58,7 @@ public sealed class AtmosphereLutKernels : IDisposable
         Write(b, 32, air.OzoneAbsorption.X, air.OzoneAbsorption.Y, air.OzoneAbsorption.Z, air.OzoneCenterKm);
         Write(b, 48, air.OzoneHalfWidthKm, air.GroundAlbedo, viewRadiusKm, sunCosZenith);
         Write(b, 64, solar.X, solar.Y, solar.Z, cloudHeightKm);
+        Write(b, 80, air.MieAbsorption.X, air.MieAbsorption.Y, air.MieAbsorption.Z, 0f);
         return b;
     }
 
@@ -277,7 +278,7 @@ public partial class AtmosphereLuts : Node
     {
         Vector3 ext = Atmosphere.Extinction(air, heightKm);
         float rayleigh = Atmosphere.Luminance(air.RayleighScattering) * Mathf.Exp(-heightKm / air.RayleighScaleHeight);
-        float mie = air.MieExtinction * Mathf.Exp(-heightKm / air.MieScaleHeight);
+        float mie = (air.MieExtinction + Atmosphere.Luminance(air.MieAbsorption)) * Mathf.Exp(-heightKm / air.MieScaleHeight);
         float h = (rayleigh * air.RayleighScaleHeight + mie * air.MieScaleHeight) / Mathf.Max(rayleigh + mie, 1e-9f);
         return (ext, h);
     }
@@ -349,6 +350,8 @@ public partial class AtmosphereLuts : Node
 
     /// <summary>Unit direction toward the sun (also below the horizon: twilight).</summary>
     public Vector3 SunDirection { get; set; } = Vector3.Up;
+    /// <summary>The valley mist (<see cref="AtmosphereLook.Mist"/>): ceiling km (world height), extinction km⁻¹; y 0 is none.</summary>
+    public Vector2 Mist { get; set; }
     /// <summary>The look's artistic tint on the sky's in-scatter (never the sun).</summary>
     public Color Tint { get; set; } = Colors.White;
     /// <summary>Rebuilds the air LUTs every frame (the bench step <c>atmoluts</c> measures their cost).</summary>
@@ -425,8 +428,7 @@ public partial class AtmosphereLuts : Node
         var view = new Projection(new Transform3D(camera.GlobalBasis.Orthonormalized().Inverse(), Vector3.Zero));
         Projection viewProj = camera.GetCameraProjection() * view;
         RenderingServer.GlobalShaderParameterSet(AerialViewProjGlobal, viewProj);
-        Godot.Environment? env = camera.GetWorld3D()?.Environment;
-        Vector2 mist = env is { FogEnabled: true } ? MistOf(env.FogHeight, env.FogHeightDensity) : Vector2.Zero;
+        Vector2 mist = Mist;
         bool shadows = AerialShadows && CloudShadows.Active;
         return AtmosphereLutKernels.AerialBlock(viewProj.Inverse(), sun, AerialMaxKm, camera.GlobalPosition, AerialMargin, mist,
             AtmosphereLutKernels.CloudHeightKm, shadows, CloudShadows.RowXValue, CloudShadows.RowYValue,

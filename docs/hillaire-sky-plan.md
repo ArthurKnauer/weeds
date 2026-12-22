@@ -466,7 +466,7 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
   up to 69/255 in the band past the ring) but not at eye height (≤ 1/255): the screen-space shafts stay.
   Cost +0.029 ms (est. 0.02).
 
-## Step 9: Weather parameters (agent E)
+## Step 9: Weather parameters (agent E) — done
 
 - **Change** `Presets.cs` / `SceneSettings.cs`: `Turbidity`, `Humidity`, `Ozone`,
   `SmokeTint`, `Tint` and the mist as F7 tuning values. A preset change interpolates over
@@ -479,8 +479,25 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
 - **Screenshots:** noon and golden at turbidity 2 / 6, humidity 0.2 / 0.8, smoke.
 - **Done when** the presets differ visibly and only through these parameters, and changes
   at run time are smooth.
+- **As built (2026-12-22), deviations** (docs/visual/2026-12-22-hillaire-weather/notes.md):
+  - `AtmosphereLook` gained `SmokeTint` (the aerosol's albedo per channel), `MistHeight` (m, world) and
+    `MistDensity` (km⁻¹) as init properties. Smoke is extra Mie absorption σs·(1/albedo − 1) per channel
+    (`AtmosphereParams.MieAbsorption`, a sixth vec4 in the LUTs' block, `mie_absorption` in `AtmoAir`),
+    in the C# model too (GPU transmittance parity with smoke ≤ 0.5 % above 1e-4).
+  - The mist comes from the look (`AtmosphereLuts.Mist`), no longer from the environment's height fog.
+    While a look has no mist and the old valley-mist toggle is on, the toggle's density still drives it
+    (`SceneSettings.MistFor`), so the toggle keeps working in both skies.
+  - `SceneSettings.Weather` (0 = the lighting preset's own look, then `WeatherPreset.All`: Clear, Hazy
+    summer, Humid morning, Smoky; `-- --weather=smoky`) and F7 Sky > Weather (turbidity, humidity,
+    ozone, smoke, tint, mist ceiling/density; they edit the target look, defaults from the weather).
+    Golden hour keeps the default look (turbidity 2, humidity 0.3); Morning has 1.8 / 0.5 (dew).
+  - Blend: `AtmosphereBlend` (pure, tested), smoothstep over 3 s from wherever the air is, on unscaled
+    time; at once while the scene starts (command line, screenshots) and in the old sky.
+  - **No amortisation:** the air LUTs are rebuilt every frame of a blend, not every 4th: a change of
+    weather every frame (bench step `weather`, turbidity swinging 2 → 6 → 2) costs 0.068 ms, of which
+    0.031 the air LUTs; the rest is the sky's radiance cubemap and the CPU sun. Only during the 3 s.
 
-## Step 10: Exposure over the day (agent E)
+## Step 10: Exposure over the day (agent E) — done
 
 - **Add** `scripts/DayExposure.cs`: EV = f(sun elevation), a deterministic
   curve (a table over −6°…90°, interpolated) on `CameraAttributesPractical`.
@@ -490,6 +507,16 @@ performance-relevant also get the `docs/perf/` before/after pair (CLAUDE.md).
 - **Bench:** none (no GPU work). **Screenshots:** the five poses plus civil twilight
   (`--sun=20.3,6,48`), fixed vs auto.
 - **Done when** noon and sunset read equally bright to the eye and twilight is not black.
+- **As built (2026-12-22), deviations** (docs/visual/2026-12-22-hillaire-weather/notes.md):
+  - `scripts/DayExposure.cs`: a piecewise-linear table, multiplier 1.1 above 40°, 1.25 at 20°, 1.7 at
+    8°, 2.5 at 2°, 3.2 at 0°, 5 at −3…−6°, then **back down to 1.3 at −12°**: not monotonic past
+    civil twilight, because the night is lit by the hand-tuned moon (tuned at exposure 1), which 3×
+    turned into daylight. Monotonic on either side of −3° (unit test).
+  - Applied as a `CameraAttributesPractical.ExposureMultiplier` on the WorldEnvironment in the Hillaire
+    sky only (the old sky gets the scene's own attributes back, none). `--exposure=curve|fixed|auto|<x>`;
+    `auto` is Godot's auto exposure (speed 4), for comparison only.
+  - Aim "noon and sunset equally bright" was relaxed to the brief's "golden and sunset darker than noon
+    but readable": linear mean noon 0.194, golden 0.176, sunset 0.078, twilight 0.015 (old 0.199 / 0.227 / 0.188 / 0.087). Twilight is dark (the physical sky at −4° is dim); moonlit clouds there show red-brown cut-outs (not from this step, see notes).
 
 ---
 

@@ -401,6 +401,10 @@ public partial class AtmosphereLuts : Node
     /// <summary>The latest sky light read back (null while disabled or before the first read).</summary>
     public static AtmosphereSkyLight? SkyLight { get; private set; }
 
+    /// <summary><see cref="SkyLight"/> without the starlight: what the air itself scatters toward the eye, the far clouds' haze
+    /// (with it they glowed against a horizon where the drawn sky has none left).</summary>
+    public static AtmosphereSkyLight? AirLight { get; private set; }
+
     /// <summary>The sun's colour at the clouds' height over its colour at the camera, T(cloud) / T(camera)
     /// (the clouds see a less reddened sun; the light's colour × energy is the camera's).</summary>
     public static Vector3 CloudSunTint { get; private set; } = Vector3.One;
@@ -427,7 +431,7 @@ public partial class AtmosphereLuts : Node
                 _airDirty = true;
             if (!value)
             {
-                SkyLight = null;
+                SkyLight = AirLight = null;
                 CurrentFallback = null;
                 RenderingServer.GlobalShaderParameterSet(AerialParamsGlobal, Vector4.Zero);
                 _ambientRaw = null;
@@ -596,7 +600,9 @@ public partial class AtmosphereLuts : Node
         float[]? raw = Volatile.Read(ref _ambientRaw);
         if (raw == null)
             return;
-        AtmosphereSkyLight light = AtmosphereSkyLight.FromTexels(raw).Plus(StarlightRadiance);
+        AtmosphereSkyLight air = AtmosphereSkyLight.FromTexels(raw);
+        AirLight = air;
+        AtmosphereSkyLight light = air.Plus(StarlightRadiance);
         SkyLight = light;
         var (zenith, horizon, sunset, falloff) = light.Gradient();
         SetGlobal(ZenithGlobal, zenith);

@@ -448,7 +448,7 @@ public sealed class VolumetricClouds3
     /// gives the switch and the light's direction.</summary>
     private void UpdateHaze()
     {
-        if (AtmosphereLuts.CurrentFallback is not { } air || AtmosphereLuts.SkyLight is not { } light)
+        if (AtmosphereLuts.CurrentFallback is not { } air || AtmosphereLuts.AirLight is not { } light)
             return;
         _haze ??= new float[24];
         _hazeNext ??= new float[24];

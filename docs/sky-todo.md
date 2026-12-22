@@ -101,8 +101,10 @@ against today's look, unit tests where there is logic.
    addon's reflection clouds are unused. Moonlit haze stays under "Night sky, rest".*
 6. [x] **Main menu cloud controls** below time of day and wind: cloud
    coverage and cloud seed. *Done 2026-12-22: World tab sliders, `--cloud-coverage=`, `--cloud-seed=`, F7 `meadow.seed`; docs/visual/2026-12-22-cloud-controls.*
-7. [ ] **Clouds evolve with the wind** (not only drift): research what
-   SunshineClouds3 and Tailfin do, then build.
+7. [x] **Clouds evolve with the wind** (not only drift): research what
+   SunshineClouds3 and Tailfin do, then build. *Done: second coverage read
+   + Tailfin's shear/lift flow, `meadow.evolution` (on), +0.11 ms
+   (`docs/perf/2026-12-22-clouds3-evolution/`).*
 8. [ ] **In-world volumetric sun shafts through the clouds** (crepuscular
    rays: huge lit columns of air under broken cloud). Research first:
    why the aerial-perspective cloud shadows (step 8) are invisible at eye

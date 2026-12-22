@@ -162,12 +162,31 @@ float lifted_ceiling(int index) {
 #define LAYER_CEILING(index) cloud_layers.layers[index].cloud_ceiling
 #endif
 
+// Meadow patch (evolution): the second coverage read's fixed rotation (37 degrees, so its pattern is not the first's
+// shifted) and the coverage noise's mean (CoverageNoise.tres, measured 0.477, sd 0.158).
+#define EVOLUTION_COS 0.79864
+#define EVOLUTION_SIN 0.60181
+#define COVERAGE_MEAN 0.477
+
 // Cloud density (0..1) of one layer at p inside it (height = planet_height(p)), with the effectors' added_coverage.
 // apply_curl warps p by the curl noise (view samples only, as SunshineClouds2).
 float sample_layer_density(vec3 p, float height, int index, bool apply_curl, float added_coverage, out float dimensional_profile, out float height_fraction,
 		out float coverage) {
 	CloudLayer layer = cloud_layers.layers[index];
 	height_fraction = clamp((height - layer.cloud_floor) / (layer.cloud_ceiling - layer.cloud_floor), 0.0, 1.0);
+	// Meadow patch (evolution): Tailfin's analytic flow (cloud-motion.ts, cloudDisplacement) moves the sample point,
+	// no texture read: the tops lean downwind (shear ~ h^2) and the clouds swell and sink in slow ~6.5 km cells
+	// (lift ~ 4h(1-h), 0 at floor and ceiling, so the profile stays inside the layer). The cells ride with the base
+	// noise (and the seed). Linear in the uniform, which changes slowly, so the history still reprojects.
+	if (layer.evolution_flow.xyz != vec3(0.0)) {
+		vec2 q = p.xz - layer.noise_offset.xz;
+		float cells = sin(dot(q, vec2(8.2e-4, 4.1e-4)) + layer.evolution_flow.w)
+				* cos(dot(q, vec2(-2.9e-4, 9.5e-4)) - 0.7 * layer.evolution_flow.w);
+		float lift = layer.evolution_flow.z * 4.0 * height_fraction * (1.0 - height_fraction) * cells;
+		vec2 shear = layer.evolution_flow.xy * (height_fraction * height_fraction);
+		p -= vec3(shear.x, lift, shear.y);
+		height_fraction = clamp(height_fraction - lift / (layer.cloud_ceiling - layer.cloud_floor), 0.0, 1.0);
+	}
 	vec2 profile_uv = vec2((height_fraction * (profile_size.x - 1.0) + 0.5) / profile_size.x, (float(index) + 0.5) / profile_size.y);
 	vec4 profile = textureLod(profile_texture, profile_uv, 0.0);
 	// cloud_coverage pushes the coverage noise: 1 = full, 0.5 = noise as is, 0 = none. coverage_noise_strength blends
@@ -175,6 +194,18 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 	coverage = layer.cloud_coverage;
 	if (layer.coverage_noise_strength != 1.0) {
 		float coverage_noise = textureLod(coverage_texture, (p.xz - layer.coverage_noise_offset) / layer.coverage_noise_scale, 0.0).r;
+		// Meadow patch (evolution): a second read of the coverage noise, rotated and drifting at another speed, adds
+		// to the first's deviation: whole clouds form where the two line up and fade where they part (over tens of
+		// minutes), while the base noise stays locked to the first read (no boiling). Normalised so the mean and
+		// spread stay those of one read: cloud_coverage means what it did.
+		float evolution = layer.evolution_coverage.w;
+		if (evolution > 0.0) {
+			// In a rotated frame, where the driver wraps its offset (SunshineClouds3Driver._evolution_frame).
+			vec2 r = vec2(p.x * EVOLUTION_COS - p.z * EVOLUTION_SIN, p.x * EVOLUTION_SIN + p.z * EVOLUTION_COS) - layer.evolution_coverage.xy;
+			float second = textureLod(coverage_texture, r / layer.evolution_coverage.z, 0.0).r;
+			coverage_noise = COVERAGE_MEAN + ((coverage_noise - COVERAGE_MEAN) + evolution * (second - COVERAGE_MEAN))
+					* inversesqrt(1.0 + evolution * evolution);
+		}
 		coverage = mix(clamp(coverage_noise + 2.0 * layer.cloud_coverage - 1.0, 0.0, 1.0), layer.cloud_coverage, layer.coverage_noise_strength);
 	}
 	coverage = clamp(coverage + added_coverage, 0.0, 1.0);

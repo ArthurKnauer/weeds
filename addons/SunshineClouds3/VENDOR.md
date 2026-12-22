@@ -144,3 +144,18 @@ Each is marked "Meadow patch" in the code.
   clear `prev_view_projections` and render its meadow shadow map anew (`shadow_keys_ready = 0`) on its
   next render, so a jump of the noise offsets doesn't reproject the old clouds. File: `SunshineClouds3.gd`
   (`ViewportState.history_reset`).
+- **Evolution** (2026-12-22, `docs/perf/2026-12-22-clouds3-evolution/`, research in
+  `docs/clouds3-evolution.md`). Clouds form, fade and deform, not only drift. (1) A second read of the
+  coverage noise, in a frame rotated 37° with a 0.83× tile, drifting at `evolution_wind_speed` (600) and
+  `evolution_angle` (40°) off the wind, adds `evolution_strength` × its deviation to the first's,
+  normalised by 1/sqrt(1 + s²) around the noise's mean (0.477), so the mean and spread of the coverage
+  (and what `cloud_coverage` means) stay the same; the base noise stays locked to the first read.
+  (2) Tailfin's analytic flow (`cloud-motion.ts`): the sample point moves by a downwind shear ∝ h²
+  (`evolution_shear` m at the ceiling) and a lift ∝ 4h(1-h) in ~6.5 km sin·cos cells riding with the base
+  noise (`evolution_lift` m), no texture read; their amounts breathe on a clock of metres drifted. All
+  0 = upstream (the defaults here; ours are set by `scripts/VolumetricClouds3.cs`). The driver's wind
+  step is factored into `_move_layers()`, and `advance(seconds, aligned)` jumps the cloud time (the game's
+  `--cloud-time`). Files: `Compute/SunshineClouds3Raymarch.glsl` (`sample_layer_density()`,
+  `EVOLUTION_*`, `COVERAGE_MEAN`), `Compute/SunshineClouds3Common.glslinc` (`CloudLayer` 112 → 144
+  bytes: `evolution_coverage`, `evolution_flow`), `Resources/CloudLayer.gd` (Evolution group),
+  `SunshineClouds3Driver.gd`, `SunshineClouds3.gd` (`LAYER_BYTES`, the encoding). +0.11 ms.

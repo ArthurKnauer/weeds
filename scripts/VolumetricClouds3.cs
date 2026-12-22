@@ -76,7 +76,20 @@ public sealed class VolumetricClouds3
         ["raymarch_resolution"] = 1,
         ["max_steps"] = 400,
         [LightPrefix + "shadow_samples"] = 3,
+        // Evolution (meadow.evolution, docs/clouds3-evolution.md): a second coverage read at 0.6x the drift,
+        // 40 degrees off the wind, reshapes the coverage as much as the first (clouds form and fade over
+        // ~15-30 min); the tops lean up to 600 m downwind and the clouds swell and sink up to 300 m in
+        // ~6.5 km cells (Tailfin's flow).
+        [LayerPrefix + "evolution_strength"] = 1f,
+        [LayerPrefix + "evolution_wind_speed"] = 600f,
+        [LayerPrefix + "evolution_angle"] = 40f,
+        [LayerPrefix + "evolution_shear"] = 600f,
+        [LayerPrefix + "evolution_lift"] = 300f,
     };
+
+    /// <summary>The layer settings <see cref="Evolution"/> switches off (to 0) without changing them.</summary>
+    private static readonly string[] EvolutionAmounts =
+        [LayerPrefix + "evolution_strength", LayerPrefix + "evolution_shear", LayerPrefix + "evolution_lift"];
 
     /// <summary>The clouds' drift speed in m/s along our wind's direction (<c>meadow.drift_speed</c>;
     /// real cumulus drift at about 5-15 m/s). Negative: the addon's own wind_direction and wind_scale
@@ -183,6 +196,28 @@ public sealed class VolumetricClouds3
         }
     }
     private bool _curvature = true;
+
+    /// <summary>The clouds evolve (<c>meadow.evolution</c>): whole clouds form and fade, lean and swell
+    /// as they drift (the addon's Evolution settings, <c>layer.evolution_*</c>, Meadow patch). Off: they
+    /// only drift, as upstream.</summary>
+    public bool Evolution
+    {
+        get => _evolution;
+        set
+        {
+            _evolution = value;
+            if (_driver != null)
+                foreach (string key in EvolutionAmounts)
+                    Apply(key, Setting(key));
+        }
+    }
+    private bool _evolution = true;
+
+    /// <summary>Moves the clouds' time ahead by <paramref name="seconds"/> at the current drift on the
+    /// next frame (<c>--cloud-time=</c>): a later sky, the same every run. <paramref name="aligned"/>
+    /// moves the whole field back by the drift, so only what changes besides it shows
+    /// (<c>--cloud-time-aligned</c>).</summary>
+    public void Advance(float seconds, bool aligned) => _driver?.Call("advance", seconds, aligned);
     private static readonly StringName CurvatureName = "curvature";
     private const string ScreenSpaceShadowStrength = "screen_space_shadow_strength";
 
@@ -243,7 +278,8 @@ public sealed class VolumetricClouds3
             case "turn_interlace": TurnInterlaceValue = value.AsInt32(); break;
             case "curvature": Curvature = value.AsBool(); break;
             case "seed": Seed = value.AsInt32(); break;
-            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace, curvature, seed)."); break;
+            case "evolution": Evolution = value.AsBool(); break;
+            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace, curvature, seed, evolution)."); break;
         }
     }
 
@@ -251,7 +287,7 @@ public sealed class VolumetricClouds3
     private static readonly Dictionary<string, Variant> OurSettingDefaults = new()
     {
         ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = 8f, ["shadows"] = true,
-        ["turn_interlace"] = 0, ["curvature"] = true, ["seed"] = 0,
+        ["turn_interlace"] = 0, ["curvature"] = true, ["seed"] = 0, ["evolution"] = true,
     };
 
     /// <summary>A setting's current value, by key as in <see cref="Set"/>: as set, else its default.</summary>
@@ -268,6 +304,7 @@ public sealed class VolumetricClouds3
                 "turn_interlace" => TurnInterlaceValue,
                 "curvature" => Curvature,
                 "seed" => Seed,
+                "evolution" => Evolution,
                 _ => default,
             };
         return _settings.TryGetValue(key, out Variant value) ? value : Default(key);
@@ -542,7 +579,11 @@ public sealed class VolumetricClouds3
     private void Apply(string key, Variant value)
     {
         if (key.StartsWith(LayerPrefix))
+        {
+            if (!_evolution && Array.IndexOf(EvolutionAmounts, key) >= 0)
+                value = 0f;
             ((Resource)_effect!.Get("layers").AsGodotArray()[0]).Set(key[LayerPrefix.Length..], value);
+        }
         else if (key.StartsWith(LightPrefix))
             _lightSettings!.Set(key[LightPrefix.Length..], value);
         else if (key.StartsWith(DriverPrefix))

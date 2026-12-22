@@ -71,6 +71,26 @@ class_name CloudLayer
 @export var detail_wind_speed : float = 250.0
 @export var curl_wind_speed : float = 500.0
 
+# Meadow patch (evolution): clouds form, fade and deform, not only drift. All 0 = upstream.
+@export_group("Evolution")
+## How much a second read of the coverage noise (rotated, drifting at [member evolution_wind_speed]) reshapes the
+## coverage: whole clouds form and fade over tens of minutes. Mean and spread of the coverage stay the same. 0 = off.
+@export_range(0.0, 2.0, 0.01) var evolution_strength : float = 0.0
+## World units/s the second coverage read moves at, at full wind (as the speeds under Wind).
+@export var evolution_wind_speed : float = 600.0
+## Its direction from the wind's, degrees.
+@export_range(-180.0, 180.0, 0.1, "suffix:°") var evolution_angle : float = 40.0
+## Tailfin's flow: how far the tops lean downwind (at the ceiling, h^2 below), breathing slowly with the drift.
+@export_range(0.0, 5000.0, 1.0, "or_greater", "suffix:m") var evolution_shear : float = 0.0
+## Tailfin's flow: how far the clouds swell and sink in slow cells (mid-layer; keep under a quarter of the layer).
+@export_range(0.0, 2000.0, 1.0, "or_greater", "suffix:m") var evolution_lift : float = 0.0
+
+# Meadow patch (evolution), set by SunshineClouds3Driver: the second coverage read's offset (in its rotated frame), and
+# the flow clock (metres the base noise has drifted).
+var evolution_offset : Vector2 = Vector2.ZERO
+var evolution_drift : float = 0.0
+var evolution_direction : Vector2 = Vector2.RIGHT
+
 # Wind offsets: noise positions set by SunshineClouds3Driver (sampled at position - offset), and noise_offset when the effect last drew, for reprojection.
 var noise_offset : Vector3 = Vector3.ZERO
 var detail_noise_offset : Vector3 = Vector3.ZERO

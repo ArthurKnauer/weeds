@@ -70,11 +70,28 @@ public partial class Clouds : Node
             else
                 GD.PushWarning($"Clouds: '--cloud-seed={seed}' is no whole number (0 to {VolumetricClouds3.MaxSeed}).");
         }
+        if (CommandLine.Value("--cloud-time") is string time)
+        {
+            if (float.TryParse(time, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float t))
+                _advance = t;
+            else
+                GD.PushWarning($"Clouds: '--cloud-time={time}' is no number (seconds).");
+        }
         Apply();
     }
 
+    /// <summary>`--cloud-time=<s>`: the clouds start this many seconds of drift later (deterministic
+    /// stills of a later sky); applied on the first frame they are shown. `--cloud-time-aligned` moves
+    /// the field back by the drift (docs/perf/2026-12-22-clouds3-evolution).</summary>
+    private float _advance;
+
     public override void _Process(double delta)
     {
+        if (_shown && _advance != 0f && _volumetric3.Created)
+        {
+            _volumetric3.Advance(_advance, CommandLine.Has("--cloud-time-aligned"));
+            _advance = 0f;
+        }
         if (_shown)
             _volumetric3.Update(SunEnergyMultiplier(), CanopyShadow?.SunColor ?? Sun.LightColor, CanopyShadow?.TotalEnergy ?? Sun.LightEnergy, (float)delta);
     }

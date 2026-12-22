@@ -38,7 +38,7 @@ const HEIGHTMAP_VERSIONS : Array[StringName] = [&"raymarch_heightmap", &"raymarc
 
 ## Can be changed but you will have to acocunt for it in the SunshineClouds3Common.glslinc
 const MAX_LAYERS := 8 
-const LAYER_BYTES := 112
+const LAYER_BYTES := 144 # Meadow patch (evolution): was 112
 
 
 ## Can be changed but update raymarch.glsl
@@ -2179,6 +2179,20 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			layers_bytes.encode_float(offset + 92, layer.detail_power)
 			layers_bytes.encode_float(offset + 96, layer.curl_strength * cloud_scale)
 			layers_bytes.encode_float(offset + 100, layer.density * density / cloud_scale)
+			# Meadow patch (evolution): the second coverage read and Tailfin's flow (cloud-motion.ts), on a clock of
+			# metres drifted: the shear breathes over 9.6 km (20 min at 8 m/s), the lift with two incommensurate
+			# periods (5.6 and 8.8 km), the cells' phase over 12 km.
+			var drift := layer.evolution_drift
+			layers_bytes.encode_float(offset + 112, layer.evolution_offset.x)
+			layers_bytes.encode_float(offset + 116, layer.evolution_offset.y)
+			layers_bytes.encode_float(offset + 120, layer.coverage_noise_scale * cloud_scale * SunshineClouds3Driver.EVOLUTION_TILE)
+			layers_bytes.encode_float(offset + 124, layer.evolution_strength)
+			var shear := layer.evolution_direction * layer.evolution_shear * cloud_scale * (0.75 + 0.25 * sin(TAU * drift / 9600.0))
+			layers_bytes.encode_float(offset + 128, shear.x)
+			layers_bytes.encode_float(offset + 132, shear.y)
+			layers_bytes.encode_float(offset + 136, layer.evolution_lift * cloud_scale
+				* (0.6 + 0.4 * 0.5 * (sin(TAU * drift / 5600.0) + sin(TAU * drift / 8800.0 + 1.3))))
+			layers_bytes.encode_float(offset + 140, fmod(TAU * drift / 12000.0, TAU * 1000.0))
 		if layer_count > 0:
 			rd.buffer_update(layers_buffer, 0, layer_count * LAYER_BYTES, layers_bytes)
 		if lifted:

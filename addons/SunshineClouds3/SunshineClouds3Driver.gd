@@ -315,17 +315,50 @@ func _process(delta : float) -> void:
 	wind_direction_cur = wind_direction_cur.move_toward(wind_direction, delta * transition_speed)
 	wind_scale_cur = move_toward(wind_scale_cur, clampf(wind_scale * 0.05, 0.0, 1.0), delta * transition_speed)
 	var wind_speed := 0.0 if (!iterate_wind_in_editor && Engine.is_editor_hint()) || (!iterate_wind_in_game && !Engine.is_editor_hint()) else wind_scale_cur
+	_move_layers(wind_direction_cur, delta * wind_speed)
+	# Meadow patch (evolution): advance() jumps ahead at the target wind.
+	if _pending_advance != 0.0:
+		var wind_time := _pending_advance * clampf(wind_scale * 0.05, 0.0, 1.0)
+		var layer : CloudLayer = clouds_resource.layers[0] if !clouds_resource.layers.is_empty() else null
+		# Aligned: minus the base noise's drift, so the sky stays where it was and only what changes shows.
+		var back := -wind_direction * wind_time * clouds_resource.cloud_scale * layer.base_wind_speed if _advance_aligned && layer else Vector3.ZERO
+		_move_layers(wind_direction, wind_time, back)
+		_pending_advance = 0.0
+
+
+# Meadow patch (evolution): moves the cloud time ahead by seconds at the target wind on the next frame (deterministic
+# stills of a later sky: --cloud-time).
+# aligned: the whole field is moved back by the base noise's drift (comparisons of what changes besides the drift).
+var _pending_advance := 0.0
+var _advance_aligned := false
+func advance(seconds : float, aligned : bool = false) -> void:
+	_pending_advance += seconds
+	_advance_aligned = aligned
+
+
+## Moves each layer's noises by the wind direction times wind_time (seconds times the wind scale), then re-bases them
+## on origin_offset. Meadow patch (evolution): factored out of _process, plus the evolution offset and flow clock.
+func _move_layers(direction : Vector3, wind_time : float, shift := Vector3.ZERO) -> void:
 	var scale := clouds_resource.cloud_scale
-	var wind := wind_direction_cur * delta * wind_speed * scale
+	var wind := direction * wind_time * scale
+	var prev_origin := prev_origin_offset - shift
 	for layer in clouds_resource.layers:
 		if layer == null:
 			continue
-		layer.coverage_noise_offset = origin_offset + _wrap(layer.coverage_noise_offset - prev_origin_offset + wind * layer.coverage_wind_speed,
+		# The second coverage read lives in a frame rotated as the raymarch reads it (_evolution_frame), so its
+		# offset wraps by whole tiles there, without a jump.
+		var evolution_wind := wind.rotated(Vector3.UP, -deg_to_rad(layer.evolution_angle)) * layer.evolution_wind_speed
+		layer.evolution_offset = _evolution_frame(origin_offset) + _wrap2(layer.evolution_offset
+			- _evolution_frame(prev_origin) + _evolution_frame(evolution_wind), layer.coverage_noise_scale * scale * EVOLUTION_TILE)
+		layer.evolution_drift = fmod(layer.evolution_drift + wind.length() * layer.base_wind_speed, 1.0e7)
+		if direction.x != 0.0 || direction.z != 0.0:
+			layer.evolution_direction = Vector2(direction.x, direction.z).normalized()
+		layer.coverage_noise_offset = origin_offset + _wrap(layer.coverage_noise_offset - prev_origin + wind * layer.coverage_wind_speed,
 			layer.coverage_noise_scale * scale)
-		layer.noise_offset = origin_offset + _wrap(layer.noise_offset - prev_origin_offset + wind * layer.base_wind_speed, layer.noise_scale * scale)
-		layer.detail_noise_offset = origin_offset + _wrap(layer.detail_noise_offset - prev_origin_offset
-			+ (wind * layer.detail_wind_speed + Vector3.UP * absf(layer.detail_wind_speed) * delta * wind_speed * scale), layer.detail_noise_scale * scale)
-		layer.curl_noise_offset = origin_offset + _wrap(layer.curl_noise_offset - prev_origin_offset + wind * layer.curl_wind_speed,
+		layer.noise_offset = origin_offset + _wrap(layer.noise_offset - prev_origin + wind * layer.base_wind_speed, layer.noise_scale * scale)
+		layer.detail_noise_offset = origin_offset + _wrap(layer.detail_noise_offset - prev_origin
+			+ (wind * layer.detail_wind_speed + Vector3.UP * absf(layer.detail_wind_speed) * wind_time * scale), layer.detail_noise_scale * scale)
+		layer.curl_noise_offset = origin_offset + _wrap(layer.curl_noise_offset - prev_origin + wind * layer.curl_wind_speed,
 			layer.curl_noise_scale * scale)
 	prev_origin_offset = origin_offset
 
@@ -534,6 +567,21 @@ func _take_projector_off(light : DirectionalLight3D) -> void:
 
 func _is_cloud_projector(texture : Texture2D) -> bool:
 	return texture != null && (texture == _shadow_projector || texture.has_meta(PROJECTOR_META))
+
+
+# Meadow patch (evolution): the second coverage read's rotation (37 degrees; EVOLUTION_COS / _SIN in the raymarch) and
+# tile (times the coverage tile, so the two patterns don't repeat together).
+const EVOLUTION_COS := 0.79864
+const EVOLUTION_SIN := 0.60181
+const EVOLUTION_TILE := 0.83
+
+## A world XZ position in the second coverage read's rotated frame.
+static func _evolution_frame(position : Vector3) -> Vector2:
+	return Vector2(position.x * EVOLUTION_COS - position.z * EVOLUTION_SIN, position.x * EVOLUTION_SIN + position.z * EVOLUTION_COS)
+
+
+func _wrap2(position : Vector2, tile_size : float) -> Vector2:
+	return Vector2(fposmod(position.x, tile_size), fposmod(position.y, tile_size))
 
 
 func _wrap(position : Vector3, tile_size : float) -> Vector3:

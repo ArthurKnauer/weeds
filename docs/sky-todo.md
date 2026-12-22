@@ -154,13 +154,19 @@ against today's look, unit tests where there is logic.
   0.055 ms, no hitch, but it steps every 8 frames in a fast day; days under 10 min switch to realtime @256
   (0.15 ms). Pops at dusk fixed: the grass fuzz's sunset glow and the sun shafts followed the light (sun→moon
   switch), shafts cut hard at 0°. Default image identical.*
-- [ ] **Twilight and night lighting of the meadow**: after sunset the sky
+- [x] **Twilight and night lighting of the meadow**: after sunset the sky
   is the only light; check the grass's translucency, sheen and glints
   degrade sensibly (they assume a sun). Belt of Venus and the Earth's
   shadow should come from the LUT; check.
-- [ ] **Shadows at low sun**: long shadows near sunrise and sunset stretch
+  *Checked 2026-12-22 (docs/visual/2026-12-22-twilight-low-sun): every grass term follows the one light
+  (sun or moon) at its energy, the switch is smooth, the Belt of Venus and a ~3° Earth's shadow show.
+  Open: dusk brightness rises again into nautical twilight (exposure Curve and pre-exposure both
+  compensate), gold low moonlight (Purkinje), black ground under a low moon (moonlit sky ambient).*
+- [x] **Shadows at low sun**: long shadows near sunrise and sunset stretch
   the shadow map; check the canopy shadow and blade shadows, fade them as
   the sun sets.
+  *Checked 2026-12-22: no acne or cut-off at 2.5° sun (stills), canopy shadow depth-based; shadows fade
+  with the sun's energy, no pop at the sun→moon switch (docs/visual/2026-12-22-twilight-low-sun).*
 - [x] **Night sky**: stars (a catalogue texture, rotating with
   latitude and time), the moon with its phase and as the light (done in 1b item 4).
 - [ ] **Night sky, rest**: the Purkinje blue shift (Jensen 2001); the moon in the

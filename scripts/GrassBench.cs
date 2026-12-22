@@ -81,6 +81,7 @@ public sealed class GrassBench
     private const string PurkinjeName = "Purkinje shift";
     private const string ApShadowName = "Aerial perspective cloud shadows";
     private const string WeatherName = "Weather changing every frame";
+    private const string AdaptationName = "Eye adaptation";
     private const string SunSweepName = "Sun moving every frame";
     /// <summary>The directional soft-shadow filter quality the breakdown's step drops to (the project uses 3, soft medium).</summary>
     private const RenderingServer.ShadowQuality LowShadowFilter = RenderingServer.ShadowQuality.SoftVeryLow;
@@ -91,12 +92,13 @@ public sealed class GrassBench
     /// `ring`,
     /// `atmoluts` (the physical sky's air LUTs rebuilt every frame), `aerial` (the physical sky's aerial
     /// perspective off: no haze), `apshadow` (its cloud shadows off) and `weather` (the physical
-    /// sky's air changing every frame: sun, air LUTs, sky light) and `sunsweep` (the sun moving every frame: the sky's radiance cubemap redrawn) run only when named.
+    /// sky's air changing every frame: sun, air LUTs, sky light) and `sunsweep` (the sun moving every frame: the sky's radiance cubemap redrawn)
+    /// and `adaptation` (eye adaptation on: off in benches) run only when named.
     /// </summary>
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "atmoluts", "aerial", "apshadow", "weather", "sunsweep", "purkinje" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "atmoluts", "aerial", "apshadow", "weather", "sunsweep", "purkinje", "adaptation" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -208,6 +210,14 @@ public sealed class GrassBench
                     s.SunSweep = true;
                 },
                 () => { if (Settings() is { } s) s.SunSweep = false; })));
+            // Switched on: off in benches (EyeAdaptation). Time stands still, so its gain does too; the metering runs all the same.
+            steps.Add(("adaptation", new GpuCostProbe.Feature(AdaptationName,
+                () =>
+                {
+                    if (Settings() is not { } s) { GD.PushWarning("GrassBench: no SceneSettings for the eye adaptation."); return; }
+                    s.EyeAdaptation = true;
+                },
+                () => { if (Settings() is { } s) s.EyeAdaptation = false; })));
         }
         features.AddRange(steps.Where(s => only == null || only.Contains(s.Step)).Select(s => s.Feature));
         return new GrassBench(grass, Probe(features, seconds), shaftsOn);
@@ -416,6 +426,9 @@ public sealed class GrassBench
             text += string.Format(inv, "\nsun moving every frame (not part of the grass cost): {0:0.000} (frame with it {1:0.000}, slowest {2:0.000}; still sun slowest {3:0.000})",
                 -sweep.CostMs, bench.BaselineMs - sweep.CostMs, bench.StepMaxima[step], bench.StepMaxima[0]);
         }
+        if (bench.Results.FirstOrDefault(r => r.Name == AdaptationName) is { } adaptation)
+            text += string.Format(inv, "\neye adaptation (not part of the grass cost): {0:0.000} (frame with it {1:0.000})",
+                -adaptation.CostMs, bench.BaselineMs - adaptation.CostMs);
         if (airMs.Count > 0)
             text += string.Format(inv, "\natmosphere air LUTs (compute, per rebuild): {0:0.000} ({1} frames)", Median(airMs), airMs.Count);
         if (skyViewMs.Count > 0)

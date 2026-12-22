@@ -151,6 +151,20 @@ public partial class SceneSettings : Node
     /// `-- --night-brightness=1.4`, F7.</summary>
     [Export(PropertyHint.Range, "0.25,4,0.05")] public float NightBrightness { get => _nightBrightness; set { _nightBrightness = Mathf.Clamp(value, 0.25f, 4f); ApplySun(); } }
     private float _nightBrightness = 1f;
+    /// <summary>The eye adapts to what the view shows, within <see cref="AdaptationRange"/> stops of the day's curve
+    /// (<see cref="Meadow.EyeAdaptation"/>). On in the game, off in runs that must repeat (benches, screenshots,
+    /// recordings, tests) unless `-- --eye-adaptation=on`. Only with the exposure <see cref="DayExposure.Mode.Curve"/>.</summary>
+    public bool EyeAdaptation { get => _eyeAdaptation; set { _eyeAdaptation = value; ApplySun(); } }
+    private bool _eyeAdaptation;
+    /// <summary>How far the eye adapts, in stops either way.</summary>
+    [Export(PropertyHint.Range, "0,2,0.05")] public float AdaptationRange { get => _adaptationRange; set { _adaptationRange = value; ApplySun(); } }
+    private float _adaptationRange = Meadow.EyeAdaptation.DefaultRange;
+    /// <summary>How fast it adapts; into the light it is faster than into the dark, as an eye.</summary>
+    [Export(PropertyHint.Range, "0.05,4,0.05")] public float AdaptationSpeed { get => _adaptationSpeed; set { _adaptationSpeed = value; ApplySun(); } }
+    private float _adaptationSpeed = Meadow.EyeAdaptation.DefaultSpeed;
+    /// <summary>A shading view shows values as they are: no adaptation while the camera has an environment of its own.</summary>
+    private bool _shadingView;
+    private int _frames;
     private CameraAttributes? _authoredAttributes;
     private CameraAttributesPractical? _dayAttributes;
 
@@ -249,6 +263,7 @@ public partial class SceneSettings : Node
             _moonAge = age;
         if (float.TryParse(CommandLine.Value("--night-brightness"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float nightBrightness))
             NightBrightness = nightBrightness;
+        _eyeAdaptation = CommandLine.Value("--eye-adaptation") is string adaptation ? adaptation != "off" : PlayerSettings.Persist;
         if (CommandLine.Value("--exposure") is string exposure)
         {
             if (float.TryParse(exposure, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float fixedExposure))
@@ -352,6 +367,13 @@ public partial class SceneSettings : Node
 
     public override void _Process(double delta)
     {
+        bool shadingView = GetViewport().GetCamera3D()?.Environment != null;
+        _frames++;
+        if (shadingView != _shadingView || _frames == Meadow.EyeAdaptation.WarmUpFrames)
+        {
+            _shadingView = shadingView;
+            ApplySun();
+        }
         // The day runs on the scaled step: T (GameTime.Frozen) stops it. ApplySun below or here, once.
         bool sunMoved = false;
         if (_dayLength > 0f)
@@ -468,7 +490,14 @@ public partial class SceneSettings : Node
         }
         _dayAttributes ??= new CameraAttributesPractical();
         bool auto = _exposure == DayExposure.Mode.Auto;
-        _dayAttributes.AutoExposureEnabled = auto;
+        bool adapt = _eyeAdaptation && _exposure == DayExposure.Mode.Curve && !_shadingView
+            && _frames >= Meadow.EyeAdaptation.WarmUpFrames;
+        if (adapt)
+        {
+            float elevation = DayExposure.Elevation(sun);
+            Meadow.EyeAdaptation.Apply(_dayAttributes, Meadow.EyeAdaptation.Key(elevation, _nightBrightness), _adaptationRange, _adaptationSpeed);
+        }
+        _dayAttributes.AutoExposureEnabled = auto || adapt;
         if (auto)
         {
             // Fast, so a screenshot a few seconds in shows where it settles.

@@ -49,9 +49,14 @@ public static class DayExposure
     /// scales the night (a taste setting, 1 the default), coming in between the horizon and <see cref="NightDeg"/>.</summary>
     public static float PreExposure(float elevationDeg, float nightBrightness = 1f) =>
         elevationDeg >= 0f ? 1f
-            : Interpolate(PreExposureTable, elevationDeg, true) * Mathf.Pow(nightBrightness, Mathf.Min(elevationDeg / NightDeg, 1f));
+            : Interpolate(PreExposureTable, elevationDeg, true) * NightGain(elevationDeg, nightBrightness);
 
-    private static float Interpolate((float ElevationDeg, float Value)[] table, float elevationDeg, bool log)
+    /// <summary><paramref name="nightBrightness"/>'s share at this height: 1 by day, all of it from <see cref="NightDeg"/> down.</summary>
+    internal static float NightGain(float elevationDeg, float nightBrightness) =>
+        Mathf.Pow(nightBrightness, Mathf.Clamp(elevationDeg / NightDeg, 0f, 1f));
+
+    /// <summary>The table's value at <paramref name="elevationDeg"/>, linear or log-linear between knots, flat outside.</summary>
+    internal static float Interpolate((float ElevationDeg, float Value)[] table, float elevationDeg, bool log)
     {
         if (elevationDeg <= table[0].ElevationDeg)
             return table[0].Value;

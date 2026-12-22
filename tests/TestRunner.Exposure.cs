@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Meadow.Tests;
@@ -109,5 +110,55 @@ public partial class TestRunner
         }
         Check(Mathf.Abs(DayExposure.PreExposure(-20f, 2f) / DayExposure.PreExposure(-20f) - 2f) < 1e-4f, "night brightness in full by night");
         Check(Mathf.IsEqualApprox(DayExposure.Elevation(SunAt(30f)), 30f), "elevation of a direction");
+    }
+
+    [Test("Eye adaptation: a level view is left alone, others move within the range, the way the engine reads the limits")]
+    private static void EyeAdaptationRange()
+    {
+        const float stops = 0.6f;
+        for (float e = -30f; e <= 70f; e += 5f)
+        {
+            float key = EyeAdaptation.Key(e);
+            Check(Mathf.IsEqualApprox(EyeAdaptation.SettledGain(key, key, stops), 1f), $"the key's own brightness must keep the curve's exposure at {e} deg");
+            Check(EyeAdaptation.SettledGain(key * 0.8f, key, stops) > 1f && EyeAdaptation.SettledGain(key * 1.2f, key, stops) < 1f, "darker views open, brighter ones close");
+            foreach (float mean in new[] { 0f, key / 100f, key * 100f })
+                Check(Mathf.Abs(Mathf.Log(EyeAdaptation.SettledGain(mean, key, stops)) / Mathf.Log(2f)) < stops + 1e-3f, $"out of range for a view of {mean}");
+
+            using var attributes = new CameraAttributesPractical();
+            EyeAdaptation.Apply(attributes, key, stops, 0.5f);
+            // Godot's own conversion (camera_attributes.cpp).
+            float min = attributes.AutoExposureMinSensitivity * (12.5f / 100f) / attributes.ExposureSensitivity;
+            float max = attributes.AutoExposureMaxSensitivity * (12.5f / 100f) / attributes.ExposureSensitivity;
+            Check(Mathf.Abs(attributes.AutoExposureScale / min / Mathf.Pow(2f, stops) - 1f) < 1e-3f
+                && Mathf.Abs(attributes.AutoExposureScale / max * Mathf.Pow(2f, stops) - 1f) < 1e-3f, $"limits {min}..{max} around {attributes.AutoExposureScale}");
+        }
+        Check(Mathf.IsEqualApprox(EyeAdaptation.Key(-20f, 2f), 2f * EyeAdaptation.Key(-20f)), "a brighter night is metered as one");
+    }
+
+    [Test("Eye adaptation: off in tests, on by its switch, only with the day's curve")]
+    private async Task EyeAdaptationSwitch()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        var settings = main.GetNode<SceneSettings>("SceneSettings");
+        AddChild(main);
+        try
+        {
+            for (int i = 0; i <= EyeAdaptation.WarmUpFrames; i++)
+                await NextFrame();
+            var env = main.GetNode<WorldEnvironment>("WorldEnvironment");
+            bool Adapts() => env.CameraAttributes is { AutoExposureEnabled: true };
+            Check(!settings.EyeAdaptation && !Adapts(), "off where runs must repeat");
+            float curve = env.CameraAttributes!.ExposureMultiplier;
+            settings.EyeAdaptation = true;
+            Check(Adapts() && env.CameraAttributes!.ExposureMultiplier == curve, "on: auto exposure around the curve's exposure");
+            settings.Exposure = DayExposure.Mode.Fixed;
+            Check(!Adapts(), "not with a fixed exposure");
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
     }
 }

@@ -189,6 +189,9 @@ against today's look, unit tests where there is logic.
   moonlit meadow; `--night-brightness=`, F7. Found: Godot 4.8 counts the camera's multiplier twice in the sky's
   ambient, and the clouds and the haze's in-scatter not at all (at sunset the clouds are 3.2x too dark against the
   sky). Left as is: a fix changes the day's look (the user's decision).*
+- [x] **Eye adaptation** *Done 2026-12-22 (same folder): Godot's auto exposure within ±0.6 stops of the day curve
+  (`EyeAdaptation`), 0.01 ms; off in benches, screenshots and tests (`--eye-adaptation=on`), Esc menu and F7.
+  Limits: its key is set for 1080 lines (Godot's metering skips part of the picture at other sizes).*
 - [ ] **Milky Way**.
   *Idea (2026-12-22, not built): when the moon's ground irradiance beats the sun's, dispatch the
   froxel pass with the moon's direction and irradiance (the moon's ParamBlock, as SkyViewMoon) instead

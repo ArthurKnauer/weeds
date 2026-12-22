@@ -327,7 +327,7 @@ public partial class TestRunner
     [Test("Player settings round-trip through a config file")]
     private static void PlayerSettingsRoundTrip()
     {
-        var saved = new PlayerSettings(Wind: 1.75f, MotionBlur: false, SunShafts: true, Fullscreen: true,
+        var saved = new PlayerSettings(Wind: 1.75f, MotionBlur: false, SunShafts: true, EyeAdaptation: false, Fullscreen: true,
             Msaa: "4×", ScreenAA: "SMAA", RenderScale: 1.5f, Sound: false, Volume: 0.4f, Sensitivity: 1.5f, HeadBob: false,
             CloudCoverage: 0.35f, CloudSeed: 42);
         var config = new ConfigFile();

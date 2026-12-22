@@ -53,7 +53,7 @@ public partial class SettingsMenu : Control
     private Label _timeOfDayValue = null!, _dayLengthValue = null!;
     private SpinBox _cloudSeed = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
-        _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _cloudShadows = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
+        _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _cloudShadows = null!, _eyeAdaptation = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
 
     public event Action<bool>? OpenChanged;
 
@@ -133,6 +133,7 @@ public partial class SettingsMenu : Control
         MotionBlur: MotionBlur.Visible,
         SunShafts: SunShafts.Visible,
         CloudShadows: Clouds.Volumetric3.MeadowShadows,
+        EyeAdaptation: Settings.EyeAdaptation,
         Fullscreen: AppCommands.IsFullscreen,
         Msaa: Antialiasing.MsaaModes[Antialiasing.MsaaIndex(GetViewport())].Name,
         ScreenAA: Antialiasing.ScreenModes[Antialiasing.ScreenIndex(GetViewport())].Name,
@@ -165,6 +166,9 @@ public partial class SettingsMenu : Control
             SunShafts.Visible = shafts;
         if (s.CloudShadows is bool cloudShadows)
             Clouds.Volumetric3.MeadowShadows = cloudShadows;
+        // An explicit flag wins over the saved choice.
+        if (s.EyeAdaptation is bool adaptation && CommandLine.Value("--eye-adaptation") == null)
+            Settings.EyeAdaptation = adaptation;
         if (s.Fullscreen is bool fullscreen && fullscreen != AppCommands.IsFullscreen)
             Trigger(InputActions.ToggleFullscreen);
         if (s.Msaa != null && Antialiasing.FindByName(s.Msaa, Array.ConvertAll(Antialiasing.MsaaModes, m => m.Name)) is >= 0 and int msaa)
@@ -222,6 +226,7 @@ public partial class SettingsMenu : Control
         _motionBlur.ButtonPressed = MotionBlur.Visible;
         _sunShafts.ButtonPressed = SunShafts.Visible;
         _cloudShadows.ButtonPressed = Clouds.Volumetric3.MeadowShadows;
+        _eyeAdaptation.ButtonPressed = Settings.EyeAdaptation;
         _volume.Value = Mathf.DbToLinear(AudioServer.GetBusVolumeDb(MasterBus));
         _sound.ButtonPressed = !AudioServer.IsBusMute(MasterBus);
         _sensitivity.Value = Player.MouseSensitivity / _baseSensitivity;
@@ -325,6 +330,7 @@ public partial class SettingsMenu : Control
         _motionBlur = AddCheck(graphics, "Motion blur", on => MotionBlur.Visible = on);
         _sunShafts = AddCheck(graphics, "Sun shafts (rays toward a low sun)", on => SunShafts.Visible = on);
         _cloudShadows = AddCheck(graphics, "Cloud shadows on the meadow", on => Clouds.Volumetric3.MeadowShadows = on);
+        _eyeAdaptation = AddCheck(graphics, "Eye adaptation (exposure follows the view)", on => Settings.EyeAdaptation = on);
         AddHeader(graphics, "Antialiasing");
         _msaa = AddOption(graphics, "MSAA (edges)", Antialiasing.MsaaModes.Select(m => m.Name), i => Antialiasing.SetMsaa(GetViewport(), i));
         _screenAA = AddOption(graphics, "Screen-space AA", Antialiasing.ScreenModes.Select(m => m.Name), i => Antialiasing.SetScreen(GetViewport(), i));

@@ -395,7 +395,9 @@
             { "label": "day length (min, 0 stopped)", "path": "SceneSettings:DayLength", "tooltip": "real minutes per 24 h of the time of day; 0 stops it (the default); T stops it too" },
             { "label": "month (0: Jan 1, 12: Dec 24)", "path": "SceneSettings:SunMonth", "tooltip": "0 is January 1st, 12 December 24th, linear in between" },
             { "label": "latitude (°, N +, S −)", "path": "SceneSettings:SunLatitude", "tooltip": "degrees, 52 is 52 N, -52 is 52 S" },
-            { "label": "night brightness", "path": "SceneSettings:NightBrightness", "min": 0.25, "max": 4, "step": 0.05, "tooltip": "x the day curve's exposure once the sun is 12 degrees down (less in twilight, none by day)" }
+            { "label": "night brightness", "path": "SceneSettings:NightBrightness", "min": 0.25, "max": 4, "step": 0.05, "tooltip": "x the day curve's exposure once the sun is 12 degrees down (less in twilight, none by day)" },
+            { "label": "eye adaptation (± stops)", "path": "SceneSettings:AdaptationRange", "min": 0, "max": 2, "step": 0.05, "tooltip": "how far the exposure follows the view around the day curve; on / off in the Esc menu, Graphics" },
+            { "label": "eye adaptation speed", "path": "SceneSettings:AdaptationSpeed", "min": 0.05, "max": 4, "step": 0.05, "tooltip": "higher adapts faster; into the light always faster than into the dark" }
           ]
         },
         {

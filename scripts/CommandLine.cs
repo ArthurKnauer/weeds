@@ -13,6 +13,7 @@ namespace Meadow;
 /// <item>`--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>
 /// <item>`--exposure=curve|fixed|auto|X`: the day's exposure curve (default), 1, Godot's auto exposure or a fixed multiplier;
 /// `--night-brightness=0.25..4` scales the curve's night (<see cref="SceneSettings"/>).</item>
+/// <item>`--eye-adaptation=on|off`: on in the game, off by default in automated runs and tests (<see cref="EyeAdaptation"/>).</item>
 /// <item>`--clouds=on|none`: show the clouds in a bench (also `volumetric3`), or hide them in any run (<see cref="Clouds"/>).</item>
 /// <item>`--cloud-coverage=0..1`, `--cloud-seed=0..9999`: the clouds' coverage and pattern, as the settings menu sets them (<see cref="Clouds"/>).</item>
 /// <item>`--msaa=4x`, `--screen-aa=smaa`, `--render-scale=1.5`: start with this antialiasing (<see cref="Antialiasing"/>).</item>

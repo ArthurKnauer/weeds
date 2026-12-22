@@ -65,3 +65,48 @@ twice: ×~4 at 21.4 h and ×1.3 at 23.0 h before, ×3.2 now. Rods' share compute
 4 % (ripple between knots) over its lowest value, never drops more than 14 % per 0.2°, and ends at 15–40 % of
 sunset; camera and pre-exposure never move together. The old tables, in the same model, rose 2.3x between −3° and −5°
 even without the double count.
+
+## 2. Eye adaptation
+
+Godot's auto exposure (`scripts/EyeAdaptation.cs`), held to ±0.6 stops around the curve. On in the game; off in benches,
+screenshots, recordings and tests unless `--eye-adaptation=on`. Switch: Esc menu, Graphics (saved). Range and speed: F7.
+
+**How Godot 4.8 combines it** (source of 4.8-stable): mean of each pixel's largest channel in the HDR image, after the
+exposure multiplier and the compositor effects; a stored value moves toward it by speed × the scaled frame step; it is
+clamped to [min, max] sensitivity × 0.125 / 100; the tonemap multiplies by scale / stored value. With scale = the
+brightness a level view meters (`KeyTable`, by the sun's height) and limits 0.6 stops either side, a level view keeps
+the curve's exposure. So:
+- Purkinje and the bloom's threshold work on the image before this gain: neither changes (by the pass order in the
+  source; no separate picture made). The glow on screen follows the gain like everything else.
+- T: the step is time-scaled, so the gain stands still. It also does not adapt while you look around in stopped time.
+- The first frame after switching on takes the metered value without the limits: one frame can flash.
+- The mean leaves out the bottom and right edge, as sizes divide by 8 rounding down: 5 % of the lines at 1080,
+  29 % at 1440, 43 % at 900. The key is set for 1920x1080. In a 1600x900 window a level noon view shows .66 instead of 1
+  (measured with the key 13 % lower than now).
+
+**Measured** (movie frames at 1920x1080 internal, linear tonemap for the measurement, picture with / without):
+
+| | gain | time to 90 % |
+|---|---|---|
+| 13 h level | 1.01 | |
+| level → into the grass (−50°) | 1.51 | 0.9 s |
+| grass → sky (+40°) | 0.66 | 0.8 s |
+| sky → level | .90 after 3 s, still rising | not reached in the clip |
+
+- Pumping, 13 h, level, still camera, wind and clouds moving, 12.5 s: the gain drifts .986–1.009, at most 0.0003 stops
+  a frame. No flicker.
+- Turning 30°/s at 19.5 h (measured before the key was set for 1080, at 900 lines): .66–1.0, at most 0.04 stops a frame.
+- 23 h (same, at 900 lines): .67–1.47; opening in the grass took over 4 s, slower than by day.
+
+Pictures `adaptation-off-on.jpg` (mean sRGB of rows 60–89 %, off → on): 13 h sky .637 → .546, grass .131 → .186;
+21.4 h sky .080 → .085, grass .026 → .051 (near black the contrast setting exaggerates the gain).
+
+**Cost** (`--bench-steps=adaptation`, two runs): 0.009 / 0.010 ms (frame 1.654 → 1.664).
+Grass 0.472 / 0.473 ms, budget 0.52 OK (0.472 / 0.473 before this part).
+
+**Tests.** Unit tests 149 passed. Smoke steps `time` and `lighting` pass with adaptation off and on; frozen frames differ
+by 0.001 in both (the test's limit is 0.01), so not bit-identical, but not by the adaptation. With it off, 13 h and 23 h
+are pixel-identical to part 1.
+
+One screenshot run came up without any grass (`grass: 0 chunks`, adaptation off); three repeats were fine and it was
+retaken. Not investigated.

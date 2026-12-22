@@ -27,7 +27,7 @@ public static class Purkinje
     /// <summary>cd/m² per unit of the HDR image at <paramref name="preExposure"/> (<see cref="AtmosphereLuts.PreExposure"/>):
     /// a white Lambertian surface lit square-on by a light of energy e shows radiance e (Godot's units), and the
     /// reference sun (energy <see cref="Atmosphere.ReferenceSunEnergy"/>) brings <see cref="SunIlluminanceLux"/>,
-    /// which such a surface returns as lux / π cd/m² (checked: the noon meadow reads 1000–1800 cd/m²).
+    /// which such a surface returns as lux / π cd/m² (checked: the noon meadow reads roughly 160–1600 cd/m², a coarse bracket).
     /// Godot multiplies the scene by the camera attributes' exposure multiplier as it renders (checked: the HDR image
     /// before tonemapping scales with it), so it is divided out too (<paramref name="exposureMultiplier"/>).</summary>
     public static float CdPerUnit(float preExposure, float exposureMultiplier = 1f) =>

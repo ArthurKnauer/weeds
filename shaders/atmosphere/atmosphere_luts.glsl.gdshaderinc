@@ -347,7 +347,7 @@ void main() {
 	float mie_phase = atmo_mie_phase(a.mie_g, cos_theta);
 	float rayleigh_phase = atmo_rayleigh_phase(cos_theta);
 	// The moonlit haze (the ATMO_MOON variant, dispatched while the moon lights the haze): the same single scattering plus MS along the moon (its own phase and planet shadow;
-	// the clouds' shadow map is the one light's, applied to both: whichever is not the light is ~1e-3 of it or less).
+	// the clouds' shadow map is the one light's, applied to both: wrong for the other one near the sun-moon switch, where both are faint).
 #ifdef ATMO_MOON
 	vec3 moon_dir = aerial.moon.xyz;
 	float moon_cos = dot(moon_dir, dir);

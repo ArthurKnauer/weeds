@@ -19,7 +19,7 @@ Sky-todo 2 "Night sky, rest" without the Milky Way. Month 6, latitude 52, full m
    before tonemapping, the rods' share from the absolute luminance (smoothstep in log10 between 0.01 and
    10^0.6 cd/m²), scotopic luminance V = Y(1.33(1 + (Y+Z)/X) − 1.68) normalised to white, shown at
    chromaticity (0.25, 0.25). Absolute luminance = HDR × 10⁵ lux / π / 1.9 / (pre-exposure × exposure
-   multiplier). Checked: the noon meadow reads 1000–1800 cd/m²; Godot multiplies the HDR image by the camera
+   multiplier). Checked: the noon meadow reads roughly 160–1600 cd/m² (a coarse bracket); Godot multiplies the HDR image by the camera
    attributes' exposure multiplier before post effects (a 21.4 h frame at `--exposure=1` vs `8` moved the
    ground from < 3 to > 10 cd/m²), so it is divided out. Runs only with the sun below 2°.
 
@@ -46,14 +46,15 @@ alike (grass 0.613 / 0.616: more blades drawn in that pose's view, not this chan
 | height 21.4 h | 0.0874 → 0.0946 | .093 .129 .061 (.103 .139 .020) | 0.1031 → 0.1093 | max 26 |
 | height 23.0 h | 0.0147 → 0.0176 | | 0.0458 → 0.0632 | max 76 |
 
-The 20.5 h difference (≤ 1 level, < 0.04 % of pixels) is the moonlit haze at a tiny share. At 21.4 h the
+The 20.5 h difference (≤ 1 level, < 0.04 % of pixels) was not traced to one of the two changes. At 21.4 h the
 gold grass turns near neutral (b/r 0.36 → 0.81): the mesopic grass keeps some warmth, dim parts go blue.
 At 23.0 h the moonlit clouds turn blue-grey (from red-brown); of the sky's +0.018, ~+0.004 is the moonlit
 haze/sky light alone (measured without the Purkinje step), the rest the Purkinje shift.
 
 **Found problem 3 (black ground at 23 h) is not fixed by this**: Godot's ambient (the sky cubemap) already
 had the moonlit sky (sky.gdshader adds the moon's sky view), and the moon's direct light at 14° is right for
-its height. The ground's darkness is the exposure at −12°..−15° (pre-exposure and DayExposure curve); left
+its height. Checked with `--exposure=5` instead of the curve's 1.3: ground 0.016 → 0.127, sky 0.063 → 0.132.
+The ground's darkness is the exposure at −12°..−15° (pre-exposure and DayExposure curve); left
 to the user's exposure decision (found problem 1). This change does not touch either curve.
 
 ## Pops: dusk sweep 20.0–21.0 h (yaw 140)

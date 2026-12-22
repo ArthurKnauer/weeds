@@ -46,6 +46,7 @@
 shader = ExtResource("6_sky")
 shader_parameter/ground_color = Color(0.32, 0.34, 0.26, 1)
 shader_parameter/moon_texture = ExtResource("47_moon")
+shader_parameter/meadow_noise = ExtResource("28_meadow_noise")
 
 [sub_resource type="Sky" id="Sky_main"]
 sky_material = SubResource("Mat_sky")

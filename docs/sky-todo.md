@@ -80,7 +80,8 @@ against today's look, unit tests where there is logic.
    preset colour fields, `FallbackSkyFraction`, old haze maths). Images must
    match today's `--sky=hillaire` pixel for pixel (or explain); grass gets
    back the branch overhead (~0.007 ms).
-2. [ ] **Grey band past the far ring** (from height, user screenshot
+2. [x] **Grey band past the far ring** (done 2026-12-22,
+   docs/visual/2026-12-22-far-ground; shared shaders/far_meadow.gdshaderinc) (from height, user screenshot
    2026-12-22): the ground below the horizon beyond 2.4 km is flat grey
    (`atmo_ground_radiance`). Take its colour from the far terrain (or extend
    the ring); no step at the ring's edge.

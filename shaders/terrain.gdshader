@@ -23,6 +23,7 @@ render_mode world_vertex_coords, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/world.gdshaderinc"
 #include "res://shaders/world_data.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"
+#include "res://shaders/far_meadow.gdshaderinc"
 
 global uniform vec3 player_position;
 #include "res://shaders/wind.gdshaderinc"
@@ -243,16 +244,13 @@ void fragment() {
 	}
 
 	// Far away: the average colour of a grass canopy seen at a grazing angle.
-	float mottle = world_value_noise(xz * 0.35) * 0.6 + world_value_noise(xz * 1.7) * 0.4;
-	vec3 far_col = mix(root, tip, mix(0.35, 0.6, mottle));
+	vec3 far_col = far_meadow_albedo(meadow, dryness, variation, far_meadow_mottle(xz), vec2(far_brightness, far_saturation));
 
 	// Mipmapped (texture, not textureLod): the far terrain needs filtering.
 	float gust = wind_envelope_filtered(xz);
 	// The far ground has no waves (detail 0). Mipmapping evens the gusts out
 	// far away, which moves the lightness a little off the field's mean there.
 	far_col *= 1.0 + wind_sheen_term(gust * gust, 0.0) * wind_sheen * 0.75;
-	float far_luma = dot(far_col, vec3(0.2126, 0.7152, 0.0722));
-	far_col = max(mix(vec3(far_luma), far_col, far_saturation), vec3(0.0)) * far_brightness;
 
 	// Far relief: its height here, its slope (differences over a texel or a
 	// pixel, whichever is larger, so the slope fades with the mipmapped

@@ -120,9 +120,20 @@ public partial class Terrain : MeshInstance3D, IGround
         return mesh;
     }
 
+    private Vector2 _farTone = new(float.NaN, float.NaN);
+
     public override void _Process(double delta)
     {
         using var _ = FrameProfiler.Measure("Terrain follow");
+
+        // The sky's ground past the far ring takes the far ground's tone (shaders/far_meadow.gdshaderinc).
+        var tone = new Vector2(TerrainMaterial.GetShaderParameter("far_brightness").AsSingle(),
+            TerrainMaterial.GetShaderParameter("far_saturation").AsSingle());
+        if (tone != _farTone)
+        {
+            _farTone = tone;
+            RenderingServer.GlobalShaderParameterSet("far_meadow_tone", tone);
+        }
 
         var (x, z) = WorldOrigin.ToWorldPrecise(Target.GlobalPosition);
         GlobalPosition = WorldOrigin.ToScene(Math.Round(x / _step) * _step, 0f, Math.Round(z / _step) * _step);

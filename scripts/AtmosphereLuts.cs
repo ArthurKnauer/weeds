@@ -252,6 +252,7 @@ public partial class AtmosphereLuts : Node
         SkyViewGlobal = "atmo_skyview", ViewRadiusGlobal = "atmo_view_radius_km", SolarGlobal = "atmo_solar_irradiance",
         ZenithGlobal = "atmo_sky_zenith", HorizonGlobal = "atmo_sky_horizon", SunsetGlobal = "atmo_sky_sunset",
         FalloffGlobal = "atmo_sky_falloff", GroundGlobal = "atmo_ground_radiance",
+        GroundSunGlobal = "atmo_ground_sun", GroundSkyGlobal = "atmo_ground_sky",
         AerialGlobal = "atmo_aerial", AerialViewProjGlobal = "atmo_aerial_view_proj", AerialParamsGlobal = "atmo_aerial_params",
         AerialFallbackGlobal = "atmo_aerial_fallback", SunGlobal = "atmo_sun_direction";
 
@@ -457,6 +458,8 @@ public partial class AtmosphereLuts : Node
         SetGlobal(FalloffGlobal, falloff);
         Vector3 sunLight = Atmosphere.K * Atmosphere.SunAtGround(_air, sun, heightKm);
         SetGlobal(GroundGlobal, light.GroundRadiance(SkyMaterialGround(GetViewport()), sunLight, sun.Y));
+        SetGlobal(GroundSunGlobal, sunLight * Mathf.Max(sun.Y, 0f));
+        SetGlobal(GroundSkyGlobal, light.GroundIrradiance / Mathf.Pi);
     }
 
     private readonly System.Collections.Generic.Dictionary<StringName, Vector3> _published = new();

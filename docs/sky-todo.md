@@ -468,6 +468,9 @@ against today's look, unit tests where there is logic.
 - [ ] **Cloud phase function**: if we march clouds or fog ourselves, use
   Jendersie & d'Eon 2023 (HG + Draine) instead of plain HG.
 
+- [ ] **Postponed (user, 2026-12-22): indirect light in the clouds**, needed before
+  the long sun path can be the default: `docs/clouds-indirect-light-todo.md`.
+
 ## Not doing (for now)
 
 - Moving to a Godot fork with a built-in atmosphere (XoDot): reference

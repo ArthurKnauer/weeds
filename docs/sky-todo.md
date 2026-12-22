@@ -184,6 +184,11 @@ against today's look, unit tests where there is logic.
   (photopic above 4 cd/m², scotopic below 0.01), scotopic luminance shown at chromaticity (0.25, 0.25).
   Runs only with the sun below 2° (bench step `purkinje`, 0.034 ms). *Done 2026-12-22; the gold low
   moonlight turns near neutral, moonlit clouds blue-grey.*
+- [x] **Exposure through dusk and night** *Done 2026-12-22 (docs/visual/2026-12-22-exposure-adaptation): the
+  camera's multiplier moves by day, only the pre-exposure below the horizon; the evening darkens steadily to a dim
+  moonlit meadow; `--night-brightness=`, F7. Found: Godot 4.8 counts the camera's multiplier twice in the sky's
+  ambient, and the clouds and the haze's in-scatter not at all (at sunset the clouds are 3.2x too dark against the
+  sky). Left as is: a fix changes the day's look (the user's decision).*
 - [ ] **Milky Way**.
   *Idea (2026-12-22, not built): when the moon's ground irradiance beats the sun's, dispatch the
   froxel pass with the moon's direction and irradiance (the moon's ParamBlock, as SkyViewMoon) instead

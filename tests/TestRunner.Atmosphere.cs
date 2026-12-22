@@ -139,7 +139,7 @@ public partial class TestRunner
             var (color, energy) = SceneSettings.PhysicalSun(SolarPosition.Direction(13f, settings.SunMonth, settings.SunLatitude), settings.Air);
             Check(canopy.SunColor.IsEqualApprox(color) && Mathf.IsEqualApprox(canopy.TotalEnergy, energy), "the atmosphere's sun");
             var env = main.GetNode<WorldEnvironment>("WorldEnvironment");
-            float expected = DayExposure.At(DayExposure.Elevation(SolarPosition.Direction(13f, settings.SunMonth, settings.SunLatitude)));
+            float expected = DayExposure.Camera(DayExposure.Elevation(SolarPosition.Direction(13f, settings.SunMonth, settings.SunLatitude)));
             Check(env.CameraAttributes is CameraAttributesPractical { AutoExposureEnabled: false } day && Mathf.IsEqualApprox(day.ExposureMultiplier, expected),
                 $"the day exposure curve's {expected}");
         }

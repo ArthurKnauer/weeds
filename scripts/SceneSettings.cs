@@ -147,6 +147,10 @@ public partial class SceneSettings : Node
     private DayExposure.Mode _exposure = DayExposure.Mode.Curve;
     /// <summary>The physical sky's exposure multiplier in the Fixed mode (`-- --exposure=1.4`, to tune the curve).</summary>
     public float FixedExposure { get; set; } = 1f;
+    /// <summary>How bright the night is shown, times the day curve's own (<see cref="DayExposure.PreExposure"/>):
+    /// `-- --night-brightness=1.4`, F7.</summary>
+    [Export(PropertyHint.Range, "0.25,4,0.05")] public float NightBrightness { get => _nightBrightness; set { _nightBrightness = Mathf.Clamp(value, 0.25f, 4f); ApplySun(); } }
+    private float _nightBrightness = 1f;
     private CameraAttributes? _authoredAttributes;
     private CameraAttributesPractical? _dayAttributes;
 
@@ -243,6 +247,8 @@ public partial class SceneSettings : Node
         }
         if (float.TryParse(CommandLine.Value("--moon"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float age))
             _moonAge = age;
+        if (float.TryParse(CommandLine.Value("--night-brightness"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float nightBrightness))
+            NightBrightness = nightBrightness;
         if (CommandLine.Value("--exposure") is string exposure)
         {
             if (float.TryParse(exposure, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float fixedExposure))
@@ -383,7 +389,7 @@ public partial class SceneSettings : Node
         if (_lightings.Count == 0)
             return;
         Vector3 sun = SolarPosition.Direction(_sunHours, _sunMonth, _sunLatitude);
-        float pre = DayExposure.PreExposureAt(DayExposure.Elevation(sun));
+        float pre = DayExposure.PreExposure(DayExposure.Elevation(sun), _nightBrightness);
         AtmosphereLuts.PreExposure = pre;
         Vector3 moonDir = SkyEphemeris.MoonDirection(_sunHours, _sunMonth, _sunLatitude, _moonAge);
         float moonOverSun = SkyEphemeris.MoonOverSun(SkyEphemeris.PhaseAngleDeg(_moonAge));
@@ -470,7 +476,7 @@ public partial class SceneSettings : Node
             _dayAttributes.ExposureMultiplier = 1f;
         }
         else
-            _dayAttributes.ExposureMultiplier = _exposure == DayExposure.Mode.Fixed ? FixedExposure : DayExposure.At(DayExposure.Elevation(sun));
+            _dayAttributes.ExposureMultiplier = _exposure == DayExposure.Mode.Fixed ? FixedExposure : DayExposure.Camera(DayExposure.Elevation(sun));
         if (WorldEnvironment.CameraAttributes != _dayAttributes)
             WorldEnvironment.CameraAttributes = _dayAttributes;
     }

@@ -3,69 +3,69 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// Exposure over the day for the physical sky (docs/hillaire-sky-plan.md step 10): a fixed curve over the
-/// sun's elevation, so bench and screenshot runs stay deterministic (Godot's auto exposure depends on the
-/// frames before). The physical sky is much darker at low sun than at noon (as real light is); the curve
-/// opens the exposure as the sun sinks, as an eye or a camera would, but less than the light falls, so
-/// golden hour and sunset still read darker than noon. Past civil twilight (−6°) it closes again to
-/// <see cref="Table"/>'s night value by −12°: the night is lit by the moon light (SceneSettings),
-/// tuned at about exposure 1, which a twilight exposure would turn into daylight. Pure logic, no Node.
+/// Exposure over the day for the physical sky (docs/hillaire-sky-plan.md step 10): a fixed curve over the sun's
+/// elevation, so bench and screenshot runs stay deterministic. The light falls to 1/50 000 from sunset to a moonlit
+/// night; the exposure opens as the sun sinks, as an eye would, but by less than the light falls, so the picture
+/// darkens steadily into a dim, readable night (tested against the model's own light, tests/TestRunner.Exposure.cs).
+///
+/// Two gains make it up and exactly one moves at any time: by day the camera's exposure multiplier
+/// (<see cref="Camera"/>), from the horizon down, where that stands still, the pre-exposure of the light sources
+/// (<see cref="PreExposure"/>). Twilight belongs to the pre-exposure for two reasons. Moonlight unscaled would sink
+/// below what the half-float LUTs and buffers hold. And the pre-exposure scales everything alike, while Godot 4.8's
+/// multiplier does not: it counts twice in the sky's ambient light and reflections (baked into the sky's radiance map,
+/// then applied again as <c>IBL_exposure_normalization</c>), once in lights, sky and emission, and not at all in what
+/// writes scene radiance itself (the clouds, the haze's in-scatter). Moving it changes the ground against the sky.
+/// (Until 2026-12-22 both moved in twilight: docs/visual/2026-12-22-exposure-adaptation.) Pure logic, no Node.
 /// </summary>
 public static class DayExposure
 {
     public enum Mode { Fixed, Curve, Auto }
 
-    /// <summary>(sun elevation in degrees, exposure multiplier), elevation rising; held flat outside. Falling
-    /// from <see cref="PeakDeg"/> up, rising from the night to it.</summary>
-    public static readonly (float ElevationDeg, float Exposure)[] Table =
+    /// <summary>The camera's exposure multiplier by day: (sun elevation in degrees, multiplier), elevation rising,
+    /// linear between, held flat outside: from the horizon down the pre-exposure takes over.</summary>
+    public static readonly (float ElevationDeg, float Exposure)[] CameraTable =
     {
-        (-12f, 1.3f), (-6f, 5f), (-3f, 5f), (0f, 3.2f), (2f, 2.5f), (5f, 2.0f), (8f, 1.7f), (12f, 1.45f), (20f, 1.25f), (40f, 1.1f), (90f, 1.1f),
+        (0f, 3.2f), (2f, 2.5f), (5f, 2.0f), (8f, 1.7f), (12f, 1.45f), (20f, 1.25f), (40f, 1.1f), (90f, 1.1f),
     };
 
-    /// <summary>Where the exposure is widest: civil twilight.</summary>
-    public const float PeakDeg = -3f;
-
-    /// <summary>The exposure multiplier for a sun at <paramref name="elevationDeg"/> (piecewise linear in the table).</summary>
-    public static float At(float elevationDeg)
+    /// <summary>The pre-exposure by twilight and night: (sun elevation in degrees, gain), linear in log between, held
+    /// flat outside, 1 by day. Each knot is what a sky-lit ground should show there over the light the model gives it
+    /// under a full moon (which stands as high as the sun is low). The close knots, −8.5° to −10°, are where the last
+    /// sunlit air sets; below it the moon's sky takes over.</summary>
+    public static readonly (float ElevationDeg, float Gain)[] PreExposureTable =
     {
-        if (elevationDeg <= Table[0].ElevationDeg)
-            return Table[0].Exposure;
-        for (int i = 1; i < Table.Length; i++)
+        (-13.5f, 15900f), (-13f, 15000f), (-12f, 9050f), (-11f, 5850f), (-10f, 3540f), (-9.6f, 2800f), (-9.35f, 2200f),
+        (-9.1f, 1210f), (-8.8f, 681f), (-8.5f, 478f), (-8f, 318f), (-7f, 157f), (-6f, 73.2f), (-5.5f, 43.4f),
+        (-5f, 21.2f), (-4.5f, 12.7f), (-4f, 8.31f), (-3f, 4.12f), (-2f, 2.29f), (-1f, 1.39f), (0f, 1f),
+    };
+
+    /// <summary>From here down <c>nightBrightness</c> counts in full.</summary>
+    public const float NightDeg = -12f;
+
+    /// <summary>The camera's exposure multiplier for a sun at <paramref name="elevationDeg"/>.</summary>
+    public static float Camera(float elevationDeg) => Interpolate(CameraTable, elevationDeg, false);
+
+    /// <summary>The light sources' pre-exposure (<see cref="AtmosphereLuts.PreExposure"/>). <paramref name="nightBrightness"/>
+    /// scales the night (a taste setting, 1 the default), coming in between the horizon and <see cref="NightDeg"/>.</summary>
+    public static float PreExposure(float elevationDeg, float nightBrightness = 1f) =>
+        elevationDeg >= 0f ? 1f
+            : Interpolate(PreExposureTable, elevationDeg, true) * Mathf.Pow(nightBrightness, Mathf.Min(elevationDeg / NightDeg, 1f));
+
+    private static float Interpolate((float ElevationDeg, float Value)[] table, float elevationDeg, bool log)
+    {
+        if (elevationDeg <= table[0].ElevationDeg)
+            return table[0].Value;
+        for (int i = 1; i < table.Length; i++)
         {
-            var (e1, x1) = Table[i];
+            var (e1, x1) = table[i];
             if (elevationDeg <= e1)
             {
-                var (e0, x0) = Table[i - 1];
-                return Mathf.Lerp(x0, x1, (elevationDeg - e0) / (e1 - e0));
+                var (e0, x0) = table[i - 1];
+                float f = (elevationDeg - e0) / (e1 - e0);
+                return log ? x0 * Mathf.Pow(x1 / x0, f) : Mathf.Lerp(x0, x1, f);
             }
         }
-        return Table[^1].Exposure;
-    }
-
-    /// <summary>The pre-exposure (<see cref="AtmosphereLuts.PreExposure"/>) over the sun's elevation (degrees,
-    /// multiplier), log-linear between, held flat outside: the eye adapting from daylight to the night, where
-    /// the full moon gives 1/400 000 of the sun's light. 1 by day and through civil twilight's first half (the
-    /// day's pictures are unchanged), then rising with the twilight's fall into the night. Night's value: the
-    /// full moon high lights the meadow about as the old hand-tuned moon (energy 0.3) did.</summary>
-    public static readonly (float ElevationDeg, float PreExposure)[] PreExposureTable =
-    {
-        (-15f, 6e4f), (-12f, 8e3f), (-9f, 1e3f), (-6f, 60f), (-3f, 1f),
-    };
-
-    public static float PreExposureAt(float elevationDeg)
-    {
-        var t = PreExposureTable;
-        if (elevationDeg <= t[0].ElevationDeg)
-            return t[0].PreExposure;
-        for (int i = 1; i < t.Length; i++)
-        {
-            if (elevationDeg <= t[i].ElevationDeg)
-            {
-                float f = (elevationDeg - t[i - 1].ElevationDeg) / (t[i].ElevationDeg - t[i - 1].ElevationDeg);
-                return Mathf.Exp(Mathf.Lerp(Mathf.Log(t[i - 1].PreExposure), Mathf.Log(t[i].PreExposure), f));
-            }
-        }
-        return t[^1].PreExposure;
+        return table[^1].Value;
     }
 
     /// <summary>The elevation (degrees) of a unit direction toward the sun.</summary>

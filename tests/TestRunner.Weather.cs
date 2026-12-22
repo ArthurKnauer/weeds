@@ -109,27 +109,4 @@ public partial class TestRunner
         Check(SceneSettings.MistFor(AtmosphereLook.Default, false, 0.005f).Y == 0f, "no look mist, toggle off: none");
         Check(Mathf.IsEqualApprox(SceneSettings.MistFor(AtmosphereLook.Default, true, 0.005f).Y, 5f), "no look mist, toggle on: its 0.005 /m as 5 km⁻¹");
     }
-
-    [Test("Exposure over the day: monotonic either side of twilight, continuous, fixed by the sun alone")]
-    private static void DayExposureCurve()
-    {
-        float previous = float.NaN;
-        for (float e = -20f; e <= 90f; e += 0.1f)
-        {
-            float x = DayExposure.At(e);
-            if (!float.IsNaN(previous))
-            {
-                Check(Mathf.Abs(previous - x) < 0.08f, $"exposure jumps at {e} deg: {previous} -> {x}");
-                if (e > DayExposure.PeakDeg + 0.05f)
-                    Check(x <= previous + 1e-4f, $"by day exposure must not rise with the sun: {x} at {e} deg after {previous}");
-                else
-                    Check(x >= previous - 1e-4f, $"into the night exposure must not rise as the sun sinks: {x} at {e} deg after {previous}");
-            }
-            Check(x >= 1f && x <= 8f, $"exposure {x} at {e} deg out of range");
-            previous = x;
-        }
-        Check(DayExposure.At(65f) < DayExposure.At(7.8f) && DayExposure.At(7.8f) < DayExposure.At(1.7f), "noon < golden < sunset");
-        Check(DayExposure.At(-30f) < 1.5f, "the moonlit night is near the scene's own exposure");
-        Check(Mathf.IsEqualApprox(DayExposure.Elevation(SunAt(30f)), 30f), "elevation of a direction");
-    }
 }

@@ -375,8 +375,8 @@ public partial class AtmosphereLuts : Node
     /// Times <see cref="PreExposure"/>.</summary>
     public static Vector3 SolarIrradiance => Mathf.Pi * Atmosphere.K * Atmosphere.W * PreExposure;
 
-    /// <summary>The eye's adaptation applied to the light sources rather than at the tonemap (pre-exposure,
-    /// <see cref="DayExposure.PreExposureAt"/>): 1 by day, about 10⁵ at night, so the moonlit scene (1/400 000
+    /// <summary>The part of the day's exposure applied to the light sources rather than by the camera (pre-exposure,
+    /// <see cref="DayExposure.PreExposure"/>): 1 by day, tens of thousands at night, so the moonlit scene (1/400 000
     /// of the sun) stays well inside the half-float buffers. Every light (sun, moon, stars, sky) is scaled by it
     /// alike, so their ratios stay physical. Set by <see cref="SceneSettings"/>.</summary>
     public static float PreExposure { get; set; } = 1f;

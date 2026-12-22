@@ -442,6 +442,7 @@
             { "label": "detail fade start (footprints)", "path": "clouds3:detail_fade_start", "min": 0, "max": 64, "step": 0.1, "tooltip": "detail and curl noise start to fade at this many pixel footprints per detail texel" },
             { "label": "detail fade end (footprints)", "path": "clouds3:detail_fade_end", "min": 0, "max": 64, "step": 0.1, "tooltip": "...and are gone at this many; later: more far detail" },
             { "label": "step growth (footprints)", "path": "clouds3:step_footprints", "min": 0, "max": 8, "step": 0.05, "tooltip": "the steps grow to this many pixel footprints with distance; 0: no growth" },
+            { "label": "long sun path (low-sun shadows)", "path": "clouds3:light_cache", "tooltip": "clouds shade each other over up to 16 km of sunlight at a low sun, from a light grid; off: over 2 km. Also --volumetric3=light_cache=true" },
             { "label": "sun samples", "path": "clouds3:light.shadow_samples", "min": 0, "max": 16, "step": 1, "tooltip": "samples toward the sun per step (self-shadowing)" }
           ]
         },

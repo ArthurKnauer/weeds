@@ -220,6 +220,37 @@ public partial class TestRunner
         Check(FileAccess.GetFileAsString("res://addons/SunshineClouds3/SunshineClouds3.gd").Contains("encode_float(732, meadow_exposure)"), "written where the shader reads it");
     }
 
+    [Test("F7: the rows of the dark, starlight, cloud exposure and long sun path controls reach what they set, with their defaults")]
+    private async Task ExposureControlRows()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        TuningKit.TuningState state = main.GetNode<GameTuningPanel>("Hud/TuningPanel").State;
+        try
+        {
+            await NextFrame();
+            var settings = main.GetNode<SceneSettings>("SceneSettings");
+            Check(settings.DarkAdaptation == 1f && settings.Starlight == 1f && settings.CloudHazeExposure == 1f, "the defaults");
+            Check(!state.Value("clouds3:light_cache").AsBool() && !VolumetricClouds3.Default("light_cache").AsBool(), "the long sun path is off by default");
+            state.Set("SceneSettings:DarkAdaptation", 0.25);
+            state.Set("SceneSettings:Starlight", 2.0);
+            state.Set("SceneSettings:CloudHazeExposure", 0.0);
+            state.Set("clouds3:light_cache", true);
+            Check(settings.DarkAdaptation == 0.25f && settings.Starlight == 2f && SceneSettings.OwnRadianceExposure == 1f, "the rows set them");
+            var effects = main.GetNode<Clouds>("Clouds").Camera.Compositor.CompositorEffects;
+            Check(System.Linq.Enumerable.Any(effects, e => e.Get("light_cache").VariantType == Variant.Type.Bool && e.Get("light_cache").AsBool()), "the clouds take the long sun path at once");
+            string saved = state.ChangedValues().EncodeToText();
+            foreach (string path in new[] { "SceneSettings:DarkAdaptation", "SceneSettings:Starlight", "SceneSettings:CloudHazeExposure", "clouds3:light_cache" })
+                Check(saved.Contains(path), $"{path} is saved with the tuned values");
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     [Test("Eye adaptation: a level view is left alone, others move within the range, the way the engine reads the limits")]
     private static void EyeAdaptationRange()
     {

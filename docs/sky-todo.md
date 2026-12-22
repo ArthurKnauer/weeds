@@ -72,6 +72,32 @@ against today's look, unit tests where there is logic.
    elevation; compare with Godot's auto exposure. *Done 2026-12-22: `DayExposure`, Hillaire only,
    closing again into the night (the moon is hand-tuned).*
 
+## 1b. After the Hillaire sky (2026-12-22, the user's list, in this order)
+
+1. [ ] **Hillaire is the only sky**: remove the old hand-tuned sky's code,
+   options, settings, flags (`--sky`, F7 entry, `sky_model` branches, old
+   preset colour fields, `FallbackSkyFraction`, old haze maths). Images must
+   match today's `--sky=hillaire` pixel for pixel (or explain); grass gets
+   back the branch overhead (~0.007 ms).
+2. [ ] **Grey band past the far ring** (from height, user screenshot
+   2026-12-22): the ground below the horizon beyond 2.4 km is flat grey
+   (`atmo_ground_radiance`). Take its colour from the far terrain (or extend
+   the ring); no step at the ring's edge.
+3. [ ] **Screen-space sun shafts: comparison shots** on/off at eye height
+   and from height, golden hour and sunset, for the user's decision.
+4. [ ] **Physical moon and stars**: moon brightness/colour/phase physically
+   scaled against the Hillaire sun; stars from a real catalogue
+   distribution (magnitude → brightness, B-V → colour temperature, point
+   size not "bold"), extinction and twilight fade through the atmosphere.
+   Fix the red-brown moonlit cloud cut-outs.
+5. [ ] **Hillaire loose ends**: the clouds read the aerial-perspective
+   froxels; per-channel extinction on surfaces (FOG is one amount); haze on
+   motes, fade ball, reflection clouds.
+6. [ ] **Main menu cloud controls** below time of day and wind: cloud
+   coverage and cloud seed.
+7. [ ] **Clouds evolve with the wind** (not only drift): research what
+   SunshineClouds3 and Tailfin do, then build.
+
 ## 2. Time of day
 
 - [ ] **Time runs**: `SunHours` advances with a day-length setting

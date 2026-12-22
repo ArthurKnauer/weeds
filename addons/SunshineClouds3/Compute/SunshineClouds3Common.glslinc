@@ -78,6 +78,7 @@ layout(set = 0, binding = 3, std140) uniform Params {
 	// transmittance).
 	mat4 aerial_view_proj; // 640
 	vec4 aerial_params; // 704
+	// Meadow patch (exposure): w = the host's exposure of the clouds and their haze (meadow_exposure).
 	vec4 aerial_extinction; // 720
 } params;
 

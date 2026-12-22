@@ -116,6 +116,10 @@ atmo_view_radius_km={
 "type": "float",
 "value": 6360.001
 }
+own_radiance_exposure={
+"type": "float",
+"value": 1.0
+}
 atmo_starlight={
 "type": "vec3",
 "value": Vector3(0, 0, 0)

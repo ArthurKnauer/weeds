@@ -15,6 +15,7 @@ namespace Meadow;
 /// `--night-brightness=0.25..4` scales the curve's night (<see cref="SceneSettings"/>).</item>
 /// <item>`--dark-adaptation=0..1`, `--starlight=0..4`: how far a moonless night's exposure opens, and the stars' light on the
 /// ground (<see cref="SceneSettings"/>).</item>
+/// <item>`--cloud-haze-exposure=0..1`: how much of the camera's exposure the clouds and the haze take (<see cref="SceneSettings"/>).</item>
 /// <item>`--eye-adaptation=on|off`: on in the game, off by default in automated runs and tests (<see cref="EyeAdaptation"/>).</item>
 /// <item>`--clouds=on|none`: show the clouds in a bench (also `volumetric3`), or hide them in any run (<see cref="Clouds"/>).</item>
 /// <item>`--cloud-coverage=0..1`, `--cloud-seed=0..9999`: the clouds' coverage and pattern, as the settings menu sets them (<see cref="Clouds"/>).</item>

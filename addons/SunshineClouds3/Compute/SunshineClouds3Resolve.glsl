@@ -436,7 +436,8 @@ vec3 composite(vec3 color, vec3 ray_origin, vec3 ray_direction, float surface, f
 			vec3 froxel_hazed = cloud_color * aerial_channel_transmittance(s.a, params.aerial_extinction.rgb) + s.rgb * light_absorption;
 			cloud_hazed = mix(froxel_hazed, cloud_hazed, smoothstep(0.9, 1.0, aerial_uvw.z));
 		}
-		cloud_color = cloud_hazed;
+		// Meadow patch (exposure): the image behind has the camera's exposure in it already.
+		cloud_color = cloud_hazed * params.aerial_extinction.w;
 		color = color * background_visibility + cloud_color * transmittance + in_scatter * light_absorption;
 	}
 	return color;

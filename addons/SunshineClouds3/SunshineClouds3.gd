@@ -136,6 +136,9 @@ var meadow_haze := PackedFloat32Array()
 var meadow_aerial_texture := RID()
 var meadow_aerial := PackedFloat32Array()
 var meadow_aerial_dummy : RID
+## Meadow patch (exposure): times the clouds' light and their haze as they go into the image, whose lights and sky Godot
+## has multiplied by the camera attributes' exposure already. 1 = as upstream, without it.
+var meadow_exposure := 1.0
 @export_subgroup("Fallback Light")
 ## Fallback is just what's used when no lights are assigned to the driver.
 @export_range(-90.0, 90.0, 0.1, "degrees") var fallback_light_elevation : float = 50.0
@@ -2527,6 +2530,7 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		var aerial_on := meadow_aerial_texture.is_valid() && rd.texture_is_valid(meadow_aerial_texture) && meadow_aerial.size() == 24
 		for i in 24:
 			params_bytes.encode_float(640 + i * 4, meadow_aerial[i] if aerial_on else 0.0)
+		params_bytes.encode_float(732, meadow_exposure) # Meadow patch (exposure): aerial_extinction.w.
 		# Meadow patch (time freeze): with time stopped (engine time scale 0) and nothing changed since the last frame
 		# (camera, light, layers, settings), the resolve keeps the history as it is (a negative frame weight) instead of
 		# trading one jittered sample for the next forever, so a frozen world renders identical frames. Raymarch and

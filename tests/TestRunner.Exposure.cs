@@ -207,6 +207,19 @@ public partial class TestRunner
         Check(Mathf.IsEqualApprox(DayExposure.Elevation(SunAt(30f)), 30f), "elevation of a direction");
     }
 
+    [Test("Clouds and haze: the camera's exposure in full at 1, none at 0, in stops between; both read the one value")]
+    private static void OwnRadianceExposure()
+    {
+        foreach (float m in new[] { 1f, 1.1f, 3.2f })
+        {
+            Check(SceneSettings.OwnRadianceExposureOf(m, 0f) == 1f && SceneSettings.OwnRadianceExposureOf(m, 1f) == m, $"the ends at {m}");
+            Check(Mathf.IsEqualApprox(SceneSettings.OwnRadianceExposureOf(m, 0.5f), Mathf.Sqrt(m)), $"half the stops at {m}");
+        }
+        Check(FileAccess.GetFileAsString("res://shaders/haze.gdshaderinc").Contains("ap.rgb * own_radiance_exposure"), "the haze's in-scatter takes it");
+        Check(FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl").Contains("cloud_hazed * params.aerial_extinction.w"), "the clouds take it after their haze");
+        Check(FileAccess.GetFileAsString("res://addons/SunshineClouds3/SunshineClouds3.gd").Contains("encode_float(732, meadow_exposure)"), "written where the shader reads it");
+    }
+
     [Test("Eye adaptation: a level view is left alone, others move within the range, the way the engine reads the limits")]
     private static void EyeAdaptationRange()
     {

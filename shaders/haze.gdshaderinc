@@ -14,6 +14,9 @@
 
 global uniform sampler2D atmo_skyview : filter_linear, repeat_disable;
 global uniform float atmo_view_radius_km;
+// The camera's exposure multiplier for what writes scene radiance itself: Godot applies it to lights, sky and emission,
+// not to FOG (SceneSettings.OwnRadianceExposure; the clouds' resolve takes the same).
+global uniform float own_radiance_exposure;
 #include "res://shaders/aerial.gdshaderinc"
 
 // The aerial perspective as Godot FOG (a = 1 - mean T, rgb = in-scatter / a) and the surface's per-channel tint: multiply ALBEDO and EMISSION by tint.
@@ -24,7 +27,7 @@ vec4 scene_haze_tinted(vec3 view_vertex, mat4 inv_view, out vec3 tint) {
 		vec4 ap = aerial_perspective_rgb(mat3(inv_view) * view_vertex, t_rgb);
 		tint = t_rgb / max(ap.a, 1e-4);
 		float a = 1.0 - ap.a;
-		return vec4(ap.rgb / max(a, 1e-5), a);
+		return vec4(ap.rgb * own_radiance_exposure / max(a, 1e-5), a);
 	}
 	return vec4(0.0);
 }

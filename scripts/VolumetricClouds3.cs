@@ -362,6 +362,11 @@ public sealed class VolumetricClouds3
         _lightSettings!.Set("energy_multiplier", energyMultiplier);
         UpdateSkyLight(sunColor, sunEnergy);
         UpdateHaze();
+        if (SceneSettings.OwnRadianceExposure != _lastExposure)
+        {
+            _lastExposure = SceneSettings.OwnRadianceExposure;
+            _effect!.Set(MeadowExposure, _lastExposure);
+        }
         CloudShadows.Update(_effect!, MeadowShadows);
     }
 
@@ -484,6 +489,10 @@ public sealed class VolumetricClouds3
         effect.Set(MeadowAerial, v);
     }
     private static readonly StringName MeadowAerial = "meadow_aerial", MeadowAerialTexture = "meadow_aerial_texture";
+
+    /// <summary>The addon's meadow_exposure (<see cref="SceneSettings.OwnRadianceExposure"/>).</summary>
+    private static readonly StringName MeadowExposure = "meadow_exposure";
+    private float _lastExposure = 1f;
 
     private float[]? _haze, _hazeNext;
     private static readonly StringName MeadowHaze = "meadow_haze";

@@ -161,6 +161,16 @@ public partial class SceneSettings : Node
     /// The visible stars and sky keep theirs. `-- --starlight=0..4`, F7.</summary>
     [Export(PropertyHint.Range, "0,4,0.05")] public float Starlight { get => _starlight; set { _starlight = Mathf.Clamp(value, 0f, 4f); ApplySun(); } }
     private float _starlight = 1f;
+    /// <summary>How much of the camera's exposure multiplier the clouds and the haze take: 1 all of it, as the sky and the lit
+    /// ground do, 0 none (Godot leaves it out of what writes scene radiance itself, so at sunset they were 3.2 times too dark
+    /// against the sky). `-- --cloud-haze-exposure=0..1`, F7.</summary>
+    [Export(PropertyHint.Range, "0,1,0.01")] public float CloudHazeExposure { get => _cloudHazeExposure; set { _cloudHazeExposure = Mathf.Clamp(value, 0f, 1f); ApplySun(); } }
+    private float _cloudHazeExposure = 1f;
+    /// <summary>The gain the clouds' resolve and the haze apply themselves (<c>own_radiance_exposure</c>).</summary>
+    public static float OwnRadianceExposure { get; private set; } = 1f;
+    private static readonly StringName OwnRadianceExposureGlobal = "own_radiance_exposure";
+    /// <summary><paramref name="amount"/> of <paramref name="multiplier"/>, in stops: 1 at 0, all of it at 1.</summary>
+    public static float OwnRadianceExposureOf(float multiplier, float amount) => amount <= 0f ? 1f : amount >= 1f ? multiplier : Mathf.Pow(multiplier, amount);
     /// <summary>The eye adapts to what the view shows, within <see cref="AdaptationRange"/> stops of the day's curve
     /// (<see cref="Meadow.EyeAdaptation"/>). On in the game, off in runs that must repeat (benches, screenshots,
     /// recordings, tests) unless `-- --eye-adaptation=on`. Only with the exposure <see cref="DayExposure.Mode.Curve"/>.</summary>
@@ -277,6 +287,8 @@ public partial class SceneSettings : Node
             DarkAdaptation = darkAdaptation;
         if (float.TryParse(CommandLine.Value("--starlight"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float starlight))
             Starlight = starlight;
+        if (float.TryParse(CommandLine.Value("--cloud-haze-exposure"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float cloudHazeExposure))
+            CloudHazeExposure = cloudHazeExposure;
         _eyeAdaptation = CommandLine.Value("--eye-adaptation") is string adaptation ? adaptation != "off" : PlayerSettings.Persist;
         if (CommandLine.Value("--exposure") is string exposure)
         {
@@ -479,6 +491,8 @@ public partial class SceneSettings : Node
         if (Luts == null)
             return;
         ApplyExposure(sun);
+        OwnRadianceExposure = OwnRadianceExposureOf(WorldEnvironment.CameraAttributes?.ExposureMultiplier ?? 1f, _cloudHazeExposure);
+        ShaderGlobals.Publish(OwnRadianceExposureGlobal, OwnRadianceExposure);
         AtmosphereLook look = _air.Current;
         Luts.Air = AtmosphereParams.FromLook(look);
         Luts.Tint = look.Tint;
@@ -512,7 +526,7 @@ public partial class SceneSettings : Node
         if (adapt)
         {
             float elevation = DayExposure.Elevation(sun);
-            Meadow.EyeAdaptation.Apply(_dayAttributes, Meadow.EyeAdaptation.Key(elevation, _nightBrightness, _darkGain), _adaptationRange, _adaptationSpeed);
+            Meadow.EyeAdaptation.Apply(_dayAttributes, Meadow.EyeAdaptation.Key(elevation, _nightBrightness, _darkGain, _cloudHazeExposure), _adaptationRange, _adaptationSpeed);
         }
         _dayAttributes.AutoExposureEnabled = auto || adapt;
         if (auto)

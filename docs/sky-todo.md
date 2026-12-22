@@ -99,6 +99,15 @@ against today's look, unit tests where there is logic.
    coverage and cloud seed.
 7. [ ] **Clouds evolve with the wind** (not only drift): research what
    SunshineClouds3 and Tailfin do, then build.
+8. [ ] **In-world volumetric sun shafts through the clouds** (crepuscular
+   rays: huge lit columns of air under broken cloud). Research first:
+   why the aerial-perspective cloud shadows (step 8) are invisible at eye
+   height (air too thin? froxel resolution / 32 km range? shadow map
+   resolution?), what real conditions make them (aerosol / humidity /
+   sun angle), and documented solutions (Hillaire's AP shadows, UE
+   volumetric fog + cloud shadow, Nubis, Frostbite, epipolar sampling,
+   Tailfin, Godot volumetric fog with a cloud-shadow density/light
+   texture). Then a plan with cost *est.*; maybe a weather knob.
 
 ## 2. Time of day
 

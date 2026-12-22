@@ -10,7 +10,7 @@ layout(set = 0, binding = 1) uniform sampler2D depth_texture;
 // Must match SunshineClouds3.gd's MAX_DIRECTIONAL_LIGHTS (at most 32, one bit each).
 #define MAX_DIRECTIONAL_LIGHTS 4
 
-// std140, 608 bytes (Meadow patch (haze): was 512), written every frame by SunshineClouds3.gd at the offsets noted here.
+// std140, 736 bytes (Meadow patch (haze, light grid, aerial froxels): was 512), written every frame by SunshineClouds3.gd at the offsets noted here.
 layout(set = 0, binding = 3, std140) uniform Params {
 	// Per frame.
 	mat4 inv_projection; // 0
@@ -72,6 +72,13 @@ layout(set = 0, binding = 3, std140) uniform Params {
 	// (xyz, m), w = a voxel's width. Grid texture x, y, z = world x, z, y.
 	vec4 light_cache_origin; // 608
 	vec4 light_cache_span; // 624
+	// Meadow patch (aerial froxels): the host's aerial-perspective froxels (aerial_texture, Resolve) looked up through
+	// the view-projection they were built with (world offset from the camera -> clip); params x farthest slice (km),
+	// y 1 / margin, w on (1) / off (0); extinction at the camera (rgb, per-channel spread of the froxels' mean
+	// transmittance).
+	mat4 aerial_view_proj; // 640
+	vec4 aerial_params; // 704
+	vec4 aerial_extinction; // 720
 } params;
 
 // Must match SunshineClouds3.gd's MAX_LAYERS.

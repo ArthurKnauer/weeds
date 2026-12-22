@@ -303,6 +303,12 @@ public partial class AtmosphereLuts : Node
     /// <summary>BaseM: the camera's height (m, world), where the extinction is.</summary>
     public static (Vector3 Extinction, float ScaleHeightKm, float BaseM)? CurrentFallback { get; private set; }
 
+    /// <summary>The froxels' RD texture (invalid while off) and, after each frame's build, the view-projection
+    /// they were built with: for renderers outside Godot's shaders (the clouds' resolve).</summary>
+    public static Rid AerialRd { get; private set; }
+    /// <summary>Raised from _Process once this frame's froxels are set up: their view-projection, or null while off.</summary>
+    public static event System.Action<Projection?>? AerialFramePublished;
+
     /// <summary>The solar irradiance at the top of the atmosphere in our units, π·K·W (the plan's
     /// "Brightness units", step 6): the sky view is lit by it, the sun disk too. One source for every consumer.
     /// The π: a Godot light of energy e lights a white Lambertian surface to radiance e·cos (Godot
@@ -407,6 +413,7 @@ public partial class AtmosphereLuts : Node
     private volatile bool _ready, _exited;
     private Texture2Drd? _transmittance, _multiscatter, _skyview, _skyviewMoon;
     private Texture3Drd? _aerial;
+    private Projection _aerialViewProj;
     private ImageTexture? _blank;
 
     public override void _EnterTree() => _exited = false;
@@ -448,6 +455,7 @@ public partial class AtmosphereLuts : Node
         var (ext, scale) = AerialFallback(_air, height);
         CurrentFallback = (ext, scale, height * 1000f);
         RenderingServer.GlobalShaderParameterSet(AerialFallbackGlobal, new Vector4(ext.X, ext.Y, ext.Z, scale));
+        AerialFramePublished?.Invoke(aerial != null && _aerial != null ? _aerialViewProj : null);
         Rid shadowMap = AerialShadows ? CloudShadows.MapRd : default;
         bool air = _airDirty || RebuildEveryFrame;
         _airDirty = false;
@@ -462,6 +470,7 @@ public partial class AtmosphereLuts : Node
         var view = new Projection(new Transform3D(camera.GlobalBasis.Orthonormalized().Inverse(), Vector3.Zero));
         Projection viewProj = camera.GetCameraProjection() * view;
         RenderingServer.GlobalShaderParameterSet(AerialViewProjGlobal, viewProj);
+        _aerialViewProj = viewProj;
         Vector2 mist = Mist;
         bool shadows = AerialShadows && CloudShadows.Active;
         return AtmosphereLutKernels.AerialBlock(viewProj.Inverse(), sun, AerialMaxKm, camera.GlobalPosition, AerialMargin, mist,
@@ -600,6 +609,7 @@ public partial class AtmosphereLuts : Node
         _skyviewMoon = new Texture2Drd { TextureRdRid = k.SkyViewMoon };
         RenderingServer.GlobalShaderParameterSet(SkyViewMoonGlobal, _skyviewMoon);
         _aerial = new Texture3Drd { TextureRdRid = k.Aerial };
+        AerialRd = k.Aerial;
         RenderingServer.GlobalShaderParameterSet(AerialGlobal, _aerial);
         RenderingServer.GlobalShaderParameterSet(TransmittanceGlobal, _transmittance);
         RenderingServer.GlobalShaderParameterSet(MultiScatterGlobal, _multiscatter);
@@ -620,6 +630,8 @@ public partial class AtmosphereLuts : Node
             RenderingServer.GlobalShaderParameterSet(AerialParamsGlobal, Vector4.Zero);
             _transmittance = _multiscatter = _skyview = _skyviewMoon = null;
             _aerial = null;
+            AerialRd = default;
+            AerialFramePublished?.Invoke(null);
         }
         _exited = true;
         _ready = false;

@@ -379,6 +379,27 @@ public sealed class VolumetricClouds3
         _effect!.Set(MeadowHaze, _haze);
     }
 
+    /// <summary>The addon's meadow_aerial: the froxels' view-projection (column-major), params (farthest slice km,
+    /// 1 / margin, -, on) and the extinction at the camera; off without froxels.</summary>
+    private static void SetAerial(GodotObject effect, Projection? viewProj)
+    {
+        if (viewProj is not { } m || !AtmosphereLuts.AerialRd.IsValid || AtmosphereLuts.CurrentFallback is not { } air)
+        {
+            effect.Set(MeadowAerialTexture, new Rid());
+            effect.Set(MeadowAerial, System.Array.Empty<float>());
+            return;
+        }
+        var v = new float[24];
+        for (int c = 0; c < 4; c++)
+            for (int r = 0; r < 4; r++)
+                v[c * 4 + r] = m[c][r];
+        (v[16], v[17], v[19]) = (AtmosphereLuts.AerialMaxKm, 1f / AtmosphereLuts.AerialMargin, 1f);
+        (v[20], v[21], v[22]) = (air.Extinction.X, air.Extinction.Y, air.Extinction.Z);
+        effect.Set(MeadowAerialTexture, AtmosphereLuts.AerialRd);
+        effect.Set(MeadowAerial, v);
+    }
+    private static readonly StringName MeadowAerial = "meadow_aerial", MeadowAerialTexture = "meadow_aerial_texture";
+
     private float[]? _haze, _hazeNext;
     private static readonly StringName MeadowHaze = "meadow_haze";
 
@@ -429,12 +450,17 @@ public sealed class VolumetricClouds3
         var effect = _effect;
         Action<Vector3> onShifted = shift => effect.Call("add_origin_shift", shift);
         WorldOrigin.Shifted += onShifted;
+        // The clouds' resolve reads the physical sky's aerial-perspective froxels (Meadow patch), with this
+        // frame's view-projection as soon as AtmosphereLuts has built it.
+        Action<Projection?> onAerial = viewProj => SetAerial(effect, viewProj);
+        AtmosphereLuts.AerialFramePublished += onAerial;
         // At exit something can still hold the effect after the RenderingDevice is gone (seen after
         // origin shifts), and its late cleanup then segfaulted. So it goes with the driver: off the
         // compositor and the event, and its GPU resources freed now (`release`, a Meadow patch).
         _driver.TreeExiting += () =>
         {
             WorldOrigin.Shifted -= onShifted;
+            AtmosphereLuts.AerialFramePublished -= onAerial;
             if (GodotObject.IsInstanceValid(camera) && camera.Compositor != null)
             {
                 var effects = camera.Compositor.CompositorEffects;

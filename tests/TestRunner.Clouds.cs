@@ -87,7 +87,7 @@ public partial class TestRunner
         Check(resolve.Contains(FormattableString.Invariant($"vec3({f.X:0.0#}, {f.Y:0.0#}, {f.Z:0.0#})")), "SunshineClouds3's fallback sky light changed: update VolumetricClouds3.FallbackSkyFraction");
     }
 
-    [Test("The clouds' resolve hazes with haze_of() and the scene shaders write the shared haze")]
+    [Test("The clouds' resolve hazes with the froxels and haze_of() and the scene shaders write the shared haze")]
     private static void CloudHazeSharesSceneHaze()
     {
         // The clouds' resolve hazes with sky_haze.gdshaderinc's haze_of(), fed the physical sky's analytic fallback.
@@ -96,14 +96,19 @@ public partial class TestRunner
         string addon = FileAccess.GetFileAsString("res://addons/SunshineClouds3/SunshineClouds3.gd");
         string scene = FileAccess.GetFileAsString("res://shaders/haze.gdshaderinc");
         Check(resolve.Contains("#include \"../../../shaders/sky_haze.gdshaderinc\"") && resolve.Contains("haze_of("), "the resolve must include and call haze_of()");
-        Check(scene.Contains("aerial_fog("), "haze.gdshaderinc must write the aerial perspective");
+        Check(scene.Contains("aerial_perspective_rgb("), "haze.gdshaderinc must write the aerial perspective");
+        // Within the froxels the resolve reads them through the shared lookup (sky_haze.gdshaderinc).
+        Check(resolve.Contains("aerial_froxel_uvw(") && resolve.Contains("aerial_channel_transmittance(")
+            && FileAccess.GetFileAsString("res://shaders/aerial.gdshaderinc").Contains("aerial_froxel_uvw("),
+            "the resolve and aerial.gdshaderinc must share the froxel lookup");
         // Params: six vec4s from 512 (24 floats, VolumetricClouds3.UpdateHaze); the light grid's two vec4s follow
-        // at 608, the buffer 640 bytes.
+        // at 608, the froxels' matrix and two vec4s at 640 (24 floats, VolumetricClouds3.SetAerial), the buffer 736 bytes.
         Check(common.Contains("vec4 haze_params; // 512") && common.Contains("vec4 haze_glow; // 592")
-            && common.Contains("vec4 light_cache_origin; // 608") && addon.Contains("const PARAMS_BYTES := 640")
+            && common.Contains("vec4 light_cache_origin; // 608") && common.Contains("mat4 aerial_view_proj; // 640")
+            && common.Contains("vec4 aerial_extinction; // 720") && addon.Contains("const PARAMS_BYTES := 736")
             && addon.Contains("for i in 24:"), "the haze's Params layout changed: update SunshineClouds3.gd and VolumetricClouds3.UpdateHaze");
         foreach (string terrain in new[] { "terrain", "grass", "grass_cards", "boulder" })
-            Check(FileAccess.GetFileAsString($"res://shaders/{terrain}.gdshader").Contains("FOG = scene_haze("), $"{terrain}.gdshader must write the shared haze");
+            Check(FileAccess.GetFileAsString($"res://shaders/{terrain}.gdshader").Contains("SCENE_HAZE_OUTPUT;"), $"{terrain}.gdshader must write the shared haze");
     }
 
     [Test("SunshineClouds3's ambient is our sky's light in scene units")]

@@ -231,7 +231,7 @@ void fragment() {
 	GRASS_SHADING_OUTPUT(s, col);
 	GRASS_CLOUD_SUN;
 #ifndef DEBUG_VIEW
-	FOG = scene_haze(VERTEX, INV_VIEW_MATRIX, CAMERA_POSITION_WORLD.y);
+	SCENE_HAZE_OUTPUT;
 #endif
 	DEBUG_VIEW_FRAGMENT(s.plant_normal);
 }

@@ -17,39 +17,34 @@ global uniform vec4 atmo_aerial_fallback;   // rgb extinction at the camera (kmâ
 global uniform vec3 atmo_sun_direction;     // toward the sun (the sky view's)
 
 // The air between the camera and a point to_point (m, world axes) away: rgb the light it scatters
-// toward the camera, a the mean transmittance (the point's share that shows through).
-vec4 aerial_perspective(vec3 to_point) {
+// toward the camera, a the mean transmittance (the point's share that shows through); t_rgb the
+// transmittance per channel (the froxels store the mean: aerial_channel_transmittance spreads it).
+vec4 aerial_perspective_rgb(vec3 to_point, out vec3 t_rgb) {
 	float len = length(to_point);
-	float d = len * 0.001;
+	t_rgb = vec3(1.0);
 	if (len <= 0.0) {
 		return vec4(0.0, 0.0, 0.0, 1.0);
 	}
-	vec4 clip = atmo_aerial_view_proj * vec4(to_point, 0.0);
-	float w = sqrt(d / atmo_aerial_params.x);
-	if (clip.w > 0.0 && w <= 1.0) {
-		vec2 uv = clip.xy / clip.w * atmo_aerial_params.y * 0.5 + 0.5;
-		if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)))) {
-			vec4 s = textureLod(atmo_aerial, vec3(uv, max(w, 0.5 / 32.0)), 0.0);
-			// Nearer than the first slice's centre: fade with the distance.
-			float fade = min(w * 64.0 * w * 64.0, 1.0);
-			return vec4(s.rgb * fade, 1.0 - (1.0 - s.a) * fade);
-		}
+	vec3 uvw;
+	if (aerial_froxel_uvw(to_point, atmo_aerial_view_proj, atmo_aerial_params, uvw)) {
+		vec4 s = aerial_froxel_near_fade(textureLod(atmo_aerial, uvw, 0.0), len, atmo_aerial_params.x);
+		t_rgb = aerial_channel_transmittance(s.a, atmo_aerial_fallback.rgb);
+		return s;
 	}
+	float d = len * 0.001;
 	vec3 dir = to_point / len;
 	float h = atmo_aerial_fallback.w;
-	vec3 t = vec3(exp(-haze_optical_depth(d, 0.0, dir.y, atmo_aerial_fallback.r, h)),
+	t_rgb = vec3(exp(-haze_optical_depth(d, 0.0, dir.y, atmo_aerial_fallback.r, h)),
 			exp(-haze_optical_depth(d, 0.0, dir.y, atmo_aerial_fallback.g, h)),
 			exp(-haze_optical_depth(d, 0.0, dir.y, atmo_aerial_fallback.b, h)));
 	vec3 behind = normalize(vec3(dir.x, max(dir.y, 0.01), dir.z));
 	vec3 sky = textureLod(atmo_skyview, atmo_skyview_uv_of(behind, atmo_sun_direction, atmo_view_radius_km), 0.0).rgb;
-	return vec4(sky * (1.0 - t), dot(t, vec3(1.0 / 3.0)));
+	return vec4(sky * (1.0 - t_rgb), dot(t_rgb, vec3(1.0 / 3.0)));
 }
 
-// aerial_perspective() as Godot's FOG (mix(colour, rgb, a)): a = 1 - T, rgb = in-scatter / a.
-vec4 aerial_fog(vec3 to_point) {
-	vec4 ap = aerial_perspective(to_point);
-	float a = 1.0 - ap.a;
-	return vec4(ap.rgb / max(a, 1e-5), a);
+vec4 aerial_perspective(vec3 to_point) {
+	vec3 t_rgb;
+	return aerial_perspective_rgb(to_point, t_rgb);
 }
 
 #endif

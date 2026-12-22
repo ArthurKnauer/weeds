@@ -19,7 +19,7 @@ const DRAW_SHADER_PATHS := [SHADER_PATH, RESOLVE_SHADER_PATH, ATMOSPHERE_PRECOMP
 const MAX_SAMPLE_POINTS := 32
 const SAMPLE_BUFFER_BYTES := MAX_SAMPLE_POINTS * 16
 const SHADOW_BYTES := 208
-const PARAMS_BYTES := 640 # Meadow patch (haze): was 512, the haze fields follow at 512; (light grid) 608-639.
+const PARAMS_BYTES := 736 # Meadow patch (haze): was 512, the haze fields follow at 512; (light grid) 608-639; (aerial froxels) 640-735.
 # Meadow patch (light grid): voxels and the span they cover (m; y = from the layers' floor to their ceiling).
 const LIGHT_CACHE_SIZE := Vector3i(256, 256, 64)
 const LIGHT_CACHE_SPAN := 40960.0
@@ -69,7 +69,7 @@ const MAX_OZONE_NUMBER_DENSITY := 300.0 * 2.687e20 / 15000.0
 const BUFFERS_CONTEXT := &"SunshineClouds3"
 const VIEW_TEXTURE_NAMES : Array[StringName] = [&"history_0", &"history_1", &"raymarch", &"raymarch_b", &"history_b_0", &"history_b_1"]
 const VIEW_TEXTURES := 6
-const SET_INPUT_COUNT := 10 + VIEW_TEXTURES # Meadow patch (light grid): was 9 +, the grid is the last.
+const SET_INPUT_COUNT := 11 + VIEW_TEXTURES # Meadow patch (light grid, aerial froxels): was 9 +, the grid and the froxels are the last.
 
 
 @export_group("Layers")
@@ -130,6 +130,12 @@ const SET_INPUT_COUNT := 10 + VIEW_TEXTURES # Meadow patch (light grid): was 9 +
 ## included by the resolve), 24 floats in Params' order from 512: params (density 1/m, scale height m, base height
 ## scene y, on), zenith (rgb, horizon falloff), horizon, sunset, towards the sun, glow. Empty: no haze.
 var meadow_haze := PackedFloat32Array()
+## Meadow patch (aerial froxels): the host's aerial-perspective froxels (an RD 3D texture, rgb in-scatter, a mean
+## transmittance; invalid = off) and 24 floats from Params' 640: the view-projection they were built with (16,
+## column-major), params (farthest slice km, 1 / margin, -, on), extinction at the camera (rgb, -).
+var meadow_aerial_texture := RID()
+var meadow_aerial := PackedFloat32Array()
+var meadow_aerial_dummy : RID
 @export_subgroup("Fallback Light")
 ## Fallback is just what's used when no lights are assigned to the driver.
 @export_range(-90.0, 90.0, 0.1, "degrees") var fallback_light_elevation : float = 50.0
@@ -1023,7 +1029,7 @@ func _notification(what : int) -> void:
 		params_buffer, layers_buffer, shadow_buffer, sky_buffer, atmosphere_buffer, point_sample_data_buffer, lights_buffer,
 		transmittance_texture, scattering_texture, irradiance_texture, shadow_texture, shadow_keys[0], shadow_keys[1],
 		skybox_texture, skybox_keys[0], skybox_keys[1], black_texture, reflection_shaders[0], reflection_shaders[1], heightmap_buffer,
-		light_cache_shader, light_cache_texture]
+		light_cache_shader, light_cache_texture, meadow_aerial_dummy]
 	rids.append_array(heightmap_shaders)
 	# Remove a global this effect added (inlined: its own functions can't be called here).
 	if reflection_global != &"" && reflection_global_added:
@@ -1812,6 +1818,23 @@ func _light_cache_heights(frame_layers : Array) -> Vector2:
 
 
 # Meadow patch (light grid): the grid while on, a 1-voxel stand-in while off (the raymarch always binds one).
+# Meadow patch (aerial froxels): the host's froxels, else a 1x1x1 stand-in (params.aerial_params.w is then 0).
+func _meadow_aerial_rid() -> RID:
+	if meadow_aerial_texture.is_valid() && rd.texture_is_valid(meadow_aerial_texture):
+		return meadow_aerial_texture
+	if !meadow_aerial_dummy.is_valid():
+		var texture_format := RDTextureFormat.new()
+		texture_format.texture_type = RenderingDevice.TEXTURE_TYPE_3D
+		texture_format.width = 1
+		texture_format.height = 1
+		texture_format.depth = 1
+		texture_format.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
+		texture_format.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
+		meadow_aerial_dummy = rd.texture_create(texture_format, RDTextureView.new())
+		rd.texture_clear(meadow_aerial_dummy, Color(0.0, 0.0, 0.0, 1.0), 0, 1, 0, 1)
+	return meadow_aerial_dummy
+
+
 func _ensure_light_cache_texture(on : bool) -> void:
 	var wanted := LIGHT_CACHE_SIZE if on else Vector3i.ONE
 	if light_cache_texture.is_valid() && light_cache_texture_size == wanted:
@@ -2352,6 +2375,10 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		var cache_on := _light_cache_on(lifted)
 		_encode_vec4(params_bytes, 608, light_cache_origin, 1.0 if cache_on && light_cache_ready else 0.0)
 		_encode_vec4(params_bytes, 624, _light_cache_span(frame_layers), LIGHT_CACHE_SPAN / LIGHT_CACHE_SIZE.x)
+		# Meadow patch (aerial froxels): on (703 + 16 floats: params.w) only with the host's texture and values.
+		var aerial_on := meadow_aerial_texture.is_valid() && rd.texture_is_valid(meadow_aerial_texture) && meadow_aerial.size() == 24
+		for i in 24:
+			params_bytes.encode_float(640 + i * 4, meadow_aerial[i] if aerial_on else 0.0)
 		rd.buffer_update(params_buffer, 0, PARAMS_BYTES, params_bytes)
 		if view == 0 && first_viewport:
 			_ensure_light_cache_texture(cache_on)
@@ -2578,6 +2605,7 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		inputs_changed = _set_input(state.set_inputs, base + 7, background_rid) || inputs_changed
 		inputs_changed = _set_input(state.set_inputs, base + 8, heightmap_rid) || inputs_changed
 		inputs_changed = _set_input(state.set_inputs, base + 9 + VIEW_TEXTURES, light_cache_texture) || inputs_changed # Meadow patch (light grid)
+		inputs_changed = _set_input(state.set_inputs, base + 10 + VIEW_TEXTURES, _meadow_aerial_rid()) || inputs_changed # Meadow patch (aerial froxels)
 		for i in VIEW_TEXTURES:
 			view_textures[i] = buffers.get_texture_slice(BUFFERS_CONTEXT, VIEW_TEXTURE_NAMES[i], view, 0, 1, 1)
 			inputs_changed = _set_input(state.set_inputs, base + 9 + i, view_textures[i]) || inputs_changed
@@ -2635,6 +2663,7 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 					_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 20, [noise_sampler, shadow_texture]),
 					_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 29, [sky_buffer]),
 					_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 30, [background_sampler, background_rid]),
+					_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 38, [lut_sampler, _meadow_aerial_rid()]), # Meadow patch (aerial froxels)
 				]
 				if msaa:
 					resolve_uniforms.append(_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 31, [msaa_near]))

@@ -67,4 +67,34 @@ vec4 haze_of(vec3 to_point, float camera_height, vec4 parameters, vec2 mist,
 	return vec4(color, amount);
 }
 
+// The physical sky's aerial-perspective froxels (aerial.gdshaderinc, and the clouds' resolve):
+// where a point to_point (m, world axes) from the camera falls in them, given the view-projection
+// they were built with and params = (farthest slice km, 1 / margin, -, -). uvw is the texture
+// coordinate (w clamped to the first slice's centre); false off the froxels (behind or beside the
+// view, past the farthest slice).
+bool aerial_froxel_uvw(vec3 to_point, mat4 view_proj, vec4 params, out vec3 uvw) {
+	vec4 clip = view_proj * vec4(to_point, 0.0);
+	float w = sqrt(length(to_point) * 0.001 / params.x);
+	vec2 uv = clip.xy / max(abs(clip.w), 1e-9) * params.y * 0.5 + 0.5;
+	uvw = vec3(uv, max(w, 0.5 / 32.0));
+	return clip.w > 0.0 && w <= 1.0 && all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
+}
+
+// A froxel sample (rgb in-scatter, a mean transmittance) faded toward no air nearer than the first
+// slice's centre; len_m the point's distance (m), max_km the farthest slice.
+vec4 aerial_froxel_near_fade(vec4 s, float len_m, float max_km) {
+	float w = sqrt(len_m * 0.001 / max_km);
+	float fade = min(w * 64.0 * w * 64.0, 1.0);
+	return vec4(s.rgb * fade, 1.0 - (1.0 - s.a) * fade);
+}
+
+// Per-channel transmittance from the froxels' mean one (they store one): the optical depth spread
+// over the channels as the extinction at the camera (rgb, any scale) spreads, then rescaled so the
+// channels' mean is t_mean again (Godot's FOG amount stays the same; only the tint moves).
+vec3 aerial_channel_transmittance(float t_mean, vec3 extinction) {
+	float tau = -log(max(t_mean, 1e-4));
+	vec3 t = exp(-tau * extinction / max(dot(extinction, vec3(1.0 / 3.0)), 1e-9));
+	return min(t * (t_mean / max(dot(t, vec3(1.0 / 3.0)), 1e-6)), vec3(1.0));
+}
+
 #endif

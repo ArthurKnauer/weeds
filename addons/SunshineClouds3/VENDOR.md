@@ -129,3 +129,12 @@ Each is marked "Meadow patch" in the code.
   in `Compute/SunshineClouds3Common.glslinc`; `clip_to_layer()` and the
   shadow march's floor fallback in `Compute/SunshineClouds3Raymarch.glsl`;
   the light grid's floor in `_light_cache_heights()`.
+
+- **Aerial froxels** (2026-12-22, `docs/visual/2026-12-22-hillaire-loose-ends/`). The resolve's
+  `composite()` hazes the cloud with the host's aerial-perspective froxels where the cloud is inside them
+  (`aerial_froxel_uvw()` etc. from `sky_haze.gdshaderinc`), blending into `haze_of()` over the last tenth
+  of their range. `Compute/SunshineClouds3Resolve.glsl`: `aerial_texture` (binding 38);
+  `SunshineClouds3Common.glslinc`: Params `aerial_view_proj` (640), `aerial_params` (704),
+  `aerial_extinction` (720); `SunshineClouds3.gd`: `PARAMS_BYTES` 640 -> 736, `meadow_aerial_texture`
+  (RD RID, set by the host; invalid = off, a 1x1x1 stand-in is bound), `meadow_aerial` (24 floats),
+  `SET_INPUT_COUNT` + 1.

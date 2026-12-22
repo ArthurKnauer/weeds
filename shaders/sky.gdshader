@@ -189,12 +189,13 @@ vec3 physical_sky(vec3 dir, float pixel_angle, vec3 camera) {
 		float height_m = max((r - ATMO_BOTTOM_KM) * 1000.0, 1.0);
 		float ring = atmo_aerial_params.z / max(max(abs(dir.x), abs(dir.z)), 1e-4);
 		float d = max(height_m / max(-dir.y, 1e-5), ring);
-		vec4 ap = aerial_perspective(dir * d);
+		vec3 t_rgb;
+		vec4 ap = aerial_perspective_rgb(dir * d, t_rgb);
 		vec3 p = camera + dir * d;
 		// The pixel's length on the ground: grazing pixels stretch over many metres.
 		float footprint = d * pixel_angle / max(-dir.y, 1e-3);
 		vec3 albedo = far_meadow_albedo_filtered(p.xz + world_origin, footprint);
-		col = ap.rgb + ap.a * albedo * (atmo_ground_sun * cloud_sun(p) + atmo_ground_sky);
+		col = ap.rgb + t_rgb * albedo * (atmo_ground_sun * cloud_sun(p) + atmo_ground_sky);
 	}
 	if (AT_CUBEMAP_PASS) {
 		// The radiance cubemap (Godot's ambient and reflections): no sun disk (the light is the

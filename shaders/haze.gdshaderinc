@@ -1,6 +1,8 @@
-// The aerial-perspective haze for scene shaders: write
-//   FOG = scene_haze(VERTEX, INV_VIEW_MATRIX, CAMERA_POSITION_WORLD.y);
-// in fragment() (VERTEX in view space there). It is the physical sky's aerial
+// The aerial-perspective haze for scene shaders: end fragment() (VERTEX in view space there) with
+//   SCENE_HAZE_OUTPUT;
+// It writes FOG (one amount, the mean transmittance) and scales ALBEDO and EMISSION by the
+// per-channel transmittance over that mean, so the lit surface ends up times the transmittance per
+// channel (far hills redden and lose blue, not only grey out). Specular light keeps the mean. It is the physical sky's aerial
 // perspective (aerial.gdshaderinc, hillaire-sky-plan step 7); off
 // (atmo_aerial_params.w 0: `--aerial=off`, the bench step `aerial`) there is
 // no haze. Writing FOG replaces Godot's fog for the material.
@@ -14,11 +16,19 @@ global uniform sampler2D atmo_skyview : filter_linear, repeat_disable;
 global uniform float atmo_view_radius_km;
 #include "res://shaders/aerial.gdshaderinc"
 
-vec4 scene_haze(vec3 view_vertex, mat4 inv_view, float camera_height) {
+// The aerial perspective as Godot FOG (a = 1 - mean T, rgb = in-scatter / a) and the surface's per-channel tint: multiply ALBEDO and EMISSION by tint.
+vec4 scene_haze_tinted(vec3 view_vertex, mat4 inv_view, out vec3 tint) {
+	tint = vec3(1.0);
 	if (atmo_aerial_params.w > 0.0) {
-		return aerial_fog(mat3(inv_view) * view_vertex);
+		vec3 t_rgb;
+		vec4 ap = aerial_perspective_rgb(mat3(inv_view) * view_vertex, t_rgb);
+		tint = t_rgb / max(ap.a, 1e-4);
+		float a = 1.0 - ap.a;
+		return vec4(ap.rgb / max(a, 1e-5), a);
 	}
 	return vec4(0.0);
 }
+
+#define SCENE_HAZE_OUTPUT { vec3 haze_tint; FOG = scene_haze_tinted(VERTEX, INV_VIEW_MATRIX, haze_tint); ALBEDO *= haze_tint; EMISSION *= haze_tint; }
 
 #endif

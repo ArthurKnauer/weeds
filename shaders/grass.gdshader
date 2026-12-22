@@ -278,7 +278,7 @@ void fragment() {
 	v_light_anisotropy = blade_anisotropy * (1.0 - v_far);
 #endif
 #ifndef DEBUG_VIEW
-	FOG = scene_haze(VERTEX, INV_VIEW_MATRIX, CAMERA_POSITION_WORLD.y);
+	SCENE_HAZE_OUTPUT;
 #endif
 	DEBUG_VIEW_FRAGMENT(s.plant_normal);
 #endif

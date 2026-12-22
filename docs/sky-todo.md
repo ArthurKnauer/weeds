@@ -188,14 +188,17 @@ against today's look, unit tests where there is logic.
   camera's multiplier moves by day, only the pre-exposure below the horizon; the evening darkens steadily to a dim
   moonlit meadow; `--night-brightness=`, F7. Found: Godot 4.8 counts the camera's multiplier twice in the sky's
   ambient, and the clouds and the haze's in-scatter not at all (at sunset the clouds are 3.2x too dark against the
-  sky). Left as is: a fix changes the day's look (the user's decision).*
+  sky). The clouds and haze fixed 2026-12-23 (docs/visual/2026-12-22-exposure-controls, `--cloud-haze-exposure=`, F7);
+  the double ambient left as is.*
 - [x] **Eye adaptation** *Done 2026-12-22 (same folder): Godot's auto exposure within ±0.6 stops of the day curve
   (`EyeAdaptation`), 0.01 ms; off in benches, screenshots and tests (`--eye-adaptation=on`), Esc menu and F7.
   Limits: its key is set for 1080 lines (Godot's metering skips part of the picture at other sizes).*
 - [x] **Milky Way** *Done 2026-12-22 (docs/visual/2026-12-22-milky-way): NASA's Deep Star Maps scaled to the
   Pioneer 10/11 photometry (20.35 mag/arcsec² in Sagittarius), the catalogue's stars cut out, 0 ms by day, ≤ 0.015 ms
-  at night. **Not visible yet**: the night's exposure is set for a full moon; it wants about x20 on moonless nights
-  (open, the user's decision, with the black new-moon ground).*
+  at night. Visible on moonless nights since the dark adaptation (next item).*
+- [x] **Moonless nights** *Done 2026-12-23 (docs/visual/2026-12-22-exposure-controls): the pre-exposure opens up to 20x as
+  the moonlight goes, 0.8 millilux of starlight on the ground; `--dark-adaptation=`, `--starlight=`, F7; a full moon's
+  night keeps its exposure. Open: the moon's age is only on the command line (`--moon=`).*
   *Idea (2026-12-22, not built): when the moon's ground irradiance beats the sun's, dispatch the
   froxel pass with the moon's direction and irradiance (the moon's ParamBlock, as SkyViewMoon) instead
   of the sun's: no extra cost; needs a cross-fade in twilight (a second volume, +0.034 ms) to avoid a pop.*
@@ -253,7 +256,7 @@ against today's look, unit tests where there is logic.
   a perf/look change (CLAUDE.md): bench `--bench-quick --clouds=on`, poses
   noon / backlit `--sun=19.5,6,52` / side, before/after screenshots.
   1. [ ] **Long sun path from the light grid** (low-sun shadows). *Built 2026-12-22, off by
-     default (`--volumetric3=light_cache=true`; `docs/perf/2026-12-22-clouds3-long-sun-path/`):
+     default (F7, Clouds: quality and cost, or `--volumetric3=light_cache=true`; `docs/perf/2026-12-22-clouds3-long-sun-path/`):
      up to 16 km, long cloud-on-cloud shadows at a low sun, noon unchanged; −0.03 to +0.04 ms spread
      over 16 frames, +1.6 to +1.8 ms if rebaked every frame. Open: the user decides on the default.* Bake 12–18
      steps over 10–20 km into the `light_cache` grid (Tailfin's 21 km path);

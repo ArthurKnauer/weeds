@@ -39,6 +39,10 @@ public readonly record struct AtmosphereSkyLight(Vector3 GroundIrradiance, Vecto
         return new AtmosphereSkyLight(T(0), T(1), T(2), T(3), T(4), T(5), T(6));
     }
 
+    /// <summary>With an even sky of <paramref name="radiance"/> added (the starlight).</summary>
+    public AtmosphereSkyLight Plus(Vector3 radiance) => new(GroundIrradiance + Mathf.Pi * radiance, CloudIrradiance + Mathf.Pi * radiance,
+        Zenith + radiance, HorizonToward + radiance, HorizonAway + radiance, MidToward + radiance, MidAway + radiance);
+
     /// <summary>
     /// The analytic gradient's parameters (<c>sky_common.gdshaderinc</c>: zenith, horizon, sunset,
     /// falloff) fitted to the model, so the grass's cheap analytic sky shows the physical sky's colours:

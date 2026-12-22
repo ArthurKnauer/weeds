@@ -20,6 +20,7 @@ global uniform sampler2D atmo_skyview : filter_linear, repeat_disable;
 global uniform sampler2D atmo_transmittance : filter_linear, repeat_disable;
 global uniform float atmo_view_radius_km; // the camera's distance from the planet's centre
 global uniform vec3 atmo_solar_irradiance; // π·K·W, the sun's light above the atmosphere (AtmosphereLuts)
+global uniform vec3 atmo_starlight; // the moonless night sky's light on the scene, as an even sky (AtmosphereLuts.StarlightRadiance)
 global uniform vec3 atmo_ground_radiance; // the meadow lit by the model's sun and sky (AtmosphereSkyLight.GroundRadiance)
 global uniform vec3 atmo_ground_sun; // the sun's light on the flat ground per unit albedo (colour × energy × cos)
 global uniform vec3 atmo_ground_sky;  // the sky's light on it per unit albedo (irradiance / π)
@@ -225,7 +226,7 @@ vec3 physical_sky(vec3 dir, float pixel_angle, vec3 camera) {
 	if (AT_CUBEMAP_PASS) {
 		// The radiance cubemap (Godot's ambient and reflections): no sun disk (the light is the
 		// sun), and below the horizon the meadow lit by the model's sun and sky.
-		col = mix(sky + glow, atmo_ground_radiance, smoothstep(0.0, -0.06, dir.y));
+		col = mix(sky + atmo_starlight, atmo_ground_radiance, smoothstep(0.0, -0.06, dir.y));
 	}
 	return col;
 }

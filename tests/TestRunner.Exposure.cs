@@ -10,12 +10,12 @@ public partial class TestRunner
     /// <summary>The luminance of a white, flat, open ground before any exposure (pre-exposure and camera divided out)
     /// along an evening: the sun's and the moon's direct light and the sky's irradiance / π (the GPU LUTs, lit at a
     /// gain that keeps them inside half floats).</summary>
-    private static (float Elevation, float Luminance)[] EveningLight(float[] hours, float month, float latitude, float moonAge, bool direct = true)
+    private static (float Elevation, float Luminance, Vector3 Color)[] EveningLight(float[] hours, float month, float latitude, float moonAge, bool direct = true)
     {
         var air = Atmosphere.ReferenceAir;
         float radius = Atmosphere.PlanetRadiusKm + 0.001f;
         float phase = SkyEphemeris.MoonOverSun(SkyEphemeris.PhaseAngleDeg(moonAge));
-        var result = new (float, float)[hours.Length];
+        var result = new (float, float, Vector3)[hours.Length];
         RenderingDevice rd = RenderingServer.CreateLocalRenderingDevice();
         AtmosphereLutKernels? k = AtmosphereLutKernels.Create(rd, out string error);
         try
@@ -36,10 +36,11 @@ public partial class TestRunner
                 k.DispatchAmbient(true);
                 rd.Submit();
                 rd.Sync();
-                float sky = Atmosphere.Luminance(AtmosphereSkyLight.FromTexels(Halves(rd.TextureGetData(k.Ambient, 0))).GroundIrradiance) / Mathf.Pi / gain;
+                Vector3 sky = AtmosphereSkyLight.FromTexels(Halves(rd.TextureGetData(k.Ambient, 0))).GroundIrradiance / (Mathf.Pi * gain);
                 Vector3 beams = Atmosphere.K * (Atmosphere.SunAtGround(air, sun, Atmosphere.SunHeightKm) * Mathf.Max(sun.Y, 0f)
                     + Atmosphere.SunAtGround(air, moon, Atmosphere.SunHeightKm) * SkyEphemeris.MoonTint * phase * Mathf.Max(moon.Y, 0f));
-                result[i] = (elevation, sky + Atmosphere.Luminance(beams) * (direct ? 1f : 0f));
+                Vector3 light = sky + beams * (direct ? 1f : 0f);
+                result[i] = (elevation, Atmosphere.Luminance(light), light);
             }
         }
         finally
@@ -70,7 +71,7 @@ public partial class TestRunner
     {
         // Lit by the sky alone (no direct moon): what the shaded meadow gets, the darkest part of the picture.
         float previous = float.PositiveInfinity, darkest = float.PositiveInfinity, atSunset = 0f, night = 0f;
-        foreach (var (e, light) in EveningLight(LongEvening(), 12f, 52f, SkyEphemeris.FullMoonAge, false))
+        foreach (var (e, light, _) in EveningLight(LongEvening(), 12f, 52f, SkyEphemeris.FullMoonAge, false))
         {
             float shown = ShownInSkyLight(light, e);
             if (e > 0f)
@@ -90,6 +91,100 @@ public partial class TestRunner
         }
         GD.Print($"    sky-lit ground: sunset {atSunset:0.0000}, night {night:0.0000}");
         Check(night > atSunset * 0.15f && night < atSunset * 0.4f, $"night {night} not dim but readable beside sunset's {atSunset}");
+    }
+
+    /// <summary>The dark adaptation's gain and the light on the grass (lux: twilight, moon and stars) as the scene has them.</summary>
+    private static (float Gain, float Lux) DarkGain(float hours, float month, float latitude, float moonAge, float strength = 1f)
+    {
+        float moonOverSun = SkyEphemeris.MoonOverSun(SkyEphemeris.PhaseAngleDeg(moonAge));
+        Vector3 moon = SkyEphemeris.MoonDirection(hours, month, latitude, moonAge);
+        float e = DayExposure.Elevation(SolarPosition.Direction(hours, month, latitude));
+        return (SceneSettings.DarkGain(e, moon, moonOverSun, AtmosphereLook.Default, strength),
+            DayExposure.TwilightOnGrass * DayExposure.Interpolate(DayExposure.SkyLuxTable, e, true) + SceneSettings.MoonGroundLux(moon, moonOverSun, AtmosphereLook.Default) + NightSky.StarlightLux);
+    }
+
+    [Test("Dark adaptation: 1 in full moonlight, 20 under the stars, monotonic in the moonlight, off at 0 and by day")]
+    private static void DarkAdaptationGain()
+    {
+        const float night = -30f, stars = NightSky.StarlightLux;
+        float table = SceneSettings.MoonGroundLux(DayExposure.TableMoon(night), SkyEphemeris.MoonOverSun(0f), AtmosphereLook.Default);
+        float most = DayExposure.DarkAdaptation(0f, table, night);
+        Check(Mathf.Abs(most / DayExposure.MaxDarkAdaptation - 1f) < 0.03f, $"the stars alone open it in full: {most}, the ratio {(table + stars) / stars} (DarkestRatio)");
+        Check(DayExposure.DarkAdaptation(table, table, night) == 1f && DayExposure.DarkAdaptation(1f, table, night) == 1f, "the table's own light and more leave it");
+        const float step = 1e-5f;
+        float last = most;
+        for (float lux = step; lux < 0.1f; lux += step)
+        {
+            float g = DayExposure.DarkAdaptation(lux, table, night);
+            Check(g >= 1f && g <= last && g > last * 0.98f, $"gain {last} -> {g} as the moonlight grows to {lux} lux");
+            Check(g * (lux + stars) >= last * (lux - step + stars) * 0.9999f, $"less light looks brighter at {lux} lux");
+            last = g;
+        }
+        foreach (float lux in new[] { 0f, 0.001f, 0.2f })
+        {
+            for (float e = -40f; e < 90f; e += 0.5f)
+            {
+                Check(DayExposure.DarkAdaptation(lux, table, e, 0f) == 1f, "strength 0 is the exposure as it was");
+                Check(e < 0f || DayExposure.DarkAdaptation(lux, table, e) == 1f, $"no moon matters at {e} deg");
+            }
+            Check(Mathf.Abs(DayExposure.DarkAdaptation(lux, table, night, 0.5f) / Mathf.Sqrt(DayExposure.DarkAdaptation(lux, table, night)) - 1f) < 1e-4f, "half the strength is half the stops");
+        }
+    }
+
+    [Test("Dark adaptation: a full moon's night keeps its exposure in any season; over any day it moves no faster than the light")]
+    private static void DarkAdaptationOverDays()
+    {
+        float worst = 0f, worstShown = 0f;
+        foreach (float latitude in new[] { 52f, 30f, 0f, -35f })
+            foreach (float month in new[] { 0f, 3f, 6f, 9f, 11.8f })
+                foreach (float age in new[] { 0f, 3f, 7.4f, 11f, SkyEphemeris.FullMoonAge, 18f, 22f, 26f })
+                {
+                    var last = DarkGain(0f, month, latitude, age);
+                    for (int minute = 1; minute <= 24 * 60; minute++)
+                    {
+                        var now = DarkGain(minute / 60f, month, latitude, age);
+                        Check(age != SkyEphemeris.FullMoonAge || now.Gain == 1f, $"full moon, month {month}, latitude {latitude}, minute {minute}: gain {now.Gain}");
+                        // The gain only answers the light: against it, and by less.
+                        float gain = Mathf.Abs(Mathf.Log(now.Gain / last.Gain)), light = Mathf.Abs(Mathf.Log(now.Lux / last.Lux));
+                        Check(gain <= light + 0.02f, $"month {month}, latitude {latitude}, moon {age}, minute {minute}: gain x{Mathf.Exp(gain)}, light x{Mathf.Exp(light)}");
+                        worst = Mathf.Max(worst, gain);
+                        worstShown = Mathf.Max(worstShown, light);
+                        last = now;
+                    }
+                }
+        GD.Print($"    fastest a minute of the day: the gain x{Mathf.Exp(worst):0.00}, the light x{Mathf.Exp(worstShown):0.00}");
+    }
+
+    [Test("Dark adaptation: the sky light it reckons with is the model's; a moonless evening settles into a starlit night without a hump")]
+    private static void DarkAdaptationEvening()
+    {
+        float darkest = float.PositiveInfinity, atSunset = 0f, night = 0f, worst = 0f;
+        foreach (var (e, light, _) in EveningLight(LongEvening(), 12f, 52f, 0f, false))
+        {
+            float lux = light * Purkinje.SunIlluminanceLux / Atmosphere.ReferenceSunEnergy, table = DayExposure.Interpolate(DayExposure.SkyLuxTable, e, true);
+            float error = Mathf.Abs(table - lux) / (lux + NightSky.StarlightLux);
+            worst = Mathf.Max(worst, error);
+            Check(error < 0.12f, $"SkyLuxTable at {e:0.00} deg: {table} lux, the model {lux}");
+            float gain = SceneSettings.DarkGain(e, SunAt(-60f), 0f, AtmosphereLook.Default, 1f);
+            float shown = ShownInSkyLight(DayExposure.TwilightOnGrass * light + NightSky.StarlightRadiance, e) * gain;
+            if (e > 0f)
+                atSunset = shown;
+            Check(shown <= darkest * 1.3f, $"the evening brightens at {e:0.0} deg: {darkest} -> {shown}");
+            darkest = Mathf.Min(darkest, shown);
+            night = shown;
+        }
+        GD.Print($"    sky-lit grass: sunset {atSunset:0.0000}, darkest {darkest:0.0000}, starlit night {night:0.0000}; SkyLuxTable within {worst * 100f:0} %");
+        Check(night > atSunset * 0.05f && night < atSunset * 0.2f, $"starlit night {night} not dim but readable beside sunset's {atSunset}");
+    }
+
+    [Test("Starlight: the sky that lights the scene is as bright as the one drawn (NIGHT_GLOW, within 30 %)")]
+    private static void StarlightMatchesGlow()
+    {
+        float glow = 1.9e-9f * Atmosphere.Luminance(Mathf.Pi * Atmosphere.K * Atmosphere.W);
+        GD.Print($"    starlight {NightSky.StarlightRadiance:0.00e0}, drawn glow {glow:0.00e0}");
+        Check(FileAccess.GetFileAsString("res://shaders/sky.gdshader").Contains("NIGHT_GLOW = 1.9e-9;"), "NIGHT_GLOW changed: change it here");
+        Check(Mathf.Abs(NightSky.StarlightRadiance / glow - 1f) < 0.3f, $"starlight {NightSky.StarlightRadiance} vs the drawn glow {glow}");
+        Check(Mathf.IsEqualApprox(NightSky.StarlightRadiance * Purkinje.CdPerUnit(1f) * Mathf.Pi, NightSky.StarlightLux), "in the Purkinje shift's units");
     }
 
     [Test("Exposure: monotonic, without jumps, and only one of the camera and the pre-exposure moves at a time")]
@@ -133,6 +228,8 @@ public partial class TestRunner
                 && Mathf.Abs(attributes.AutoExposureScale / max * Mathf.Pow(2f, stops) - 1f) < 1e-3f, $"limits {min}..{max} around {attributes.AutoExposureScale}");
         }
         Check(Mathf.IsEqualApprox(EyeAdaptation.Key(-20f, 2f), 2f * EyeAdaptation.Key(-20f)), "a brighter night is metered as one");
+        Check(EyeAdaptation.Key(-20f, 1f, 1f) == EyeAdaptation.Key(-20f), "moonlight without dark adaptation: the key as it was");
+        Check(Mathf.Abs(EyeAdaptation.Key(-20f, 1f, DayExposure.MaxDarkAdaptation) / EyeAdaptation.Key(-20f) - EyeAdaptation.StarlitKey) < 1e-3f, "a starlit view meters darker");
     }
 
     [Test("Eye adaptation: off in tests, on by its switch, only with the day's curve")]

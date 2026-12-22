@@ -34,9 +34,15 @@ public static class EyeAdaptation
         (-13.5f, 0.024f), (-7.3f, 0.026f), (-2f, 0.03f), (5.5f, 0.16f), (33f, 0.41f), (61f, 0.35f),
     };
 
+    /// <summary>What a level view meters under the stars alone, over the same under a full moon: a dark sky, black
+    /// clouds. Between a clear sky (its stars meter about 0.8) and a cloudy one (about 0.4).</summary>
+    public const float StarlitKey = 0.6f;
+
     /// <summary>The metered brightness that leaves the picture as the day's curve has it.</summary>
-    public static float Key(float elevationDeg, float nightBrightness = 1f) =>
-        DayExposure.Interpolate(KeyTable, elevationDeg, true) * DayExposure.NightGain(elevationDeg, nightBrightness);
+    /// <param name="darkGain">The dark adaptation's gain (<see cref="DayExposure.DarkAdaptation"/>), 1 in moonlight.</param>
+    public static float Key(float elevationDeg, float nightBrightness = 1f, float darkGain = 1f) =>
+        DayExposure.Interpolate(KeyTable, elevationDeg, true) * DayExposure.NightGain(elevationDeg, nightBrightness)
+        * Mathf.Pow(StarlitKey, Mathf.Log(darkGain) / Mathf.Log(DayExposure.MaxDarkAdaptation));
 
     /// <summary>The gain Godot settles at for a view metering <paramref name="mean"/> (mirrors the engine; tests, notes).</summary>
     public static float SettledGain(float mean, float key, float rangeStops) =>

@@ -396,6 +396,8 @@
             { "label": "month (0: Jan 1, 12: Dec 24)", "path": "SceneSettings:SunMonth", "tooltip": "0 is January 1st, 12 December 24th, linear in between" },
             { "label": "latitude (°, N +, S −)", "path": "SceneSettings:SunLatitude", "tooltip": "degrees, 52 is 52 N, -52 is 52 S" },
             { "label": "night brightness", "path": "SceneSettings:NightBrightness", "min": 0.25, "max": 4, "step": 0.05, "tooltip": "x the day curve's exposure once the sun is 12 degrees down (less in twilight, none by day)" },
+            { "label": "dark adaptation without a moon", "path": "SceneSettings:DarkAdaptation", "min": 0, "max": 1, "step": 0.01, "tooltip": "opens the night's exposure as the moonlight goes, up to 20x under the stars alone; 0: exposed as under a full moon" },
+            { "label": "starlight on the ground", "path": "SceneSettings:Starlight", "min": 0, "max": 4, "step": 0.05, "tooltip": "x the light of a moonless sky (0.8 millilux of stars and airglow); 0 none; the visible stars keep theirs" },
             { "label": "eye adaptation (± stops)", "path": "SceneSettings:AdaptationRange", "min": 0, "max": 2, "step": 0.05, "tooltip": "how far the exposure follows the view around the day curve; on / off in the Esc menu, Graphics" },
             { "label": "eye adaptation speed", "path": "SceneSettings:AdaptationSpeed", "min": 0.05, "max": 4, "step": 0.05, "tooltip": "higher adapts faster; into the light always faster than into the dark" }
           ]

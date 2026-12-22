@@ -151,6 +151,16 @@ public partial class SceneSettings : Node
     /// `-- --night-brightness=1.4`, F7.</summary>
     [Export(PropertyHint.Range, "0.25,4,0.05")] public float NightBrightness { get => _nightBrightness; set { _nightBrightness = Mathf.Clamp(value, 0.25f, 4f); ApplySun(); } }
     private float _nightBrightness = 1f;
+    /// <summary>The dark adaptation's gain now, a part of <see cref="AtmosphereLuts.PreExposure"/>.</summary>
+    private float _darkGain = 1f;
+    /// <summary>How much the night's exposure opens as the moonlight goes (<see cref="DayExposure.DarkAdaptation"/>): 0 not at all,
+    /// 1 up to 20 times under the stars alone. `-- --dark-adaptation=0..1`, F7.</summary>
+    [Export(PropertyHint.Range, "0,1,0.01")] public float DarkAdaptation { get => _darkAdaptation; set { _darkAdaptation = Mathf.Clamp(value, 0f, 1f); ApplySun(); } }
+    private float _darkAdaptation = 1f;
+    /// <summary>The starlight and airglow on the ground, times the physical <see cref="NightSky.StarlightLux"/> (0 none).
+    /// The visible stars and sky keep theirs. `-- --starlight=0..4`, F7.</summary>
+    [Export(PropertyHint.Range, "0,4,0.05")] public float Starlight { get => _starlight; set { _starlight = Mathf.Clamp(value, 0f, 4f); ApplySun(); } }
+    private float _starlight = 1f;
     /// <summary>The eye adapts to what the view shows, within <see cref="AdaptationRange"/> stops of the day's curve
     /// (<see cref="Meadow.EyeAdaptation"/>). On in the game, off in runs that must repeat (benches, screenshots,
     /// recordings, tests) unless `-- --eye-adaptation=on`. Only with the exposure <see cref="DayExposure.Mode.Curve"/>.</summary>
@@ -263,6 +273,10 @@ public partial class SceneSettings : Node
             _moonAge = age;
         if (float.TryParse(CommandLine.Value("--night-brightness"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float nightBrightness))
             NightBrightness = nightBrightness;
+        if (float.TryParse(CommandLine.Value("--dark-adaptation"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float darkAdaptation))
+            DarkAdaptation = darkAdaptation;
+        if (float.TryParse(CommandLine.Value("--starlight"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float starlight))
+            Starlight = starlight;
         _eyeAdaptation = CommandLine.Value("--eye-adaptation") is string adaptation ? adaptation != "off" : PlayerSettings.Persist;
         if (CommandLine.Value("--exposure") is string exposure)
         {
@@ -411,10 +425,12 @@ public partial class SceneSettings : Node
         if (_lightings.Count == 0)
             return;
         Vector3 sun = SolarPosition.Direction(_sunHours, _sunMonth, _sunLatitude);
-        float pre = DayExposure.PreExposure(DayExposure.Elevation(sun), _nightBrightness);
-        AtmosphereLuts.PreExposure = pre;
         Vector3 moonDir = SkyEphemeris.MoonDirection(_sunHours, _sunMonth, _sunLatitude, _moonAge);
         float moonOverSun = SkyEphemeris.MoonOverSun(SkyEphemeris.PhaseAngleDeg(_moonAge));
+        float elevation = DayExposure.Elevation(sun);
+        _darkGain = DarkGain(elevation, moonDir, moonOverSun, _air.Current, _darkAdaptation);
+        float pre = DayExposure.PreExposure(elevation, _nightBrightness) * _darkGain;
+        AtmosphereLuts.PreExposure = pre;
         var (direction, color, lightEnergy) = SunOrMoonLight(sun, moonDir, moonOverSun, _air.Current);
         float energy = lightEnergy * pre;
         // Straight up or down LookingAt has no defined roll: tilt it a hair.
@@ -436,6 +452,7 @@ public partial class SceneSettings : Node
             Luts.MoonDirection = moonDir;
             Luts.MoonOverSun = SkyEphemeris.MoonTint * moonOverSun;
             Luts.LightDirection = direction;
+            Luts.Starlight = _starlight;
         }
         ApplyAtmosphere(sun);
         float night = NightSky.AmountAt(sun.Y);
@@ -495,7 +512,7 @@ public partial class SceneSettings : Node
         if (adapt)
         {
             float elevation = DayExposure.Elevation(sun);
-            Meadow.EyeAdaptation.Apply(_dayAttributes, Meadow.EyeAdaptation.Key(elevation, _nightBrightness), _adaptationRange, _adaptationSpeed);
+            Meadow.EyeAdaptation.Apply(_dayAttributes, Meadow.EyeAdaptation.Key(elevation, _nightBrightness, _darkGain), _adaptationRange, _adaptationSpeed);
         }
         _dayAttributes.AutoExposureEnabled = auto || adapt;
         if (auto)
@@ -528,6 +545,23 @@ public partial class SceneSettings : Node
         c *= SkyEphemeris.MoonTint;
         return (new Color(c.X, c.Y, c.Z).LinearToSrgb(), energy * moonOverSun);
     }
+
+    /// <summary>The moonlight on flat open ground (lux): the moon's, from the light the scene has
+    /// (<see cref="PhysicalMoon"/>), and its sky's, which is there before it rises.</summary>
+    public static float MoonGroundLux(Vector3 moon, float moonOverSun, AtmosphereLook look)
+    {
+        var (color, energy) = PhysicalMoon(moon, moonOverSun, look);
+        Color c = color.SrgbToLinear();
+        float direct = Atmosphere.Luminance(new Vector3(c.R, c.G, c.B)) * energy * Mathf.Max(moon.Y, 0f)
+            * Purkinje.SunIlluminanceLux / Atmosphere.ReferenceSunEnergy;
+        return direct + moonOverSun * DayExposure.Interpolate(DayExposure.SkyLuxTable, DayExposure.Elevation(moon), true);
+    }
+
+    /// <summary><see cref="DayExposure.DarkAdaptation"/> for a sun's height and a moon, in the same air as the full moon it
+    /// is measured against (so haze alone doesn't open it).</summary>
+    public static float DarkGain(float sunElevationDeg, Vector3 moon, float moonOverSun, AtmosphereLook look, float strength) =>
+        strength <= 0f || sunElevationDeg >= 0f ? 1f : DayExposure.DarkAdaptation(MoonGroundLux(moon, moonOverSun, look),
+            MoonGroundLux(DayExposure.TableMoon(sunElevationDeg), SkyEphemeris.MoonOverSun(0f), look), sunElevationDeg, strength);
 
     /// <summary>Darkens the haze towards <see cref="NightSky.Fog"/> by the night. Its day
     /// colour is whatever was set last (a preset, or the tuning panel): taken over

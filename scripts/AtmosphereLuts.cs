@@ -320,7 +320,7 @@ public partial class AtmosphereLuts : Node
     private const string AirTimestampEnd = "<Atmosphere air LUTs", SkyViewTimestampEnd = "<Atmosphere sky view";
 
     private static readonly StringName TransmittanceGlobal = "atmo_transmittance", MultiScatterGlobal = "atmo_multiscatter",
- SkyViewGlobal = "atmo_skyview", SkyViewMoonGlobal = "atmo_skyview_moon", MoonIrradianceGlobal = "atmo_moon_irradiance", ViewRadiusGlobal = "atmo_view_radius_km", SolarGlobal = "atmo_solar_irradiance",
+ SkyViewGlobal = "atmo_skyview", SkyViewMoonGlobal = "atmo_skyview_moon", MoonIrradianceGlobal = "atmo_moon_irradiance", ViewRadiusGlobal = "atmo_view_radius_km", StarlightGlobal = "atmo_starlight", SolarGlobal = "atmo_solar_irradiance",
         ZenithGlobal = "atmo_sky_zenith", HorizonGlobal = "atmo_sky_horizon", SunsetGlobal = "atmo_sky_sunset",
         FalloffGlobal = "atmo_sky_falloff", GroundGlobal = "atmo_ground_radiance",
         GroundSunGlobal = "atmo_ground_sun", GroundSkyGlobal = "atmo_ground_sky",
@@ -380,6 +380,13 @@ public partial class AtmosphereLuts : Node
     /// of the sun) stays well inside the half-float buffers. Every light (sun, moon, stars, sky) is scaled by it
     /// alike, so their ratios stay physical. Set by <see cref="SceneSettings"/>.</summary>
     public static float PreExposure { get; set; } = 1f;
+
+    /// <summary>The starlight on the ground, times its physical amount (0 none; <see cref="SceneSettings.Starlight"/>).</summary>
+    public float Starlight { get; set; } = 1f;
+    /// <summary>The moonless night sky's mean radiance, pre-exposed, as it lights the scene (the sky's cubemap, the grass's sky,
+    /// the clouds): <see cref="NightSky.StarlightRadiance"/> in the sunlight's colour, as the visible sky's glow.</summary>
+    private Vector3 StarlightRadiance =>
+        SolarIrradiance * (NightSky.StarlightRadiance * Starlight / Atmosphere.Luminance(Mathf.Pi * Atmosphere.K * Atmosphere.W));
 
     /// <summary>Toward the moon, and its irradiance over the sun's (rgb: <see cref="SkyEphemeris.MoonOverSun"/>
     /// × <see cref="SkyEphemeris.MoonTint"/>; zero lights nothing). The moon's sky view is lit by it.</summary>
@@ -507,6 +514,8 @@ public partial class AtmosphereLuts : Node
         float moonWeight = MoonLightWeight(
             Atmosphere.Luminance(Atmosphere.SunAtGround(_air, sun, height)) * Mathf.Max(sun.Y, 0f),
             Atmosphere.Luminance(Atmosphere.SunAtGround(_air, moon, height) * MoonOverSun) * Mathf.Max(moon.Y, 0f));
+        // By night always in full: the moon's sky glows before it rises and after it sets, as the sun's does.
+        moonWeight = Mathf.Max(moonWeight, NightMoonWeight(DayExposure.Elevation(sun)));
         MoonWeight = moonWeight;
         byte[] block = AtmosphereLutKernels.ParamBlock(_air, radius, sun.Y, solar, AtmosphereLutKernels.CloudHeightKm,
             AtmosphereLutKernels.MoonInSunFrame(sun, moon), moonSolar * moonWeight, moonWeight);
@@ -514,6 +523,7 @@ public partial class AtmosphereLuts : Node
         SetGlobal(MoonIrradianceGlobal, SolarIrradiance * MoonOverSun);
         SetGlobal(ViewRadiusGlobal, radius);
         SetGlobal(SolarGlobal, SolarIrradiance);
+        SetGlobal(StarlightGlobal, StarlightRadiance);
         SetGlobal(SunGlobal, sun);
         CurrentSun = sun;
         byte[]? aerial = camera != null && AerialEnabled ? AerialFrame(camera, sun, moon, MoonOverSun * moonWeight) : null;
@@ -561,6 +571,10 @@ public partial class AtmosphereLuts : Node
         return Mathf.SmoothStep(1e-3f, 1e-2f, moonGround / sunGround);
     }
 
+    /// <summary>The least <see cref="MoonLightWeight"/> by the sun's height: the moon's sky must not wait for its disk to rise
+    /// (it popped in then, plain to see once the eye is adapted to the dark). Comes in where twilight outshines it.</summary>
+    public static float NightMoonWeight(float sunElevationDeg) => Mathf.SmoothStep(-6f, -8f, sunElevationDeg);
+
     /// <summary>This frame's <see cref="MoonLightWeight"/> (tests, debugging).</summary>
     public float MoonWeight { get; private set; }
 
@@ -582,7 +596,7 @@ public partial class AtmosphereLuts : Node
         float[]? raw = Volatile.Read(ref _ambientRaw);
         if (raw == null)
             return;
-        AtmosphereSkyLight light = AtmosphereSkyLight.FromTexels(raw);
+        AtmosphereSkyLight light = AtmosphereSkyLight.FromTexels(raw).Plus(StarlightRadiance);
         SkyLight = light;
         var (zenith, horizon, sunset, falloff) = light.Gradient();
         SetGlobal(ZenithGlobal, zenith);

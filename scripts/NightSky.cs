@@ -13,6 +13,15 @@ public static class NightSky
     /// <summary>The haze's colour at night (the day's is the lighting preset's).</summary>
     public static readonly Color Fog = new(0.07f, 0.085f, 0.13f);
 
+    /// <summary>The moonless night sky's light on open ground (lux): airglow, zodiacal light and the stars, no moon and no
+    /// town. 0.8 mlux is the US National Park Service's natural reference (Night Skies metrics guide); clear
+    /// nights measure 0.6 to 0.9 (Jechow et al. 2018, arXiv 1807.10593). The full moon gives 50 to 300 times that.</summary>
+    public const float StarlightLux = 0.0008f;
+
+    /// <summary>The starlight as the mean radiance of the sky, in scene units before any exposure: what a white ground
+    /// under it shows, in the units of <see cref="Purkinje.CdPerUnit"/>.</summary>
+    public const float StarlightRadiance = StarlightLux / Purkinje.SunIlluminanceLux * Atmosphere.ReferenceSunEnergy;
+
     /// <summary>0 by day, 1 at night.</summary>
     public static float Amount { get; private set; }
 

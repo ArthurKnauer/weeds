@@ -55,6 +55,52 @@ public static class DayExposure
     internal static float NightGain(float elevationDeg, float nightBrightness) =>
         Mathf.Pow(nightBrightness, Mathf.Clamp(elevationDeg / NightDeg, 0f, 1f));
 
+    /// <summary>The sky's light on open ground (lux) by the height of the sun (degrees): the model's own, default air,
+    /// log-linear between (tested against the GPU LUTs). The moon's sky is the same at the moon's share of the sun.</summary>
+    public static readonly (float ElevationDeg, float Lux)[] SkyLuxTable =
+    {
+        (-24.3f, 6e-8f), (-22.2f, 6e-7f), (-20.5f, 4.7e-6f), (-18.9f, 2.05e-5f), (-17.1f, 6.1e-5f), (-15.3f, 2.5e-4f), (-14.1f, 4.5e-4f),
+        (-13.5f, 6.3e-4f), (-13.2f, 8.7e-4f), (-12.9f, 2.2e-3f), (-12.65f, 4.4e-3f), (-12.26f, 8.2e-3f), (-11.6f, 1.52e-2f), (-10.4f, 3.55e-2f),
+        (-9.7f, 6.15e-2f), (-9.4f, 8.6e-2f), (-9.1f, 0.2f), (-8.9f, 0.33f), (-8.4f, 0.67f), (-7.8f, 1.22f), (-7.1f, 2.24f), (-6.4f, 4.2f), (-5.8f, 7.7f),
+        (-5.4f, 14.5f), (-4.4f, 47f), (-3.1f, 141f), (-1.7f, 370f), (-0.3f, 825f), (1f, 1340f), (2.5f, 1980f), (4.6f, 2800f),
+        (8.9f, 4060f), (16.2f, 5440f), (26.7f, 6690f), (47f, 8220f), (83f, 9400f),
+    };
+
+    /// <summary>The last twilight stands on the horizon, which upright grass faces: it lights the meadow this many times as much
+    /// as flat ground (diffuse light on the grass at 23 h in June, measured against starlight's). Without it a moonless
+    /// June night came out twice as bright as a moonlit one.</summary>
+    internal const float TwilightOnGrass = 3f;
+
+    /// <summary>How far the eye opens beyond the table under the stars alone.</summary>
+    public const float MaxDarkAdaptation = 20f;
+    /// <summary>The light the table is made for over the light of the stars alone, late at night in the default air.</summary>
+    internal const float DarkestRatio = 58f;
+
+    /// <summary>Toward the full moon the table is made for: as high as the sun is low (a degree less, so a real one is never
+    /// the darker), no higher than where the table ends.</summary>
+    internal static Vector3 TableMoon(float sunElevationDeg)
+    {
+        float a = Mathf.DegToRad(Mathf.Clamp(-sunElevationDeg - 1f, -90f, 12.5f));
+        return new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+    }
+
+    /// <summary>The gain, on top of <see cref="PreExposure"/>, for a night with less light than the full moon's the table is
+    /// made for, as the eye adapts to the dark. It follows the light on the ground alone (twilight, the moon and its sky,
+    /// the stars), so moonrise and moonset move it as smoothly as they move the light: 1 under any full moon, up to
+    /// <see cref="MaxDarkAdaptation"/> under the stars, and never so much that less light looks brighter.</summary>
+    /// <param name="moonLux">The moon's light on the ground now, its sky's included (<see cref="SceneSettings.MoonGroundLux"/>).</param>
+    /// <param name="tableMoonLux">The same for a full moon at <see cref="TableMoon"/>.</param>
+    /// <param name="strength">0 leaves the night as the table has it, 1 is all of it; in stops, linear between.</param>
+    public static float DarkAdaptation(float moonLux, float tableMoonLux, float elevationDeg, float strength = 1f)
+    {
+        if (strength <= 0f || elevationDeg >= 0f || moonLux >= tableMoonLux)
+            return 1f;
+        float always = TwilightOnGrass * Interpolate(SkyLuxTable, elevationDeg, true) + NightSky.StarlightLux;
+        // In stops, a little less at first than near the end: the table itself already opens for the last twilight.
+        float x = Mathf.Min(Mathf.Log((tableMoonLux + always) / (Mathf.Max(moonLux, 0f) + always)) / Mathf.Log(DarkestRatio), 1f);
+        return Mathf.Pow(MaxDarkAdaptation, x * (0.675f + 0.325f * x) * strength);
+    }
+
     /// <summary>The table's value at <paramref name="elevationDeg"/>, linear or log-linear between knots, flat outside.</summary>
     internal static float Interpolate((float ElevationDeg, float Value)[] table, float elevationDeg, bool log)
     {

@@ -12,6 +12,9 @@ public partial class TestRunner
         Check(SunShafts.ElevationFade(At(10f), 20f, 45f) == 1f, "a low sun must cast full rays");
         Check(SunShafts.ElevationFade(At(60f), 20f, 45f) == 0f, "a high sun must cast none");
         Check(SunShafts.ElevationFade(At(-5f), 20f, 45f) == 0f, "a sun below the horizon must cast none");
+        // A running day: no jump as the sun crosses the horizon (the rays popped off in one frame of a fast dusk).
+        float above = SunShafts.ElevationFade(At(0.02f), 20f, 45f), below = SunShafts.ElevationFade(At(-0.02f), 20f, 45f);
+        Check(Mathf.Abs(above - below) < 0.05f, $"continuous at the horizon, got {above} above and {below} below");
         float half = SunShafts.ElevationFade(At(32.5f), 20f, 45f);
         Check(Mathf.Abs(half - 0.5f) < 1e-3f, $"halfway up the fade must give half, got {half}");
         Check(SunShafts.ElevationFade(At(29.5f), 30f, 30f) == 1f && SunShafts.ElevationFade(At(30.5f), 30f, 30f) == 0f,

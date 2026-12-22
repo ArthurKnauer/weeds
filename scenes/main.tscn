@@ -377,10 +377,9 @@ far = 3600.0
 script = ExtResource("27_motion_blur")
 Camera = NodePath("..")
 
-[node name="SunShafts" type="Node3D" parent="Player/Head/Camera3D" unique_id=1739562801 node_paths=PackedStringArray("Camera", "Sun")]
+[node name="SunShafts" type="Node3D" parent="Player/Head/Camera3D" unique_id=1739562801 node_paths=PackedStringArray("Camera")]
 script = ExtResource("41_sun_shafts")
 Camera = NodePath("..")
-Sun = NodePath("../../../../Sun")
 
 [node name="Bloom" type="Node3D" parent="Player/Head/Camera3D" node_paths=PackedStringArray("Camera")]
 script = ExtResource("48_bloom")

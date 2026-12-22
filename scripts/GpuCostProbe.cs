@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 
@@ -40,6 +41,11 @@ public sealed class GpuCostProbe
 
     /// <summary>Median of each finished step: baseline, each feature off, baseline again.</summary>
     public IReadOnlyList<double> StepMedians => _stepMedians;
+    /// <summary>The slowest frame of each finished step (hitches a median hides), as <see cref="StepMedians"/>.</summary>
+    public IReadOnlyList<double> StepMaxima => _stepMaxima;
+    private readonly List<double> _stepMaxima = new();
+    /// <summary>The step index (in <see cref="StepMedians"/>) of the feature named <paramref name="name"/>, or -1.</summary>
+    public int StepOf(string name) => _features.ToList().FindIndex(f => f.Name == name) is int i and >= 0 ? i + 1 : -1;
     public double BaselineMs { get; private set; }
     public IReadOnlyList<Result> Results { get; private set; } = Array.Empty<Result>();
 
@@ -48,6 +54,7 @@ public sealed class GpuCostProbe
         if (Running)
             return;
         _stepMedians.Clear();
+        _stepMaxima.Clear();
         _samples.Clear();
         _step = 0;
         _frameInStep = 0;
@@ -74,6 +81,7 @@ public sealed class GpuCostProbe
         if (_samples.Count < SampleFrames)
             return;
 
+        _stepMaxima.Add(_samples.Max());
         _stepMedians.Add(Median(_samples));
         _samples.Clear();
         _frameInStep = 0;

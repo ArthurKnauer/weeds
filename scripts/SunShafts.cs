@@ -18,7 +18,6 @@ namespace Meadow;
 public partial class SunShafts : Node3D
 {
     [Export] public Camera3D Camera { get; set; } = null!;
-    [Export] public DirectionalLight3D Sun { get; set; } = null!;
     /// <summary>Ray brightness: the mean bright sky along the line toward the sun, times this.</summary>
     [Export(PropertyHint.Range, "0,4,0.01")] public float Strength { get; set; } = 0.35f;
     /// <summary>Sky luminance (linear HDR) that emits nothing; only the excess casts rays.</summary>
@@ -71,15 +70,20 @@ public partial class SunShafts : Node3D
         _effect = null;
     }
 
-    /// <summary>The share of the rays the sun's elevation allows: 1 low, 0 high.</summary>
+    /// <summary>How far below the horizon (degrees) the rays fade out.</summary>
+    public const float SetDegrees = 1f;
+
+    /// <summary>The share of the rays the sun's elevation allows: 1 low, 0 high, fading out just below the horizon.</summary>
     public static float ElevationFade(Vector3 sunDirection, float fullBelowDegrees, float goneAboveDegrees)
     {
         float elevation = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(sunDirection.Y, -1f, 1f)));
-        if (elevation < 0f)
-            return 0f; // below the horizon
-        return goneAboveDegrees > fullBelowDegrees
-            ? 1f - Mathf.SmoothStep(fullBelowDegrees, goneAboveDegrees, elevation)
-            : elevation <= fullBelowDegrees ? 1f : 0f;
+        // Below the horizon the rays go out over the next degree (the disk and its glow go down), not at
+        // once, which popped in a running day (docs/perf/2026-12-22-sky-cubemap-moving-sun).
+        float set = Mathf.SmoothStep(-SetDegrees, 0f, elevation);
+        float up = Mathf.Max(elevation, 0f);
+        return set * (goneAboveDegrees > fullBelowDegrees
+            ? 1f - Mathf.SmoothStep(fullBelowDegrees, goneAboveDegrees, up)
+            : up <= fullBelowDegrees ? 1f : 0f);
     }
 
     /// <summary>The exponent k with cos(<paramref name="halfDegrees"/>)^k = 1/2.</summary>
@@ -90,8 +94,8 @@ public partial class SunShafts : Node3D
     {
         if (_effect == null)
             return;
-        // A directional light shines along -Z, so the sun lies along +Z.
-        Vector3 sun = Sun.GlobalBasis.Z.Normalized();
+        // The sun's own direction, not the light's: once the moon is the light (dusk) the rays went off at once.
+        Vector3 sun = NightSky.SunDirection.Normalized();
         float strength = Strength * ElevationFade(sun, FullBelowDegrees, GoneAboveDegrees);
         // Off with the sun behind the camera: then Godot does not even call the effect
         // (each call wraps its render data in new objects for the GC).

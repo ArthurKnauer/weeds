@@ -16,7 +16,11 @@ global uniform vec4 atmo_aerial_params;     // x farthest slice (km), y 1 / marg
 global uniform vec4 atmo_aerial_fallback;   // rgb extinction at the camera (km⁻¹), w its scale height (km)
 global uniform sampler3D atmo_aerial_shadow_loss : filter_linear, repeat_disable; // beside atmo_aerial: the sun light the clouds' shadows took out (rgb)
 global uniform vec4 atmo_aerial_shadow_params; // x the clouds' floor (km, world height), w on
+// Also declared in sky_common.gdshaderinc, under the same guard.
+#ifndef ATMO_SUN_DIRECTION_DECLARED
+#define ATMO_SUN_DIRECTION_DECLARED
 global uniform vec3 atmo_sun_direction;     // toward the sun (the sky view's)
+#endif
 
 // The air between the camera and a point to_point (m, world axes) away: rgb the light it scatters
 // toward the camera, a the mean transmittance (the point's share that shows through); t_rgb the

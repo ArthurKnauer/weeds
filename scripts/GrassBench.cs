@@ -80,6 +80,7 @@ public sealed class GrassBench
     private const string AerialName = "Aerial perspective";
     private const string ApShadowName = "Aerial perspective cloud shadows";
     private const string WeatherName = "Weather changing every frame";
+    private const string SunSweepName = "Sun moving every frame";
     /// <summary>The directional soft-shadow filter quality the breakdown's step drops to (the project uses 3, soft medium).</summary>
     private const RenderingServer.ShadowQuality LowShadowFilter = RenderingServer.ShadowQuality.SoftVeryLow;
 
@@ -89,12 +90,12 @@ public sealed class GrassBench
     /// `ring`,
     /// `atmoluts` (the physical sky's air LUTs rebuilt every frame), `aerial` (the physical sky's aerial
     /// perspective off: no haze), `apshadow` (its cloud shadows off) and `weather` (the physical
-    /// sky's air changing every frame: sun, air LUTs, sky light) run only when named.
+    /// sky's air changing every frame: sun, air LUTs, sky light) and `sunsweep` (the sun moving every frame: the sky's radiance cubemap redrawn) run only when named.
     /// </summary>
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "atmoluts", "aerial", "apshadow", "weather" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "atmoluts", "aerial", "apshadow", "weather", "sunsweep" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -191,6 +192,13 @@ public sealed class GrassBench
                     s.WeatherSweep = true;
                 },
                 () => { if (Settings() is { } s) s.WeatherSweep = false; })));
+            steps.Add(("sunsweep", new GpuCostProbe.Feature(SunSweepName,
+                () =>
+                {
+                    if (Settings() is not { } s) { GD.PushWarning("GrassBench: no SceneSettings for the sun."); return; }
+                    s.SunSweep = true;
+                },
+                () => { if (Settings() is { } s) s.SunSweep = false; })));
         }
         features.AddRange(steps.Where(s => only == null || only.Contains(s.Step)).Select(s => s.Feature));
         return new GrassBench(grass, Probe(features, seconds), shaftsOn);
@@ -393,6 +401,12 @@ public sealed class GrassBench
         if (bench.Results.FirstOrDefault(r => r.Name == WeatherName) is { } weather)
             text += string.Format(inv, "\nweather changing every frame (not part of the grass cost): {0:0.000} (frame with it {1:0.000})",
                 -weather.CostMs, bench.BaselineMs - weather.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == SunSweepName) is { } sweep)
+        {
+            int step = bench.StepOf(SunSweepName);
+            text += string.Format(inv, "\nsun moving every frame (not part of the grass cost): {0:0.000} (frame with it {1:0.000}, slowest {2:0.000}; still sun slowest {3:0.000})",
+                -sweep.CostMs, bench.BaselineMs - sweep.CostMs, bench.StepMaxima[step], bench.StepMaxima[0]);
+        }
         if (airMs.Count > 0)
             text += string.Format(inv, "\natmosphere air LUTs (compute, per rebuild): {0:0.000} ({1} frames)", Median(airMs), airMs.Count);
         if (skyViewMs.Count > 0)

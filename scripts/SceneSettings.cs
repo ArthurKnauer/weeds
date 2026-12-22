@@ -46,8 +46,17 @@ public partial class SceneSettings : Node
     [Export(PropertyHint.Range, "0,24,0.05")] public float SunHours { get => _sunHours; set { _sunHours = value; ApplySun(); } }
     /// <summary>Real minutes per 24 hours of <see cref="SunHours"/> (<see cref="DayClock"/>); 0 stops the day,
     /// the default, so screenshots and benches stay fixed. `-- --day-length=<min>` sets it; T stops it too.</summary>
-    [Export(PropertyHint.Range, "0,120,0.5")] public float DayLength { get => _dayLength; set => _dayLength = Mathf.Max(value, 0f); }
+    [Export(PropertyHint.Range, "0,120,0.5")] public float DayLength { get => _dayLength; set { _dayLength = Mathf.Max(value, 0f); ApplySkyProcess(); } }
     private float _dayLength;
+    /// <summary>Days shorter than this (minutes) redraw the sky's radiance (ambient, reflections) in real time at 256 px:
+    /// the authored automatic mode refilters it over 8 frames, a visible 8-frame staircase in a 2-minute dusk
+    /// (~1 of 255 a step), below one code value from 10 minutes on. Costs 0.16 ms a frame instead of 0.055 while
+    /// the sun moves (docs/perf/2026-12-22-sky-cubemap-moving-sun).</summary>
+    public const float RealtimeSkyBelowMinutes = 10f;
+    /// <summary>Whether a day of <paramref name="dayMinutes"/> needs the real-time sky radiance.</summary>
+    public static bool RealtimeSkyFor(float dayMinutes) => dayMinutes > 0f && dayMinutes < RealtimeSkyBelowMinutes;
+    private (Sky.ProcessModeEnum Mode, Sky.RadianceSizeEnum Size)? _authoredSky;
+    private bool _skyFixed; // --sky-process / --sky-radiance given
     /// <summary>0 (January 1st) to 12 (December 24th).</summary>
     [Export(PropertyHint.Range, "0,12,0.05")] public float SunMonth { get => _sunMonth; set { _sunMonth = value; ApplySun(); } }
     /// <summary>Degrees, north positive.</summary>
@@ -108,6 +117,24 @@ public partial class SceneSettings : Node
         }
     }
     private AtmosphereLook? _sweepFrom;
+    /// <summary>Moves the sun every frame, also with time frozen (the bench step <c>sunsweep</c>).</summary>
+    public bool SunSweep
+    {
+        get => _sunSweeping;
+        set
+        {
+            if (value == _sunSweeping)
+                return;
+            _sunSweeping = value;
+            if (value)
+                (_sunSweepFrom, _sunSweepFrame) = (_sunHours, 0);
+            else
+                SunHours = _sunSweepFrom;
+        }
+    }
+    private bool _sunSweeping;
+    private float _sunSweepFrom;
+    private int _sunSweepFrame;
     private int _sweepFrame;
     private bool _started;
 
@@ -173,6 +200,8 @@ public partial class SceneSettings : Node
                 env.Set(property, authored.EnvironmentValue(property));
             env.FogHeightDensity = authored.FogHeightDensity;
         }
+        if (_authoredSky is { } sky && WorldEnvironment.Environment?.Sky is { } skyRes)
+            (skyRes.ProcessMode, skyRes.RadianceSize) = sky;
     }
 
     private void ResetEngineState()
@@ -221,6 +250,10 @@ public partial class SceneSettings : Node
             else
                 GD.PushWarning($"SceneSettings: --exposure={exposure}: expected curve, fixed, auto or a fixed multiplier.");
         }
+        if (WorldEnvironment.Environment?.Sky is { } authoredSky)
+            _authoredSky = (authoredSky.ProcessMode, authoredSky.RadianceSize);
+        if (!ApplySkyCommandLine())
+            ApplySkyProcess();
         ApplySun();
 
         // `-- --lighting=Morning` picks a preset at startup.
@@ -231,6 +264,47 @@ public partial class SceneSettings : Node
             ApplyByName(weather, WeatherPreset.Names, w => Weather = w);
         _started = true;
         Antialiasing.ApplyCommandLine(GetViewport());
+    }
+
+    /// <summary>`-- --sky-process=automatic|quality|incremental|realtime` and `-- --sky-radiance=<px>`
+    /// (32 … 2048) set how the sky's radiance cubemap (ambient and reflections) is redrawn, to measure
+    /// them with a moving sun (docs/perf/2026-12-22-sky-cubemap-moving-sun).</summary>
+    /// <returns>Whether either flag was given (they then win over <see cref="ApplySkyProcess"/>).</returns>
+    private bool ApplySkyCommandLine()
+    {
+        if (WorldEnvironment.Environment?.Sky is not { } sky)
+            return false;
+        bool given = CommandLine.Value("--sky-process") != null || CommandLine.Value("--sky-radiance") != null;
+        _skyFixed = given;
+        if (CommandLine.Value("--sky-process") is string process)
+        {
+            if (Enum.TryParse(process, true, out Sky.ProcessModeEnum mode))
+                sky.ProcessMode = mode;
+            else
+                GD.PushWarning($"SceneSettings: --sky-process={process}: expected automatic, quality, incremental or realtime.");
+        }
+        if (CommandLine.Value("--sky-radiance") is string radiance)
+        {
+            string[] sizes = { "32", "64", "128", "256", "512", "1024", "2048" };
+            int index = Array.IndexOf(sizes, radiance);
+            if (index >= 0)
+                sky.RadianceSize = (Sky.RadianceSizeEnum)index;
+            else
+                GD.PushWarning($"SceneSettings: --sky-radiance={radiance}: expected one of {string.Join(", ", sizes)}.");
+        }
+        return given;
+    }
+
+    /// <summary>The sky's radiance follows a fast day in real time (<see cref="RealtimeSkyFor"/>), else as authored.</summary>
+    private void ApplySkyProcess()
+    {
+        if (_skyFixed || _authoredSky is not { } authored || WorldEnvironment?.Environment?.Sky is not { } sky)
+            return;
+        var (mode, size) = RealtimeSkyFor(_dayLength) ? (Sky.ProcessModeEnum.Realtime, Sky.RadianceSizeEnum.Size256) : authored;
+        if (sky.ProcessMode != mode)
+            sky.ProcessMode = mode;
+        if (sky.RadianceSize != size)
+            sky.RadianceSize = size;
     }
 
     private static void ApplyByName(string name, string[] names, Action<int> apply)
@@ -278,6 +352,14 @@ public partial class SceneSettings : Node
             sunMoved = hours != _sunHours;
             _sunHours = hours;
         }
+        if (SunSweep)
+        {
+            // The sun swings ±0.5 h around where it stood over 4 s of frames, frozen time or not
+            // (the bench step `sunsweep`: the sky's radiance redrawn every frame as the day runs).
+            _sunSweepFrame++;
+            _sunHours = _sunSweepFrom + 0.5f * Mathf.Sin(_sunSweepFrame * Mathf.Tau / 240f);
+            sunMoved = true;
+        }
         if (WeatherSweep)
         {
             // A blend that never ends: the turbidity swings 2 → 6 → 2 over 4 s of frames (deterministic).
@@ -303,13 +385,8 @@ public partial class SceneSettings : Node
         AtmosphereLuts.PreExposure = pre;
         Vector3 moonDir = SkyEphemeris.MoonDirection(_sunHours, _sunMonth, _sunLatitude, _moonAge);
         float moonOverSun = SkyEphemeris.MoonOverSun(SkyEphemeris.PhaseAngleDeg(_moonAge));
-        var (sunColor, sunEnergy) = PhysicalSun(sun, _air.Current);
-        var (moonColor, moonEnergy) = PhysicalMoon(moonDir, moonOverSun, _air.Current);
-        // The light is whichever shines brighter: they cross where both are faint (the sun setting).
-        bool moon = moonEnergy > sunEnergy;
-        Vector3 direction = moon ? moonDir : sun;
-        Color color = moon ? moonColor : sunColor;
-        float energy = (moon ? moonEnergy : sunEnergy) * pre;
+        var (direction, color, lightEnergy) = SunOrMoonLight(sun, moonDir, moonOverSun, _air.Current);
+        float energy = lightEnergy * pre;
         // Straight up or down LookingAt has no defined roll: tilt it a hair.
         if (Mathf.Abs(direction.Y) > 0.9999f)
             direction = new Vector3(1e-3f, Mathf.Sign(direction.Y), 0f).Normalized();
@@ -335,6 +412,18 @@ public partial class SceneSettings : Node
         NightSky.Set(night, sun, moonDir, SkyEphemeris.EquatorialToScene(_sunHours, _sunMonth, _sunLatitude),
             SkyEphemeris.PhaseAngleDeg(_moonAge));
         ApplyNightFog(night);
+    }
+
+    /// <summary>The one directional light: the sun or the moon, whichever shines brighter. They cross where both
+    /// are faint (the sun's disk just set, its light ~1e-4 of sunset's), so the switch of direction and colour
+    /// doesn't show in the light itself (tested); what follows the light's direction must not hold a glow that
+    /// stays with the sun (docs/perf/2026-12-22-sky-cubemap-moving-sun).</summary>
+    public static (Vector3 Direction, Color Color, float Energy) SunOrMoonLight(Vector3 sun, Vector3 moonDir, float moonOverSun, AtmosphereLook look)
+    {
+        var (sunColor, sunEnergy) = PhysicalSun(sun, look);
+        var (moonColor, moonEnergy) = PhysicalMoon(moonDir, moonOverSun, look);
+        bool moon = moonEnergy > sunEnergy;
+        return moon ? (moonDir, moonColor, moonEnergy) : (sun, sunColor, sunEnergy);
     }
 
     /// <summary>The exposure and the LUTs' air and sun.</summary>

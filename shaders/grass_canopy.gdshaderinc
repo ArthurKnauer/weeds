@@ -134,7 +134,9 @@ vec3 grass_fuzz(vec3 n, vec3 view, float sky_visibility) {
 	float edge = 1.0 - clamp(abs(dot(n, view)), 0.0, 1.0);
 	vec3 r = reflect(-view, n);
 	vec3 sky_dir = normalize(vec3(r.x, max(r.y, 0.05), r.z));
-	vec3 sky = sky_gradient(sky_dir, sky_horizon(sky_dir, sun_direction));
+	// The sun's glow side, not the light's: once the moon is the light (dusk) the glow stays with the sun
+	// (it swung to the moon's side in one frame before, docs/perf/2026-12-22-sky-cubemap-moving-sun).
+	vec3 sky = sky_gradient(sky_dir, sky_horizon(sky_dir, atmo_sun_direction));
 	return sky * fuzz_color * fuzz_strength * pow(edge, fuzz_power) * sky_visibility;
 }
 

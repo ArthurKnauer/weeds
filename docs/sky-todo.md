@@ -147,9 +147,13 @@ against today's look, unit tests where there is logic.
   (`GameTime`). *Done 2026-12-22 (docs/visual/2026-12-22-time-runs/): `SceneSettings.DayLength`
   via `DayClock`, `--day-length=<min>`, F7 and the World tab; default image pixel-identical;
   pops at the sun/moon light switch not yet checked frame by frame.*
-- [ ] **Sky cubemap cost while the sun moves**: measure `Sky.process_mode`
+- [x] **Sky cubemap cost while the sun moves**: measure `Sky.process_mode`
   (automatic / incremental / real-time) and `radiance_size` with a moving
   sun; the ambient and reflections must follow without a hitch.
+  *Done 2026-12-22 (docs/perf/2026-12-22-sky-cubemap-moving-sun/): bench step `sunsweep`; automatic @128
+  0.055 ms, no hitch, but it steps every 8 frames in a fast day; days under 10 min switch to realtime @256
+  (0.15 ms). Pops at dusk fixed: the grass fuzz's sunset glow and the sun shafts followed the light (sun→moon
+  switch), shafts cut hard at 0°. Default image identical.*
 - [ ] **Twilight and night lighting of the meadow**: after sunset the sky
   is the only light; check the grass's translucency, sheen and glints
   degrade sensibly (they assume a sun). Belt of Venus and the Earth's

@@ -62,4 +62,37 @@ public partial class TestRunner
         Basis a = SkyEphemeris.EquatorialToScene(23.9999f, 6f, 52f), b = SkyEphemeris.EquatorialToScene(0f, 6f, 52f);
         Check((a.X - b.X).Length() + (a.Y - b.Y).Length() + (a.Z - b.Z).Length() < 1e-3f, "stars continuous at midnight");
     }
+
+    [Test("Sun/moon light: the switch at dusk happens where the light is dark (no pop)")]
+    private static void SunMoonSwitchContinuous()
+    {
+        float moonOverSun = SkyEphemeris.MoonOverSun(SkyEphemeris.PhaseAngleDeg(SkyEphemeris.FullMoonAge));
+        (Vector3 Dir, Color Color, float Energy) At(float h) => SceneSettings.SunOrMoonLight(SolarPosition.Direction(h, 6f, 52f),
+            SkyEphemeris.MoonDirection(h, 6f, 52f, SkyEphemeris.FullMoonAge), moonOverSun, AtmosphereLook.Default);
+        int switches = 0;
+        var prev = At(19f);
+        for (float h = 19.0005f; h < 23f; h += 0.0005f) // steps of 1.8 s of sun time (a frame of a 2-minute day is 12 s)
+        {
+            var next = At(h);
+            if (next.Dir.DistanceTo(prev.Dir) > 0.1f)
+            {
+                switches++;
+                // Either side dark next to the light at sunset (19 h).
+                float sunset = At(19f).Energy;
+                Check(prev.Energy < 1e-3f * sunset && next.Energy < 1e-3f * sunset,
+                    $"switch at {h:0.000} h with energy {prev.Energy} → {next.Energy}");
+            }
+            prev = next;
+        }
+        Check(switches == 1, $"one sun→moon switch at dusk, got {switches}");
+    }
+
+    [Test("Sky radiance: real time only while a fast day runs")]
+    private static void RealtimeSkyForDayLength()
+    {
+        Check(!SceneSettings.RealtimeSkyFor(0f), "stopped day: as authored");
+        Check(SceneSettings.RealtimeSkyFor(2f), "2-minute day: real time");
+        Check(!SceneSettings.RealtimeSkyFor(SceneSettings.RealtimeSkyBelowMinutes), "slow day: as authored");
+    }
+
 }

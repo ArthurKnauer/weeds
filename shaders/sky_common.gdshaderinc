@@ -11,6 +11,12 @@
 global uniform vec3 atmo_sky_zenith;
 global uniform vec3 atmo_sky_horizon;
 global uniform vec3 atmo_sky_sunset;
+// Also declared in aerial.gdshaderinc, under the same guard.
+#ifndef ATMO_SUN_DIRECTION_DECLARED
+#define ATMO_SUN_DIRECTION_DECLARED
+// Toward the sun, also once the moon is the light: the sky light's sunset glow (atmo_sky_sunset) faces it.
+global uniform vec3 atmo_sun_direction;
+#endif
 global uniform float atmo_sky_falloff;
 
 vec3 sky_zenith() {

@@ -122,6 +122,13 @@ against today's look, unit tests where there is logic.
    subtracts the clouds' shadowed in-scatter up to their floor, froxels 96 × 54 × 32; +~0.01 ms. Partial:
    physical but a smooth 5–7 % darkening of the sky under a cloud's shadow, no visible bands even in
    `--weather=hazy-summer`. Next: option 3 (per-pixel march), for the user to decide.*
+   *Debugged (2026-12-22, docs/visual/2026-12-22-shaft-debug/; views `shaft-slice`, `-froxel`, `-ray`,
+   `-sky`, `-map` in the P cycle or `--debug-view=`, test maps `--shadow-test=stripes|hole|full`): the
+   chain is correct end to end (a test hole shows a lit column, up to 74/255 in the image). The shafts
+   are missing at the source: at golden hour the shadow map is 93 % opaque (the low sun's slant path
+   through the layer), the air out to 32 km uniformly shadowed; at noon its gaps are cloud-sized blobs
+   seen across. Next, for the user: range (froxels and the map farther toward the sun) and gaps in the
+   low-sun map before option 3.*
 
 ## 2. Time of day
 

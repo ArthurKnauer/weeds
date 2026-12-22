@@ -273,10 +273,27 @@ layout(set = 0, binding = 5, std140) uniform Aerial {
 	vec4 mist;          // x mist ceiling (km, world height), y its extinction (km⁻¹), z clouds' floor (km), w shadows on
 	vec4 shadow_x;      // CloudShadows.UvRows: scene point (m) to the shadow map's uv
 	vec4 shadow_y;
-	vec4 shadow;        // x strength, y softness (cloud_shadow.gdshaderinc)
+	vec4 shadow;        // x strength, y softness (cloud_shadow.gdshaderinc), z the debug test map (0 off, 1 stripes, 2 hole, 3 full)
 } aerial;
 
 const int AERIAL_STEPS = 3;
+
+// The debug test map (`--shadow-test=stripes|hole`, docs/visual/2026-12-22-shaft-debug): the clouds'
+// opacity at shadow-map uv. Stripes: 1 km bands of full shadow every 2 km of light-space y (across the sun rays, in their vertical plane); hole: full
+// shadow but for a disc of 1 km radius whose sun column meets the camera's ground 4 km toward the sun.
+// Mirrored by shaders/debug/shaft_debug.gdshader's shaft_test_opacity (keep them alike).
+float aerial_test_opacity(vec2 uv, float mode) {
+	if (mode > 2.5) {
+		return 1.0;
+	}
+	if (mode < 1.5) {
+		return fract(uv.y / (2000.0 * length(aerial.shadow_y.xyz))) < 0.5 ? 1.0 : 0.0; // |row| = 1 / extent (m)
+	}
+	vec3 toward = normalize(vec3(aerial.sun.x, 0.0, aerial.sun.z) + vec3(1e-6, 0.0, 0.0));
+	vec3 c = aerial.camera.xyz + toward * 4000.0;
+	vec2 cuv = vec2(dot(aerial.shadow_x.xyz, c) + aerial.shadow_x.w, dot(aerial.shadow_y.xyz, c) + aerial.shadow_y.w);
+	return length(uv - cuv) < 1000.0 * length(aerial.shadow_x.xyz) ? 0.0 : 1.0;
+}
 
 // The share of the direct sun the clouds let through at scene point p (m), height h (km):
 // cloud_shadow.gdshaderinc's cloud_sun(), lit outside the map's one tile (it repeats) and above
@@ -290,6 +307,9 @@ float aerial_cloud_sun(vec3 p, float h) {
 		return 1.0;
 	}
 	float opacity = 1.0 - clamp(textureLod(cloud_shadow_map, uv, 0.0).r, 0.0, 1.0);
+	if (aerial.shadow.z > 0.0) {
+		opacity = aerial_test_opacity(uv, aerial.shadow.z);
+	}
 	float s = clamp(aerial.shadow.y, 0.01, 1.0) * 0.5;
 	return 1.0 - aerial.shadow.x * smoothstep(0.5 - s, 0.5 + s, opacity);
 }

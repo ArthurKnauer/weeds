@@ -54,6 +54,12 @@ public partial class ShadingView : Node
         ("tuft stiffness", "DEBUG_VIEW_TUFT_STIFFNESS"),
         ("sway frequency", "DEBUG_VIEW_SWAY_FREQUENCY"),
         ("bend", "DEBUG_VIEW_BEND"),
+        // Overlays, not material defines (ShaftDebug, shaders/debug/shaft_debug.gdshader).
+        ("shafts: slice toward the sun", "DEBUG_VIEW_SHAFT_SLICE"),
+        ("shafts: froxel slice loss", "DEBUG_VIEW_SHAFT_FROXEL"),
+        ("shafts: ray in shadow", "DEBUG_VIEW_SHAFT_RAY"),
+        ("shafts: sky loss", "DEBUG_VIEW_SHAFT_SKY"),
+        ("shafts: shadow map", "DEBUG_VIEW_SHAFT_MAP"),
     };
 
     // The blade views by their blade_view value (1 to 4, mirrored by the
@@ -74,6 +80,8 @@ public partial class ShadingView : Node
     public ShaderMaterial[] Materials { get; init; } = System.Array.Empty<ShaderMaterial>();
     public Camera3D Camera { get; init; } = null!;
     public GeometryInstance3D Motes { get; init; } = null!;
+    /// <summary>The sun-shaft overlays (the <c>shaft-*</c> views).</summary>
+    private ShaftDebug _shafts = null!;
 
     /// <summary>Index into <see cref="Views"/>; 0 is the scene.</summary>
     public int Current { get; private set; }
@@ -91,7 +99,9 @@ public partial class ShadingView : Node
     public override void _Ready()
     {
         Motes.Layers = SceneryLayer;
-        if (CommandLine.Value("--shading-view") is string key)
+        _shafts = new ShaftDebug();
+        Camera.AddChild(_shafts);
+        if ((CommandLine.Value("--shading-view") ?? CommandLine.Value("--debug-view")) is string key)
         {
             int index = Enumerable.Range(0, Views.Length).FirstOrDefault(i => Key(i) == key, -1);
             if (index >= 0)
@@ -109,17 +119,20 @@ public partial class ShadingView : Node
         if (index < 0 || index >= Views.Length || index == Current)
             return;
         string? from = Views[Current].Define, to = Views[index].Define;
-        foreach (ShaderMaterial material in Materials)
+        _shafts.Show(to);
+        // The overlays leave the materials as in the scene.
+        string? fromMaterial = ShaftDebug.IsOverlay(from) ? null : from, toMaterial = ShaftDebug.IsOverlay(to) ? null : to;
+        foreach (ShaderMaterial material in fromMaterial == toMaterial ? System.Array.Empty<ShaderMaterial>() : Materials)
         {
             if (material.Shader is not Shader shader)
                 continue;
-            if (from != null)
-                shader = ShaderVariants.Without(shader, from);
-            if (to != null)
-                shader = ShaderVariants.With(shader, to);
+            if (fromMaterial != null)
+                shader = ShaderVariants.Without(shader, fromMaterial);
+            if (toMaterial != null)
+                shader = ShaderVariants.With(shader, toMaterial);
             material.Shader = shader;
-            int bladeView = System.Array.IndexOf(BladeViewDefines, to) + 1;
-            if (bladeView != 0 || System.Array.IndexOf(BladeViewDefines, from) >= 0)
+            int bladeView = System.Array.IndexOf(BladeViewDefines, toMaterial) + 1;
+            if (bladeView != 0 || System.Array.IndexOf(BladeViewDefines, fromMaterial) >= 0)
                 material.SetShaderParameter(BladeViewParam, bladeView);
         }
         if (from == null)

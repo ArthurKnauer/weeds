@@ -15,9 +15,10 @@ public partial class TestRunner
     {
         string include = FileAccess.GetFileAsString("res://shaders/debug_view.gdshaderinc");
         Check(ShadingView.Views[0].Define == null, "the first view is the scene, without a define");
-        foreach (var (name, define) in ShadingView.Views.Skip(1))
+        foreach (var (name, define) in ShadingView.Views.Skip(1).Where(v => !ShaftDebug.IsOverlay(v.Define)))
             Check(define != null && include.Contains($"defined({define})"), $"view '{name}': {define} is not in debug_view.gdshaderinc's #if lists");
         var keys = Enumerable.Range(0, ShadingView.Views.Length).Select(ShadingView.Key).ToArray();
+        Check(ShaftDebug.Defines.All(d => ShadingView.Views.Any(v => v.Define == d)), "every shaft overlay must be a shading view");
         Check(keys.Distinct().Count() == keys.Length, "view keys must be unique");
     }
 

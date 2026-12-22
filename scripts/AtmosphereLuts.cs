@@ -78,7 +78,7 @@ public sealed class AtmosphereLutKernels : IDisposable
     /// cloud-shadow map's rows (<see cref="CloudShadows.UvRows"/>), strength and softness; shadows off when
     /// <paramref name="shadows"/> is false.</summary>
     public static byte[] AerialBlock(Projection invViewProjection, Vector3 sun, float maxKm, Vector3 cameraScene, float margin,
-        Vector2 mist, float cloudFloorKm, bool shadows, Vector4 shadowX, Vector4 shadowY, float strength, float softness)
+        Vector2 mist, float cloudFloorKm, bool shadows, Vector4 shadowX, Vector4 shadowY, float strength, float softness, int shadowTest = 0)
     {
         var b = new byte[AerialBytes];
         // Column-major, as std140 reads a mat4.
@@ -91,7 +91,7 @@ public sealed class AtmosphereLutKernels : IDisposable
         Write(b, 96, mist.X, mist.Y, cloudFloorKm, shadows ? 1f : 0f);
         Write(b, 112, shadowX.X, shadowX.Y, shadowX.Z, shadowX.W);
         Write(b, 128, shadowY.X, shadowY.Y, shadowY.Z, shadowY.W);
-        Write(b, 144, strength, softness, 0f, 0f);
+        Write(b, 144, strength, softness, shadowTest, 0f);
         return b;
     }
 
@@ -492,7 +492,8 @@ public partial class AtmosphereLuts : Node
         bool shadows = AerialShadows && CloudShadows.Active;
         return AtmosphereLutKernels.AerialBlock(viewProj.Inverse(), sun, AerialMaxKm, camera.GlobalPosition, AerialMargin, mist,
             AtmosphereLutKernels.CloudHeightKm, shadows, CloudShadows.RowXValue, CloudShadows.RowYValue,
-            ShaderGlobals.Get(CloudShadows.StrengthGlobal).AsSingle(), ShaderGlobals.Get(CloudShadows.SoftnessGlobal).AsSingle());
+            ShaderGlobals.Get(CloudShadows.StrengthGlobal).AsSingle(), ShaderGlobals.Get(CloudShadows.SoftnessGlobal).AsSingle(),
+            ShaftDebug.ShadowTest);
     }
 
     /// <summary>The valley mist layer (atmosphere_maths' <c>atmo_mist_extinction</c>) from the environment's height fog:

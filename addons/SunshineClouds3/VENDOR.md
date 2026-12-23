@@ -235,3 +235,7 @@ Each is marked "Meadow patch" in the code.
 - **Glow through clouds** (2026-12-23, `docs/visual/2026-12-23-glow-through-clouds/`). The backlit glow is the host's
   `cloud_backlit_glow()` (`shaders/cloud_light.gdshaderinc`): its peak toward the light goes in thick cloud, which showed the sun
   and moon as a round spot. File: `Compute/SunshineClouds3Raymarch.glsl` (`sun_scattering()`, `GLOW_WEIGHT`). No cost.
+- **Disks through clouds** (2026-12-23, `docs/visual/2026-12-23-disks-through-clouds/`). The sky behind a cloud shows by less than its
+  transmittance where that is low: the sun's and moon's disks (`meadow_disks`, their radii as drawn, Params `disks`, 576) fade out between 60 and
+  8 % of the light coming through, the stars below 8 % (`cloud_sky_visibility()` in the host's `shaders/cloud_light.gdshaderinc`). Zero = off
+  = upstream. Files: `Compute/SunshineClouds3Resolve.glsl` (`composite()`), `Compute/SunshineClouds3Common.glslinc`, `SunshineClouds3.gd`. No cost.

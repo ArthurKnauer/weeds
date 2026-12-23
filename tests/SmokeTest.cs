@@ -149,6 +149,7 @@ public partial class SmokeTest : Node
     /// <summary>Steps by name, in run order. Each restores what it changes, so any subset runs alone.</summary>
     private (string Name, Func<Task> Run)[] Steps() => new (string, Func<Task>)[]
     {
+        ("glow", GlowThroughClouds),       // no disk or glow of the sun or moon through a dense cloud; first, while the clouds stand still
         ("motes", Motes),                  // drift with the wind, height, size uniform
         ("blur", MotionBlurWhileTurning),  // motion blur on turning, sharp when still
         ("movement", Movement),            // walk, sprint, jump, crouch, fly, footsteps
@@ -160,7 +161,6 @@ public partial class SmokeTest : Node
         ("menu", Menu),                    // pause menu widgets
         ("tuning", TuningCursor),          // tuning panel cursor, number fields and Esc order
         ("audio", AudioSurvivesHitch),     // wind audio keeps playing through a main-thread hitch
-        ("glow", GlowThroughClouds),       // no glow of the sun or moon through an opaque cloud
         ("time", StopTime),                // T lights the torch, Ctrl+T stops the sun, Shift+T freezes the world, the player still moves
     };
 
@@ -176,6 +176,10 @@ public partial class SmokeTest : Node
             steps = steps.Where(s => names.Contains(s.Name)).ToArray();
         }
 
+        // The clouds don't move until `glow` has run (first), so it finds the same clouds in front of the sun and moon every time.
+        var clouds = _settings.GetParent().GetNode<Clouds>("Clouds").Volumetric3;
+        var (drift, morph) = (clouds.DriftBase, clouds.MorphBase);
+        (clouds.DriftBase, clouds.MorphBase) = (0f, 0f);
         await Seconds(2.5);
         Check(Grounded(), "player must start on the ground");
         Check(_grass.ActiveChunkCount > 0, "grass must stream at startup");
@@ -183,8 +187,12 @@ public partial class SmokeTest : Node
         Check(WorldOrigin.Offset == Vector2I.Zero, "origin must start at zero");
         Step("startup: grounded, grass and flowers streaming");
 
-        foreach (var (_, run) in steps)
+        foreach (var (name, run) in steps)
+        {
+            if (name != "glow")
+                (clouds.DriftBase, clouds.MorphBase) = (drift, morph);
             await run();
+        }
         ReportFrameTimes();
     }
 
@@ -258,13 +266,16 @@ public partial class SmokeTest : Node
         clouds.DriftBase = 0f; // the cloud stays in front
         _settings.DayLength = 0f;
         var report = new List<string>();
-        foreach (var (name, hours, month, seed, disk) in new[]
+        // The last: a low moon behind a dense cloud that lets under 1 % through, which still showed the disk
+        // (docs/visual/2026-12-23-disks-through-clouds). The cloud beside it is uneven, so only the disk counts.
+        foreach (var (name, hours, month, seed, cover, even, disk) in new[]
                  {
-                     ("sun", 17f, 6f, 542, "sun_disk_brightness"), ("moon", 19.5f, 12f, 2, "moon_disk_max"),
+                     ("sun", 17f, 6f, 542, 0.65f, true, "sun_disk_brightness"), ("moon", 19.5f, 12f, 2, 0.65f, true, "moon_disk_max"),
+                     ("low moon", 22.3f, 6f, 29, 0.45f, false, "moon_disk_max"),
                  })
         {
             (_settings.SunHours, _settings.SunMonth, _settings.SunLatitude, _settings.MoonAge) = (hours, month, 52f, SkyEphemeris.FullMoonAge);
-            clouds.Set(VolumetricClouds3.CoverageKey, 0.65f);
+            clouds.Set(VolumetricClouds3.CoverageKey, cover);
             clouds.Seed = seed;
             await Frames(3);
             Vector3 toward = (name == "sun" ? NightSky.SunDirection : AtmosphereLuts.CurrentMoon).Normalized();
@@ -279,7 +290,7 @@ public partial class SmokeTest : Node
             sky.SetShaderParameter(disk, intensity);
             float middle = Around(shown, toward, 0f, 2f), beside = Around(shown, toward, 8f, 12f), noDisk = Around(without, toward, 0f, 2f);
             report.Add($"{name} {middle:0.0} against {beside:0.0} beside it, {noDisk:0.0} without its disk");
-            Check(middle < beside * 1.1f, $"the {name} glows through an opaque cloud: brightness {middle:0.0}, {beside:0.0} beside it");
+            Check(!even || middle < beside * 1.1f, $"the {name} glows through an opaque cloud: brightness {middle:0.0}, {beside:0.0} beside it");
             Check(Mathf.Abs(middle - noDisk) < 0.5f, $"the {name}'s disk shows through an opaque cloud: {middle:0.0}, {noDisk:0.0} without it");
         }
         (_settings.SunHours, _settings.SunMonth, _settings.SunLatitude, _settings.MoonAge, _settings.DayLength,

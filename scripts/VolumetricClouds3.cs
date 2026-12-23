@@ -437,8 +437,36 @@ public sealed class VolumetricClouds3
             _lastExposure = SceneSettings.OwnRadianceExposure;
             _effect!.Set(MeadowExposure, _lastExposure);
         }
+        UpdateDisks();
         CloudShadows.Update(_effect!, MeadowShadows);
     }
+
+    /// <summary>The addon's meadow_disks (Meadow patch, disks through clouds): how large the sky draws the sun and the moon.</summary>
+    private void UpdateDisks()
+    {
+        if (_camera?.GetWorld3D()?.Environment?.Sky?.SkyMaterial is not ShaderMaterial sky)
+            return;
+        var disks = new Vector2(Atmosphere.SunAngularRadius * DiskSize(sky, SunDiskSize),
+            Mathf.DegToRad(SkyEphemeris.MoonAngularRadiusDeg) * DiskSize(sky, MoonDiskSize));
+        if (disks == _lastDisks)
+            return;
+        _lastDisks = disks;
+        _effect!.Set(MeadowDisks, disks);
+    }
+
+    /// <summary>A disk's size in the sky's material, or the shader's own default (asked for once) while it is not set there.</summary>
+    private float DiskSize(ShaderMaterial sky, StringName uniform)
+    {
+        Variant size = sky.GetShaderParameter(uniform);
+        if (size.VariantType != Variant.Type.Nil)
+            return size.AsSingle();
+        if (!_defaultDiskSizes.TryGetValue(uniform, out float own))
+            _defaultDiskSizes[uniform] = own = RenderingServer.ShaderGetParameterDefault(sky.Shader.GetRid(), uniform).AsSingle();
+        return own;
+    }
+    private Vector2 _lastDisks;
+    private readonly Dictionary<StringName, float> _defaultDiskSizes = new();
+    private static readonly StringName MeadowDisks = "meadow_disks", SunDiskSize = "sun_disk_size", MoonDiskSize = "moon_disk_size";
 
     /// <summary>The light of the last frame: toward it, its energy and the sky light's.</summary>
     private (Vector3 ToLight, float Sun, float Sky)? _historyLight;

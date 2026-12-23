@@ -46,4 +46,20 @@ float cloud_backlit_glow(float lobe, float silver, float even, float tau) {
 	return mix(min(lobe, even), lobe, forward) / (1.0 + 0.3 * tau) + lobe * forward + silver * exp(-0.35 * peak);
 }
 
+// How much less than its transmittance T a cloud shows of what is in the sky behind it. The sun's and moon's disks are hundreds of
+// times as bright as a dark cloud, so the few percent any dense cloud lets through showed them sharp, the moon with its
+// maria; in a real one the light scattered around them drowns the disk by then. So a disk fades out between
+// CLOUD_DISK_CLEAR and CLOUD_DISK_HIDDEN of the light coming through; the stars, dimmer by far, only at the last few percent.
+// radii: the disks' angular radii as drawn; the edge of the faster fade is a few pixels wide.
+const float CLOUD_DISK_HIDDEN = 0.08;
+const float CLOUD_DISK_CLEAR = 0.6;
+const float CLOUD_STARS_CLEAR = 0.08;
+float cloud_disk_share(vec3 dir, vec3 body, float radius, float pixel_angle) {
+	return dot(dir, body) <= 0.0 ? 0.0 : 1.0 - smoothstep(radius + pixel_angle, radius + 4.0 * pixel_angle, length(cross(dir, body)));
+}
+float cloud_sky_visibility(float t, vec3 dir, vec3 sun, vec3 moon, vec2 radii, float pixel_angle) {
+	float on_disk = max(cloud_disk_share(dir, sun, radii.x, pixel_angle), cloud_disk_share(dir, moon, radii.y, pixel_angle));
+	return mix(smoothstep(0.0, CLOUD_STARS_CLEAR, t), smoothstep(CLOUD_DISK_HIDDEN, CLOUD_DISK_CLEAR, t), on_disk);
+}
+
 #endif

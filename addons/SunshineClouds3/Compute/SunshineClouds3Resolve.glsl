@@ -59,6 +59,7 @@ layout(set = 0, binding = 20) uniform sampler2D shadow_map;
 #include "../../../shaders/sky_haze.gdshaderinc"
 #include "../../../shaders/atmosphere_maths.gdshaderinc"
 #include "../../../shaders/aerial_lookup.gdshaderinc"
+#include "../../../shaders/cloud_light.gdshaderinc"
 #include "SunshineClouds3HostHaze.glslinc"
 
 // atmosphere_aerial_perspective(), none without the atmosphere.
@@ -391,6 +392,10 @@ vec3 composite(vec3 color, vec3 ray_origin, vec3 ray_direction, float surface, f
 	AtmosphereParameters atmosphere = ATMOSPHERE;
 	// How much of what's behind the clouds shows through them (the sky applies its own).
 	float background_visibility = 1.0 - light_absorption;
+	if (surface <= 0.0 && light_absorption > 0.0 && params.disks.x > 0.0) { // Meadow patch (disks through clouds)
+		background_visibility *= cloud_sky_visibility(background_visibility, ray_direction, params.aerial_sun.xyz, params.aerial_moon.xyz,
+				params.disks.xy, 2.0 * params.inv_projection[1][1] / float(params.screen_size.y));
+	}
 	if (surface > 0.0) {
 		vec3 transmittance;
 		vec3 in_scatter = aerial_perspective(ray_origin, ray_direction, surface, 1.0, glow_shadow, 1.0, transmittance);

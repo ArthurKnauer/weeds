@@ -68,7 +68,9 @@ layout(set = 0, binding = 3, std140) uniform Params {
 	vec4 low_sun; // 544
 	// Meadow patch (droplet phase): the fit for the droplets' diameter (cloud_droplet_phase()), all 0 = off.
 	vec4 droplet; // 560
-	vec4 aerial_reserved[2]; // 576
+	// Meadow patch (disks through clouds): x, y = the drawn sun's and moon's angular radius (rad), 0 = off, upstream.
+	vec4 disks; // 576
+	vec4 aerial_reserved; // 592
 	// Meadow patch (light grid): the grid's lowest corner (xyz, scene units), w = 1 while ready and on; its extent
 	// (xyz, m), w = a voxel's width. Grid texture x, y, z = world x, z, y.
 	vec4 light_cache_origin; // 608

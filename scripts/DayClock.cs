@@ -12,7 +12,7 @@ public static class DayClock
     /// <summary>The longest day, in minutes: real time.</summary>
     public const float MaxDayMinutes = 24f * 60f;
     /// <summary>The shortest day the sliders reach (a shorter one can be typed or given by flag).</summary>
-    public const float MinDayMinutes = 0.5f;
+    public const float MinDayMinutes = 0.1f;
     /// <summary>The part of the slider's travel, from its low end, that stops the day.</summary>
     public const double StopTravel = 0.05;
 
@@ -35,7 +35,7 @@ public static class DayClock
     {
         if (minutes <= 0.0)
             return 0.0;
-        double t = Math.Log(minutes / MinDayMinutes) / Math.Log(MaxDayMinutes / MinDayMinutes);
+        double t = Math.Log(minutes / MinDayMinutes) / Math.Log((double)MaxDayMinutes / MinDayMinutes);
         return StopTravel + (1.0 - StopTravel) * Math.Clamp(t, 0.0, 1.0);
     }
 
@@ -46,14 +46,15 @@ public static class DayClock
         if (travel < StopTravel - 1e-6)
             return 0.0;
         double t = Math.Clamp((travel - StopTravel) / (1.0 - StopTravel), 0.0, 1.0);
-        return Round(MinDayMinutes * Math.Pow(MaxDayMinutes / MinDayMinutes, t));
+        return Round(MinDayMinutes * Math.Pow((double)MaxDayMinutes / MinDayMinutes, t));
     }
 
-    /// <summary>Half minutes up to 10, minutes up to 1 h, then 5, 15 and from 12 h 30 minutes.</summary>
+    /// <summary>Tenths of a minute up to 2, half minutes up to 10, minutes up to 1 h, then 5, 15 and from 12 h 30 minutes.</summary>
     private static double Round(double minutes)
     {
-        double step = minutes < 10.0 ? 0.5 : minutes < 60.0 ? 1.0 : minutes < 240.0 ? 5.0 : minutes < 720.0 ? 15.0 : 30.0;
-        return Math.Clamp(Math.Round(minutes / step) * step, MinDayMinutes, MaxDayMinutes);
+        double step = minutes < 2.0 ? 0.1 : minutes < 10.0 ? 0.5 : minutes < 60.0 ? 1.0 : minutes < 240.0 ? 5.0 : minutes < 720.0 ? 15.0 : 30.0;
+        // The last rounding: 3 x 0.1 is 0.30000000000000004, and 0.1f is not 0.1.
+        return Math.Round(Math.Clamp(Math.Round(minutes / step) * step, MinDayMinutes, MaxDayMinutes), 1);
     }
 
     /// <summary>A day length to read: "stop", "4.5 min", "2 h", "2 h 05 min".</summary>

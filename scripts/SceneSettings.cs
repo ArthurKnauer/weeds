@@ -47,7 +47,7 @@ public partial class SceneSettings : Node
     /// <summary>Real minutes per 24 hours of <see cref="SunHours"/> (<see cref="DayClock"/>); 0 stops the day,
     /// the default, so screenshots and benches stay fixed; up to 1440 (real time).
     /// `-- --day-length=<min>` sets it; T stops it too (<see cref="DayStopped"/>).</summary>
-    [Export(PropertyHint.Range, "0,1440,0.5")] public float DayLength
+    [Export(PropertyHint.Range, "0,1440,0.1")] public float DayLength
     {
         get => _dayLength;
         set

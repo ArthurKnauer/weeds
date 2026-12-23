@@ -394,6 +394,12 @@ public partial class TestRunner
         Check(VolumetricClouds3.LightJumped(0.075f, 0f, 0.055f) && VolumetricClouds3.LightJumped(0f, 0.075f, 0.075f), "the moon's light goes or comes");
         Check(VolumetricClouds3.LightJumped(0.055f, 0.116f, 0f), "the sky's light as the eyes adapt");
         Check(!VolumetricClouds3.LightJumped(0.0125f, 0.0041f, 0.28f), "sunset on a one-minute day: the disk's last light under a bright sky");
+        Vector3 At(double hours) => SolarPosition.Direction((float)hours, 6f, 52f);
+        double shortest = DayClock.Advance(20.3, 1.0 / 30.0, DayClock.MinDayMinutes);
+        Check(VolumetricClouds3.FastDayWeight(360f / 3600f) == 0f && VolumetricClouds3.FastDayWeight(360f / 360f) is > 0.4f and < 0.6f,
+            "the history shortens in a day of seconds, not in one of a minute (60 fps)");
+        Check(VolumetricClouds3.SunRanOn(At(20.3), At(shortest)), "a frame of the shortest day at 30 fps is no jump");
+        Check(!VolumetricClouds3.SunRanOn(At(20.3), At(20.3)) && !VolumetricClouds3.SunRanOn(At(13.0), At(20.3)), "a still sun (a new moon's age) or another hour is");
         Check(!VolumetricClouds3.LightJumped(1f, 0.6f, 0f) && !VolumetricClouds3.LightJumped(0.002f, 0f, 0f), "small steps and next to no light");
     }
 

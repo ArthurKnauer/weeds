@@ -4,7 +4,7 @@ RX 6800, 1600x900, `--fixed-fps 60 -- --windowed --background`. PNGs local, JPEG
 
 ## Day length
 
-- 0.5 min to 24 h (1440 min, real time) on a logarithmic slider, Esc menu World tab and F7 Sky; the lowest 5 % of the travel
+- 0.1 min (6 s; 0.5 min until later the same day) to 24 h (1440 min, real time) on a logarithmic slider, Esc menu World tab and F7 Sky; the lowest 5 % of the travel
   is the stop, and the grabber snaps to the end there. Read as "stop", "4 min", "2 h 05 min", "24 h"; F7 still takes typed minutes.
   Values between the slider's steps (old files, typed, `--day-length=`) stay as they are.
 - `SunHours` counts in a double: at 24 h a frame moves the day by two steps of a float (none at 300 fps), so it ran wrong or not at all.
@@ -12,6 +12,22 @@ RX 6800, 1600x900, `--fixed-fps 60 -- --windowed --background`. PNGs local, JPEG
   longest text any of them shows, so all stand still and below each other (`menu-widths.jpg`: first row before, 4 and 119.5 min;
   then after: stop, 4 min, 2 h 05, 24 h). F7's number fields had a least width only, so long numbers pushed the slider: now fitted per row too.
 - The time slider follows a running day while the menu is open; while it is dragged the day waits.
+
+### Down to 0.1 min (added later the same day)
+
+`DayClock.MinDayMinutes` is the one place; menu, F7 and tooltip follow it. Tenths of a minute up to 2, then as before. Saved and typed lengths
+stay as they are; `--day-length=` never had a lower limit. "0.1 min" fits the column (unit test).
+
+The sun moves 1 degree a frame at 60 fps. A whole 6-second day, mean step of the sky per frame, clear and cloudy (seed 496):
+
+- Midnight: nothing to see (0.4 with clouds, 0.1 clear).
+- Sun to moon and back: **the clouds flashed**, -18 levels in one frame at 20.33 h and +31 at 3.87 h. Their history blends over some
+  20 frames, over an hour of such a day, so white afternoon clouds stood under the sunset until the light fell by more than a stop
+  in a frame and the history was dropped. Now a sun that merely runs on drops nothing (`SunRanOn`), and past 0.15 degrees a frame new frames
+  weigh more (`FastDayWeight`, about a half at 1 degree): -1.1 and +9.1, and the sunset has its colours. A one-minute day is untouched.
+  The clouds are a little grainier in the shortest days.
+- **Left:** a dip of the clear sky at 21.8 h (-11, then +4) and at 2.2 h (-8, then +6), where the eyes' dark adaptation moves fastest. It is there
+  on a one-minute day too, about 1 level. Probably the sky's light, read back a few frames late; not traced.
 
 ## T
 

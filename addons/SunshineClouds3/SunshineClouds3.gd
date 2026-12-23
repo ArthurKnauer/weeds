@@ -820,6 +820,10 @@ func get_meadow_shadow() -> Array:
 # most of a small change; the host drops the history when the light changes (scripts/VolumetricClouds3.cs).
 const FROZEN_SETTLE_FRAMES := 48
 
+# Meadow patch (fast day): the least weight of a new frame, whatever the settings: a day of a few seconds changes the
+# light faster than the history follows, which then shows clouds of an hour ago. Set by the host each frame (main thread).
+var meadow_least_weight := 0.0
+
 ## Per-viewport state (its textures live in its render buffers).
 class ViewportState:
 	# History: frame count and last view projections, for reprojection.
@@ -2595,7 +2599,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		_encode_vec4(params_bytes, 240, Vector3(ambient_color.r, ambient_color.g, ambient_color.b), ambient_energy)
 		params_bytes.encode_float(256, primary_phase_g)
 		# Meadow patch (interlace weight): the shader scales it by interlace for the traced texels.
-		params_bytes.encode_float(260, minf(current_frame_weight, max_interlaced_weight / interlace) if interlace > 1 else current_frame_weight)
+		var new_weight := minf(current_frame_weight, max_interlaced_weight / interlace) if interlace > 1 else current_frame_weight
+		params_bytes.encode_float(260, maxf(new_weight, minf(meadow_least_weight, 1.0 / interlace))) # Meadow patch (fast day)
 		params_bytes.encode_s32(264, raymarch_resolution)
 		params_bytes.encode_float(268, cloud_step_size * cloud_scale)
 		params_bytes.encode_float(272, secondary_phase_g)

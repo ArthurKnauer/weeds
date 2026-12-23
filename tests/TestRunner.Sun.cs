@@ -45,15 +45,15 @@ public partial class TestRunner
         Check(SolarPosition.Direction(0f, 6f, 52f).Y < 0f, "midnight: below the horizon");
     }
 
-    [Test("Day length slider: logarithmic, 0.5 min to 24 h, round trips, stop at the low end, readable texts")]
+    [Test("Day length slider: logarithmic, 0.1 min to 24 h, round trips, stop at the low end, readable texts")]
     private static void DayLengthSlider()
     {
-        Check(DayClock.MaxDayMinutes == 1440f, "24 h");
+        Check(DayClock.MaxDayMinutes == 1440f && DayClock.MinDayMinutes == 0.1f, "0.1 min to 24 h");
         Check(DayClock.FromTravel(1.0) == DayClock.MaxDayMinutes && DayClock.Travel(DayClock.MaxDayMinutes) == 1.0, "the high end");
         Check(DayClock.FromTravel(0.0) == 0.0 && DayClock.Travel(0.0) == 0.0, "the low end stops the day");
         Check(DayClock.FromTravel(DayClock.StopTravel * 0.9) == 0.0, "a clear stretch of the low end stops it");
-        Check(DayClock.Travel(DayClock.MinDayMinutes) == DayClock.StopTravel && DayClock.FromTravel(DayClock.StopTravel) == DayClock.MinDayMinutes, "the shortest day beside the stop");
-        Check(DayClock.Travel(0.1) == DayClock.StopTravel && DayClock.Travel(5000.0) == 1.0, "what lies beyond shows at the ends");
+        Check(DayClock.Travel(DayClock.MinDayMinutes) == DayClock.StopTravel && (float)DayClock.FromTravel(DayClock.StopTravel) == DayClock.MinDayMinutes, "the shortest day beside the stop");
+        Check(DayClock.Travel(0.05) == DayClock.StopTravel && DayClock.Travel(5000.0) == 1.0, "what lies beyond shows at the ends");
         // Logarithmic: every doubling takes the same way.
         double doubling = DayClock.Travel(2.0) - DayClock.Travel(1.0);
         Check(Mathf.IsEqualApprox(DayClock.Travel(1440.0) - DayClock.Travel(720.0), doubling), "every doubling takes the same travel");
@@ -67,7 +67,7 @@ public partial class TestRunner
             Check(DayClock.FromTravel(snapped) == minutes, $"{minutes} min comes back as {DayClock.FromTravel(snapped)}");
             last = minutes;
         }
-        foreach (var (minutes, text) in new[] { (0.0, "stop"), (0.5, "0.5 min"), (4.0, "4 min"), (59.0, "59 min"), (60.0, "1 h"), (125.0, "2 h 05 min"), (1440.0, "24 h") })
+        foreach (var (minutes, text) in new[] { (0.0, "stop"), (DayClock.MinDayMinutes, "0.1 min"), (0.5, "0.5 min"), (1.9, "1.9 min"), (4.0, "4 min"), (59.0, "59 min"), (60.0, "1 h"), (125.0, "2 h 05 min"), (1440.0, "24 h") })
             Check(DayClock.LengthText(minutes) == text, $"{minutes} min reads '{DayClock.LengthText(minutes)}', not '{text}'");
         // Real time at a high frame rate: a frame is less than a step of a float at 18 h.
         double hours = 18.0;

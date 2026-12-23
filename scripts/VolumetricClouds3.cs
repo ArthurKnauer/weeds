@@ -412,11 +412,31 @@ public sealed class VolumetricClouds3
     private void DropHistoryOnLightJump(float sunEnergy)
     {
         (Vector3 ToLight, float Sun, float Sky) light = (_sun!.GlobalBasis.Z.Normalized(), sunEnergy, _lastEnergy);
+        Vector3 sun = AtmosphereLuts.CurrentSun;
+        bool dayRuns = SunRanOn(_historySun, sun);
+        float leastWeight = dayRuns ? FastDayWeight(Mathf.RadToDeg(_historySun.AngleTo(sun))) : 0f;
+        if (leastWeight != _leastWeight)
+            _effect!.Set(LeastWeight, _leastWeight = leastWeight);
+        _historySun = sun;
         if (_historyLight is { } last && light != last
-            && (GameTime.Frozen || LightJumped(last.Sun, light.Sun, light.Sky) || LightJumped(last.Sky, light.Sky, light.Sun)))
+            && (GameTime.Frozen || !dayRuns && (LightJumped(last.Sun, light.Sun, light.Sky) || LightJumped(last.Sky, light.Sky, light.Sun))))
             _effect!.Call("reset_history");
         _historyLight = light;
     }
+
+    private Vector3 _historySun;
+    private float _leastWeight;
+    private static readonly StringName LeastWeight = "meadow_least_weight";
+
+    /// <summary>The least weight of a new frame in the clouds' history while the sun moves this many degrees a frame: none up to 0.15
+    /// (a one-minute day has 0.1 at 60 fps), about a half at 1 degree (0.1 min), where the usual tenth lags by an hour of the day.</summary>
+    internal static float FastDayWeight(float degreesPerFrame) => Mathf.Clamp(0.55f * (degreesPerFrame - 0.15f), 0f, 1f);
+
+    /// <summary>The sun went on by a little, as a running day moves it (1 degree a frame at 0.1 min and 60 fps), and was not set
+    /// elsewhere. The light may then fall by more than a stop in a frame, at sunset or as it turns to the moon: the history
+    /// blends that, where dropping it showed as a flash of the whole sky.</summary>
+    internal static bool SunRanOn(Vector3 before, Vector3 now) =>
+        before != now && before.Dot(now) > Mathf.Cos(Mathf.DegToRad(5f)) * before.Length() * now.Length();
 
     /// <summary>More than a stop in one frame, in a light that matters beside the other one (the sun's last glow at
     /// the horizon falls faster than that on a one-minute day, under a sky 20 times as bright).</summary>

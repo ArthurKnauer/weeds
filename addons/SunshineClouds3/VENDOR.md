@@ -107,6 +107,9 @@ Each is marked "Meadow patch" in the code.
   compositor: after origin shifts something kept the effect alive past the
   RenderingDevice, which leaked its pipelines, shaders and buffers at exit and
   ran the cleanup against a dead device. File: `SunshineClouds3.gd`.
+- **Fast day** (2026-12-23, `docs/visual/2026-12-23-time-and-sunset-controls/`).
+  `meadow_least_weight` (0 = upstream): a floor for the new frame's weight in the history, set by the host
+  while a day of under a minute runs. File: `SunshineClouds3.gd`. No cost.
 - **Meadow shadows** (2026-12-21, `docs/perf/2026-12-21-cloud-shadows-meadow/`).
   `get_meadow_shadow()` (main thread) returns the shadow map as a
   `Texture2DRD`, its world-to-light transform, extent and whether it holds

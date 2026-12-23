@@ -361,6 +361,7 @@ public sealed class VolumetricClouds3
         UpdateWind();
         _lightSettings!.Set("energy_multiplier", energyMultiplier);
         UpdateSkyLight(sunColor, sunEnergy);
+        DropHistoryOnLightJump(sunEnergy);
         UpdateHaze();
         if (SceneSettings.OwnRadianceExposure != _lastExposure)
         {
@@ -369,6 +370,26 @@ public sealed class VolumetricClouds3
         }
         CloudShadows.Update(_effect!, MeadowShadows);
     }
+
+    /// <summary>The light of the last frame: toward it, its energy and the sky light's.</summary>
+    private (Vector3 ToLight, float Sun, float Sky)? _historyLight;
+
+    /// <summary>The clouds' history blends in over about 100 frames, so clouds lit by a full moon would glow on for
+    /// seconds after the moon is set to new (F7): a jump of the light starts it anew. With time stopped any change
+    /// does, as the history is soon held as it is.</summary>
+    private void DropHistoryOnLightJump(float sunEnergy)
+    {
+        (Vector3 ToLight, float Sun, float Sky) light = (_sun!.GlobalBasis.Z.Normalized(), sunEnergy, _lastEnergy);
+        if (_historyLight is { } last && light != last
+            && (GameTime.Frozen || LightJumped(last.Sun, light.Sun, light.Sky) || LightJumped(last.Sky, light.Sky, light.Sun)))
+            _effect!.Call("reset_history");
+        _historyLight = light;
+    }
+
+    /// <summary>More than a stop in one frame, in a light that matters beside the other one (the sun's last glow at
+    /// the horizon falls faster than that on a one-minute day, under a sky 20 times as bright).</summary>
+    internal static bool LightJumped(float before, float now, float other) =>
+        Mathf.Max(before, now) is var most && most > 0.01f && most > 0.1f * other && most > 2f * Mathf.Min(before, now);
 
     /// <summary>Fewer frames per traced pixel while the camera turns (<see cref="TurnInterlace"/>). The
     /// history is the resolved image, the same at any interlace, so switching needs no reset.</summary>

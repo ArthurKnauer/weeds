@@ -198,7 +198,7 @@ against today's look, unit tests where there is logic.
   at night. Visible on moonless nights since the dark adaptation (next item).*
 - [x] **Moonless nights** *Done 2026-12-23 (docs/visual/2026-12-22-exposure-controls): the pre-exposure opens up to 20x as
   the moonlight goes, 0.8 millilux of starlight on the ground; `--dark-adaptation=`, `--starlight=`, F7; a full moon's
-  night keeps its exposure. Open: the moon's age is only on the command line (`--moon=`).*
+  night keeps its exposure. The moon's age: `--moon=` and F7 (Sky, Sun position).*
   *Idea (2026-12-22, not built): when the moon's ground irradiance beats the sun's, dispatch the
   froxel pass with the moon's direction and irradiance (the moon's ParamBlock, as SkyViewMoon) instead
   of the sun's: no extra cost; needs a cross-fade in twilight (a second volume, +0.034 ms) to avoid a pop.*

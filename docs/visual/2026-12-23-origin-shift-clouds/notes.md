@@ -27,8 +27,8 @@ Sky only (top 600 rows), shift +x, against the frame before the shift:
 | after, light grid on | 0.03 | 0.09 | 0.15 |
 | after, time stopped (T) | 0.14 | 0.09 | 0.10 |
 
-The slow rise from frame 2 to 10 is the clouds' own drift. With time stopped the image is still again from the 4th frame on
-(0.00 between frames).
+The slow rise from frame 2 to 10 is the clouds' own drift. With time stopped the image was still again from the 4th
+frame on (0.00 between frames); since `2026-12-23-moon-age` the clouds first blend for 48 frames after any change (0.04).
 
 Ground from 250 m up, whole frame, first frame after the shift (0.05 between other frames):
 

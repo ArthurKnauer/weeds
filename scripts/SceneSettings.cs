@@ -191,9 +191,9 @@ public partial class SceneSettings : Node
     /// <summary>Builds the physical sky's LUTs.</summary>
     public AtmosphereLuts? Luts { get; private set; }
 
-    /// <summary>The moon's age in days (0 new, 14.77 full; `-- --moon=<days>`): its place and phase
+    /// <summary>The moon's age in days (0 new, 14.77 full, 29.53 new again; `-- --moon=<days>`): its place and phase
     /// (<see cref="SkyEphemeris"/>). Full by default.</summary>
-    public float MoonAge { get => _moonAge; set { _moonAge = value; ApplySun(); } }
+    [Export(PropertyHint.Range, "0,29.53,0.01")] public float MoonAge { get => _moonAge; set { _moonAge = value; ApplySun(); } }
     private float _moonAge = SkyEphemeris.FullMoonAge;
 
     private Color _dayFog;

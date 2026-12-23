@@ -86,6 +86,12 @@ Each is marked "Meadow patch" in the code.
   moves the published shadow map's light space along
   (`meadow_shadow_world_to_light`), as the scene draws with the last map once
   more before the new one. File: `SunshineClouds3.gd`. No cost.
+- **Time freeze** (2026-12-22, `docs/perf/2026-12-22-time-freeze-fix/`; 2026-12-23,
+  `docs/visual/2026-12-23-moon-age/`). With time stopped and nothing changed
+  the resolve holds the history (negative frame weight). A change of the
+  lights (`lights_version`), params or layers first blends for
+  `FROZEN_SETTLE_FRAMES`. The host calls `reset_history()` when the light
+  jumps. Files: `SunshineClouds3.gd`, `Compute/SunshineClouds3Resolve.glsl`.
 - **Interlace weight** (same notes). `max_interlaced_weight` (0.2) caps
   `current_frame_weight × interlace`, the weight of a freshly traced texel,
   by encoding `min(current_frame_weight, max_interlaced_weight / interlace)`

@@ -251,6 +251,44 @@ public partial class TestRunner
         }
     }
 
+    [Test("F7: the moon's age: full by default, saved, and it moves moon, light, sky and exposure at once")]
+    private async Task MoonAgeRow()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        TuningKit.TuningState state = main.GetNode<GameTuningPanel>("Hud/TuningPanel").State;
+        const string row = "SceneSettings:MoonAge";
+        try
+        {
+            await NextFrame();
+            var settings = main.GetNode<SceneSettings>("SceneSettings");
+            var sun = main.GetNode<DirectionalLight3D>("Sun");
+            Check(System.Linq.Enumerable.Contains(GameTuningSpec().PlacedPaths, row), "the panel has a row for it");
+            Check(settings.MoonAge == SkyEphemeris.FullMoonAge && !state.ChangedValues().EncodeToText().Contains(row), "a full moon by default, nothing to save");
+            (settings.SunMonth, settings.SunHours) = (12f, 23f); // a December night: no twilight left
+            Vector3 fullDirection = settings.Luts!.MoonDirection;
+            float fullMoon = settings.Luts.MoonOverSun.Y, fullEnergy = sun.LightEnergy, fullExposure = AtmosphereLuts.PreExposure;
+            float fullDisk = ShaderGlobals.Get("moon_disk_scale").AsSingle();
+            state.Set(row, 0.0);
+            // No frame in between: everything follows the one set.
+            Vector3 expected = SkyEphemeris.MoonDirection(23f, settings.SunMonth, settings.SunLatitude, 0f);
+            Check(settings.Luts.MoonDirection.IsEqualApprox(expected) && !expected.IsEqualApprox(fullDirection), "the moon's place");
+            Check(settings.Luts.MoonOverSun.Y < fullMoon * 1e-3f, "the sky's moonlight");
+            Check(sun.LightEnergy < fullEnergy * 1e-2f, $"the moon's light: {sun.LightEnergy}, was {fullEnergy}");
+            Check(AtmosphereLuts.PreExposure > fullExposure * 10f, $"the exposure: {AtmosphereLuts.PreExposure}, was {fullExposure}");
+            Check(ShaderGlobals.Get("moon_disk_scale").AsSingle() != fullDisk, "the moon's disk");
+            Check(state.ChangedValues().EncodeToText().Contains(row), "it is saved with the tuned values");
+            state.Set(row, state.Default(row));
+            Check(settings.MoonAge == SkyEphemeris.FullMoonAge && AtmosphereLuts.PreExposure == fullExposure && sun.LightEnergy == fullEnergy, "its default is the full moon again");
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
     [Test("Eye adaptation: a level view is left alone, others move within the range, the way the engine reads the limits")]
     private static void EyeAdaptationRange()
     {

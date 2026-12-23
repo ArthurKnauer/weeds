@@ -237,6 +237,16 @@ public partial class TestRunner
         }
     }
 
+    [Test("The clouds' history starts anew when the moon is set to new or full, not as a day runs")]
+    private static void CloudHistoryLightJump()
+    {
+        // Energies of a December night at 23 h: the moon's light and the sky's.
+        Check(VolumetricClouds3.LightJumped(0.075f, 0f, 0.055f) && VolumetricClouds3.LightJumped(0f, 0.075f, 0.075f), "the moon's light goes or comes");
+        Check(VolumetricClouds3.LightJumped(0.055f, 0.116f, 0f), "the sky's light as the eyes adapt");
+        Check(!VolumetricClouds3.LightJumped(0.0125f, 0.0041f, 0.28f), "sunset on a one-minute day: the disk's last light under a bright sky");
+        Check(!VolumetricClouds3.LightJumped(1f, 0.6f, 0f) && !VolumetricClouds3.LightJumped(0.002f, 0f, 0f), "small steps and next to no light");
+    }
+
     [Test("SunshineClouds3's ambient is our sky's light in scene units")]
     private static void Volumetric3AmbientFromSky()
     {

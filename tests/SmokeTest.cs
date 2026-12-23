@@ -265,6 +265,8 @@ public partial class SmokeTest : Node
         _hud.Visible = true;
         Check(frozen < 0.01f, $"nothing may move while time stands still (frame difference {frozen:0.000})");
 
+        await LightChangesWhileStopped();
+
         var start = World;
         Input.ActionPress(InputActions.MoveForward);
         await Frames(60);
@@ -277,6 +279,28 @@ public partial class SmokeTest : Node
         _settings.DayLength = dayLength;
         _settings.SunHours = startHours;
         Step($"stop time: frame difference {running:0.00} running, {frozen:0.000} stopped; walked {walked:0.0} m while stopped");
+    }
+
+    /// <summary>A light changed while time is stopped (F7) must reach the clouds, whose history is held then: the same
+    /// image as after a look away and back, which starts their history anew.</summary>
+    private async Task LightChangesWhileStopped()
+    {
+        float hours = _settings.SunHours, moon = _settings.MoonAge;
+        _hud.Visible = false; // its hint and toasts run on
+        (_settings.SunHours, _settings.MoonAge) = (23f, 0f);
+        await Frames(100);
+        Image changed = Frame();
+        Vector3 facing = _player.Rotation;
+        _player.Rotation = facing with { Y = facing.Y + Mathf.Pi };
+        await Frames(3);
+        _player.Rotation = facing;
+        await Frames(100);
+        float left = FrameDifference(changed, Frame());
+        (_settings.SunHours, _settings.MoonAge) = (hours, moon);
+        _hud.Visible = true;
+        await Frames(100);
+        Check(left < 0.5f, $"night set while time stands still must reach the clouds (frame difference {left:0.00} to a fresh history)");
+        Step($"stop time: a light change still reaches the clouds (frame difference {left:0.00} to a fresh history)");
     }
 
     /// <summary>Mean horizontal pixel difference in the lower half of the screen: fine detail.</summary>

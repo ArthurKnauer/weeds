@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Godot;
 
@@ -127,6 +128,54 @@ public partial class TestRunner
             && common.Contains(FormattableString.Invariant($"sun_side * {CloudSkyLight.SunsetShare:0.0#}")), "sky_horizon_of() changed: update CloudSkyLight.SunsetShare");
         Vector3 f = VolumetricClouds3.FallbackSkyFraction;
         Check(resolve.Contains(FormattableString.Invariant($"vec3({f.X:0.0#}, {f.Y:0.0#}, {f.Z:0.0#})")), "SunshineClouds3's fallback sky light changed: update VolumetricClouds3.FallbackSkyFraction");
+    }
+
+    [Test("The clouds' uniform blocks: std140 offsets match the noted ones and SunshineClouds3.gd's sizes")]
+    private static void CloudBlockLayouts()
+    {
+        // SunshineClouds3.gd writes these blocks byte by byte at the offsets the comments note.
+        string glsl = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Common.glslinc");
+        string addon = FileAccess.GetFileAsString("res://addons/SunshineClouds3/SunshineClouds3.gd");
+        int Constant(string name)
+        {
+            Match m = Regex.Match(addon, $@"^const {name} := (\d+)", RegexOptions.Multiline);
+            Check(m.Success, $"SunshineClouds3.gd has no {name}");
+            return m.Success ? int.Parse(m.Groups[1].Value) : 0;
+        }
+        foreach (string name in new[] { "MAX_LAYERS", "MAX_DIRECTIONAL_LIGHTS" })
+            Check(glsl.Contains($"#define {name} {Constant(name)}\n"), $"{name} differs between the shader and SunshineClouds3.gd");
+        foreach (var (block, constant, fewest) in new[] { ("uniform Params", "PARAMS_BYTES", 50), ("struct CloudLayer", "LAYER_BYTES", 20), ("uniform Shadow", "SHADOW_BYTES", 10) })
+        {
+            var (fields, bytes) = BlockFields(glsl, block, Constant);
+            Check(fields.Count >= fewest, $"{block}: only {fields.Count} fields found");
+            foreach (var (field, offset, noted) in fields)
+                Check(offset == noted, $"{block}: {field} is at {offset}, noted {noted}");
+            Check(bytes == Constant(constant), $"{block} is {bytes} bytes, {constant} says {Constant(constant)}");
+        }
+    }
+
+    /// <summary>The fields of a GLSL block with their std140 offset (<see cref="Std140"/>) and the one its comment notes
+    /// (`// 60, ...`; -1 without), and its size.</summary>
+    private static (List<(string Name, int Offset, int Noted)> Fields, int Bytes) BlockFields(string glsl, string block, Func<string, int> constant)
+    {
+        var types = new List<string>();
+        var fields = new List<(string Name, int First, int Noted)>(); // First: its index in types
+        string body = Regex.Match(glsl, Regex.Escape(block) + @" \{\n(.*?)\n\}", RegexOptions.Singleline).Groups[1].Value;
+        foreach (string line in body.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("//")))
+        {
+            Match m = Regex.Match(line, @"^(\w+) (\w+)(?:\[([^\]]+)\])?;(?: // (\d+))?");
+            string type = m.Groups[1].Value;
+            int count = !m.Groups[3].Success ? 1
+                : m.Groups[3].Value.Split('*').Aggregate(1, (n, factor) => n * (int.TryParse(factor, out int f) ? f : constant(factor.Trim())));
+            // An array of vec4 and a matrix lie like as many vec4; other arrays (padded elements) are not used here.
+            Check(m.Success && (count == 1 || type == "vec4"), $"{block}: cannot read '{line}'");
+            fields.Add((m.Groups[2].Value, types.Count, m.Groups[4].Success ? int.Parse(m.Groups[4].Value) : -1));
+            if (type == "mat4")
+                (type, count) = ("vec4", 4);
+            types.AddRange(Enumerable.Repeat(type, count));
+        }
+        var (offsets, size) = Std140.Layout(types.ToArray());
+        return (fields.ConvertAll(f => (f.Name, offsets[f.First], f.Noted)), size);
     }
 
     [Test("The clouds' resolve and the scene shaders haze through the one aerial lookup")]

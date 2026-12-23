@@ -214,6 +214,46 @@ public partial class TestRunner
         }
     }
 
+    [Test("The cloud shapes' frame drifts with the base noise and never jumps where the noise wraps to its tile")]
+    private static void CloudShapeFrameNeverWraps()
+    {
+        using Variant made = GD.Load<GDScript>("res://addons/SunshineClouds3/SunshineClouds3.gd").New(); // disposed here, as above
+        using var clouds = (Resource)made.AsGodotObject();
+        var driver = (Node)GD.Load<GDScript>("res://addons/SunshineClouds3/SunshineClouds3Driver.gd").New().AsGodotObject();
+        try
+        {
+            var layer = (Resource)clouds.Get("layers").AsGodotArray()[0];
+            driver.Set("clouds_resource", made);
+            Vector3 Shape() => layer.Get("shape_offset").AsVector3();
+            Vector3 Noise() => layer.Get("noise_offset").AsVector3();
+            Vector2 seed = VolumetricClouds3.SeedOffset(542);
+            var origin = new Vector3(seed.X, 0f, seed.Y);
+            driver.Set("origin_offset", origin);
+            driver.Call("_move_layers", Vector3.Right, 0f);
+            Check(Shape() == Noise(), "before the first wrap it is the base noise's offset, so the evolution's cells stay where they were");
+            // Minutes at a time over three tiles, one axis against the wind, with a floating-origin shift now and then.
+            var direction = new Vector3(0.8f, 0f, -0.6f);
+            const float seconds = 0.5f; // of the driver's wind time: 500 m
+            Vector3 step = direction * seconds * layer.Get("base_wind_speed").AsSingle() * clouds.Get("cloud_scale").AsSingle();
+            bool wrapped = false;
+            for (int i = 0; i < 120; i++)
+            {
+                Vector3 before = Shape(), noiseBefore = Noise();
+                Vector3 shift = i % 7 == 3 ? new Vector3(1024f, 0f, -256f) : Vector3.Zero;
+                origin -= shift;
+                driver.Set("origin_offset", origin);
+                driver.Call("_move_layers", direction, seconds);
+                Check((Shape() - before + shift).DistanceTo(step) < 0.1f, $"step {i}: moved {Shape() - before + shift}, the wind {step}");
+                wrapped |= (Noise() - noiseBefore + shift).DistanceTo(step) > 1000f;
+            }
+            Check(wrapped, "the test must run past a wrap of the base noise");
+        }
+        finally
+        {
+            driver.Free();
+        }
+    }
+
     [Test("An origin shift takes the cloud shadow map's light space along: the ground keeps its shadows until the next render")]
     private static void OriginShiftKeepsCloudShadows()
     {

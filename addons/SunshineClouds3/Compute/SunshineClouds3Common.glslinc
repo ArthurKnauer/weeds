@@ -86,7 +86,7 @@ layout(set = 0, binding = 3, std140) uniform Params {
 // Must match SunshineClouds3.gd's MAX_LAYERS.
 #define MAX_LAYERS 8
 
-// std140, 144 bytes (Meadow patch (evolution): was 112), written every frame by SunshineClouds3.gd at the offsets noted here.
+// std140, 160 bytes (Meadow patch (evolution, shapes): was 112), written every frame by SunshineClouds3.gd at the offsets noted here.
 struct CloudLayer {
 	vec3 noise_offset; // 0
 	float noise_scale; // 12
@@ -113,6 +113,9 @@ struct CloudLayer {
 	// Meadow patch (evolution): Tailfin's flow. xy = the downwind shear at the ceiling (m, XZ), z = the lift cells'
 	// amplitude (m), w = their phase (rad). All 0 = off.
 	vec4 evolution_flow; // 128
+	// Meadow patch (shapes): xy = the shapes' frame (XZ: it moves with the base noise like noise_offset, but never wraps), z = how
+	// far the bases undulate (m, 0 = off, upstream).
+	vec4 shape; // 144
 };
 
 layout(set = 0, binding = 15, std140) uniform Layers {

@@ -198,3 +198,11 @@ Each is marked "Meadow patch" in the code.
   (`cloud_droplet_phase()` in the host's `shaders/cloud_light.gdshaderinc`) instead of the three lobes and upstream's
   primary lobe, and the backlit glow loses its silver lobe (`scattering_phases()`, `direct_phase()`). Files:
   `Compute/SunshineClouds3Raymarch.glsl`, `Compute/SunshineClouds3Common.glslinc`, `SunshineClouds3.gd`. No cost.
+- **Undulating base** (2026-12-23, `docs/visual/2026-12-23-cloud-shapes/`). `base_undulation` (m, on the layer; 0 = off =
+  upstream) lifts the clouds' bases by up to that much in the evolution's lift cells (~6.5 km) plus a 4.3 km wave they bend, fading out to the ceiling.
+  Only up, so all that clips to `cloud_floor` holds. The ambient's ground light starts at the lifted base
+  (`layer_base()`). The cells now ride in `shape_offset`, the base noise's offset without its wrap to the tile: they are no
+  fraction of the tile, so at a wrap (every 43 min at 8 m/s) the lift would jump. Files: `Compute/SunshineClouds3Raymarch.glsl`
+  (`sample_layer_density()`, `cloud_ambient()`), `Compute/SunshineClouds3Common.glslinc` (`CloudLayer` 144 -> 160 bytes:
+  `shape`), `Resources/CloudLayer.gd` (Shapes group), `SunshineClouds3Driver.gd`, `SunshineClouds3.gd` (`LAYER_BYTES`).
+  Off +0.02 ms, 400 m +0.06 ms.

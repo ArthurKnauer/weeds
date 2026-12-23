@@ -85,11 +85,24 @@ class_name CloudLayer
 ## Tailfin's flow: how far the clouds swell and sink in slow cells (mid-layer; keep under a quarter of the layer).
 @export_range(0.0, 2000.0, 1.0, "or_greater", "suffix:m") var evolution_lift : float = 0.0
 
+# Meadow patch (shapes): 0 = upstream.
+@export_group("Shapes")
+## The bases undulate: they sit up to this far above [member cloud_floor], in swells a few kilometres long, instead of all
+## on one flat plane. The tops stay.
+@export_range(0.0, 2000.0, 1.0, "or_greater", "suffix:m") var base_undulation : float = 0.0
+
 # Meadow patch (evolution), set by SunshineClouds3Driver: the second coverage read's offset (in its rotated frame), and
 # the flow clock (metres the base noise has drifted).
 var evolution_offset : Vector2 = Vector2.ZERO
 var evolution_drift : float = 0.0
 var evolution_direction : Vector2 = Vector2.RIGHT
+
+# Meadow patch (shapes), set by SunshineClouds3Driver: how far the base noise has drifted, and its offset with it. Unlike
+# noise_offset never wrapped to the noise's tile: what is no multiple of it (the cells of the flow and the base) would jump. Drift in 64 bit:
+# metres a frame would round off after a long drift.
+var shape_drift_x : float = 0.0
+var shape_drift_z : float = 0.0
+var shape_offset : Vector3 = Vector3.ZERO
 
 # Wind offsets: noise positions set by SunshineClouds3Driver (sampled at position - offset), and noise_offset when the effect last drew, for reprojection.
 var noise_offset : Vector3 = Vector3.ZERO

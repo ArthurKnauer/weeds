@@ -185,11 +185,17 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 	// no texture read: the tops lean downwind (shear ~ h^2) and the clouds swell and sink in slow ~6.5 km cells
 	// (lift ~ 4h(1-h), 0 at floor and ceiling, so the profile stays inside the layer). The cells ride with the base
 	// noise (and the seed). Linear in the uniform, which changes slowly, so the history still reprojects.
-	if (layer.evolution_flow.xyz != vec3(0.0)) {
-		vec2 q = p.xz - layer.noise_offset.xz;
+	// Meadow patch (undulating base): in the same cells the floor rises by up to shape.z, fading out to the ceiling, so the
+	// bases undulate. Only up: everything that clips to the layer's floor (rays, shadow map, light grid) still holds.
+	if (vec4(layer.evolution_flow.xyz, layer.shape.z) != vec4(0.0)) {
+		vec2 q = p.xz - layer.shape.xy;
 		float cells = sin(dot(q, vec2(8.2e-4, 4.1e-4)) + layer.evolution_flow.w)
 				* cos(dot(q, vec2(-2.9e-4, 9.5e-4)) - 0.7 * layer.evolution_flow.w);
 		float lift = layer.evolution_flow.z * 4.0 * height_fraction * (1.0 - height_fraction) * cells;
+		if (layer.shape.z > 0.0) { // A third wave whose crests the cells bend: the cells alone lie in even rows, as seen toward the horizon.
+			float wave = sin(dot(q, vec2(-8.9e-4, 1.17e-3)) + 2.0 * cells);
+			lift += layer.shape.z * (0.5 + 0.25 * cells + 0.25 * wave) * (1.0 - height_fraction);
+		}
 		vec2 shear = layer.evolution_flow.xy * (height_fraction * height_fraction);
 		p -= vec3(shear.x, lift, shear.y);
 		height_fraction = clamp(height_fraction - lift / (layer.cloud_ceiling - layer.cloud_floor), 0.0, 1.0);
@@ -460,10 +466,18 @@ vec3 light_cache_uvw(vec3 p) {
 }
 #endif
 
+// Meadow patch (undulating base): height (m) of the layer's base under or over a sample at height.
+float layer_base(int index, float height, float height_fraction) {
+	CloudLayer layer = cloud_layers.layers[index];
+	return layer.shape.z > 0.0 ? height - height_fraction * (layer.cloud_ceiling - layer.cloud_floor) : layer.cloud_floor;
+}
+
 // Ambient at a cloud sample as a fraction of the sky's: x = sky (ambient_color), y = ground (ground_color).
 // Density-aware (Hillaire 2016): isotropic sky and ground light through the cloud between the sample and the top or
 // bottom of its layers, at the sample's extinction. The profile ambient is all sky.
-vec2 cloud_ambient(vec3 p, float extinction, float dimensional_profile) {
+// Meadow patch (undulating base): over an undulating base the bottom is the sample's height_fraction down, not the layer's
+// floor: else the raised bases lost the ground's light (dark blue patches).
+vec2 cloud_ambient(vec3 p, float extinction, float dimensional_profile, float height_fraction) {
 	vec2 ambient_scattering = vec2(pow(1.0 - dimensional_profile, 0.5), 0.0);
 	if (params.ambient_occlusion > 0.0) {
 		float height = planet_height(p);
@@ -475,7 +489,7 @@ vec2 cloud_ambient(vec3 p, float extinction, float dimensional_profile) {
 			float lifted_height = height - layer_lift(l);
 			if (lifted_height >= cloud_layers.layers[l].cloud_floor && lifted_height <= cloud_layers.layers[l].cloud_ceiling) {
 				above = max(above, cloud_layers.layers[l].cloud_ceiling - lifted_height);
-				below = max(below, lifted_height - cloud_layers.layers[l].cloud_floor);
+				below = max(below, lifted_height - layer_base(l, lifted_height, height_fraction));
 			}
 		}
 		float scaled = extinction * params.ambient_extinction_scale;
@@ -487,7 +501,7 @@ vec2 cloud_ambient(vec3 p, float extinction, float dimensional_profile) {
 		for (int l = 0; l < LAYER_COUNT; l++) {
 			if (height >= cloud_layers.layers[l].cloud_floor && height <= cloud_layers.layers[l].cloud_ceiling) {
 				top = max(top, cloud_layers.layers[l].cloud_ceiling);
-				bottom = min(bottom, cloud_layers.layers[l].cloud_floor);
+				bottom = min(bottom, layer_base(l, height, height_fraction));
 			}
 		}
 		float scaled = extinction * params.ambient_extinction_scale;
@@ -771,7 +785,7 @@ void main() {
 					+ ms_volume * henyey_greenstein(cos_angle, params.secondary_phase_g)) * radiance.rgb * falloff;
 		}
 
-		vec2 ambient_scattering = cloud_ambient(p, extinction, dimensional_profile);
+		vec2 ambient_scattering = cloud_ambient(p, extinction, dimensional_profile, height_fraction);
 
 		// This step's share of the pixel: its opacity times the transmittance in front of it.
 		float step_weight = (1.0 - exp(-extinction * step_size)) * (1.0 - light_absorption);
@@ -979,7 +993,7 @@ float skybox_clouds(vec3 ray_origin, vec3 direction, float jitter, out vec3 clou
 		float step_weight = (1.0 - exp(-extinction * step_size)) * (1.0 - light_absorption);
 		weighted_distance += sample_t * step_weight;
 		direct_light += light_energy * step_weight;
-		amb_intensity += cloud_ambient(p, extinction, dimensional_profile) * step_weight;
+		amb_intensity += cloud_ambient(p, extinction, dimensional_profile, height_fraction) * step_weight;
 		light_absorption += step_weight;
 		if (light_absorption > OPAQUE_EXIT) { // Meadow patch (adaptive step): was 0.995.
 			light_absorption = 1.0;

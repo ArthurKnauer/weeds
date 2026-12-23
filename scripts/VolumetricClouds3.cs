@@ -85,6 +85,9 @@ public sealed class VolumetricClouds3
         [LayerPrefix + "evolution_angle"] = 40f,
         [LayerPrefix + "evolution_shear"] = 600f,
         [LayerPrefix + "evolution_lift"] = 300f,
+        // Shapes (docs/visual/2026-12-23-cloud-shapes): the bases sit up to 400 m above the floor in swells a few
+        // kilometres long.
+        [LayerPrefix + "base_undulation"] = 400f,
     };
 
     /// <summary>The layer settings <see cref="Evolution"/> switches off (to 0) without changing them.</summary>

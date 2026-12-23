@@ -356,6 +356,12 @@ func _move_layers(direction : Vector3, wind_time : float, shift := Vector3.ZERO)
 		layer.coverage_noise_offset = origin_offset + _wrap(layer.coverage_noise_offset - prev_origin + wind * layer.coverage_wind_speed,
 			layer.coverage_noise_scale * scale)
 		layer.noise_offset = origin_offset + _wrap(layer.noise_offset - prev_origin + wind * layer.base_wind_speed, layer.noise_scale * scale)
+		# Meadow patch (shapes): the same without wrapping: plus the whole tiles the drift is past the wrapped offset.
+		layer.shape_drift_x += wind.x * layer.base_wind_speed + shift.x
+		layer.shape_drift_z += wind.z * layer.base_wind_speed + shift.z
+		var tile : float = layer.noise_scale * scale
+		layer.shape_offset = layer.noise_offset + Vector3(roundf((layer.shape_drift_x - (layer.noise_offset.x - origin_offset.x)) / tile), 0.0,
+			roundf((layer.shape_drift_z - (layer.noise_offset.z - origin_offset.z)) / tile)) * tile
 		layer.detail_noise_offset = origin_offset + _wrap(layer.detail_noise_offset - prev_origin
 			+ (wind * layer.detail_wind_speed + Vector3.UP * absf(layer.detail_wind_speed) * wind_time * scale), layer.detail_noise_scale * scale)
 		layer.curl_noise_offset = origin_offset + _wrap(layer.curl_noise_offset - prev_origin + wind * layer.curl_wind_speed,

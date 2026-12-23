@@ -38,7 +38,7 @@ const HEIGHTMAP_VERSIONS : Array[StringName] = [&"raymarch_heightmap", &"raymarc
 
 ## Can be changed but you will have to acocunt for it in the SunshineClouds3Common.glslinc
 const MAX_LAYERS := 8 
-const LAYER_BYTES := 144 # Meadow patch (evolution): was 112
+const LAYER_BYTES := 160 # Meadow patch (evolution, shapes): was 112
 
 
 ## Can be changed but update raymarch.glsl
@@ -2361,6 +2361,10 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			layers_bytes.encode_float(offset + 136, layer.evolution_lift * cloud_scale
 				* (0.6 + 0.4 * 0.5 * (sin(TAU * drift / 5600.0) + sin(TAU * drift / 8800.0 + 1.3))))
 			layers_bytes.encode_float(offset + 140, fmod(TAU * drift / 12000.0, TAU * 1000.0))
+			# Meadow patch (shapes): their frame and the bases' undulation.
+			layers_bytes.encode_float(offset + 144, layer.shape_offset.x)
+			layers_bytes.encode_float(offset + 148, layer.shape_offset.z)
+			layers_bytes.encode_float(offset + 152, layer.base_undulation * cloud_scale)
 		if layer_count > 0:
 			rd.buffer_update(layers_buffer, 0, layer_count * LAYER_BYTES, layers_bytes)
 		if lifted:

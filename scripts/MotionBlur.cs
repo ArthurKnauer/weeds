@@ -38,11 +38,7 @@ public partial class MotionBlur : Node3D
         WorldOrigin.Shifted -= OnOriginShifted;
         if (_effect == null)
             return;
-        // The compositor outlives this node only if the camera does; either way the effect ends here.
-        var effects = Camera.Compositor.CompositorEffects;
-        effects.Remove(_effect);
-        Camera.Compositor.CompositorEffects = effects;
-        _effect.Release();
+        _effect.RemoveFrom(Camera);
         _effect = null;
     }
 
@@ -56,8 +52,7 @@ public partial class MotionBlur : Node3D
         if (!NodeRefs.Validate(this))
             return;
         _effect = new MotionBlurEffect();
-        Camera.Compositor ??= new Compositor();
-        Camera.Compositor.CompositorEffects = new Godot.Collections.Array<CompositorEffect>(Camera.Compositor.CompositorEffects) { _effect };
+        _effect.AddTo(Camera);
         _probe = ProbeFromCommandLine();
         // `-- --motion-blur=off` starts without it (a saved setting still applies after).
         if (CommandLine.Value("--motion-blur") == "off")

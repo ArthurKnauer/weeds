@@ -175,7 +175,7 @@ public partial class HzbEffect : CompositorEffect
 
     public override void _RenderCallback(int effectCallbackType, RenderData renderData)
     {
-        // As in MotionBlurEffect: holding the buffers' wrapper makes Godot hand back the
+        // As in PostEffect: holding the buffers' wrapper makes Godot hand back the
         // same one; the scene and render data are new every frame and disposed at once.
         _buffers = renderData.GetRenderSceneBuffers();
         RenderSceneData? sceneWrapper = renderData.GetRenderSceneData();

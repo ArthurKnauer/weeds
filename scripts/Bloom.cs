@@ -38,20 +38,13 @@ public partial class Bloom : Node3D
         CallDeferred(MethodName.AddEffect);
     }
 
-    private void AddEffect()
-    {
-        Camera.Compositor ??= new Compositor();
-        Camera.Compositor.CompositorEffects = new Godot.Collections.Array<CompositorEffect>(Camera.Compositor.CompositorEffects) { _effect! };
-    }
+    private void AddEffect() => _effect?.AddTo(Camera);
 
     public override void _ExitTree()
     {
         if (_effect == null)
             return;
-        var effects = Camera.Compositor.CompositorEffects;
-        effects.Remove(_effect);
-        Camera.Compositor.CompositorEffects = effects;
-        _effect.Release();
+        _effect.RemoveFrom(Camera);
         _effect = null;
     }
 

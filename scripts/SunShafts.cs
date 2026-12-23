@@ -49,11 +49,8 @@ public partial class SunShafts : Node3D
         if (!NodeRefs.Validate(this))
             return;
         _effect = new SunShaftsEffect();
-        Camera.Compositor ??= new Compositor();
         // First in the list: the motion blur then smears the rays with everything else.
-        var effects = new Godot.Collections.Array<CompositorEffect>(Camera.Compositor.CompositorEffects);
-        effects.Insert(0, _effect);
-        Camera.Compositor.CompositorEffects = effects;
+        _effect.AddTo(Camera, first: true);
         // `-- --sun-shafts=on` / `=off` overrides the scene (a saved setting still applies after).
         if (CommandLine.Value("--sun-shafts") is string value)
             Visible = value != "off";
@@ -63,10 +60,7 @@ public partial class SunShafts : Node3D
     {
         if (_effect == null)
             return;
-        var effects = Camera.Compositor.CompositorEffects;
-        effects.Remove(_effect);
-        Camera.Compositor.CompositorEffects = effects;
-        _effect.Release();
+        _effect.RemoveFrom(Camera);
         _effect = null;
     }
 

@@ -51,3 +51,24 @@ plane fills much of the picture: 2.881 / 2.880 -> 2.912 / 2.912, **+0.03**.
 
 Test: "The far ground plane past the ring leans its normal by the slope the ring's ground has". The match itself has no test.
 `far-edge-before-after.jpg`: noon and full moon from 1500 m, toward the low sun from 1500 m, golden hour from 400 m.
+
+## 3. A step of the picture at 20.27 h
+
+**Cause.** The haze is lit by the sun and the moon, but there is one cloud shadow map, made for whichever of the two is the scene's light, and
+it shaded both. At sunset the sun's map has faded out; when the light turns to the moon (20.278 h) the moon's map came on in one frame
+and also dimmed the air the sun still lights. In the morning it was the other way round.
+
+**Fix.** The map shades only the haze of the light it was made for (`CloudShadows.OfMoon`, read from the map's own axes).
+
+5-minute day, sky (rows 0-500, pitch 20, yaw 140), difference in that frame -> frames beside it 0.12 (evening), 0.19 (morning):
+
+| | before | after |
+|---|---|---|
+| 20.278 h, seed 496 | 0.646 | 0.121 |
+| 20.278 h, seed 0 | 0.588 | 0.12 |
+| 3.729 h, seed 496 | 1.043 | 0.19 |
+
+20.17 to 20.97 h now runs without a step over 0.02 above the frame before. Stills, seed 496, sky: 20.3 h brighter by 0.80 (at most 11 levels), as the
+wrong shadow is gone; 20.6 h, 21 h and 23.9 h at eye height and from 1500 m: 0 px.
+Bench with `--clouds=on`: 3.900 / 3.904 ms against 3.897 before (noise); at night (23.9 h) 3.895 both. Default pose: 0 px differ.
+Test: "The clouds' shadow map in the haze shades the light it was made for".

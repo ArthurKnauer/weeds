@@ -303,6 +303,8 @@ against today's look, unit tests where there is logic.
      (`docs/visual/2026-12-23-cloud-low-sun-tint/`), on by default: the clouds' direct light by the air's transmittance at
      each sample's height, the Earth's shadow included, so they glow red for ~20 minutes after sunset. +0.03 ms. F7,
      Clouds: look, "low-sun tint, base to top"; 0 is the old image.*
+     The one-frame step at 20.27 h seen there was the moon's cloud shadow map dimming the haze the sun still lights: fixed the same day
+     (`docs/visual/2026-12-23-small-faults/`).
   7. [x] **Varying cloud base height** and **coverage that doesn't tile**. *Done 2026-12-23
      (`docs/visual/2026-12-23-cloud-shapes/`): the bases undulate by up to 400 m, on by default, +0.06 ms (F7, Clouds: layer,
      "base undulation"). What repeated was the base noise, every 16.6 km; "no repeating pattern" there breaks it, off by default:

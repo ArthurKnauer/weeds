@@ -44,6 +44,15 @@ internal static class CloudShadows
         return (x, y);
     }
 
+    /// <summary>Whether a map with these <see cref="UvRows"/> holds the moon's shadows and not the sun's: which of the two lies
+    /// nearer the map's own light. Read from the map, which can be a frame behind the light.</summary>
+    internal static bool OfMoon(Vector4 rowX, Vector4 rowY, Vector3 sun, Vector3 moon)
+    {
+        // The rows are light space's x and -y over the extent; its z looks back at the light.
+        Vector3 toLight = new Vector3(rowY.X, rowY.Y, rowY.Z).Cross(new Vector3(rowX.X, rowX.Y, rowX.Z)).Normalized();
+        return toLight.Dot(moon.Normalized()) > toLight.Dot(sun.Normalized());
+    }
+
     /// <summary>The addon's UV for p, as its resolve computes it (for the parity test).</summary>
     internal static Vector2 AddonUv(Transform3D worldToLight, float extent, Vector3 p)
     {

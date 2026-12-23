@@ -88,7 +88,8 @@ public sealed class AtmosphereLutKernels : IDisposable
     /// (ndc × margin), the mist ceiling (km, world height) and extinction (km⁻¹), the clouds' floor (km), and the
     /// cloud-shadow map's rows (<see cref="CloudShadows.UvRows"/>), strength and softness; shadows off when
     /// <paramref name="shadows"/> is false. The moonlit haze: <paramref name="moon"/> toward the moon (world), <paramref name="moonOverSun"/>
-    /// its irradiance over the sun's (rgb, × <see cref="AtmosphereLuts.MoonLightWeight"/>; zero skips the moon's term).</summary>
+    /// its irradiance over the sun's (rgb, × <see cref="AtmosphereLuts.MoonLightWeight"/>; zero skips the moon's term).
+    /// The map shades the haze of the light it was made for (<see cref="CloudShadows.OfMoon"/>).</summary>
     public static byte[] AerialBlock(Projection invViewProjection, Vector3 sun, float maxKm, Vector3 cameraScene, float margin,
         Vector2 mist, float cloudFloorKm, bool shadows, Vector4 shadowX, Vector4 shadowY, float strength, float softness, int shadowTest = 0,
         Vector3 moon = default, Vector3 moonOverSun = default)
@@ -104,7 +105,7 @@ public sealed class AtmosphereLutKernels : IDisposable
         Write(b, 96, mist.X, mist.Y, cloudFloorKm, shadows ? 1f : 0f);
         Write(b, 112, shadowX.X, shadowX.Y, shadowX.Z, shadowX.W);
         Write(b, 128, shadowY.X, shadowY.Y, shadowY.Z, shadowY.W);
-        Write(b, 144, strength, softness, shadowTest, 0f);
+        Write(b, 144, strength, softness, shadowTest, CloudShadows.OfMoon(shadowX, shadowY, sun, moon) ? 1f : 0f);
         Write(b, 160, moon.X, moon.Y, moon.Z, 0f);
         Write(b, 176, moonOverSun.X, moonOverSun.Y, moonOverSun.Z, moonOverSun == Vector3.Zero ? 0f : 1f);
         return b;

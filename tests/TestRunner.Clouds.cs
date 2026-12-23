@@ -414,6 +414,22 @@ public partial class TestRunner
         Check(Mathf.IsEqualApprox(white.X, white.Y) && Mathf.IsEqualApprox(white.Y, white.Z), "the white balance makes its spectrum grey");
     }
 
+    [Test("The clouds' shadow map in the haze shades the light it was made for: the sun's until the light turns to the moon")]
+    private static void CloudShadowsOfMoon()
+    {
+        for (float hours = 0f; hours < 24f; hours += 0.25f)
+        {
+            Vector3 sun = SolarPosition.Direction(hours, 6f, 52f), moon = SkyEphemeris.MoonDirection(hours, 6f, 52f, 11f);
+            foreach (bool ofMoon in new[] { false, true })
+            {
+                Vector3 light = ofMoon ? moon : sun;
+                Transform3D space = new Transform3D(Basis.LookingAt(-light, Vector3.Up), new Vector3(300f, 0f, -90f)).AffineInverse();
+                (Vector4 x, Vector4 y) = CloudShadows.UvRows(space, 40000f);
+                Check(CloudShadows.OfMoon(x, y, sun, moon) == ofMoon, $"{hours} h: the {(ofMoon ? "moon" : "sun")}'s map taken for the other's");
+            }
+        }
+    }
+
     [Test("Cloud shadows on the meadow look up SunshineClouds3's shadow map where its resolve does")]
     private static void CloudShadowUvMatchesAddon()
     {

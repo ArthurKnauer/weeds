@@ -286,7 +286,7 @@ layout(set = 0, binding = 5, std140) uniform Aerial {
 	vec4 mist;          // x mist ceiling (km, world height), y its extinction (km⁻¹), z clouds' floor (km), w shadows on
 	vec4 shadow_x;      // CloudShadows.UvRows: scene point (m) to the shadow map's uv
 	vec4 shadow_y;
-	vec4 shadow;        // x strength, y softness (cloud_shadow.gdshaderinc), z the debug test map (0 off, 1 stripes, 2 hole, 3 full)
+	vec4 shadow;        // x strength, y softness (cloud_shadow.gdshaderinc), z the debug test map (0 off, 1 stripes, 2 hole, 3 full), w 1: the map is the moon's
 	vec4 moon;          // xyz toward the moon (world)
 	vec4 moon_light;    // rgb the moon's irradiance over the sun's × its weight, w 1 when the moon lights the haze
 } aerial;
@@ -355,7 +355,8 @@ void main() {
 	float mie_phase = atmo_mie_phase(a.mie_g, cos_theta);
 	float rayleigh_phase = atmo_rayleigh_phase(cos_theta);
 	// The moonlit haze (the ATMO_MOON variant, dispatched while the moon lights the haze): the same single scattering plus MS along the moon (its own phase and planet shadow;
-	// the clouds' shadow map is the one light's, applied to both: wrong for the other one near the sun-moon switch, where both are faint).
+	// the clouds' shadow map is the one light's and shades only its haze: after sunset the sun still lights the air high up, and the
+	// moon's map laid over that made the haze step in the frame the light turns to the moon).
 #ifdef ATMO_MOON
 	vec3 moon_dir = aerial.moon.xyz;
 	float moon_cos = dot(moon_dir, dir);
@@ -388,11 +389,12 @@ void main() {
 			float sun_mu = dot(sun_dir, up);
 			float earth = atmo_ray_sphere(p - up * 0.01, sun_dir, ATMO_BOTTOM_KM) >= 0.0 ? 0.0 : 1.0;
 			vec2 clouds = aerial_cloud_sun(aerial.camera.xyz + dir * (t * 1000.0), h);
+			vec2 sun_clouds = aerial.shadow.w > 0.5 ? vec2(1.0, 0.0) : clouds;
 			vec3 ms = textureLod(multiscatter_lut, atmo_multiscatter_uv(pr, sun_mu), 0.0).rgb;
 			vec3 sun_t = transmittance_to(pr, sun_mu);
 			vec3 sun_term = sun_t * (rayleigh * rayleigh_phase + vec3(mie * mie_phase));
 			vec3 sun_shadowed = sun_t * (rayleigh * rayleigh_phase + vec3(mie * aerial_shadowed_phase(mie_phase)));
-			vec3 S = (earth * clouds.x) * sun_term + (earth * clouds.y) * sun_shadowed + ms * scattering;
+			vec3 S = (earth * sun_clouds.x) * sun_term + (earth * sun_clouds.y) * sun_shadowed + ms * scattering;
 			vec3 S_lit = earth * sun_term + ms * scattering;
 #ifdef ATMO_MOON
 			{
@@ -403,7 +405,8 @@ void main() {
 				vec3 moon_term = moon_t * (rayleigh * moon_rayleigh_phase + vec3(mie * moon_mie_phase));
 				vec3 moon_shadowed = moon_t * (rayleigh * moon_rayleigh_phase + vec3(mie * aerial_shadowed_phase(moon_mie_phase)));
 				vec3 moon_ms_s = moon_ms * scattering * aerial.moon_light.rgb;
-				S += moon_earth * (clouds.x * moon_term + clouds.y * moon_shadowed) * aerial.moon_light.rgb + moon_ms_s;
+				vec2 moon_clouds = aerial.shadow.w > 0.5 ? clouds : vec2(1.0, 0.0);
+				S += moon_earth * (moon_clouds.x * moon_term + moon_clouds.y * moon_shadowed) * aerial.moon_light.rgb + moon_ms_s;
 				S_lit += moon_earth * moon_term * aerial.moon_light.rgb + moon_ms_s;
 			}
 #endif

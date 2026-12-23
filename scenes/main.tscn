@@ -91,6 +91,7 @@ shader_parameter/blend_end = 22.96
 shader_parameter/far_brightness = 1.2
 shader_parameter/far_saturation = 1.2
 shader_parameter/ground_fuzz = 0.51
+shader_parameter/far_translucency = 0.08
 shader_parameter/ground_detail = ExtResource("29_ground_detail")
 shader_parameter/ground_detail_normal = ExtResource("30_ground_normal")
 shader_parameter/detail_tile = 2.0

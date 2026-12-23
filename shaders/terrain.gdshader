@@ -311,8 +311,8 @@ void fragment() {
 	v_sun_through = mix(grass_sun_through(canopy), canopy_mean_sun_through(canopy), far);
 
 	ALBEDO = mix(near_col, far_col, far);
-	ROUGHNESS = mix(mix(0.95, 0.75, d.g), 0.85, far);
-	SPECULAR = mix(0.2, 0.15, far);
+	ROUGHNESS = mix(mix(0.95, 0.75, d.g), FAR_MEADOW_ROUGHNESS, far);
+	SPECULAR = mix(0.2, FAR_MEADOW_SPECULAR, far);
 	v_f0 = 0.16 * SPECULAR * SPECULAR;
 	AO = mix(ground_occlusion, 1.0, far);
 	AO_LIGHT_AFFECT = 0.3 * (1.0 - far);

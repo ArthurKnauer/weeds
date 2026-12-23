@@ -54,10 +54,19 @@ vec4 meadow_gaussian4(vec4 encoded) {
 // Noise at a scene position with texel_m metres per texel. Each scale reads
 // the texture with its axes turned differently and offset, so the octaves are
 // not aligned copies of each other.
-vec4 meadow_noise_at(vec2 scene_xz, float texel_m, int turn) {
+vec2 meadow_noise_uv(vec2 scene_xz, float texel_m, int turn) {
 	vec2 uv = world_tile_uv(scene_xz, texel_m * float(textureSize(meadow_noise, 0).x));
 	uv = turn == 1 ? vec2(-uv.y, uv.x) : turn == 2 ? -uv : turn == 3 ? vec2(uv.y, -uv.x) : uv;
-	return meadow_gaussian4(texture(meadow_noise, uv + vec2(0.37, 0.71) * float(turn)));
+	return uv + vec2(0.37, 0.71) * float(turn);
+}
+
+vec4 meadow_noise_at(vec2 scene_xz, float texel_m, int turn) {
+	return meadow_gaussian4(texture(meadow_noise, meadow_noise_uv(scene_xz, texel_m, turn)));
+}
+
+// The same from a given mip.
+vec4 meadow_noise_at_lod(vec2 scene_xz, float texel_m, int turn, float lod) {
+	return meadow_gaussian4(textureLod(meadow_noise, meadow_noise_uv(scene_xz, texel_m, turn), lod));
 }
 
 // Large-scale meadow variation: 0 = lush green, 1 = dry, golden grass, from
@@ -70,16 +79,10 @@ float world_dryness(vec2 world_xz) {
 	return meadow_dryness_of(world_dryness_noise(world_xz));
 }
 
-// Colour variation at a scene position: x the hue shift (degrees) of living
-// grass, y the saturation factor, z the lightness factor. Sums four octaves
-// of the noise (0.1, 1, 10 and 100 m per texel), normalised so the sum is
-// N(0, 1) again whatever the weights.
-vec3 meadow_variation(vec2 scene_xz) {
+// meadow_variation from its four octaves of noise (0.1, 1, 10 and 100 m per texel).
+vec3 meadow_variation_of(vec3 n_10cm, vec3 n_1m, vec3 n_10m, vec3 n_100m) {
 	vec4 w = max(vec4(meadow_octave_10cm, meadow_octave_1m, meadow_octave_10m, meadow_octave_100m), vec4(0.0));
-	vec3 n = meadow_noise_at(scene_xz, 0.1, 0).rgb * w.x
-			+ meadow_noise_at(scene_xz, 1.0, 1).rgb * w.y
-			+ meadow_noise_at(scene_xz, 10.0, 2).rgb * w.z
-			+ meadow_noise_at(scene_xz, 100.0, 3).rgb * w.w;
+	vec3 n = n_10cm * w.x + n_1m * w.y + n_10m * w.z + n_100m * w.w;
 	n /= max(length(w), 1e-4);
 
 	// +-2 standard deviations span the cool..warm range.
@@ -88,6 +91,15 @@ vec3 meadow_variation(vec2 scene_xz) {
 	return vec3((target - reference) * meadow_hue_amount,
 			max(1.0 + meadow_saturation_amount * n.y, 0.0),
 			max(1.0 + meadow_lightness_amount * n.z, 0.0));
+}
+
+// Colour variation at a scene position: x the hue shift (degrees) of living
+// grass, y the saturation factor, z the lightness factor. Sums four octaves
+// of the noise (0.1, 1, 10 and 100 m per texel), normalised so the sum is
+// N(0, 1) again whatever the weights.
+vec3 meadow_variation(vec2 scene_xz) {
+	return meadow_variation_of(meadow_noise_at(scene_xz, 0.1, 0).rgb, meadow_noise_at(scene_xz, 1.0, 1).rgb,
+			meadow_noise_at(scene_xz, 10.0, 2).rgb, meadow_noise_at(scene_xz, 100.0, 3).rgb);
 }
 
 vec3 meadow_rgb_to_hsv(vec3 c) {

@@ -60,7 +60,7 @@ atmo_ground_radiance={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
-atmo_ground_sun={
+atmo_ground_light={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
@@ -71,6 +71,10 @@ atmo_ground_sky={
 far_meadow_tone={
 "type": "vec2",
 "value": Vector2(1.2, 1.2)
+}
+far_meadow_sheen={
+"type": "vec2",
+"value": Vector2(0.51, 0.08)
 }
 atmo_transmittance={
 "type": "sampler2D",

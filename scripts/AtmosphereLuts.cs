@@ -323,7 +323,7 @@ public partial class AtmosphereLuts : Node
  SkyViewGlobal = "atmo_skyview", SkyViewMoonGlobal = "atmo_skyview_moon", MoonIrradianceGlobal = "atmo_moon_irradiance", ViewRadiusGlobal = "atmo_view_radius_km", StarlightGlobal = "atmo_starlight", SolarGlobal = "atmo_solar_irradiance",
         ZenithGlobal = "atmo_sky_zenith", HorizonGlobal = "atmo_sky_horizon", SunsetGlobal = "atmo_sky_sunset",
         FalloffGlobal = "atmo_sky_falloff", GroundGlobal = "atmo_ground_radiance",
-        GroundSunGlobal = "atmo_ground_sun", GroundSkyGlobal = "atmo_ground_sky",
+        GroundLightGlobal = "atmo_ground_light", GroundSkyGlobal = "atmo_ground_sky",
         AerialGlobal = "atmo_aerial", AerialViewProjGlobal = "atmo_aerial_view_proj", AerialParamsGlobal = "atmo_aerial_params",
         AerialFallbackGlobal = "atmo_aerial_fallback", AerialShadowLossGlobal = "atmo_aerial_shadow_loss",
         AerialShadowParamsGlobal = "atmo_aerial_shadow_params", SunGlobal = "atmo_sun_direction";
@@ -394,6 +394,8 @@ public partial class AtmosphereLuts : Node
     public Vector3 MoonOverSun { get; set; }
     /// <summary>The directional light's direction (sun or moon) for the clouds' sun tint (<see cref="CloudSunTint"/>).</summary>
     public Vector3 LightDirection { get; set; } = Vector3.Up;
+    /// <summary>Its colour (linear) × energy, for the ground past the far ring (shaders/far_meadow_light.gdshaderinc).</summary>
+    public Vector3 LightRadiance { get; set; }
 
     /// <summary>Toward the sun as the sky was last built (the night's Purkinje shift reads its height).</summary>
     public static Vector3 CurrentSun { get; private set; } = Vector3.Up;
@@ -620,7 +622,7 @@ public partial class AtmosphereLuts : Node
         // The sun's and the moon's light on the flat ground (each × its cosine).
         Vector3 ground = sunLight * Mathf.Max(sun.Y, 0f) + moonLight * Mathf.Max(moon.Y, 0f);
         SetGlobal(GroundGlobal, light.GroundRadiance(SkyMaterialGround(GetViewport()), ground, 1f));
-        SetGlobal(GroundSunGlobal, ground);
+        SetGlobal(GroundLightGlobal, LightRadiance);
         SetGlobal(GroundSkyGlobal, light.GroundIrradiance / Mathf.Pi);
     }
 

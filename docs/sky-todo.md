@@ -290,7 +290,8 @@ against today's look, unit tests where there is logic.
      low sun. Left, not the haze: the ground past the ring (2.4 km) is too dark at dusk and on moonless nights, as
      Godot counts the camera's exposure twice in the ambient light on the ring. (Fixed the same day,
      docs/visual/2026-12-23-ambient-exposure; what is left there is direct light: the ring takes 0.7 to 0.9 of the
-     plane's under a high sun or a full moon.)* The addon's skybox/reflection clouds,
+     plane's under a high sun or a full moon. That too since, docs/visual/2026-12-23-small-faults: the plane takes the ring's
+     light and colour patches.)* The addon's skybox/reflection clouds,
      the motes and the fade ball still use Godot's fog: move them onto
      `haze_of()` so nothing pops out of the haze. Done when: a horizon
      pose shows no object with a different haze.

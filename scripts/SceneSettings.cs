@@ -508,6 +508,8 @@ public partial class SceneSettings : Node
             Luts.MoonDirection = moonDir;
             Luts.MoonOverSun = SkyEphemeris.MoonTint * moonOverSun;
             Luts.LightDirection = direction;
+            Color linear = color.SrgbToLinear();
+            Luts.LightRadiance = new Vector3(linear.R, linear.G, linear.B) * energy;
             Luts.Starlight = _starlight;
         }
         ApplyAtmosphere(sun);

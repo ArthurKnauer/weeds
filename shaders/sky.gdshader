@@ -20,14 +20,13 @@ global uniform float atmo_view_radius_km; // the camera's distance from the plan
 global uniform vec3 atmo_solar_irradiance; // π·K·W, the sun's light above the atmosphere (AtmosphereLuts)
 global uniform vec3 atmo_starlight; // the moonless night sky's light on the scene, as an even sky (AtmosphereLuts.StarlightRadiance)
 global uniform vec3 atmo_ground_radiance; // the meadow lit by the model's sun and sky (AtmosphereSkyLight.GroundRadiance)
-global uniform vec3 atmo_ground_sun; // the sun's light on the flat ground per unit albedo (colour × energy × cos)
-global uniform vec3 atmo_ground_sky;  // the sky's light on it per unit albedo (irradiance / π)
 // The camera's exposure multiplier (SceneSettings.CameraExposure).
 global uniform float camera_exposure;
 #include "res://shaders/aerial.gdshaderinc"
 #include "res://shaders/world.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"
 #include "res://shaders/far_meadow.gdshaderinc"
+#include "res://shaders/far_meadow_light.gdshaderinc"
 #include "res://shaders/cloud_shadow.gdshaderinc"
 
 group_uniforms atmosphere;
@@ -155,7 +154,7 @@ vec3 moon_disk(vec3 dir, vec3 moon, vec3 sun, float pixel_angle, vec3 irradiance
 // azimuth 0), the sun disk from the transmittance along the eye ray, limb-darkened
 // (1 - 0.6 (1 - cos)); the moon's sky, the night glow, the stars and the moon. Below the horizon
 // the meadow continued past the far ring: the far terrain's own albedo (far_meadow.gdshaderinc) at
-// the ground point, lit by the model's sun (under the clouds' shadow) and sky, behind the aerial
+// the ground point under its light (far_meadow_light.gdshaderinc), the clouds' shadow and the aerial
 // perspective, so the far terrain meets it without a seam.
 vec3 physical_sky(vec3 dir, float pixel_angle, vec3 camera) {
 	vec3 sun = normalize(atmo_sun_direction);
@@ -220,8 +219,8 @@ vec3 physical_sky(vec3 dir, float pixel_angle, vec3 camera) {
 		vec3 p = camera + dir * d;
 		// The pixel's length on the ground: grazing pixels stretch over many metres.
 		float footprint = d * pixel_angle / max(-dir.y, 1e-3);
-		vec3 albedo = far_meadow_albedo_filtered(p.xz + world_origin, footprint);
-		col = ap.rgb + t_rgb * albedo * (atmo_ground_sun * cloud_sun(p) + atmo_ground_sky);
+		vec3 albedo = far_meadow_albedo_filtered(p.xz, footprint);
+		col = ap.rgb + t_rgb * far_meadow_radiance(albedo, -dir, cloud_sun(p));
 	}
 	if (AT_CUBEMAP_PASS) {
 		// The radiance cubemap (Godot's ambient and reflections): no sun disk (the light is the

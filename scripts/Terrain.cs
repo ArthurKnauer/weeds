@@ -121,7 +121,7 @@ public partial class Terrain : MeshInstance3D, IGround
         return mesh;
     }
 
-    private Vector2 _farTone = new(float.NaN, float.NaN);
+    private Vector2 _farTone = new(float.NaN, float.NaN), _farSheen = new(float.NaN, float.NaN);
 
     public override void _Process(double delta)
     {
@@ -134,6 +134,14 @@ public partial class Terrain : MeshInstance3D, IGround
         {
             _farTone = tone;
             RenderingServer.GlobalShaderParameterSet("far_meadow_tone", tone);
+        }
+
+        var sheen = new Vector2(TerrainMaterial.GetShaderParameter("ground_fuzz").AsSingle(),
+            TerrainMaterial.GetShaderParameter("far_translucency").AsSingle());
+        if (sheen != _farSheen)
+        {
+            _farSheen = sheen;
+            RenderingServer.GlobalShaderParameterSet("far_meadow_sheen", sheen);
         }
 
         var (x, z) = WorldOrigin.ToWorldPrecise(Target.GlobalPosition);

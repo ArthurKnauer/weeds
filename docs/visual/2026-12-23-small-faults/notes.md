@@ -22,3 +22,32 @@ shift; it now turns about the camera.
 Tests: the smoke step now runs under seed 496; unit test "The cloud shadow map's next key lies where the last did". Default pose: 0 px
 differ. A 5-minute day (17 h and 20 h): the same steps between frames as before. Bench with `--clouds=on`: frame 3.898 / 3.899 -> 3.897 ms.
 `shift-ground-before-after.jpg`: the frame of the shift against the one before it, x16; before, after.
+
+## 2. The edge at 2.4 km
+
+**Cause.** The plane the sky draws past the ring was lit as a bare flat surface. The ring stands for a grass canopy: it shades itself
+(at noon it keeps about half of the direct light), lets light through, and has the fuzz's sheen. The plane had none of it, and the colour patches of the 1 to
+100 m noise were left out as "finer than a pixel", which the 10 and 100 m ones are not.
+
+**Fix.** Only the plane changes. It now takes the ring's own light (`shaders/far_meadow_light.gdshaderinc`: `canopy_light()`, the canopy's
+self-shadow, the sheen) and the colour variation, averaged over the pixel's length on the ground. At a flat view it leans its normal by
+the slope of the ground as seen from there (measured on the terrain: 0.067), or the sheen is far too strong. Nothing is tuned by eye.
+`atmo_ground_sun` became `atmo_ground_light` (the scene's light, without the cosine).
+
+Luminance just inside the ring over just outside, from the picture (linear, haze included; clouds and Purkinje off), before -> after:
+
+| | noon | golden, 19 h | dusk, 20.6 h | full moon | moonless |
+|---|---|---|---|---|---|
+| 150 m | 1.08 -> 0.99 | 1.50 -> 1.02 | 2.54 -> 0.98 | 1.15 -> 1.00 | 2.35 -> 0.97 |
+| 1500 m | 0.79 -> 1.01 | 0.88 -> 1.01 | 1.22 -> 1.04 | 0.69 -> 1.01 | 1.21 -> 0.94 |
+
+(At 150 m hills cross the edge, so those rows are not the numbers of `2026-12-23-ambient-exposure`, taken another way.)
+
+The ring and the meadow keep their pixels: 0 differ from 1500 m; from 150 m up to 11 of 414 000, at golden hour 6140 by at most 6 levels
+(not traced; probably the screen-space sun shafts and the bloom, which spread the plane's light). Default pose: 0 px differ.
+
+GPU ms, two runs: default pose, frame 1.661 / 1.661 -> 1.664 / 1.663, grass 0.477 / 0.476 -> 0.478 / 0.476. From 1500 m with clouds, where the
+plane fills much of the picture: 2.881 / 2.880 -> 2.912 / 2.912, **+0.03**.
+
+Test: "The far ground plane past the ring leans its normal by the slope the ring's ground has". The match itself has no test.
+`far-edge-before-after.jpg`: noon and full moon from 1500 m, toward the low sun from 1500 m, golden hour from 400 m.

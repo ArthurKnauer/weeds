@@ -15,6 +15,28 @@ public partial class TestRunner
     /// and on a global row of the tuning panel. No shader that includes it
     /// redeclares one as a material uniform (only the cards keep their own dry_growth).
     /// </summary>
+    [Test("The far ground plane past the ring leans its normal by the slope the ring's ground has")]
+    private static void FarPlaneSlope()
+    {
+        string code = FileAccess.GetFileAsString("res://shaders/far_meadow_light.gdshaderinc");
+        var match = System.Text.RegularExpressions.Regex.Match(code, @"FAR_MEADOW_SLOPE = ([0-9.]+);");
+        Check(match.Success, "FAR_MEADOW_SLOPE is gone");
+        float told = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        const float half = 12f; // over a cell of the ring (Terrain.FarStep)
+        var random = new RandomNumberGenerator { Seed = 5 };
+        double squares = 0.0;
+        const int samples = 20000;
+        for (int i = 0; i < samples; i++)
+        {
+            float x = random.RandfRange(-60000f, 60000f), z = random.RandfRange(-60000f, 60000f);
+            float dx = (WorldNoise.Height(x + half, z) - WorldNoise.Height(x - half, z)) / (2f * half);
+            float dz = (WorldNoise.Height(x, z + half) - WorldNoise.Height(x, z - half)) / (2f * half);
+            squares += (dx * dx + dz * dz) / 2f;
+        }
+        double slope = System.Math.Sqrt(squares / samples);
+        Check(System.Math.Abs(told / slope - 1.0) < 0.05, $"the shader says {told}, the ground has {slope:0.0000}");
+    }
+
     [Test("Canopy uniforms are project globals with a tuning row")]
     private static void CanopyUniformsAreGlobals()
     {

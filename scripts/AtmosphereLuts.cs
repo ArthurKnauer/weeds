@@ -590,11 +590,6 @@ public partial class AtmosphereLuts : Node
     /// <summary>This frame's <see cref="MoonLightWeight"/> (tests, debugging).</summary>
     public float MoonWeight { get; private set; }
 
-    /// <summary>The valley mist layer (atmosphere_maths' <c>atmo_mist_extinction</c>) from the environment's height fog:
-    /// ceiling <paramref name="fogHeight"/> (m, world) in km, extinction 1000 × the fog's thickening per metre (km⁻¹;
-    /// Morning's 0.005 is 5 km⁻¹, a visibility of ~600 m once 20 m below the ceiling).</summary>
-    public static Vector2 MistOf(float fogHeight, float fogHeightDensity) => new(fogHeight / 1000f, Mathf.Max(fogHeightDensity, 0f) * 1000f);
-
     /// <summary>The sky light from the latest read-back, and what follows from it.</summary>
     private void UpdateSkyLight(Vector3 sun, float heightKm)
     {

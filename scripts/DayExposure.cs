@@ -60,7 +60,7 @@ public static class DayExposure
     public static float Camera(float elevationDeg) => Interpolate(CameraTable, elevationDeg, false);
 
     /// <summary>The light sources' pre-exposure (<see cref="AtmosphereLuts.PreExposure"/>). <paramref name="nightBrightness"/>
-    /// scales the night (a taste setting, 1 the default), coming in between the horizon and <see cref="NightDeg"/>;
+    /// scales the night (a taste setting, 1 the tables' own; the default is <see cref="SceneSettings.NightBrightness"/>'s), coming in between the horizon and <see cref="NightDeg"/>;
     /// <paramref name="sunsetBrightness"/> the sunset and the dusk (<see cref="SunsetGain"/>).</summary>
     public static float PreExposure(float elevationDeg, float nightBrightness = 1f, float sunsetBrightness = 1f) =>
         Interpolate(PreExposureTable, elevationDeg, true) * TasteGain(elevationDeg, nightBrightness, sunsetBrightness);

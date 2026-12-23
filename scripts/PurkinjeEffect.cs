@@ -116,20 +116,22 @@ public partial class PurkinjeEffect : CompositorEffect
             push = new Push { Range = new Vector4(_cdPerUnit, Purkinje.ScotopicBelowLog, Purkinje.PhotopicAboveLog, _strength), Torch = _torch, TorchReach = new Vector4(_torchReach, 0f, 0f, 0f) };
         if (_rd == null || !_shiftPipeline.IsValid || !_copyShader.IsValid || effectCallbackType != (int)EffectCallbackTypeEnum.PostTransparent)
             return;
-        // As in BloomEffect: holding the buffers' wrapper makes Godot hand back the same one.
+        // As in MotionBlurEffect: holding the buffers' wrapper makes Godot hand back the same one, the others are disposed at once.
         _buffers = renderData.GetRenderSceneBuffers();
+        RenderSceneData? sceneWrapper = renderData.GetRenderSceneData();
         try
         {
-            if (_buffers is RenderSceneBuffersRD buffers)
-                Render(push, renderData, buffers);
+            if (_buffers is RenderSceneBuffersRD buffers && sceneWrapper is { } scene)
+                Render(push, scene, buffers);
         }
         finally
         {
+            sceneWrapper?.Dispose();
             renderData.Dispose();
         }
     }
 
-    private void Render(Push push, RenderData renderData, RenderSceneBuffersRD buffers)
+    private void Render(Push push, RenderSceneData scene, RenderSceneBuffersRD buffers)
     {
         Vector2I size = buffers.GetInternalSize();
         if (size.X <= 0 || size.Y <= 0)
@@ -145,7 +147,7 @@ public partial class PurkinjeEffect : CompositorEffect
         }
         Vector3 blue = Purkinje.NightBlue;
         push.Blue = new Vector4(blue.X, blue.Y, blue.Z, Purkinje.WhiteScotopicRatio);
-        push.InvProjection = renderData.GetRenderSceneData().GetCamProjection().Inverse();
+        push.InvProjection = scene.GetCamProjection().Inverse();
         MemoryMarshal.Write(_push, in push);
         int views = (int)buffers.GetViewCount();
         if (_views.Length != views)

@@ -19,10 +19,6 @@ global uniform vec3 atmo_sun_direction;
 #endif
 global uniform float atmo_sky_falloff;
 
-vec3 sky_zenith() {
-	return atmo_sky_zenith;
-}
-
 // Horizon colour in direction dir: warm only in the sun's half of the sky.
 vec3 sky_horizon(vec3 dir, vec3 sun_dir) {
 	return sky_horizon_of(dir, sun_dir, atmo_sky_horizon, atmo_sky_sunset);

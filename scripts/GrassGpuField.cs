@@ -462,9 +462,6 @@ public sealed class GrassGpuField : IDisposable
         _hzbCamera = null;
     }
 
-    /// <summary>Texture uniforms are read again next frame (a material texture changed).</summary>
-    public void RefreshTextures() => _texturesStale = true;
-
     /// <summary>
     /// Queues this frame's culling and build: <paramref name="chunks"/> near to far,
     /// <paramref name="delta"/> the frame's process step (the renderer's TIME advances by it).

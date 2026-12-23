@@ -83,9 +83,6 @@ public static class SkyEphemeris
         return (float)(180.0 - e);
     }
 
-    /// <summary>The share of the disk lit, (1 + cos i) / 2.</summary>
-    public static float IlluminatedFraction(float phaseAngleDeg) => 0.5f * (1f + Mathf.Cos(Mathf.DegToRad(phaseAngleDeg)));
-
     /// <summary>The moon's V magnitude at a phase angle (Allen's: −12.73 + 0.026|i| + 4·10⁻⁹ i⁴).</summary>
     public static double MoonMagnitude(float phaseAngleDeg)
     {

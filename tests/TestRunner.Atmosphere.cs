@@ -37,6 +37,11 @@ public partial class TestRunner
         return new Vector3((float)Math.Exp(-depth[0]), (float)Math.Exp(-depth[1]), (float)Math.Exp(-depth[2]));
     }
 
+    /// <summary>The valley mist layer (atmosphere_maths' <c>atmo_mist_extinction</c>) from the environment's height fog:
+    /// ceiling <paramref name="fogHeight"/> (m, world) in km, extinction 1000 × the fog's thickening per metre (km⁻¹;
+    /// Morning's 0.005 is 5 km⁻¹, a visibility of ~600 m once 20 m below the ceiling).</summary>
+    private static Vector2 MistOf(float fogHeight, float fogHeightDensity) => new(fogHeight / 1000f, Mathf.Max(fogHeightDensity, 0f) * 1000f);
+
     [Test("Atmosphere: a vertical ray matches the closed form")]
     private static void AtmosphereVerticalClosedForm()
     {
@@ -470,7 +475,7 @@ public partial class TestRunner
         const float elevation = 20f;
         Vector3 dir = AerialDir(), sun = SunAt(elevation);
         float r = Atmosphere.PlanetRadiusKm + 0.001f;
-        foreach (Vector2 mist in new[] { Vector2.Zero, AtmosphereLuts.MistOf(50f, 0.005f) })
+        foreach (Vector2 mist in new[] { Vector2.Zero, MistOf(50f, 0.005f) })
         {
             var (froxels, ms, _) = BuildAerial(air, elevation, mist, false);
             Func<float, float, Vector3> msAt = MultiScatterSampler(ms);
@@ -491,7 +496,7 @@ public partial class TestRunner
     [Test("Aerial perspective: the valley mist thickens the air only below its ceiling")]
     private static void AerialMistOnlyBelow()
     {
-        Vector2 mist = AtmosphereLuts.MistOf(20f, 0.005f);
+        Vector2 mist = MistOf(20f, 0.005f);
         Check(Atmosphere.MistExtinction(0.021f, mist) == 0f && Atmosphere.MistExtinction(0.02f, mist) == 0f, "no mist at or above the ceiling");
         Check(Atmosphere.MistExtinction(0.0f, mist) > 0f && Atmosphere.MistExtinction(-0.05f, mist) > Atmosphere.MistExtinction(0.0f, mist), "mist below, thicker deeper");
         var air = Atmosphere.ReferenceAir;
@@ -501,8 +506,8 @@ public partial class TestRunner
         var level = new Vector3(0f, 0.02f, 1f).Normalized();
         float r = Atmosphere.PlanetRadiusKm + 0.001f;
         var (_, clear) = Atmosphere.AerialPerspective(air, r, level, sun, Vector3.One, Ms, 3f, default, 1f, 100);
-        var (_, under) = Atmosphere.AerialPerspective(air, r, level, sun, Vector3.One, Ms, 3f, AtmosphereLuts.MistOf(-1f, 0.005f), 1f, 100);
-        var (_, misty) = Atmosphere.AerialPerspective(air, r, level, sun, Vector3.One, Ms, 3f, AtmosphereLuts.MistOf(50f, 0.005f), 1f, 100);
+        var (_, under) = Atmosphere.AerialPerspective(air, r, level, sun, Vector3.One, Ms, 3f, MistOf(-1f, 0.005f), 1f, 100);
+        var (_, misty) = Atmosphere.AerialPerspective(air, r, level, sun, Vector3.One, Ms, 3f, MistOf(50f, 0.005f), 1f, 100);
         Check(clear.IsEqualApprox(under), $"a ceiling below the ray must not change it: {clear} vs {under}");
         Check(misty.X < clear.X * 0.9f, $"a ceiling above the ray must thicken it: {misty} vs {clear}");
     }

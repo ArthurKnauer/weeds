@@ -6,7 +6,7 @@ namespace Meadow;
 
 /// <summary>
 /// The one place that reads the command line. User flags go after `--`
-/// (`godot --path . -- --bench=5`); keep this list and the README's debug args in step.
+/// (`godot --path . -- --bench=5`). Keep this list complete.
 ///
 /// <list type="bullet">
 /// <item>`--pos=X,Z`, `--yaw=DEG`, `--pitch=DEG`: start pose in world metres and degrees; `--height=M` starts flying M m above the ground (<see cref="PlayerController"/>).</item>

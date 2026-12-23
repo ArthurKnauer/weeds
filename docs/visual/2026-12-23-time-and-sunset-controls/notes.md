@@ -22,3 +22,31 @@ RX 6800, 1600x900, `--fixed-fps 60 -- --windowed --background`. PNGs local, JPEG
   switch is greyed out. A day given a length runs, whatever T did before.
 - Sprinting (Shift) while pressing T gives the full freeze; the note on screen says how to undo it.
 - Smoke step `time`: with T alone 60 frames of nothing but sky differ by 0.45 (clouds), the meadow by 14; fully frozen .001 of 255.
+
+## Sunset brightness
+
+- **New control** `SceneSettings.SunsetBrightness`, F7 Sky "sunset brightness" and `--sunset-brightness=`, 0.6 to 2, 1 the default. Full with the sun on
+  the horizon, none from 12° up (the golden hour the game starts at) and from 10° down. Eye adaptation meters with it.
+- **New default:** 0.7 of the tables' exposure at the horizon (`DayExposure.SunsetExposure`), so about 4.9x in all instead of 7x. A brightness of
+  1.45 gives the old look. The tables themselves are unchanged.
+- **Why 10° and a squared falloff, why not below 0.6:** a darker sunset has to give its gain back during the dusk, and that must stay
+  slower than the light falls. Over the whole range the sky-lit ground now rises at most 3.1 % over its darkest so far (limit 4 %, ripple between
+  the table's knots; 1.4 % at the default), the steepest step is x.88 (limit .86). At 0.5 it fails.
+- `ExposureMonotonic` now asks it of both gains together: between 5.5° and 6° the pre-exposure alone rises by .05 % while the camera falls by .5 %.
+
+June, 52° N, yaw 140, pitch 8; mean luma of the sRGB picture; ground = rows 60-89 %, sky = top 55 %; warm = sky pixels with red over blue
+(the lit clouds), saturation (max − min) / max; clipped = pixels ≥ .98:
+
+| h | sun | ground before → after | sky | warm clouds | their saturation | clipped % |
+|---|---|---|---|---|---|---|
+| 18.5 | 13° | .230 → .230 | .563 → .563 | pixel-identical | | |
+| 19.5 | 5° | .234 → .202 | .569 → .522 | .712 → .670 | .200 → .221 | .9 → .5 |
+| 20.0 | 1.5° | .164 → .121 | .539 → .460 | .618 → .540 | .405 → .466 | 3.1 → .9 |
+| 20.25 | 0° | .125 → .087 | .478 → .395 | .522 → .437 | .518 → .583 | 5.3 → 1.7 |
+| 20.5 | −2° | .094 → .061 | .301 → .239 | .411 → .338 | .511 → .560 | .5 → .2 |
+| 21.0 | −5° | .075 → .052 | .264 → .220 | | | 0 |
+| 22.0 | −10° | .048 → .048 | .206 → .206 | | | 0 |
+| 23.0 | −13.5° | .023 → .023 | .191 → .191 | pixel-identical | | |
+
+At 20.25 h: brightness 0.6 ground .043, sky .290, saturation .675; 2: .169, .560, .451 and 9.2 % clipped (`sunset-range.jpg`: 0.6, 1, 2).
+Tried for the default at 20.25 h: 0.8 (saturation .559, 2.8 % clipped), 0.6 (.609, 1.1 %, meadow .072).

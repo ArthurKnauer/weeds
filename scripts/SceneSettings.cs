@@ -180,6 +180,11 @@ public partial class SceneSettings : Node
     /// `-- --night-brightness=1.4`, F7.</summary>
     [Export(PropertyHint.Range, "0.25,4,0.05")] public float NightBrightness { get => _nightBrightness; set { _nightBrightness = Mathf.Clamp(value, 0.25f, 4f); ApplySun(); } }
     private float _nightBrightness = 1f;
+    /// <summary>How bright the sunset and the dusk are shown, times the day curve's own: in full with the sun on the horizon, none
+    /// from 12° up and 10° down, where <see cref="NightBrightness"/> has taken over (<see cref="DayExposure.SunsetGain"/>).
+    /// `-- --sunset-brightness=0.6..2`, F7.</summary>
+    [Export(PropertyHint.Range, "0.6,2,0.05")] public float SunsetBrightness { get => _sunsetBrightness; set { _sunsetBrightness = Mathf.Clamp(value, DayExposure.MinSunsetBrightness, DayExposure.MaxSunsetBrightness); ApplySun(); } }
+    private float _sunsetBrightness = 1f;
     /// <summary>The dark adaptation's gain now, a part of <see cref="AtmosphereLuts.PreExposure"/>.</summary>
     private float _darkGain = 1f;
     /// <summary>How much the night's exposure opens as the moonlight goes (<see cref="DayExposure.DarkAdaptation"/>): 0 not at all,
@@ -320,6 +325,8 @@ public partial class SceneSettings : Node
             _moonAge = age;
         if (float.TryParse(CommandLine.Value("--night-brightness"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float nightBrightness))
             NightBrightness = nightBrightness;
+        if (float.TryParse(CommandLine.Value("--sunset-brightness"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sunsetBrightness))
+            SunsetBrightness = sunsetBrightness;
         if (float.TryParse(CommandLine.Value("--dark-adaptation"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float darkAdaptation))
             DarkAdaptation = darkAdaptation;
         if (float.TryParse(CommandLine.Value("--starlight"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float starlight))
@@ -478,7 +485,7 @@ public partial class SceneSettings : Node
         float moonOverSun = SkyEphemeris.MoonOverSun(SkyEphemeris.PhaseAngleDeg(_moonAge));
         float elevation = DayExposure.Elevation(sun);
         _darkGain = DarkGain(elevation, moonDir, moonOverSun, _air.Current, _darkAdaptation);
-        float pre = DayExposure.PreExposure(elevation, _nightBrightness) * _darkGain;
+        float pre = DayExposure.PreExposure(elevation, _nightBrightness, _sunsetBrightness) * _darkGain;
         AtmosphereLuts.PreExposure = pre;
         var (direction, color, lightEnergy) = SunOrMoonLight(sun, moonDir, moonOverSun, _air.Current);
         float energy = lightEnergy * pre;
@@ -567,7 +574,7 @@ public partial class SceneSettings : Node
         if (adapt)
         {
             float elevation = DayExposure.Elevation(sun);
-            Meadow.EyeAdaptation.Apply(_dayAttributes, Meadow.EyeAdaptation.Key(elevation, _nightBrightness, _darkGain, _cloudHazeExposure), _adaptationRange, _adaptationSpeed);
+            Meadow.EyeAdaptation.Apply(_dayAttributes, Meadow.EyeAdaptation.Key(elevation, _nightBrightness, _darkGain, _cloudHazeExposure, _sunsetBrightness), _adaptationRange, _adaptationSpeed);
         }
         _dayAttributes.AutoExposureEnabled = auto || adapt;
         if (auto)

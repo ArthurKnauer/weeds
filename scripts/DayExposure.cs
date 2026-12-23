@@ -45,13 +45,39 @@ public static class DayExposure
     /// <summary>From here down <c>nightBrightness</c> counts in full.</summary>
     public const float NightDeg = -12f;
 
+    /// <summary>From here up <c>sunsetBrightness</c> no longer counts: below the golden hour the game starts at.</summary>
+    public const float SunsetFromDeg = 12f;
+    /// <summary>From here down neither: the last sunlit air has set, and the moon's light falls too slowly to hide a gain letting go.</summary>
+    public const float SunsetUntilDeg = -10f;
+    /// <summary>The default sunset over the two tables', at the horizon. They hold the meadow as bright as before the double count
+    /// went, which left the sky 7x exposed at sunset and the clouds pale; a little less gives them their colour back
+    /// (chosen by eye and measured, docs/visual/2026-12-23-time-and-sunset-controls).</summary>
+    public const float SunsetExposure = 0.7f;
+    /// <summary>The range of <c>sunsetBrightness</c>: over all of it the evening only darkens (tested).</summary>
+    public const float MinSunsetBrightness = 0.6f, MaxSunsetBrightness = 2f;
+
     /// <summary>The camera's exposure multiplier for a sun at <paramref name="elevationDeg"/>.</summary>
     public static float Camera(float elevationDeg) => Interpolate(CameraTable, elevationDeg, false);
 
     /// <summary>The light sources' pre-exposure (<see cref="AtmosphereLuts.PreExposure"/>). <paramref name="nightBrightness"/>
-    /// scales the night (a taste setting, 1 the default), coming in between the horizon and <see cref="NightDeg"/>.</summary>
-    public static float PreExposure(float elevationDeg, float nightBrightness = 1f) =>
-        Interpolate(PreExposureTable, elevationDeg, true) * NightGain(elevationDeg, nightBrightness);
+    /// scales the night (a taste setting, 1 the default), coming in between the horizon and <see cref="NightDeg"/>;
+    /// <paramref name="sunsetBrightness"/> the sunset and the dusk (<see cref="SunsetGain"/>).</summary>
+    public static float PreExposure(float elevationDeg, float nightBrightness = 1f, float sunsetBrightness = 1f) =>
+        Interpolate(PreExposureTable, elevationDeg, true) * TasteGain(elevationDeg, nightBrightness, sunsetBrightness);
+
+    /// <summary>What the two brightness settings make of the tables at this height, the default sunset's own share included.</summary>
+    internal static float TasteGain(float elevationDeg, float nightBrightness, float sunsetBrightness) =>
+        NightGain(elevationDeg, nightBrightness) * SunsetGain(elevationDeg, sunsetBrightness);
+
+    /// <summary><paramref name="sunsetBrightness"/> times <see cref="SunsetExposure"/>, in full at the horizon and none from
+    /// <see cref="SunsetFromDeg"/> up and <see cref="SunsetUntilDeg"/> down. Below the horizon it lets go slowly at first, then faster, as
+    /// the light itself falls: let go evenly, a darker sunset would brighten again in the dusk.</summary>
+    internal static float SunsetGain(float elevationDeg, float sunsetBrightness)
+    {
+        float down = Mathf.Clamp(elevationDeg / SunsetUntilDeg, 0f, 1f);
+        float share = elevationDeg >= 0f ? 1f - Mathf.SmoothStep(0f, SunsetFromDeg, elevationDeg) : 1f - down * down;
+        return Mathf.Pow(SunsetExposure * sunsetBrightness, share);
+    }
 
     /// <summary><paramref name="nightBrightness"/>'s share at this height: 1 by day, all of it from <see cref="NightDeg"/> down.</summary>
     internal static float NightGain(float elevationDeg, float nightBrightness) =>

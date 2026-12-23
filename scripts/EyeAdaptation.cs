@@ -25,7 +25,7 @@ public static class EyeAdaptation
     public const int WarmUpFrames = 30;
 
     /// <summary>What a level view across the meadow meters: (sun elevation in degrees, mean of the pixels' largest
-    /// channel after the day's exposure), log-linear between. Measured in June at 1920x1080
+    /// channel after the day's exposure, before <see cref="DayExposure.TasteGain"/>), log-linear between. Measured in June at 1920x1080
     /// (docs/visual/2026-12-22-exposure-adaptation; from 13.5° down again with the opened low sun and night,
     /// docs/visual/2026-12-23-ambient-exposure). The size matters: Godot averages in steps of 8 rounding down and
     /// so leaves out the bottom and right edge: at 1080 lines 5 %, at 1440 29 %, at 900 (`--windowed`) 43 %, where a
@@ -50,8 +50,8 @@ public static class EyeAdaptation
     /// <summary>The metered brightness that leaves the picture as the day's curve has it.</summary>
     /// <param name="darkGain">The dark adaptation's gain (<see cref="DayExposure.DarkAdaptation"/>), 1 in moonlight.</param>
     /// <param name="cloudHazeExposure"><see cref="SceneSettings.CloudHazeExposure"/>.</param>
-    public static float Key(float elevationDeg, float nightBrightness = 1f, float darkGain = 1f, float cloudHazeExposure = 0f) =>
-        DayExposure.Interpolate(KeyTable, elevationDeg, true) * DayExposure.NightGain(elevationDeg, nightBrightness)
+    public static float Key(float elevationDeg, float nightBrightness = 1f, float darkGain = 1f, float cloudHazeExposure = 0f, float sunsetBrightness = 1f) =>
+        DayExposure.Interpolate(KeyTable, elevationDeg, true) * DayExposure.TasteGain(elevationDeg, nightBrightness, sunsetBrightness)
         * Mathf.Pow(StarlitKey, Mathf.Log(darkGain) / Mathf.Log(DayExposure.MaxDarkAdaptation))
         * Mathf.Pow(DayExposure.Interpolate(CloudKeyTable, elevationDeg, true), cloudHazeExposure);
 

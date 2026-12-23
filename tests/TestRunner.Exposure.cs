@@ -63,8 +63,8 @@ public partial class TestRunner
 
     /// <summary>What a white ground shows, lit by <paramref name="skyLight"/>: both gains once
     /// (<see cref="SurfaceAmbientOnce"/> checks that Godot shows it so).</summary>
-    private static float ShownInSkyLight(float skyLight, float elevation) =>
-        skyLight * DayExposure.PreExposure(elevation) * DayExposure.Camera(elevation);
+    private static float ShownInSkyLight(float skyLight, float elevation, float sunsetBrightness = 1f) =>
+        skyLight * DayExposure.PreExposure(elevation, 1f, sunsetBrightness) * DayExposure.Camera(elevation);
 
     [Test("Exposure: from sunset the sky-lit ground only darkens, without a cliff, to a dim night (the model's light x the curve)")]
     private static void ExposureEveningFalls()
@@ -91,6 +91,41 @@ public partial class TestRunner
         }
         GD.Print($"    sky-lit ground: sunset {atSunset:0.0000}, night {night:0.0000}");
         Check(night > atSunset * 0.15f && night < atSunset * 0.4f, $"night {night} not dim but readable beside sunset's {atSunset}");
+    }
+
+    [Test("Sunset brightness: the evening only darkens over its whole range, day and night are left alone, no jumps")]
+    private static void SunsetBrightnessRange()
+    {
+        var evening = EveningLight(LongEvening(), 12f, 52f, SkyEphemeris.FullMoonAge, false);
+        for (float b = DayExposure.MinSunsetBrightness; b <= DayExposure.MaxSunsetBrightness + 1e-4f; b += 0.05f)
+        {
+            // From the horizon down as ExposureEveningFalls has it; above it the sun itself still lights the meadow.
+            float previous = float.PositiveInfinity, darkest = float.PositiveInfinity, rise = 0f, drop = 1f;
+            foreach (var (e, light, _) in evening)
+            {
+                if (e <= -13f)
+                    break;
+                float shown = ShownInSkyLight(light, e, b);
+                rise = Mathf.Max(rise, shown / darkest);
+                if (!float.IsPositiveInfinity(previous))
+                    drop = Mathf.Min(drop, shown / previous);
+                Check(shown <= darkest * 1.04f, $"sunset brightness {b:0.00}: the picture brightens at {e:0.0} deg: {darkest} -> {shown}");
+                Check(float.IsPositiveInfinity(previous) || shown >= previous * 0.86f, $"sunset brightness {b:0.00}: the picture drops at {e:0.0} deg: {previous} -> {shown}");
+                darkest = Mathf.Min(darkest, shown);
+                previous = shown;
+            }
+            foreach (float e in new[] { -40f, DayExposure.NightDeg, DayExposure.SunsetUntilDeg, DayExposure.SunsetFromDeg, 13.5f, 60f })
+                Check(DayExposure.PreExposure(e, 1f, b) == DayExposure.PreExposure(e), $"it must not touch day or night: {e} deg at {b}");
+            Check(Mathf.Abs(DayExposure.PreExposure(0f, 1f, b) / DayExposure.PreExposure(0f) / b - 1f) < 1e-4f, "in full at the horizon");
+            float last = DayExposure.SunsetGain(-15f, b);
+            for (float e = -15f; e <= 15f; e += 0.1f)
+            {
+                float g = DayExposure.SunsetGain(e, b);
+                Check(Mathf.Abs(Mathf.Log(g / last)) < 0.025f, $"it jumps at {e} deg: {last} -> {g}");
+                last = g;
+            }
+            GD.Print($"    x{b:0.00}: most it rises over the darkest so far x{rise:0.000}, steepest step x{drop:0.000}");
+        }
     }
 
     /// <summary>The dark adaptation's gain and the light on the grass (lux: twilight, moon and stars) as the scene has them.</summary>
@@ -196,7 +231,8 @@ public partial class TestRunner
             float c = DayExposure.Camera(e), p = DayExposure.PreExposure(e);
             if (!float.IsPositiveInfinity(camera))
             {
-                Check(c <= camera + 1e-5f && p <= pre * 1.00001f, $"exposure must not rise with the sun: at {e} deg {camera} x {pre} -> {c} x {p}");
+                // Together: the sunset's own share may let the pre-exposure stand still where the camera moves.
+                Check(c <= camera + 1e-5f && c * p <= camera * pre * 1.00001f, $"exposure must not rise with the sun: at {e} deg {camera} x {pre} -> {c} x {p}");
                 Check(c > camera - 0.08f && p > pre * 0.75f, $"exposure jumps at {e} deg: {camera} x {pre} -> {c} x {p}");
             }
             Check(e < 20f || p == 1f, $"pre-exposure {p} under a high sun ({e} deg)");
@@ -313,17 +349,21 @@ public partial class TestRunner
         {
             await NextFrame();
             var settings = main.GetNode<SceneSettings>("SceneSettings");
-            Check(settings.DarkAdaptation == 1f && settings.Starlight == 1f && settings.CloudHazeExposure == 1f, "the defaults");
+            Check(settings.SunsetBrightness == 1f && settings.DarkAdaptation == 1f && settings.Starlight == 1f && settings.CloudHazeExposure == 1f, "the defaults");
             Check(!state.Value("clouds3:light_cache").AsBool() && !VolumetricClouds3.Default("light_cache").AsBool(), "the long sun path is off by default");
             state.Set("SceneSettings:DarkAdaptation", 0.25);
             state.Set("SceneSettings:Starlight", 2.0);
+            settings.SunHours = 20.25f; // the sun on the horizon
+            float sunset = AtmosphereLuts.PreExposure;
+            state.Set("SceneSettings:SunsetBrightness", 1.5);
+            Check(Mathf.Abs(AtmosphereLuts.PreExposure / sunset - 1.5f) < 0.02f, $"a brighter sunset at once: {sunset} -> {AtmosphereLuts.PreExposure}");
             state.Set("SceneSettings:CloudHazeExposure", 0.0);
             state.Set("clouds3:light_cache", true);
             Check(settings.DarkAdaptation == 0.25f && settings.Starlight == 2f && SceneSettings.OwnRadianceExposure == 1f, "the rows set them");
             var effects = main.GetNode<Clouds>("Clouds").Camera.Compositor.CompositorEffects;
             Check(System.Linq.Enumerable.Any(effects, e => e.Get("light_cache").VariantType == Variant.Type.Bool && e.Get("light_cache").AsBool()), "the clouds take the long sun path at once");
             string saved = state.ChangedValues().EncodeToText();
-            foreach (string path in new[] { "SceneSettings:DarkAdaptation", "SceneSettings:Starlight", "SceneSettings:CloudHazeExposure", "clouds3:light_cache" })
+            foreach (string path in new[] { "SceneSettings:SunsetBrightness", "SceneSettings:DarkAdaptation", "SceneSettings:Starlight", "SceneSettings:CloudHazeExposure", "clouds3:light_cache" })
                 Check(saved.Contains(path), $"{path} is saved with the tuned values");
         }
         finally

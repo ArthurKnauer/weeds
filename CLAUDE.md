@@ -131,6 +131,12 @@ one is minimised; screenshots come out pixel for pixel as without the flag
 only when the user is to watch or play the launch, and for the smoke test
 (it checks the mouse capture), which the user runs.
 
+They also use a data folder of their own, never the player's: set
+`XDG_DATA_HOME` to a folder in the scratchpad for the launch (`user://` moves
+there: settings, tuning, shader cache). The player's files are read and saved
+only by the normal game (`PlayerSettings.PersistIn`), but a launch without
+`--background`, or a mistake in that rule, would overwrite them.
+
 A run of the normal game that measures something (not `--bench` or
 `--screenshot`, which do this themselves) also passes `--no-focus-pause`, or
 the pause menu opens the moment the user clicks elsewhere and the frames

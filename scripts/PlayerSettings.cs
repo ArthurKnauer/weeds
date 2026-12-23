@@ -17,12 +17,16 @@ public sealed record PlayerSettings(
 {
     public const string Path = "user://settings.cfg";
 
-    /// <summary>Off for tests, which must neither depend on nor change a player's file.</summary>
-    public static bool Enabled { get; set; } = true;
+    /// <summary>Whether the player's files (these settings and the tuned values) are loaded at startup and saved: the one
+    /// rule for both, see <see cref="PersistIn"/>.</summary>
+    public static bool Persist => PersistIn((Engine.GetMainLoop() as SceneTree)?.CurrentScene?.SceneFilePath,
+        CommandLine.AutomatedRun, CommandLine.Has("--background"));
 
-    /// <summary>Whether settings (and tuned values) are loaded at startup and saved: not in
-    /// tests, nor in a <see cref="CommandLine.AutomatedRun"/>.</summary>
-    public static bool Persist => Enabled && !CommandLine.AutomatedRun;
+    /// <summary>Only in the normal game: started as the project's main scene, not inside another scene (the tests, a probe),
+    /// and neither a <see cref="CommandLine.AutomatedRun"/> nor a <see cref="BackgroundRun"/>.</summary>
+    internal static bool PersistIn(string? runningScene, bool automated, bool background) =>
+        !automated && !background && !string.IsNullOrEmpty(runningScene)
+        && runningScene == ProjectSettings.GetSetting("application/run/main_scene").AsString();
 
     public void WriteTo(ConfigFile config)
     {

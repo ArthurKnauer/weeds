@@ -353,6 +353,32 @@ public partial class TestRunner
         Check(loaded.CloudCoverage == 1f, $"a whole-number coverage must load, got {loaded.CloudCoverage}");
     }
 
+    [Test("The player's files are only read and written by the normal game")]
+    private async Task PersistOnlyInTheGame()
+    {
+        const string game = "res://scenes/main.tscn";
+        Check(PlayerSettings.PersistIn(game, automated: false, background: false), "the normal game keeps its settings");
+        Check(!PlayerSettings.PersistIn(game, automated: true, background: false), "not a screenshot or bench");
+        Check(!PlayerSettings.PersistIn(game, automated: false, background: true), "not a background run");
+        foreach (string? other in new[] { null, "", "res://tests/run_tests.tscn", "res://tests/probe.tscn" })
+            Check(!PlayerSettings.PersistIn(other, automated: false, background: false), $"not from the scene '{other}'");
+
+        // A scene that only holds the game, as every test and probe does. No flag may be needed for it.
+        Check(!PlayerSettings.PersistIn(GetTree().CurrentScene.SceneFilePath, automated: false, background: false), "not in this test scene");
+        Node main = GD.Load<PackedScene>(game).Instantiate();
+        AddChild(main);
+        try
+        {
+            await NextFrame();
+            Check(!main.GetNode<GameTuningPanel>("Hud/TuningPanel").Persist, "the tuning panel does not save there");
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+        }
+    }
+
     [Test("Command line reads flags, values and the fixed fps")]
     private static void CommandLineParsing()
     {

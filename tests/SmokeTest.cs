@@ -53,7 +53,6 @@ public partial class SmokeTest : Node
 
     public override async void _Ready()
     {
-        PlayerSettings.Enabled = false; // never read or write the player's settings
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
         AddChild(main);
         _player = main.GetNode<PlayerController>("Player");

@@ -27,7 +27,7 @@ public partial class TestRunner : Node
     public override async void _Ready()
     {
         // --only=<text>: run only the tests whose name contains it (e.g. to loop a flaky one).
-        string? only = OS.GetCmdlineUserArgs().FirstOrDefault(arg => arg.StartsWith("--only="))?["--only=".Length..];
+        string? only = CommandLine.Value("--only");
         foreach ((TestAttribute test, MethodInfo method) in DiscoverTests())
             if (only == null || test.Name.Contains(only, StringComparison.OrdinalIgnoreCase))
                 await RunAsync(test.Name, method);

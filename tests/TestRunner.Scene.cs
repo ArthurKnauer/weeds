@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Godot;
 using TuningKit;
@@ -377,6 +378,36 @@ public partial class TestRunner
             RemoveChild(main);
             main.Free();
         }
+    }
+
+    [Test("Command line: the list of flags is the flags the code reads, mistakes are reported")]
+    private static void CommandLineFlags()
+    {
+        // Every quoted "--flag" in the game and the smoke test's --only; the engine's own flags aside.
+        var read = new HashSet<string>();
+        foreach (string dir in new[] { "res://scripts/", "res://tests/" })
+            foreach (string file in DirAccess.GetFilesAt(dir).Where(f => f.EndsWith(".cs") && f != "TestRunner.Scene.cs"))
+            {
+                string source = FileAccess.GetFileAsString(dir + file);
+                if (file == "CommandLine.cs") // without the table itself
+                    source = source[source.IndexOf("WarnAboutUnknown()", StringComparison.Ordinal)..];
+                foreach (Match match in Regex.Matches(source, "\"(--[a-z][a-z0-9-]*)\""))
+                    read.Add(match.Groups[1].Value);
+            }
+        read.ExceptWith(new[] { "--fixed-fps", "--write-movie" });
+        string[] listed = CommandLine.Flags.Select(f => f.Name).ToArray();
+        Check(listed.Distinct().Count() == listed.Length, "no flag is listed twice");
+        Check(!read.Except(listed).Any(), $"read but not listed in CommandLine.Flags: {string.Join(" ", read.Except(listed))}");
+        Check(!listed.Except(read).Any(), $"listed but read nowhere: {string.Join(" ", listed.Except(read))}");
+        Check(CommandLine.Flags.All(f => f.Help.Length > 0), "each says what it does");
+
+        string[] good = { "--bench=5", "--menu", "--menu=Debug", "--windowed", "--volumetric3=a=1,b=2", "--banner=a = b" };
+        Check(!CommandLine.Problems(good).Any(), $"good arguments pass: {string.Join("; ", CommandLine.Problems(good))}");
+        foreach (string bad in new[] { "--night-brightnes=1", "--sun", "--windowed=1", "stray" })
+            Check(CommandLine.Problems(new[] { bad }).Count() == 1, $"'{bad}' is reported");
+        Check(CommandLine.ParseNumbers("13,6.5,-48", 3, 3) is [13.0, 6.5, -48.0], "a list of numbers");
+        foreach (string bad in new[] { "13,6", "a,b,c", "1,2,3,4", "", "1,2,NaN" })
+            Check(CommandLine.ParseNumbers(bad, 3, 3) == null, $"'{bad}' is no list of three numbers");
     }
 
     [Test("Command line reads flags, values and the fixed fps")]

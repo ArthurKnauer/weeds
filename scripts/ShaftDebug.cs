@@ -21,8 +21,8 @@ public partial class ShaftDebug : MeshInstance3D
     public static int ShadowTest { get; } = CommandLine.Value("--shadow-test") switch { "stripes" => 1, "hole" => 2, "full" => 3, _ => 0 };
 
     private readonly ShaderMaterial _material = new() { Shader = GD.Load<Shader>("res://shaders/debug/shaft_debug.gdshader") };
-    private int _slice = int.TryParse(CommandLine.Value("--shaft-slice"), out int s) ? s : 8;
-    private readonly float? _gain = float.TryParse(CommandLine.Value("--shaft-gain"), System.Globalization.CultureInfo.InvariantCulture, out float g) ? g : null;
+    private int _slice = Mathf.RoundToInt(CommandLine.Float("--shaft-slice") ?? 8f);
+    private readonly float? _gain = CommandLine.Float("--shaft-gain");
 
     public ShaftDebug()
     {

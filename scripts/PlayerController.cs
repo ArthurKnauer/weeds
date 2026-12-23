@@ -148,26 +148,24 @@ public partial class PlayerController : Node3D
 
         // Optional start pose, e.g. `-- --pos=120,-40 --yaw=180 --pitch=-10`
         // (world metres, degrees).
-        var invariant = System.Globalization.CultureInfo.InvariantCulture;
-        if (float.TryParse(CommandLine.Value("--yaw"), invariant, out float yaw))
+        if (CommandLine.Float("--yaw") is float yaw)
             RotateY(Mathf.DegToRad(yaw));
         else if (FaceAtStart != null)
             CallDeferred(MethodName.FaceTarget); // after every _Ready: SceneSettings places the sun in its own
-        if (float.TryParse(CommandLine.Value("--pitch"), invariant, out float pitch))
+        if (CommandLine.Float("--pitch") is float pitch)
             _pitch = Mathf.DegToRad(pitch);
-        if (CommandLine.Value("--pos")?.Split(',') is [string xs, string zs]
-            && double.TryParse(xs, invariant, out double x) && double.TryParse(zs, invariant, out double z))
+        if (CommandLine.Numbers("--pos", 2, 2) is [double x, double z])
             GlobalPosition = WorldOrigin.ToScene(x, GlobalPosition.Y, z);
         // `--turn=<deg/s>`: turn left at a steady rate, to measure flicker and
         // smearing in motion (with --write-movie).
-        if (float.TryParse(CommandLine.Value("--turn"), invariant, out float turn))
+        if (CommandLine.Float("--turn") is float turn)
             _turnRate = Mathf.DegToRad(turn);
         if (CommandLine.AutomatedRun)
             InputEnabled = false; // a stray mouse move would change the view mid-measurement
         if (_ground.TryGetHeight(GlobalPosition, out float spawnHeight))
             GlobalPosition = GlobalPosition with { Y = spawnHeight };
         // `--height=M`: start flying M metres above the ground.
-        if (float.TryParse(CommandLine.Value("--height"), invariant, out float height) && height > 0f)
+        if (CommandLine.Float("--height") is float height and > 0f)
         {
             SetFlying(true);
             GlobalPosition += Vector3.Up * height;

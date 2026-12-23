@@ -106,20 +106,8 @@ public partial class MotionBlur : Node3D
     /// <summary>`--blur-probe=YAW,PITCH[,FORWARD]`: the blur sees a camera turned by these
     /// degrees and moved FORWARD metres every frame, so screenshots and the bench show
     /// it deterministically.</summary>
-    private static Vector3? ProbeFromCommandLine()
-    {
-        if (CommandLine.Value("--blur-probe") is not string value)
-            return null;
-        string[] parts = value.Split(',');
-        var values = new float[3];
-        bool ok = parts.Length is 2 or 3;
-        for (int i = 0; ok && i < parts.Length; i++)
-            ok = float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out values[i]);
-        if (ok)
-            return new Vector3(values[0], values[1], values[2]);
-        GD.PushWarning($"MotionBlur: --blur-probe needs YAW,PITCH[,FORWARD] (degrees, metres), got '{value}'.");
-        return null;
-    }
+    private static Vector3? ProbeFromCommandLine() =>
+        CommandLine.Numbers("--blur-probe", 2, 3) is { } v ? new Vector3((float)v[0], (float)v[1], v.Length > 2 ? (float)v[2] : 0f) : null;
 
     /// <summary>Brightness above which glow blooms: what a smeared highlight must not reach.</summary>
     public float GlowThreshold => (Camera.Environment ?? Camera.GetWorld3D()?.Environment)?.GlowHdrThreshold ?? 1f;

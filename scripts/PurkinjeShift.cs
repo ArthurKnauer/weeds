@@ -25,8 +25,7 @@ public partial class PurkinjeShift : Node3D
         ProcessPriority = ProcessOrder.Last;
         if (!NodeRefs.Validate(this))
             return;
-        if (float.TryParse(CommandLine.Value("--night-blue"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float strength))
-            Strength = strength;
+        Strength = CommandLine.Float("--night-blue") ?? Strength;
         _effect = new PurkinjeEffect { Enabled = false };
         // After the bloom's (deferred in its _Ready; this node comes after it in the scene).
         CallDeferred(MethodName.AddEffect);

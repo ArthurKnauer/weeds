@@ -62,8 +62,7 @@ public partial class GrassField : Node3D
     {
         get
         {
-            float height = float.TryParse(CommandLine.Value("--tier-height"), System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out float h) ? h : TierHeightReference;
+            float height = CommandLine.Float("--tier-height") ?? TierHeightReference;
             if (CommandLine.Value("--segment-tiers") is string text)
             {
                 try
@@ -280,8 +279,7 @@ public partial class GrassField : Node3D
     {
         ProcessPriority = ProcessOrder.Plants;
         // `--grass-distance=220`: the blades' MaxDistance, for measuring draw distances.
-        if (UsesGpu && float.TryParse(CommandLine.Value("--grass-distance"), System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out float distance) && distance > 0f)
+        if (UsesGpu && CommandLine.Float("--grass-distance") is float distance and > 0f)
             MaxDistance = distance;
         Initialize();
     }

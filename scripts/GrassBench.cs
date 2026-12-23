@@ -115,14 +115,8 @@ public sealed class GrassBench
     public static GrassBench? FromCommandLine(GrassField grass, CanopyShadow? canopy, CanopySim? sim, SunShafts? shafts,
         Node3D? flowers = null, ShaderMaterial? terrain = null, Node3D? bloom = null)
     {
-        string? arg = CommandLine.Value("--bench");
-        if (arg == null)
+        if (CommandLine.Float("--bench") is not float seconds || seconds <= 0f)
             return null;
-        if (!double.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) || seconds <= 0)
-        {
-            GD.PushWarning($"GrassBench: bad --bench={arg}, expected seconds like --bench=5.");
-            return null;
-        }
         var features = new List<GpuCostProbe.Feature> { GpuCostFeatures.Hide("Grass", grass) };
         string[]? only = StepFilter();
         if (only == null && CommandLine.Has("--bench-quick"))

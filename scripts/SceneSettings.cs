@@ -307,31 +307,21 @@ public partial class SceneSettings : Node
         Luts = new AtmosphereLuts { Name = "AtmosphereLuts", Enabled = true };
         AddChild(Luts);
 
-        if (CommandLine.Value("--sun")?.Split(',') is [string h, string m, string lat]
-            && float.TryParse(h, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float hours)
-            && float.TryParse(m, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float month)
-            && float.TryParse(lat, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float latitude))
-        {
-            (_sunHours, _sunMonth, _sunLatitude) = (hours, month, latitude);
-        }
-        if (CommandLine.Value("--day-length") is string dayLength)
-        {
-            if (float.TryParse(dayLength, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float minutes))
-                DayLength = minutes;
-            else
-                GD.PushWarning($"SceneSettings: --day-length={dayLength}: expected minutes per day, 0 (stopped) to 1440.");
-        }
-        if (float.TryParse(CommandLine.Value("--moon"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float age))
-            _moonAge = age;
-        if (float.TryParse(CommandLine.Value("--night-brightness"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float nightBrightness))
+        if (CommandLine.Numbers("--sun", 3, 3) is [double hours, double month, double latitude])
+            (_sunHours, _sunMonth, _sunLatitude) = ((float)hours, (float)month, (float)latitude);
+        if (CommandLine.Float("--day-length") is float dayLength)
+            DayLength = dayLength;
+        if (CommandLine.Float("--moon") is float moonAge)
+            _moonAge = moonAge;
+        if (CommandLine.Float("--night-brightness") is float nightBrightness)
             NightBrightness = nightBrightness;
-        if (float.TryParse(CommandLine.Value("--sunset-brightness"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sunsetBrightness))
+        if (CommandLine.Float("--sunset-brightness") is float sunsetBrightness)
             SunsetBrightness = sunsetBrightness;
-        if (float.TryParse(CommandLine.Value("--dark-adaptation"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float darkAdaptation))
+        if (CommandLine.Float("--dark-adaptation") is float darkAdaptation)
             DarkAdaptation = darkAdaptation;
-        if (float.TryParse(CommandLine.Value("--starlight"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float starlight))
+        if (CommandLine.Float("--starlight") is float starlight)
             Starlight = starlight;
-        if (float.TryParse(CommandLine.Value("--cloud-haze-exposure"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float cloudHazeExposure))
+        if (CommandLine.Float("--cloud-haze-exposure") is float cloudHazeExposure)
             CloudHazeExposure = cloudHazeExposure;
         _eyeAdaptation = CommandLine.Value("--eye-adaptation") is string adaptation ? adaptation != "off" : PlayerSettings.Persist;
         if (CommandLine.Value("--exposure") is string exposure)
@@ -345,7 +335,7 @@ public partial class SceneSettings : Node
         }
         // `-- --sun-size=2.5`, `-- --moon-size=2.5`: the disks, times their real size (F7 has them too).
         foreach (var (flag, uniform) in new[] { ("--sun-size", "sun_disk_size"), ("--moon-size", "moon_disk_size") })
-            if (float.TryParse(CommandLine.Value(flag), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float size))
+            if (CommandLine.Float(flag) is float size)
                 (WorldEnvironment.Environment?.Sky?.SkyMaterial as ShaderMaterial)?.SetShaderParameter(uniform, size);
         if (WorldEnvironment.Environment?.Sky is { } authoredSky)
             _authoredSky = (authoredSky.ProcessMode, authoredSky.RadianceSize);

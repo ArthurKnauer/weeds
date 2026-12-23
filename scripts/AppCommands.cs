@@ -98,6 +98,7 @@ public partial class AppCommands : Node
     {
         if (!NodeRefs.Validate(this))
             return;
+        CommandLine.WarnAboutUnknown();
         FadeBall = new FadeBall { Grass = Grass, Shown = CommandLine.Has("--fade-ball") };
         AddChild(FadeBall);
         ShadingView = new ShadingView

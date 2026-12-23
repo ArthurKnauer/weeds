@@ -84,13 +84,8 @@ public static class Antialiasing
             ApplyByName(msaa, Array.ConvertAll(MsaaModes, m => m.Name), i => SetMsaa(viewport, i), "--msaa");
         if (CommandLine.Value("--screen-aa") is string screen)
             ApplyByName(screen, Array.ConvertAll(ScreenModes, m => m.Name), i => SetScreen(viewport, i), "--screen-aa");
-        if (CommandLine.Value("--render-scale") is string scale)
-        {
-            if (float.TryParse(scale, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float value))
-                SetScale(viewport, value);
-            else
-                GD.PushWarning($"Antialiasing: --render-scale needs a number, got '{scale}'.");
-        }
+        if (CommandLine.Float("--render-scale") is float scale)
+            SetScale(viewport, scale);
     }
 
     /// <summary>Index of a mode by name, as typed on a command line or saved: "4x" finds "4×".</summary>

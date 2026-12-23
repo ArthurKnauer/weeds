@@ -27,14 +27,7 @@ public partial class Banner : PanelContainer
         string? text = CommandLine.Value("--banner");
         if (string.IsNullOrWhiteSpace(text))
             return null;
-        string? secondsArg = CommandLine.Value("--banner-seconds");
-        double seconds = 0.0;
-        if (secondsArg != null && (!double.TryParse(secondsArg, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out seconds) || seconds <= 0))
-        {
-            GD.PushWarning($"Banner: bad --banner-seconds={secondsArg}, expected seconds like --banner-seconds=60.");
-            seconds = 0.0;
-        }
+        double seconds = Math.Max(CommandLine.Float("--banner-seconds") ?? 0f, 0f);
         return new Banner(text, seconds);
     }
 

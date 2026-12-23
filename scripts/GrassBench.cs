@@ -170,9 +170,10 @@ public sealed class GrassBench
         // The torch (T), which is out: these steps light it, without and with its shadows, only when named.
         if (only != null && grass.GetTree().Root.FindChild("Torch", true, false) is Torch torch)
         {
-            steps.Add(("torch", new GpuCostProbe.Feature(TorchName, () => torch.Visible = true, () => torch.Visible = false)));
-            steps.Add(("torchshadows", new GpuCostProbe.Feature(TorchShadowsName,
-                () => torch.Visible = torch.ShadowEnabled = true, () => torch.Visible = torch.ShadowEnabled = false)));
+            bool lit = torch.Visible, shadows = torch.ShadowEnabled;
+            void Light(bool on, bool casting) => (torch.Visible, torch.ShadowEnabled) = (on, casting);
+            steps.Add(("torch", new GpuCostProbe.Feature(TorchName, () => Light(true, false), () => Light(lit, shadows))));
+            steps.Add(("torchshadows", new GpuCostProbe.Feature(TorchShadowsName, () => Light(true, true), () => Light(lit, shadows))));
         }
         // The night's Purkinje shift (PurkinjeShift; runs only with the sun low: `--sun=23,6,52`), only when named.
         if (only != null)

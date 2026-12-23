@@ -347,6 +347,26 @@ public partial class GrassField : Node3D
 
     private bool _castsShadows = true;
 
+    /// <summary>Set by the lit <see cref="Torch"/> with shadows: the blades (GPU-driven ones) cast its shadows within
+    /// <see cref="TorchCastingDistance"/>, whatever <see cref="ShadowCastingDistance"/> says about the sun's.</summary>
+    public bool TorchCasts
+    {
+        get => _torchCasts;
+        set
+        {
+            if (_torchCasts == value)
+                return;
+            _torchCasts = value;
+            ForceUpdate();
+        }
+    }
+    private bool _torchCasts;
+    /// <summary>How far from the player blades cast the torch's shadows (m).</summary>
+    public const float TorchCastingDistance = 12f;
+
+    /// <summary>How far plants cast now, for either light.</summary>
+    private float CastingDistance => _torchCasts && _gpu != null ? Mathf.Max(ShadowCastingDistance, TorchCastingDistance) : ShadowCastingDistance;
+
     /// <summary>
     /// The near-boost fade as MSAA coverage instead of the pixel dither: the
     /// material switches to a variant of its shader compiled with
@@ -573,6 +593,7 @@ public partial class GrassField : Node3D
         // The buffers grow to what the views so far needed (all of the field only
         // when it is all in view, as from high above), never to the worst case at once.
         _gpu.EnsureCapacity(_classBounds);
+        _gpu.SetSunCasters(ShadowCastingDistance > 0f);
         _gpu.AttachHzb(camera);
         Variant sun = ShaderGlobals.Get(SunDirection);
         var input = new GrassGpuField.FrameInput
@@ -583,7 +604,8 @@ public partial class GrassField : Node3D
             FrozenCentre = _frozen?.Centre,
             Tint = _frozen != null,
             Radii = CullRadii,
-            CastsShadows = _castsShadows,
+            CastsSunShadows = _castsShadows && ShadowCastingDistance > 0f,
+            CastsTorchShadows = _castsShadows && _torchCasts,
             Origin = WorldOrigin.Offset,
             Tiers = _tiers,
             MaxPlantHeight = _plantHeight,
@@ -716,7 +738,7 @@ public partial class GrassField : Node3D
 
                 // Plants fade out of the shadows by ShadowCastingDistance (shader); a chunk casts
                 // while any of its plants may be nearer, until the next update.
-                bool castsShadow = _castsShadows && ShadowCastingDistance > 0f && distance < ShadowCastingDistance + UpdateDistance;
+                bool castsShadow = _castsShadows && CastingDistance > 0f && distance < CastingDistance + UpdateDistance;
                 if (castsShadow != chunk.CastsShadow)
                 {
                     chunk.CastsShadow = castsShadow;
@@ -756,7 +778,7 @@ public partial class GrassField : Node3D
     /// <summary>Hands the shadow fade band to the shader when the shadow distance changed.</summary>
     private void PublishShadowFade()
     {
-        float end = ShadowCastingDistance;
+        float end = CastingDistance;
         if (end == _publishedShadowDistance || GrassMaterial == null)
             return;
         GrassMaterial.SetShaderParameter("shadow_fade_end", end);

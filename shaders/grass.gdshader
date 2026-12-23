@@ -156,7 +156,7 @@ void vertex() {
 	vec3 own_side = side;
 
 	// Not in shadow passes: shadows keep the real blade.
-	bool shadow_pass = is_shadow_pass(PROJECTION_MATRIX);
+	bool shadow_pass = IN_SHADOW_PASS;
 	if (!shadow_pass) {
 		vec2 to_eye = normalize(CAMERA_POSITION_WORLD.xz - b.root.xz + vec2(1e-5, 0.0));
 		float edge_on = abs(dot(side.xz, to_eye));

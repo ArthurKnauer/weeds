@@ -72,7 +72,8 @@ public sealed class GrassGpuField : IDisposable
         public bool Tint;
         /// <summary>Debug: blades are drawn as lines as tall as their culling radius (radius view).</summary>
         public bool Radii;
-        public bool CastsShadows;
+        /// <summary>Which lights the blades cast shadows of (the shader's <c>sun.w</c>).</summary>
+        public bool CastsSunShadows, CastsTorchShadows;
         /// <summary>The world origin offset (<see cref="WorldOrigin.Offset"/>) the scene positions are relative to.</summary>
         public Vector2I Origin;
         public float MaxPlantHeight, MaxReach, MaxShadowLength;
@@ -398,6 +399,23 @@ public sealed class GrassGpuField : IDisposable
         RenderingServer.CallOnRenderThread(Callable.From(() => RenderingServer.FreeRid(mm)));
     }
 
+    /// <summary>Render layer 19 (20 is <see cref="ShadingView.SceneryLayer"/>), of blades that cast shadows of the torch alone: the sun's lights leave it out of their
+    /// <c>shadow_caster_mask</c> (scenes/main.tscn).</summary>
+    public const uint TorchCasterLayer = 1u << 18;
+
+    private bool? _sunCasters;
+
+    /// <summary>Whether the blades that cast do so in every light, or in the torch's alone.</summary>
+    public void SetSunCasters(bool sun)
+    {
+        if (_sunCasters == sun)
+            return;
+        _sunCasters = sun;
+        for (int c = 0; c < Classes; c++)
+            if (ClassCasts(c))
+                RenderingServer.InstanceSetLayerMask(_instance[c], sun ? 1u : TorchCasterLayer);
+    }
+
     /// <summary>Culling bounds of each class's draw (scene space).</summary>
     public void SetBounds(ReadOnlySpan<Aabb> bounds)
     {
@@ -527,7 +545,7 @@ public sealed class GrassGpuField : IDisposable
         WriteFloats(frame[48..], input.Plane3);
         WriteFloats(frame[64..], input.Plane4);
         WriteFloats(frame[80..], input.Plane5);
-        WriteFloats(frame[96..], input.Sun.X, input.Sun.Y, input.Sun.Z, input.CastsShadows ? 1f : 0f);
+        WriteFloats(frame[96..], input.Sun.X, input.Sun.Y, input.Sun.Z, (input.CastsSunShadows ? 1f : 0f) + (input.CastsTorchShadows ? 2f : 0f));
         WriteFloats(frame[112..], input.Tiers.HeightReference, 0f, 0f, 0f);
         BinaryPrimitives.WriteSingleLittleEndian(frame[128..], (float)_time);
         BinaryPrimitives.WriteInt32LittleEndian(frame[132..], batches);

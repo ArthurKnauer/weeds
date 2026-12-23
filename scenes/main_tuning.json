@@ -544,7 +544,7 @@
             { "label": "colour", "path": "Player/Torch:light_color" },
             { "label": "flicker", "path": "Player/Torch:Flicker", "min": 0, "max": 2, "step": 0.01, "tooltip": "0: steady" },
             { "label": "height above the eyes (m)", "path": "Player/Torch:Height", "min": 0, "max": 5, "step": 0.05 },
-            { "label": "shadows", "path": "Player/Torch:shadow_enabled", "tooltip": "blades and boulders cast shadows in its light" }
+            { "label": "shadows", "path": "Player/Torch:shadow_enabled", "tooltip": "blades (within 12 m), flowers, boulders and hills cast shadows in its light, whatever the sun's blade shadows are set to" }
           ]
         },
         {

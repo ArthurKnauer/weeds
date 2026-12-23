@@ -138,8 +138,8 @@ vec3 grass_randoms(ivec2 seed) {
 	return vec3(world_hash(seed), world_hash(seed + ivec2(911, 37)), world_hash(seed + ivec2(-71, 513)));
 }
 
-// True in shadow passes: their cameras (directional shadows) are orthographic.
-bool is_shadow_pass(mat4 projection) {
+// True in the sun's (directional) shadow passes, whose cameras are orthographic; the torch's are not. For any: IN_SHADOW_PASS.
+bool is_orthographic(mat4 projection) {
 	return projection[3][3] == 1.0;
 }
 
@@ -159,8 +159,8 @@ float grass_casts_shadow(ivec2 seed, float dist) {
 }
 
 // 0 for plants that cast no shadow at this distance, in shadow passes; 1 otherwise.
-float grass_shadow_keep(ivec2 seed, float dist, mat4 projection) {
-	if (!is_shadow_pass(projection)) {
+float grass_shadow_keep(ivec2 seed, float dist, bool shadow_pass) {
+	if (!shadow_pass) {
 		return 1.0;
 	}
 	return grass_casts_shadow(seed, dist);

@@ -121,6 +121,19 @@ public partial class TestRunner
         Check(FileAccess.GetFileAsString("res://shaders/purkinje.glsl").Contains($"params.torch.w * {Purkinje.TorchAlbedo.ToString(System.Globalization.CultureInfo.InvariantCulture)} * window"), "purkinje.glsl: keep it in step with TorchShare");
     }
 
+    [Test("Torch: 1 m above the eyes with shadows; the blades that cast for it alone stay out of the sun's shadows")]
+    private static void TorchShadows()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        var torch = main.GetNode<Torch>("Player/Torch");
+        Check(torch.ShadowEnabled && torch.Height == 1f && !torch.Visible, "out, 1 m above the eyes, with shadows");
+        Check((torch.ShadowCasterMask & GrassGpuField.TorchCasterLayer) != 0, "the torch must see its casters");
+        foreach (string sun in new[] { "Sun", "Sun/CanopySun" })
+            Check(main.GetNode<Light3D>(sun).ShadowCasterMask == (uint.MaxValue & ~GrassGpuField.TorchCasterLayer), $"{sun} must leave out the torch's casters alone");
+        Check(GrassGpuField.TorchCasterLayer != ShadingView.SceneryLayer, "the shading views must keep the blades");
+        main.Free();
+    }
+
     [Test("Purkinje: dim colours turn the rods' blue; white keeps its luminance; gold moonlight is no longer gold")]
     private static void PurkinjeColour()
     {

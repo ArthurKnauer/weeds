@@ -11,6 +11,8 @@ namespace Meadow;
 public partial class Torch : OmniLight3D
 {
     [Export] public PlayerController Player { get; set; } = null!;
+    /// <summary>The blades, which cast shadows in its light only (<see cref="GrassField.TorchCasts"/>).</summary>
+    [Export] public GrassField Grass { get; set; } = null!;
     /// <summary>The light's energy without flicker.</summary>
     [Export(PropertyHint.Range, "0,40,0.1")] public float Brightness { get; set; } = 8f;
     /// <summary>How far it reaches (m).</summary>
@@ -57,6 +59,7 @@ public partial class Torch : OmniLight3D
     private void Update()
     {
         Lit = IsVisibleInTree() ? this : null;
+        Grass.TorchCasts = Lit != null && ShadowEnabled;
         if (Lit == null)
             return;
         LightEnergy = Brightness * DayShare(SceneSettings.CameraExposure) * FlameAt((float)_time, Flicker);

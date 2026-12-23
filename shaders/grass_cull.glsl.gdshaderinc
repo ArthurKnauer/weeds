@@ -26,7 +26,7 @@
 layout(set = 1, binding = 12, std140) uniform Frame {
 	// The camera's frustum planes in scene space, normals pointing in: xyz . p + w >= 0 inside.
 	vec4 frustum[6];
-	// xyz: unit direction toward the sun; w: 1 while the grass casts shadows.
+	// xyz: unit direction toward the sun; w: which lights the grass casts shadows of, 1 the sun + 2 the torch (GrassField.TorchCasts).
 	vec4 sun;
 	vec4 tiers;          // x: blade height the tier ends hold for (SegmentTiers.HeightReference), 0: by distance only
 	float frame_time;    // the renderer's TIME this frame
@@ -256,7 +256,13 @@ uint classify(Chunk c, uint i) {
 	float grown = grass_blade_grown(origin.xz, world, seed);
 	float radius = grass_blade_reach_of(grown, seed, keep, dist);
 	bool seen = in_frustum(centre, radius);
-	if (!seen && casts) {
+	if (!seen && casts && sun.w > 1.5) {
+		// The torch above the player (Torch.cs): shadows fall outward, no longer than the plant's share of the light's height over it.
+		vec2 outward = (origin.xz - player_position.xz) / max(dist, 1e-3);
+		float shadow = min(radius * dist, max_shadow_length);
+		seen = in_frustum(centre + vec3(outward.x, 0.0, outward.y) * (shadow * 0.5), radius + shadow * 0.5);
+	}
+	if (!seen && casts && mod(sun.w, 2.0) > 0.5) {
 		// Its shadow falls away from the sun, as far as the sun's height allows:
 		// a sphere around the plant and its shadow on flat ground.
 		float shadow = min(max_plant_height / max(sun.y, 0.05), max_shadow_length);

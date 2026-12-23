@@ -17,7 +17,7 @@ and stars, Shift+T is still the full freeze. F7, Image, "Torch": brightness, rea
 | torch | +0.131, +0.131 |
 | torch with shadows | +0.423, +0.415 |
 
-**No shadows by default:** they cost three times as much again and hardly show in the grass (`shadows-off-on.jpg`); F7 has them.
+**Outdated, see `../2026-12-23-torch-shadows/`** (on by default; the blades did not cast here). No shadows by default: they cost three times as much again and hardly show in the grass (`shadows-off-on.jpg`); F7 has them.
 Without them it also lights the soil between the blades.
 
 The grass at this hour costs 0.55 ms with the torch out, over the 0.52 budget made for golden hour: known (task C1), not from this.

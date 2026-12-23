@@ -126,7 +126,7 @@ void vertex() {
 	vec2 world_xz = origin.xz + world_origin;
 	float keep = lod_keep(rank, frac, dist)
 			* step(world_hash(seed + ivec2(1777, -2671)), patch_mask(world_xz))
-			* grass_shadow_keep(seed, dist, PROJECTION_MATRIX);
+			* grass_shadow_keep(seed, dist, IN_SHADOW_PASS);
 
 	vec4 field = world_field(origin.xz);
 	float dryness = meadow_dryness_of(field.z);
@@ -160,7 +160,7 @@ void vertex() {
 	// whole quad makes the same decision. Orthographic (directional shadow)
 	// cameras look along CAMERA_DIRECTION_WORLD; quads edge-on to the sun cast
 	// next to no shadow either.
-	vec3 to_card = is_shadow_pass(PROJECTION_MATRIX) ? CAMERA_DIRECTION_WORLD : origin - CAMERA_POSITION_WORLD;
+	vec3 to_card = is_orthographic(PROJECTION_MATRIX) ? CAMERA_DIRECTION_WORLD : origin - CAMERA_POSITION_WORLD;
 	float view_facing = abs(dot(n_xz, normalize(to_card.xz + vec2(1e-6, 0.0))));
 	float threshold = edge_cull_max * smoothstep(edge_cull_near, edge_cull_far, dist);
 	float edge_visibility = threshold > 0.0 ? smoothstep(threshold * (1.0 - edge_cull_fade), threshold, view_facing) : 1.0;

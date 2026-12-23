@@ -14,16 +14,18 @@ namespace Meadow;
 public partial class PurkinjeEffect : CompositorEffect
 {
     private const int Group = 8;
-    private static readonly StringName Context = "purkinje", RenderBuffers = "render_buffers", ColorName = "color", ShiftedName = "shifted";
+    private static readonly StringName Context = "purkinje", RenderBuffers = "render_buffers", ColorName = "color", DepthName = "depth", ShiftedName = "shifted";
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Push
     {
-        public Vector4 Blue, Range;
+        public Vector4 Blue, Range, Torch, TorchReach;
+        public Projection InvProjection;
     }
 
     private readonly object _lock = new();
-    private float _cdPerUnit = 1f, _strength = 1f;
+    private float _cdPerUnit = 1f, _strength = 1f, _torchReach;
+    private Vector4 _torch;
     private readonly byte[] _push = new byte[Marshal.SizeOf<Push>()];
 
     private RenderingDevice? _rd;
@@ -35,7 +37,7 @@ public partial class PurkinjeEffect : CompositorEffect
 
     private sealed class ViewBindings
     {
-        public Rid Color, ShiftSet, CopySet, Framebuffer;
+        public Rid Color, Depth, ShiftSet, CopySet, Framebuffer;
         public Vector2I Size;
     }
 
@@ -43,14 +45,16 @@ public partial class PurkinjeEffect : CompositorEffect
     {
         EffectCallbackType = EffectCallbackTypeEnum.PostTransparent;
         AccessResolvedColor = true;
+        AccessResolvedDepth = true;
         RenderingServer.CallOnRenderThread(Callable.From(Initialize));
     }
 
-    /// <summary>Main thread, once a frame: cd/m² per unit of the HDR image (<see cref="Purkinje.CdPerUnit"/>), and how much of the shift shows (0 to 1).</summary>
-    public void SetFrame(float cdPerUnit, float strength)
+    /// <summary>Main thread, once a frame: cd/m² per unit of the HDR image (<see cref="Purkinje.CdPerUnit"/>), and how much of the shift shows (0 to 1);
+    /// and the torch (<see cref="Torch.InView"/>, its light in the image's units), whose light it leaves alone.</summary>
+    public void SetFrame(float cdPerUnit, float strength, Vector4 torch = default, float torchReach = 0f)
     {
         lock (_lock)
-            (_cdPerUnit, _strength) = (cdPerUnit, strength);
+            (_cdPerUnit, _strength, _torch, _torchReach) = (cdPerUnit, strength, torch, torchReach);
     }
 
     private void Initialize()
@@ -107,9 +111,9 @@ public partial class PurkinjeEffect : CompositorEffect
 
     public override void _RenderCallback(int effectCallbackType, RenderData renderData)
     {
-        float cdPerUnit, strength;
+        Push push;
         lock (_lock)
-            (cdPerUnit, strength) = (_cdPerUnit, _strength);
+            push = new Push { Range = new Vector4(_cdPerUnit, Purkinje.ScotopicBelowLog, Purkinje.PhotopicAboveLog, _strength), Torch = _torch, TorchReach = new Vector4(_torchReach, 0f, 0f, 0f) };
         if (_rd == null || !_shiftPipeline.IsValid || !_copyShader.IsValid || effectCallbackType != (int)EffectCallbackTypeEnum.PostTransparent)
             return;
         // As in BloomEffect: holding the buffers' wrapper makes Godot hand back the same one.
@@ -117,7 +121,7 @@ public partial class PurkinjeEffect : CompositorEffect
         try
         {
             if (_buffers is RenderSceneBuffersRD buffers)
-                Render(cdPerUnit, strength, buffers);
+                Render(push, renderData, buffers);
         }
         finally
         {
@@ -125,7 +129,7 @@ public partial class PurkinjeEffect : CompositorEffect
         }
     }
 
-    private void Render(float cdPerUnit, float strength, RenderSceneBuffersRD buffers)
+    private void Render(Push push, RenderData renderData, RenderSceneBuffersRD buffers)
     {
         Vector2I size = buffers.GetInternalSize();
         if (size.X <= 0 || size.Y <= 0)
@@ -140,11 +144,8 @@ public partial class PurkinjeEffect : CompositorEffect
                 RenderingDevice.TextureSamples.Samples1, size, buffers.GetViewCount(), 1, true, false);
         }
         Vector3 blue = Purkinje.NightBlue;
-        var push = new Push
-        {
-            Blue = new Vector4(blue.X, blue.Y, blue.Z, Purkinje.WhiteScotopicRatio),
-            Range = new Vector4(cdPerUnit, Purkinje.ScotopicBelowLog, Purkinje.PhotopicAboveLog, strength),
-        };
+        push.Blue = new Vector4(blue.X, blue.Y, blue.Z, Purkinje.WhiteScotopicRatio);
+        push.InvProjection = renderData.GetRenderSceneData().GetCamProjection().Inverse();
         MemoryMarshal.Write(_push, in push);
         int views = (int)buffers.GetViewCount();
         if (_views.Length != views)
@@ -169,13 +170,14 @@ public partial class PurkinjeEffect : CompositorEffect
     private ViewBindings Bind(RenderSceneBuffersRD buffers, int view, int views, Vector2I size)
     {
         Rid color = views == 1 ? buffers.GetTexture(RenderBuffers, ColorName) : buffers.GetColorLayer((uint)view);
+        Rid depth = views == 1 ? buffers.GetTexture(RenderBuffers, DepthName) : buffers.GetDepthLayer((uint)view);
         ViewBindings? cached = _views[view];
-        if (cached != null && cached.Color == color && cached.Size == size
+        if (cached != null && cached.Color == color && cached.Depth == depth && cached.Size == size
             && _rd!.UniformSetIsValid(cached.ShiftSet) && _rd.UniformSetIsValid(cached.CopySet))
             return cached;
         Rid shifted = buffers.GetTextureSlice(Context, ShiftedName, (uint)view, 0, 1, 1);
-        var b = new ViewBindings { Color = color, Size = size };
-        b.ShiftSet = UniformSetCacheRD.GetCache(_shiftShader, 0, new Godot.Collections.Array<RDUniform> { Sampler(0, color), Image(1, shifted) });
+        var b = new ViewBindings { Color = color, Depth = depth, Size = size };
+        b.ShiftSet = UniformSetCacheRD.GetCache(_shiftShader, 0, new Godot.Collections.Array<RDUniform> { Sampler(0, color), Image(1, shifted), Sampler(2, depth) });
         b.CopySet = UniformSetCacheRD.GetCache(_copyShader, 0, new Godot.Collections.Array<RDUniform> { Sampler(0, shifted) });
         b.Framebuffer = FramebufferCacheRD.GetCacheMultipass(new Godot.Collections.Array<Rid> { color }, new Godot.Collections.Array<RDFramebufferPass>(), 1);
         _views[view] = b;

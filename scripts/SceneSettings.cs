@@ -46,7 +46,7 @@ public partial class SceneSettings : Node
     [Export(PropertyHint.Range, "0,24,0.05")] public float SunHours { get => (float)_sunHours; set { _sunHours = value; ApplySun(); } }
     /// <summary>Real minutes per 24 hours of <see cref="SunHours"/> (<see cref="DayClock"/>); 0 stops the day,
     /// the default, so screenshots and benches stay fixed; up to 1440 (real time).
-    /// `-- --day-length=<min>` sets it; T stops it too (<see cref="DayStopped"/>).</summary>
+    /// `-- --day-length=<min>` sets it; Ctrl+T stops it too (<see cref="DayStopped"/>).</summary>
     [Export(PropertyHint.Range, "0,1440,0.1")] public float DayLength
     {
         get => _dayLength;
@@ -61,18 +61,18 @@ public partial class SceneSettings : Node
         }
     }
     private float _dayLength;
-    /// <summary>The time of day stands still, and with it sun, moon and stars (key T); wind, clouds, grass and weather
+    /// <summary>The time of day stands still, and with it sun, moon and stars (Ctrl+T); wind, clouds, grass and weather
     /// changes go on. Only a day with a length can be stopped. Not saved. <see cref="GameTime.Frozen"/> freezes everything.</summary>
     public bool DayStopped { get; private set; }
 
-    /// <summary>Key T: stops the day or lets it run on, and says so, also when there is nothing to stop.</summary>
+    /// <summary>Ctrl+T: stops the day or lets it run on, and says so, also when there is nothing to stop.</summary>
     public string ToggleDayStopped()
     {
         if (_dayLength <= 0f)
             return "Sun, moon and stars already stand still: the day length is at stop  (Esc menu, World)";
         DayStopped = !DayStopped;
         string everything = GameTime.Frozen ? ", once everything is unfrozen  (Shift+T)" : "";
-        return DayStopped ? "Sun, moon and stars stopped  (T: run on)" : $"Sun, moon and stars run on{everything}";
+        return DayStopped ? "Sun, moon and stars stopped  (Ctrl+T: run on)" : $"Sun, moon and stars run on{everything}";
     }
 
     /// <summary>The day waits, whatever its length: the time of day is being dragged and must not run on under the hand.</summary>

@@ -537,6 +537,17 @@
       "title": "Image",
       "sections": [
         {
+          "title": "Torch (T)",
+          "rows": [
+            { "label": "brightness", "path": "Player/Torch:Brightness", "min": 0, "max": 40, "step": 0.1, "tooltip": "from sunset on; by day much less of it shows" },
+            { "label": "reach (m)", "path": "Player/Torch:Reach", "min": 2, "max": 80, "step": 0.5 },
+            { "label": "colour", "path": "Player/Torch:light_color" },
+            { "label": "flicker", "path": "Player/Torch:Flicker", "min": 0, "max": 2, "step": 0.01, "tooltip": "0: steady" },
+            { "label": "height above the eyes (m)", "path": "Player/Torch:Height", "min": 0, "max": 5, "step": 0.05 },
+            { "label": "shadows", "path": "Player/Torch:shadow_enabled", "tooltip": "blades and boulders cast shadows in its light" }
+          ]
+        },
+        {
           "title": "Tonemap (AgX) and adjustment, whole image",
           "rows": [
             { "label": "exposure", "path": "WorldEnvironment:environment:tonemap_exposure", "min": 0.25, "max": 4, "step": 0.01 },
@@ -547,7 +558,17 @@
           ]
         },
         {
-          "title": "Glow (bloom around bright highlights, such as glints)",
+          "title": "Our bloom (wider across than down)",
+          "rows": [
+            { "label": "on", "path": "Player/Head/Camera3D/Bloom:visible" },
+            { "label": "intensity", "path": "Player/Head/Camera3D/Bloom:Intensity", "min": 0, "max": 4, "step": 0.01, "tooltip": "share of the light above the threshold that glows; the threshold is Godot's glow's, 'glows above (HDR)' below" },
+            { "label": "knee", "path": "Player/Head/Camera3D/Bloom:Knee", "min": 0, "max": 4, "step": 0.01, "tooltip": "how softly the glow sets in around the threshold" },
+            { "label": "brightness cap", "path": "Player/Head/Camera3D/Bloom:MaxBrightness", "min": 1, "max": 100, "step": 0.5, "tooltip": "the brightest a pixel glows with; keeps the sun from flooding the picture" },
+            { "label": "sideways spread (x)", "path": "Player/Head/Camera3D/Bloom:Spread", "min": 1, "max": 6, "step": 0.05, "tooltip": "how many times wider across than up and down; 1: round" }
+          ]
+        },
+        {
+          "title": "Godot's glow (round, on top of our bloom)",
           "rows": [
             { "label": "on", "path": "WorldEnvironment:environment:glow_enabled" },
             { "label": "intensity", "path": "WorldEnvironment:environment:glow_intensity", "min": 0, "max": 4, "step": 0.01 },
@@ -561,7 +582,7 @@
           ]
         },
         {
-          "title": "Glow size (levels: 1 smallest and sharpest, 7 widest)", "folded": true,
+          "title": "Godot's glow: size (levels: 1 smallest and sharpest, 7 widest)", "folded": true,
           "rows": [
             { "label": "level 1", "path": "WorldEnvironment:environment:glow_levels/1", "min": 0, "max": 1, "step": 0.01 },
             { "label": "level 2", "path": "WorldEnvironment:environment:glow_levels/2", "min": 0, "max": 1, "step": 0.01 },

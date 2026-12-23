@@ -16,7 +16,7 @@ namespace Meadow;
 /// with the trampled canopy on the ground; <see cref="CanopySim"/>), the
 /// shading debug views (P steps through them, Shift+P back, Ctrl+P to the scene;
 /// <see cref="ShadingView"/>),
-/// stopping sun, moon and stars (T: <see cref="SceneSettings.DayStopped"/>) or everything (Shift+T: <see cref="GameTime"/>), freezing the grass culling (H) and
+/// the torch (T), stopping sun, moon and stars (Ctrl+T: <see cref="SceneSettings.DayStopped"/>) or everything (Shift+T: <see cref="GameTime"/>), freezing the grass culling (H) and
 /// occlusion culling (O: against last frame's depth, <see cref="GrassGpuField.Occlusion"/>),
 /// the HZB view (Shift+H: its depth pyramid), the radius
 /// view (Ctrl+H: each blade as a line as tall as its culling radius),
@@ -41,7 +41,8 @@ public partial class AppCommands : Node
     /// <summary>Shows the wind field in the wind view.</summary>
     [Export] public Terrain Terrain { get; set; } = null!;
     [Export] public CanopySim CanopySim { get; set; } = null!;
-    /// <summary>Has the time of day that T stops.</summary>
+    [Export] public Torch Torch { get; set; } = null!;
+    /// <summary>Has the time of day that Ctrl+T stops.</summary>
     [Export] public SceneSettings Settings { get; set; } = null!;
     /// <summary>Gets the shading views' environment.</summary>
     [Export] public Camera3D Camera { get; set; } = null!;
@@ -222,11 +223,17 @@ public partial class AppCommands : Node
             // Before T: Shift+T matches the plain T action too.
             GameTime.Frozen = !GameTime.Frozen;
             Toasts.Post(GameTime.Frozen ? "Everything frozen  (Shift+T: run on)"
-                : Settings.DayStopped ? "Everything runs on but sun, moon and stars  (T)" : "Everything runs on");
+                : Settings.DayStopped ? "Everything runs on but sun, moon and stars  (Ctrl+T)" : "Everything runs on");
         }
         else if (@event.IsActionPressed(InputActions.ToggleDayStop))
         {
+            // Before T, as above.
             Toasts.Post(Settings.ToggleDayStopped());
+        }
+        else if (@event.IsActionPressed(InputActions.ToggleTorch))
+        {
+            Torch.Visible = !Torch.Visible;
+            Toasts.Post($"Torch: {Toasts.OnOff(Torch.Visible)}");
         }
         else if (@event.IsActionPressed(InputActions.ToggleCullRadii))
         {

@@ -50,6 +50,19 @@ public static class Purkinje
         return Mathf.Max(xyz.Y * (1.33f * (1f + (xyz.Y + xyz.Z) / xyz.X) - 1.68f), 0f);
     }
 
+    /// <summary>Albedo the torch's share is reckoned with: about the meadow's, a little over so its light counts in full.</summary>
+    public const float TorchAlbedo = 0.2f;
+    /// <summary>How much of a pixel's light is the torch's (0 to 1): its light on a surface at <paramref name="distance"/> (Godot's omni falloff),
+    /// over the pixel's own <paramref name="luminance"/>. Where a torch lights things the eye sees colours, so the shift stays out there
+    /// (by <see cref="CdPerUnit"/> it would be starlight, as the torch is not at the day's pre-exposure).</summary>
+    /// <param name="torch">Radiance of a white surface 1 m from the torch, in the image's units.</param>
+    public static float TorchShare(float torch, float distance, float reach, float luminance)
+    {
+        float window = Mathf.Max(1f - Mathf.Pow(distance / reach, 4f), 0f);
+        float light = torch * TorchAlbedo * window * window / Mathf.Max(distance * distance, 1e-4f);
+        return Mathf.Min(light / Mathf.Max(luminance, 1e-9f), 1f);
+    }
+
     /// <summary>The colour the eye sees for HDR <paramref name="rgb"/> (linear sRGB) at <paramref name="cdPerUnit"/>
     /// (<see cref="CdPerUnit"/>): photopic colour and scotopic blue mixed by the rods' share, times
     /// <paramref name="strength"/> (0 leaves the colours as they are).</summary>

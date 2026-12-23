@@ -41,6 +41,7 @@
 [ext_resource type="Texture2D" uid="uid://by4mqqueleqoy" path="res://assets/moon/moon.png" id="47_moon"]
 [ext_resource type="Script" path="res://scripts/Bloom.cs" id="48_bloom"]
 [ext_resource type="Script" path="res://scripts/PurkinjeShift.cs" id="50_purkinje"]
+[ext_resource type="Script" path="res://scripts/Torch.cs" id="51_torch"]
 
 [sub_resource type="ShaderMaterial" id="Mat_sky"]
 shader = ExtResource("6_sky")
@@ -58,6 +59,7 @@ sky = SubResource("Sky_main")
 ambient_light_source = 3
 reflected_light_source = 2
 tonemap_mode = 4
+glow_enabled = true
 glow_hdr_threshold = 1.2
 fog_enabled = true
 fog_light_color = Color(0.86, 0.76, 0.62, 1)
@@ -362,6 +364,12 @@ Head = NodePath("Head")
 Camera = NodePath("Head/Camera3D")
 FaceAtStart = NodePath("../Sun")
 
+[node name="Torch" type="OmniLight3D" parent="Player" node_paths=PackedStringArray("Player")]
+visible = false
+light_color = Color(1, 0.61, 0.29, 1)
+script = ExtResource("51_torch")
+Player = NodePath("..")
+
 [node name="Head" type="Node3D" parent="Player" unique_id=1146578003]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.73, 0)
 
@@ -410,8 +418,9 @@ Sun = NodePath("../Sun")
 CanopyShadow = NodePath("../Sun/CanopySun")
 WorldEnvironment = NodePath("../WorldEnvironment")
 
-[node name="Commands" type="Node" parent="." unique_id=1444454413 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "CanopySim", "Settings", "Camera", "Motes")]
+[node name="Commands" type="Node" parent="." unique_id=1444454413 node_paths=PackedStringArray("Grass", "Flowers", "Terrain", "CanopySim", "Settings", "Camera", "Motes", "Torch")]
 script = ExtResource("34_commands")
+Torch = NodePath("../Player/Torch")
 Grass = NodePath("../Grass")
 Flowers = NodePath("../Flowers")
 Terrain = NodePath("../Terrain")
@@ -444,8 +453,9 @@ theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.55)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
 theme_override_font_sizes/font_size = 17
-text = "WASD move  ·  Shift sprint  ·  Space jump  ·  Ctrl crouch  ·  F fly (Space / Ctrl / wheel speed)  ·  T stop sun  ·  Shift+T freeze all  ·  H freeze culling  ·  G teleport  ·  Esc menu & settings  ·  F11 fullscreen
-F3 stats  ·  F4 perf  ·  F7 tune  ·  1 grass on/off  ·  2 wind view  ·  3 wind sim  ·  4 wind turn  ·  5 fade ball  ·  6 distances  ·  7 fade A/B  ·  8 blur A/B  ·  9 tufts on/off  ·  0 trample view  ·  P shading view"
+text = "WASD move  ·  Shift sprint  ·  Space jump  ·  Ctrl crouch  ·  F fly (Space / Ctrl / wheel speed)
+T torch  ·  Ctrl+T stop sun  ·  Shift+T freeze all  ·  H freeze culling  ·  G teleport  ·  Esc menu & settings  ·  F11 fullscreen  ·  F3 stats  ·  F4 perf  ·  F7 tune
+1 grass on/off  ·  2 wind view  ·  3 wind sim  ·  4 wind turn  ·  5 fade ball  ·  6 distances  ·  7 fade A/B  ·  8 blur A/B  ·  9 tufts on/off  ·  0 trample view  ·  P shading view"
 horizontal_alignment = 1
 
 [node name="Stats" type="Label" parent="Hud" unique_id=979952541]

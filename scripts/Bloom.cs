@@ -6,8 +6,8 @@ namespace Meadow;
 /// Bloom: what is brighter than the threshold glows, spreading <see cref="Spread"/> times
 /// farther sideways than up and down (an anamorphic look: the eyes, sun glints and the sun
 /// streak across). A compositor effect on the camera (<see cref="BloomEffect"/>), last after
-/// the motion blur, on the HDR image before tonemapping. It replaces Godot's glow, which the
-/// scene leaves off; the threshold is still the Environment's <c>glow_hdr_threshold</c>, which
+/// the motion blur, on the HDR image before tonemapping. It came to replace Godot's glow; since
+/// 2026-12-23 that is on again beside it, at the user's wish (F7, Glow). The threshold is still the Environment's <c>glow_hdr_threshold</c>, which
 /// the motion blur tames highlights by too (<see cref="MotionBlur.GlowThreshold"/>). Off in the
 /// shading views (their own environment shows values as they are). Hide the node to switch it off.
 /// </summary>

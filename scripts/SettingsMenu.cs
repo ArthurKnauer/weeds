@@ -330,7 +330,7 @@ public partial class SettingsMenu : Control
         }, _ => DayClock.LengthText(Settings.DayLength), DayClock.WidestLengthTexts);
         _dayLength.TooltipText = $"Real time per day, {DayClock.LengthText(DayClock.MinDayMinutes)} to 24 h (real time); at the left end the time of day stops";
         _dayLength.Scrollable = false; // a wheel step from the stop would snap back to it
-        _dayStopped = AddCheck(world, "Stop sun, moon and stars  (T)", on => { if (Settings.DayStopped != on) Trigger(InputActions.ToggleDayStop); });
+        _dayStopped = AddCheck(world, "Stop sun, moon and stars  (Ctrl+T)", on => { if (Settings.DayStopped != on) Trigger(InputActions.ToggleDayStop); });
         _wind = AddSlider(world, "Wind", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v, v => Number(v, "0.00"), "0.00");
         _cloudCoverage = AddSlider(world, "Cloud coverage", 0.0, 1.0, 0.01,
             v => Clouds.Volumetric3.Set(VolumetricClouds3.CoverageKey, VolumetricClouds3.ClampCoverage((float)v)), Percent, "100 %");

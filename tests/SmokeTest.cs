@@ -161,7 +161,7 @@ public partial class SmokeTest : Node
         ("tuning", TuningCursor),          // tuning panel cursor, number fields and Esc order
         ("audio", AudioSurvivesHitch),     // wind audio keeps playing through a main-thread hitch
         ("glow", GlowThroughClouds),       // no glow of the sun or moon through an opaque cloud
-        ("time", StopTime),                // T stops the sun, Shift+T freezes the world, the player still moves
+        ("time", StopTime),                // T lights the torch, Ctrl+T stops the sun, Shift+T freezes the world, the player still moves
     };
 
     private async Task Run()
@@ -235,11 +235,11 @@ public partial class SmokeTest : Node
     }
 
     /// <summary>A real key, so the modifiers count.</summary>
-    private async Task Press(Key key, bool shift = false)
+    private async Task Press(Key key, bool shift = false, bool ctrl = false)
     {
-        Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, ShiftPressed = shift, Pressed = true });
+        Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, ShiftPressed = shift, CtrlPressed = ctrl, Pressed = true });
         await Frames(2);
-        Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, ShiftPressed = shift, Pressed = false });
+        Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, ShiftPressed = shift, CtrlPressed = ctrl, Pressed = false });
         await Frames(1);
     }
 
@@ -312,7 +312,7 @@ public partial class SmokeTest : Node
     // Timers stop with time (their default), so this step counts frames.
     private async Task StopTime()
     {
-        // A running day (1 min per day: 0.4 h per second) moves the sun; T and Shift+T stop it below.
+        // A running day (1 min per day: 0.4 h per second) moves the sun; Ctrl+T and Shift+T stop it below.
         // A weather or preset change (as the lighting step's) blends on in real time, frozen or not: let it end.
         while (_settings.AirBlending)
             await Frames(1);
@@ -324,9 +324,9 @@ public partial class SmokeTest : Node
         Check(running > 0.05f, $"the meadow must move while time runs (frame difference {running:0.000})");
         Check(_settings.SunHours != startHours, $"the day must run with a day length set (still {startHours:0.000} h)");
 
-        // T alone, as the real key: the sun stands still, clouds and grass go on.
-        await Press(Key.T);
-        Check(_settings.DayStopped && !GameTime.Frozen, "T must stop the day and nothing else");
+        // Ctrl+T, as the real key: the sun stands still, clouds and grass go on.
+        await Press(Key.T, ctrl: true);
+        Check(_settings.DayStopped && !GameTime.Frozen, "Ctrl+T must stop the day and nothing else");
         await Frames(64); // the light settles, so what still changes is wind and clouds
         float stoppedHours = _settings.SunHours;
         Vector3 toLight = AtmosphereLuts.CurrentSun;
@@ -343,23 +343,32 @@ public partial class SmokeTest : Node
         await Frames(30);
         float meadow = FrameDifference(moving, Frame());
         _hud.Visible = true;
-        Check(_settings.SunHours == stoppedHours && AtmosphereLuts.CurrentSun == toLight, $"T must stop the sun ({stoppedHours:0.000} h -> {_settings.SunHours:0.000} h)");
-        Check(clouds > 0.05f && meadow > 0.05f, $"clouds and grass must go on after T (frame difference {clouds:0.000} and {meadow:0.000})");
-        await Press(Key.T);
+        Check(_settings.SunHours == stoppedHours && AtmosphereLuts.CurrentSun == toLight, $"Ctrl+T must stop the sun ({stoppedHours:0.000} h -> {_settings.SunHours:0.000} h)");
+        Check(clouds > 0.05f && meadow > 0.05f, $"clouds and grass must go on after Ctrl+T (frame difference {clouds:0.000} and {meadow:0.000})");
+        await Press(Key.T, ctrl: true);
         await Frames(10);
-        Check(!_settings.DayStopped && _settings.SunHours != stoppedHours, "T again must let the day run on");
-        // Nothing to stop at day length 0; and a day given a length runs, whatever T did before.
+        Check(!_settings.DayStopped && _settings.SunHours != stoppedHours, "Ctrl+T again must let the day run on");
+        // Nothing to stop at day length 0; and a day given a length runs, whatever Ctrl+T did before.
         _settings.DayLength = 0f;
-        await Press(Key.T);
-        Check(!_settings.DayStopped, "T with the day length at stop must leave no stop behind");
+        await Press(Key.T, ctrl: true);
+        Check(!_settings.DayStopped, "Ctrl+T with the day length at stop must leave no stop behind");
         _settings.DayLength = 1f;
-        await Press(Key.T);
+        await Press(Key.T, ctrl: true);
         _settings.DayLength = 0f;
         _settings.DayLength = 1f;
         Check(!_settings.DayStopped, "a day set going again by its length must run");
 
+        // T alone: the torch, and nothing of the time.
+        var torch = _player.GetNode<Torch>("Torch");
+        bool lit = torch.Visible;
+        await Press(Key.T);
+        Check(torch.Visible != lit && !_settings.DayStopped && !GameTime.Frozen, "T must light the torch and stop nothing");
+        await Press(Key.T);
+        Check(torch.Visible == lit, "T again must put it out");
+
         await Press(Key.T, shift: true);
-        Check(GameTime.Frozen && !_settings.DayStopped, "Shift+T must freeze everything, and not be taken for T");
+        Check(GameTime.Frozen && !_settings.DayStopped, "Shift+T must freeze everything, and not be taken for Ctrl+T");
+        Check(torch.Visible == lit, "Shift+T is not taken for T");
         // The HUD runs on real time (the hint fades, toasts expire): compare the world only.
         _hud.Visible = false;
         // The sky's slow refreshes (the clouds' panorama every 32 frames, blended between its last two
@@ -821,7 +830,7 @@ public partial class SmokeTest : Node
     private static void PressKey(Key key, bool ctrl = false, bool shift = false)
     {
         foreach (bool pressed in new[] { true, false })
-            Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, CtrlPressed = ctrl, ShiftPressed = shift, Pressed = pressed });
+            Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, ShiftPressed = shift, CtrlPressed = ctrl, Pressed = pressed });
     }
 
     private async Task ShadingViews()

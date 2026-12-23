@@ -100,6 +100,27 @@ public partial class TestRunner
         Check(Purkinje.Apply(new Vector3(0.3f, 0.2f, 0.1f), 1e4f) == new Vector3(0.3f, 0.2f, 0.1f), "bright colours stay as they are");
     }
 
+    [Test("Torch: its flame flickers smoothly around its brightness, the same every time; the night's blue leaves its light alone")]
+    private static void TorchFlame()
+    {
+        float sum = 0f, least = float.MaxValue, most = 0f, last = Torch.FlameAt(0f, 1f);
+        const int frames = 60 * 120;
+        for (int i = 1; i <= frames; i++)
+        {
+            float f = Torch.FlameAt(i / 60f, 1f);
+            Check(Mathf.Abs(f - last) < 0.06f, $"it jumps at {i / 60f:0.00} s: {last} -> {f}");
+            (sum, least, most, last) = (sum + f, Mathf.Min(least, f), Mathf.Max(most, f), f);
+        }
+        GD.Print($"    flame {least:0.00} to {most:0.00}, mean {sum / frames:0.00}");
+        Check(sum / frames is > 0.9f and < 1.05f && least > 0.5f && least < 0.8f && most > 1.1f, "a flicker, not a blink");
+        Check(Torch.FlameAt(12.3f, 0f) == 1f && Torch.FlameAt(12.3f, 2f) >= 0f, "steady at 0, never negative");
+        Check(Torch.DayShare(3.2f) == 1f && Torch.DayShare(1.1f) < 0.13f, "all of it by night, little by day");
+        Check(Purkinje.TorchShare(8f, 3f, 25f, 0.1f) == 1f, "grass it lights keeps its colour");
+        Check(Purkinje.TorchShare(8f, 30f, 25f, 0.001f) == 0f && Purkinje.TorchShare(8f, 1e5f, 25f, 0.001f) == 0f, "past its reach, and the sky, it does nothing");
+        Check(Purkinje.TorchShare(0f, 3f, 25f, 0.1f) == 0f, "out it does nothing");
+        Check(FileAccess.GetFileAsString("res://shaders/purkinje.glsl").Contains($"params.torch.w * {Purkinje.TorchAlbedo.ToString(System.Globalization.CultureInfo.InvariantCulture)} * window"), "purkinje.glsl: keep it in step with TorchShare");
+    }
+
     [Test("Purkinje: dim colours turn the rods' blue; white keeps its luminance; gold moonlight is no longer gold")]
     private static void PurkinjeColour()
     {

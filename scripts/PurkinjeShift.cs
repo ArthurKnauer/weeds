@@ -60,7 +60,8 @@ public partial class PurkinjeShift : Node3D
         if (enabled)
         {
             CameraAttributes? attributes = Camera.Attributes ?? Camera.GetWorld3D()?.CameraAttributes;
-            _effect.SetFrame(Purkinje.CdPerUnit(AtmosphereLuts.PreExposure, attributes?.ExposureMultiplier ?? 1f), _strength);
+            var (light, reach) = Torch.InView(Camera.GetCameraTransform());
+            _effect.SetFrame(Purkinje.CdPerUnit(AtmosphereLuts.PreExposure, attributes?.ExposureMultiplier ?? 1f), _strength, light with { W = light.W * (attributes?.ExposureMultiplier ?? 1f) }, reach);
         }
     }
 }

@@ -75,7 +75,7 @@ public sealed class GrassBench
     private const string RingName = "Terrain far ring";
     private const string TerrainName = "Terrain shading";
     private const string ShadowFilterName = "Soft shadow filter";
-    private const string BloomName = "Bloom";
+    private const string BloomName = "Bloom", GlowName = "Godot's glow", TorchName = "torch", TorchShadowsName = "torch with shadows";
     private const string AtmoLutsName = "Atmosphere LUT rebuild";
     private const string AerialName = "Aerial perspective";
     private const string PurkinjeName = "Purkinje shift";
@@ -99,7 +99,7 @@ public sealed class GrassBench
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "ring", "atmoluts", "aerial", "apshadow", "weather", "sunsweep", "purkinje", "milkyway", "adaptation" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "glow", "ring", "atmoluts", "aerial", "apshadow", "weather", "sunsweep", "purkinje", "torch", "torchshadows", "milkyway", "adaptation" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -155,6 +155,9 @@ public sealed class GrassBench
         // Not a grass feature: only when named (`--bench-steps=bloom`).
         if (only != null && bloom != null)
             steps.Add(("bloom", GpuCostFeatures.Hide(BloomName, bloom)));
+        // Godot's glow, beside our bloom.
+        if (only != null && grass.GetWorld3D()?.Environment is { } environment)
+            steps.Add(("glow", new GpuCostProbe.Feature(GlowName, () => environment.GlowEnabled = false, () => environment.GlowEnabled = true)));
         // The terrain's coarse far ring (Terrain.CreateRingMesh), only when named (`--bench-steps=ring`).
         // Found when the step starts: the terrain may add it after the bench is made.
         if (only != null)
@@ -163,6 +166,13 @@ public sealed class GrassBench
             steps.Add(("ring", new GpuCostProbe.Feature(RingName,
                 () => { if (Ring() is { } r) r.Visible = false; else GD.PushWarning("GrassBench: no far ring to hide."); },
                 () => { if (Ring() is { } r) r.Visible = true; })));
+        }
+        // The torch (T), which is out: these steps light it, without and with its shadows, only when named.
+        if (only != null && grass.GetTree().Root.FindChild("Torch", true, false) is Torch torch)
+        {
+            steps.Add(("torch", new GpuCostProbe.Feature(TorchName, () => torch.Visible = true, () => torch.Visible = false)));
+            steps.Add(("torchshadows", new GpuCostProbe.Feature(TorchShadowsName,
+                () => torch.Visible = torch.ShadowEnabled = true, () => torch.Visible = torch.ShadowEnabled = false)));
         }
         // The night's Purkinje shift (PurkinjeShift; runs only with the sun low: `--sun=23,6,52`), only when named.
         if (only != null)
@@ -372,6 +382,11 @@ public sealed class GrassBench
         text += BreakdownText(bench, cost);
         if (bench.Results.FirstOrDefault(r => r.Name == BloomName) is { } bloomCost)
             text += string.Format(inv, "\nbloom (not part of the grass cost): {0:0.000} (frame without it {1:0.000})", bloomCost.CostMs, bench.BaselineMs - bloomCost.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == GlowName) is { } glowCost)
+            text += string.Format(inv, "\nGodot's glow (not part of the grass cost): {0:0.000} (frame without it {1:0.000})", glowCost.CostMs, bench.BaselineMs - glowCost.CostMs);
+        foreach (string name in new[] { TorchName, TorchShadowsName })
+            if (bench.Results.FirstOrDefault(r => r.Name == name) is { } torch)
+                text += string.Format(inv, "\n{0} (not part of the grass cost): {1:0.000} (frame with it {2:0.000})", name, -torch.CostMs, bench.BaselineMs - torch.CostMs);
         if (bench.Results.FirstOrDefault(r => r.Name == RingName) is { } ringCost)
             text += string.Format(inv, "\nterrain far ring (not part of the grass cost): {0:0.000} (frame without it {1:0.000})", ringCost.CostMs, bench.BaselineMs - ringCost.CostMs);
         if (computeMs.Count > 0)

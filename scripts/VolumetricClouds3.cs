@@ -99,7 +99,24 @@ public sealed class VolumetricClouds3
     /// <summary>The clouds' drift speed in m/s along our wind's direction (<c>meadow.drift_speed</c>;
     /// real cumulus drift at about 5-15 m/s). Negative: the addon's own wind_direction and wind_scale
     /// (unnormalised (1,0,1) at scale 1: 71 m/s).</summary>
-    public float DriftSpeed { get; set; } = 8f;
+    public float DriftSpeed { get; set; } = DefaultDriftSpeed;
+    /// <summary>The upper end of real cumulus: seen from the ground they clearly move, about 24 degrees a minute overhead.</summary>
+    private const float DefaultDriftSpeed = 15f;
+
+    /// <summary>How fast the clouds change shape (<c>meadow.morph_speed</c>: whole clouds form and fade, lean, swell and sink), apart
+    /// from the drift that carries them: 0 not at all, 1 as they did while it followed a drift of <see cref="MorphUnit"/>
+    /// (15 to 30 minutes for a cloud). With the addon's own wind (<see cref="DriftSpeed"/> negative) it follows that.</summary>
+    public float MorphSpeed { get => _morphSpeed; set => _morphSpeed = Mathf.Max(value, 0f); }
+    private float _morphSpeed = DefaultMorphSpeed;
+    /// <summary>A change in the sky shows within a minute, without boiling (docs/visual/2026-12-23-cloud-motion).</summary>
+    private const float DefaultMorphSpeed = 4f;
+    /// <summary>The evolution's speed (m/s) at <see cref="MorphSpeed"/> 1: the drift it was tuned at.</summary>
+    internal const float MorphUnit = 8f;
+
+    /// <summary>The driver's evolution_speed and detail_evolution_speed. The edges' small bumps keep their own pace from 1 up:
+    /// four times as fast they would boil.</summary>
+    internal static (float Shapes, float Detail) EvolutionSpeeds(float drift, float morph) =>
+        drift < 0f ? (-1f, -1f) : (MorphUnit * morph, MorphUnit * Mathf.Min(morph, 1f));
 
     /// <summary>The interlace while the camera turns (<c>meadow.turn_interlace</c>; 0, the default: the
     /// base one always). Off by default: interlace 8's smear while turning measured under half a grey
@@ -241,12 +258,12 @@ public sealed class VolumetricClouds3
     }
     private bool _evolution = true;
 
-    /// <summary>Moves the clouds' time ahead by <paramref name="seconds"/> at the current drift on the
+    /// <summary>Moves the clouds' time ahead by <paramref name="seconds"/> at the current drift and morphing speed on the
     /// next frame (<c>--cloud-time=</c>): a later sky, the same every run. <paramref name="aligned"/>
     /// moves the whole field back by the drift, so only what changes besides it shows
     /// (<c>--cloud-time-aligned</c>).</summary>
     public void Advance(float seconds, bool aligned) => _driver?.Call("advance", seconds, aligned);
-    private static readonly StringName CurvatureName = "curvature";
+    private static readonly StringName CurvatureName = "curvature", EvolutionSpeedName = "evolution_speed", DetailEvolutionSpeedName = "detail_evolution_speed";
     private const string ScreenSpaceShadowStrength = "screen_space_shadow_strength";
 
     /// <summary>The addon's screen-space shadows only without ours (else both would darken the meadow).</summary>
@@ -302,6 +319,7 @@ public sealed class VolumetricClouds3
             case "ambient_scale": AmbientScale = value.AsSingle(); break;
             case "sun_color": SunColor = value.AsBool(); break;
             case "drift_speed": DriftSpeed = value.AsSingle(); break;
+            case "morph_speed": MorphSpeed = value.AsSingle(); break;
             case "shadows": MeadowShadows = value.AsBool(); break;
             case "turn_interlace": TurnInterlaceValue = value.AsInt32(); break;
             case "curvature": Curvature = value.AsBool(); break;
@@ -309,14 +327,14 @@ public sealed class VolumetricClouds3
             case "evolution": Evolution = value.AsBool(); break;
             case "low_sun_tint": LowSunTint = value.AsSingle(); break;
             case "droplet_diameter": DropletDiameter = value.AsSingle(); break;
-            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace, curvature, seed, evolution, low_sun_tint, droplet_diameter)."); break;
+            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, morph_speed, shadows, turn_interlace, curvature, seed, evolution, low_sun_tint, droplet_diameter)."); break;
         }
     }
 
     /// <summary>Defaults of our own settings (<c>meadow.</c>), as the properties start.</summary>
     private static readonly Dictionary<string, Variant> OurSettingDefaults = new()
     {
-        ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = 8f, ["shadows"] = true,
+        ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = DefaultDriftSpeed, ["morph_speed"] = DefaultMorphSpeed, ["shadows"] = true,
         ["turn_interlace"] = 0, ["curvature"] = true, ["seed"] = 0, ["evolution"] = true, ["low_sun_tint"] = 1f, ["droplet_diameter"] = 0f,
     };
 
@@ -330,6 +348,7 @@ public sealed class VolumetricClouds3
                 "ambient_scale" => AmbientScale,
                 "sun_color" => SunColor,
                 "drift_speed" => DriftSpeed,
+                "morph_speed" => MorphSpeed,
                 "shadows" => MeadowShadows,
                 "turn_interlace" => TurnInterlaceValue,
                 "curvature" => Curvature,
@@ -463,12 +482,15 @@ public sealed class VolumetricClouds3
     /// base_wind_speed × cloud_scale m/s: aim it along our wind (xz) at <see cref="DriftSpeed"/>.</summary>
     private void UpdateWind()
     {
+        var (shapes, detail) = EvolutionSpeeds(DriftSpeed, MorphSpeed);
+        _driver!.Set(EvolutionSpeedName, shapes);
+        _driver.Set(DetailEvolutionSpeedName, detail);
         if (DriftSpeed < 0f)
             return;
         Vector2 wind = ShaderGlobals.Get("wind_direction").AsVector2();
         wind = wind.LengthSquared() > 1e-8f ? wind.Normalized() : Vector2.Right;
         float perScale = 0.05f * Setting(LayerPrefix + "base_wind_speed").AsSingle() * Setting("cloud_scale").AsSingle();
-        _driver!.Set("wind_direction", new Vector3(wind.X, 0f, wind.Y));
+        _driver.Set("wind_direction", new Vector3(wind.X, 0f, wind.Y));
         _driver.Set("wind_scale", perScale > 0f ? DriftSpeed / perScale : 0f);
     }
 

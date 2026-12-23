@@ -185,6 +185,10 @@ Each is marked "Meadow patch" in the code.
   `EVOLUTION_*`, `COVERAGE_MEAN`), `Compute/SunshineClouds3Common.glslinc` (`CloudLayer` 112 → 144
   bytes: `evolution_coverage`, `evolution_flow`), `Resources/CloudLayer.gd` (Evolution group),
   `SunshineClouds3Driver.gd`, `SunshineClouds3.gd` (`LAYER_BYTES`, the encoding). +0.11 ms.
+- **Morphing speed** (2026-12-23, `docs/visual/2026-12-23-cloud-motion/`). `evolution_speed` and `detail_evolution_speed` on the
+  driver (world units/s; -1 = both follow the wind, as before): how fast the flow's clock and the second coverage read, and the
+  detail noise, move against the base noise, whatever the wind that carries all of them. File: `SunshineClouds3Driver.gd`
+  (`_move_layers()`). No GPU cost.
 - **Exposure** (2026-12-23, `docs/visual/2026-12-22-exposure-controls/`). `meadow_exposure` (set by
   `scripts/VolumetricClouds3.cs`, 1 = upstream) multiplies the clouds' light and their haze in the resolve's
   `composite()`: Godot has put the camera attributes' exposure multiplier into the image behind them, but not into

@@ -5,6 +5,9 @@ Research note (2026-12-22, no runs, read from code). Question: do the clouds mov
 
 ## Answer
 
+*(As of 2026-12-22. Since then the clouds evolve, and since 2026-12-23 drift at 15 m/s with a morphing speed of its own:
+`docs/visual/2026-12-23-cloud-motion/`.)*
+
 - **Moving: yes.** The whole field drifts along our wind at `DriftSpeed` = 8 m/s.
 - **Morphing: only at the small scale.** The big shapes (coverage map and base
   noise) translate rigidly, locked together. Only the detail noise (1.8 km tile)

@@ -314,22 +314,31 @@ func _process(delta : float) -> void:
 	# around origin_offset. Speeds and tiles are scaled by cloud_scale.
 	wind_direction_cur = wind_direction_cur.move_toward(wind_direction, delta * transition_speed)
 	wind_scale_cur = move_toward(wind_scale_cur, clampf(wind_scale * 0.05, 0.0, 1.0), delta * transition_speed)
-	var wind_speed := 0.0 if (!iterate_wind_in_editor && Engine.is_editor_hint()) || (!iterate_wind_in_game && !Engine.is_editor_hint()) else wind_scale_cur
-	_move_layers(wind_direction_cur, delta * wind_speed)
+	var wind_speed := wind_scale_cur if _wind_runs() else 0.0
+	_move_layers(wind_direction_cur, delta * wind_speed, Vector3.ZERO, delta if _wind_runs() else 0.0)
 	# Meadow patch (evolution): advance() jumps ahead at the target wind.
 	if _pending_advance != 0.0:
 		var wind_time := _pending_advance * clampf(wind_scale * 0.05, 0.0, 1.0)
 		var layer : CloudLayer = clouds_resource.layers[0] if !clouds_resource.layers.is_empty() else null
 		# Aligned: minus the base noise's drift, so the sky stays where it was and only what changes shows.
 		var back := -wind_direction * wind_time * clouds_resource.cloud_scale * layer.base_wind_speed if _advance_aligned && layer else Vector3.ZERO
-		_move_layers(wind_direction, wind_time, back)
+		_move_layers(wind_direction, wind_time, back, _pending_advance)
 		_pending_advance = 0.0
+
+
+func _wind_runs() -> bool:
+	return iterate_wind_in_editor if Engine.is_editor_hint() else iterate_wind_in_game
 
 
 # Meadow patch (evolution): moves the cloud time ahead by seconds at the target wind on the next frame (deterministic
 # stills of a later sky: --cloud-time).
 # aligned: the whole field is moved back by the base noise's drift (comparisons of what changes besides the drift).
 var _pending_advance := 0.0
+# Meadow patch (morphing speed): how fast the clouds change shape, apart from the wind that carries them. Negative: both follow the
+# wind, as before. Else world units/s: evolution_speed that of the flow's clock and of the coverage's second read against the first
+# (which then move the clouds' shapes as a wind this fast would), detail_evolution_speed that of the detail against the base noise.
+var evolution_speed := -1.0
+var detail_evolution_speed := -1.0
 var _advance_aligned := false
 func advance(seconds : float, aligned : bool = false) -> void:
 	_pending_advance += seconds
@@ -338,7 +347,8 @@ func advance(seconds : float, aligned : bool = false) -> void:
 
 ## Moves each layer's noises by the wind direction times wind_time (seconds times the wind scale), then re-bases them
 ## on origin_offset. Meadow patch (evolution): factored out of _process, plus the evolution offset and flow clock.
-func _move_layers(direction : Vector3, wind_time : float, shift := Vector3.ZERO) -> void:
+## seconds: the time that passes, for evolution_speed (Meadow patch, morphing speed).
+func _move_layers(direction : Vector3, wind_time : float, shift := Vector3.ZERO, seconds := 0.0) -> void:
 	var scale := clouds_resource.cloud_scale
 	var wind := direction * wind_time * scale
 	var prev_origin := prev_origin_offset - shift
@@ -348,9 +358,22 @@ func _move_layers(direction : Vector3, wind_time : float, shift := Vector3.ZERO)
 		# The second coverage read lives in a frame rotated as the raymarch reads it (_evolution_frame), so its
 		# offset wraps by whole tiles there, without a jump.
 		var evolution_wind := wind.rotated(Vector3.UP, -deg_to_rad(layer.evolution_angle)) * layer.evolution_wind_speed
+		var evolved := wind.length() * layer.base_wind_speed
+		var detail_wind := wind * layer.detail_wind_speed + Vector3.UP * absf(layer.detail_wind_speed) * wind_time * scale
+		if layer.base_wind_speed > 0.0:
+			# Both ride with the base noise; only their motion against it goes by the speeds here.
+			if evolution_speed >= 0.0:
+				evolved = evolution_speed * seconds
+				var along := direction.normalized() * evolved
+				evolution_wind = wind * layer.base_wind_speed - along \
+					+ along.rotated(Vector3.UP, -deg_to_rad(layer.evolution_angle)) * (layer.evolution_wind_speed / layer.base_wind_speed)
+			if detail_evolution_speed >= 0.0:
+				var share : float = layer.detail_wind_speed / layer.base_wind_speed
+				detail_wind = wind * layer.base_wind_speed \
+					+ (direction.normalized() * (share - 1.0) + Vector3.UP * absf(share)) * detail_evolution_speed * seconds
 		layer.evolution_offset = _evolution_frame(origin_offset) + _wrap2(layer.evolution_offset
 			- _evolution_frame(prev_origin) + _evolution_frame(evolution_wind), layer.coverage_noise_scale * scale * EVOLUTION_TILE)
-		layer.evolution_drift = fmod(layer.evolution_drift + wind.length() * layer.base_wind_speed, 1.0e7)
+		layer.evolution_drift = fmod(layer.evolution_drift + evolved, 1.0e7)
 		if direction.x != 0.0 || direction.z != 0.0:
 			layer.evolution_direction = Vector2(direction.x, direction.z).normalized()
 		layer.coverage_noise_offset = origin_offset + _wrap(layer.coverage_noise_offset - prev_origin + wind * layer.coverage_wind_speed,
@@ -363,7 +386,7 @@ func _move_layers(direction : Vector3, wind_time : float, shift := Vector3.ZERO)
 		layer.shape_offset = layer.noise_offset + Vector3(roundf((layer.shape_drift_x - (layer.noise_offset.x - origin_offset.x)) / tile), 0.0,
 			roundf((layer.shape_drift_z - (layer.noise_offset.z - origin_offset.z)) / tile)) * tile
 		layer.detail_noise_offset = origin_offset + _wrap(layer.detail_noise_offset - prev_origin
-			+ (wind * layer.detail_wind_speed + Vector3.UP * absf(layer.detail_wind_speed) * wind_time * scale), layer.detail_noise_scale * scale)
+			+ detail_wind, layer.detail_noise_scale * scale)
 		layer.curl_noise_offset = origin_offset + _wrap(layer.curl_noise_offset - prev_origin + wind * layer.curl_wind_speed,
 			layer.curl_noise_scale * scale)
 	prev_origin_offset = origin_offset

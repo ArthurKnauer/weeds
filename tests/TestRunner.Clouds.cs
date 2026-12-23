@@ -254,6 +254,79 @@ public partial class TestRunner
         }
     }
 
+    [Test("Cloud morphing: its speed changes the shapes alone, not where the clouds are, without a jump at a change, a wrap or an origin shift")]
+    private static void CloudMorphSpeed()
+    {
+        using Variant made = GD.Load<GDScript>("res://addons/SunshineClouds3/SunshineClouds3.gd").New(); // disposed here, as above
+        using var clouds = (Resource)made.AsGodotObject();
+        var driver = (Node)GD.Load<GDScript>("res://addons/SunshineClouds3/SunshineClouds3Driver.gd").New().AsGodotObject();
+        try
+        {
+            var layer = (Resource)clouds.Get("layers").AsGodotArray()[0];
+            foreach (string key in new[] { "coverage_wind_speed", "evolution_wind_speed", "evolution_angle" })
+                layer.Set(key, VolumetricClouds3.Default("layer." + key));
+            driver.Set("clouds_resource", made);
+            float evolutionTile = layer.Get("coverage_noise_scale").AsSingle() * 0.83f, detailTile = layer.Get("detail_noise_scale").AsSingle();
+            var direction = new Vector3(0.6f, 0f, -0.8f);
+            var origin = new Vector3(300f, 0f, -700f);
+            static float Wrapped(float d, float tile) => d - Mathf.Round(d / tile) * tile;
+            Vector2 Frame(Vector3 p) => driver.Call("_evolution_frame", p).AsVector2();
+            // What one step moves: the base noise, the second read, the detail (less the origin's shift and the wraps), the clock.
+            (Vector3 Base, Vector2 Second, Vector3 Detail, float Clock) Step(float drift, float morph, float seconds, Vector3 shift)
+            {
+                Vector3 noise = layer.Get("shape_offset").AsVector3(), detail = layer.Get("detail_noise_offset").AsVector3();
+                Vector2 second = layer.Get("evolution_offset").AsVector2();
+                float clock = layer.Get("evolution_drift").AsSingle();
+                origin -= shift;
+                driver.Set("origin_offset", origin);
+                var (shapes, details) = VolumetricClouds3.EvolutionSpeeds(drift, morph);
+                driver.Set("evolution_speed", shapes);
+                driver.Set("detail_evolution_speed", details);
+                driver.Call("_move_layers", direction, drift / 1000f * seconds, Vector3.Zero, seconds);
+                Vector3 d = layer.Get("detail_noise_offset").AsVector3() - detail + shift;
+                Vector2 e = layer.Get("evolution_offset").AsVector2() - second + Frame(shift);
+                return (layer.Get("shape_offset").AsVector3() - noise + shift, new Vector2(Wrapped(e.X, evolutionTile), Wrapped(e.Y, evolutionTile)),
+                    new Vector3(Wrapped(d.X, detailTile), Wrapped(d.Y, detailTile), Wrapped(d.Z, detailTile)), layer.Get("evolution_drift").AsSingle() - clock);
+            }
+            driver.Set("origin_offset", origin);
+            driver.Call("_move_layers", direction, 0f);
+
+            // At the drift it was tuned at, 1 is what following the wind gave.
+            driver.Set("evolution_speed", -1f);
+            driver.Set("detail_evolution_speed", -1f);
+            Vector2 at = layer.Get("evolution_offset").AsVector2();
+            Vector3 detailAt = layer.Get("detail_noise_offset").AsVector3();
+            driver.Call("_move_layers", direction, 0.08f, Vector3.Zero, 10f);
+            Vector2 followed = layer.Get("evolution_offset").AsVector2() - at;
+            Vector3 detailFollowed = layer.Get("detail_noise_offset").AsVector3() - detailAt;
+            var own = Step(VolumetricClouds3.MorphUnit, 1f, 10f, Vector3.Zero);
+            var off = own.Second - followed;
+            Check(new Vector2(Wrapped(off.X, evolutionTile), Wrapped(off.Y, evolutionTile)).Length() < 0.05f, $"1 is the speed as it was: {own.Second} vs {followed}");
+            var offDetail = own.Detail - detailFollowed;
+            Check(Mathf.Abs(Wrapped(offDetail.X, detailTile)) + Mathf.Abs(Wrapped(offDetail.Y, detailTile)) + Mathf.Abs(Wrapped(offDetail.Z, detailTile)) < 0.05f, "and the detail's");
+
+            var still = Step(15f, 0f, 1f, Vector3.Zero);
+            Check(still.Second.DistanceTo(Frame(still.Base)) < 0.05f && still.Detail.DistanceTo(still.Base) < 0.05f && still.Clock == 0f, $"at 0 all of it moves as one: {still}");
+            var calm = Step(0f, 4f, 1f, Vector3.Zero);
+            Check(calm.Base == Vector3.Zero && Mathf.Abs(calm.Clock - 32f) < 0.05f && calm.Second.Length() > 10f, $"without drift the clouds still change, in place: {calm}");
+            Check(Step(15f, 4f, 0f, Vector3.Zero) is { Clock: 0f } frozen && frozen.Second.Length() < 0.02f && frozen.Detail.Length() < 0.02f, "frozen time changes nothing");
+
+            // Hours of it, the speed dragged about, with origin shifts and wraps: every step as long as its speeds say.
+            float shapeShare = (new Vector2(0.6f * Mathf.Cos(Mathf.DegToRad(40f)) - 1f, 0.6f * Mathf.Sin(Mathf.DegToRad(40f)))).Length();
+            for (int i = 0; i < 400; i++)
+            {
+                float morph = i % 21, seconds = 20f;
+                var step = Step(15f, morph, seconds, i % 7 == 3 ? new Vector3(1024f, 0f, -256f) : Vector3.Zero);
+                Check(step.Base.DistanceTo(direction * 15f * seconds) < 0.1f, $"step {i}: the field moves with the drift alone, got {step.Base}");
+                Check(Mathf.Abs((step.Second - Frame(step.Base)).Length() - shapeShare * 8f * morph * seconds) < 0.5f, $"step {i} at {morph}: the second read moved {step.Second}");
+            }
+        }
+        finally
+        {
+            driver.Free();
+        }
+    }
+
     [Test("Cloud repeat: the upright noise repeats after a tile, the tilted one not within 60 km, with the same mean and fixed to the clouds")]
     private static void CloudRepeatBreak()
     {

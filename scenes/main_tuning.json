@@ -453,6 +453,7 @@
             { "label": "scattering orders", "path": "clouds3:cloud_scattering_orders", "min": 0, "max": 1, "step": 0.01, "tooltip": "multiple scattering: 0 single, 1 full (brighter, softer interiors)" },
             { "label": "backlit glow", "path": "clouds3:backlit_glow", "min": 0, "max": 4, "step": 0.01, "tooltip": "silver lining against the sun" },
             { "label": "ambient occlusion", "path": "clouds3:ambient_occlusion", "min": 0, "max": 1, "step": 0.01, "tooltip": "how much the cloud above darkens a sample's sky light" },
+            { "label": "low-sun tint, base to top", "path": "clouds3:meadow.low_sun_tint", "min": 0, "max": 1, "step": 0.01, "tooltip": "the clouds' sunlight by the air above each height: near sunset redder at the bases, whiter at the tops, and after it the Earth's shadow climbs them; 0: one colour for the whole layer. Also --volumetric3=meadow.low_sun_tint=0" },
             { "label": "sky light from our sky", "path": "clouds3:meadow.sky_ambient", "tooltip": "ambient and ground bounce from our sky's colours; off: the addon's fixed fraction" },
             { "label": "sun colour from our sun", "path": "clouds3:meadow.sun_color", "tooltip": "the clouds' sunlight takes our sun's colour; off: white" },
             { "label": "sky light scale", "path": "clouds3:meadow.ambient_scale", "min": 0, "max": 4, "step": 0.01, "tooltip": "scales the sky light from our sky" }

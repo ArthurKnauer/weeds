@@ -511,6 +511,20 @@ layout(set = 0, binding = 36) uniform sampler3D light_cache_texture;
 #include "atmosphere/AtmosphereFunctions.glslinc"
 layout(set = 0, binding = 10) uniform sampler2D transmittance_texture;
 
+// Meadow patch (low-sun tint): the host's air (its transmittance LUT) and its maths, plain GLSL.
+#include "../../../shaders/atmosphere_maths.gdshaderinc"
+#include "../../../shaders/cloud_light.gdshaderinc"
+layout(set = 0, binding = 42) uniform sampler2D host_transmittance_texture;
+
+// Meadow patch (low-sun tint): the first directional light's radiance at p: the one colour the host gives the whole layer
+// (flat_radiance), blended by the tint's strength towards the light the air lets through to p's own height, with the sun
+// as high as it stands over p (the ground curves away: higher towards the sun, lower away from it).
+vec3 low_sun_radiance(vec3 p, vec3 to_light, vec3 flat_radiance) {
+	float km = ATMO_BOTTOM_KM / (params.planet_radius * 1000.0); // of cloud_scale's planet
+	float mu = to_light.y + dot(p.xz - params.camera_to_world[3].xz, to_light.xz) / (params.planet_radius * 1000.0);
+	return flat_radiance * (1.0 - params.low_sun.w) + params.low_sun.rgb * cloud_sunlight(host_transmittance_texture, planet_height(p) * km, mu);
+}
+
 void main() {
 	ivec2 id = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 texel = id;
@@ -711,9 +725,13 @@ void main() {
 			// Golden ratio step so neighbouring light rays along this view ray don't share an offset.
 			light_jitter = fract(light_jitter + 0.61803398875);
 			vec3 transmittance = lights.atmosphere_enabled ? GetTransmittanceToSun(ATMOSPHERE, transmittance_texture, r, dot(point, light.xyz) / r) : vec3(1.0);
+			vec3 radiance = lights.directional[l * 2 + 1].rgb;
+			if (l == 0 && params.low_sun.w > 0.0) { // Meadow patch (low-sun tint)
+				radiance = low_sun_radiance(p, light.xyz, radiance);
+			}
 			// Meadow patch (scattering orders).
 			light_energy += sun_scattering(attenuated_light, ms_shape, height_fraction, primary_phase[l], secondary_phase[l], order_phases[l])
-					* lights.directional[l * 2 + 1].rgb * transmittance;
+					* radiance * transmittance;
 		}
 		for (uint mask = omni_mask; mask != 0u; mask &= mask - 1u) {
 			int l = findLSB(mask);

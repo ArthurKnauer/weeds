@@ -290,7 +290,10 @@ against today's look, unit tests where there is logic.
      `fog_sun_scatter` tint; add a sun-direction term to `haze_of()` (or
      check the glow lobes are enough). Compare a low-sun pose toward the
      sun against before 1a5fed4.
-  6. [ ] **Low-sun tint from cloud base to top** (orange base, white tops).
+  6. [x] **Low-sun tint from cloud base to top** (orange base, white tops). *Done 2026-12-23
+     (`docs/visual/2026-12-23-cloud-low-sun-tint/`), on by default: the clouds' direct light by the air's transmittance at
+     each sample's height, the Earth's shadow included, so they glow red for ~20 minutes after sunset. +0.03 ms. F7,
+     Clouds: look, "low-sun tint, base to top"; 0 is the old image.*
   7. [ ] **Varying cloud base height** and **coverage that doesn't tile**.
   8. [ ] **Octave warping** (each noise octave warps the next) for detail.
   9. [x] **Light shafts from the cloud-shadow map** *(Hillaire sky step 8)* (air between the clouds

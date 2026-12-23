@@ -64,7 +64,9 @@ layout(set = 0, binding = 3, std140) uniform Params {
 	// Meadow patch (haze): the host's sky for the air past its froxels (SunshineClouds3HostHaze.glslinc).
 	vec4 aerial_sun; // 512, towards the sun, w = the camera's distance from the planet's centre (km)
 	vec4 aerial_moon; // 528, towards the moon, w = the scale height (km) of the extinction at the camera
-	vec4 aerial_reserved[4]; // 544
+	// Meadow patch (low-sun tint): the first directional light above the air (rgb, radiance) times the tint's strength (w, 0 = off).
+	vec4 low_sun; // 544
+	vec4 aerial_reserved[3]; // 560
 	// Meadow patch (light grid): the grid's lowest corner (xyz, scene units), w = 1 while ready and on; its extent
 	// (xyz, m), w = a voxel's width. Grid texture x, y, z = world x, z, y.
 	vec4 light_cache_origin; // 608

@@ -169,6 +169,13 @@ public sealed class VolumetricClouds3
     /// as set, else the addon's white.</summary>
     public bool SunColor { get; set; } = true;
 
+    /// <summary>How far the clouds' direct light follows the air's transmittance at each sample's own height
+    /// (<c>meadow.low_sun_tint</c>, <see cref="CloudLight"/>): 0 one colour for the whole layer, the sun's at
+    /// <see cref="AtmosphereLutKernels.CloudHeightKm"/>, gone as the sun sets on the ground; 1 physical: redder and dimmer
+    /// at the bases than at the tops near sunset, and after it the planet's shadow climbs the clouds.</summary>
+    public float LowSunTint { get => _lowSunTint; set => _lowSunTint = Mathf.Clamp(value, 0f, 1f); }
+    private float _lowSunTint = 1f;
+
     /// <summary>Cloud shadows on the meadow (<c>meadow.shadows</c>, the settings menu): the clouds'
     /// shadow map dims the sun term of the terrain, grass and flowers (<see cref="CloudShadows"/>),
     /// and the addon's screen-space shadows are off. Off: the addon's screen-space shadows.</summary>
@@ -279,7 +286,8 @@ public sealed class VolumetricClouds3
             case "curvature": Curvature = value.AsBool(); break;
             case "seed": Seed = value.AsInt32(); break;
             case "evolution": Evolution = value.AsBool(); break;
-            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace, curvature, seed, evolution)."); break;
+            case "low_sun_tint": LowSunTint = value.AsSingle(); break;
+            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace, curvature, seed, evolution, low_sun_tint)."); break;
         }
     }
 
@@ -287,7 +295,7 @@ public sealed class VolumetricClouds3
     private static readonly Dictionary<string, Variant> OurSettingDefaults = new()
     {
         ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = 8f, ["shadows"] = true,
-        ["turn_interlace"] = 0, ["curvature"] = true, ["seed"] = 0, ["evolution"] = true,
+        ["turn_interlace"] = 0, ["curvature"] = true, ["seed"] = 0, ["evolution"] = true, ["low_sun_tint"] = 1f,
     };
 
     /// <summary>A setting's current value, by key as in <see cref="Set"/>: as set, else its default.</summary>
@@ -305,6 +313,7 @@ public sealed class VolumetricClouds3
                 "curvature" => Curvature,
                 "seed" => Seed,
                 "evolution" => Evolution,
+                "low_sun_tint" => LowSunTint,
                 _ => default,
             };
         return _settings.TryGetValue(key, out Variant value) ? value : Default(key);
@@ -361,6 +370,7 @@ public sealed class VolumetricClouds3
         UpdateWind();
         _lightSettings!.Set("energy_multiplier", energyMultiplier);
         UpdateSkyLight(sunColor, sunEnergy);
+        UpdateLowSun();
         DropHistoryOnLightJump(sunEnergy);
         if (SceneSettings.OwnRadianceExposure != _lastExposure)
         {
@@ -418,6 +428,29 @@ public sealed class VolumetricClouds3
         _driver!.Set("wind_direction", new Vector3(wind.X, 0f, wind.Y));
         _driver.Set("wind_scale", perScale > 0f ? DriftSpeed / perScale : 0f);
     }
+
+    /// <summary>The addon's meadow_low_sun (Meadow patch, low-sun tint) from <see cref="CloudLight"/>.</summary>
+    private void UpdateLowSun()
+    {
+        float[] v = System.Array.Empty<float>();
+        if (_lowSunTint > 0f && SunColor && AtmosphereLuts.CloudAir is { } air && AtmosphereLuts.TransmittanceRd.IsValid)
+        {
+            float ceilingKm = Setting(LayerPrefix + "cloud_ceiling").AsSingle() * Setting("cloud_scale").AsSingle() / 1000f;
+            var (toLight, light) = CloudLight.Choose(air.Air, AtmosphereLuts.CurrentSun, AtmosphereLuts.CurrentMoon, air.MoonOverSun, ceilingKm);
+            light *= AtmosphereLuts.PreExposure * _lowSunTint * _whiteBalance;
+            v = [toLight.X, toLight.Y, toLight.Z, light.X, light.Y, light.Z, _lowSunTint, toLight.Dot(air.SceneLight) < 0.9999f ? 1f : 0f];
+        }
+        if (System.MemoryExtensions.SequenceEqual<float>(v, _lastLowSun))
+            return;
+        _lastLowSun = v;
+        _effect!.Set(MeadowTransmittance, AtmosphereLuts.TransmittanceRd);
+        _effect.Set(MeadowLowSun, v);
+        // As DropHistoryOnLightJump: with time stopped the history is soon held as it is.
+        if (GameTime.Frozen)
+            _effect.Call("reset_history");
+    }
+    private float[] _lastLowSun = System.Array.Empty<float>();
+    private static readonly StringName MeadowLowSun = "meadow_low_sun", MeadowTransmittance = "meadow_transmittance";
 
     private void UpdateSkyLight(Color sunColor, float sunEnergy)
     {

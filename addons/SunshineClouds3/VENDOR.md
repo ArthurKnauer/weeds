@@ -185,3 +185,11 @@ Each is marked "Meadow patch" in the code.
   `composite()`: Godot has put the camera attributes' exposure multiplier into the image behind them, but not into
   what a compositor effect writes. In Params `aerial_extinction.w` (732), so no new bytes. Files:
   `Compute/SunshineClouds3HostHaze.glslinc`, `Compute/SunshineClouds3Common.glslinc`, `SunshineClouds3.gd`. No cost.
+- **Low-sun tint** (2026-12-23, `docs/visual/2026-12-23-cloud-low-sun-tint/`). The first directional light's
+  colour per view sample from the host's transmittance LUT at the sample's height and place on the curved ground
+  (`low_sun_radiance()`, calling the host's `shaders/cloud_light.gdshaderinc`), blended with the light's one colour by
+  the strength. `SunshineClouds3.gd`: `meadow_low_sun` (8 floats: the clouds' own direction, light above the air, strength,
+  whether the scene's light is another body) and `meadow_transmittance`, set by `scripts/VolumetricClouds3.cs`; empty =
+  off = upstream. The clouds may so be lit by the sun after the ground's light went to the moon; the shadow map keeps the
+  scene's light. Params `low_sun` (544), raymarch binding 42, `SET_INPUT_COUNT` + 1. The skybox pass is without it.
+  Files: `Compute/SunshineClouds3Raymarch.glsl`, `Compute/SunshineClouds3Common.glslinc`, `SunshineClouds3.gd`. +0.03 ms.

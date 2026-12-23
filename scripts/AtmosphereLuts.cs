@@ -407,6 +407,12 @@ public partial class AtmosphereLuts : Node
     /// (the clouds see a less reddened sun; the light's colour × energy is the camera's).</summary>
     public static Vector3 CloudSunTint { get; private set; } = Vector3.One;
 
+    /// <summary>What lights the clouds by their own height (<see cref="CloudLight"/>): the air, the moon's light over the
+    /// sun's, and toward the scene's light, all as of the last frame; null while disabled.</summary>
+    public static (AtmosphereParams Air, Vector3 MoonOverSun, Vector3 SceneLight)? CloudAir { get; private set; }
+    /// <summary>The transmittance LUT on the rendering device, once built.</summary>
+    public static Rid TransmittanceRd { get; private set; }
+
     /// <summary>The meadow's albedo under the sky cubemap: <see cref="SkyMaterialGround"/>, else this.</summary>
     private static readonly Color DefaultGroundAlbedo = new Color(0.32f, 0.34f, 0.26f).SrgbToLinear();
 
@@ -434,6 +440,7 @@ public partial class AtmosphereLuts : Node
                 RenderingServer.GlobalShaderParameterSet(AerialParamsGlobal, Vector4.Zero);
                 _ambientRaw = null;
                 CloudSunTint = Vector3.One;
+                CloudAir = null;
             }
             _enabled = value;
         }
@@ -595,6 +602,7 @@ public partial class AtmosphereLuts : Node
         Vector3 groundT = Atmosphere.Transmittance(_air, heightKm, toLight.Y);
         Vector3 cloudT = Atmosphere.Transmittance(_air, AtmosphereLutKernels.CloudHeightKm, toLight.Y);
         CloudSunTint = new Vector3(SunRatio(cloudT.X, groundT.X), SunRatio(cloudT.Y, groundT.Y), SunRatio(cloudT.Z, groundT.Z));
+        CloudAir = (_air, MoonOverSun, toLight);
         float[]? raw = Volatile.Read(ref _ambientRaw);
         if (raw == null)
             return;
@@ -707,6 +715,7 @@ public partial class AtmosphereLuts : Node
     {
         AtmosphereLutKernels k = _kernels!;
         _transmittance = new Texture2Drd { TextureRdRid = k.Transmittance };
+        TransmittanceRd = k.Transmittance;
         _multiscatter = new Texture2Drd { TextureRdRid = k.MultiScatter };
         _skyview = new Texture2Drd { TextureRdRid = k.SkyView };
         _skyviewMoon = new Texture2Drd { TextureRdRid = k.SkyViewMoon };
@@ -738,6 +747,7 @@ public partial class AtmosphereLuts : Node
             _transmittance = _multiscatter = _skyview = _skyviewMoon = null;
             _aerial = _aerialLoss = null;
             HazeTextures = new();
+            TransmittanceRd = default;
             AerialFramePublished?.Invoke(null);
         }
         _exited = true;

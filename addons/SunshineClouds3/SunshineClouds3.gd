@@ -69,7 +69,7 @@ const MAX_OZONE_NUMBER_DENSITY := 300.0 * 2.687e20 / 15000.0
 const BUFFERS_CONTEXT := &"SunshineClouds3"
 const VIEW_TEXTURE_NAMES : Array[StringName] = [&"history_0", &"history_1", &"raymarch", &"raymarch_b", &"history_b_0", &"history_b_1"]
 const VIEW_TEXTURES := 6
-const SET_INPUT_COUNT := 14 + VIEW_TEXTURES # Meadow patch (light grid, haze): was 9 +, the grid and the haze's four textures are the last.
+const SET_INPUT_COUNT := 15 + VIEW_TEXTURES # Meadow patch (light grid, haze, low-sun tint): was 9 +, the grid, the haze's four textures and the air's are the last.
 
 
 @export_group("Layers")
@@ -137,6 +137,13 @@ var meadow_aerial_dummies : Array[RID] = [RID(), RID()]
 ## Meadow patch (exposure): times the clouds' light and their haze as they go into the image, whose lights and sky Godot
 ## has multiplied by the camera attributes' exposure already. 1 = as upstream, without it.
 var meadow_exposure := 1.0
+## Meadow patch (low-sun tint): the first directional light for the clouds, by the host's air: direction to it (0-2), its
+## light above the air x the tint's strength (3-5, as a light's colour x energy), the strength (6), and 1 when the light
+## given to the driver is another body (7: the host's ground may already be lit by the moon). Empty = off. Needs
+## meadow_transmittance, the host's transmittance LUT (Bruneton's mapping, its shaders/atmosphere_maths.gdshaderinc).
+var meadow_low_sun := PackedFloat32Array()
+var meadow_transmittance := RID()
+var low_sun_radiance := Vector4.ZERO # as Params' low_sun; under lights_mutex
 @export_subgroup("Fallback Light")
 ## Fallback is just what's used when no lights are assigned to the driver.
 @export_range(-90.0, 90.0, 0.1, "degrees") var fallback_light_elevation : float = 50.0
@@ -1557,7 +1564,7 @@ func set_lights(directional_lights : Array[DirectionalLight3D], directional_sett
 		omni_lights : Array[OmniLight3D], omni_settings : Array[CloudOmniLightSettings], camera_position : Vector3) -> void:
 	var layers_span := _layers_span()
 	var key := [radiance_scale, directional_energy_multiplier, omni_energy_multiplier, cloud_shadow_horizon_fade, light_step_growth,
-		light_march_distance, layers_span, cloud_scale]
+		light_march_distance, layers_span, cloud_scale, meadow_low_sun]
 	if omni_lights.size() > MAX_OMNI_LIGHTS:
 		# The nearest set changes as the camera moves.
 		key.append(camera_position)
@@ -1645,6 +1652,7 @@ func get_planet_up(position : Vector3) -> Vector3:
 func _encode_directional_lights(lights : Array[DirectionalLight3D], settings : Array[CloudDirectionalLightSettings]) -> void:
 	var directional_radiance := _solar_irradiance() * radiance_scale * directional_energy_multiplier
 	var horizon := sin(deg_to_rad(cloud_shadow_horizon_fade))
+	low_sun_radiance = Vector4.ZERO # Meadow patch (low-sun tint)
 	light_id_count = 0
 	wanted_caster_id = 0
 	wanted_caster_direction = Vector3.ZERO
@@ -1662,15 +1670,24 @@ func _encode_directional_lights(lights : Array[DirectionalLight3D], settings : A
 			continue
 		var light := lights[i]
 		var energy := light.light_energy * light.light_volumetric_fog_energy
-		if !light_shown(light) || energy <= 0.0:
+		var low_sun := i == 0 && meadow_low_sun.size() == 8 # Meadow patch (low-sun tint): lit past the ground's sunset.
+		if !light_shown(light) || (energy <= 0.0 && !low_sun):
 			continue
 		var light_settings := settings[i] if i < settings.size() && settings[i] else default_directional_settings
 		var direction := light.global_transform.basis.z.normalized()
 		var color := light_settings.color
 		var radiance := Vector3(color.r, color.g, color.b) * energy * light_settings.energy_multiplier
-		_encode_vec4(lights_bytes, 16 + light_id_count * 32, direction, _first_light_step(light_settings.shadow_samples))
+		# Meadow patch (low-sun tint): the clouds' own direction and light; the shadows on the ground keep the scene's.
+		var cloud_direction := direction
+		if low_sun:
+			cloud_direction = Vector3(meadow_low_sun[0], meadow_low_sun[1], meadow_low_sun[2])
+			var above := directional_radiance * Vector3(meadow_low_sun[3], meadow_low_sun[4], meadow_low_sun[5]) * light.light_volumetric_fog_energy
+			low_sun_radiance = Vector4(above.x, above.y, above.z, meadow_low_sun[6])
+			if meadow_low_sun[7] > 0.0:
+				radiance = Vector3.ZERO
+		_encode_vec4(lights_bytes, 16 + light_id_count * 32, cloud_direction, _first_light_step(light_settings.shadow_samples))
 		_encode_vec4(lights_bytes, 32 + light_id_count * 32, directional_radiance * radiance, light_settings.shadow_samples)
-		directions.append(direction)
+		directions.append(cloud_direction)
 		radiances.append(radiance)
 		samples.append(light_settings.shadow_samples)
 		light_ids[light_id_count] = light.get_instance_id()
@@ -1707,6 +1724,7 @@ static func light_shown(light : DirectionalLight3D) -> bool:
 
 func _encode_fallback_lights() -> void:
 	using_fallback = true
+	low_sun_radiance = Vector4.ZERO # Meadow patch (low-sun tint)
 	fallback_key = _fallback_key()
 	light_id_count = 0
 	wanted_caster_id = 0
@@ -1910,7 +1928,12 @@ func _meadow_aerial_valid() -> bool:
 func _meadow_aerial_rid(i: int) -> RID:
 	if _meadow_aerial_valid():
 		return meadow_aerial_textures[i]
-	var flat := int(i >= 2)
+	return _meadow_dummy(i >= 2)
+
+
+# A one-texel black texture, 2D (is_flat) or 3D.
+func _meadow_dummy(is_flat: bool) -> RID:
+	var flat := int(is_flat)
 	if !meadow_aerial_dummies[flat].is_valid():
 		var texture_format := RDTextureFormat.new()
 		texture_format.texture_type = RenderingDevice.TEXTURE_TYPE_2D if flat else RenderingDevice.TEXTURE_TYPE_3D
@@ -2431,6 +2454,9 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			lights_dirty = true
 		frame_light_directions = atmosphere_light_directions
 		frame_light_weights = atmosphere_light_weights
+		# Meadow patch (low-sun tint): with the lights it belongs to.
+		var low_sun_on := meadow_transmittance.is_valid() && rd.texture_is_valid(meadow_transmittance)
+		_encode_vec4(params_bytes, 544, Vector3(low_sun_radiance.x, low_sun_radiance.y, low_sun_radiance.z), low_sun_radiance.w if low_sun_on else 0.0)
 		if lights_dirty || atmosphere_enabled != uploaded_atmosphere_enabled:
 			lights_dirty = false
 			lights_version += 1
@@ -2805,6 +2831,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		inputs_changed = _set_input(state.set_inputs, base + 9 + VIEW_TEXTURES, light_cache_texture) || inputs_changed # Meadow patch (light grid)
 		for i in 4: # Meadow patch (haze)
 			inputs_changed = _set_input(state.set_inputs, base + 10 + VIEW_TEXTURES + i, _meadow_aerial_rid(i)) || inputs_changed
+		var air_rid := meadow_transmittance if meadow_transmittance.is_valid() && rd.texture_is_valid(meadow_transmittance) else _meadow_dummy(true) # Meadow patch (low-sun tint)
+		inputs_changed = _set_input(state.set_inputs, base + 14 + VIEW_TEXTURES, air_rid) || inputs_changed
 		for i in VIEW_TEXTURES:
 			view_textures[i] = buffers.get_texture_slice(BUFFERS_CONTEXT, VIEW_TEXTURE_NAMES[i], view, 0, 1, 1)
 			inputs_changed = _set_input(state.set_inputs, base + 9 + i, view_textures[i]) || inputs_changed
@@ -2843,6 +2871,7 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 					_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 17, [nearest_sampler, history_b]),
 					_uniform(RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER, 26, [lights_buffer]),
 					_uniform(RenderingDevice.UNIFORM_TYPE_IMAGE, 27, [raymarch_b_texture]),
+					_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 42, [lut_sampler, air_rid]), # Meadow patch (low-sun tint)
 				]
 				if cache_on: # Meadow patch (light grid)
 					raymarch_uniforms.append(_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 36, [lut_sampler, light_cache_texture]))

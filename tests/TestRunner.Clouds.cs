@@ -352,6 +352,41 @@ public partial class TestRunner
         }
     }
 
+    [Test("The cloud shadow map's next key lies where the last did: over an origin shift, and under the camera as the sun moves")]
+    private static void OriginShiftKeepsShadowKeys()
+    {
+        using Variant made = GD.Load<GDScript>("res://addons/SunshineClouds3/SunshineClouds3.gd").New(); // disposed here, as above
+        using var clouds = (Resource)made.AsGodotObject();
+        const float extent = 40000f;
+        static Transform3D Fresh(Vector3 toSun) => new Transform3D(Basis.LookingAt(-toSun, Vector3.Up), Vector3.Zero).AffineInverse();
+        Transform3D Next(Transform3D fresh, Transform3D last, Vector3 camera) => clouds.Call("carried_light_space", fresh, last, camera, extent).AsTransform3D();
+        static float Texels(Vector2 a, Vector2 b)
+        {
+            Vector2 d = a - b; // the map repeats
+            return new Vector2(d.X - Mathf.Round(d.X), d.Y - Mathf.Round(d.Y)).Length() * 512f;
+        }
+        var toSun = new Vector3(0.5f, 0.4f, -0.3f).Normalized();
+        Transform3D space = Fresh(toSun);
+        Check(Next(space, space, new Vector3(300f, 2f, 40f)) == space, "a still sun and no shift: the same space");
+        var ground = new Vector3(5300f, 12f, -2100f);
+        Vector2 at = CloudShadows.AddonUv(space, extent, ground);
+        // A long walk: 60 shifts one way, a key after each.
+        for (int i = 0; i < 60; i++)
+        {
+            var shift = new Vector3(1024f, 0f, -512f);
+            ground -= shift;
+            space = Next(Fresh(toSun), space.TranslatedLocal(shift), Vector3.Zero);
+            float off = Texels(CloudShadows.AddonUv(space, extent, ground), at);
+            Check(off < 0.02f, $"shift {i}: the same ground lies {off} texels off");
+        }
+        Check(Mathf.Abs(space.Origin.X) <= extent / 2f && Mathf.Abs(space.Origin.Y) <= extent / 2f, "the offset must stay within the map");
+        // The sun moves on by 0.3 degrees: the camera's place stays, wherever the shifts have led.
+        var camera = new Vector3(700f, 2f, -400f);
+        Transform3D turned = Next(Fresh(toSun.Rotated(Vector3.Up, 0.005f)), space, camera);
+        float moved = Texels(CloudShadows.AddonUv(turned, extent, camera), CloudShadows.AddonUv(space, extent, camera));
+        Check(moved < 0.02f, $"the sun moved: the map slid by {moved} texels under the camera");
+    }
+
     [Test("The clouds' history starts anew when the moon is set to new or full, not as a day runs")]
     private static void CloudHistoryLightJump()
     {

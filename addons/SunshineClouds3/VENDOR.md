@@ -85,7 +85,11 @@ Each is marked "Meadow patch" in the code.
   `add_origin_shift()` keeps the shift for it (`unapplied_noise_shift`) and
   moves the published shadow map's light space along
   (`meadow_shadow_world_to_light`), as the scene draws with the last map once
-  more before the new one. File: `SunshineClouds3.gd`. No cost.
+  more before the new one. The map's keys stay (`docs/visual/2026-12-23-small-faults/`):
+  `carried_light_space()` (new, static) gives the next key the light space of the last,
+  moved along (`shadow_world_to_light`), and with a moving sun holds it under the camera;
+  the Shadow buffer's matrices are written again at the shift.
+  File: `SunshineClouds3.gd`. No cost.
 - **Time freeze** (2026-12-22, `docs/perf/2026-12-22-time-freeze-fix/`; 2026-12-23,
   `docs/visual/2026-12-23-moon-age/`). With time stopped and nothing changed
   the resolve holds the history (negative frame weight). A change of the
@@ -109,9 +113,7 @@ Each is marked "Meadow patch" in the code.
   shadows, for the host's own lighting (`scripts/CloudShadows.cs`). The
   render thread records them where it updates the Shadow buffer
   (`meadow_shadow_*`, under `meadow_shadow_mutex`); `release()` empties the
-  wrapper first; an origin shift (`origin_shift` in the render callback)
-  sets `shadow_keys_ready = 0`, so the map, in scene coordinates, is
-  rendered anew (also fixes upstream's screen-space shadows after a shift).
+  wrapper first; for an origin shift see "Origin shift".
   File: `SunshineClouds3.gd`. No cost.
 - **Haze** (2026-12-21, rewritten 2026-12-23, `docs/visual/2026-12-23-haze-check/`). The resolve's
   `composite()` hazes the cloud light at the opacity-weighted cloud distance with `host_haze()`

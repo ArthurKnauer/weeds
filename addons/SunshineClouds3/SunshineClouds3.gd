@@ -605,6 +605,7 @@ var shadow_keys_ready := 0
 var shadow_age := 0
 var shadow_key_camera := Vector3.ZERO
 var shadow_key_sun := Vector3.ZERO
+var shadow_world_to_light := Transform3D() # Meadow patch (origin shift): the latest key's light space.
 var shadow_sets : Array[RID] = [RID(), RID(), RID()]
 var shadow_blend_set : RID
 
@@ -735,7 +736,7 @@ func add_origin_shift(shift : Vector3) -> void:
 	for state : ViewportState in viewport_states.values():
 		state.origin_shift += shift
 	origin_shift_mutex.unlock()
-	# The scene draws before the shadow map is rendered anew: until then the last map, in the old coordinates.
+	# The scene draws before the clouds render: its own shaders read the kept map in the new coordinates at once.
 	meadow_shadow_mutex.lock()
 	meadow_shadow_world_to_light = meadow_shadow_world_to_light.translated_local(shift)
 	meadow_shadow_mutex.unlock()
@@ -771,6 +772,16 @@ static func noise_wind_delta(offset : Vector3, prev_offset : Vector3, origin_shi
 	var delta := offset - prev_offset + origin_shift
 	var half_tile := tile * 0.5
 	return Vector3(wrapf(delta.x, -half_tile, half_tile), wrapf(delta.y, -half_tile, half_tile), wrapf(delta.z, -half_tile, half_tile))
+
+
+# Meadow patch (origin shift): the light space (world to light) of a shadow map key that follows one in the space last.
+# The keys blend texel by texel, so they must share it: the same place in the world keeps its texel across a
+# floating-origin shift (last is already moved along), and with a moving sun the ground at the pivot (the camera) does,
+# rather than that at a scene origin that jumps. The map repeats every extent, so the offset is kept inside one.
+static func carried_light_space(world_to_light : Transform3D, last : Transform3D, pivot : Vector3, extent : float) -> Transform3D:
+	var offset := last.origin if world_to_light.basis == last.basis else last * pivot - world_to_light.basis * pivot
+	var half_extent := extent * 0.5
+	return Transform3D(world_to_light.basis, Vector3(wrapf(offset.x, -half_extent, half_extent), wrapf(offset.y, -half_extent, half_extent), 0.0))
 
 
 # Meadow patch (history reset): the host changed the cloud pattern at once (a new seed): every viewport drops
@@ -2532,10 +2543,18 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		shadow_keys_ready = 0
 		light_cache_ready = false # Meadow patch (light grid)
 	if origin_shift != Vector3.ZERO:
-		# Meadow patch (meadow shadows): the shadow map is in the old scene coordinates; render it anew.
-		shadow_keys_ready = 0
-		if first_viewport: # Meadow patch (light grid)
-			_shift_light_cache(origin_shift)
+		if first_viewport:
+			# The shadow map's keys stay, only their light space moves: rendered anew, the map would jump from
+			# the blend between two keys, up to an interval behind, to the clouds as they are now.
+			shadow_world_to_light = shadow_world_to_light.translated_local(origin_shift)
+			shadow_key_camera -= origin_shift
+			shadow_camera -= origin_shift
+			_encode_mat4(shadow_bytes, 0, Projection(shadow_world_to_light.affine_inverse()))
+			_encode_mat4(shadow_bytes, 64, Projection(shadow_world_to_light))
+			rd.buffer_update(shadow_buffer, 0, SHADOW_BYTES, shadow_bytes)
+			if cloud_shadow_mode == SHADOW_MODE_PROJECTOR:
+				shadow_keys_ready = 0 # Its light space is the driver's.
+			_shift_light_cache(origin_shift) # Meadow patch (light grid)
 		state.prev_camera.origin -= origin_shift
 		var to_old := Projection(Transform3D(Basis(), origin_shift))
 		for i in state.prev_view_projections.size():
@@ -2758,6 +2777,9 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 						var reset := shadow_keys_ready == 0 \
 							|| cam_transform.origin.distance_to(shadow_key_camera) > shadow_extent * 0.25 \
 							|| to_sun.dot(shadow_key_sun) < 0.9998
+						if !reset && !projector_mode: # Meadow patch (origin shift)
+							world_to_light = carried_light_space(world_to_light, shadow_world_to_light, cam_transform.origin, shadow_extent)
+							light_to_world.origin = -(light_to_world.basis * world_to_light.origin) # Its basis stays exact.
 						render = shadows_active && !shadow_fading && (reset || shadow_age >= cloud_shadow_update_interval)
 						if render:
 							shadow_key = 1 - shadow_key
@@ -2793,6 +2815,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 						shadow_bytes.encode_float(172, screen_space_shadow_strength)
 						shadow_bytes.encode_float(176, cloud_shadow_edge_fade * extent * 0.5)
 						rd.buffer_update(shadow_buffer, 0, SHADOW_BYTES, shadow_bytes)
+						if !far_camera:
+							shadow_world_to_light = world_to_light
 						# Meadow patch (meadow shadows): the map's light space for the host's own shaders.
 						meadow_shadow_mutex.lock()
 						meadow_shadow_world_to_light = world_to_light

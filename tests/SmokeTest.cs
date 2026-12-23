@@ -603,13 +603,18 @@ public partial class SmokeTest : Node
     }
 
     /// <summary>The clouds' temporal history must follow an origin shift, along either axis, running and with time
-    /// stopped: seen from a standing player, the sky changes no more over the shift's frames than over any others.</summary>
+    /// stopped: seen from a standing player, the sky changes no more over the shift's frames than over any others. Under a sky
+    /// whose haze shows the clouds' shadow map: rendered anew at the shift, not carried along, it stepped by up to 0.7.</summary>
     private async Task CloudsAcrossOriginShifts()
     {
         const int Shift = 1024, Watched = 6;
         float rebase = _origin.RebaseDistance;
         Vector3 pitch = _player.Head!.Rotation;
         _origin.RebaseDistance = 1e6f; // the shifts here are the test's own
+        var clouds = _settings.GetParent().GetNode<Clouds>("Clouds").Volumetric3;
+        (int seed, Variant coverage) = (clouds.Seed, clouds.Get(VolumetricClouds3.CoverageKey));
+        clouds.Seed = 496;
+        clouds.Set(VolumetricClouds3.CoverageKey, 0.67f);
         _player.Head.Rotation = new Vector3(0.6f, 0f, 0f); // the sky fills the view
         _hud.Visible = false;
         var report = new List<string>();
@@ -654,6 +659,8 @@ public partial class SmokeTest : Node
             _hud.Visible = true;
             _player.Head.Rotation = pitch;
             _origin.RebaseDistance = rebase;
+            clouds.Seed = seed;
+            clouds.Set(VolumetricClouds3.CoverageKey, coverage);
         }
         Step($"clouds over origin shifts (+x -x +z -z, then with time stopped): worst frame difference {string.Join(", ", report)}, in brackets without a shift");
     }

@@ -309,7 +309,7 @@ against today's look, unit tests where there is logic.
   8. [x] **Octave warping** (each noise octave warps the next) for detail. *Done 2026-12-23 (same notes), on by default: frayed,
      billowy edges, +0.05 ms. F7, Clouds: layer, "fine edges (octave warp)"; 0 is the image without it.*
      Found on the way: the haze and the ground step by a few levels at an origin shift under some skies (seed 496), as the lagging
-     cloud shadow map is rendered anew; the smoke step `origin` fails there.
+     cloud shadow map is rendered anew; the smoke step `origin` fails there. *Fixed 2026-12-23 (`docs/visual/2026-12-23-small-faults/`).*
   9. [x] **Light shafts from the cloud-shadow map** *(Hillaire sky step 8)* (air between the clouds
      and the ground).
   10. [ ] **Speed, if needed:** empty-space probes with step-back; coarse-hit

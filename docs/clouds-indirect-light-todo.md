@@ -49,6 +49,9 @@ Fit and cost here were estimates from before steps 1 and 4 were built.
 
 ## Steps
 
+Steps 3 and 4 go on in `docs/clouds-realism-todo.md` (2026-12-23): the built grid looks much like a tone curve and stays
+off until the reference exists.
+
 1. [x] **Gentler fade:** part of step 4, not a step of its own. The bounced light there fades as
    1 / (1 + 0.11 tau). In the march it would follow the sun's path only, and lift the same shaded parts twice.
 2. [ ] **F7 strength for the long shadows**, to blend between the 2 km march and

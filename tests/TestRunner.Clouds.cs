@@ -179,6 +179,64 @@ public partial class TestRunner
         Check(Stale(Vector3.Zero, 5f) && Stale(new Vector3(0f, 0f, 20f * voxel), 0f), "a sun jump or a teleport rebakes at once");
     }
 
+    [Test("An origin shift is no wind to the clouds' reprojection: the driver's noise offsets give the wind's step alone")]
+    private static void OriginShiftIsNoWind()
+    {
+        var effect = GD.Load<GDScript>("res://addons/SunshineClouds3/SunshineClouds3.gd");
+        // The effect frees GPU resources as it goes, so every reference is disposed here, not on the finalizer's thread.
+        using Variant made = effect.New();
+        using var clouds = (Resource)made.AsGodotObject();
+        var driver = (Node)GD.Load<GDScript>("res://addons/SunshineClouds3/SunshineClouds3Driver.gd").New().AsGodotObject();
+        try
+        {
+            var layer = (Resource)clouds.Get("layers").AsGodotArray()[0];
+            layer.Set("evolution_wind_speed", 1f);
+            driver.Set("clouds_resource", made);
+            float scale = clouds.Get("cloud_scale").AsSingle(), tile = layer.Get("noise_scale").AsSingle() * scale;
+            var direction = new Vector3(0.6f, 0f, -0.8f);
+            foreach (float seconds in new[] { 0f, 1f / 60f })
+            {
+                Vector3 wind = direction * seconds * scale * layer.Get("base_wind_speed").AsSingle();
+                Vector3 origin = new(300f, 0f, -700f); // a seed's offset
+                foreach (Vector3 shift in new Vector3[] { new(0f, 0f, 0f), new(1024f, 0f, 0f), new(-1024f, 0f, 0f), new(0f, 0f, 1024f), new(0f, 0f, -1024f), new(256f, 0f, -100096f) })
+                {
+                    driver.Set("origin_offset", origin);
+                    driver.Call("_move_layers", direction, 0f);
+                    Vector3 before = layer.Get("noise_offset").AsVector3();
+                    origin -= shift;
+                    driver.Set("origin_offset", origin);
+                    driver.Call("_move_layers", direction, seconds);
+                    Vector3 delta = effect.Call("noise_wind_delta", layer.Get("noise_offset"), before, shift, tile).AsVector3();
+                    Check(delta.DistanceTo(wind) < 0.05f, $"shift {shift}, {seconds:0.000} s: the noise moved {wind} with the wind, the reprojection got {delta}");
+                }
+            }
+        }
+        finally
+        {
+            driver.Free();
+        }
+    }
+
+    [Test("An origin shift takes the cloud shadow map's light space along: the ground keeps its shadows until the next render")]
+    private static void OriginShiftKeepsCloudShadows()
+    {
+        using Variant made = GD.Load<GDScript>("res://addons/SunshineClouds3/SunshineClouds3.gd").New(); // disposed here, as above
+        using var clouds = (Resource)made.AsGodotObject();
+        const float extent = 40000f;
+        clouds.Set("meadow_shadow_extent", extent);
+        clouds.Set("meadow_shadow_world_to_light", new Transform3D(Basis.LookingAt(new Vector3(-0.5f, -0.4f, 0.3f), Vector3.Up), Vector3.Zero).AffineInverse());
+        var p = new Vector3(37f, 12f, -210f);
+        Vector2 Uv(Vector3 at) => CloudShadows.AddonUv(clouds.Get("meadow_shadow_world_to_light").AsTransform3D(), extent, at);
+        Vector2 before = Uv(p);
+        var moved = Vector3.Zero;
+        foreach (Vector3 shift in new Vector3[] { new(1024f, 0f, 0f), new(0f, 0f, -1024f), new(-256f, 0f, 2048f) })
+        {
+            clouds.Call("add_origin_shift", shift);
+            moved += shift;
+            Check(Uv(p - moved).DistanceTo(before) < 1e-5f, $"shifted by {moved}: the same ground reads {Uv(p - moved)}, was {before}");
+        }
+    }
+
     [Test("SunshineClouds3's ambient is our sky's light in scene units")]
     private static void Volumetric3AmbientFromSky()
     {

@@ -719,12 +719,27 @@ var next_shader_check := 0
 # Meadow patch (origin shift): the host's floating origin moved the scene by -shift (main thread);
 # every viewport's history is moved along on its next render, so the shift is no camera cut.
 var origin_shift_mutex := Mutex.new()
+var unapplied_noise_shift := Vector3.ZERO # Shifts in the layers' noise offsets but not yet in their prev_noise_offset.
 
 func add_origin_shift(shift : Vector3) -> void:
 	origin_shift_mutex.lock()
+	unapplied_noise_shift += shift
 	for state : ViewportState in viewport_states.values():
 		state.origin_shift += shift
 	origin_shift_mutex.unlock()
+	# The scene draws before the shadow map is rendered anew: until then the last map, in the old coordinates.
+	meadow_shadow_mutex.lock()
+	meadow_shadow_world_to_light = meadow_shadow_world_to_light.translated_local(shift)
+	meadow_shadow_mutex.unlock()
+
+
+# Meadow patch (origin shift): how far the wind moved the base noise since the last frame, for the reprojection. The
+# offsets are scene positions, so a floating-origin shift moves them by -origin_shift; that is no wind, and
+# prev_view_projections already carry it (counted here too, the history was read a whole shift away and tore).
+static func noise_wind_delta(offset : Vector3, prev_offset : Vector3, origin_shift : Vector3, tile : float) -> Vector3:
+	var delta := offset - prev_offset + origin_shift
+	var half_tile := tile * 0.5
+	return Vector3(wrapf(delta.x, -half_tile, half_tile), wrapf(delta.y, -half_tile, half_tile), wrapf(delta.z, -half_tile, half_tile))
 
 
 # Meadow patch (history reset): the host changed the cloud pattern at once (a new seed): every viewport drops
@@ -2271,13 +2286,15 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 	# Layers, once a frame (wind delta is since the last frame). Sizes are times cloud_scale and extinction
 	# over it; noise offsets are already world positions (the driver scales the wind).
 	if first_viewport:
+		# Meadow patch (origin shift): the offsets moved along with the scene since the last frame drawn.
+		origin_shift_mutex.lock()
+		var noise_origin_shift := unapplied_noise_shift
+		unapplied_noise_shift = Vector3.ZERO
+		origin_shift_mutex.unlock()
 		for i in layer_count:
 			var layer := frame_layers[i]
 			var offset := i * LAYER_BYTES
-			var half_tile := layer.noise_scale * cloud_scale * 0.5
-			var wind_delta := layer.noise_offset - layer.prev_noise_offset
-			wind_delta = Vector3(wrapf(wind_delta.x, -half_tile, half_tile), wrapf(wind_delta.y, -half_tile, half_tile),
-				wrapf(wind_delta.z, -half_tile, half_tile))
+			var wind_delta := noise_wind_delta(layer.noise_offset, layer.prev_noise_offset, noise_origin_shift, layer.noise_scale * cloud_scale)
 			layer.prev_noise_offset = layer.noise_offset
 			_encode_vec4(layers_bytes, offset, layer.noise_offset, layer.noise_scale * cloud_scale)
 			_encode_vec4(layers_bytes, offset + 16, layer.detail_noise_offset, layer.detail_noise_scale * cloud_scale)

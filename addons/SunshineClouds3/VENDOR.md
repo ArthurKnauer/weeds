@@ -77,6 +77,15 @@ Each is marked "Meadow patch" in the code.
   Accumulation, `_pipeline()` takes a fourth constant, `resolve_pipelines` 32).
   Off = upstream. +0.03 ms. Reprojection at the opacity-weighted cloud
   distance is upstream's already.
+- **Origin shift** (2026-12-23, `docs/visual/2026-12-23-origin-shift-clouds/`).
+  A floating-origin shift is no wind: `noise_wind_delta()` (new, static) adds
+  the shift back to the base noise's step, which the driver's `origin_offset`
+  moves too; `prev_view_projections` already carry it. Counted twice, the
+  history was read a whole shift away and the clouds tore for over 20 frames.
+  `add_origin_shift()` keeps the shift for it (`unapplied_noise_shift`) and
+  moves the published shadow map's light space along
+  (`meadow_shadow_world_to_light`), as the scene draws with the last map once
+  more before the new one. File: `SunshineClouds3.gd`. No cost.
 - **Interlace weight** (same notes). `max_interlaced_weight` (0.2) caps
   `current_frame_weight × interlace`, the weight of a freshly traced texel,
   by encoding `min(current_frame_weight, max_interlaced_weight / interlace)`

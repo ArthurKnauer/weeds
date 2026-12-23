@@ -467,6 +467,63 @@ public partial class SmokeTest : Node
         Check(Mathf.Abs(_player.GlobalPosition.Z) < _origin.RebaseDistance, "player must be near the scene origin after the shift");
         Step($"origin shift while walking: offset {WorldOrigin.Offset}, top speed {worst:0.0} m/s, grounded throughout");
         await Seconds(1.0); // come to rest before teleporting
+        await CloudsAcrossOriginShifts();
+    }
+
+    /// <summary>The clouds' temporal history must follow an origin shift, along either axis, running and with time
+    /// stopped: seen from a standing player, the sky changes no more over the shift's frames than over any others.</summary>
+    private async Task CloudsAcrossOriginShifts()
+    {
+        const int Shift = 1024, Watched = 6;
+        float rebase = _origin.RebaseDistance;
+        Vector3 pitch = _player.Head!.Rotation;
+        _origin.RebaseDistance = 1e6f; // the shifts here are the test's own
+        _player.Head.Rotation = new Vector3(0.6f, 0f, 0f); // the sky fills the view
+        _hud.Visible = false;
+        var report = new List<string>();
+        async Task<float> Worst()
+        {
+            float worst = 0f;
+            Image last = Frame();
+            for (int i = 0; i < Watched; i++)
+            {
+                await Frames(1);
+                Image now = Frame();
+                worst = Mathf.Max(worst, FrameDifference(last, now));
+                last = now;
+            }
+            return worst;
+        }
+        try
+        {
+            foreach (bool stopped in new[] { false, true })
+            {
+                if (stopped)
+                    await Tap(InputActions.ToggleTimeFreeze);
+                await Frames(64); // the history settles
+                foreach (var shift in new Vector2I[] { new(Shift, 0), new(-Shift, 0), new(0, Shift), new(0, -Shift) })
+                {
+                    float usual = await Worst();
+                    // process_frame comes before the nodes' _Process, as FloatingOrigin does before the clouds.
+                    Image before = Frame();
+                    WorldOrigin.Shift(shift);
+                    await Frames(1);
+                    float over = Mathf.Max(FrameDifference(before, Frame()), await Worst());
+                    report.Add($"{over:0.00} ({usual:0.00})");
+                    Check(over < usual + 0.5f, $"the clouds tear over an origin shift by {shift}{(stopped ? " with time stopped" : "")}: frame difference {over:0.00}, {usual:0.00} without one");
+                    await Frames(32);
+                }
+            }
+        }
+        finally
+        {
+            if (GameTime.Frozen)
+                await Tap(InputActions.ToggleTimeFreeze);
+            _hud.Visible = true;
+            _player.Head.Rotation = pitch;
+            _origin.RebaseDistance = rebase;
+        }
+        Step($"clouds over origin shifts (+x -x +z -z, then with time stopped): worst frame difference {string.Join(", ", report)}, in brackets without a shift");
     }
 
     private async Task Teleports()

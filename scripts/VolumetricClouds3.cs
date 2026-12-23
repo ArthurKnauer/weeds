@@ -25,7 +25,7 @@ namespace Meadow;
 /// first layer (<c>layer.</c>, <c>CloudLayer.gd</c>), the sun's cloud settings
 /// (<c>light.</c>, <c>CloudDirectionalLightSettings.gd</c>) or the driver
 /// (<c>driver.</c>), or ours (<c>meadow.</c>: <c>sky_ambient</c>, <c>ambient_scale</c>,
-/// <c>sun_color</c>, see <see cref="SetOurs"/>). Values are numbers, true / false or #rrggbb colours.
+/// <c>sun_color</c>, <c>low_sun_tint</c>, <c>droplet_diameter</c>, …, see <see cref="SetOurs"/>). Values are numbers, true / false or #rrggbb colours.
 /// </summary>
 public sealed class VolumetricClouds3
 {
@@ -176,6 +176,22 @@ public sealed class VolumetricClouds3
     public float LowSunTint { get => _lowSunTint; set => _lowSunTint = Mathf.Clamp(value, 0f, 1f); }
     private float _lowSunTint = 1f;
 
+    /// <summary>The cloud droplets' diameter in µm (<c>meadow.droplet_diameter</c>), which shapes how they scatter the direct
+    /// sun (<see cref="CloudLight.DropletFit"/>, 5 to 50; real clouds about 10 to 30). 0, the default: the lobes tuned by
+    /// eye (the addon's scattering orders).</summary>
+    public float DropletDiameter
+    {
+        get => _dropletDiameter;
+        set
+        {
+            _dropletDiameter = Mathf.Clamp(value, 0f, CloudLight.MaxDroplet);
+            ApplyDroplet();
+        }
+    }
+    private float _dropletDiameter;
+    private void ApplyDroplet() => _effect?.Set(MeadowDroplet, _dropletDiameter > 0f ? CloudLight.DropletFit(_dropletDiameter) : Vector4.Zero);
+    private static readonly StringName MeadowDroplet = "meadow_droplet";
+
     /// <summary>Cloud shadows on the meadow (<c>meadow.shadows</c>, the settings menu): the clouds'
     /// shadow map dims the sun term of the terrain, grass and flowers (<see cref="CloudShadows"/>),
     /// and the addon's screen-space shadows are off. Off: the addon's screen-space shadows.</summary>
@@ -287,7 +303,8 @@ public sealed class VolumetricClouds3
             case "seed": Seed = value.AsInt32(); break;
             case "evolution": Evolution = value.AsBool(); break;
             case "low_sun_tint": LowSunTint = value.AsSingle(); break;
-            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace, curvature, seed, evolution, low_sun_tint)."); break;
+            case "droplet_diameter": DropletDiameter = value.AsSingle(); break;
+            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, shadows, turn_interlace, curvature, seed, evolution, low_sun_tint, droplet_diameter)."); break;
         }
     }
 
@@ -295,7 +312,7 @@ public sealed class VolumetricClouds3
     private static readonly Dictionary<string, Variant> OurSettingDefaults = new()
     {
         ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = 8f, ["shadows"] = true,
-        ["turn_interlace"] = 0, ["curvature"] = true, ["seed"] = 0, ["evolution"] = true, ["low_sun_tint"] = 1f,
+        ["turn_interlace"] = 0, ["curvature"] = true, ["seed"] = 0, ["evolution"] = true, ["low_sun_tint"] = 1f, ["droplet_diameter"] = 0f,
     };
 
     /// <summary>A setting's current value, by key as in <see cref="Set"/>: as set, else its default.</summary>
@@ -314,6 +331,7 @@ public sealed class VolumetricClouds3
                 "seed" => Seed,
                 "evolution" => Evolution,
                 "low_sun_tint" => LowSunTint,
+                "droplet_diameter" => DropletDiameter,
                 _ => default,
             };
         return _settings.TryGetValue(key, out Variant value) ? value : Default(key);
@@ -600,6 +618,7 @@ public sealed class VolumetricClouds3
             Apply(key, value);
         ApplyScreenSpaceShadows();
         _effect.Set(CurvatureName, _curvature);
+        ApplyDroplet();
 
         camera.Compositor ??= new Compositor();
         camera.Compositor.CompositorEffects = new Godot.Collections.Array<CompositorEffect>(camera.Compositor.CompositorEffects) { _effect };

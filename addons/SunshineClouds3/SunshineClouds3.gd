@@ -143,6 +143,9 @@ var meadow_exposure := 1.0
 ## meadow_transmittance, the host's transmittance LUT (Bruneton's mapping, its shaders/atmosphere_maths.gdshaderinc).
 var meadow_low_sun := PackedFloat32Array()
 var meadow_transmittance := RID()
+## Meadow patch (droplet phase): Params' droplet, the phase function of the clouds' droplets (g_HG, g_D, alpha, w_D).
+## Zero = off: the lobes above.
+var meadow_droplet := Vector4.ZERO
 var low_sun_radiance := Vector4.ZERO # as Params' low_sun; under lights_mutex
 @export_subgroup("Fallback Light")
 ## Fallback is just what's used when no lights are assigned to the driver.
@@ -2581,6 +2584,7 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		var aerial_on := _meadow_aerial_valid()
 		for i in 32:
 			params_bytes.encode_float((640 if i < 24 else 512 - 96) + i * 4, meadow_aerial[i] if aerial_on else 0.0)
+		_encode_vec4(params_bytes, 560, Vector3(meadow_droplet.x, meadow_droplet.y, meadow_droplet.z), meadow_droplet.w) # Meadow patch (droplet phase)
 		params_bytes.encode_float(732, meadow_exposure) # Meadow patch (exposure): aerial_extinction.w.
 		# Meadow patch (time freeze): with time stopped (engine time scale 0) and nothing changed since the last frame
 		# (camera, lights, layers, settings) nor within FROZEN_SETTLE_FRAMES, the resolve keeps the history as it is (a negative frame weight) instead of

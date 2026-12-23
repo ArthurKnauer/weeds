@@ -193,3 +193,8 @@ Each is marked "Meadow patch" in the code.
   off = upstream. The clouds may so be lit by the sun after the ground's light went to the moon; the shadow map keeps the
   scene's light. Params `low_sun` (544), raymarch binding 42, `SET_INPUT_COUNT` + 1. The skybox pass is without it.
   Files: `Compute/SunshineClouds3Raymarch.glsl`, `Compute/SunshineClouds3Common.glslinc`, `SunshineClouds3.gd`. +0.03 ms.
+- **Droplet phase** (2026-12-23, `docs/visual/2026-12-23-cloud-phase/`). With `meadow_droplet` set (Params `droplet`,
+  560; zero, the default = off) the direct lights' single scattering is Jendersie and d'Eon's 2023 fit
+  (`cloud_droplet_phase()` in the host's `shaders/cloud_light.gdshaderinc`) instead of the three lobes and upstream's
+  primary lobe, and the backlit glow loses its silver lobe (`scattering_phases()`, `direct_phase()`). Files:
+  `Compute/SunshineClouds3Raymarch.glsl`, `Compute/SunshineClouds3Common.glslinc`, `SunshineClouds3.gd`. No cost.

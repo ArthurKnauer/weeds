@@ -92,7 +92,53 @@ public partial class TestRunner
         }
     }
 
-    [Test("F7: the clouds' low-sun tint is on by default, saved when changed, and off leaves the clouds the one colour")]
+    [Test("The droplets' phase function: 1 over the sphere, forward, sharper for larger droplets, the paper's fit, and the shader agrees")]
+    private async Task DropletPhase()
+    {
+        // The paper's equations 4 to 7 worked out apart from the code (Python, double precision) at 20 µm.
+        Vector4 at20 = CloudLight.DropletFit(20f), paper = new(0.9946100f, 0.5937906f, 27.1136937f, 0.4981595f);
+        Check((at20 - paper).Abs() is var e && e.X < 1e-5f && e.Y < 1e-5f && e.Z < 1e-3f && e.W < 1e-5f, $"20 µm: {at20}, the paper's {paper}");
+        Check(CloudLight.DropletFit(1f) == CloudLight.DropletFit(5f) && CloudLight.DropletFit(90f) == CloudLight.DropletFit(50f), "held in the fit's range");
+        float[] diameters = Enumerable.Range(0, Grid).Select(i => 5f + i * 45f / (Grid - 1)).ToArray();
+        double lastForward = 0;
+        foreach (float d in diameters)
+        {
+            Vector4 fit = CloudLight.DropletFit(d);
+            // Over the angle in steps dense at the peak (theta = pi t^3), midpoint rule.
+            const int steps = 20000;
+            double sum = 0, cosine = 0;
+            for (int i = 0; i < steps; i++)
+            {
+                double t = (i + 0.5) / steps, theta = Math.PI * t * t * t;
+                double weight = CloudLight.DropletPhase(Math.Cos(theta), fit) * 2 * Math.PI * Math.Sin(theta) * 3 * Math.PI * t * t / steps;
+                sum += weight;
+                cosine += weight * Math.Cos(theta);
+            }
+            Check(Math.Abs(sum - 1) < 1e-3, $"{d} µm: integrates to {sum}");
+            Check(cosine is > 0.7 and < 0.95, $"{d} µm: mean cosine {cosine}");
+            double forward = CloudLight.DropletPhase(1, fit);
+            Check(forward > lastForward, $"{d} µm: the forward peak must grow with the droplets");
+            lastForward = forward;
+        }
+        float[] cosines = Enumerable.Range(0, Grid).Select(i => Mathf.Cos(Mathf.Pi * Mathf.Pow(i / (Grid - 1f), 3f))).ToArray();
+        Vector4[] fits = diameters.Select(CloudLight.DropletFit).ToArray();
+        await GpuFloatGrid("res://tests/cloud_light_parity.gdshader", new Action<ShaderMaterial>[] { m =>
+        {
+            m.SetShaderParameter("phase", true);
+            m.SetShaderParameter("sines", cosines);
+            m.SetShaderParameter("droplets", fits);
+        } }, (_, values) =>
+        {
+            for (int y = 0; y < Grid; y++)
+                for (int x = 0; x < Grid; x++)
+                {
+                    double expected = CloudLight.DropletPhase(cosines[x], fits[y]);
+                    Check(Math.Abs(values[y * Grid + x] / expected - 1) < 2e-3, $"{diameters[y]} µm, cos {cosines[x]}: shader {values[y * Grid + x]}, C# {expected}");
+                }
+        });
+    }
+
+    [Test("F7: the clouds' low-sun tint is on and the droplet phase off by default, both reach the clouds and are saved")]
     private async Task CloudLightRows()
     {
         Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
@@ -110,7 +156,12 @@ public partial class TestRunner
             state.Set(tint, 0.0);
             await NextFrame();
             Check(effect.Get("meadow_low_sun").AsFloat32Array().Length == 0, "0 switches it off");
-            Check(state.ChangedValues().EncodeToText().Contains(tint), "saved with the tuned values");
+            const string droplet = "clouds3:meadow.droplet_diameter";
+            Check(GameTuningSpec().PlacedPaths.Contains(droplet) && state.Value(droplet).AsSingle() == 0f && effect.Get("meadow_droplet").AsVector4() == Vector4.Zero, "a row for the droplets, off");
+            state.Set(droplet, 20.0);
+            Check(effect.Get("meadow_droplet").AsVector4() == CloudLight.DropletFit(20f), "the clouds take the droplets");
+            string saved = state.ChangedValues().EncodeToText();
+            Check(saved.Contains(tint) && saved.Contains(droplet), "saved with the tuned values");
         }
         finally
         {

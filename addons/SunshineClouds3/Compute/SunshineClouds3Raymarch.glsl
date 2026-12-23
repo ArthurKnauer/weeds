@@ -31,6 +31,9 @@ VERSION_DEFINES
 #define CLOUD_SHADOWS
 #endif
 #include "SunshineClouds3Common.glslinc"
+// Meadow patch (low-sun tint, droplet phase): the host's maths of the light on a cloud, plain GLSL.
+#include "../../../shaders/atmosphere_maths.gdshaderinc"
+#include "../../../shaders/cloud_light.gdshaderinc"
 
 layout(constant_id = 0) const uint LAYER_COUNT_U = 1u;
 #define LAYER_COUNT int(LAYER_COUNT_U)
@@ -313,7 +316,19 @@ vec4 scattering_phases(float cos_angle) {
 	float single = 0.38 * min(henyey_greenstein(cos_angle, 0.83), 4.85) + 0.36 * henyey_greenstein(cos_angle, 0.44)
 			+ 0.26 * henyey_greenstein(cos_angle, -0.33);
 	float second = mix(1.0 / (4.0 * 3.14159265359), henyey_greenstein(cos_angle, 0.3), 0.61);
-	return vec4(single, second, 0.06 * henyey_greenstein(cos_angle, 0.85), 0.5 * henyey_greenstein(cos_angle, 0.9));
+	vec4 phases = vec4(single, second, 0.06 * henyey_greenstein(cos_angle, 0.85), 0.5 * henyey_greenstein(cos_angle, 0.9));
+	// Meadow patch (droplet phase): single scattering as droplets do it. Its forward peak is the silver lining, so the
+	// glow's silver lobe goes; the glow through thick cloud is light scattered many times, and stays.
+	if (params.droplet.w > 0.0) {
+		phases.x = cloud_droplet_phase(cos_angle, params.droplet);
+		phases.w = 0.0;
+	}
+	return phases;
+}
+
+// Meadow patch (droplet phase): upstream's phase of the direct light, or the droplets'.
+float direct_phase(float cos_angle) {
+	return params.droplet.w > 0.0 ? cloud_droplet_phase(cos_angle, params.droplet) : henyey_greenstein(cos_angle, params.primary_phase_g);
 }
 
 float upstream_ms(float attenuated_light, float ms_shape, float primary, float secondary) {
@@ -511,9 +526,7 @@ layout(set = 0, binding = 36) uniform sampler3D light_cache_texture;
 #include "atmosphere/AtmosphereFunctions.glslinc"
 layout(set = 0, binding = 10) uniform sampler2D transmittance_texture;
 
-// Meadow patch (low-sun tint): the host's air (its transmittance LUT) and its maths, plain GLSL.
-#include "../../../shaders/atmosphere_maths.gdshaderinc"
-#include "../../../shaders/cloud_light.gdshaderinc"
+// Meadow patch (low-sun tint): the host's air, its transmittance LUT.
 layout(set = 0, binding = 42) uniform sampler2D host_transmittance_texture;
 
 // Meadow patch (low-sun tint): the first directional light's radiance at p: the one colour the host gives the whole layer
@@ -616,7 +629,7 @@ void main() {
 	vec4 order_phases[MAX_DIRECTIONAL_LIGHTS]; // Meadow patch (scattering orders)
 	for (int i = 0; i < lights.directional_count; i++) {
 		float cos_angle = dot(ray_direction, lights.directional[i * 2].xyz);
-		primary_phase[i] = henyey_greenstein(cos_angle, params.primary_phase_g);
+		primary_phase[i] = direct_phase(cos_angle);
 		secondary_phase[i] = henyey_greenstein(cos_angle, params.secondary_phase_g);
 		order_phases[i] = scattering_phases(cos_angle);
 	}
@@ -924,7 +937,7 @@ float skybox_clouds(vec3 ray_origin, vec3 direction, float jitter, out vec3 clou
 	vec4 order_phases[MAX_DIRECTIONAL_LIGHTS]; // Meadow patch (scattering orders)
 	for (int i = 0; i < lights.directional_count; i++) {
 		float cos_angle = dot(direction, lights.directional[i * 2].xyz);
-		primary_phase[i] = henyey_greenstein(cos_angle, params.primary_phase_g);
+		primary_phase[i] = direct_phase(cos_angle);
 		secondary_phase[i] = henyey_greenstein(cos_angle, params.secondary_phase_g);
 		order_phases[i] = scattering_phases(cos_angle);
 	}

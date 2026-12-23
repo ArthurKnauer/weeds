@@ -21,6 +21,33 @@ public static class CloudLight
         return Atmosphere.SunAtGround(air, new Vector3(Mathf.Sqrt(1f - mu * mu), mu, 0f), heightKm) / Atmosphere.W;
     }
 
+    /// <summary>The smallest and largest droplets (µm) <see cref="DropletFit"/> holds for.</summary>
+    public const float MinDroplet = 5f, MaxDroplet = 50f;
+
+    /// <summary>The parameters of the droplets' phase function for a diameter (µm, held in 5..50): x g_HG, y g_D, z α,
+    /// w w_D. Jendersie and d'Eon, "An Approximate Mie Scattering Function for Fog and Cloud Rendering", SIGGRAPH 2023
+    /// Talks, equations 4 to 7 (https://doi.org/10.1145/3587421.3595409).</summary>
+    public static Vector4 DropletFit(float diameter)
+    {
+        float d = Mathf.Clamp(diameter, MinDroplet, MaxDroplet);
+        return new Vector4(
+            Mathf.Exp(-0.0990567f / (d - 1.67154f)),
+            Mathf.Exp(-2.20679f / (d + 3.91029f) - 0.428934f),
+            Mathf.Exp(3.62489f - 8.29288f / (d + 5.52825f)),
+            Mathf.Exp(-0.599085f / (d - 0.641583f) - 0.665888f));
+    }
+
+    /// <summary>cloud_light's <c>cloud_droplet_phase()</c>: a blend of Henyey-Greenstein and Draine (equation 3).</summary>
+    public static double DropletPhase(double cosTheta, Vector4 fit)
+    {
+        static double Draine(double u, double g, double alpha)
+        {
+            double denom = (1 - g) * (1 - g) + 2 * g * (1 - u);
+            return (1 - g * g) * (1 + alpha * u * u) / (4 * System.Math.PI * denom * System.Math.Sqrt(denom) * (1 + alpha * (1 + 2 * g * g) / 3));
+        }
+        return (1 - fit.W) * Draine(cosTheta, fit.X, 0) + fit.W * Draine(cosTheta, fit.Y, fit.Z);
+    }
+
     /// <summary>The body that lights the clouds: toward it, and its light above the air (colour × energy, before the
     /// exposure). The sun until its last light on the tops of the farthest clouds is weaker than the moon's: later than on
     /// the ground, so the switch falls where neither shows against the twilight.</summary>

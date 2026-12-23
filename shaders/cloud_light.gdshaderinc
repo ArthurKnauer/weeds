@@ -17,4 +17,19 @@ vec3 cloud_sunlight(sampler2D transmittance, float height, float mu) {
 	return textureLod(transmittance, atmo_transmittance_uv(r, max(mu, horizon)), 0.0).rgb * disk;
 }
 
+// Draine's phase function (2003): Henyey-Greenstein at alpha 0. 1 + g^2 - 2 g u as (1 - g)^2 + 2 g (1 - u), which keeps
+// its digits at the forward peak.
+float cloud_draine_phase(float cos_theta, float g, float alpha) {
+	float denom = (1.0 - g) * (1.0 - g) + 2.0 * g * max(1.0 - cos_theta, 0.0);
+	return (1.0 - g * g) * (1.0 + alpha * cos_theta * cos_theta)
+			/ (4.0 * ATMO_PI * denom * sqrt(denom) * (1.0 + alpha * (1.0 + 2.0 * g * g) / 3.0));
+}
+
+// The phase function of cloud droplets: Jendersie and d'Eon, "An Approximate Mie Scattering Function for Fog and Cloud
+// Rendering", SIGGRAPH 2023 Talks (https://doi.org/10.1145/3587421.3595409), equation 3. droplet: x = g_HG, y = g_D,
+// z = alpha, w = w_D for the droplets' diameter (CloudLight.DropletFit). Integrates to 1 over the sphere.
+float cloud_droplet_phase(float cos_theta, vec4 droplet) {
+	return mix(cloud_draine_phase(cos_theta, droplet.x, 0.0), cloud_draine_phase(cos_theta, droplet.y, droplet.z), droplet.w);
+}
+
 #endif

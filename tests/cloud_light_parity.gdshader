@@ -10,10 +10,15 @@ uniform float grid_size;
 uniform sampler2D transmittance : filter_linear, repeat_disable;
 uniform float sines[96]; // columns: the light's cos(zenith)
 uniform float heights[32]; // rows / 3: km, times the channels
+uniform vec4 droplets[96]; // rows, instead of the above when phase is set
+uniform bool phase = false;
 
 void fragment() {
 	ivec2 cell = ivec2(floor(UV * grid_size));
 	float value = cloud_sunlight(transmittance, heights[cell.y / 3], sines[cell.x])[cell.y % 3];
+	if (phase) {
+		value = cloud_droplet_phase(sines[cell.x], droplets[cell.y]);
+	}
 	uint bits = floatBitsToUint(value);
 	COLOR = vec4(
 			float(bits & 255u),

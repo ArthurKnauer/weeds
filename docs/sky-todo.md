@@ -475,8 +475,10 @@ against today's look, unit tests where there is logic.
 - [ ] **Look test: diffusion img2img on volumetric screenshots** (offline,
   Python, e.g. SD-Turbo) before any engine work on an asynchronous
   generated sky.
-- [ ] **Cloud phase function**: if we march clouds or fog ourselves, use
-  Jendersie & d'Eon 2023 (HG + Draine) instead of plain HG.
+- [x] **Cloud phase function**: Jendersie & d'Eon 2023 (HG + Draine) instead of plain HG. *Built 2026-12-23
+  (`docs/visual/2026-12-23-cloud-phase/`), off by default: F7, Clouds: look, "droplet size", or
+  `--volumetric3=meadow.droplet_diameter=20`. Clouds beside and opposite the sun get darker, undersides too; it wants the
+  postponed indirect light first. No cost. Open: the user decides on the default.*
 
 - [ ] **Postponed (user, 2026-12-22): indirect light in the clouds**, needed before
   the long sun path can be the default: `docs/clouds-indirect-light-todo.md`.

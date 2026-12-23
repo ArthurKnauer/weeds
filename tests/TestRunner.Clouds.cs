@@ -130,7 +130,7 @@ public partial class TestRunner
             Check(FileAccess.GetFileAsString(file).Contains("aerial_lookup("), $"{file} must call aerial_lookup()");
         Check(FileAccess.GetFileAsString("res://shaders/haze.gdshaderinc").Contains("aerial_perspective_rgb("), "haze.gdshaderinc must write the aerial perspective");
         // Params: the sky's two vec4s at 512, the light grid's two at 608, the froxels' matrix and two vec4s at 640, the buffer 736 bytes.
-        Check(common.Contains("vec4 aerial_sun; // 512") && common.Contains("vec4 aerial_moon; // 528") && common.Contains("vec4 low_sun; // 544")
+        Check(common.Contains("vec4 aerial_sun; // 512") && common.Contains("vec4 aerial_moon; // 528") && common.Contains("vec4 low_sun; // 544") && common.Contains("vec4 droplet; // 560")
             && common.Contains("vec4 light_cache_origin; // 608") && common.Contains("mat4 aerial_view_proj; // 640")
             && common.Contains("vec4 aerial_extinction; // 720") && addon.Contains("const PARAMS_BYTES := 736"),
             "the haze's Params layout changed: update SunshineClouds3.gd and VolumetricClouds3.SetAerial");

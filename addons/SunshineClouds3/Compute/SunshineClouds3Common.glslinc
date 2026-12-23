@@ -86,7 +86,7 @@ layout(set = 0, binding = 3, std140) uniform Params {
 // Must match SunshineClouds3.gd's MAX_LAYERS.
 #define MAX_LAYERS 8
 
-// std140, 208 bytes (Meadow patch (evolution, shapes): was 112), written every frame by SunshineClouds3.gd at the offsets noted here.
+// std140, 224 bytes (Meadow patch (evolution, shapes): was 112), written every frame by SunshineClouds3.gd at the offsets noted here.
 struct CloudLayer {
 	vec3 noise_offset; // 0
 	float noise_scale; // 12
@@ -118,6 +118,9 @@ struct CloudLayer {
 	vec4 shape; // 144
 	// Meadow patch (no repeat): world -> base noise texture coordinates, tilted: rows of the matrix (1/m), w = offset. For shape.w > 0.
 	vec4 noise_rows[3]; // 160
+	// Meadow patch (clusters): x = how much two octaves below the coverage noise reshape the coverage (0 = off, upstream), yz = their
+	// tiles (m).
+	vec4 clusters; // 208
 };
 
 layout(set = 0, binding = 15, std140) uniform Layers {

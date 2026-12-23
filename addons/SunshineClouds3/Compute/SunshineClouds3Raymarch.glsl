@@ -37,11 +37,12 @@ VERSION_DEFINES
 
 layout(constant_id = 0) const uint LAYER_COUNT_U = 1u;
 #define LAYER_COUNT int(LAYER_COUNT_U)
-// Meadow patch (shapes): which shapes any layer may use, bit 0 = no repeat, bit 1 = octave warp. Only the view raymarch's pipelines leave unused
+// Meadow patch (shapes): which shapes any layer may use, bit 0 = no repeat, bit 1 = octave warp, bit 2 = clusters. Only the view raymarch's pipelines leave unused
 // ones out (as runtime branches they cost 0.04 ms while off); all others keep the default, where the layers' values decide.
-layout(constant_id = 2) const uint SHAPES_U = 3u;
+layout(constant_id = 2) const uint SHAPES_U = 7u;
 #define SHAPE_NO_REPEAT ((SHAPES_U & 1u) != 0u)
 #define SHAPE_OCTAVE_WARP ((SHAPES_U & 2u) != 0u)
+#define SHAPE_CLUSTERS ((SHAPES_U & 4u) != 0u)
 // Meadow patch (adaptive step), docs/perf/2026-12-21-clouds3-adaptive-step/: the in-cloud step grows by
 // ADAPTIVE_STEP_OPACITY x the opacity in front, to at most ADAPTIVE_STEP_MAX times (Tailfin: 0.92, 2.85x), and a view
 // ray stops at OPAQUE_EXIT opacity (Tailfin 0.981, upstream 0.995). Tuned against stills (low-sun rims included)
@@ -249,6 +250,18 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 			float second = textureLod(coverage_texture, r / layer.evolution_coverage.z, 0.0).r;
 			coverage_noise = COVERAGE_MEAN + ((coverage_noise - COVERAGE_MEAN) + evolution * (second - COVERAGE_MEAN))
 					* inversesqrt(1.0 + evolution * evolution);
+		}
+		// Meadow patch (clusters): two octaves below, the same noise on tiles about 2 and 4 times as large, each turned its own way:
+		// the clouds gather in groups with wide gaps between. They ride with the base noise in the frame that never wraps.
+		// Normalised as above: cloud_coverage still means the same share of the sky.
+		if (SHAPE_CLUSTERS && layer.clusters.x > 0.0) {
+			vec2 q = p.xz - layer.shape.xy;
+			vec2 low = vec2(q.x * 0.34202 - q.y * 0.93969, q.x * 0.93969 + q.y * 0.34202);
+			vec2 lowest = vec2(-q.x - q.y, q.x - q.y) * 0.70711;
+			float octaves = textureLod(coverage_texture, low / layer.clusters.y + vec2(0.13, 0.46), 0.0).r
+					+ textureLod(coverage_texture, lowest / layer.clusters.z + vec2(0.69, 0.18), 0.0).r - 2.0 * COVERAGE_MEAN;
+			coverage_noise = COVERAGE_MEAN + (coverage_noise - COVERAGE_MEAN + layer.clusters.x * octaves)
+					* inversesqrt(1.0 + 2.0 * layer.clusters.x * layer.clusters.x);
 		}
 		coverage = mix(clamp(coverage_noise + 2.0 * layer.cloud_coverage - 1.0, 0.0, 1.0), layer.cloud_coverage, layer.coverage_noise_strength);
 	}

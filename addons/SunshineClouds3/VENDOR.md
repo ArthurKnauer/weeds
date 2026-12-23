@@ -227,6 +227,11 @@ Each is marked "Meadow patch" in the code.
   the view's samples only and faded with the footprint. Files: `Compute/SunshineClouds3Raymarch.glsl`,
   `Compute/SunshineClouds3Common.glslinc` (`CloudLayer.octave_warp`, was `pad2`), `Resources/CloudLayer.gd`,
   `SunshineClouds3.gd`. Bit 1 of `SHAPES_U`. +0.05 ms.
+- **Clusters** (2026-12-23, `docs/visual/2026-12-23-cloud-clusters/`). `cluster_strength` (0..3, on the layer; 0 = off =
+  upstream): two more reads of the coverage noise on tiles 2.1 and 4.3 times as large (`CLUSTER_TILES`), turned, riding in
+  `shape_offset`, normalised so the coverage keeps its mean and spread. Files: `Compute/SunshineClouds3Raymarch.glsl`
+  (`sample_layer_density()`), `Compute/SunshineClouds3Common.glslinc` (`CloudLayer` 208 -> 224 bytes: `clusters`),
+  `Resources/CloudLayer.gd`, `SunshineClouds3.gd`. Bit 2 of `SHAPES_U`. +0.15 ms, none when off.
 - **Glow through clouds** (2026-12-23, `docs/visual/2026-12-23-glow-through-clouds/`). The backlit glow is the host's
   `cloud_backlit_glow()` (`shaders/cloud_light.gdshaderinc`): its peak toward the light goes in thick cloud, which showed the sun
   and moon as a round spot. File: `Compute/SunshineClouds3Raymarch.glsl` (`sun_scattering()`, `GLOW_WEIGHT`). No cost.

@@ -90,6 +90,8 @@ public sealed class VolumetricClouds3
         [LayerPrefix + "base_undulation"] = 400f,
         // Each octave of the noise warps the next, with a third one near the camera: finer, frayed edges.
         [LayerPrefix + "octave_warp"] = 1f,
+        // Two lower octaves of the coverage: groups of clouds and gaps about twice as wide (docs/visual/2026-12-23-cloud-clusters).
+        [LayerPrefix + "cluster_strength"] = 1f,
     };
 
     /// <summary>The layer settings <see cref="Evolution"/> switches off (to 0) without changing them.</summary>

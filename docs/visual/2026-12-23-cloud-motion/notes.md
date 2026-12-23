@@ -7,8 +7,9 @@ The user saw no movement. Checked in the normal game (not an automated run, thei
 - **Morphing** `meadow.morph_speed`, new, **4**: how fast whole clouds form and fade, lean, swell and sink, in multiples of what it
   was at 8 m/s. No longer tied to the drift: at drift 0 the clouds still change, at morphing 0 they only drift.
 - The small bumps at the edges keep their old pace from 1 up; they used to go faster with the drift and would boil.
-- F7: Sky, "Clouds: drift and morphing". Also `--volumetric3=meadow.drift_speed=8,meadow.morph_speed=1` (the old speeds; 841 px
-  of 1.44 M differ from the old code after 10 minutes, rounding of the offsets).
+- F7: Sky, "Clouds: drift and morphing". Also `--volumetric3=meadow.drift_speed=8,meadow.morph_speed=1` (the old speeds: the
+  same sky as the old code's after 10 minutes, but not pixel for pixel: 23 % of the pixels differ, 1 % by more than 2 levels, at most
+  29; probably the driver's wind easing in over the first seconds, which the morphing no longer follows).
 
 ## Why 4
 

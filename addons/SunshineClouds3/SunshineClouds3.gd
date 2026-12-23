@@ -38,7 +38,7 @@ const HEIGHTMAP_VERSIONS : Array[StringName] = [&"raymarch_heightmap", &"raymarc
 
 ## Can be changed but you will have to acocunt for it in the SunshineClouds3Common.glslinc
 const MAX_LAYERS := 8 
-const LAYER_BYTES := 208 # Meadow patch (evolution, shapes): was 112
+const LAYER_BYTES := 224 # Meadow patch (evolution, shapes): was 112
 
 
 ## Can be changed but update raymarch.glsl
@@ -746,7 +746,9 @@ func add_origin_shift(shift : Vector3) -> void:
 # this. The turn was searched for: no shift under 60 km brings a level layer back to within 1 km of the same place in the
 # noise. The bias: an upright layer cut the noise where it runs above its mean (0.840 against 0.827 between 2 and 5.5 km), so
 # the same coverage setting covered more; measured to give the same share of sky from coverage 0.45 to 0.75.
-const SHAPES_VERSIONS := 4 # Values of the raymarch's SHAPES_U.
+# Meadow patch (clusters): the two lower octaves' tiles, times the coverage noise's (whose waves are about 15 km long: these are 31 and 64).
+const CLUSTER_TILES := Vector2(2.1, 4.3)
+const SHAPES_VERSIONS := 8 # Values of the raymarch's SHAPES_U.
 var shapes_used := 0 # Those the layers of this frame use.
 const REPEAT_BREAK_BEND := 5000.0
 const REPEAT_BREAK_TILT := Quaternion(-0.016315, 0.682920, 0.626391, 0.375485)
@@ -2370,7 +2372,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		for i in layer_count:
 			var layer := frame_layers[i]
 			var offset := i * LAYER_BYTES
-			shapes_used |= int(layer.repeat_break > 0.0) + 2 * int(layer.octave_warp > 0.0)
+			shapes_used |= int(layer.repeat_break > 0.0) + 2 * int(layer.octave_warp > 0.0) \
+				+ 4 * int(layer.cluster_strength > 0.0)
 			var wind_delta := noise_wind_delta(layer.noise_offset, layer.prev_noise_offset, noise_origin_shift, layer.noise_scale * cloud_scale)
 			layer.prev_noise_offset = layer.noise_offset
 			_encode_vec4(layers_bytes, offset, layer.noise_offset, layer.noise_scale * cloud_scale)
@@ -2409,6 +2412,9 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			layers_bytes.encode_float(offset + 156, layer.repeat_break * REPEAT_BREAK_BEND * cloud_scale)
 			layers_bytes.encode_float(offset + 104, layer.repeat_break * REPEAT_BREAK_BIAS)
 			layers_bytes.encode_float(offset + 108, layer.octave_warp) # Meadow patch (octave warp)
+			# Meadow patch (clusters)
+			var coverage_tile : float = layer.coverage_noise_scale * cloud_scale
+			_encode_vec4(layers_bytes, offset + 208, Vector3(layer.cluster_strength, coverage_tile * CLUSTER_TILES.x, coverage_tile * CLUSTER_TILES.y), 0.0)
 			var noise_rows := tilted_noise_rows(layer.repeat_break, layer.shape_offset, layer.noise_scale * cloud_scale)
 			for row in 3:
 				_encode_vec4(layers_bytes, offset + 160 + row * 16, Vector3(noise_rows[row].x, noise_rows[row].y, noise_rows[row].z), noise_rows[row].w)

@@ -96,6 +96,9 @@ class_name CloudLayer
 ## Each octave of the noise warps the next (base shape, detail, and a third 3x finer than the detail): finer, more
 ## billowy edges near the camera at the same volume. Follows [member detail_strength]. 0 = off, as upstream.
 @export_range(0.0, 2.0, 0.01) var octave_warp : float = 0.0
+## Two octaves below the coverage noise gather the clouds in larger groups with wider gaps between, at the same share of
+## the sky: 1 = each as strong as the coverage noise itself. 0 = off, as upstream.
+@export_range(0.0, 3.0, 0.01) var cluster_strength : float = 0.0
 
 # Meadow patch (evolution), set by SunshineClouds3Driver: the second coverage read's offset (in its rotated frame), and
 # the flow clock (metres the base noise has drifted).

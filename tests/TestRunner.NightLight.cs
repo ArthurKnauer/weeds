@@ -114,6 +114,8 @@ public partial class TestRunner
         Vector3 g = Purkinje.Apply(gold, cd);
         Check(g.Z > g.X, $"dim gold turns blue: {g}");
         Check(Atmosphere.Luminance(g) < Atmosphere.Luminance(gold), "reddish light looks darker to the rods");
+        Check(Purkinje.Apply(gold, cd, 0f) == gold, "strength 0 leaves the colours");
+        Check((Purkinje.Apply(gold, cd, 0.5f) * 2f - gold - g).Length() < 1e-4f * gold.Length(), "half the strength is halfway");
         // shaders/purkinje.glsl mirrors Apply: the same constants.
         string glsl = FileAccess.GetFileAsString("res://shaders/purkinje.glsl");
         foreach (string c in new[] { "1.33", "1.68", "0.4124, 0.3576, 0.1805", "0.0193, 0.1192, 0.9505", "0.2126, 0.7152, 0.0722" })

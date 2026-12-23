@@ -23,7 +23,7 @@ public partial class PurkinjeEffect : CompositorEffect
     }
 
     private readonly object _lock = new();
-    private float _cdPerUnit = 1f;
+    private float _cdPerUnit = 1f, _strength = 1f;
     private readonly byte[] _push = new byte[Marshal.SizeOf<Push>()];
 
     private RenderingDevice? _rd;
@@ -46,11 +46,11 @@ public partial class PurkinjeEffect : CompositorEffect
         RenderingServer.CallOnRenderThread(Callable.From(Initialize));
     }
 
-    /// <summary>Main thread, once a frame: cd/m² per unit of the HDR image (<see cref="Purkinje.CdPerUnit"/>).</summary>
-    public void SetFrame(float cdPerUnit)
+    /// <summary>Main thread, once a frame: cd/m² per unit of the HDR image (<see cref="Purkinje.CdPerUnit"/>), and how much of the shift shows (0 to 1).</summary>
+    public void SetFrame(float cdPerUnit, float strength)
     {
         lock (_lock)
-            _cdPerUnit = cdPerUnit;
+            (_cdPerUnit, _strength) = (cdPerUnit, strength);
     }
 
     private void Initialize()
@@ -107,9 +107,9 @@ public partial class PurkinjeEffect : CompositorEffect
 
     public override void _RenderCallback(int effectCallbackType, RenderData renderData)
     {
-        float cdPerUnit;
+        float cdPerUnit, strength;
         lock (_lock)
-            cdPerUnit = _cdPerUnit;
+            (cdPerUnit, strength) = (_cdPerUnit, _strength);
         if (_rd == null || !_shiftPipeline.IsValid || !_copyShader.IsValid || effectCallbackType != (int)EffectCallbackTypeEnum.PostTransparent)
             return;
         // As in BloomEffect: holding the buffers' wrapper makes Godot hand back the same one.
@@ -117,7 +117,7 @@ public partial class PurkinjeEffect : CompositorEffect
         try
         {
             if (_buffers is RenderSceneBuffersRD buffers)
-                Render(cdPerUnit, buffers);
+                Render(cdPerUnit, strength, buffers);
         }
         finally
         {
@@ -125,7 +125,7 @@ public partial class PurkinjeEffect : CompositorEffect
         }
     }
 
-    private void Render(float cdPerUnit, RenderSceneBuffersRD buffers)
+    private void Render(float cdPerUnit, float strength, RenderSceneBuffersRD buffers)
     {
         Vector2I size = buffers.GetInternalSize();
         if (size.X <= 0 || size.Y <= 0)
@@ -143,7 +143,7 @@ public partial class PurkinjeEffect : CompositorEffect
         var push = new Push
         {
             Blue = new Vector4(blue.X, blue.Y, blue.Z, Purkinje.WhiteScotopicRatio),
-            Range = new Vector4(cdPerUnit, Purkinje.ScotopicBelowLog, Purkinje.PhotopicAboveLog, 0f),
+            Range = new Vector4(cdPerUnit, Purkinje.ScotopicBelowLog, Purkinje.PhotopicAboveLog, strength),
         };
         MemoryMarshal.Write(_push, in push);
         int views = (int)buffers.GetViewCount();

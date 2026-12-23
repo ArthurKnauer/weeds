@@ -51,10 +51,11 @@ public static class Purkinje
     }
 
     /// <summary>The colour the eye sees for HDR <paramref name="rgb"/> (linear sRGB) at <paramref name="cdPerUnit"/>
-    /// (<see cref="CdPerUnit"/>): photopic colour and scotopic blue mixed by the rods' share.</summary>
-    public static Vector3 Apply(Vector3 rgb, float cdPerUnit)
+    /// (<see cref="CdPerUnit"/>): photopic colour and scotopic blue mixed by the rods' share, times
+    /// <paramref name="strength"/> (0 leaves the colours as they are).</summary>
+    public static Vector3 Apply(Vector3 rgb, float cdPerUnit, float strength = 1f)
     {
-        float s = ScotopicShare(Atmosphere.Luminance(rgb) * cdPerUnit);
+        float s = ScotopicShare(Atmosphere.Luminance(rgb) * cdPerUnit) * strength;
         if (s <= 0f)
             return rgb;
         Vector3 rods = NightBlue * (ScotopicLuminance(rgb) / WhiteScotopicRatio);

@@ -12,7 +12,8 @@ namespace Meadow;
 /// <item>`--pos=X,Z`, `--yaw=DEG`, `--pitch=DEG`: start pose in world metres and degrees; `--height=M` starts flying M m above the ground (<see cref="PlayerController"/>).</item>
 /// <item>`--lighting=NAME`: start with a preset; `golden-hour` finds "Golden hour" (<see cref="SceneSettings"/>).</item>
 /// <item>`--exposure=curve|fixed|auto|X`: the day's exposure curve (default), 1, Godot's auto exposure or a fixed multiplier;
-/// `--night-brightness=0.25..4` scales the curve's night, `--sunset-brightness=0.6..2` its sunset (<see cref="SceneSettings"/>).</item>
+/// `--night-brightness=0.25..4` scales the curve's night, `--sunset-brightness=0.6..2` its sunset (<see cref="SceneSettings"/>);
+/// `--night-blue=0..1` is the strength of the night's blue (<see cref="PurkinjeShift"/>).</item>
 /// <item>`--dark-adaptation=0..1`, `--starlight=0..4`: how far a moonless night's exposure opens, and the stars' light on the
 /// ground (<see cref="SceneSettings"/>).</item>
 /// <item>`--cloud-haze-exposure=0..1`: how much of the camera's exposure the clouds and the haze take (<see cref="SceneSettings"/>).</item>

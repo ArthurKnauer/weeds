@@ -50,3 +50,16 @@ June, 52° N, yaw 140, pitch 8; mean luma of the sRGB picture; ground = rows 60-
 
 At 20.25 h: brightness 0.6 ground .043, sky .290, saturation .675; 2: .169, .560, .451 and 9.2 % clipped (`sunset-range.jpg`: 0.6, 1, 2).
 Tried for the default at 20.25 h: 0.8 (saturation .559, 2.8 % clipped), 0.6 (.609, 1.1 %, meadow .072).
+
+## Night blue
+
+- `PurkinjeShift.Strength`, F7 Sky "night blue" and `--night-blue=`, 0 to 1, 1 the default: scales the rods' share per pixel; at 0 the pass doesn't run.
+- At 1 the pictures at 21 and 23 h are pixel-identical to those without the control. `night-blue.jpg`: 0, 0.5, 1 at 23 h.
+- `shaders/purkinje.glsl` changed: Godot uses the imported copy, so a run outside the editor needs `--headless --import` once.
+
+## Cost and tests
+
+Quick bench (`--bench=5 --bench-quick`, two runs, GPU ms): frame 1.658 / 1.659, without grass 1.183 / 1.183, grass .475 / .476 (budget .52, OK); the notes of
+2026-12-23-ambient-exposure have .476 / .474 for the code before. Unit tests 178 passed; smoke steps `time`, `lighting`, `menu` passed.
+The night pass (step `purkinje`, `--sun=23,6,52`, two runs each): .034 / .035 before and after. At that hour the grass costs .616 / .617 before and .615 / .617
+after: over the budget, which is set for the golden hour, with the old code too. Smoke step `tuning` fails at its mouse-look check under `--background`, as known.

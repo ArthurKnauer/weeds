@@ -147,6 +147,8 @@ against today's look, unit tests where there is logic.
   (`GameTime`). *Done 2026-12-22 (docs/visual/2026-12-22-time-runs/): `SceneSettings.DayLength`
   via `DayClock`, `--day-length=<min>`, F7 and the World tab; default image pixel-identical;
   pops at the sun/moon light switch not yet checked frame by frame.*
+  *2026-12-23 (docs/visual/2026-12-23-time-and-sunset-controls/): up to 24 h on a logarithmic slider; T stops sun, moon and
+  stars alone, Shift+T freezes everything.*
 - [x] **Sky cubemap cost while the sun moves**: measure `Sky.process_mode`
   (automatic / incremental / real-time) and `radiance_size` with a moving
   sun; the ambient and reflections must follow without a hitch.
@@ -184,6 +186,8 @@ against today's look, unit tests where there is logic.
   (photopic above 4 cd/m², scotopic below 0.01), scotopic luminance shown at chromaticity (0.25, 0.25).
   Runs only with the sun below 2° (bench step `purkinje`, 0.034 ms). *Done 2026-12-22; the gold low
   moonlight turns near neutral, moonlit clouds blue-grey.*
+  *2026-12-23: strength control "night blue" (F7, `--night-blue=`), and "sunset brightness" (F7, `--sunset-brightness=`) with a
+  default 0.7x at the horizon (docs/visual/2026-12-23-time-and-sunset-controls/).*
 - [x] **Exposure through dusk and night** *Done 2026-12-22 (docs/visual/2026-12-22-exposure-adaptation): the
   camera's multiplier moves by day, only the pre-exposure below the horizon; the evening darkens steadily to a dim
   moonlit meadow; `--night-brightness=`, F7. Found: Godot 4.8 counts the camera's multiplier twice in the sky's

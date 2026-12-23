@@ -358,12 +358,16 @@ public partial class TestRunner
             state.Set("SceneSettings:SunsetBrightness", 1.5);
             Check(Mathf.Abs(AtmosphereLuts.PreExposure / sunset - 1.5f) < 0.02f, $"a brighter sunset at once: {sunset} -> {AtmosphereLuts.PreExposure}");
             state.Set("SceneSettings:CloudHazeExposure", 0.0);
+            var blue = main.GetNode<PurkinjeShift>("Player/Head/Camera3D/PurkinjeShift");
+            Check(blue.Strength == 1f, "all of the night's blue by default");
+            state.Set("Player/Head/Camera3D/PurkinjeShift:Strength", 0.5);
+            Check(blue.Strength == 0.5f, "the night blue row sets it");
             state.Set("clouds3:light_cache", true);
             Check(settings.DarkAdaptation == 0.25f && settings.Starlight == 2f && SceneSettings.OwnRadianceExposure == 1f, "the rows set them");
             var effects = main.GetNode<Clouds>("Clouds").Camera.Compositor.CompositorEffects;
             Check(System.Linq.Enumerable.Any(effects, e => e.Get("light_cache").VariantType == Variant.Type.Bool && e.Get("light_cache").AsBool()), "the clouds take the long sun path at once");
             string saved = state.ChangedValues().EncodeToText();
-            foreach (string path in new[] { "SceneSettings:SunsetBrightness", "SceneSettings:DarkAdaptation", "SceneSettings:Starlight", "SceneSettings:CloudHazeExposure", "clouds3:light_cache" })
+            foreach (string path in new[] { "PurkinjeShift:Strength", "SceneSettings:SunsetBrightness", "SceneSettings:DarkAdaptation", "SceneSettings:Starlight", "SceneSettings:CloudHazeExposure", "clouds3:light_cache" })
                 Check(saved.Contains(path), $"{path} is saved with the tuned values");
         }
         finally

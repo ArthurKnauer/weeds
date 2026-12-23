@@ -12,7 +12,7 @@ layout(rgba16f, set = 0, binding = 1) uniform restrict writeonly image2D target;
 
 layout(push_constant, std430) uniform Params {
 	vec4 blue;  // xyz Purkinje.NightBlue, w Purkinje.WhiteScotopicRatio
-	vec4 range; // x cd/m² per unit (Purkinje.CdPerUnit), y log10 cd/m² fully scotopic below, z photopic above, w unused
+	vec4 range; // x cd/m² per unit (Purkinje.CdPerUnit), y log10 cd/m² fully scotopic below, z photopic above, w strength 0..1
 } params;
 
 void main() {
@@ -25,7 +25,7 @@ void main() {
 	vec3 rgb = max(c.rgb, vec3(0.0));
 	float y = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
 	float t = clamp((log2(max(y * params.range.x, 1e-12)) * 0.30103 - params.range.y) / (params.range.z - params.range.y), 0.0, 1.0);
-	float s = 1.0 - t * t * (3.0 - 2.0 * t);
+	float s = (1.0 - t * t * (3.0 - 2.0 * t)) * params.range.w;
 	if (s > 0.0) {
 		vec3 xyz = vec3(dot(rgb, vec3(0.4124, 0.3576, 0.1805)), y, dot(rgb, vec3(0.0193, 0.1192, 0.9505)));
 		float v = xyz.x > 1e-9 ? max(xyz.y * (1.33 * (1.0 + (xyz.y + xyz.z) / xyz.x) - 1.68), 0.0) : 0.0;

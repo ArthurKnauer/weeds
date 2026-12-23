@@ -213,3 +213,8 @@ Each is marked "Meadow patch" in the code.
   `noise_rows`), `Resources/CloudLayer.gd`, `SunshineClouds3.gd`. The specialization constant `SHAPES_U` (id 2) leaves unused
   shapes out of the view raymarch's pipelines (`shapes_used`, `SHAPES_VERSIONS`); all other passes compile them in and go by
   the layers' values. On +0.18 ms.
+- **Octave warp** (2026-12-23, same notes). `octave_warp` (0..2, on the layer; 0 = off = upstream): the base noise warps the
+  detail read and the detail warps a third octave 3x finer (`warped_detail()`), at the detail's own spread; the third octave for
+  the view's samples only and faded with the footprint. Files: `Compute/SunshineClouds3Raymarch.glsl`,
+  `Compute/SunshineClouds3Common.glslinc` (`CloudLayer.octave_warp`, was `pad2`), `Resources/CloudLayer.gd`,
+  `SunshineClouds3.gd`. Bit 1 of `SHAPES_U`. +0.05 ms.

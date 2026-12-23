@@ -75,3 +75,54 @@ specialization constant; as a runtime branch it cost 0.04 ms).
 picked so far.
 
 `no-repeat-before-after.jpg`: from 70 km down, from 14 km with seed 542, golden with seed 496.
+
+## 3. Each octave of the noise warps the next (`octave_warp`, 0 to 2, on at 1)
+
+Base shape -> detail (1.8 km tile) -> a new third octave (600 m tile): each one's value turns a small push of the next one's read
+(90 m, 60 m), after Tailfin's chain. Our noise has one channel, so the push is made from the value by sines instead of from
+further channels. Edges fray and billow where they were round and soft. The sum is scaled back to the detail's own spread
+(standard deviation 0.0610 -> 0.0607, mean unchanged, on the noise itself), so the clouds keep their volume.
+- The third octave turns by a whole-number matrix, so the detail's drift wraps without a jump (unit test).
+- It is read by the view only, as upstream does with its curl: its ~40 m lumps are finer than the sun march's steps and the shadow
+  map's texels, and average to 0. The warp of the detail itself is in every path. In all of them it cost 0.15 ms instead of
+  0.05, for an image that could not be told apart. It fades out at about 15 km.
+
+**0 is the image without it:** 0 px differ (noon, golden, h1500).
+
+Undersides (as above): noon 103.8 -> 103.7, golden 64.8 -> 64.6, backlit 81.3 -> 81.2, up 96.3 -> 96.3, h1500 71.7 -> 71.8, noon542
+117.6 -> 117.8, golden496 104.7 -> 106.9, h1500s542 143.2 -> 142.5: unchanged.
+
+| cost, two runs | frame without grass | with grass | grass (budget 0.52) |
+|---|---|---|---|
+| 0 (one run) | 3.336 | 3.840 | 0.504 |
+| 1 | 3.391, 3.387 | 3.896, 3.895 | 0.505, 0.508 |
+
+**+0.05 ms.** `octave-warp-before-after.jpg`: noon542, golden496, golden, at full size.
+
+## All three
+
+Defaults (undulation 400 m, octave warp 1, repeat as it was): frame without grass **3.280 -> 3.389 ms, +0.11**.
+Over 8 seeds (noon, pitch 35, coverage 0.65), both off -> both on: cloud share of the image 0.878 -> 0.877, cloud luminance 162.8 ->
+164.8, darkest 5 % 106.9 -> 108.9. `all-defaults-before-after.jpg`: golden496, noon542, backlit, h1500s542.
+
+## Motion
+
+Sky of consecutive frames (`--write-movie`, seed 542, coverage 0.65), mean difference in grey levels of 255; flicker = the change of
+that change:
+
+| | step mean / max | flicker mean / max |
+|---|---|---|
+| 3 s at 8 m/s, before | 0.038 / 0.045 | 0.077 / 0.085 |
+| after | 0.041 / 0.048 | 0.081 / 0.091 |
+| 7 s at 40 m/s in a 5-minute day from 17.5 h, before | 0.074 / 0.099 | 0.144 / 0.187 |
+| after, no repeat on too | 0.051 / 0.067 | 0.101 / 0.125 |
+| 5 s at 400 m/s (4 minutes of drift), before | 0.385 / 0.655 | 0.639 / 1.079 |
+| after | 0.354 / 0.575 | 0.579 / 0.929 |
+
+No frame stands out: no pops, no more boiling than before. The 40 m/s pair compares two different skies (no repeat).
+
+Smoke steps `origin`, `time`, `lighting` pass with the defaults; time stopped: 0.001 between frames.
+
+**Found, not new:** `origin` fails on some skies (1.3 to 1.5 against a limit of the usual difference + 0.5), with all three off too
+(seeds 3 and 496; also the default seed with no repeat on). The clouds stand still in the shift's first frame; in the second the haze and
+the sunlit ground step by a few levels, as the cloud shadow map, up to 12 frames behind, is rendered anew. Not changed here.

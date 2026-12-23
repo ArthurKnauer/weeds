@@ -319,6 +319,19 @@ public partial class TestRunner
         Check(Math.Abs(gap - bias) < 0.003, $"the slab is {gap:0.0000} above the noise's mean, the bias {bias:0.0000}: measure it again");
     }
 
+    [Test("The cloud detail's third octave turns by whole tiles, so the detail's drift wraps without a jump")]
+    private static void OctaveWarpKeepsTiles()
+    {
+        string raymarch = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Raymarch.glsl");
+        var match = System.Text.RegularExpressions.Regex.Match(raymarch, @"OCTAVE_WARP_TURN = mat3\(([^)]*)\)");
+        Check(match.Success, "OCTAVE_WARP_TURN is gone");
+        float[] m = match.Groups[1].Value.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        Check(m.Length == 9 && m.All(v => v == MathF.Round(v)), "its entries must be whole numbers, or a wrap of the detail's offset would jump");
+        Vector3 x = new(m[0], m[1], m[2]), y = new(m[3], m[4], m[5]), z = new(m[6], m[7], m[8]);
+        Check(x.Dot(y) == 0f && y.Dot(z) == 0f && z.Dot(x) == 0f && x.Length() == 3f && y.Length() == 3f && z.Length() == 3f,
+            "it must be a rotation times 3, or the octave is squashed");
+    }
+
     [Test("An origin shift takes the cloud shadow map's light space along: the ground keeps its shadows until the next render")]
     private static void OriginShiftKeepsCloudShadows()
     {

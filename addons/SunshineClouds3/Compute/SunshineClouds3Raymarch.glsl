@@ -37,10 +37,11 @@ VERSION_DEFINES
 
 layout(constant_id = 0) const uint LAYER_COUNT_U = 1u;
 #define LAYER_COUNT int(LAYER_COUNT_U)
-// Meadow patch (shapes): which shapes any layer may use, bit 0 = no repeat. Only the view raymarch's pipelines leave unused
+// Meadow patch (shapes): which shapes any layer may use, bit 0 = no repeat, bit 1 = octave warp. Only the view raymarch's pipelines leave unused
 // ones out (as runtime branches they cost 0.04 ms while off); all others keep the default, where the layers' values decide.
 layout(constant_id = 2) const uint SHAPES_U = 3u;
 #define SHAPE_NO_REPEAT ((SHAPES_U & 1u) != 0u)
+#define SHAPE_OCTAVE_WARP ((SHAPES_U & 2u) != 0u)
 // Meadow patch (adaptive step), docs/perf/2026-12-21-clouds3-adaptive-step/: the in-cloud step grows by
 // ADAPTIVE_STEP_OPACITY x the opacity in front, to at most ADAPTIVE_STEP_MAX times (Tailfin: 0.92, 2.85x), and a view
 // ray stops at OPAQUE_EXIT opacity (Tailfin 0.981, upstream 0.995). Tuned against stills (low-sun rims included)
@@ -179,6 +180,24 @@ float lifted_ceiling(int index) {
 #define EVOLUTION_SIN 0.60181
 #define COVERAGE_MEAN 0.477
 
+// Meadow patch (octave warp): the detail at uv (in its tiles), minus the noise's mean, as a chain of octaves that warp each
+// other, after Tailfin (cloud-scattering.ts): the base shape (base_sigma, in its deviations) pushes the detail, the detail
+// pushes a third octave of its own, 3x finer (a 600 m tile). The scalar noise makes a vector by turning with its value. The spread
+// stays that of the detail alone, so the clouds keep their volume. fine_weight fades the third octave with distance.
+#define OCTAVE_WARP_FINE 0.6
+// 3x a rotation in whole numbers: whole tiles map to whole tiles, so the detail's drift still wraps without a jump.
+const mat3 OCTAVE_WARP_TURN = mat3(2.0, 2.0, -1.0, -1.0, 2.0, 2.0, 2.0, -1.0, 2.0);
+float warped_detail(vec3 uv, float base_sigma, float warp, float fine_weight) {
+	uv += 0.05 * warp * sin(base_sigma * vec3(1.7, 1.3, 2.1) + vec3(0.0, 2.0, 4.0));
+	float detail = textureLod(noise_texture, uv, 0.0).r - params.noise_mean;
+	if (fine_weight > 0.0) {
+		vec3 fine_uv = OCTAVE_WARP_TURN * uv + 0.1 * warp * sin(detail / params.noise_deviation * vec3(1.9, 1.4, 1.1) + vec3(1.0, 3.0, 5.0));
+		float fine = textureLod(noise_texture, fine_uv, 0.0).r - params.noise_mean;
+		detail = (detail + fine_weight * fine) * inversesqrt(1.0 + fine_weight * fine_weight);
+	}
+	return detail;
+}
+
 // Cloud density (0..1) of one layer at p inside it (height = planet_height(p)), with the effectors' added_coverage.
 // apply_curl warps p by the curl noise (view samples only, as SunshineClouds2).
 float sample_layer_density(vec3 p, float height, int index, bool apply_curl, float added_coverage, out float dimensional_profile, out float height_fraction,
@@ -264,6 +283,13 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 	// still bounds it.
 	float detail_strength = layer.detail_strength * profile.g * lod_fade; // Meadow patch (distance LOD): * lod_fade.
 	float detail_reach = detail_strength * (1.0 - params.noise_mean) / params.noise_deviation * dimensional_profile;
+	float fine_weight = 0.0;
+	if (SHAPE_OCTAVE_WARP && layer.octave_warp > 0.0) {
+		// View samples only, as the curl: 40 m lumps are finer than a light march's steps and the shadow map's texels, and
+		// their mean is 0. Gone at twice the footprint they'd still show at (about 15 km away).
+		fine_weight = apply_curl ? OCTAVE_WARP_FINE * layer.octave_warp * detail_lod_fade(layer.detail_noise_scale / 6.0) : 0.0;
+		detail_reach *= (1.0 + fine_weight) * inversesqrt(1.0 + fine_weight * fine_weight);
+	}
 	if (cloud_noise_composite + detail_reach <= threshold) {
 		return 0.0;
 	}
@@ -272,8 +298,13 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 	// Skipped where scaled to nothing (no detail strength, or masked out by detail_power).
 	float detail_amount = detail_strength / params.noise_deviation * dimensional_profile * mix(1.0, soft * soft, layer.detail_power);
 	if (detail_amount != 0.0) {
-		cloud_noise_composite += (textureLod(noise_texture, (p - layer.detail_noise_offset) / layer.detail_noise_scale, 0.0).r - params.noise_mean)
-				* detail_amount;
+		vec3 detail_uv = (p - layer.detail_noise_offset) / layer.detail_noise_scale;
+		if (SHAPE_OCTAVE_WARP && layer.octave_warp > 0.0) {
+			cloud_noise_composite += warped_detail(detail_uv, (cloud_noise_composite - params.noise_mean) / params.noise_deviation, layer.octave_warp, fine_weight)
+					* detail_amount;
+		} else {
+			cloud_noise_composite += (textureLod(noise_texture, detail_uv, 0.0).r - params.noise_mean) * detail_amount;
+		}
 	}
 	return clamp(cloud_noise_composite - threshold, 0.0, 1.0);
 }

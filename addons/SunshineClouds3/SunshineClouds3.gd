@@ -2355,7 +2355,7 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		for i in layer_count:
 			var layer := frame_layers[i]
 			var offset := i * LAYER_BYTES
-			shapes_used |= int(layer.repeat_break > 0.0)
+			shapes_used |= int(layer.repeat_break > 0.0) + 2 * int(layer.octave_warp > 0.0)
 			var wind_delta := noise_wind_delta(layer.noise_offset, layer.prev_noise_offset, noise_origin_shift, layer.noise_scale * cloud_scale)
 			layer.prev_noise_offset = layer.noise_offset
 			_encode_vec4(layers_bytes, offset, layer.noise_offset, layer.noise_scale * cloud_scale)
@@ -2393,6 +2393,7 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			# Meadow patch (no repeat): the coverage's bend, the base noise's tilt and the bias that keeps the share of sky covered.
 			layers_bytes.encode_float(offset + 156, layer.repeat_break * REPEAT_BREAK_BEND * cloud_scale)
 			layers_bytes.encode_float(offset + 104, layer.repeat_break * REPEAT_BREAK_BIAS)
+			layers_bytes.encode_float(offset + 108, layer.octave_warp) # Meadow patch (octave warp)
 			var noise_rows := tilted_noise_rows(layer.repeat_break, layer.shape_offset, layer.noise_scale * cloud_scale)
 			for row in 3:
 				_encode_vec4(layers_bytes, offset + 160 + row * 16, Vector3(noise_rows[row].x, noise_rows[row].y, noise_rows[row].z), noise_rows[row].w)

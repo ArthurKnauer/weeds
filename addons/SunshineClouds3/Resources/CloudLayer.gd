@@ -93,6 +93,9 @@ class_name CloudLayer
 ## Breaks the clouds' repeat (every [member noise_scale] in shape, [member coverage_noise_scale] in coverage): 1 = the base
 ## noise is read tilted and the coverage bent, so nothing repeats in sight; 0 = as upstream.
 @export_range(0.0, 1.0, 0.01) var repeat_break : float = 0.0
+## Each octave of the noise warps the next (base shape, detail, and a third 3x finer than the detail): finer, more
+## billowy edges near the camera at the same volume. Follows [member detail_strength]. 0 = off, as upstream.
+@export_range(0.0, 2.0, 0.01) var octave_warp : float = 0.0
 
 # Meadow patch (evolution), set by SunshineClouds3Driver: the second coverage read's offset (in its rotated frame), and
 # the flow clock (metres the base noise has drifted).

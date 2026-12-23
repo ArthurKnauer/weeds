@@ -88,6 +88,8 @@ public sealed class VolumetricClouds3
         // Shapes (docs/visual/2026-12-23-cloud-shapes): the bases sit up to 400 m above the floor in swells a few
         // kilometres long.
         [LayerPrefix + "base_undulation"] = 400f,
+        // Each octave of the noise warps the next, with a third one near the camera: finer, frayed edges.
+        [LayerPrefix + "octave_warp"] = 1f,
     };
 
     /// <summary>The layer settings <see cref="Evolution"/> switches off (to 0) without changing them.</summary>

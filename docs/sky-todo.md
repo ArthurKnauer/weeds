@@ -298,8 +298,14 @@ against today's look, unit tests where there is logic.
      (`docs/visual/2026-12-23-cloud-low-sun-tint/`), on by default: the clouds' direct light by the air's transmittance at
      each sample's height, the Earth's shadow included, so they glow red for ~20 minutes after sunset. +0.03 ms. F7,
      Clouds: look, "low-sun tint, base to top"; 0 is the old image.*
-  7. [ ] **Varying cloud base height** and **coverage that doesn't tile**.
-  8. [ ] **Octave warping** (each noise octave warps the next) for detail.
+  7. [x] **Varying cloud base height** and **coverage that doesn't tile**. *Done 2026-12-23
+     (`docs/visual/2026-12-23-cloud-shapes/`): the bases undulate by up to 400 m, on by default, +0.06 ms (F7, Clouds: layer,
+     "base undulation"). What repeated was the base noise, every 16.6 km; "no repeating pattern" there breaks it, off by default:
+     +0.18 ms, visible only from high up, and every seed becomes another sky. Open: the user decides on that default.*
+  8. [x] **Octave warping** (each noise octave warps the next) for detail. *Done 2026-12-23 (same notes), on by default: frayed,
+     billowy edges, +0.05 ms. F7, Clouds: layer, "fine edges (octave warp)"; 0 is the image without it.*
+     Found on the way: the haze and the ground step by a few levels at an origin shift under some skies (seed 496), as the lagging
+     cloud shadow map is rendered anew; the smoke step `origin` fails there.
   9. [x] **Light shafts from the cloud-shadow map** *(Hillaire sky step 8)* (air between the clouds
      and the ground).
   10. [ ] **Speed, if needed:** empty-space probes with step-back; coarse-hit

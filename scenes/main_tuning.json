@@ -487,6 +487,7 @@
             { "label": "base (m)", "path": "clouds3:layer.cloud_floor", "min": 0, "max": 10000, "step": 10, "tooltip": "height of the cloud bases" },
             { "label": "base undulation (m)", "path": "clouds3:layer.base_undulation", "min": 0, "max": 1500, "step": 10, "tooltip": "the bases rise and sink by up to this much in swells a few kilometres long; 0: all bases on one flat plane. Also --volumetric3=layer.base_undulation=400" },
             { "label": "no repeating pattern", "path": "clouds3:layer.repeat_break", "min": 0, "max": 1, "step": 0.01, "tooltip": "0: the cloud shapes repeat every 16.6 km, which shows from high up; 1: nothing repeats in sight, with as much cloud as before but every seed another sky. +0.18 ms. Also --volumetric3=layer.repeat_break=1" },
+            { "label": "fine edges (octave warp)", "path": "clouds3:layer.octave_warp", "min": 0, "max": 2, "step": 0.01, "tooltip": "each octave of the cloud noise warps the next, with a finer one near the camera: frayed, billowy edges at the same volume; 0: round, soft edges. Also --volumetric3=layer.octave_warp=1" },
             { "label": "tops (m)", "path": "clouds3:layer.cloud_ceiling", "min": 500, "max": 20000, "step": 10, "tooltip": "height of the highest tops" }
           ]
         }

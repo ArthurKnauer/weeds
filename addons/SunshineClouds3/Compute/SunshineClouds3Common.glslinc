@@ -106,7 +106,7 @@ struct CloudLayer {
 	float curl_strength; // 96
 	float density; // 100, extinction per metre at a cloud density of 1
 	float noise_bias; // 104, Meadow patch (no repeat): added to the base noise while it is read tilted
-	float pad2; // 108
+	float octave_warp; // 108, Meadow patch (octave warp): how far each octave of the noise warps the next, 0 = off, upstream
 	// Meadow patch (evolution): xy = the second coverage read's offset (XZ rotated as in the raymarch), z = its tile (m), w = how much it
 	// reshapes the coverage (0 = off, upstream).
 	vec4 evolution_coverage; // 112

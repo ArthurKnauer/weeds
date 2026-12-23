@@ -4,6 +4,9 @@ Read at 85b7d23, by reading only: nothing was built, run or measured. Line
 numbers are from that commit; other work was going on in the same tree.
 What was only skimmed is listed at the end.
 
+**Done on 2026-12-23** (`docs/perf/2026-12-23-refactoring/notes.md`): items 1, 2, 3 and 7, and point 1 (the layout
+test) of item 10. Of item 1 the unused global `atmo_multiscatter` is left (it is in `project.godot`). The other items are open.
+
 ## Overall
 
 The project is in good shape: 16 k lines of C# in small files, the maths apart
@@ -36,7 +39,7 @@ Sizes: S up to an hour or two, M about half a day, L a day or more (for a person
 
 ## Details, in order
 
-### 1. Small faults (S)
+### 1. Small faults (S) – done
 
 - **Garbage each night frame.** `PurkinjeEffect.cs:148` calls
   `renderData.GetRenderSceneData()` and never disposes the wrapper. The other
@@ -63,7 +66,7 @@ Sizes: S up to an hour or two, M about half a day, L a day or more (for a person
 Proof: build, unit tests, one night screenshot pixel-identical, and
 `--perf` "managed KB/frame" at night before and after for the first point.
 
-### 2. Command line (S–M)
+### 2. Command line (S–M) – done
 
 Problem: `CommandLine` only returns text; every reader parses for itself. The
 `float.TryParse(…, NumberStyles.Float, CultureInfo.InvariantCulture, …)` call
@@ -83,7 +86,7 @@ for unknown flags at startup; a unit test that every `--flag` literal in
 Risk: low. The unknown-flag warning must allow the tests' own flags. Proof: unit
 tests, plus one screenshot with `--sun` and `--night-brightness`, identical.
 
-### 3. Shared base for the post effects (M)
+### 3. Shared base for the post effects (M) – done
 
 Problem: `BloomEffect` (342 lines), `SunShaftsEffect` (331), `MotionBlurEffect`
 (290) and `PurkinjeEffect` (201) each have their own copy of `Compile`, the
@@ -156,7 +159,7 @@ screenshots at noon, golden hour, sunset, full-moon and moonless night, plus
 the tuning tests (every row resolves) and the exposure tests. `SceneSettings`
 must not be renamed or moved: "SceneSettings:…" paths are in saved files.
 
-### 7. Cloud base height (S–M)
+### 7. Cloud base height (S–M) – done
 
 Problem: `AtmosphereLutKernels.CloudHeightKm = 2` (`AtmosphereLuts.cs:27`) is a
 copy of the addon's `cloud_floor` (2000 m, `CloudLayer.gd:12`), and no test ties
@@ -210,7 +213,7 @@ Risk: medium, many readers. Do it only after 8, else the timing is hidden again.
 First commit: only clear the leftovers on exit, with a test; it is S and could go
 first. Proof: identical screenshots as in item 6, unit tests.
 
-### 10. The vendored clouds (M)
+### 10. The vendored clouds (M) – the test (1) is done
 
 State: about 1550 added lines in 8 files (200 of them `VENDOR.md`), 31 commits, well described in
 `VENDOR.md`. But "copy the new version over and re-apply our changes" is no

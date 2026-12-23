@@ -397,7 +397,7 @@ public partial class TestRunner
             string[] disks = { "sun_disk_size", "sun_disk_brightness", "moon_disk_size", "moon_disk_brightness" };
             foreach (string disk in disks)
             {
-                Check(state.Value(GameTuningPanel.SkyMaterial + disk).AsSingle() == 1f, $"{disk} is the real one by default");
+                Check(state.Value(GameTuningPanel.SkyMaterial + disk).AsSingle() == (disk.EndsWith("size") ? 3f : 1f), $"{disk}: 3 times the real size at its own brightness by default");
                 state.Set(GameTuningPanel.SkyMaterial + disk, 2.5);
                 Check(sky.GetShaderParameter(disk).AsSingle() == 2.5f, $"the {disk} row sets it");
                 state.Set(GameTuningPanel.SkyMaterial + disk, 1.0);

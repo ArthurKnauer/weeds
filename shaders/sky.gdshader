@@ -36,9 +36,9 @@ uniform vec3 ground_color : source_color = vec3(0.32, 0.34, 0.26);
 group_uniforms sun_and_moon_disk;
 // Times the real size (a larger disk keeps its brightness per area, and the light on the scene stays as it is), and
 // times the brightness it has at 1. A monitor shows both far smaller than the eye remembers them.
-uniform float sun_disk_size : hint_range(0.2, 10.0, 0.05) = 1.0;
+uniform float sun_disk_size : hint_range(0.2, 10.0, 0.05) = 3.0;
 uniform float sun_disk_brightness : hint_range(0.0, 20.0, 0.05) = 1.0;
-uniform float moon_disk_size : hint_range(0.2, 10.0, 0.05) = 1.0;
+uniform float moon_disk_size : hint_range(0.2, 10.0, 0.05) = 3.0;
 uniform float moon_disk_brightness : hint_range(0.0, 20.0, 0.05) = 1.0;
 const float SUN_RADIUS_DEG = 0.27;
 // The disk's radiance over the sun's light: far below the real ~14000, so it saturates AgX's

@@ -23,7 +23,8 @@ public sealed class AtmosphereLutKernels : IDisposable
     public const int AerialColumnsX = 96, AerialColumnsY = 54, AerialSlices = 32;
     /// <summary>Bytes of the aerial pass's block (a mat4 and eight vec4).</summary>
     public const int AerialBytes = 192;
-    /// <summary>The clouds' height for the sky light at them (km): SunshineClouds3's <c>cloud_floor</c>, 2000 m.</summary>
+    /// <summary>The clouds' height without clouds (km): SunshineClouds3's default <c>cloud_floor</c>, 2000 m (a test
+    /// compares them). With clouds it is <see cref="AtmosphereLuts.CloudBaseKm"/>.</summary>
     public const float CloudHeightKm = 2f;
     /// <summary>Bytes of the parameter block (eight vec4).</summary>
     public const int ParamBytes = 128;
@@ -398,6 +399,16 @@ public partial class AtmosphereLuts : Node
     /// <summary>Its colour (linear) × energy, for the ground past the far ring (shaders/far_meadow_light.gdshaderinc).</summary>
     public Vector3 LightRadiance { get; set; }
 
+    /// <summary>The height of the clouds' base (km), up to which their shadows darken the air and at which the sky and
+    /// the sun light them; <see cref="Clouds"/> sets it from their settings every frame. Kept just above the
+    /// ground, where the sky light is still defined.</summary>
+    public static float CloudBaseKm
+    {
+        get => _cloudBaseKm;
+        set => _cloudBaseKm = Mathf.Max(value, 0.001f);
+    }
+    private static float _cloudBaseKm = AtmosphereLutKernels.CloudHeightKm;
+
     /// <summary>Toward the sun as the sky was last built (the night's Purkinje shift reads its height).</summary>
     public static Vector3 CurrentSun { get; private set; } = Vector3.Up;
     /// <summary>Toward the moon, as the moon's sky view was last built with.</summary>
@@ -529,9 +540,9 @@ public partial class AtmosphereLuts : Node
         // By night always in full: the moon's sky glows before it rises and after it sets, as the sun's does.
         moonWeight = Mathf.Max(moonWeight, NightMoonWeight(DayExposure.Elevation(sun)));
         MoonWeight = moonWeight;
-        byte[] block = AtmosphereLutKernels.ParamBlock(_air, radius, sun.Y, solar, AtmosphereLutKernels.CloudHeightKm,
+        byte[] block = AtmosphereLutKernels.ParamBlock(_air, radius, sun.Y, solar, CloudBaseKm,
             AtmosphereLutKernels.MoonInSunFrame(sun, moon), moonSolar * moonWeight, moonWeight);
-        byte[] moonBlock = AtmosphereLutKernels.ParamBlock(_air, radius, moon.Y, moonSolar);
+        byte[] moonBlock = AtmosphereLutKernels.ParamBlock(_air, radius, moon.Y, moonSolar, CloudBaseKm);
         SetGlobal(MoonIrradianceGlobal, SolarIrradiance * MoonOverSun);
         SetGlobal(ViewRadiusGlobal, radius);
         SetGlobal(SolarGlobal, SolarIrradiance);
@@ -547,7 +558,7 @@ public partial class AtmosphereLuts : Node
         AerialFramePublished?.Invoke(aerial != null && _aerial != null ? _aerialViewProj : null);
         Rid shadowMap = AerialShadows ? CloudShadows.MapRd : default;
         // The sky above the horizon takes the clouds' shadows out of its air up to their floor (sky.gdshader).
-        RenderingServer.GlobalShaderParameterSet(AerialShadowParamsGlobal, new Vector4(AtmosphereLutKernels.CloudHeightKm, 0f, 0f,
+        RenderingServer.GlobalShaderParameterSet(AerialShadowParamsGlobal, new Vector4(CloudBaseKm, 0f, 0f,
             aerial != null && _aerialLoss != null && AerialShadows && CloudShadows.Active ? 1f : 0f));
         bool air = _airDirty || RebuildEveryFrame;
         _airDirty = false;
@@ -566,7 +577,7 @@ public partial class AtmosphereLuts : Node
         Vector2 mist = Mist;
         bool shadows = AerialShadows && CloudShadows.Active;
         return AtmosphereLutKernels.AerialBlock(viewProj.Inverse(), sun, AerialMaxKm, camera.GlobalPosition, AerialMargin, mist,
-            AtmosphereLutKernels.CloudHeightKm, shadows, CloudShadows.RowXValue, CloudShadows.RowYValue,
+            CloudBaseKm, shadows, CloudShadows.RowXValue, CloudShadows.RowYValue,
             ShaderGlobals.Get(CloudShadows.StrengthGlobal).AsSingle(), ShaderGlobals.Get(CloudShadows.SoftnessGlobal).AsSingle(),
             ShaftDebug.ShadowTest, moon, moonOverSun);
     }
@@ -598,7 +609,7 @@ public partial class AtmosphereLuts : Node
         // moonlit clouds red-brown.
         Vector3 toLight = LightDirection.Normalized();
         Vector3 groundT = Atmosphere.Transmittance(_air, heightKm, toLight.Y);
-        Vector3 cloudT = Atmosphere.Transmittance(_air, AtmosphereLutKernels.CloudHeightKm, toLight.Y);
+        Vector3 cloudT = Atmosphere.Transmittance(_air, CloudBaseKm, toLight.Y);
         CloudSunTint = new Vector3(SunRatio(cloudT.X, groundT.X), SunRatio(cloudT.Y, groundT.Y), SunRatio(cloudT.Z, groundT.Z));
         CloudAir = (_air, MoonOverSun, toLight);
         float[]? raw = Volatile.Read(ref _ambientRaw);

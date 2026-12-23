@@ -79,9 +79,13 @@ public partial class Clouds : Node
             _volumetric3.Advance(_advance, CommandLine.Has("--cloud-time-aligned"));
             _advance = 0f;
         }
+        // Before AtmosphereLuts builds this frame's sky (ProcessOrder.Plants).
+        AtmosphereLuts.CloudBaseKm = _shown ? _volumetric3.BaseKm : AtmosphereLutKernels.CloudHeightKm;
         if (_shown)
             _volumetric3.Update(SunEnergyMultiplier(), CanopyShadow?.SunColor ?? Sun.LightColor, CanopyShadow?.TotalEnergy ?? Sun.LightEnergy, (float)delta);
     }
+
+    public override void _ExitTree() => AtmosphereLuts.CloudBaseKm = AtmosphereLutKernels.CloudHeightKm;
 
     /// <summary>The whole sun's energy over the tracked light's.</summary>
     private float SunEnergyMultiplier()

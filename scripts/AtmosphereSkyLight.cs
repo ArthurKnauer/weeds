@@ -12,7 +12,7 @@ namespace Meadow;
 /// the ground under the sky cubemap (<see cref="GroundRadiance"/>).
 /// </summary>
 /// <param name="GroundIrradiance">The sky's irradiance on an upward plane at the camera.</param>
-/// <param name="CloudIrradiance">The same at the clouds' height (<see cref="AtmosphereLutKernels.CloudHeightKm"/>).</param>
+/// <param name="CloudIrradiance">The same at the clouds' height (<see cref="AtmosphereLuts.CloudBaseKm"/>).</param>
 /// <param name="Zenith">The sky view's radiance at the zenith.</param>
 /// <param name="HorizonToward">At the horizon (5 % up) toward the sun.</param>
 /// <param name="HorizonAway">At the horizon away from the sun.</param>

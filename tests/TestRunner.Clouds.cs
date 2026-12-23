@@ -105,6 +105,18 @@ public partial class TestRunner
         }
     }
 
+    [Test("The clouds' base height comes from their settings; without clouds it is the addon's default")]
+    private static void CloudBaseHeight()
+    {
+        var layer = GD.Load<GDScript>("res://addons/SunshineClouds3/Resources/CloudLayer.gd").New().AsGodotObject();
+        Check(layer.Get("cloud_floor").AsSingle() == AtmosphereLutKernels.CloudHeightKm * 1000f, "CloudLayer.gd's cloud_floor changed: update AtmosphereLutKernels.CloudHeightKm");
+        var clouds = new VolumetricClouds3();
+        Check(clouds.BaseKm == AtmosphereLutKernels.CloudHeightKm, $"the default base is the same, got {clouds.BaseKm}");
+        clouds.Set("layer.cloud_floor", 3000f);
+        clouds.Set("cloud_scale", 0.5f);
+        Check(Mathf.IsEqualApprox(clouds.BaseKm, 1.5f), $"3000 m at scale 0.5 is 1.5 km, got {clouds.BaseKm}");
+    }
+
     [Test("Cloud sky light mirrors sky_haze.gdshaderinc and SunshineClouds3's fallback sky light")]
     private static void CloudSkyLightMirrorsShaders()
     {

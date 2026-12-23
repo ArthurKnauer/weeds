@@ -206,7 +206,7 @@ public sealed class VolumetricClouds3
 
     /// <summary>How far the clouds' direct light follows the air's transmittance at each sample's own height
     /// (<c>meadow.low_sun_tint</c>, <see cref="CloudLight"/>): 0 one colour for the whole layer, the sun's at
-    /// <see cref="AtmosphereLutKernels.CloudHeightKm"/>, gone as the sun sets on the ground; 1 physical: redder and dimmer
+    /// <see cref="AtmosphereLuts.CloudBaseKm"/>, gone as the sun sets on the ground; 1 physical: redder and dimmer
     /// at the bases than at the tops near sunset, and after it the planet's shadow climbs the clouds.</summary>
     public float LowSunTint { get => _lowSunTint; set => _lowSunTint = Mathf.Clamp(value, 0f, 1f); }
     private float _lowSunTint = 1f;
@@ -294,6 +294,9 @@ public sealed class VolumetricClouds3
         AmbientEnergy = "ambient_energy", LightColor = "color", SkyGround = "ground_color";
 
     public bool Created => _driver != null;
+
+    /// <summary>The height of the clouds' base (km), as the settings have it.</summary>
+    public float BaseKm => Setting(LayerPrefix + "cloud_floor").AsSingle() * Setting("cloud_scale").AsSingle() / 1000f;
 
     /// <summary>Sets a setting; kept, so it applies on creation when set before.</summary>
     public void Set(string key, Variant value)

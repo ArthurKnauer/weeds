@@ -61,18 +61,15 @@ layout(set = 0, binding = 3, std140) uniform Params {
 	// Per light: direction to it (xyz), how much its disc covers what's behind it (w: energy, max 1);
 	// weight (rgb: colour * energy, 1 = the atmosphere's own sun), unused (w).
 	vec4 atmosphere_lights[MAX_DIRECTIONAL_LIGHTS * 2]; // 384
-	// Meadow patch (haze): the host's aerial-perspective haze, haze_of()'s arguments (sky_haze.gdshaderinc).
-	vec4 haze_params; // 512, density (1/m), scale height (m), base height (scene y), on (1) / off (0)
-	vec4 haze_zenith; // 528, w = the sky's horizon falloff
-	vec4 haze_horizon; // 544
-	vec4 haze_sunset; // 560
-	vec4 haze_sun; // 576, towards the light warming the sky
-	vec4 haze_glow; // 592
+	// Meadow patch (haze): the host's sky for the air past its froxels (SunshineClouds3HostHaze.glslinc).
+	vec4 aerial_sun; // 512, towards the sun, w = the camera's distance from the planet's centre (km)
+	vec4 aerial_moon; // 528, towards the moon, w = the scale height (km) of the extinction at the camera
+	vec4 aerial_reserved[4]; // 544
 	// Meadow patch (light grid): the grid's lowest corner (xyz, scene units), w = 1 while ready and on; its extent
 	// (xyz, m), w = a voxel's width. Grid texture x, y, z = world x, z, y.
 	vec4 light_cache_origin; // 608
 	vec4 light_cache_span; // 624
-	// Meadow patch (aerial froxels): the host's aerial-perspective froxels (aerial_texture, Resolve) looked up through
+	// Meadow patch (aerial froxels): the host's aerial-perspective froxels (host_aerial_texture) looked up through
 	// the view-projection they were built with (world offset from the camera -> clip); params x farthest slice (km),
 	// y 1 / margin, w on (1) / off (0); extinction at the camera (rgb, per-channel spread of the froxels' mean
 	// transmittance).

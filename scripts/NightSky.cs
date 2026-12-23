@@ -25,7 +25,7 @@ public static class NightSky
     /// <summary>0 by day, 1 at night.</summary>
     public static float Amount { get; private set; }
 
-    /// <summary>Toward the sun (the haze's glow follows it, Haze.cs).</summary>
+    /// <summary>Toward the sun.</summary>
     public static Vector3 SunDirection { get; private set; } = Vector3.Up;
 
     /// <summary>Night by the sun's height (the y of its unit direction): day until just

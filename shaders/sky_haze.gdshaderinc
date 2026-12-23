@@ -23,13 +23,6 @@ vec3 sky_gradient_of(vec3 dir, vec3 horizon, vec3 zenith, float falloff) {
 	return mix(horizon, zenith, pow(clamp(dir.y, 0.0, 1.0), falloff));
 }
 
-// The sun glow's lobes around the sun (mu: cosine to it), times the sun's
-// colour, sky_glow_warm and the sky's sun_glow.
-const vec3 sky_glow_warm = vec3(1.0, 0.62, 0.32);
-float sky_glow_lobes(float mu) {
-	return 0.05 * pow(mu, 4.0) + 0.25 * pow(mu, 24.0) + 0.6 * pow(mu, 400.0);
-}
-
 // Optical depth of the haze from a point at height `height` (m above the
 // haze base) along a ray rising by dir_y per metre, over `distance` m. The
 // haze is densest at the base (density, 1/m) and thins with height by
@@ -42,42 +35,22 @@ float haze_optical_depth(float dist, float height, float dir_y, float density, f
 	return density * exp(-height / scale_height) * dist * shape;
 }
 
-// The haze between the camera and a point to_point (m) away from it, as
-// Godot's FOG: rgb = the haze's colour, a = how much it hides the point.
-// parameters: x = density at the base (1/m), y = scale height (m), z = the
-// base's height (scene y), w = 1 on, 0 off. mist: the valley mist under
-// height x, thickening by y per metre below it (Godot's height fog; y = 0
-// off). The colour is the clear sky at that direction (the horizon's for
-// rays at or below it) plus the sun glow (glow: the sun's colour times
-// sky_glow_warm and sun_glow, zero when the moon lights the sky), so the
-// far ground fades into exactly the sky behind it.
-vec4 haze_of(vec3 to_point, float camera_height, vec4 parameters, vec2 mist,
-		vec3 zenith, vec3 horizon, vec3 sunset, float falloff, vec3 sun_dir, vec3 glow) {
-	float dist = length(to_point);
-	if (parameters.w <= 0.0 || dist <= 0.0) {
-		return vec4(0.0);
-	}
-	vec3 dir = to_point / dist;
-	float amount = 1.0 - exp(-haze_optical_depth(dist, camera_height - parameters.z, dir.y, parameters.x, parameters.y));
-	if (mist.y != 0.0) {
-		amount = max(amount, 1.0 - exp(min(0.0, (camera_height + to_point.y - mist.x) * mist.y)));
-	}
-	vec3 color = sky_gradient_of(dir, sky_horizon_of(dir, sun_dir, horizon, sunset), zenith, falloff)
-			+ glow * sky_glow_lobes(max(dot(dir, sun_dir), 0.0));
-	return vec4(color, amount);
-}
-
 // The physical sky's aerial-perspective froxels (aerial.gdshaderinc, and the clouds' resolve):
 // where a point to_point (m, world axes) from the camera falls in them, given the view-projection
 // they were built with and params = (farthest slice km, 1 / margin, -, -). uvw is the texture
 // coordinate (w clamped to the first slice's centre); false off the froxels (behind or beside the
 // view, past the farthest slice).
-bool aerial_froxel_uvw(vec3 to_point, mat4 view_proj, vec4 params, out vec3 uvw) {
+bool aerial_froxel_in_view(vec3 to_point, mat4 view_proj, vec4 params, out vec3 uvw) {
 	vec4 clip = view_proj * vec4(to_point, 0.0);
 	float w = sqrt(length(to_point) * 0.001 / params.x);
 	vec2 uv = clip.xy / max(abs(clip.w), 1e-9) * params.y * 0.5 + 0.5;
 	uvw = vec3(uv, max(w, 0.5 / 32.0));
-	return clip.w > 0.0 && w <= 1.0 && all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
+	return clip.w > 0.0 && all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
+}
+
+// The same, true only within the froxels' range too.
+bool aerial_froxel_uvw(vec3 to_point, mat4 view_proj, vec4 params, out vec3 uvw) {
+	return aerial_froxel_in_view(to_point, view_proj, params, uvw) && uvw.z <= 1.0;
 }
 
 // A froxel sample (rgb in-scatter, a mean transmittance) faded toward no air nearer than the first

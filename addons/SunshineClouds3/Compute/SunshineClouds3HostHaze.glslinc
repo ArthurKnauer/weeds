@@ -1,0 +1,22 @@
+// Meadow patch (haze): the host's haze between the camera and a cloud, by the very lookup its scene
+// shaders and sky use (its shaders/aerial_lookup.gdshaderinc, plain GLSL). Needs Params
+// (SunshineClouds3Common.glslinc), and before it the host's sky_haze, atmosphere_maths and aerial_lookup
+// includes (Godot's GLSL importer follows no includes inside an include). Apart from the resolve so that the host's parity test
+// (tests/TestRunner.Haze.cs) runs this code with the resolve's own Params and textures.
+layout(set = 0, binding = 38) uniform sampler3D host_aerial_texture; // the froxels: rgb in-scatter, a mean transmittance
+layout(set = 0, binding = 39) uniform sampler3D host_shadow_loss_texture; // the light the clouds' shadows took out of them
+layout(set = 0, binding = 40) uniform sampler2D host_sky_texture; // the sky lit by the sun
+layout(set = 0, binding = 41) uniform sampler2D host_moon_sky_texture; // the sky lit by the moon
+
+// cloud: its light, already times its opacity; to_cloud: metres from the camera.
+vec3 host_haze(vec3 cloud, float opacity, vec3 to_cloud) {
+	if (params.aerial_params.w > 0.0) {
+		vec3 t;
+		vec4 air = aerial_lookup(host_aerial_texture, host_shadow_loss_texture, host_sky_texture, host_moon_sky_texture,
+				params.aerial_view_proj, params.aerial_params, vec4(params.aerial_extinction.rgb, params.aerial_moon.w),
+				params.aerial_sun.xyz, params.aerial_moon.xyz, params.aerial_sun.w, to_cloud, t);
+		cloud = cloud * t + air.rgb * opacity;
+	}
+	// Meadow patch (exposure): the image behind has the camera's exposure in it already.
+	return cloud * params.aerial_extinction.w;
+}

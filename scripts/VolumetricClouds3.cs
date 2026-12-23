@@ -362,7 +362,6 @@ public sealed class VolumetricClouds3
         _lightSettings!.Set("energy_multiplier", energyMultiplier);
         UpdateSkyLight(sunColor, sunEnergy);
         DropHistoryOnLightJump(sunEnergy);
-        UpdateHaze();
         if (SceneSettings.OwnRadianceExposure != _lastExposure)
         {
             _lastExposure = SceneSettings.OwnRadianceExposure;
@@ -462,61 +461,35 @@ public sealed class VolumetricClouds3
         }
     }
 
-    /// <summary>The physical sky's haze for the resolve's haze_of() (Meadow patch, its <c>meadow_haze</c>), so far
-    /// clouds fade as the far ground does: its aerial perspective has no froxels at the clouds' resolve (another
-    /// pass, its own bindings), so the clouds get the plan's analytic fallback: the air's extinction at the camera
-    /// (luminance) thinning with its scale height, toward the model's sky gradient, no glow. <see cref="Haze"/>
-    /// gives the switch and the light's direction.</summary>
-    private void UpdateHaze()
-    {
-        if (AtmosphereLuts.CurrentFallback is not { } air || AtmosphereLuts.AirLight is not { } light)
-            return;
-        _haze ??= new float[24];
-        _hazeNext ??= new float[24];
-        Vector4 p = ShaderGlobals.Get(Haze.ParamsGlobal).AsVector4();
-        Vector3 sun = ShaderGlobals.Get(Haze.SunGlobal).AsVector3(), glow = Vector3.Zero;
-        p = new Vector4(Atmosphere.Luminance(air.Extinction) / 1000f, air.ScaleHeightKm * 1000f, air.BaseM, p.W);
-        (Vector3 zenith, Vector3 horizon, Vector3 sunset, float falloff) = light.Gradient();
-        float[] v = _hazeNext;
-        (v[0], v[1], v[2], v[3]) = (p.X, p.Y, p.Z, p.W);
-        (v[4], v[5], v[6], v[7]) = (zenith.X, zenith.Y, zenith.Z, falloff);
-        (v[8], v[9], v[10]) = (horizon.X, horizon.Y, horizon.Z);
-        (v[12], v[13], v[14]) = (sunset.X, sunset.Y, sunset.Z);
-        (v[16], v[17], v[18]) = (sun.X, sun.Y, sun.Z);
-        (v[20], v[21], v[22]) = (glow.X, glow.Y, glow.Z);
-        if (System.MemoryExtensions.SequenceEqual<float>(v, _haze))
-            return;
-        (_haze, _hazeNext) = (_hazeNext, _haze);
-        _effect!.Set(MeadowHaze, _haze);
-    }
-
-    /// <summary>The addon's meadow_aerial: the froxels' view-projection (column-major), params (farthest slice km,
-    /// 1 / margin, -, on) and the extinction at the camera; off without froxels.</summary>
+    /// <summary>The addon's meadow_aerial (Meadow patch, haze): what the clouds' resolve needs to haze a cloud by the scene
+    /// shaders' own lookup (<c>aerial_lookup.gdshaderinc</c>): the froxels' view-projection (column-major), params (farthest
+    /// slice km, 1 / margin, -, on), the extinction at the camera; then toward the sun and the camera's radius (km), toward
+    /// the moon and the extinction's scale height (km). Off without froxels.</summary>
     private static void SetAerial(GodotObject effect, Projection? viewProj)
     {
-        if (viewProj is not { } m || !AtmosphereLuts.AerialRd.IsValid || AtmosphereLuts.CurrentFallback is not { } air)
+        if (viewProj is not { } m || AtmosphereLuts.HazeTextures.Count == 0 || AtmosphereLuts.CurrentFallback is not { } air)
         {
-            effect.Set(MeadowAerialTexture, new Rid());
+            effect.Set(MeadowAerialTextures, new Godot.Collections.Array<Rid>());
             effect.Set(MeadowAerial, System.Array.Empty<float>());
             return;
         }
-        var v = new float[24];
+        var v = new float[32];
         for (int c = 0; c < 4; c++)
             for (int r = 0; r < 4; r++)
                 v[c * 4 + r] = m[c][r];
         (v[16], v[17], v[19]) = (AtmosphereLuts.AerialMaxKm, 1f / AtmosphereLuts.AerialMargin, 1f);
         (v[20], v[21], v[22]) = (air.Extinction.X, air.Extinction.Y, air.Extinction.Z);
-        effect.Set(MeadowAerialTexture, AtmosphereLuts.AerialRd);
+        Vector3 sun = AtmosphereLuts.CurrentSun, moon = AtmosphereLuts.CurrentMoon;
+        (v[24], v[25], v[26], v[27]) = (sun.X, sun.Y, sun.Z, air.RadiusKm);
+        (v[28], v[29], v[30], v[31]) = (moon.X, moon.Y, moon.Z, air.ScaleHeightKm);
+        effect.Set(MeadowAerialTextures, AtmosphereLuts.HazeTextures);
         effect.Set(MeadowAerial, v);
     }
-    private static readonly StringName MeadowAerial = "meadow_aerial", MeadowAerialTexture = "meadow_aerial_texture";
+    private static readonly StringName MeadowAerial = "meadow_aerial", MeadowAerialTextures = "meadow_aerial_textures";
 
     /// <summary>The addon's meadow_exposure (<see cref="SceneSettings.OwnRadianceExposure"/>).</summary>
     private static readonly StringName MeadowExposure = "meadow_exposure";
     private float _lastExposure = 1f;
-
-    private float[]? _haze, _hazeNext;
-    private static readonly StringName MeadowHaze = "meadow_haze";
 
     /// <summary>The meadow's albedo if the sky material can't be read: its ground_color's default.</summary>
     private static readonly Color DefaultGroundAlbedo = new Color(0.32f, 0.34f, 0.26f).SrgbToLinear();

@@ -10,11 +10,9 @@ shader_type sky;
 #include "res://shaders/atmosphere_maths.gdshaderinc"
 #include "res://shaders/milky_way.gdshaderinc"
 
-global uniform vec3 moon_direction; // toward the moon (NightSky.cs)
 global uniform float moon_disk_scale; // the moon disk's light over Lommel–Seeliger's at this phase (SkyEphemeris)
 global uniform mat4 star_basis;      // scene directions to the stars' equatorial frame (NightSky.cs)
 global uniform sampler2D star_cells : filter_nearest, repeat_disable; // StarCatalogue.cs
-global uniform sampler2D atmo_skyview_moon : filter_linear, repeat_disable; // the sky lit by the moon
 global uniform vec3 atmo_moon_irradiance; // the moon's light above the atmosphere (as atmo_solar_irradiance)
 global uniform sampler2D atmo_skyview : filter_linear, repeat_disable;
 global uniform sampler2D atmo_transmittance : filter_linear, repeat_disable;

@@ -280,14 +280,6 @@ sun_direction={
 "type": "vec3",
 "value": Vector3(0.454, 0.242, -0.858)
 }
-haze_params={
-"type": "vec4",
-"value": Vector4(0.0016, 60, 0, 1)
-}
-haze_sun={
-"type": "vec3",
-"value": Vector3(0.454, 0.242, -0.858)
-}
 moon_direction={
 "type": "vec3",
 "value": Vector3(-0.454, -0.242, 0.858)

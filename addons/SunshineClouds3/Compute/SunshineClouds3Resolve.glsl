@@ -55,10 +55,11 @@ layout(set = 0, binding = 11) uniform sampler3D scattering_texture;
 layout(set = 0, binding = 12) uniform sampler2D irradiance_texture;
 layout(set = 0, binding = 20) uniform sampler2D shadow_map;
 #include "SunshineClouds3Sky.glslinc"
-// Meadow patch (haze): the host's haze maths, shared with its scene shaders (plain GLSL).
+// Meadow patch (haze): the host's haze, shared with its scene shaders (plain GLSL).
 #include "../../../shaders/sky_haze.gdshaderinc"
-// Meadow patch (aerial froxels): the host's froxels (rgb in-scatter, a mean transmittance), params.aerial_*.
-layout(set = 0, binding = 38) uniform sampler3D aerial_texture;
+#include "../../../shaders/atmosphere_maths.gdshaderinc"
+#include "../../../shaders/aerial_lookup.gdshaderinc"
+#include "SunshineClouds3HostHaze.glslinc"
 
 // atmosphere_aerial_perspective(), none without the atmosphere.
 vec3 aerial_perspective(vec3 ray_origin, vec3 ray_direction, float distance, float glow_scale, uvec4 glow_shadow, float glow_extent,
@@ -423,21 +424,7 @@ vec3 composite(vec3 color, vec3 ray_origin, vec3 ray_direction, float surface, f
 				surface > 0.0 ? clamp(distance_to_cloud / surface, 1e-3, 1.0) : 1.0, transmittance);
 		// Meadow patch (haze): the host's haze between the camera and the cloud (its scene shaders give the ground the
 		// same), at the opacity-weighted cloud distance (after Tailfin's cloud-raymarch-shader.ts aerial perspective).
-		vec4 haze = haze_of(ray_direction * distance_to_cloud, ray_origin.y, params.haze_params, vec2(0.0),
-				params.haze_zenith.rgb, params.haze_horizon.rgb, params.haze_sunset.rgb, params.haze_zenith.w,
-				params.haze_sun.xyz, params.haze_glow.rgb);
-		vec3 cloud_hazed = mix(cloud_color, haze.rgb * light_absorption, haze.a);
-		// Meadow patch (aerial froxels): within the froxels the host's aerial perspective itself (per-channel
-		// transmittance spread from their mean), blended into haze_of() over the last tenth of their range.
-		vec3 to_cloud = ray_direction * distance_to_cloud;
-		vec3 aerial_uvw;
-		if (params.aerial_params.w > 0.0 && aerial_froxel_uvw(to_cloud, params.aerial_view_proj, params.aerial_params, aerial_uvw)) {
-			vec4 s = aerial_froxel_near_fade(textureLod(aerial_texture, aerial_uvw, 0.0), distance_to_cloud, params.aerial_params.x);
-			vec3 froxel_hazed = cloud_color * aerial_channel_transmittance(s.a, params.aerial_extinction.rgb) + s.rgb * light_absorption;
-			cloud_hazed = mix(froxel_hazed, cloud_hazed, smoothstep(0.9, 1.0, aerial_uvw.z));
-		}
-		// Meadow patch (exposure): the image behind has the camera's exposure in it already.
-		cloud_color = cloud_hazed * params.aerial_extinction.w;
+		cloud_color = host_haze(cloud_color, light_absorption, ray_direction * distance_to_cloud);
 		color = color * background_visibility + cloud_color * transmittance + in_scatter * light_absorption;
 	}
 	return color;

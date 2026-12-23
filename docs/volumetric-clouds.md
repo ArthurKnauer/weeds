@@ -221,20 +221,12 @@ The haze is distance-based and unchanged. Setting `meadow.curvature`
 
 ## Horizon haze
 
-*Since 2026-12-22 the scene shaders write the aerial perspective instead and the clouds get the
-physical sky's analytic fallback through the same `haze_of()` (Hillaire plan step 7); the sky colours
-and the glow below are gone with the old sky.*
-
-Since 2026-12-21 the resolve hazes each cloud with the meadow's haze
-(Meadow patch): `haze_of()` from `shaders/sky_haze.gdshaderinc`, the same
-function the terrain, grass, cards and boulders write as `FOG`, at the
-opacity-weighted cloud distance. Its values (density from the environment's
-fog, scale height 60 m, the sky colours and the sun glow) come from
-`scripts/Haze.cs` through the global shader parameters;
-`VolumetricClouds3.UpdateHaze()` copies them into the addon's
-`meadow_haze` (Params 512-607). The haze thins with height, so a cloud
-overhead keeps its contrast while the deck near the horizon fades into the
-horizon colour. `docs/perf/2026-12-21-horizon-haze/notes.md`.
+The resolve hazes each cloud, at its opacity-weighted distance, with the lookup the terrain, grass, cards,
+boulders and the sky use: `aerial_lookup()` in `shaders/aerial_lookup.gdshaderinc` (the aerial-perspective
+froxels to 31 km, past them the air toward the sky behind), called by `host_haze()` in
+`Compute/SunshineClouds3HostHaze.glslinc` (Meadow patch). `VolumetricClouds3.SetAerial()` hands over the textures
+and values each frame. `tests/TestRunner.Haze.cs` checks that clouds, surfaces and the C# model agree;
+`docs/visual/2026-12-23-haze-check/notes.md`. (Until then: `haze_of()`, `docs/perf/2026-12-21-horizon-haze/notes.md`.)
 
 ## Next
 

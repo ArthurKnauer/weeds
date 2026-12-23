@@ -356,12 +356,12 @@ public partial class AtmosphereLuts : Node
     }
 
     /// <summary>The latest fallback haze (published as <c>atmo_aerial_fallback</c>), for the clouds' resolve.</summary>
-    /// <summary>BaseM: the camera's height (m, world), where the extinction is.</summary>
-    public static (Vector3 Extinction, float ScaleHeightKm, float BaseM)? CurrentFallback { get; private set; }
+    /// <summary>RadiusKm: the camera's distance from the planet's centre, as <c>atmo_view_radius_km</c>.</summary>
+    public static (Vector3 Extinction, float ScaleHeightKm, float RadiusKm)? CurrentFallback { get; private set; }
 
-    /// <summary>The froxels' RD texture (invalid while off) and, after each frame's build, the view-projection
+    /// <summary>The RD textures of <c>aerial_lookup.gdshaderinc</c> (the froxels, their shadow loss, the sun's and the moon's sky view; empty while off) and, after each frame's build, the view-projection
     /// they were built with: for renderers outside Godot's shaders (the clouds' resolve).</summary>
-    public static Rid AerialRd { get; private set; }
+    public static Godot.Collections.Array<Rid> HazeTextures { get; private set; } = new();
     /// <summary>Raised from _Process once this frame's froxels are set up: their view-projection, or null while off.</summary>
     public static event System.Action<Projection?>? AerialFramePublished;
 
@@ -397,13 +397,11 @@ public partial class AtmosphereLuts : Node
 
     /// <summary>Toward the sun as the sky was last built (the night's Purkinje shift reads its height).</summary>
     public static Vector3 CurrentSun { get; private set; } = Vector3.Up;
+    /// <summary>Toward the moon, as the moon's sky view was last built with.</summary>
+    public static Vector3 CurrentMoon { get; private set; } = Vector3.Down;
 
     /// <summary>The latest sky light read back (null while disabled or before the first read).</summary>
     public static AtmosphereSkyLight? SkyLight { get; private set; }
-
-    /// <summary><see cref="SkyLight"/> without the starlight: what the air itself scatters toward the eye, the far clouds' haze
-    /// (with it they glowed against a horizon where the drawn sky has none left).</summary>
-    public static AtmosphereSkyLight? AirLight { get; private set; }
 
     /// <summary>The sun's colour at the clouds' height over its colour at the camera, T(cloud) / T(camera)
     /// (the clouds see a less reddened sun; the light's colour × energy is the camera's).</summary>
@@ -431,7 +429,7 @@ public partial class AtmosphereLuts : Node
                 _airDirty = true;
             if (!value)
             {
-                SkyLight = AirLight = null;
+                SkyLight = null;
                 CurrentFallback = null;
                 RenderingServer.GlobalShaderParameterSet(AerialParamsGlobal, Vector4.Zero);
                 _ambientRaw = null;
@@ -529,12 +527,12 @@ public partial class AtmosphereLuts : Node
         SetGlobal(SolarGlobal, SolarIrradiance);
         SetGlobal(StarlightGlobal, StarlightRadiance);
         SetGlobal(SunGlobal, sun);
-        CurrentSun = sun;
+        (CurrentSun, CurrentMoon) = (sun, moon);
         byte[]? aerial = camera != null && AerialEnabled ? AerialFrame(camera, sun, moon, MoonOverSun * moonWeight) : null;
         RenderingServer.GlobalShaderParameterSet(AerialParamsGlobal,
             new Vector4(AerialMaxKm, 1f / AerialMargin, FarRingHalfSize, aerial != null && _aerial != null ? 1f : 0f));
         var (ext, scale) = AerialFallback(_air, height);
-        CurrentFallback = (ext, scale, height * 1000f);
+        CurrentFallback = (ext, scale, radius);
         RenderingServer.GlobalShaderParameterSet(AerialFallbackGlobal, new Vector4(ext.X, ext.Y, ext.Z, scale));
         AerialFramePublished?.Invoke(aerial != null && _aerial != null ? _aerialViewProj : null);
         Rid shadowMap = AerialShadows ? CloudShadows.MapRd : default;
@@ -601,7 +599,6 @@ public partial class AtmosphereLuts : Node
         if (raw == null)
             return;
         AtmosphereSkyLight air = AtmosphereSkyLight.FromTexels(raw);
-        AirLight = air;
         AtmosphereSkyLight light = air.Plus(StarlightRadiance);
         SkyLight = light;
         var (zenith, horizon, sunset, falloff) = light.Gradient();
@@ -715,7 +712,7 @@ public partial class AtmosphereLuts : Node
         _skyviewMoon = new Texture2Drd { TextureRdRid = k.SkyViewMoon };
         RenderingServer.GlobalShaderParameterSet(SkyViewMoonGlobal, _skyviewMoon);
         _aerial = new Texture3Drd { TextureRdRid = k.Aerial };
-        AerialRd = k.Aerial;
+        HazeTextures = new Godot.Collections.Array<Rid> { k.Aerial, k.AerialShadowLoss, k.SkyView, k.SkyViewMoon };
         RenderingServer.GlobalShaderParameterSet(AerialGlobal, _aerial);
         _aerialLoss = new Texture3Drd { TextureRdRid = k.AerialShadowLoss };
         RenderingServer.GlobalShaderParameterSet(AerialShadowLossGlobal, _aerialLoss);
@@ -740,7 +737,7 @@ public partial class AtmosphereLuts : Node
             RenderingServer.GlobalShaderParameterSet(AerialShadowParamsGlobal, Vector4.Zero);
             _transmittance = _multiscatter = _skyview = _skyviewMoon = null;
             _aerial = _aerialLoss = null;
-            AerialRd = default;
+            HazeTextures = new();
             AerialFramePublished?.Invoke(null);
         }
         _exited = true;

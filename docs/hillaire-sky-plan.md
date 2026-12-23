@@ -536,7 +536,7 @@ energy and sky colours, the old sun disk and glow uniforms (`sun_angular_radius`
 the bench step `sky`. With `--aerial=off` the scene now has no haze. Kept: `FallbackSkyFraction` (the
 addon's own normalisation, `AddonAmbient` needs it), `haze_of()` in `sky_haze.gdshaderinc` (the clouds'
 resolve still hazes with it, fed the analytic fallback), `Haze.cs` (the switch and the light's direction
-for the clouds), the environment fog fields of the presets. The clouds keep their light until the first
+for the clouds) (both gone since 2026-12-23: docs/visual/2026-12-23-haze-check), the environment fog fields of the presets. The clouds keep their light until the first
 sky-light readback (no hand-tuned fallback). Images: pixel-identical to `--sky=hillaire` except ≤ 466
 far-grass pixels by 1-2/255 (shader recompiled without the branches); grass 0.472 → 0.469 ms
 (`docs/visual/2026-12-22-old-sky-removed/notes.md`).

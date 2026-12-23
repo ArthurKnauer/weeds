@@ -113,14 +113,15 @@ Each is marked "Meadow patch" in the code.
   sets `shadow_keys_ready = 0`, so the map, in scene coordinates, is
   rendered anew (also fixes upstream's screen-space shadows after a shift).
   File: `SunshineClouds3.gd`. No cost.
-- **Haze** (2026-12-21, `docs/perf/2026-12-21-horizon-haze/`). The resolve's
-  `composite()` hazes the cloud light at the opacity-weighted cloud distance
-  with the host's `haze_of()`, included from `res://shaders/sky_haze.gdshaderinc`
-  (`#include "../../../shaders/sky_haze.gdshaderinc"`, plain GLSL).
-  `Compute/SunshineClouds3Common.glslinc`: six vec4s at 512-607 in Params
-  (`haze_params`, `haze_zenith`, `haze_horizon`, `haze_sunset`, `haze_sun`,
-  `haze_glow`); `SunshineClouds3.gd`: `PARAMS_BYTES` 512 -> 608 and
-  `meadow_haze` (24 floats, set by the host; empty = off) encoded at 512.
+- **Haze** (2026-12-21, rewritten 2026-12-23, `docs/visual/2026-12-23-haze-check/`). The resolve's
+  `composite()` hazes the cloud light at the opacity-weighted cloud distance with `host_haze()`
+  (`Compute/SunshineClouds3HostHaze.glslinc`), which calls the host's `aerial_lookup()`; the resolve
+  includes `sky_haze`, `atmosphere_maths` and `aerial_lookup` from `res://shaders/` (plain GLSL) before it.
+  Bindings 38-41. `SunshineClouds3Common.glslinc`: Params `aerial_sun` (512), `aerial_moon` (528),
+  `aerial_view_proj` (640), `aerial_params` (704), `aerial_extinction` (720), 544-607 free.
+  `SunshineClouds3.gd`: `PARAMS_BYTES` 512 -> 736 (with the light grid's), `meadow_aerial_textures` (4 RD
+  RIDs) and `meadow_aerial` (32 floats), set by the host, any missing = off with one-texel stand-ins bound;
+  `SET_INPUT_COUNT` + 4.
 - **Adaptive step** (2026-12-21, `docs/perf/2026-12-21-clouds3-adaptive-step/`),
   after Tailfin's `cloud-raymarch-shader.ts:346,354-366`. In cloud the view
   step grows with the opacity in front of it, `1 + min(7, 8 * opacity)`
@@ -159,15 +160,6 @@ Each is marked "Meadow patch" in the code.
   shadow march's floor fallback in `Compute/SunshineClouds3Raymarch.glsl`;
   the light grid's floor in `_light_cache_heights()`.
 
-- **Aerial froxels** (2026-12-22, `docs/visual/2026-12-22-hillaire-loose-ends/`). The resolve's
-  `composite()` hazes the cloud with the host's aerial-perspective froxels where the cloud is inside them
-  (`aerial_froxel_uvw()` etc. from `sky_haze.gdshaderinc`), blending into `haze_of()` over the last tenth
-  of their range. `Compute/SunshineClouds3Resolve.glsl`: `aerial_texture` (binding 38);
-  `SunshineClouds3Common.glslinc`: Params `aerial_view_proj` (640), `aerial_params` (704),
-  `aerial_extinction` (720); `SunshineClouds3.gd`: `PARAMS_BYTES` 640 -> 736, `meadow_aerial_texture`
-  (RD RID, set by the host; invalid = off, a 1x1x1 stand-in is bound), `meadow_aerial` (24 floats),
-  `SET_INPUT_COUNT` + 1.
-
 - **History reset** (2026-12-22, `docs/visual/2026-12-22-cloud-controls/`). `reset_history()` (main
   thread; called by `scripts/VolumetricClouds3.cs` when the cloud seed changes) makes every viewport
   clear `prev_view_projections` and render its meadow shadow map anew (`shadow_keys_ready = 0`) on its
@@ -192,4 +184,4 @@ Each is marked "Meadow patch" in the code.
   `scripts/VolumetricClouds3.cs`, 1 = upstream) multiplies the clouds' light and their haze in the resolve's
   `composite()`: Godot has put the camera attributes' exposure multiplier into the image behind them, but not into
   what a compositor effect writes. In Params `aerial_extinction.w` (732), so no new bytes. Files:
-  `Compute/SunshineClouds3Resolve.glsl`, `Compute/SunshineClouds3Common.glslinc`, `SunshineClouds3.gd`. No cost.
+  `Compute/SunshineClouds3HostHaze.glslinc`, `Compute/SunshineClouds3Common.glslinc`, `SunshineClouds3.gd`. No cost.

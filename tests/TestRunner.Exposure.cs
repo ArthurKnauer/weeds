@@ -216,7 +216,7 @@ public partial class TestRunner
             Check(Mathf.IsEqualApprox(SceneSettings.OwnRadianceExposureOf(m, 0.5f), Mathf.Sqrt(m)), $"half the stops at {m}");
         }
         Check(FileAccess.GetFileAsString("res://shaders/haze.gdshaderinc").Contains("ap.rgb * own_radiance_exposure"), "the haze's in-scatter takes it");
-        Check(FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Resolve.glsl").Contains("cloud_hazed * params.aerial_extinction.w"), "the clouds take it after their haze");
+        Check(FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3HostHaze.glslinc").Contains("return cloud * params.aerial_extinction.w"), "the clouds take it after their haze");
         Check(FileAccess.GetFileAsString("res://addons/SunshineClouds3/SunshineClouds3.gd").Contains("encode_float(732, meadow_exposure)"), "written where the shader reads it");
     }
 

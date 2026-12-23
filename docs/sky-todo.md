@@ -270,15 +270,19 @@ against today's look, unit tests where there is logic.
      pixel-identical and cost-equal to the unpatched march.
   3. [x] **Per-channel haze extinction.** *Done by the Hillaire loose ends (1b item 5, acc80bc):
      `SCENE_HAZE_OUTPUT` (haze.gdshaderinc) tints ALBEDO/EMISSION by T_rgb / mean T in grass, cards,
-     terrain, boulders, fade ball; the clouds' resolve reads the same froxels / `haze_of()`
-     (sky_haze.gdshaderinc), source-mirror test in TestRunner.Clouds.cs (not a numeric parity test).* Godot's `FOG` takes one amount:
+     terrain, boulders, fade ball. 2026-12-23: the clouds' resolve runs the same `aerial_lookup()`
+     (aerial_lookup.gdshaderinc; `haze_of()` is gone), numeric parity test against surfaces and the C# model in
+     TestRunner.Haze.cs (clouds = surfaces within 1e-6; docs/visual/2026-12-23-haze-check/).* Godot's `FOG` takes one amount:
      write the hazed colour in the scene shaders instead (or `FOG.rgb` with
      a per-channel blend), keep `haze_of()` the single source; check far
      hills turn bluer than near ones. Done when: clouds and terrain use the
      same per-channel maths (parity test), cost stated.
   4. [x] **Haze on everything left.** *Done except two, on purpose (1b item 5, acc80bc/db8e1b8):
      the fade ball takes the scene haze; the motes still use Godot's fog (≤ 50 m, the haze there is
-     invisible); the addon's reflection clouds are unused. No horizon-pose check was recorded.* The addon's skybox/reflection clouds,
+     invisible); the addon's reflection clouds are unused. Horizon check 2026-12-23, eye height to 1500 m, noon to
+     moonless (docs/visual/2026-12-23-haze-check/): fixed a black band past 32 km under a full moon and a step there at
+     low sun. Left, not the haze: the ground past the ring (2.4 km) is too dark at dusk and on moonless nights, as
+     Godot counts the camera's exposure twice in the ambient light on the ring.* The addon's skybox/reflection clouds,
      the motes and the fade ball still use Godot's fog: move them onto
      `haze_of()` so nothing pops out of the haze. Done when: a horizon
      pose shows no object with a different haze.

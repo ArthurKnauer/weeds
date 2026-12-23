@@ -93,3 +93,12 @@ Toward the sun at 17 h from 250 m, no clouds, all frozen, difference over one sh
 Until the first shift the picture is the same: 0 px differ in this view and in the default pose. Grass 0.472 / 0.472 / 0.473 / 0.471 ms
 (before 0.474 / 0.475); a further run read 0.516 and did not come back in four repeats.
 Test: "The far ground's glints stay on their ground over an origin shift" (fails without the origin's cells).
+
+## 5. The smoke step `time` that failed once (13.5 at "nothing may move")
+
+Not reproduced, no cause found, nothing changed. Ten runs alone and two after `origin` passed: 0.001 with everything frozen, every time.
+
+What the code says: 13.5 is about what 30 running frames change (14.4 to 14.5), but the check just before it, that the hour stood still on a
+one-minute day, had passed, so the day did not run on. That leaves something that goes on in frozen time: the player (it moves on real
+time; a key or the mouse reaching the window would do it) or a frame read back wrong. A guess. If it comes back, compare the camera's transform in the
+two frames first.

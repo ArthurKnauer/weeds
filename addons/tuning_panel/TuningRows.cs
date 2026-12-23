@@ -4,6 +4,13 @@ using Godot;
 
 namespace TuningKit;
 
+/// <summary>A slider that travels otherwise than its value (logarithmic, or with a stop), and how the value reads.</summary>
+/// <param name="ToTravel">The value's place on the slider, 0 to 1.</param>
+/// <param name="FromTravel">The value at a place; a stretch at the low end may be one value (a stop), whose place is 0.</param>
+/// <param name="Text">The readout. A typed value is still the plain number.</param>
+/// <param name="Widest">The longest texts, any digits (<see cref="TextFit"/>).</param>
+public sealed record SliderScale(Func<double, double> ToTravel, Func<double, double> FromTravel, Func<double, string> Text, string[] Widest);
+
 /// <summary>
 /// The row widgets of the <see cref="TuningPanel"/>: a label, the control
 /// (slider with a typed-number readout, colour picker, check box or
@@ -27,6 +34,12 @@ public sealed class TuningRows
     /// <summary>The labels added since the last <see cref="FitLabels"/>.</summary>
     private readonly System.Collections.Generic.List<Label> _labels = new();
 
+    /// <summary>The slider readouts added since then, with the longest texts they show.</summary>
+    private readonly System.Collections.Generic.List<(Button Readout, string[] Widest)> _readouts = new();
+
+    /// <summary>Narrowest readout (px).</summary>
+    private const float MinReadoutWidth = 56f;
+
     /// <summary>The open number field, if any: a click outside it applies it.</summary>
     private LineEdit? _numberEdit;
 
@@ -47,6 +60,7 @@ public sealed class TuningRows
     /// <summary>
     /// Gives the labels added since the last call one column width: the
     /// longest label's, within <see cref="MinLabelWidth"/>..<see cref="MaxLabelWidth"/>.
+    /// The slider readouts get the width of their longest text, so a slider keeps its size while it is dragged.
     /// Call once the rows are in the tree (the font comes from the theme).
     /// </summary>
     public void FitLabels()
@@ -62,6 +76,10 @@ public sealed class TuningRows
                 label.TooltipText = $"{label.Text}\n{label.TooltipText}";
         }
         _labels.Clear();
+        foreach (var (readout, widest) in _readouts)
+            readout.CustomMinimumSize = new Vector2(
+                Mathf.Max(MinReadoutWidth, TextFit.Width(readout, widest) + readout.GetThemeStylebox("normal").GetMinimumSize().X), 0f);
+        _readouts.Clear();
     }
 
     private static float TextWidth(Label label) =>
@@ -77,53 +95,84 @@ public sealed class TuningRows
     }
 
     /// <summary>Adds a slider row; returns what shows a value set elsewhere (without calling <paramref name="changed"/>).</summary>
-    public Action<double> AddSlider(string label, string tooltip, double min, double max, double step, Func<double> current, double initial, Action<double> changed)
+    public Action<double> AddSlider(string label, string tooltip, double min, double max, double step, Func<double> current, double initial, Action<double> changed,
+        SliderScale? scale = null)
     {
         HBoxContainer row = AddRow(label, tooltip);
         double value = current();
         var slider = new HSlider
         {
-            MinValue = Math.Min(min, Math.Min(value, initial)), MaxValue = Math.Max(max, Math.Max(value, initial)), Step = step, Value = value,
+            MinValue = scale != null ? 0.0 : Math.Min(min, Math.Min(value, initial)),
+            MaxValue = scale != null ? 1.0 : Math.Max(max, Math.Max(value, initial)),
+            Step = scale != null ? 0.001 : step, Value = scale?.ToTravel(value) ?? value,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
             FocusMode = Control.FocusModeEnum.None,
             Scrollable = false, // the wheel scrolls the page, not the slider under the cursor
         };
+        string Shown(double v) => scale != null ? scale.Text(v) : Format((float)v, step);
+        // Puts the slider at a value set elsewhere.
+        void Place(double v)
+        {
+            if (scale == null)
+            {
+                slider.MinValue = Math.Min(slider.MinValue, v);
+                slider.MaxValue = Math.Max(slider.MaxValue, v);
+            }
+            slider.SetValueNoSignal(scale?.ToTravel(v) ?? v);
+        }
         // Click the number to type one.
         var readout = new Button
         {
-            Text = Format((float)value, step), CustomMinimumSize = new Vector2(56f, 0f), Alignment = HorizontalAlignment.Right,
+            Text = Shown(value), CustomMinimumSize = new Vector2(MinReadoutWidth, 0f), Alignment = HorizontalAlignment.Right,
             Flat = true, FocusMode = Control.FocusModeEnum.None, TooltipText = "Click to type a value", MouseDefaultCursorShape = Control.CursorShape.Ibeam,
         };
         row.AddChild(slider);
         row.AddChild(readout);
+        _readouts.Add((readout, scale?.Widest ?? WidestNumbers(slider.MinValue, slider.MaxValue, step)));
         Button reset = null!;
         // Sets the value exactly: the slider snaps to its step, a reset or typed value need not.
         void SetExactly(double v)
         {
-            slider.MinValue = Math.Min(slider.MinValue, v);
-            slider.MaxValue = Math.Max(slider.MaxValue, v);
-            slider.SetValueNoSignal(v);
+            Place(v);
             changed(v);
-            readout.Text = Format((float)v, step);
+            if (scale != null)
+                Place(v = current()); // as its owner limits it
+            readout.Text = Shown(v);
             reset.Disabled = Same(v, initial);
         }
         reset = AddResetButton(row, () => SetExactly(initial));
         reset.Disabled = Same(value, initial);
-        slider.ValueChanged += v =>
+        slider.ValueChanged += travel =>
         {
+            double v = scale?.FromTravel(travel) ?? travel;
+            // A stop is a stretch of the travel at the low end: the grabber snaps to the end.
+            if (scale != null && scale.ToTravel(v) <= 0.0)
+                slider.SetValueNoSignal(0.0);
             changed(v);
-            readout.Text = Format((float)v, step);
+            readout.Text = Shown(v);
             reset.Disabled = Same(v, initial);
         };
         readout.Pressed += () => EditNumber(readout, current(), step, SetExactly);
         return v =>
         {
-            slider.MinValue = Math.Min(slider.MinValue, v);
-            slider.MaxValue = Math.Max(slider.MaxValue, v);
-            slider.SetValueNoSignal(v);
-            readout.Text = Format((float)v, step);
+            Place(v);
+            readout.Text = Shown(v);
             reset.Disabled = Same(v, initial);
         };
+    }
+
+    /// <summary>The longest numbers a slider shows at its own steps.</summary>
+    private static string[] WidestNumbers(double min, double max, double step)
+    {
+        // As many decimals as the steps and the start need, within what Format shows.
+        int decimals = 0;
+        while (decimals < 6 && !(Whole(step * Math.Pow(10, decimals)) && Whole(min * Math.Pow(10, decimals))))
+            decimals++;
+        string fraction = decimals > 0 ? "." + new string('0', decimals) : "";
+        string Widest(double v) => Math.Abs(Math.Truncate(v)).ToString("0", CultureInfo.InvariantCulture) + fraction;
+        return new[] { (min < 0.0 ? "-" : "") + Widest(min), (max < 0.0 ? "-" : "") + Widest(max) };
+
+        static bool Whole(double v) => Math.Abs(v - Math.Round(v)) < 1e-4;
     }
 
     /// <summary>

@@ -43,11 +43,14 @@ public partial class SceneSettings : Node
     // The game, benches, screenshots and tests all start at golden hour
     // (ComparableRunHours); a time saved in the player's settings wins.
     /// <summary>Local solar time, 0 to 24.</summary>
-    [Export(PropertyHint.Range, "0,24,0.05")] public float SunHours { get => _sunHours; set { _sunHours = value; ApplySun(); } }
+    [Export(PropertyHint.Range, "0,24,0.05")] public float SunHours { get => (float)_sunHours; set { _sunHours = value; ApplySun(); } }
     /// <summary>Real minutes per 24 hours of <see cref="SunHours"/> (<see cref="DayClock"/>); 0 stops the day,
-    /// the default, so screenshots and benches stay fixed. `-- --day-length=<min>` sets it; T stops it too.</summary>
-    [Export(PropertyHint.Range, "0,120,0.5")] public float DayLength { get => _dayLength; set { _dayLength = Mathf.Max(value, 0f); ApplySkyProcess(); } }
+    /// the default, so screenshots and benches stay fixed. up to 1440 (real time).
+    /// `-- --day-length=<min>` sets it; T stops it too.</summary>
+    [Export(PropertyHint.Range, "0,1440,0.5")] public float DayLength { get => _dayLength; set { _dayLength = Mathf.Clamp(value, 0f, DayClock.MaxDayMinutes); ApplySkyProcess(); } }
     private float _dayLength;
+    /// <summary>The day waits, whatever its length: the time of day is being dragged and must not run on under the hand.</summary>
+    public bool DayHeld { get; set; }
     /// <summary>Days shorter than this (minutes) redraw the sky's radiance (ambient, reflections) in real time at 256 px:
     /// the authored automatic mode refilters it over 8 frames, a visible 8-frame staircase in a 2-minute dusk
     /// (~1 of 255 a step), below one code value from 10 minutes on. Costs 0.16 ms a frame instead of 0.055 while
@@ -129,7 +132,7 @@ public partial class SceneSettings : Node
                 return;
             _sunSweeping = value;
             if (value)
-                (_sunSweepFrom, _sunSweepFrame) = (_sunHours, 0);
+                (_sunSweepFrom, _sunSweepFrame) = (SunHours, 0);
             else
                 SunHours = _sunSweepFrom;
         }
@@ -207,7 +210,8 @@ public partial class SceneSettings : Node
     /// <summary>The haze colour <see cref="ApplyNightFog"/> set last.</summary>
     private Color? _nightFog;
 
-    private float _sunHours = ComparableRunHours;
+    /// <summary>A double, so the small steps of a long day add up (<see cref="DayClock.Advance"/>).</summary>
+    private double _sunHours = ComparableRunHours;
     private const float ComparableRunHours = 18.5f;
     private float _sunMonth = 6f;
     private float _sunLatitude = 52f;
@@ -284,7 +288,7 @@ public partial class SceneSettings : Node
             if (float.TryParse(dayLength, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float minutes))
                 DayLength = minutes;
             else
-                GD.PushWarning($"SceneSettings: --day-length={dayLength}: expected minutes per day.");
+                GD.PushWarning($"SceneSettings: --day-length={dayLength}: expected minutes per day, 0 (stopped) to 1440.");
         }
         if (float.TryParse(CommandLine.Value("--moon"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float age))
             _moonAge = age;
@@ -409,10 +413,10 @@ public partial class SceneSettings : Node
         }
         // The day runs on the scaled step: T (GameTime.Frozen) stops it. ApplySun below or here, once.
         bool sunMoved = false;
-        if (_dayLength > 0f)
+        if (_dayLength > 0f && !DayHeld)
         {
-            float hours = DayClock.Advance(_sunHours, delta, _dayLength);
-            sunMoved = hours != _sunHours;
+            double hours = DayClock.Advance(_sunHours, delta, _dayLength);
+            sunMoved = (float)hours != SunHours;
             _sunHours = hours;
         }
         if (SunSweep)
@@ -443,8 +447,8 @@ public partial class SceneSettings : Node
         // Not while the scene loads: golden hour is captured from the sun first.
         if (_lightings.Count == 0)
             return;
-        Vector3 sun = SolarPosition.Direction(_sunHours, _sunMonth, _sunLatitude);
-        Vector3 moonDir = SkyEphemeris.MoonDirection(_sunHours, _sunMonth, _sunLatitude, _moonAge);
+        Vector3 sun = SolarPosition.Direction(SunHours, _sunMonth, _sunLatitude);
+        Vector3 moonDir = SkyEphemeris.MoonDirection(SunHours, _sunMonth, _sunLatitude, _moonAge);
         float moonOverSun = SkyEphemeris.MoonOverSun(SkyEphemeris.PhaseAngleDeg(_moonAge));
         float elevation = DayExposure.Elevation(sun);
         _darkGain = DarkGain(elevation, moonDir, moonOverSun, _air.Current, _darkAdaptation);
@@ -475,7 +479,7 @@ public partial class SceneSettings : Node
         }
         ApplyAtmosphere(sun);
         float night = NightSky.AmountAt(sun.Y);
-        NightSky.Set(night, sun, moonDir, SkyEphemeris.EquatorialToScene(_sunHours, _sunMonth, _sunLatitude),
+        NightSky.Set(night, sun, moonDir, SkyEphemeris.EquatorialToScene(SunHours, _sunMonth, _sunLatitude),
             SkyEphemeris.PhaseAngleDeg(_moonAge));
         ApplyNightFog(night);
     }

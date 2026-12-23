@@ -159,6 +159,8 @@ public partial class GamePanel : TuningKit.TuningPanel
         });
         // A default that follows the game instead of the value at start.
         SetDefault("Sun:light_energy", () => CurrentWeather.SunEnergy);
+        // A slider that travels logarithmically and reads as text: value to 0..1 and back, the text, the longest texts.
+        SetScale("Sun:light_energy", new SliderScale(ToTravel, FromTravel, v => $"{v:0.0} lx", new[] { "00.0 lx" }));
         // Uniforms that code drives: not listed, saved or reset.
         Exclude(new[] { "Ball:material_override:shader_parameter/time_offset" });
         // A view toggle in the header.

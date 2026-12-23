@@ -68,6 +68,7 @@ public partial class TuningPanel : Control
     private readonly List<string> _problems = new();
     private readonly Dictionary<string, Func<string, TuningBinding?>> _schemes = new() { ["global"] = TuningResolvers.Global };
     private readonly Dictionary<string, Func<Variant>> _defaults = new();
+    private readonly Dictionary<string, SliderScale> _scales = new();
     private readonly HashSet<string> _excluded = new();
     private readonly List<Control> _headerControls = new();
     /// <summary>Per auto section's material path: its uniforms the layout does not place, by group.</summary>
@@ -117,6 +118,9 @@ public partial class TuningPanel : Control
         if (_ready && !State.SetDefault(path, @default))
             Problem($"SetDefault: the panel has no value {path}");
     }
+
+    /// <summary>Gives a value's slider a travel and readout of its own (e.g. logarithmic). Call it before the panel opens.</summary>
+    public void SetScale(string path, SliderScale scale) => _scales[path] = scale;
 
     /// <summary>Leaves values out of auto sections and the completeness check: uniforms that code drives.</summary>
     public void Exclude(IEnumerable<string> paths) => _excluded.UnionWith(paths);
@@ -530,7 +534,7 @@ public partial class TuningPanel : Control
                 if (type == Variant.Type.Int)
                     step = Math.Max(1, Math.Round(step));
                 Action<double> show = _rows.AddSlider(row.Label, tooltip, row.Min ?? hinted.Min, row.Max ?? hinted.Max, step,
-                    () => State.Value(path).AsDouble(), reset.AsDouble(), v => Set(v));
+                    () => State.Value(path).AsDouble(), reset.AsDouble(), v => Set(v), _scales.GetValueOrDefault(path));
                 _shown[path] = v => show(v.AsDouble());
                 break;
             }

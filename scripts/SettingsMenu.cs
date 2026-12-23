@@ -50,7 +50,10 @@ public partial class SettingsMenu : Control
     private TabContainer _tabs = null!;
     private OptionButton _shadingRate = null!, _shadingView = null!, _msaa = null!, _screenAA = null!, _renderScale = null!;
     private HSlider _timeOfDay = null!, _dayLength = null!, _wind = null!, _cloudCoverage = null!, _volume = null!, _sensitivity = null!;
-    private Label _timeOfDayValue = null!, _dayLengthValue = null!;
+    /// <summary>The sliders' value texts, one column (<see cref="FitValues"/>).</summary>
+    private readonly System.Collections.Generic.List<(Label Label, string[] Widest)> _values = new();
+    private readonly System.Collections.Generic.Dictionary<HSlider, Action> _showValue = new();
+    private bool _draggingTime;
     private SpinBox _cloudSeed = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
         _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _cloudShadows = null!, _eyeAdaptation = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
@@ -199,6 +202,7 @@ public partial class SettingsMenu : Control
     public void Close()
     {
         Visible = false;
+        EndTimeDrag(); // closed by key mid-drag
         Player.InputEnabled = true;
         MouseCapture.SetCursorWanted(this, false);
         OpenChanged?.Invoke(false);
@@ -217,9 +221,7 @@ public partial class SettingsMenu : Control
     {
         _syncing = true;
         _timeOfDay.Value = Settings.SunHours;
-        _timeOfDayValue.Text = ClockTime(Settings.SunHours);
-        _dayLength.Value = Settings.DayLength;
-        _dayLengthValue.Text = DayLengthText(Settings.DayLength);
+        _dayLength.Value = DayClock.Travel(Settings.DayLength);
         _wind.Value = Wind.Strength;
         _cloudCoverage.Value = Clouds.Volumetric3.Get(VolumetricClouds3.CoverageKey).AsSingle();
         _cloudSeed.Value = Clouds.Volumetric3.Seed;
@@ -253,7 +255,21 @@ public partial class SettingsMenu : Control
         _tufts.ButtonPressed = Commands.Grass.Tufts;
         _timeFrozen.ButtonPressed = GameTime.Frozen;
         _syncing = false;
+        // A value the slider already had, or one between its steps, sends no signal.
+        foreach (Action show in _showValue.Values)
+            show();
     }
+
+    /// <summary>The time of day runs on behind the open menu: its slider follows, except in the player's hand.</summary>
+    public override void _Process(double delta)
+    {
+        if (!Visible || _draggingTime || _timeOfDay == null)
+            return;
+        _timeOfDay.SetValueNoSignal(Settings.SunHours);
+        _showValue[_timeOfDay]();
+    }
+
+    private void EndTimeDrag() => _draggingTime = Settings.DayHeld = false;
 
     private static void Fill(OptionButton option, System.Collections.Generic.IEnumerable<string> items)
     {
@@ -295,24 +311,22 @@ public partial class SettingsMenu : Control
         _tabs = tabs;
 
         VBoxContainer world = AddTab(tabs, "World");
-        _timeOfDay = AddSlider(world, "Time of day", 0.0, 24.0, 0.05, v =>
+        _timeOfDay = AddSlider(world, "Time of day", 0.0, 24.0, 0.05, v => Settings.SunHours = (float)v, v => ClockTime((float)v), "00:00");
+        // The day waits while the time is dragged, and the slider follows the day otherwise (_Process).
+        _timeOfDay.DragStarted += () => _draggingTime = Settings.DayHeld = true;
+        _timeOfDay.DragEnded += _ => EndTimeDrag();
+        // Its value is the place on DayClock's logarithmic travel; the text is the length itself, also one between the slider's steps.
+        _dayLength = AddSlider(world, "Day length", 0.0, 1.0, 0.001, v =>
         {
-            Settings.SunHours = (float)v;
-            _timeOfDayValue.Text = ClockTime(Settings.SunHours);
-        });
-        _timeOfDayValue = new Label { CustomMinimumSize = new Vector2(48f, 0f), HorizontalAlignment = HorizontalAlignment.Right };
-        _timeOfDay.GetParent().AddChild(_timeOfDayValue);
-        _dayLength = AddSlider(world, "Day length", 0.0, DayClock.MaxDayMinutes, 0.5, v =>
-        {
-            Settings.DayLength = (float)v;
-            _dayLengthValue.Text = DayLengthText(Settings.DayLength);
-        });
-        _dayLength.TooltipText = "Real minutes per day; 0 stops the time of day";
-        _dayLengthValue = new Label { CustomMinimumSize = new Vector2(48f, 0f), HorizontalAlignment = HorizontalAlignment.Right };
-        _dayLength.GetParent().AddChild(_dayLengthValue);
-        _wind = AddSlider(world, "Wind", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v);
+            Settings.DayLength = (float)DayClock.FromTravel(v);
+            if (Settings.DayLength <= 0f)
+                _dayLength.SetValueNoSignal(0.0); // the stop holds the grabber at the end
+        }, _ => DayClock.LengthText(Settings.DayLength), DayClock.WidestLengthTexts);
+        _dayLength.TooltipText = "Real time per day, up to 24 h (real time); at the left end the time of day stops";
+        _dayLength.Scrollable = false; // a wheel step from the stop would snap back to it
+        _wind = AddSlider(world, "Wind", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v, v => Number(v, "0.00"), "0.00");
         _cloudCoverage = AddSlider(world, "Cloud coverage", 0.0, 1.0, 0.01,
-            v => Clouds.Volumetric3.Set(VolumetricClouds3.CoverageKey, VolumetricClouds3.ClampCoverage((float)v)));
+            v => Clouds.Volumetric3.Set(VolumetricClouds3.CoverageKey, VolumetricClouds3.ClampCoverage((float)v)), Percent, "100 %");
         _cloudSeed = new SpinBox
         {
             MinValue = 0, MaxValue = VolumetricClouds3.MaxSeed, Step = 1, Rounded = true,
@@ -341,9 +355,9 @@ public partial class SettingsMenu : Control
         VBoxContainer input = AddTab(tabs, "Sound & controls");
         AddHeader(input, "Sound");
         _sound = AddCheck(input, "Sound", on => AudioServer.SetBusMute(MasterBus, !on));
-        _volume = AddSlider(input, "Volume", 0.0, 1.0, 0.01, v => AudioServer.SetBusVolumeDb(MasterBus, Mathf.LinearToDb((float)v)));
+        _volume = AddSlider(input, "Volume", 0.0, 1.0, 0.01, v => AudioServer.SetBusVolumeDb(MasterBus, Mathf.LinearToDb((float)v)), Percent, "100 %");
         AddHeader(input, "Controls");
-        _sensitivity = AddSlider(input, "Mouse sensitivity", 0.25, 3.0, 0.05, v => Player.MouseSensitivity = _baseSensitivity * (float)v);
+        _sensitivity = AddSlider(input, "Mouse sensitivity", 0.25, 3.0, 0.05, v => Player.MouseSensitivity = _baseSensitivity * (float)v, v => Number(v, "0.00"), "0.00");
         _headBob = AddCheck(input, "Head bob", on => Player.HeadBobAmount = on ? _baseHeadBob : 0f);
         _fly = AddCheck(input, "Fly mode  (F)", on => Player.SetFlying(on));
 
@@ -378,11 +392,14 @@ public partial class SettingsMenu : Control
         layout.AddChild(footer);
         AddButton(footer, "Resume  (Esc)", Close).SizeFlagsHorizontal = SizeFlags.ExpandFill;
         AddButton(footer, "Quit", () => GetTree().Quit()).SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        FitValues();
     }
 
-    /// <summary>Solar time as a clock reads it: 18.5 is "18:30".</summary>
-    private static string DayLengthText(float minutes) => minutes <= 0f ? "stop" : $"{minutes:0.#} min";
+    private static string Percent(double v) => $"{v * 100.0:0} %";
 
+    private static string Number(double v, string format) => v.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Solar time as a clock reads it: 18.5 is "18:30".</summary>
     private static string ClockTime(float hours)
     {
         int minutes = Mathf.RoundToInt(hours * 60f) % (24 * 60);
@@ -434,15 +451,39 @@ public partial class SettingsMenu : Control
         return option;
     }
 
-    private HSlider AddSlider(Container parent, string text, double min, double max, double step, Action<double> changed)
+    /// <summary>One width for every slider's value, that of the longest text any of them can show: a slider
+    /// neither moves nor resizes as its text changes, and all of them stand below each other.</summary>
+    private void FitValues()
+    {
+        float width = _values.Max(v => TuningKit.TextFit.Width(v.Label, v.Widest));
+        foreach (var (label, _) in _values)
+            label.CustomMinimumSize = new Vector2(width, 0f);
+    }
+
+    /// <param name="shown">The text for the slider's value, in the column right of it.</param>
+    /// <param name="widest">The longest texts <paramref name="shown"/> gives (any digits).</param>
+    private HSlider AddSlider(Container parent, string text, double min, double max, double step, Action<double> changed,
+        Func<double, string> shown, params string[] widest)
     {
         var slider = new HSlider
         {
             MinValue = min, MaxValue = max, Step = step, FocusMode = FocusModeEnum.None,
             CustomMinimumSize = new Vector2(220f, 24f), SizeFlagsVertical = SizeFlags.ShrinkCenter,
         };
-        slider.ValueChanged += v => { if (!_syncing) changed(v); };
-        AddRow(parent, text).AddChild(slider);
+        HBoxContainer row = AddRow(parent, text);
+        row.AddChild(slider);
+        var value = new Label { HorizontalAlignment = HorizontalAlignment.Right };
+        row.AddChild(value);
+        _values.Add((value, widest));
+        void Show() => value.Text = shown(slider.Value);
+        _showValue[slider] = Show;
+        slider.ValueChanged += v =>
+        {
+            if (_syncing)
+                return; // Sync shows them all
+            changed(v);
+            Show();
+        };
         return slider;
     }
 

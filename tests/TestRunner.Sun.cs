@@ -1,3 +1,5 @@
+using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 
 namespace Meadow.Tests;
@@ -43,19 +45,139 @@ public partial class TestRunner
         Check(SolarPosition.Direction(0f, 6f, 52f).Y < 0f, "midnight: below the horizon");
     }
 
+    [Test("Day length slider: logarithmic, 0.5 min to 24 h, round trips, stop at the low end, readable texts")]
+    private static void DayLengthSlider()
+    {
+        Check(DayClock.MaxDayMinutes == 1440f, "24 h");
+        Check(DayClock.FromTravel(1.0) == DayClock.MaxDayMinutes && DayClock.Travel(DayClock.MaxDayMinutes) == 1.0, "the high end");
+        Check(DayClock.FromTravel(0.0) == 0.0 && DayClock.Travel(0.0) == 0.0, "the low end stops the day");
+        Check(DayClock.FromTravel(DayClock.StopTravel * 0.9) == 0.0, "a clear stretch of the low end stops it");
+        Check(DayClock.Travel(DayClock.MinDayMinutes) == DayClock.StopTravel && DayClock.FromTravel(DayClock.StopTravel) == DayClock.MinDayMinutes, "the shortest day beside the stop");
+        Check(DayClock.Travel(0.1) == DayClock.StopTravel && DayClock.Travel(5000.0) == 1.0, "what lies beyond shows at the ends");
+        // Logarithmic: every doubling takes the same way.
+        double doubling = DayClock.Travel(2.0) - DayClock.Travel(1.0);
+        Check(Mathf.IsEqualApprox(DayClock.Travel(1440.0) - DayClock.Travel(720.0), doubling), "every doubling takes the same travel");
+        double last = -1.0;
+        for (int i = 0; i <= 1000; i++)
+        {
+            double minutes = DayClock.FromTravel(i / 1000.0);
+            Check(minutes >= last, $"longer to the right: {last} -> {minutes} at {i / 1000.0}");
+            // The slider snaps to thousandths: a length it gave must come back as itself.
+            double snapped = Mathf.Snapped(DayClock.Travel(minutes), 0.001);
+            Check(DayClock.FromTravel(snapped) == minutes, $"{minutes} min comes back as {DayClock.FromTravel(snapped)}");
+            last = minutes;
+        }
+        foreach (var (minutes, text) in new[] { (0.0, "stop"), (0.5, "0.5 min"), (4.0, "4 min"), (59.0, "59 min"), (60.0, "1 h"), (125.0, "2 h 05 min"), (1440.0, "24 h") })
+            Check(DayClock.LengthText(minutes) == text, $"{minutes} min reads '{DayClock.LengthText(minutes)}', not '{text}'");
+        // Real time at a high frame rate: a frame is less than a step of a float at 18 h.
+        double hours = 18.0;
+        for (int i = 0; i < 300 * 60; i++)
+            hours = DayClock.Advance(hours, 1.0 / 300.0, DayClock.MaxDayMinutes);
+        Check(Mathf.Abs(hours - 18.0 - 1.0 / 60.0) < 1e-6, $"a minute of a 24 h day is a minute: {(hours - 18.0) * 60.0}");
+    }
+
+    [Test("Esc menu: no slider moves or resizes with its value; the time follows the day except while dragged; a saved length stays")]
+    private async Task MenuSlidersKeepTheirPlace()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            var settings = main.GetNode<SceneSettings>("SceneSettings");
+            var menu = main.GetNode<SettingsMenu>("Hud/SettingsMenu");
+            menu.PauseOnFocusLoss = false;
+            settings.DayLength = 47.3f; // between the slider's steps, as an old file or a typed value can have it
+            menu.Open();
+            await NextFrame();
+            Check(settings.DayLength == 47.3f, $"opening the menu leaves the day length: {settings.DayLength}");
+            settings.DayLength = 0f;
+            HSlider Slider(string label) => menu.FindChildren("*", "Label", true, false).OfType<Label>().First(l => l.Text == label).GetParent().GetChildren().OfType<HSlider>().First();
+            foreach (var tab in new[] { new[] { "Time of day", "Day length", "Wind", "Cloud coverage" }, new[] { "Volume", "Mouse sensitivity" } })
+            {
+                var container = menu.FindChildren("*", "TabContainer", true, false).OfType<TabContainer>().First();
+                HSlider first = Slider(tab[0]);
+                container.CurrentTab = first.GetParent().GetParent().GetIndex();
+                await NextFrame();
+                await NextFrame();
+                Rect2 column = first.GetGlobalRect();
+                foreach (string label in tab)
+                {
+                    HSlider slider = Slider(label);
+                    double before = slider.Value;
+                    for (int i = 0; i <= 40; i++)
+                    {
+                        slider.Value = Mathf.Lerp(slider.MinValue, slider.MaxValue, i / 40.0);
+                        await NextFrame();
+                        Rect2 now = slider.GetGlobalRect();
+                        Check(now.Position.X == column.Position.X && now.Size.X == column.Size.X, $"'{label}' at {slider.Value} moved the slider: {column} -> {now}");
+                    }
+                    slider.Value = before;
+                }
+            }
+            Slider("Day length").Value = 0.03;
+            Check(settings.DayLength == 0f && Slider("Day length").Value == 0.0, "near the low end the day stops, and the grabber goes to the end");
+
+            HSlider time = Slider("Time of day");
+            settings.DayLength = 1f;
+            float start = settings.SunHours;
+            for (int i = 0; i < 10; i++)
+                await NextFrame();
+            Check(settings.SunHours != start && Mathf.Abs(time.Value - settings.SunHours) < 0.2, $"the slider {time.Value} follows the running day {settings.SunHours}");
+            time.EmitSignal(Slider_DragStarted);
+            time.Value = 7.0;
+            for (int i = 0; i < 10; i++)
+                await NextFrame();
+            Check(settings.SunHours == 7f && time.Value == 7.0, $"dragged to 7 h with the day running: {settings.SunHours}, slider {time.Value}");
+            time.EmitSignal(Slider_DragEnded, true);
+            for (int i = 0; i < 10; i++)
+                await NextFrame();
+            Check(settings.SunHours > 7f, "let go, the day runs on");
+            menu.Close();
+            settings.DayLength = 0f;
+
+            // The same in the tuning panel (F7).
+            var panel = main.GetNode<GameTuningPanel>("Hud/TuningPanel");
+            panel.SetOpen(true, "Sky");
+            await NextFrame();
+            foreach (string path in new[] { "SceneSettings:SunHours", "SceneSettings:DayLength", "SceneSettings:MoonAge", "SceneSettings:NightBrightness" })
+            {
+                Label? label = panel.FindChildren("*", "Label", true, false).OfType<Label>().FirstOrDefault(l => l.TooltipText.EndsWith(path));
+                Check(label != null, $"no row for {path} on the Sky tab");
+                HSlider slider = label!.GetParent().GetChildren().OfType<HSlider>().First();
+                float width = slider.Size.X;
+                Check(slider.IsVisibleInTree() && width > 20f, $"{path}: the row shows");
+                for (int i = 0; i <= 40; i++)
+                {
+                    slider.Value = Mathf.Lerp(slider.MinValue, slider.MaxValue, i / 40.0);
+                    await NextFrame();
+                    Check(slider.Size.X == width, $"F7 {path} at {slider.Value} resized the slider: {width} -> {slider.Size.X}");
+                }
+            }
+            Check(settings.DayLength == DayClock.MaxDayMinutes, $"the F7 row reaches 24 h: {settings.DayLength}");
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
+    private static readonly StringName Slider_DragStarted = Slider.SignalName.DragStarted, Slider_DragEnded = Slider.SignalName.DragEnded;
+
     [Test("Day clock: the day length sets the pace, 0 stops it, midnight wraps without a jump")]
     private static void DayClockAdvance()
     {
         Check(DayClock.Advance(18.5f, 1.0, 0f) == 18.5f, "day length 0: stopped");
         Check(DayClock.Advance(18.5f, 0.0, 10f) == 18.5f, "no step (T): stopped");
         // A 24-minute day: one real minute is one hour.
-        Check(Mathf.IsEqualApprox(DayClock.Advance(6f, 60.0, 24f), 7f), "24 min day: 60 s is 1 h");
-        Check(Mathf.IsEqualApprox(DayClock.Advance(23.5f, 60.0, 24f), 0.5f), "wraps past midnight");
+        Check(Mathf.IsEqualApprox(DayClock.Advance(6.0, 60.0, 24f), 7.0), "24 min day: 60 s is 1 h");
+        Check(Mathf.IsEqualApprox(DayClock.Advance(23.5, 60.0, 24f), 0.5), "wraps past midnight");
         // Many small steps add up like one big one (no drift from float rounding over a day).
-        float h = 12f;
+        double h = 12.0;
         for (int i = 0; i < 60 * 60; i++)
             h = DayClock.Advance(h, 1.0 / 60.0, 1f); // 60 s of frames, a 1-minute day: one full turn
-        Check(Mathf.Abs(h - 12f) < 0.01f, $"a full day returns to noon, got {h}");
+        Check(Mathf.Abs(h - 12.0) < 0.01, $"a full day returns to noon, got {h}");
         // Midnight is seamless: sun, moon and stars at 24 h equal those at 0 h.
         Check(SolarPosition.Direction(23.9999f, 6f, 52f).DistanceTo(SolarPosition.Direction(0f, 6f, 52f)) < 1e-3f, "sun continuous at midnight");
         Check(SkyEphemeris.MoonDirection(23.9999f, 6f, 52f, 10f).DistanceTo(SkyEphemeris.MoonDirection(0f, 6f, 52f, 10f)) < 1e-3f, "moon continuous at midnight");

@@ -69,6 +69,7 @@ public partial class GameTuningPanel : TuningPanel
         AddScheme("global", Global);
         AddScheme(Clouds3Scheme, Clouds3);
         AddScheme(LimiterScheme, Limiter);
+        SetScale("SceneSettings:DayLength", new SliderScale(DayClock.Travel, DayClock.FromTravel, DayClock.LengthText, DayClock.WidestLengthTexts));
         foreach (string property in LightingPreset.EnvironmentProperties)
             SetDefault(Environment + property, () => Lighting.EnvironmentValue(property));
         SetDefault("SceneSettings:ValleyMistDensity", () => Lighting.FogHeightDensity);

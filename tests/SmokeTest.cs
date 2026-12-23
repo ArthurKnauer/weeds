@@ -160,7 +160,7 @@ public partial class SmokeTest : Node
         ("menu", Menu),                    // pause menu widgets
         ("tuning", TuningCursor),          // tuning panel cursor, number fields and Esc order
         ("audio", AudioSurvivesHitch),     // wind audio keeps playing through a main-thread hitch
-        ("time", StopTime),                // T freezes the world, the player still moves
+        ("time", StopTime),                // T stops the sun, Shift+T freezes the world, the player still moves
     };
 
     private async Task Run()
@@ -233,12 +233,21 @@ public partial class SmokeTest : Node
         await Frames(1);
     }
 
+    /// <summary>A real key, so the modifiers count.</summary>
+    private async Task Press(Key key, bool shift = false)
+    {
+        Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, ShiftPressed = shift, Pressed = true });
+        await Frames(2);
+        Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, ShiftPressed = shift, Pressed = false });
+        await Frames(1);
+    }
+
     private Image Frame() => GetViewport().GetTexture().GetImage();
 
     // Timers stop with time (their default), so this step counts frames.
     private async Task StopTime()
     {
-        // A running day (1 min per day: 0.4 h per second) moves the sun; T stops it below.
+        // A running day (1 min per day: 0.4 h per second) moves the sun; T and Shift+T stop it below.
         // A weather or preset change (as the lighting step's) blends on in real time, frozen or not: let it end.
         while (_settings.AirBlending)
             await Frames(1);
@@ -250,8 +259,42 @@ public partial class SmokeTest : Node
         Check(running > 0.05f, $"the meadow must move while time runs (frame difference {running:0.000})");
         Check(_settings.SunHours != startHours, $"the day must run with a day length set (still {startHours:0.000} h)");
 
-        await Tap(InputActions.ToggleTimeFreeze);
-        Check(GameTime.Frozen, "T must stop time");
+        // T alone, as the real key: the sun stands still, clouds and grass go on.
+        await Press(Key.T);
+        Check(_settings.DayStopped && !GameTime.Frozen, "T must stop the day and nothing else");
+        await Frames(64); // the light settles, so what still changes is wind and clouds
+        float stoppedHours = _settings.SunHours;
+        Vector3 toLight = AtmosphereLuts.CurrentSun;
+        _hud.Visible = false;
+        Vector3 pitch = _player.Head.Rotation;
+        _player.Head.Rotation = new Vector3(0.9f, 0f, 0f); // nothing but sky: the clouds alone
+        await Frames(64);
+        Image sky = Frame();
+        await Frames(60);
+        float clouds = FrameDifference(sky, Frame());
+        _player.Head.Rotation = pitch;
+        await Frames(4);
+        moving = Frame();
+        await Frames(30);
+        float meadow = FrameDifference(moving, Frame());
+        _hud.Visible = true;
+        Check(_settings.SunHours == stoppedHours && AtmosphereLuts.CurrentSun == toLight, $"T must stop the sun ({stoppedHours:0.000} h -> {_settings.SunHours:0.000} h)");
+        Check(clouds > 0.05f && meadow > 0.05f, $"clouds and grass must go on after T (frame difference {clouds:0.000} and {meadow:0.000})");
+        await Press(Key.T);
+        await Frames(10);
+        Check(!_settings.DayStopped && _settings.SunHours != stoppedHours, "T again must let the day run on");
+        // Nothing to stop at day length 0; and a day given a length runs, whatever T did before.
+        _settings.DayLength = 0f;
+        await Press(Key.T);
+        Check(!_settings.DayStopped, "T with the day length at stop must leave no stop behind");
+        _settings.DayLength = 1f;
+        await Press(Key.T);
+        _settings.DayLength = 0f;
+        _settings.DayLength = 1f;
+        Check(!_settings.DayStopped, "a day set going again by its length must run");
+
+        await Press(Key.T, shift: true);
+        Check(GameTime.Frozen && !_settings.DayStopped, "Shift+T must freeze everything, and not be taken for T");
         // The HUD runs on real time (the hint fades, toasts expire): compare the world only.
         _hud.Visible = false;
         // The sky's slow refreshes (the clouds' panorama every 32 frames, blended between its last two
@@ -261,7 +304,7 @@ public partial class SmokeTest : Node
         float frozenHours = _settings.SunHours;
         await Frames(30);
         float frozen = FrameDifference(still, Frame());
-        Check(_settings.SunHours == frozenHours, $"T must stop the day ({frozenHours:0.000} h -> {_settings.SunHours:0.000} h)");
+        Check(_settings.SunHours == frozenHours, $"Shift+T must stop the day ({frozenHours:0.000} h -> {_settings.SunHours:0.000} h)");
         _hud.Visible = true;
         Check(frozen < 0.01f, $"nothing may move while time stands still (frame difference {frozen:0.000})");
 
@@ -274,11 +317,11 @@ public partial class SmokeTest : Node
         double walked = Distance(start, World);
         Check(walked > 1.0, $"the player must still walk while time stands still (walked {walked:0.0} m in 60 frames)");
 
-        await Tap(InputActions.ToggleTimeFreeze);
-        Check(!GameTime.Frozen, "T again must restart time");
+        await Press(Key.T, shift: true);
+        Check(!GameTime.Frozen, "Shift+T again must restart time");
         _settings.DayLength = dayLength;
         _settings.SunHours = startHours;
-        Step($"stop time: frame difference {running:0.00} running, {frozen:0.000} stopped; walked {walked:0.0} m while stopped");
+        Step($"stop time: frame difference {running:0.00} running, clouds {clouds:0.00} and meadow {meadow:0.00} with the sun stopped, {frozen:0.000} all frozen; walked {walked:0.0} m while frozen");
     }
 
     /// <summary>A light changed while time is stopped (F7) must reach the clouds, whose history is held then: the same
@@ -882,6 +925,21 @@ public partial class SmokeTest : Node
             await Frames(2);
             Check(!state(), $"menu '{label}' did not switch it off");
         }
+
+        // The day's stop follows the day length: nothing to stop at "stop".
+        var stop = Widget<CheckButton>("Stop sun, moon and stars");
+        float dayLength = _settings.DayLength, hours = _settings.SunHours;
+        Widget<HSlider>("Day length").Value = 0.0;
+        await Frames(2);
+        Check(_settings.DayLength == 0f && stop.Disabled, "the day length's low end must stop the day and leave T's switch dead");
+        Widget<HSlider>("Day length").Value = 1.0;
+        await Frames(2);
+        Check(_settings.DayLength == DayClock.MaxDayMinutes && !stop.Disabled, "the day length's high end must be 24 h");
+        stop.ButtonPressed = true;
+        await Frames(2);
+        Check(_settings.DayStopped, "the menu's switch must stop the sun");
+        (_settings.DayLength, _settings.SunHours) = (0f, hours);
+        _settings.DayLength = dayLength;
 
         var grass = Widget<CheckButton>("Grass and flowers");
         grass.ButtonPressed = false;

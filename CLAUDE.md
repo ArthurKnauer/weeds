@@ -59,7 +59,7 @@ which makes browsing and flipping between them easy.
 dither / MSAA coverage), 5 s without tufts, 5 s without occlusion culling,
 5 s with the sun shafts switched the other way (off: they are on by default),
 5 s with it again, GPU medians. Time stands still during the bench (as with
-T), so every step renders the same frame.
+Shift+T, which freezes everything; T alone stops only sun, moon and stars), so every step renders the same frame.
 The grass cost includes the GPU-driven field's compute passes: the
 viewport's GPU time leaves out compute dispatched before it renders, so
 they are timed with GPU timestamps and added (`grass compute` line).
@@ -178,7 +178,7 @@ Use judgement; skipping is often right. Say what was run and what was skipped.
   | `tuning`    | tuning panel cursor, number fields, popups, wheel, Esc order | tuning panel, mouse capture |
   | `shading`   | P / Shift+P step through the shading views, Ctrl+P restores | shading views, debug_view include, input |
   | `audio`     | wind audio survives a 300 ms main-thread hitch       | wind audio, audio threading |
-  | `time`      | T freezes the world (identical frames), the player still walks | stop time, player, anything driven by the frame step |
+  | `time`      | T stops sun, moon and stars while clouds and grass go on; Shift+T freezes the world (identical frames), the player still walks | stop time, day clock, player, anything driven by the frame step |
 
   Skip it entirely when the change is minimal, confined to shaders or
   rendering (the perf bench and screenshot diff cover those), a pure addition

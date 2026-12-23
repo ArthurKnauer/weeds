@@ -33,6 +33,9 @@ public partial class InputActions : Node
     public static readonly StringName ToggleBlurTaming = "toggle_blur_taming";
     public static readonly StringName ToggleTufts = "toggle_tufts";
     public static readonly StringName ToggleWindTurn = "toggle_wind_turn";
+    /// <summary>Stops the time of day: sun, moon and stars (<see cref="SceneSettings.DayStopped"/>).</summary>
+    public static readonly StringName ToggleDayStop = "toggle_day_stop";
+    /// <summary>Freezes the whole world (<see cref="GameTime.Frozen"/>).</summary>
     public static readonly StringName ToggleTimeFreeze = "toggle_time_freeze";
     public static readonly StringName ToggleCullFreeze = "toggle_cull_freeze";
     public static readonly StringName CycleHzbView = "cycle_hzb_view";
@@ -74,7 +77,7 @@ public partial class InputActions : Node
         Add(ToggleTrampleView, Key.Key0);
         Add(ToggleFly, Key.F);
         Add(TeleportSide, Key.G);
-        Add(ToggleTimeFreeze, Key.T);
+        Add(ToggleDayStop, Key.T);
         Add(ToggleCullFreeze, Key.H);
         Add(ToggleOcclusion, Key.O);
         Add(ToggleTuning, Key.F7);
@@ -83,6 +86,7 @@ public partial class InputActions : Node
         Add(CycleShadingView, Key.P);
         AddWithModifier(CycleShadingViewBack, Key.P, shift: true);
         AddWithModifier(ResetShadingView, Key.P, ctrl: true);
+        AddWithModifier(ToggleTimeFreeze, Key.T, shift: true);
         AddWithModifier(CycleHzbView, Key.H, shift: true);
         AddWithModifier(ToggleCullRadii, Key.H, ctrl: true);
     }

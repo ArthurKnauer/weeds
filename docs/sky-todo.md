@@ -143,7 +143,7 @@ against today's look, unit tests where there is logic.
 
 - [x] **Time runs**: `SunHours` advances with a day-length setting
   (minutes per day, 0 = stopped, the default so screenshots stay fixed),
-  in F7 and on the command line. Stopped by T with everything else
+  in F7 and on the command line. Stopped by T (since 2026-12-23 alone, Shift+T freezes everything)
   (`GameTime`). *Done 2026-12-22 (docs/visual/2026-12-22-time-runs/): `SceneSettings.DayLength`
   via `DayClock`, `--day-length=<min>`, F7 and the World tab; default image pixel-identical;
   pops at the sun/moon light switch not yet checked frame by frame.*

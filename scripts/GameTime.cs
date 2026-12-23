@@ -4,11 +4,12 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// Stopping time (key T): <see cref="Engine.TimeScale"/> 0 halts everything
+/// Freezing the whole world (Shift+T, the bench, tests): <see cref="Engine.TimeScale"/> 0 halts everything
 /// driven by the frame step, the shaders' TIME (wind, sway, clouds, motes),
 /// the canopy simulation and the wind state. The player, the camera's motion
 /// blur and the UI keep running on <see cref="Unscaled"/>, so you can walk
-/// and look around the frozen meadow.
+/// and look around the frozen meadow. T alone stops only the time of day
+/// (<see cref="SceneSettings.DayStopped"/>); wind, clouds and grass go on.
 /// </summary>
 public static class GameTime
 {

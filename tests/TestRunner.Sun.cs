@@ -169,7 +169,7 @@ public partial class TestRunner
     private static void DayClockAdvance()
     {
         Check(DayClock.Advance(18.5f, 1.0, 0f) == 18.5f, "day length 0: stopped");
-        Check(DayClock.Advance(18.5f, 0.0, 10f) == 18.5f, "no step (T): stopped");
+        Check(DayClock.Advance(18.5f, 0.0, 10f) == 18.5f, "no step (Shift+T): stopped");
         // A 24-minute day: one real minute is one hour.
         Check(Mathf.IsEqualApprox(DayClock.Advance(6.0, 60.0, 24f), 7.0), "24 min day: 60 s is 1 h");
         Check(Mathf.IsEqualApprox(DayClock.Advance(23.5, 60.0, 24f), 0.5), "wraps past midnight");

@@ -56,7 +56,7 @@ public partial class SettingsMenu : Control
     private bool _draggingTime;
     private SpinBox _cloudSeed = null!;
     private CheckButton _sound = null!, _headBob = null!, _fly = null!, _stats = null!, _perf = null!,
-        _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _cloudShadows = null!, _eyeAdaptation = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!;
+        _distances = null!, _grass = null!, _windView = null!, _trampleView = null!, _canopySim = null!, _windTurn = null!, _fadeBall = null!, _fadeCoverage = null!, _fullscreen = null!, _motionBlur = null!, _sunShafts = null!, _cloudShadows = null!, _eyeAdaptation = null!, _roughnessLimiter = null!, _blurTaming = null!, _tufts = null!, _timeFrozen = null!, _dayStopped = null!;
 
     public event Action<bool>? OpenChanged;
 
@@ -260,10 +260,16 @@ public partial class SettingsMenu : Control
             show();
     }
 
-    /// <summary>The time of day runs on behind the open menu: its slider follows, except in the player's hand.</summary>
+    /// <summary>The time of day runs on behind the open menu and can be stopped by key: its controls follow, except in the player's hand.</summary>
     public override void _Process(double delta)
     {
-        if (!Visible || _draggingTime || _timeOfDay == null)
+        if (!Visible || _timeOfDay == null)
+            return;
+        // T works while the menu is open, and at day length "stop" there is nothing for it to stop.
+        _dayStopped.SetPressedNoSignal(Settings.DayStopped);
+        _dayStopped.Disabled = Settings.DayLength <= 0f;
+        _dayStopped.TooltipText = _dayStopped.Disabled ? "The day length is at stop: they stand still already" : "Wind, clouds and grass go on";
+        if (_draggingTime)
             return;
         _timeOfDay.SetValueNoSignal(Settings.SunHours);
         _showValue[_timeOfDay]();
@@ -324,6 +330,7 @@ public partial class SettingsMenu : Control
         }, _ => DayClock.LengthText(Settings.DayLength), DayClock.WidestLengthTexts);
         _dayLength.TooltipText = "Real time per day, up to 24 h (real time); at the left end the time of day stops";
         _dayLength.Scrollable = false; // a wheel step from the stop would snap back to it
+        _dayStopped = AddCheck(world, "Stop sun, moon and stars  (T)", on => { if (Settings.DayStopped != on) Trigger(InputActions.ToggleDayStop); });
         _wind = AddSlider(world, "Wind", 0.0, WindController.MaxStrength, 0.05, v => Wind.Strength = (float)v, v => Number(v, "0.00"), "0.00");
         _cloudCoverage = AddSlider(world, "Cloud coverage", 0.0, 1.0, 0.01,
             v => Clouds.Volumetric3.Set(VolumetricClouds3.CoverageKey, VolumetricClouds3.ClampCoverage((float)v)), Percent, "100 %");
@@ -375,7 +382,7 @@ public partial class SettingsMenu : Control
         _fadeCoverage = AddCheck(debug, "Near fade as MSAA coverage, with MSAA  (7)", on => { if (Commands.NearFadeCoverage != on) Trigger(InputActions.ToggleFadeCoverage); });
         _blurTaming = AddCheck(debug, "Motion blur tames only glow highlights  (8)", on => { if (MotionBlur.TameAboveGlowOnly != on) Trigger(InputActions.ToggleBlurTaming); });
         _tufts = AddCheck(debug, "Blades in tufts  (9)", on => { if (Commands.Grass.Tufts != on) Trigger(InputActions.ToggleTufts); });
-        _timeFrozen = AddCheck(debug, "Stop time  (T)", on => { if (GameTime.Frozen != on) Trigger(InputActions.ToggleTimeFreeze); });
+        _timeFrozen = AddCheck(debug, "Freeze everything  (Shift+T)", on => { if (GameTime.Frozen != on) Trigger(InputActions.ToggleTimeFreeze); });
         _shadingRate = AddOption(debug, "Variable-rate shading", Meadow.ShadingRate.Names, i => ShadingRate.Apply((Meadow.ShadingRate.Mode)i));
         _shadingView = AddOption(debug, "Shading view  (P, Shift+P back)", ShadingView.Views.Select(v => v.Name), i => Commands.ShadingView.Show(i));
         AddHeader(debug, "Tools");

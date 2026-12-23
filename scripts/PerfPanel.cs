@@ -131,7 +131,7 @@ public partial class PerfPanel : Control
         double aerialMs = TimestampSpanMs(AtmosphereLuts.AerialTimestamp);
         double atmosphereMs = TimestampSpanMs(AtmosphereLuts.AirTimestamp) + TimestampSpanMs(AtmosphereLuts.SkyViewTimestamp) + aerialMs;
         double gpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(_viewport) + grassComputeMs + atmosphereMs;
-        // The real step: while time stands still (T, the bench) delta is 0.
+        // The real step: while time stands still (Shift+T, the bench) delta is 0.
         double frameMs = GameTime.Unscaled(delta) * 1000.0;
         double processMs = Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000.0;
 

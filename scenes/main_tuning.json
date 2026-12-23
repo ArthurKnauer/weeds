@@ -392,7 +392,7 @@
           "title": "Sun position",
           "rows": [
             { "label": "time of day (h, solar)", "path": "SceneSettings:SunHours", "tooltip": "local solar time (12: the sun due south, or north in the south)" },
-            { "label": "day length", "path": "SceneSettings:DayLength", "tooltip": "real time per 24 h of the time of day, 0.5 min to 24 h (logarithmic); at the left end it stops (the default). Typed in minutes: 0 stops, 1440 is 24 h; T stops it too" },
+            { "label": "day length", "path": "SceneSettings:DayLength", "tooltip": "real time per 24 h of the time of day, 0.5 min to 24 h (logarithmic); at the left end it stops (the default). Typed in minutes: 0 stops, 1440 is 24 h; T stops sun, moon and stars too" },
             { "label": "month (0: Jan 1, 12: Dec 24)", "path": "SceneSettings:SunMonth", "tooltip": "0 is January 1st, 12 December 24th, linear in between" },
             { "label": "moon age (days, 0 new, 14.8 full)", "path": "SceneSettings:MoonAge", "tooltip": "days since the new moon: 7.4 first quarter (evening), 14.8 full (all night, the default), 22.1 last quarter (morning), 29.5 new again; without a moon the night has starlight and the Milky Way" },
             { "label": "latitude (°, N +, S −)", "path": "SceneSettings:SunLatitude", "tooltip": "degrees, 52 is 52 N, -52 is 52 S" },

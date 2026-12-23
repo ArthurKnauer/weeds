@@ -13,7 +13,7 @@ namespace Meadow;
 /// [min, max] sensitivity × 0.125 / exposure sensitivity, and multiplies the picture by scale / stored value at the
 /// tonemap. So with scale = <see cref="Key"/> and the limits the same number of stops either side, a view of the
 /// key's brightness is shown as without adaptation. It is a last gain: the bloom's threshold and the Purkinje shift
-/// see the image before it. With time stopped (T) the step is 0 and the gain stands still. Pure logic, no Node.
+/// see the image before it. With everything frozen (Shift+T) the step is 0 and the gain stands still. Pure logic, no Node.
 /// </summary>
 public static class EyeAdaptation
 {

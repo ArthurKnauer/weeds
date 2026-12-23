@@ -91,8 +91,7 @@ float canopy_specular(vec2 terms, float f0) {
 // (0: isotropic, up and flat_n unused). The anisotropy runs along a blade,
 // whose side axis is horizontal: up (the world's, in n's space) projected
 // onto the flat blade (normal flat_n, before rounding and the field normal
-// blend) is its long axis, so no tangent interpolants are needed
-// (docs/perf/2026-10-22-anisotropy-from-normal).
+// blend) is its long axis, so no tangent interpolants are needed.
 void canopy_light(vec3 n, vec3 l, vec3 v, vec3 light_color, float attenuation, bool directional,
 		float roughness, vec3 albedo, vec3 backlight, float rim, float rim_tint, float f0, float specular_amount,
 		vec3 up, vec3 flat_n, float anisotropy,

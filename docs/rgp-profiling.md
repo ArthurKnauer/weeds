@@ -36,8 +36,7 @@ MESA_VK_TRACE=rgp MESA_VK_TRACE_FRAME=230 \
   per frame.
 - Thread tracing adds overhead: the bench numbers of a capture run are not
   comparable with normal runs. Bench without `MESA_VK_TRACE`.
-- `*.rgp` is gitignored; captures stay local
-  (`docs/perf/2026-12-07-rgp-capture/bench-pose-frame231.rgp`).
+- `*.rgp` is gitignored; captures stay local.
 
 ## Analysis: RGP is a GUI only, read out by `tools/rgp_read.py`
 

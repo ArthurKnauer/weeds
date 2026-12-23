@@ -193,14 +193,12 @@ Updated 2026-10-14. Grass costs 0.98 ms on the RX 6800 at the default spawn
 | Value-noise clump factor for tip colour; height patches | G7 (partly) |
 
 ### Gaps, ranked by expected value for this project
-Measured where possible (2026-10-14, notes in
-`docs/perf/2026-10-14-grass-shadow-distance`). Of the remaining grass cost,
+Measured where possible (2026-10-14). Of the remaining grass cost,
 pixel shading is about 0.23 ms and shadows about 0.19 ms; the rest is
 vertex work in the depth prepass, the colour pass and the shadow pass.
 
 1. **Voronoi clumping (G7):** done. Blades of a tuft share height, facing,
-   an outward lean and colour, fading out by 40 m; +0.085 ms
-   (`docs/visual/2026-10-14-tufts`).
+   an outward lean and colour, fading out by 40 m; +0.085 ms.
 2. **Variable-rate shading (G6).** Godot 4 can drive hardware VRS from a
    texture (`Viewport.vrs_mode`), and RDNA2 supports it. Shading the grass at a
    coarser rate where that doesn't show is what won back 0.2–0.5 ms in *#2*.
@@ -209,12 +207,10 @@ vertex work in the depth prepass, the colour pass and the shadow pass.
    every grass pixel to anisotropic lighting. Dropping them removes the
    glossy streaks toward the sun, so this is an artistic choice.
 4. **Edge-on handling (G5):** view-space thickening is done. It cut the
-   far-field flicker by two thirds and costs nothing
-   (`docs/visual/2026-10-14-view-thickening`). Culling edge-on blades
+   far-field flicker by two thirds and costs nothing. Culling edge-on blades
    instead saved only 0.047 ms and thins the far field by 29 %.
 5. **Pixel-width shape correction (G5):** tried and not applied. After the
-   thickening it added flicker rather than removing it
-   (`docs/visual/2026-10-14-pixel-width-strips`).
+   thickening it added flicker rather than removing it.
 6. **GPU-driven per-blade culling (G1, G10).** Godot 4.7 *does* expose what this needs.
    We verified it in the 4.7 C# API docs:
    - `RenderingServer.MultimeshAllocateData(..., useIndirect: true)` creates an indirect command buffer.
@@ -228,8 +224,7 @@ vertex work in the depth prepass, the colour pass and the shadow pass.
    largest change on this list.
    **Done 2026-10-16, and worth far more than that:** together with doing
    each blade's setup once instead of per vertex (and per pass), grass went
-   1.29 → 0.64 ms with the compute included
-   (`docs/perf/2026-10-16-gpu-driven-blades`). Godot 4.7.2 drops a
+   1.29 → 0.64 ms with the compute included. Godot 4.7.2 drops a
    MultiMesh's indirect command buffer without freeing it, and only makes
    one when the mesh is set: `GrassGpuField` frees it and makes a new
    MultiMesh to resize.
@@ -309,7 +304,7 @@ Edge-on culling in `grass_cards.gdshader` fades, then collapses, quads whose hor
 
 Later, `blade_width` went back to 0.05 m (twice 0.025 m). With the doubled near density, that measured 301 fps at −8° and 363 fps at −40°.
 
-Later still, the boost's 5 to 7.5 m fade (a fixed 1.5x of its distance) turned out to be too short: walking, you saw the grass grow. `NearDensityFadeStart` and `NearDensityFadeEnd` now set the fade on their own, at 5 and 10 m, and in that fade the blades only the boost adds dither out at full height (`near_fade_dither`) instead of shrinking; the other blades keep their base-density height, so nothing grows as you walk. +0.06 ms of grass, most of it the `discard` (docs/perf/2026-10-15-near-density-radius). Moving the whole boost out to 10 m and fading it by 15 m cost +0.235 ms instead.
+Later still, the boost's 5 to 7.5 m fade (a fixed 1.5x of its distance) turned out to be too short: walking, you saw the grass grow. `NearDensityFadeStart` and `NearDensityFadeEnd` now set the fade on their own, at 5 and 10 m, and in that fade the blades only the boost adds dither out at full height (`near_fade_dither`) instead of shrinking; the other blades keep their base-density height, so nothing grows as you walk. +0.06 ms of grass, most of it the `discard`. Moving the whole boost out to 10 m and fading it by 15 m cost +0.235 ms instead.
 
 ### Follow-up: distance regularity, shine, specular filtering
 

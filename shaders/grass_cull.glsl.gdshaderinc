@@ -11,7 +11,7 @@
 // instead of once per vertex (grass.gdshader draws the result).
 // The blades each chunk's LOD submits are cut into batches of GROUP, one
 // workgroup each (a workgroup per chunk made the near, full chunks long
-// serial chains: docs/perf/2026-10-16-gpu-driven-blades):
+// serial chains):
 // 1. count: each blade is classified (thinned out, out of view, or one of
 //    the draw classes) and each batch counts its classes.
 // 2. offsets: one workgroup turns the counts into each batch's first index

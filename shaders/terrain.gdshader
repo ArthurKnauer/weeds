@@ -127,7 +127,7 @@ instance uniform vec2 terrain_stitch = vec2(0.0);
 instance uniform bool far_ring = false;
 
 // Varyings are grouped into vectors (each varying takes a whole slot, and
-// Metal allows 31; see CLAUDE.md) and named through the defines below.
+// the GPU has 32; see CLAUDE.md) and named through the defines below.
 varying vec4 v_world_scene_xz;
 #define v_world_xz v_world_scene_xz.xy
 #define v_scene_xz v_world_scene_xz.zw

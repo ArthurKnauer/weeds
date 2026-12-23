@@ -41,7 +41,7 @@ group_uniforms;
 
 // What GRASS_LIGHT needs from fragment(): light() cannot read RIM, SPECULAR
 // or the anisotropy. Varyings are grouped into vectors (each varying takes a
-// whole slot, and Metal allows 31; see CLAUDE.md) and named through the
+// whole slot, and the GPU has 32; see CLAUDE.md) and named through the
 // defines below: RIM (v_light_rim) and f0 (v_light_f0) share a vec2, the
 // anisotropy amount (v_light_anisotropy) rides in the plant normal's w.
 // GRASS_SHADING_OUTPUT sets the anisotropy to 0; blades set it after. Its

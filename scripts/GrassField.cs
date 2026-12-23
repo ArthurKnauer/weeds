@@ -49,8 +49,7 @@ public partial class GrassField : Node3D
     private float _bladesPerSquareMeter = 44f;
     /// <summary>Blade segments per distance tier, nearest first (<see cref="SegmentTiers"/>):
     /// far blades are a few pixels tall, so their bend needs fewer vertices. The few
-    /// blades within 3.75 m get 16, for the same cost as 5 to 25 m and 2 beyond
-    /// (docs/perf/2026-10-20-segment-tiers).</summary>
+    /// blades within 3.75 m get 16, for the same cost as 5 to 25 m and 2 beyond.</summary>
     [Export] public int[] TierSegments { get; set; } = { 16, 5, 3, 2, 1 };
     /// <summary>Where each tier but the last ends (m), rising; one fewer than <see cref="TierSegments"/>.</summary>
     [Export] public float[] TierEnds { get; set; } = { 3.75f, 11f, 25f, 100f };
@@ -105,8 +104,7 @@ public partial class GrassField : Node3D
     [Export(PropertyHint.Range, "1,500,or_greater")] public float MaxDistance { get => _maxDistance; set => SetBuilt(ref _maxDistance, value); }
     private float _maxDistance = 180f;
     /// <summary>Chunks whose nearest point is closer cast shadows, so it acts in steps of
-    /// <see cref="ChunkSize"/>. Further out, grass shadows on grass don't show
-    /// (docs/perf/2026-10-14-grass-shadow-distance).</summary>
+    /// <see cref="ChunkSize"/>. Further out, grass shadows on grass don't show.</summary>
     [Export(PropertyHint.Range, "0,100,or_greater")] public float ShadowCastingDistance
     {
         get => _shadowCastingDistance;
@@ -124,8 +122,7 @@ public partial class GrassField : Node3D
     [Export(PropertyHint.Range, "0,10,or_greater")] public float UpdateDistance { get; set; } = 2f;
     /// <summary>Blade count ratio between LOD levels. A chunk picks its level from its
     /// nearest point, so it submits up to 1/step times what its far side shows.
-    /// A finer step measured slower despite submitting fewer blades, see
-    /// docs/perf/2026-10-14-lod-step.</summary>
+    /// A finer step measured slower despite submitting fewer blades.</summary>
     [Export(PropertyHint.Range, "0.3,0.9,0.05")] public float LodStep { get; set; } = 0.5f;
 
     /// <summary>Shader parameters this node sets from its exports; tuning them on the material has no effect.</summary>
@@ -371,7 +368,7 @@ public partial class GrassField : Node3D
     /// The near-boost fade as MSAA coverage instead of the pixel dither: the
     /// material switches to a variant of its shader compiled with
     /// <see cref="NearFadeCoverageDefine"/> (grass.gdshader), which runs in the
-    /// alpha pass and costs more (docs/perf/2026-10-16-blade-alpha-to-coverage).
+    /// alpha pass and costs more.
     /// Off until set; <see cref="AppCommands.NearFadeCoverage"/> turns it on while MSAA is on. For blades only
     /// (flower cards ignore the define).
     /// </summary>

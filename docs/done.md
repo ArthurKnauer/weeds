@@ -2,7 +2,10 @@
 
 Finished items moved from `docs/todo.md`, under the same headings. The
 numbers are as measured at the time; the details are in the `docs/perf/`
-and `docs/visual/` notes they name.
+and `docs/visual/` notes they name. The notes from before 2026-12-16 were
+deleted on 2026-12-23 and are no longer named; they are in the git history:
+`git ls-tree --name-only 062c70e docs/perf/ docs/visual/` lists them (by date
+and topic), `git show 062c70e:<path>/notes.md` shows one.
 
 ## Known bugs
 
@@ -30,17 +33,13 @@ and `docs/visual/` notes they name.
   draw classes. Default `16@3.75,5@11,3@25,2@100,1` instead of `5@25,2`:
   16 segments for the ~1 % of blades within 3.75 m, 1 segment from 100 m;
   0.662 → 0.648 ms. Within 4 m it matches a 16-segment-everywhere
-  reference (error 0.54 vs 10.76), and no popping showed in motion. The sweep
-  (tier counts, starting counts 4–32, by height) is in
-  `docs/perf/2026-10-20-segment-tiers`, the switch in
-  `docs/perf/2026-10-20-segment-tiers-default`.
+  reference (error 0.54 vs 10.76), and no popping showed in motion.
 - [X] **Occlusion culling against last frame's depth (HZB).** Built
   2026-10-19 as a runtime toggle, off by default (O, `--occlusion`;
   `HzbEffect.cs`, `behind_hzb`). It hides 18–86 % of the blades in view.
   With MSAA it costs +0.02 to +0.09 ms in open views (the 0.10 ms depth
   resolve) and saves 0.21 ms at a large rock. Without MSAA it saves 0 to
-  0.30 ms. Why it is off: `docs/grass-culling.md`; measurements:
-  `docs/perf/2026-10-19-hzb-probe`. Debug views: Shift+H pyramid, Ctrl+H
+  0.30 ms. Why it was off: `docs/grass-culling.md`. Debug views: Shift+H pyramid, Ctrl+H
   culling radii, H tints hidden blades red. Follow-ups in `docs/todo.md`.
 - [X] **Occlusion culling: no extra MSAA depth resolve.** Done 2026-10-19.
   Godot's Forward+ has no in-pass depth resolve, but it resolves the depth
@@ -48,20 +47,17 @@ and `docs/visual/` notes they name.
   had made it resolve twice more (~0.10 ms). Now it runs after the
   transparent pass and adds none: with MSAA 2× occlusion goes from +0.10 to
   −0.03 ms of frame at the spawn, −0.09 at the median pose, −0.16 at the
-  crest, −0.32 at a large rock. Image identical
-  (`docs/perf/2026-10-19-hzb-post-transparent`).
+  crest, −0.32 at a large rock. Image identical.
 - [X] **Occlusion culling on by default.** Done 2026-10-19, after no holes
   showed in motion (walking and turning fast at a large rock). Measured in
   the same session, MSAA 2× at the spawn: −0.015 ms of frame (2.124 →
   2.110), grass 0.674 → 0.659 ms. 76 scattered far-grass pixels differ,
   at most 21/255 (Godot's averaged MSAA depth resolve). `--no-occlusion`
-  starts with it off; the bench measures it as a step
-  (`docs/perf/2026-10-19-hzb-default-on`).
+  starts with it off; the bench measures it as a step.
 - [X] **HZB pyramid in two dispatches.** Done 2026-10-19: 5 levels per
   dispatch through shared memory instead of one dispatch per level (the
   barriers cost ~2 µs each). Pyramid build 0.029 → 0.015 ms; 8 far-grass
-  pixels differ (the levels now halve exactly, which culls a little more)
-  (`docs/perf/2026-10-19-hzb-pyramid-dispatches`).
+  pixels differ (the levels now halve exactly, which culls a little more).
 - [X] **Teleport key** (G): 100 m to the right and turned around, to check
   the occlusion culling after a jump (`PlayerController.TeleportSide`).
 - [X] **Tighter plant bounds.** Done 2026-10-19: the culling sphere sits on
@@ -71,12 +67,12 @@ and `docs/visual/` notes they name.
   blades at the spawn 144.6 k → 126.1 k, grass 0.672 → 0.666 ms, image
   identical. It makes occlusion culling work: the HZB probe now hides 8 %
   at the spawn (was 0), 24 % at the median pose (was 0) and 73 % next to a
-  large rock (was 34 %) (`docs/perf/2026-10-19-tight-cull-bounds`).
+  large rock (was 34 %).
 - [X] **Hardware variable-rate shading** (G6). Tried 2026-10-15; it's a debug
   toggle, off by default (Esc → Debug, `--vrs=`). 2×2 saves 0.34 ms of the
   frame, all of it in the sky, clouds and ground; the grass gains nothing.
   It costs stair-stepped grass highlights and black pixels at the flower
-  cards (`docs/perf/2026-10-15-variable-rate-shading`). Sky-only VRS would
+  cards. Sky-only VRS would
   save only about 0.1 ms, and a half-resolution sky pass 0.05 ms with
   blurrier clouds, so a depth-driven rate image is not worth building.
   "2×2 while turning" looks clean in motion; it was the default for a
@@ -88,14 +84,12 @@ and `docs/visual/` notes they name.
   vertex shader through `GdShaderGlsl.cs`) into four indirect MultiMeshes
   (near/far segments, with/without shadows). −0.65 ms (1.29 → 0.64 ms,
   compute 0.07 ms included); 20 % of the submitted blades are drawn; the
-  segment count now follows each blade's distance
-  (`docs/perf/2026-10-16-gpu-driven-blades`). The estimate before was
-  −0.2 ms (`docs/perf/2026-10-16-per-blade-work-estimate`): it left out the
+  segment count now follows each blade's distance. The estimate before was
+  −0.2 ms: it left out the
   prepass and the off-screen blades.
 - [X] **Blades sorted spatially within a chunk** (Morton order; G10,
   Jahrmann). Done 2026-10-16: sorted within each LOD band, so the prefixes
-  are unchanged; −0.09 ms (1.33 → 1.24 ms), same image
-  (`docs/perf/2026-10-16-morton-order`).
+  are unchanged; −0.09 ms (1.33 → 1.24 ms), same image.
 
 Measured, not applied (revisit if the trade-off changes):
 
@@ -106,7 +100,7 @@ Measured, not applied (revisit if the trade-off changes):
   1.155 ms (−0.14 ms) drawing per chunk, from 11 % fewer blades (finer LOD
   steps), but 4x the chunk streaming. GPU-driven, the extra blades a coarse
   LOD submits are culled in the compute pass instead: a finer `LodStep`
-  (0.7) no longer saves anything (docs/perf/2026-10-16-gpu-driven-blades).
+  (0.7) no longer saves anything.
 
 
 ### From the GPU optimisation talk (2026-12-07)
@@ -136,36 +130,36 @@ Measured, not applied (revisit if the trade-off changes):
   a Poisson count of glinting facets; far blades glint per blade with the
   matching probability, taking over as their specular fades. Each scales a
   sharp sun reflection by count over mean, so the mean stays. +0.013 ms at
-  the spawn, +0.022 ms facing the sun (`docs/visual/2026-10-20-glints`).
+  the spawn, +0.022 ms facing the sun.
 - [X] **Far ground: canopy relief.** Done 2026-10-20: past the blades the
   ground was a smooth carpet. A relief height field (the blades' tall and
   short patches plus 0.5 m deep-grass clumps, mipmapped through an
   anisotropic sampler) darkens hollows, tilts the normal and lets taller
   patches shade the ground behind them from the sun. +0.02 ms at a spot
-  facing far hills (`docs/visual/2026-10-20-far-relief`).
+  facing far hills.
 - [X] **Re-test the pixel-width strips** (G5, Jahrmann) from an unobstructed
   view (`--pos`, `--yaw`, `--pitch`). The first test was rejected because
-  flicker rose (`docs/visual/2026-10-14-pixel-width-strips`, with the patch),
+  flicker rose,
   but near blades crossing the measured far band may have hidden the effect.
 - [X] **Wind field shaped like real wind** (R1 in `docs/wind-research.md`):
   gusts stretched along the wind that form and fade as they travel, plus
   honami waves (crests across the wind, a few metres apart, frequency set by
   the plants, not the wind speed). Stateless; GPU and CPU (sound) together.
-  Done 2026-10-15 (`docs/visual/2026-10-15-wind-field`): +0.02-0.03 ms grass.
+  Done 2026-10-15: +0.02-0.03 ms grass.
 - [X] **Damped per-blade response** (R2): a precomputed spectral motion
   texture (Habel 2009) sampled per blade along its own line. Lag, overshoot
   and a resonance by blade height instead of the sine flutter.
-  Done 2026-10-16 (`docs/visual/2026-10-16-blade-sway`): key 4 toggles it,
+  Done 2026-10-16: key 4 toggles it,
   +0.03 ms grass.
 - [X] **Canopy simulation around the player** (R3): a grid of coupled
   damped oscillators driven by the wind field. Inertia, propagating waves and
   trampled grass that recovers over seconds; R1's field beyond the grid.
-  Done 2026-10-15 without trampling (`docs/visual/2026-10-15-canopy-sim`):
+  Done 2026-10-15 without trampling:
   key 3 toggles it, +0.04 ms.
 - [X] **Trampled grass in the canopy simulation** (R3, Jahrmann's force map):
   the player's push written into the grid, recovering over seconds, instead
   of the per-blade push that springs back at once.
-  Done 2026-10-16 (`docs/visual/2026-10-16-trampling`): a trample pass over
+  Done 2026-10-16: a trample pass over
   the simulation grid presses the plants away from where the player passed
   closest (to either side of the path), deepest at the player, none at
   0.6 m, and lets them rise (1/e after 8 s); the body push stays. F7 → Wind,
@@ -174,7 +168,7 @@ Measured, not applied (revisit if the trade-off changes):
   also skip the tuft lookup when off.
 
 - [X] **Length-preserving blade curve** (G4, Jahrmann, AMD). Done
-  2026-10-18 (`docs/visual/2026-10-18-keep-length`): `grass_bent_point`
+  2026-10-18: `grass_bent_point`
   multiplies the height per vertex by `grass_bent_length_inv`, a quadratic
   in `dot(bend, bend)` within 0.5 % of the exact 1 / length, always on (the
   toggle used to compare was removed); +0.006 ms (the exact Gauss–Legendre
@@ -221,8 +215,7 @@ Measured, not applied (revisit if the trade-off changes):
     the old look at 0 for the before/after screenshots.
 ### From GodotGrass (2026-10-17)
 
-- [X] **Forward-scattering glow toward the sun.** Done 2026-10-17
-  (`docs/visual/2026-10-17-forward-scatter`): globals `forward_scatter`
+- [X] **Forward-scattering glow toward the sun.** Done 2026-10-17: globals `forward_scatter`
   (3) and `forward_scatter_power` (8), F7 → Light → "Blade surface";
   blades, cards and far ground; +0.005 ms. Tuned with `translucency` 0.33,
   `blade_specular` 0.15 and soft-light glow. Plan as written:
@@ -270,18 +263,18 @@ Measured, not applied (revisit if the trade-off changes):
   would turn their faces alike and change brightness through the real
   normals, which `wind_sheen` only fakes now. Complements G8 (wind response
   by orientation) and may make it unnecessary.
-  - **Done 2026-10-17** (`docs/visual/2026-10-17-wind-turn`): `wind_turn`
+  - **Done 2026-10-17**: `wind_turn`
     on (key 4, Esc → Debug, F7 → Wind → Blades), `wind_twist` 0.5;
     +0.002 ms. Subtle; in gusts more blades catch highlights under the sun
     together. `view_thicken` stays as it is: it turns the width of the
     turned blade toward the camera, and the shading keeps the turned
     facing. The `wind_sheen` comparison below is still open.
-  - **Fixed 2026-10-18** (`docs/visual/2026-10-18-wind-turn-axis`): blades
+  - **Fixed 2026-10-18**: blades
     across the wind flickered. The target came from the bend, whose
     flutter across the wind picked the side for them and flipped them
     between two turned facings several times a second. Now the target is
     the wind's axis.
-  - **Off by default 2026-10-18** (`docs/visual/2026-10-18-wind-fold`):
+  - **Off by default 2026-10-18**:
     the turn still flickered together with `view_thicken` (a blade swept
     through edge-on flips its face). A shading-only fold tried instead was
     dropped (`docs/discarded.md`); key 4 toggles the turn. Plan as written:
@@ -313,7 +306,7 @@ Measured, not applied (revisit if the trade-off changes):
 
 - [X] **Wind response by blade orientation and uprightness** (G8, Jahrmann).
   Blades edge-on to the wind, or already pushed flat, move less.
-  - **Done 2026-10-19** (`docs/perf/2026-10-19-wind-upright`): as planned,
+  - **Done 2026-10-19**: as planned,
     uprightness only, off by default (`wind_upright` 0), F7 → Wind →
     "Blades" → "less sway when bent flat". Unchanged image and cost at 0;
     at 1 the spawn view changes 3.1 % of its pixels. Flower cards share the
@@ -342,9 +335,9 @@ Measured, not applied (revisit if the trade-off changes):
   amplitude per clump (`clump_noise`). Our tufts share height, facing,
   splay and colour, but every blade gets the same `wind_bend`, so tufts
   don't sway as units.
-  - **Done 2026-10-18** (`docs/perf/2026-10-18-tuft-stiffness`):
+  - **Done 2026-10-18**:
     `clump_stiffness` (F7 → Blades → Tufts → "stiffness spread"), default
-    0.6 since 2026-10-18 (`docs/visual/2026-10-18-soft-bend-defaults`), with
+    0.6 since 2026-10-18, with
     the soft bend limit (`bend_knee` 0.25); no measurable cost. The
     factor multiplies `wind_bend`, so it is a softness (softer tufts bend
     further and sway slower); the code names it `softness`. Plan as written:
@@ -374,7 +367,7 @@ Measured, not applied (revisit if the trade-off changes):
 - [X] **Postures: some blades upright, some flopped over.** Our lean is
   `blade_lean * (0.4 + r1)`, an even spread, so every blade leans about the
   same.
-  - **Done 2026-10-18** (`docs/perf/2026-10-18-lean-spread`): `lean_spread`
+  - **Done 2026-10-18**: `lean_spread`
     as planned, F7 → Blades → Shape; no cost. Tuned to 0.5. A per-tuft variant
     (`clump_posture`: whole tufts stand up or lie down together) was tried
     and dropped.
@@ -406,7 +399,7 @@ Measured, not applied (revisit if the trade-off changes):
 - [X] **Dry tips.** A random share of blades brown from partway up. Our
   blades run from the root colour to the tip colour only, so a green patch
   has no blade in between.
-  - **Done 2026-10-19** (`docs/visual/2026-10-19-dry-tips`): as planned,
+  - **Done 2026-10-19**: as planned,
     with the start and the blend tunable too (`dry_tip_start`,
     `dry_tip_blend`), off by default, F7 → Colour → "Dry blades". The
     per-blade random shares `custom.a` with `dither_keep` (the pack is
@@ -448,7 +441,7 @@ Measured, not applied (revisit if the trade-off changes):
 - [X] **The tallest blades paler (gone to seed).** In a real meadow the
   stems that stand above the rest are flowering stalks, paler and
   straw-coloured. Ours get the tip colour of their patch whatever their
-  - **Done 2026-10-19** (`docs/visual/2026-10-19-dry-tips`): as planned,
+  - **Done 2026-10-19**: as planned,
     with the threshold tunable (`tall_dry_from`), off by default, F7 →
     Colour → "Dry blades". It never lowers a dryness above 1.
   height.
@@ -480,7 +473,7 @@ Measured, not applied (revisit if the trade-off changes):
 - [X] **Sun shafts (screen-space light rays).** At golden hour, looking
   toward a low sun, the light would stream through gaps in the clouds and
   over hill crests and grass tips. We have glow, but no rays.
-  - **Done 2026-10-20** (`docs/visual/2026-10-20-sun-shafts`): `SunShafts.cs`
+  - **Done 2026-10-20**: `SunShafts.cs`
     (node under the camera) and `SunShaftsEffect.cs`, first in the camera's
     compositor effects, so the motion blur smears the rays too. Three passes:
     emission and gather at half resolution (compute), then an additive
@@ -579,13 +572,12 @@ Performance items follow the perf rule in `CLAUDE.md`.
   `MaterialValues.Value` falls back to the global, so the chunk bounds and
   distances still read them. Image: 2 and 1 pixels differ by one level
   (golden hour, morning); cost +0.015 ms, the global reads in the pixel
-  shaders (`docs/perf/2026-10-15-canopy-globals/`).
+  shaders.
 - [X] **R3 Deterministic update order.** `Terrain`, `WorldData` and `Grass`
   read the player's position from the previous frame because of tree order.
   Set an explicit `ProcessPriority` so the player moves first.
   Done: `scripts/ProcessOrder.cs` (player, floating origin, wind, default,
-  motion blur last); bench and screenshot unchanged
-  (`docs/perf/2026-10-15-process-order/`).
+  motion blur last); bench and screenshot unchanged.
 - [X] **R4 Input in one place.** `WindController` polls +/- directly (works
   with the pause menu open); `Hud` also handles the grass toggle, fullscreen
   and screenshots; the fullscreen check differs between `Hud` and
@@ -619,7 +611,7 @@ Performance items follow the perf rule in `CLAUDE.md`.
   shadow passes skip the noise for baked vertices. −0.025 ms (frame without
   grass 1.312 → 1.287 ms); fetching the slope from the field texture as well
   was slower (+0.016 ms). Shadow-filter pixels differ by one level (CPU vs GPU
-  rounding of the heights). `docs/perf/2026-10-15-terrain-baked-heights`.
+  rounding of the heights).
 - [X] **R7 No large allocations per rebake.** `WorldData` allocates ~3 MB of
   arrays (plus Image copies) per rebake, about twice a second when flying.
   Reuse buffers. Measure frame-time percentiles while flying.
@@ -629,8 +621,7 @@ Performance items follow the perf rule in `CLAUDE.md`.
   133 → 33 MB allocated, gen-2 GCs 18 → 0, `Use()` 1.05 → 0.5 ms; p50/p99
   unchanged. Worst frame 9 → 24 ms: the rest of the game's garbage (R7b)
   now gets collected in rare, long GCs, as it already did when standing
-  still. Bench and screenshot unchanged
-  (`docs/perf/2026-10-15-world-data-buffers/`).
+  still. Bench and screenshot unchanged.
 - [X] **R7b Per-frame finalizable garbage.** Even standing still the game
   allocates ~1.65 MB/s, ~5500 finalizable Godot wrapper objects per second
   (110 000 pending after 20 s). Every ~10 s a GC processes them and pauses
@@ -645,7 +636,7 @@ Performance items follow the perf rule in `CLAUDE.md`.
   frame. Standing still 1.51 → 0.16 MB/s (4.2 → 0.45 KB/frame), flying
   1.18 → 0.35 MB/s; 20 s each: GCs 1 → 0, pause 9-18 → 0 ms, worst frame
   19-29 → 4-9 ms, p99 unchanged or better. F4 shows managed KB/frame and GCs.
-  Bench and screenshot unchanged (`docs/perf/2026-10-15-managed-garbage/`).
+  Bench and screenshot unchanged.
 - [X] **R8 Triangle blade tip.** While `width_strips` is off the two tip
   vertices coincide; a single tip vertex saves a vertex and a triangle per
   blade. Measure.
@@ -654,7 +645,7 @@ Performance items follow the perf rule in `CLAUDE.md`.
   1.30 ms (−0.084 ms, −6 %), budget lowered to 1.43 ms. Image: tips now get
   the centred normal (the old last triangle used the left tip vertex, so tips
   were lit rounded to one side); same look by eye. `width_strips` keeps a
-  pointed last segment. `docs/perf/2026-10-15-blade-tip-vertex/`.
+  pointed last segment.
 - [X] **R9 Chunk draw calls.** ~750 grass and ~120 flower chunk nodes. Measure
   render-thread CPU (F4); if it matters, merge far chunks at coarse LOD levels.
   Measured: ~417 visible chunk draws cost ~0.15 ms render-thread CPU, hidden
@@ -664,8 +655,7 @@ Performance items follow the perf rule in `CLAUDE.md`.
   nodes always got their MultiMesh again (a rendering-server instance rebuild).
   Chunks now remember both and only touch the node on a change. Flying
   60 m/s: frame p99 3.75 → 3.2 ms, render CPU p99 1.33 → 0.44 ms, streaming
-  p99 0.8 → 0.5 ms. Bench and screenshots unchanged
-  (`docs/perf/2026-10-15-chunk-streaming/`).
+  p99 0.8 → 0.5 ms. Bench and screenshots unchanged.
 - [X] **R10 Scene file hygiene.** `main.tscn` serialises three 192-element
   zero arrays (`cloud_dir`, `cloud_size`, `cloud_rect`) filled at runtime;
   several `ext_resource` entries lack a `uid`.
@@ -674,7 +664,6 @@ Performance items follow the perf rule in `CLAUDE.md`.
   uids (also in `tests/*.tscn`) and the editor's `unique_id`s. Image
   unchanged. Any editor save writes every shader default back, for all
   materials (Godot caches uniform defaults); trim them before committing.
-  See `docs/perf/2026-10-15-scene-hygiene/`.
 - [X] **R11 Screenshots out of the git history's growth path.** `docs/` holds
   ~73 MB of PNGs; set up Git LFS for `docs/**/*.png` (or commit crops/JPEGs).
   Done: new PNGs in docs/perf and docs/visual are gitignored (the pair stays
@@ -694,8 +683,7 @@ Performance items follow the perf rule in `CLAUDE.md`.
 
 - [X] **Old comparison paths removed.** The per-chunk blade path
   (`--gpu-grass=off`) and the sine flutter (key 4, `--blade-sway`) are
-  gone; the flower cards still draw per chunk. Same image, same cost
-  (`docs/perf/2026-10-17-retire-old-paths`).
+  gone; the flower cards still draw per chunk. Same image, same cost.
 
 ## Engine and tooling
 
@@ -703,4 +691,3 @@ Performance items follow the perf rule in `CLAUDE.md`.
   2026-10-22: grass 0.553–0.554 ms with time frozen (0.526–0.530 with it
   running, which drifted ~0.024 ms over the bench), budget 0.70 → 0.61 ms.
   The grouped varyings change neither the time nor the image on Vulkan.
-  Details: `docs/perf/2026-10-22-rx6800-recheck`.

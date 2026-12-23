@@ -78,7 +78,7 @@ uniform float edge_cull_fade : hint_range(0.01, 1.0) = 0.3;
 group_uniforms;
 
 // Varyings are grouped into vectors (each varying takes a whole slot, and
-// Metal allows 31; see CLAUDE.md) and named through the defines below.
+// the GPU has 32; see CLAUDE.md) and named through the defines below.
 // vertex() reads its own values from locals: Godot refuses to read a grouped
 // varying back in vertex() ("cannot be used within the 'vertex' processor").
 varying vec4 v_root_color_height;

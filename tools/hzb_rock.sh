@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Launches the game in front of a large rock (occlusion culling is on by default), to look
-# at what the depth pyramid culls (docs/perf/2026-10-19-hzb-probe):
+# at what the depth pyramid culls:
 #   O        switches occlusion culling off and on
 #   Shift+H  shows the pyramid (levels 0, 2, 4, 6, then off)
 #   H        freezes the culling (and the pyramid); HZB-hidden blades turn red

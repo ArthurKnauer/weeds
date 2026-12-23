@@ -111,7 +111,7 @@ public partial class AppCommands : Node
         _autoScreenshotPath = CommandLine.Value("--screenshot");
         // The project starts windowed and goes fullscreen here, so `-- --windowed` can
         // keep the window: as a project setting, exclusive fullscreen won over the
-        // engine's `--windowed` on macOS and runs came out at the display's size.
+        // engine's `--windowed` and runs came out at the display's size.
         if (!CommandLine.Has("--windowed") && !BackgroundRun.Active)
             DisplayServer.WindowSetMode(DisplayServer.WindowMode.ExclusiveFullscreen);
         if (CommandLine.Has("--wind-view") || CommandLine.Value("--wind-view") == "pattern")

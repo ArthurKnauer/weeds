@@ -186,8 +186,7 @@ public sealed class GrassGpuField : IDisposable
     /// <summary>
     /// Occlusion culling: pass 1 tests each blade's sphere against last frame's depth
     /// pyramid (<see cref="HzbEffect"/>), shadow casters left out. On by default:
-    /// it saves 0.03 ms of frame at the spawn and up to 0.32 ms next to a large rock
-    /// (docs/perf/2026-10-19-hzb-default-on). After it is switched on it waits for a
+    /// it saves 0.03 ms of frame at the spawn and up to 0.32 ms next to a large rock. After it is switched on it waits for a
     /// pyramid built since.
     /// </summary>
     public OcclusionMode Occlusion

@@ -47,8 +47,7 @@ Three compute passes run on the render thread before the frame draws:
    the canopy height noise (one texture fetch), the blade's random and the
    tallest tuft; the tuft's Voronoi search is left to pass 3. Until
    2026-10-19 every blade was bounded as the tallest plant, with the
-   sphere at half its height and the height counted about 1.5 times
-   (`docs/perf/2026-10-19-tight-cull-bounds`).
+   sphere at half its height and the height counted about 1.5 times.
 4. **Shadow casters:** a caster that fails the view test gets a second sphere
    stretched toward the shadow side (`-sun`, up to `max_shadow_length`
    20 m), so a blade just outside the view still casts its shadow into it.
@@ -113,7 +112,7 @@ answer, so it bounds what any terrain test can cull.
   `OCCLUSION_PROBE_CULL`). It adds 0.06–0.11 ms of compute, so compare only
   the draw part (grass − compute) and the compute difference.
 
-### Results (2026-10-19, `docs/perf/2026-10-19-occlusion-probe`)
+### Results (2026-10-19)
 
 Poses were ranked on the CPU (`estimate_poses.py`, a port of
 `WorldNoise.Height`, 400 random poses) and counted on the GPU. About 145 k
@@ -206,7 +205,7 @@ From the former todo entry:
 | Ctrl+H (`--cull-radii`) | draws every blade as a line as tall as its culling radius |
 | `tools/hzb_rock.sh` | starts at a large rock |
 
-**Measured** (2026-10-19, `docs/perf/2026-10-19-hzb-probe`). Grass cost in
+**Measured** (2026-10-19). Grass cost in
 ms, off → on:
 
 | pose | hidden | MSAA 2× (default) | no MSAA |
@@ -221,8 +220,7 @@ ms, off → on:
 blades drawn, off → on).
 
 The MSAA column above still has the extra depth resolves of the first
-version (effect after the opaque pass). After the transparent pass
-(`docs/perf/2026-10-19-hzb-post-transparent`), frame ms with MSAA 2×,
+version (effect after the opaque pass). After the transparent pass, frame ms with MSAA 2×,
 off → on: spawn 2.096 → 2.066 (−0.030), median 2.070 → 1.976 (−0.094),
 75th percentile 2.075 → 1.997 (−0.078), crest 2.102 → 1.945 (−0.157),
 large rock 1.718 → 1.400 (−0.318).
@@ -243,7 +241,7 @@ large rock 1.718 → 1.400 (−0.318).
    could be missing for a frame. Walking and turning fast at a large rock
    (`tools/hzb_rock.sh`) and teleporting (G: 100 m right, turned around)
    showed none.
-3. **A still image differs in a few pixels** (`docs/perf/2026-10-19-hzb-default-on`):
+3. **A still image differs in a few pixels**:
    76 of 2 M at the spawn, at most 21/255, scattered over far grass near
    the horizon; not visible side by side. Godot's MSAA depth resolve
    averages the samples, so where a far blade covers part of a pixel the
@@ -302,5 +300,4 @@ How it works:
 - On a floating-origin shift, the frozen eye and centre move with the scene
   and each plane's distance is adjusted by `n · shift`.
 
-With H off, the bench and the image are unchanged
-(`docs/visual/2026-10-19-cull-freeze`, which has a picture of each view).
+With H off, the bench and the image are unchanged.

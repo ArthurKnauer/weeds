@@ -5,8 +5,7 @@
 shader_type spatial;
 // NEAR_FADE_COVERAGE: GrassField.NearFadeCoverage compiles a second shader
 // from this code with it defined (key 7). Writing ALPHA puts that variant in
-// Godot's alpha pass; depth_prepass_alpha keeps its depth prepass and shadows
-// (docs/perf/2026-10-16-blade-alpha-to-coverage). Keep both lists the same
+// Godot's alpha pass; depth_prepass_alpha keeps its depth prepass and shadows. Keep both lists the same
 // but for those two modes.
 // BENCH_UNSHADED: GrassBench's breakdown draws the blades unshaded (their
 // colour only, no lighting), leaving the geometry, depth prepass and raster.
@@ -61,14 +60,13 @@ uniform float normal_rounding = 0.6;
 // (view-space thickening), so they never go paper-thin and shimmer. Only the
 // geometry's width axis turns: lean, wind and the shading keep the blade's own
 // facing, so its lit side stays fixed in the world (and blades near edge-on
-// glint at grazing angles, docs/perf/2026-10-17-blade-normal-own-facing).
+// glint at grazing angles).
 uniform float view_thicken : hint_range(0.0, 1.0, 0.05) = 0.5;
 // Blades narrower on screen than quad_width_px pixels lose their taper and
 // become strips of the same area (Jahrmann & Wimmer's width correction), so
 // far blades never end in sub-pixel tips that flicker; fully a strip below
 // quad_width_px, untouched above quad_width_px + quad_width_span.
-// Off by default: in a first test it added flicker after view_thicken
-// (docs/visual/2026-10-14-pixel-width-strips); on for a second look.
+// Off by default: in a first test it added flicker after view_thicken; on for a second look.
 // The blade mesh ends in a single tip vertex (GrassBladeMesh), so strips
 // keep a pointed last segment.
 uniform bool width_strips = false;
@@ -92,7 +90,7 @@ uniform float blade_anisotropy : hint_range(-1.0, 1.0) = 0.6;
 group_uniforms;
 
 // Varyings are grouped into vectors (each varying takes a whole slot, and
-// Metal allows 31; see CLAUDE.md) and named through the defines below.
+// the GPU has 32; see CLAUDE.md) and named through the defines below.
 varying vec4 v_root_color_height;
 varying vec4 v_tip_color_sheen;
 varying vec4 v_blade_normal_far;
@@ -199,8 +197,7 @@ void vertex() {
 	// The sun's strand shine and forward scatter, per vertex: smooth along
 	// a blade (its long axis and the half vector) and nearly so across it
 	// (the shine's narrow axis is the blade's flat width axis). Vertex work
-	// doesn't grow with the MSAA invocations, as the lighting per sample does
-	// (docs/perf/2026-10-22-strand-shine-per-vertex). As fragment() and
+	// doesn't grow with the MSAA invocations, as the lighting per sample does. As fragment() and
 	// grass_shading, but at the vertex.
 	v_sun_shine = vec2(0.0);
 	v_sun_scatter = 1.0;
@@ -274,7 +271,7 @@ void fragment() {
 #ifndef BENCH_NO_ANISOTROPY
 	// Only for our light() (canopy_light, along the blade): Godot's ANISOTROPY
 	// would add tangent interpolants and a bent-normal sky reflection, faint
-	// at this f0 (docs/perf/2026-10-22-anisotropy-from-normal).
+	// at this f0.
 	v_light_anisotropy = blade_anisotropy * (1.0 - v_far);
 #endif
 #ifndef DEBUG_VIEW

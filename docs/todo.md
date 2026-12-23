@@ -52,8 +52,7 @@ Measured, not applied (revisit if the trade-off changes):
   Bench step `nodiscard` (`BENCH_NO_DISCARD`, all blades opaque, no near
   fade): −0.001 ms at 4x MSAA and 0.002 ms without when no blade fades.
   The 0.009–0.015 ms it shows with the scene's near fade is the fading
-  blades' own cost, so a discard-free draw class would save nothing
-  (`docs/perf/2026-12-07-no-discard-ceiling`).
+  blades' own cost, so a discard-free draw class would save nothing.
 - [ ] **No streak highlights** (`ANISOTROPY`): −0.085 ms. Removes the glossy
   streaks toward the sun, so it's an artistic choice.
 - [ ] **Cull edge-on blades** (G1): −0.047 ms. Thins the far field by 29 %.
@@ -70,8 +69,7 @@ Measured, not applied (revisit if the trade-off changes):
   material uniforms and let one owner push every change to the grass, flower
   and terrain materials (the tuning panel and presets set values through
   it). Risk: anything that sets one material directly drifts out of sync
-  again. Moving only the four vertex-stage values back didn't help
-  (`docs/perf/2026-10-15-canopy-globals`).
+  again. Moving only the four vertex-stage values back didn't help.
 
 ### From the GPU optimisation talk (2026-12-07)
 
@@ -140,8 +138,7 @@ so each item first needs occluders worth culling against.
 - [ ] **Two-pass HZB, the hole-free version (spike first).** Only if the
   single-pass version shows holes in motion after all (none so far). It
   needs mid-frame depth, so under MSAA the extra resolves after the prepass
-  that the end-of-frame pyramid avoids
-  (`docs/perf/2026-10-19-hzb-post-transparent`). Engines draw last frame's
+  that the end-of-frame pyramid avoids. Engines draw last frame's
   visible set, build the pyramid from it, then test the rest and draw what
   passes. Godot draws the grass inside its own depth prepass and opaque
   pass, so the split would be: four more indirect MultiMeshes for phase 2,
@@ -372,7 +369,7 @@ or open.
     the scrolling wind noise), but it is stylized and gives no reason.
   - **2026-10-18:** the sheen now saturates (`1 − exp(−bend / saturation)`)
     and is centred on the field's mean at the current strength
-    (`wind_sheen_term`, `docs/visual/2026-10-18-mean-neutral-sheen`): gusts
+    (`wind_sheen_term`): gusts
     lighten and lulls darken, the wind no longer changes the average
     brightness, and the contrast peaks at a middle strength. Whether gusts
     should be the light or the dark part is still open.

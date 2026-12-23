@@ -226,7 +226,7 @@ vec2 grass_bend_asked(vec2 root_xz, float root_y, float height, vec2 lean, float
 	float wind = wind_amount_detail(world_xz, wind_wave_detail(away_len), gust);
 	// Flutter along (x) and across (y, at 0.35 of it) the wind, with the
 	// standard deviation of a sine of amplitude flutter_amount (the flutter
-	// the sway replaced, docs/visual/2026-10-16-blade-sway).
+	// the sway replaced).
 	float flutter_amount = flutter * (0.35 + wind_strength * 0.65);
 	vec2 flick = grass_sway(height, r0, r1, softness) * (flutter_amount * 0.70710678);
 	vec2 sway = wdir * (wind + flick.x);

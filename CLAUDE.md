@@ -9,9 +9,7 @@ commit is asked for. Never push: the user does that.
 
 ## Performance changes: measure before and after
 
-**The target is the RX 6800 (Linux, Vulkan). Don't think about the Apple M5
-or Metal anymore:** no M5 benches, estimates, comparisons or plans, and
-don't bring it up. Its old measurements in `docs/perf/` are history only.
+**The target is the RX 6800 (Linux, Vulkan), nothing else.**
 
 Every change made for performance gets a before/after GPU measurement, run the
 same way both times:
@@ -117,8 +115,7 @@ Screenshots hide the banner, so captures match runs without it.
 These launches also stay in a 1600x900 window, `-- --windowed` (the game's
 flag, after `--`): otherwise the game goes to exclusive fullscreen, which
 takes over the user's whole screen. The engine's own `--windowed` does not
-work for this (the game never sees it, and as a project setting fullscreen
-won over it on macOS). Screenshots are then 1600x900;
+work for this (the game never sees it). Screenshots are then 1600x900;
 compare only images taken the same way (older pairs in `docs/perf/` may be
 at another size).
 
@@ -126,9 +123,8 @@ They also run out of the way, `-- --background` (`scripts/BackgroundRun.cs`):
 the window starts minimised and never takes focus, the sound is muted and
 the mouse is never captured, so a launch doesn't take the user's mouse or
 interrupt their work. A 1x1 helper window keeps Godot drawing while the main
-one is minimised; screenshots come out pixel for pixel as without the flag
-(checked on Linux; on macOS check once before relying on it). Leave it out
-only when the user is to watch or play the launch, and for the smoke test
+one is minimised; screenshots come out pixel for pixel as without the flag.
+Leave it out only when the user is to watch or play the launch, and for the smoke test
 (it checks the mouse capture), which the user runs.
 
 They also use a data folder of their own, never the player's: set
@@ -144,9 +140,9 @@ show the menu.
 
 ## Shader varyings: group them
 
-Every varying takes a whole slot, a `float` as much as a `vec4`, and Metal
-allows 31 (Godot's built-ins included): past that the shader fails to compile
-and draws nothing. Group varyings into vectors wherever they share the
+Every varying takes a whole slot, a `float` as much as a `vec4`, and the RX 6800
+has 32 (`maxFragmentInputComponents` 128, Godot's built-ins included): past that
+the shader fails to compile and draws nothing. Group varyings into vectors wherever they share the
 interpolation (`flat` or smooth): floats into the spare `w` of a `vec3`, or
 several floats into one `vec2`/`vec4`. Name the parts with `#define`s under
 the old names (`#define v_far v_blade_normal_far.w`), so the code that reads

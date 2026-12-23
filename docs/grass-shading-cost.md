@@ -1,8 +1,7 @@
 # Grass shading cost: anisotropy, fuzz and rim, transmission
 
 Research for making the blade lighting cheaper without losing its look
-(2026-10-22). Numbers: RX 6800, 4x MSAA, `--bench-steps`
-(`docs/perf/2026-10-22-lighting-split-rx6800`): the grass costs ~0.50 ms
+(2026-10-22). Numbers: RX 6800, 4x MSAA, `--bench-steps`: the grass costs ~0.50 ms
 and unshaded blades save 0.38 ms of it, so the lighting is most of the
 grass cost. Of that: the shadow the blades receive 0.12, fuzz and rim
 0.026, glints 0.011, transmission 0.010; the rest is Godot's lighting.
@@ -138,7 +137,7 @@ screenshots, and the pixel diff.
 
 ## 6. Results so far
 
-**E0** (`docs/perf/2026-10-22-shading-redundancy`). The redundancy is real
+**E0**. The redundancy is real
 and comes from MSAA: with the project's 4x the blade lighting ran about 3x
 per grass pixel compared with MSAA off, while the frame without grass and
 the unshaded grass didn't change: blades are almost all edges, and each
@@ -146,12 +145,12 @@ blade that covers a sample shades the pixel. The near fade mode (alpha
 pass or dither) doesn't change this, and each term scales about alike.
 Quad overdraw was not measured separately.
 
-**E1** (`docs/perf/2026-10-22-fuzz-linear-sky`). Applied: the shaders read
+**E1**. Applied: the shaders read
 linear copies of the sky colours that `ShaderGlobals` keeps. The image is
 identical (≤ 57 pixels differ by 1/255). The gain is within the bench
 noise.
 
-**E2** (`docs/perf/2026-10-22-anisotropy-from-normal`). Applied: the
+**E2**. Applied: the
 blades no longer set `ANISOTROPY`, `TANGENT` or `BINORMAL`; `canopy_light`
 builds the frame from up projected onto the flat blade normal, and two
 `vec4` interpolants go. The image is the same but for Godot's anisotropic
@@ -160,7 +159,7 @@ specks). Grass 0.541 → 0.526 ms (±0.003, three alternated rounds).
 The anisotropy's cost is mostly the GGX in `light()` itself, not the
 interpolants around it.
 
-**E3** (`docs/perf/2026-10-22-strand-shine-per-vertex`). Applied. RX 6800:
+**E3**. Applied. RX 6800:
 grass 0.526 → 0.498 ms (−5 %; −8 % with E2, from 0.541), noise ±0.003;
 budget 0.61 → 0.55 ms. The blades
 work out the sun's specular (cndotl × D × G and its Schlick part, the f0
@@ -247,7 +246,7 @@ MSAA off, and stay inside the forward renderer: try them first.
 
 First part of G-T2 (`docs/todo.md`): what the compiled pipelines need,
 read from an RGP capture of the bench pose at 4x MSAA
-(`docs/perf/2026-12-07-rgp-capture/`, setup in `docs/rgp-profiling.md`)
+(setup in `docs/rgp-profiling.md`)
 with `tools/rgp_code_objects.py`. The capture holds the code object of
 every pipeline alive at that frame, with RADV's (ACO's) register counts,
 but not their names. To name them, one capture was taken with a tag

@@ -1,7 +1,6 @@
 # Language choice: C#, GDScript or C++
 
-Assessed 2026-10-15, after the garbage-collector hitches fixed in R7b
-(`docs/perf/2026-10-15-managed-garbage`). Decision: **stay on C#**; move hot
+Assessed 2026-10-15, after the garbage-collector hitches fixed in R7b. Decision: **stay on C#**; move hot
 paths to compute shaders, not to C++, when they become a limit.
 
 ## The GC trouble was the engine boundary, not C#

@@ -35,16 +35,13 @@ public sealed class GrassBench
     /// <summary>
     /// Most the grass (default spawn, `--bench`, default detail) may cost per GPU,
     /// by adapter name as Godot reports it (driver included): about 10 % above
-    /// the last measurement (docs/perf/2026-10-16-gpu-driven-blades), compute
+    /// the last measurement, compute
     /// passes included. A change that breaks it fails the bench; lower it when
     /// the grass gets cheaper.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, double> GrassBudgetMs = new Dictionary<string, double>
     {
         ["AMD Radeon RX 6800 (RADV NAVI21)"] = 0.52, // 0.469 after the old sky went (docs/visual/2026-12-22-old-sky-removed)
-        // Checked by tools/metal_bench.sh (Instruments): Godot's Metal driver
-        // has no GPU timestamps (docs/perf/2026-10-22-metal-gpu-timing).
-        ["Apple M5 (Apple9)"] = 5.7,
     };
 
     private const string CanopyName = "Canopy shadow";
@@ -59,7 +56,7 @@ public sealed class GrassBench
     /// <summary>
     /// The breakdown's shader steps: name, the shader's define (see the
     /// BENCH_ defines in grass.gdshader, grass_shading.gdshaderinc and
-    /// terrain.gdshader) and the bench line, which tools/metal_bench.py matches.
+    /// terrain.gdshader) and the bench line.
     /// </summary>
     private static readonly (string Name, string Step, string Define, string Line)[] BladeTerms =
     {
@@ -252,8 +249,7 @@ public sealed class GrassBench
     }
 
     /// <summary>
-    /// Steps that split the grass cost further, for finding what to optimise
-    /// (docs/perf/2026-10-22-bench-breakdown). Half render scale with and
+    /// Steps that split the grass cost further, for finding what to optimise. Half render scale with and
     /// without the grass separates the cost that scales with the pixels from
     /// the cost per blade and vertex. Unshaded blades keep the geometry, depth
     /// prepass and raster but drop the lighting (Godot cannot draw only the
@@ -262,7 +258,7 @@ public sealed class GrassBench
     /// terrain's pixel shader are timed too. The terrain stays drawn
     /// (unshaded): hiding it would change what the occlusion culling hides.
     /// Last, the directional soft-shadow filter at a lower quality: every lit
-    /// pixel pays for its taps (docs/perf/2026-10-22-shading-redundancy).
+    /// pixel pays for its taps.
     /// </summary>
     private static void AddBreakdown(List<(string Step, GpuCostProbe.Feature Feature)> features, GrassField grass, Node3D? flowers, ShaderMaterial? terrain)
     {
@@ -332,7 +328,7 @@ public sealed class GrassBench
         {
             // Every step renders the same frame: with time running, the wind,
             // clouds and sun change the frame's cost during the bench, which
-            // biases each step against the baseline (docs/perf/2026-10-22-metal-gpu-timing).
+            // biases each step against the baseline.
             GameTime.Frozen = true;
             _probe.Start();
         }
@@ -420,9 +416,6 @@ public sealed class GrassBench
         }
 
         string adapter = RenderingServer.GetVideoAdapterName();
-        // Godot's Metal driver has no GPU timestamps: every time reads 0.
-        if (bench.BaselineMs <= 0.0)
-            return (text + $"\nbudget: no GPU times on {adapter}; measure with tools/metal_bench.sh", true);
         bool customised = !Antialiasing.IsProjectDefault(grass.GetViewport());
         if (customised || !GrassBudgetMs.TryGetValue(adapter, out double budget))
             return (text + $"\nbudget: none for {adapter}{(customised ? " with this antialiasing" : "")}", true);
@@ -480,8 +473,7 @@ public sealed class GrassBench
         if (bench.Results.FirstOrDefault(r => r.Name == HalfScaleName) is { } half
             && bench.Results.FirstOrDefault(r => r.Name == HalfScaleNoGrassName) is { } halfNoGrass)
         {
-            // A quarter of the pixels: 25 % if all the grass cost went with the pixels, 100 % if
-            // none. Not split linearly: on the M5 it fell below 25 % (docs/perf/2026-10-22-bench-breakdown).
+            // A quarter of the pixels: 25 % if all the grass cost went with the pixels, 100 % if none.
             double halfGrass = Frame(half) - Frame(halfNoGrass);
             text += string.Format(inv, "\ngrass at half render scale: {0:0.000}, {1:0} % of the full (25 % if all of it scales with the pixels; frame {2:0.000}, without grass {3:0.000})",
                 halfGrass, 100.0 * halfGrass / grassMs, Frame(half), Frame(halfNoGrass));

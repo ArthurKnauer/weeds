@@ -92,7 +92,7 @@ public partial class HzbEffect : CompositorEffect
         // After the transparent pass: with MSAA, Godot's forward renderer
         // resolves the depth there for every frame anyway. Earlier callbacks
         // that read resolved depth add their own resolves (PostOpaque: two,
-        // ~0.10 ms; docs/perf/2026-10-19-hzb-post-transparent). Reading the
+        // ~0.10 ms). Reading the
         // MSAA depth here instead (every sample) cost 0.28 ms.
         EffectCallbackType = EffectCallbackTypeEnum.PostTransparent;
         AccessResolvedDepth = true;

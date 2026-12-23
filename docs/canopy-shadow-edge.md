@@ -6,7 +6,7 @@ cause is the canopy sun's second shadow cascade, not the canopy range.
 Quick fix: one cascade and a caster mesh sized to the range. Better long-term
 route: a shadow computed from the canopy depth in the grass shader.
 
-Analysis from the code and `docs/perf/2026-10-15-canopy-shadow/notes.md`.
+Analysis from the code and measurements of 2026-10-15.
 
 ## 1. Why the edge is at ~15 m
 
@@ -98,11 +98,9 @@ instead of at the blade.
    (0.02, normal 0.3) and the caster mesh sized from "canopy gone at", all in
    F7. One cascade alone made the shadow weaker everywhere; the bias is what
    brings it back. Range 100 m by default (0.186 ms, the original 0.190 ms
-   at 35 m). Details:
-   `docs/perf/2026-10-15-canopy-single-cascade/notes.md`.
+   at 35 m).
 2. **Prototype (branch `canopy-depth-shadow`):** the depth-based shadow with
    `light()`, one sun. The frame is 0.20 ms cheaper and the canopy shadow
    costs nothing measurable. Godot's lighting is copied to within 1/255 when
    the shadow is off. The middle and far field are 2–8 % darker, since the
-   old fade and range are gone. Details:
-   `docs/perf/2026-10-15-canopy-depth-shadow/notes.md`.
+   old fade and range are gone.

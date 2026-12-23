@@ -41,7 +41,7 @@ uniform bool near_fade_dither = true;
 // every gust.
 // view_thicken still turns edge-on blades' width toward the camera, from
 // the turned facing, and the two fight: a blade the turn sweeps through
-// edge-on flips its face (docs/visual/2026-10-18-wind-fold). Off by default
+// edge-on flips its face. Off by default
 // (key 4); a shading-only fold was tried instead and dropped
 // (docs/discarded.md).
 uniform bool wind_turn = false;

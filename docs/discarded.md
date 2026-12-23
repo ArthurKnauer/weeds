@@ -19,7 +19,7 @@ the upper-face normal of a blade bent the same way, `up - along * along.y`,
 by `wind_fold_amount x |bend direction . width axis| x sin(lean)^wind_fold_power`.
 Only the shading changed, so nothing flipped. First linear in the lean
 (amount 1), then squared (power 2, amount 2) so slightly bent blades would
-stay as they were. Notes and bench: `docs/visual/2026-10-18-wind-fold`.
+stay as they were.
 
 **Why it went.**
 - It brightened every blade tip. Any bent blade got a share of the upward
@@ -34,5 +34,4 @@ stay as they were. Notes and bench: `docs/visual/2026-10-18-wind-fold`.
 
 **What remains.** `wind_turn` stays, off by default (key 4, F7 → Wind →
 Blades), until something solves its fight with `view_thicken`. The gust
-shine tilt (`field_tilt`) went at the same time
-(`docs/visual/2026-10-18-drop-fold-and-tilt`).
+shine tilt (`field_tilt`) went at the same time.

@@ -495,7 +495,11 @@ public partial class SmokeTest : Node
                         $"({x}, {z}): {field.Name} chunk {cell} placed at {chunk}, far from the player");
                 }
             }
-            Check(new Vector2(_terrain.GlobalPosition.X - scene.X, _terrain.GlobalPosition.Z - scene.Z).Length() < 5f, "terrain must follow the player");
+            // The terrain moves in whole steps (its far ring's nodes stay put in the world): at most half a step off per axis.
+            Vector3 off = _terrain.GlobalPosition - scene;
+            float half = _terrain.FollowStep * 0.5f + 0.01f;
+            Check(Mathf.Abs(off.X) <= half && Mathf.Abs(off.Z) <= half,
+                $"({x}, {z}): terrain must follow the player, is ({off.X:0.0}, {off.Z:0.0}) m off (steps of {_terrain.FollowStep} m)");
             Step($"teleport to ({x}, {z}): origin {WorldOrigin.Offset}, {_grass.ActiveChunkCount} grass chunks");
         }
     }

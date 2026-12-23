@@ -35,8 +35,9 @@ public partial class Terrain : MeshInstance3D, IGround
     /// <summary>Spacing of the grid nodes; nodes sit on its multiples in world space.</summary>
     public float GridStep => Size / Subdivisions;
 
-    /// <summary>The step the mesh follows the target on: the ring's (the grid's without a ring).</summary>
-    private float _step;
+    /// <summary>The step (m) the mesh follows the target on: the ring's (the grid's without a ring), so the
+    /// target is up to half of it off the centre on each axis.</summary>
+    public float FollowStep { get; private set; }
     /// <summary>The far ring's node name (GrassBench's `ring` step finds it by it).</summary>
     public const string FarRingName = "FarRing";
     private static readonly StringName StitchParam = "terrain_stitch";
@@ -55,7 +56,7 @@ public partial class Terrain : MeshInstance3D, IGround
         ((PlaneMesh)Mesh).Material = TerrainMaterial;
         // The far relief samples the meadow noise through its own, anisotropic sampler.
         TerrainMaterial.SetShaderParameter("far_relief_noise", TerrainMaterial.GetShaderParameter("meadow_noise"));
-        _step = GridStep;
+        FollowStep = GridStep;
 
         // Vertices are displaced on the GPU; give culling generous vertical bounds.
         CustomAabb = new Aabb(new Vector3(-Size * 0.5f, -100f, -Size * 0.5f), new Vector3(Size, 200f, Size));
@@ -69,7 +70,7 @@ public partial class Terrain : MeshInstance3D, IGround
                 GD.PushError($"Terrain: FarStep {FarStep} must be a multiple of the grid step {GridStep} dividing Size/2 and FarSize/2; no far ring.");
                 return;
             }
-            _step = FarStep;
+            FollowStep = FarStep;
             SetInstanceShaderParameter(StitchParam, new Vector2(half, FarStep));
             var ring = new MeshInstance3D
             {
@@ -136,7 +137,7 @@ public partial class Terrain : MeshInstance3D, IGround
         }
 
         var (x, z) = WorldOrigin.ToWorldPrecise(Target.GlobalPosition);
-        GlobalPosition = WorldOrigin.ToScene(Math.Round(x / _step) * _step, 0f, Math.Round(z / _step) * _step);
+        GlobalPosition = WorldOrigin.ToScene(Math.Round(x / FollowStep) * FollowStep, 0f, Math.Round(z / FollowStep) * FollowStep);
     }
 
     /// <summary>The flat grid, centred on the node: <paramref name="subdivisions"/> cells per side.</summary>

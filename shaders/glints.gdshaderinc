@@ -61,10 +61,19 @@ float glint_poisson(float lambda, float u, float u2) {
 	return k;
 }
 
+// The cell of size 2^level m that holds scene position p, numbered from the world's origin: the origin's own cells are
+// added as integers, exact however far away. (It is a multiple of 256 m, FloatingOrigin.Quantum, so of any cell but those
+// of half a kilometre up, a pixel's size only on the horizon.)
+ivec2 glint_cell_of(vec2 p, float level) {
+	ivec2 origin = ivec2(world_origin);
+	int l = int(level);
+	return ivec2(floor(p / exp2(level))) + (l >= 0 ? origin >> l : origin << -l);
+}
+
 // Count over its mean in the cell of this size holding p. With glint_twinkle
 // each cell redraws at its own phase, crossfading into the next draw.
 float glint_cell(vec2 p, float size, float level, float time) {
-	uvec2 cell = uvec2(ivec2(floor(p / size)));
+	uvec2 cell = uvec2(glint_cell_of(p, level));
 	uint lv = uint(int(level) + 64);
 	float lambda = size * size * glint_density;
 	vec4 u = glint_unit(glint_hash(uvec4(cell, lv, 0u)));
@@ -126,13 +135,11 @@ float glint_factor(vec2 scene_xz, float dist, vec3 view, vec3 field_n, vec3 sun,
 		return 0.0;
 	}
 #endif
-	// Whole metres, so the wrap to 1024 m is exact; the cells (powers of two up to 1024 m) tile it.
-	vec2 p = scene_xz + mod(world_origin, 1024.0);
 	float minor = dist * pixel_angle;
 	float cos_view = max(abs(dot(view, field_n)), 0.05);
 	vec2 flat_view = view.xz;
 	vec2 along = dot(flat_view, flat_view) > 1e-8 ? normalize(flat_view) : vec2(1.0, 0.0);
-	return glint_at(p, along, vec2(minor, minor / cos_view), time);
+	return glint_at(scene_xz, along, vec2(minor, minor / cos_view), time);
 }
 
 // Blades: a far blade is itself a facet. It glints with probability

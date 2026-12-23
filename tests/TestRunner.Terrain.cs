@@ -236,6 +236,45 @@ public partial class TestRunner
         }
     }
 
+    [Test("The far ground's glints stay on their ground over an origin shift")]
+    private async Task GlintCellsStayPut()
+    {
+        // The same ground from each origin; past 1024 m the cells were once numbered anew.
+        var origins = new Vector2I[] { new(0, 0), new(256, 0), new(1024, 0), new(-1024, 2048), new(-3328, -512) };
+        var levels = new[] { -3f, 0f, 1f, 5f };
+        var cases = levels.SelectMany(l => origins.Select(o => (Level: l, Origin: o))).ToList();
+        const float spacing = 0.75f;
+        Vector2I previous = WorldOrigin.Offset;
+        float[] first = System.Array.Empty<float>();
+        try
+        {
+            await GpuFloatGrid("res://tests/glint_cell_parity.gdshader",
+                cases.Select(k => (Action<ShaderMaterial>)(m =>
+                {
+                    RenderingServer.GlobalShaderParameterSet(WorldOrigin.ShaderGlobal, new Vector2(k.Origin.X, k.Origin.Y));
+                    m.SetShaderParameter("sample_origin", new Vector2(990.28125f, -37.21875f) - (Vector2)k.Origin); // exact, and off the cells' edges
+                    m.SetShaderParameter("sample_spacing", spacing);
+                    m.SetShaderParameter("level", k.Level);
+                })),
+                (index, values) =>
+                {
+                    var k = cases[index];
+                    if (k.Origin == Vector2I.Zero)
+                    {
+                        first = values.ToArray();
+                        Check(first.Distinct().Count() > 1, $"level {k.Level}: every sample in one cell");
+                        return;
+                    }
+                    int moved = first.Zip(values).Count(p => p.First != p.Second);
+                    Check(moved == 0, $"level {k.Level}, origin {k.Origin}: {moved} of {first.Length} samples in another cell");
+                });
+        }
+        finally
+        {
+            RenderingServer.GlobalShaderParameterSet(WorldOrigin.ShaderGlobal, new Vector2(previous.X, previous.Y));
+        }
+    }
+
     [Test("CPU slope matches finite differences of the CPU height")]
     private static void CpuSlopeMatchesHeight()
     {

@@ -72,3 +72,24 @@ and also dimmed the air the sun still lights. In the morning it was the other wa
 wrong shadow is gone; 20.6 h, 21 h and 23.9 h at eye height and from 1500 m: 0 px.
 Bench with `--clouds=on`: 3.900 / 3.904 ms against 3.897 before (noise); at night (23.9 h) 3.895 both. Default pose: 0 px differ.
 Test: "The clouds' shadow map in the haze shades the light it was made for".
+
+## 4. The sparkle toward the sun changed at every shift
+
+**Cause.** It is the far ground's glints. They number their cells from the scene position plus the origin modulo 1024 m, and hash that number.
+The sum was not wrapped again, so a shift of 1024 m gave the same ground other numbers, and other glints. (A shift of 256 m did not, which
+told it from a precision fault.)
+
+**Fix.** Cells are numbered from the world's origin in whole numbers (`glint_cell_of()` in `glints.gdshaderinc`), exact at any distance.
+
+Toward the sun at 17 h from 250 m, no clouds, all frozen, difference over one shift; the last line is what float rounding on the cells' edges leaves:
+
+| shift | before | after |
+|---|---|---|
+| 1024 m, x | 1.119 (91 276 px by over 8) | 0.006 (40 px) |
+| 1024 m, z | 1.122 (91 518 px) | 0.003 (24 px) |
+| 1024 m back, both | 1.124 (91 459 px) | 0.007 (45 px) |
+| 256 m, x | 0.003 (20 px) | 0.003 (23 px) |
+
+Until the first shift the picture is the same: 0 px differ in this view and in the default pose. Grass 0.472 / 0.472 / 0.473 / 0.471 ms
+(before 0.474 / 0.475); a further run read 0.516 and did not come back in four repeats.
+Test: "The far ground's glints stay on their ground over an origin shift" (fails without the origin's cells).

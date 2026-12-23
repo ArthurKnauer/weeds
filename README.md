@@ -8,5 +8,6 @@ shadows on the meadow. Time of day, weather, wind and clouds can be changed live
 ![Meadow at midday](docs/images/meadow-day.jpg)
 ![Meadow at sunset](docs/images/meadow-sunset.jpg)
 
-Run: open the folder in Godot 4.8 .NET and press F5 (Esc for the menu, F7 for live tuning).
+Run: open the folder in Godot 4.8 .NET and press F5 (Esc for the menu, F7 for live tuning;
+F flies, and the mouse wheel then sets the speed: 8 notches up is above the clouds in 3 s).
 Notes and plans are in [`docs/`](docs/).

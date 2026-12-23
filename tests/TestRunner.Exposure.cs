@@ -63,8 +63,8 @@ public partial class TestRunner
 
     /// <summary>What a white ground shows, lit by <paramref name="skyLight"/>: both gains once
     /// (<see cref="SurfaceAmbientOnce"/> checks that Godot shows it so).</summary>
-    private static float ShownInSkyLight(float skyLight, float elevation, float sunsetBrightness = 1f) =>
-        skyLight * DayExposure.PreExposure(elevation, 1f, sunsetBrightness) * DayExposure.Camera(elevation);
+    private static float ShownInSkyLight(float skyLight, float elevation, float sunsetBrightness = 1f, float nightBrightness = 1f) =>
+        skyLight * DayExposure.PreExposure(elevation, nightBrightness, sunsetBrightness) * DayExposure.Camera(elevation);
 
     [Test("Exposure: from sunset the sky-lit ground only darkens, without a cliff, to a dim night (the model's light x the curve)")]
     private static void ExposureEveningFalls()
@@ -91,6 +91,32 @@ public partial class TestRunner
         }
         GD.Print($"    sky-lit ground: sunset {atSunset:0.0000}, night {night:0.0000}");
         Check(night > atSunset * 0.15f && night < atSunset * 0.4f, $"night {night} not dim but readable beside sunset's {atSunset}");
+    }
+
+    [Test("Default brightness: with the game's own sunset and night settings the evening only darkens, without a cliff")]
+    private static void DefaultEveningFalls()
+    {
+        var settings = new SceneSettings();
+        (float sunset, float night) = (settings.SunsetBrightness, settings.NightBrightness);
+        settings.Free();
+        float previous = float.PositiveInfinity, darkest = float.PositiveInfinity, rise = 0f, drop = 1f, atSunset = 0f;
+        foreach (var (e, light, _) in EveningLight(LongEvening(), 12f, 52f, SkyEphemeris.FullMoonAge, false))
+        {
+            if (e <= -13f)
+                break;
+            float shown = ShownInSkyLight(light, e, sunset, night);
+            if (e > 0f)
+                atSunset = shown;
+            rise = Mathf.Max(rise, shown / darkest);
+            if (!float.IsPositiveInfinity(previous))
+                drop = Mathf.Min(drop, shown / previous);
+            darkest = Mathf.Min(darkest, shown);
+            previous = shown;
+        }
+        GD.Print($"    sunset x{sunset}, night x{night}: ground {atSunset:0.0000} -> {darkest:0.0000}, most it rises x{rise:0.000}, steepest step x{drop:0.000}");
+        Check(rise <= 1.04f, $"the evening brightens again: x{rise}");
+        Check(drop >= 0.83f, $"the picture drops at once: x{drop}"); // the darker night falls faster than the curve's own (.86)
+        Check(darkest < atSunset * 0.4f, $"night {darkest} not dark beside sunset's {atSunset}");
     }
 
     [Test("Sunset brightness: the evening only darkens over its whole range, day and night are left alone, no jumps")]
@@ -349,23 +375,40 @@ public partial class TestRunner
         {
             await NextFrame();
             var settings = main.GetNode<SceneSettings>("SceneSettings");
-            Check(settings.SunsetBrightness == 1f && settings.DarkAdaptation == 1f && settings.Starlight == 1f && settings.CloudHazeExposure == 1f, "the defaults");
+            Check(settings.SunsetBrightness == 0.6f && settings.NightBrightness == 0.25f && settings.DarkAdaptation == 1f && settings.Starlight == 1f && settings.CloudHazeExposure == 1f, "the defaults");
             Check(!state.Value("clouds3:light_cache").AsBool() && !VolumetricClouds3.Default("light_cache").AsBool(), "the long sun path is off by default");
             state.Set("SceneSettings:DarkAdaptation", 0.25);
             state.Set("SceneSettings:Starlight", 2.0);
             settings.SunHours = 20.25f; // the sun on the horizon
             float sunset = AtmosphereLuts.PreExposure;
             state.Set("SceneSettings:SunsetBrightness", 1.5);
-            Check(Mathf.Abs(AtmosphereLuts.PreExposure / sunset - 1.5f) < 0.02f, $"a brighter sunset at once: {sunset} -> {AtmosphereLuts.PreExposure}");
+            Check(Mathf.Abs(AtmosphereLuts.PreExposure / sunset - 1.5f / 0.6f) < 0.02f, $"a brighter sunset at once: {sunset} -> {AtmosphereLuts.PreExposure}");
             state.Set("SceneSettings:CloudHazeExposure", 0.0);
             var blue = main.GetNode<PurkinjeShift>("Player/Head/Camera3D/PurkinjeShift");
-            Check(blue.Strength == 1f, "all of the night's blue by default");
+            Check(blue.Strength == 0.6f, "the night blue's default");
             state.Set("Player/Head/Camera3D/PurkinjeShift:Strength", 0.5);
             Check(blue.Strength == 0.5f, "the night blue row sets it");
             state.Set("clouds3:light_cache", true);
             Check(settings.DarkAdaptation == 0.25f && settings.Starlight == 2f && SceneSettings.OwnRadianceExposure == 1f, "the rows set them");
             var effects = main.GetNode<Clouds>("Clouds").Camera.Compositor.CompositorEffects;
             Check(System.Linq.Enumerable.Any(effects, e => e.Get("light_cache").VariantType == Variant.Type.Bool && e.Get("light_cache").AsBool()), "the clouds take the long sun path at once");
+            // The sun's and the moon's disk; a file with the sun's old radius and radiance still counts.
+            var sky = (ShaderMaterial)main.GetNode<SceneSettings>("SceneSettings").WorldEnvironment.Environment.Sky.SkyMaterial;
+            string[] disks = { "sun_disk_size", "sun_disk_brightness", "moon_disk_size", "moon_disk_brightness" };
+            foreach (string disk in disks)
+            {
+                Check(state.Value(GameTuningPanel.SkyMaterial + disk).AsSingle() == 1f, $"{disk} is the real one by default");
+                state.Set(GameTuningPanel.SkyMaterial + disk, 2.5);
+                Check(sky.GetShaderParameter(disk).AsSingle() == 2.5f, $"the {disk} row sets it");
+                state.Set(GameTuningPanel.SkyMaterial + disk, 1.0);
+            }
+            var old = new ConfigFile();
+            old.SetValue("values", GameTuningPanel.SkyMaterial + "physical_sun_angular_radius", 0.54);
+            old.SetValue("values", GameTuningPanel.SkyMaterial + "physical_sun_disk_intensity", 11.46);
+            GameTuningPanel.ApplyOldSunDisk(state, old);
+            Check(Mathf.IsEqualApprox(sky.GetShaderParameter(disks[0]).AsSingle(), 2f) && Mathf.IsEqualApprox(sky.GetShaderParameter(disks[1]).AsSingle(), 2f), "the old values, converted");
+            foreach (string disk in disks)
+                state.Set(GameTuningPanel.SkyMaterial + disk, 1.0);
             string saved = state.ChangedValues().EncodeToText();
             foreach (string path in new[] { "PurkinjeShift:Strength", "SceneSettings:SunsetBrightness", "SceneSettings:DarkAdaptation", "SceneSettings:Starlight", "SceneSettings:CloudHazeExposure", "clouds3:light_cache" })
                 Check(saved.Contains(path), $"{path} is saved with the tuned values");

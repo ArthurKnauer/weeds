@@ -177,14 +177,14 @@ public partial class SceneSettings : Node
     /// <summary>The physical sky's exposure multiplier in the Fixed mode (`-- --exposure=1.4`, to tune the curve).</summary>
     public float FixedExposure { get; set; } = 1f;
     /// <summary>How bright the night is shown, times the day curve's own (<see cref="DayExposure.PreExposure"/>):
-    /// `-- --night-brightness=1.4`, F7.</summary>
+    /// 0.25 by the user's choice, 1 is the curve as made for a readable night. `-- --night-brightness=1.4`, F7.</summary>
     [Export(PropertyHint.Range, "0.25,4,0.05")] public float NightBrightness { get => _nightBrightness; set { _nightBrightness = Mathf.Clamp(value, 0.25f, 4f); ApplySun(); } }
-    private float _nightBrightness = 1f;
+    private float _nightBrightness = 0.25f;
     /// <summary>How bright the sunset and the dusk are shown, times the day curve's own: in full with the sun on the horizon, none
     /// from 12° up and 10° down, where <see cref="NightBrightness"/> has taken over (<see cref="DayExposure.SunsetGain"/>).
-    /// `-- --sunset-brightness=0.6..2`, F7.</summary>
+    /// 0.6 by the user's choice. `-- --sunset-brightness=0.6..2`, F7.</summary>
     [Export(PropertyHint.Range, "0.6,2,0.05")] public float SunsetBrightness { get => _sunsetBrightness; set { _sunsetBrightness = Mathf.Clamp(value, DayExposure.MinSunsetBrightness, DayExposure.MaxSunsetBrightness); ApplySun(); } }
-    private float _sunsetBrightness = 1f;
+    private float _sunsetBrightness = 0.6f;
     /// <summary>The dark adaptation's gain now, a part of <see cref="AtmosphereLuts.PreExposure"/>.</summary>
     private float _darkGain = 1f;
     /// <summary>How much the night's exposure opens as the moonlight goes (<see cref="DayExposure.DarkAdaptation"/>): 0 not at all,
@@ -343,6 +343,10 @@ public partial class SceneSettings : Node
             else
                 GD.PushWarning($"SceneSettings: --exposure={exposure}: expected curve, fixed, auto or a fixed multiplier.");
         }
+        // `-- --sun-size=2.5`, `-- --moon-size=2.5`: the disks, times their real size (F7 has them too).
+        foreach (var (flag, uniform) in new[] { ("--sun-size", "sun_disk_size"), ("--moon-size", "moon_disk_size") })
+            if (float.TryParse(CommandLine.Value(flag), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float size))
+                (WorldEnvironment.Environment?.Sky?.SkyMaterial as ShaderMaterial)?.SetShaderParameter(uniform, size);
         if (WorldEnvironment.Environment?.Sky is { } authoredSky)
             _authoredSky = (authoredSky.ProcessMode, authoredSky.RadianceSize);
         if (!ApplySkyCommandLine())

@@ -33,11 +33,17 @@ group_uniforms atmosphere;
 // The meadow's albedo under the clouds (VolumetricClouds3 reads it for their light from below).
 uniform vec3 ground_color : source_color = vec3(0.32, 0.34, 0.26);
 
-group_uniforms physical_sun;
-uniform float physical_sun_angular_radius : hint_range(0.05, 3.0, 0.01) = 0.27; // degrees
+group_uniforms sun_and_moon_disk;
+// Times the real size (a larger disk keeps its brightness per area, and the light on the scene stays as it is), and
+// times the brightness it has at 1. A monitor shows both far smaller than the eye remembers them.
+uniform float sun_disk_size : hint_range(0.2, 10.0, 0.05) = 1.0;
+uniform float sun_disk_brightness : hint_range(0.0, 20.0, 0.05) = 1.0;
+uniform float moon_disk_size : hint_range(0.2, 10.0, 0.05) = 1.0;
+uniform float moon_disk_brightness : hint_range(0.0, 20.0, 0.05) = 1.0;
+const float SUN_RADIUS_DEG = 0.27;
 // The disk's radiance over the sun's light: far below the real ~14000, so it saturates AgX's
 // white without drowning the bloom. 18 / π: the light became π·K·W in step 6, the disk kept its look.
-uniform float physical_sun_disk_intensity = 5.73;
+const float SUN_DISK_INTENSITY = 5.73;
 
 group_uniforms night;
 // The nearside as LRO photographed it (assets/moon), 128 px, linear; its mean is MOON_PHOTO_MEAN.
@@ -122,20 +128,21 @@ vec3 stars(vec3 dir, float pixel_angle) {
 // The moon's disk toward dir: the photographed nearside (moon_texture, normalised to its mean) lit by the
 // sun with the Lommel–Seeliger law (cos i / (cos i + cos e): a flat full moon, a terminator that fades),
 // scaled by moon_disk_scale so the disk's light follows the phase curve (SkyEphemeris.MoonOverSun),
-// its rim antialiased by pixel_angle. irradiance: the moon's light at the eye (through the air).
+// its rim antialiased by pixel_angle, moon_disk_size times the real size at the real brightness per area. irradiance: the moon's light at the eye (through the air).
 // cover: how much of the pixel the disk fills, lit or not (it hides what is behind it).
 vec3 moon_disk(vec3 dir, vec3 moon, vec3 sun, float pixel_angle, vec3 irradiance, out float cover) {
 	cover = 0.0;
 	float c = dot(dir, moon);
-	if (c < cos(MOON_RADIUS + 2.0 * pixel_angle)) {
+	float radius = MOON_RADIUS * moon_disk_size;
+	if (c < cos(radius + 2.0 * pixel_angle)) {
 		return vec3(0.0);
 	}
 	vec3 right = normalize(cross(moon, abs(moon.y) < 0.999 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
 	vec3 up = cross(right, moon);
-	float t = tan(MOON_RADIUS);
+	float t = tan(MOON_RADIUS) * moon_disk_size; // so that 1 is exactly the real size; the same to 1e-3 at 10 times
 	vec2 local = vec2(dot(dir, right), dot(dir, up)) / (c * t);
 	float r = length(local);
-	float edge = pixel_angle / MOON_RADIUS;
+	float edge = pixel_angle / radius;
 	float disk = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, r);
 	cover = disk;
 	vec2 l = local / max(r, 1.0);
@@ -147,7 +154,7 @@ vec3 moon_disk(vec3 dir, vec3 moon, vec3 sun, float pixel_angle, vec3 irradiance
 	vec3 photo = textureLod(moon_texture, vec2(0.5 + 0.5 * l.x, 0.5 - 0.5 * l.y), lod).rgb / MOON_PHOTO_MEAN;
 	vec3 radiance = irradiance * (MOON_PER_SR * lit * moon_disk_scale);
 	float lum = dot(radiance, vec3(0.2126, 0.7152, 0.0722));
-	return radiance / (1.0 + lum / moon_disk_max) * photo * disk;
+	return radiance / (1.0 + lum / moon_disk_max) * photo * (disk * moon_disk_brightness);
 }
 
 // The physical sky: the sky-view LUT (built for this camera height and sun, with the sun at
@@ -187,7 +194,7 @@ vec3 physical_sky(vec3 dir, float pixel_angle, vec3 camera) {
 		}
 		col += disk;
 	}
-	float radius = radians(physical_sun_angular_radius);
+	float radius = radians(SUN_RADIUS_DEG * sun_disk_size);
 	float c = dot(dir, sun);
 	if (c > cos(radius + 2.0 * pixel_angle) && open_sky) {
 		float rn = length(cross(dir, sun)) / sin(radius);
@@ -195,7 +202,7 @@ vec3 physical_sky(vec3 dir, float pixel_angle, vec3 camera) {
 		float disk = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, rn);
 		float limb = 1.0 - 0.6 * (1.0 - sqrt(max(0.0, 1.0 - min(rn * rn, 1.0))));
 		vec3 t = textureLod(atmo_transmittance, atmo_transmittance_uv(r, dir.y), 0.0).rgb;
-		col += atmo_solar_irradiance * t * (physical_sun_disk_intensity * limb * disk);
+		col += atmo_solar_irradiance * t * (SUN_DISK_INTENSITY * sun_disk_brightness * limb * disk);
 	}
 	if (dir.y > 0.0 && !AT_CUBEMAP_PASS && atmo_aerial_params.w > 0.0) {
 		// In-world sun shafts: the air up to the clouds' floor (or the froxels' end) under the clouds'

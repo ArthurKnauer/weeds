@@ -101,6 +101,30 @@ public partial class TestRunner
         }
     }
 
+    [Test("Fly speed: the wheel doubles and halves it within its range, and a few notches reach above the clouds in 3 s")]
+    private static void FlyWheel()
+    {
+        Check(PlayerController.FlyGainAfter(1f, 1f) == 2f && PlayerController.FlyGainAfter(2f, -1f) == 1f, "a notch and back");
+        Check(Mathf.IsEqualApprox(PlayerController.FlyGainAfter(PlayerController.FlyGainAfter(1f, 0.5f), 0.5f), 2f), "two halves of a notch are one");
+        float top = PlayerController.FlyGainAfter(1f, 100f), least = PlayerController.FlyGainAfter(1f, -100f);
+        Check(top == PlayerController.FlyGainAfter(1f, 8f) && least == PlayerController.FlyGainAfter(1f, -2f), $"clamped to {least} .. {top}");
+        Check(PlayerController.SpeedText(12f) == "12 m/s" && PlayerController.SpeedText(3072f) == "3.1 km/s", "the note's text");
+        var player = new PlayerController();
+        try
+        {
+            // The way made in 3 s from standing, speeding up as Fly() does.
+            float way = 3f - (1f - Mathf.Exp(-3f * player.FlyAcceleration)) / player.FlyAcceleration;
+            float ceiling = VolumetricClouds3.Default("layer.cloud_ceiling").AsSingle();
+            Check(ceiling > 1000f, $"the clouds' ceiling: {ceiling}");
+            Check(player.FlySpeed * top * way > ceiling, $"top speed makes {player.FlySpeed * top * way:0} m in 3 s, the clouds end at {ceiling}");
+            Check(player.FlySprintSpeed * PlayerController.FlyGainAfter(1f, 6f) * way > ceiling, "with sprint 6 notches do");
+        }
+        finally
+        {
+            player.Free();
+        }
+    }
+
     [Test("Floating origin shifts by whole quanta past the rebase distance")]
     private static void FloatingOriginShiftFor()
     {

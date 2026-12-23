@@ -40,6 +40,9 @@ public partial class PlayerController : Node3D
     [ExportGroup("Fly")]
     [Export] public float FlySpeed { get; set; } = 12f;
     [Export] public float FlySprintSpeed { get; set; } = 60f;
+    /// <summary>The wheel's range (x <see cref="FlySpeed"/>), one notch doubling or halving: 3 to 3072 m/s, 8 notches up from the
+    /// start. At that speed the clouds' tops (7 km) take under 3 s, speeding up included; with sprint 6 notches do.</summary>
+    private const float MinFlyGain = 0.25f, MaxFlyGain = 256f;
     [Export] public float FlyAcceleration { get; set; } = 4f;
 
     /// <summary>
@@ -80,8 +83,22 @@ public partial class PlayerController : Node3D
     /// <summary>The feet are on the ground (not jumping, falling or flying).</summary>
     public bool Grounded => _grounded;
 
+    private float _flyGain = 1f;
+
+    /// <summary>The fly speed the wheel has set (m/s), without sprint; kept until the game ends.</summary>
+    public float WheelFlySpeed => FlySpeed * _flyGain;
+
+    /// <summary>The wheel's gain after <paramref name="notches"/> more (down: negative; a fine wheel sends parts of one).</summary>
+    public static float FlyGainAfter(float gain, float notches) => Mathf.Clamp(gain * Mathf.Pow(2f, notches), MinFlyGain, MaxFlyGain);
+
+    /// <summary>"12 m/s", "3.1 km/s".</summary>
+    public static string SpeedText(float speed) =>
+        speed < 1000f ? $"{speed:0.#} m/s" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{speed / 1000f:0.0} km/s");
+
     public void SetFlying(bool flying)
     {
+        if (Flying && !flying)
+            _velocity = _velocity.LimitLength(FlySprintSpeed); // no flight of its own for kilometres
         Flying = flying;
         _grounded = false;
     }
@@ -178,10 +195,17 @@ public partial class PlayerController : Node3D
             if (Head != null)
                 Head.Rotation = new Vector3(_pitch, 0f, 0f);
         }
+        else if (Flying && !MouseCapture.CursorWanted
+                 && @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+        {
+            float notches = wheel.Factor > 0f ? wheel.Factor : 1f;
+            _flyGain = FlyGainAfter(_flyGain, wheel.ButtonIndex == MouseButton.WheelUp ? notches : -notches);
+            Toasts.Post($"Fly speed: {SpeedText(WheelFlySpeed)}", "fly speed");
+        }
         else if (@event.IsActionPressed(InputActions.ToggleFly))
         {
             SetFlying(!Flying);
-            Toasts.Post($"Flying: {Toasts.OnOff(Flying)}");
+            Toasts.Post(Flying ? $"Flying: on, {SpeedText(WheelFlySpeed)}  (mouse wheel: faster, slower)" : "Flying: off", "fly speed");
         }
         else if (@event.IsActionPressed(InputActions.TeleportSide))
         {
@@ -298,6 +322,7 @@ public partial class PlayerController : Node3D
     private Vector3 Fly(float dt, Vector2 input)
     {
         float speed = InputEnabled && Input.IsActionPressed(InputActions.Sprint) ? FlySprintSpeed : FlySpeed;
+        speed *= _flyGain;
         Basis look = Head?.GlobalBasis ?? GlobalBasis;
         float vertical = InputEnabled
             ? (Input.IsActionPressed(InputActions.Jump) ? 1f : 0f) - (Input.IsActionPressed(InputActions.Crouch) ? 1f : 0f)

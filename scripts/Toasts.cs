@@ -16,10 +16,11 @@ public partial class Toasts : VBoxContainer
     private const double FadeTime = 0.4;
     private const int MaxShown = 5;
 
-    private static event Action<string>? Posted;
+    private static event Action<string, string?>? Posted;
 
-    /// <summary>Shows a note (does nothing when no overlay is in the scene, as in the tests).</summary>
-    public static void Post(string text) => Posted?.Invoke(text);
+    /// <summary>Shows a note (does nothing when no overlay is in the scene, as in the tests). A note with a
+    /// <paramref name="topic"/> replaces the last one of that topic, so a value changed step by step fills no stack.</summary>
+    public static void Post(string text, string? topic = null) => Posted?.Invoke(text, topic);
 
     /// <summary>"on" or "off", for toggle notes.</summary>
     public static string OnOff(bool on) => on ? "on" : "off";
@@ -39,8 +40,15 @@ public partial class Toasts : VBoxContainer
 
     public override void _ExitTree() => Posted -= Add;
 
-    private void Add(string text)
+    private void Add(string text, string? topic)
     {
+        if (topic != null)
+            foreach (Node child in GetChildren())
+                if (child.GetMeta(TopicMeta, "").AsString() == topic)
+                {
+                    RemoveChild(child);
+                    child.QueueFree();
+                }
         if (GetChildCount() >= MaxShown)
         {
             Node oldest = GetChild(0);
@@ -50,10 +58,11 @@ public partial class Toasts : VBoxContainer
         var panel = new PanelContainer { ThemeTypeVariation = UiTheme.OverlayPanel, MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         panel.AddChild(new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Center });
         panel.SetMeta(AgeMeta, 0.0);
+        panel.SetMeta(TopicMeta, topic ?? "");
         AddChild(panel);
     }
 
-    private static readonly StringName AgeMeta = "toast_age";
+    private static readonly StringName AgeMeta = "toast_age", TopicMeta = "toast_topic";
 
     public override void _Process(double delta)
     {

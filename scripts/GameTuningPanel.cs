@@ -107,8 +107,23 @@ public partial class GameTuningPanel : TuningPanel
     /// <summary>Applies the values a previous run saved, unless `--preset` asks for a preset.</summary>
     public override void LoadSaved()
     {
-        if (_valid && StartPreset == null)
-            base.LoadSaved();
+        if (!_valid || StartPreset != null)
+            return;
+        base.LoadSaved();
+        var saved = new ConfigFile();
+        if (Persist && saved.Load(SavePath) == Error.Ok)
+            ApplyOldSunDisk(State, saved);
+    }
+
+    public const string SkyMaterial = Environment + "sky:sky_material:shader_parameter/";
+
+    /// <summary>Files from before 2026-12-23 have the sun's disk as a radius in degrees and a radiance; now both are times the
+    /// real sun's (sky.gdshader). Saved under the new names from then on.</summary>
+    internal static void ApplyOldSunDisk(TuningState state, ConfigFile saved)
+    {
+        foreach (var (old, now, one) in new[] { ("physical_sun_angular_radius", "sun_disk_size", 0.27), ("physical_sun_disk_intensity", "sun_disk_brightness", 5.73) })
+            if (saved.HasSectionKey(TuningState.ValuesSection, SkyMaterial + old) && !saved.HasSectionKey(TuningState.ValuesSection, SkyMaterial + now))
+                state.Set(SkyMaterial + now, saved.GetValue(TuningState.ValuesSection, SkyMaterial + old).AsDouble() / one);
     }
 
     private static string? StartPreset => CommandLine.Value("--preset");

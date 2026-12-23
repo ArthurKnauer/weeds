@@ -13,10 +13,10 @@ public partial class PurkinjeShift : Node3D
     /// <summary>The sun's height (degrees) below which the shift runs: at 2° the darkest ground is still ~30 cd/m², photopic.</summary>
     public const float OnBelowDeg = 2f;
 
-    /// <summary>How much of the shift toward the night's blue shows: 0 none (the pass doesn't run), 1 all of it, as the eye would.
+    /// <summary>How much of the shift toward the night's blue shows: 0 none (the pass doesn't run), 1 all of it, as the eye would, 0.6 by the user's choice.
     /// `-- --night-blue=0..1`, F7.</summary>
     [Export(PropertyHint.Range, "0,1,0.01")] public float Strength { get => _strength; set => _strength = Mathf.Clamp(value, 0f, 1f); }
-    private float _strength = 1f;
+    private float _strength = 0.6f;
 
     private PurkinjeEffect? _effect;
 

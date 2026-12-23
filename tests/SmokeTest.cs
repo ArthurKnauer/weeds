@@ -260,7 +260,7 @@ public partial class SmokeTest : Node
         var report = new List<string>();
         foreach (var (name, hours, month, seed, disk) in new[]
                  {
-                     ("sun", 17f, 6f, 542, "physical_sun_disk_intensity"), ("moon", 19.5f, 12f, 2, "moon_disk_max"),
+                     ("sun", 17f, 6f, 542, "sun_disk_brightness"), ("moon", 19.5f, 12f, 2, "moon_disk_max"),
                  })
         {
             (_settings.SunHours, _settings.SunMonth, _settings.SunLatitude, _settings.MoonAge) = (hours, month, 52f, SkyEphemeris.FullMoonAge);
@@ -556,11 +556,44 @@ public partial class SmokeTest : Node
         await Hold(1.0, InputActions.Jump);
         float altitude = _player.GlobalPosition.Y - GroundHeight();
         Check(altitude > 3f, $"flew up only {altitude:0.0} m");
+        await FlyAboveTheClouds();
         SettingsMenu.Trigger(InputActions.ToggleFly);
         await Seconds(2.5);
         Check(!_player.Flying && Grounded(), "must fall back to the ground after flying");
         Step($"fly: rose {altitude:0.0} m, landed");
         _recording = false;
+    }
+
+    /// <summary>The wheel's top speed: above the clouds in 3 s, then fast and level over many origin shifts, and back.</summary>
+    private async Task FlyAboveTheClouds()
+    {
+        void Wheel(MouseButton button, int notches)
+        {
+            for (int i = 0; i < notches; i++)
+                foreach (bool pressed in new[] { true, false })
+                    Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = button, Pressed = pressed, Factor = 1f });
+        }
+        var clouds = _settings.GetParent().GetNode<Clouds>("Clouds").Volumetric3;
+        float ceiling = clouds.Get("layer.cloud_ceiling").AsSingle(), speed = _player.WheelFlySpeed;
+        Vector3 start = _player.GlobalPosition;
+        (double X, double Z) from = World;
+        Wheel(MouseButton.WheelUp, 8);
+        await Frames(2);
+        Check(_player.WheelFlySpeed > speed * 200f, $"8 notches gave {_player.WheelFlySpeed} m/s from {speed}");
+        await Hold(3.0, InputActions.Jump);
+        float height = _player.GlobalPosition.Y;
+        Check(height > ceiling, $"after 3 s at {height:0} m, the clouds end at {ceiling:0} m");
+        int shifts = _origin.ShiftCount;
+        await Hold(2.0, InputActions.MoveForward, InputActions.Sprint);
+        double far = Distance(from, World);
+        Check(far > 10000.0 && _origin.ShiftCount > shifts, $"flew {far:0} m level with {_origin.ShiftCount - shifts} origin shifts");
+        Check(new Vector2(_player.GlobalPosition.X, _player.GlobalPosition.Z).Length() < 2000f, $"the origin did not follow: {_player.GlobalPosition}");
+        Wheel(MouseButton.WheelDown, 8);
+        await Seconds(1.5);
+        Check(Mathf.IsEqualApprox(_player.WheelFlySpeed, speed), $"8 notches back gave {_player.WheelFlySpeed} m/s");
+        _player.GlobalPosition = _player.GlobalPosition with { Y = GroundHeight() + (start.Y - GroundHeight() is > 0f and < 50f ? start.Y - GroundHeight() : 10f) };
+        await Seconds(1.0); // the chunks around the new place
+        Step($"wheel: {height:0} m up in 3 s, then {far / 1000.0:0} km level, {_origin.ShiftCount - shifts} origin shifts");
     }
 
     private async Task WalkAcrossOriginShift()

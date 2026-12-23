@@ -90,6 +90,9 @@ class_name CloudLayer
 ## The bases undulate: they sit up to this far above [member cloud_floor], in swells a few kilometres long, instead of all
 ## on one flat plane. The tops stay.
 @export_range(0.0, 2000.0, 1.0, "or_greater", "suffix:m") var base_undulation : float = 0.0
+## Breaks the clouds' repeat (every [member noise_scale] in shape, [member coverage_noise_scale] in coverage): 1 = the base
+## noise is read tilted and the coverage bent, so nothing repeats in sight; 0 = as upstream.
+@export_range(0.0, 1.0, 0.01) var repeat_break : float = 0.0
 
 # Meadow patch (evolution), set by SunshineClouds3Driver: the second coverage read's offset (in its rotated frame), and
 # the flow clock (metres the base noise has drifted).

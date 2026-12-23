@@ -38,7 +38,7 @@ const HEIGHTMAP_VERSIONS : Array[StringName] = [&"raymarch_heightmap", &"raymarc
 
 ## Can be changed but you will have to acocunt for it in the SunshineClouds3Common.glslinc
 const MAX_LAYERS := 8 
-const LAYER_BYTES := 160 # Meadow patch (evolution, shapes): was 112
+const LAYER_BYTES := 208 # Meadow patch (evolution, shapes): was 112
 
 
 ## Can be changed but update raymarch.glsl
@@ -739,6 +739,29 @@ func add_origin_shift(shift : Vector3) -> void:
 	meadow_shadow_mutex.lock()
 	meadow_shadow_world_to_light = meadow_shadow_world_to_light.translated_local(shift)
 	meadow_shadow_mutex.unlock()
+
+
+# Meadow patch (no repeat): at repeat_break 1 the coverage is bent by up to this far (m) and the base noise read turned by
+# this. The turn was searched for: no shift under 60 km brings a level layer back to within 1 km of the same place in the
+# noise. The bias: an upright layer cut the noise where it runs above its mean (0.840 against 0.827 between 2 and 5.5 km), so
+# the same coverage setting covered more; measured to give the same share of sky from coverage 0.45 to 0.75.
+const SHAPES_VERSIONS := 4 # Values of the raymarch's SHAPES_U.
+var shapes_used := 0 # Those the layers of this frame use.
+const REPEAT_BREAK_BEND := 5000.0
+const REPEAT_BREAK_TILT := Quaternion(-0.016315, 0.682920, 0.626391, 0.375485)
+const REPEAT_BREAK_BIAS := 0.0133
+
+
+# Rows (xyz, w = offset) that take a world position to the base noise's texture coordinates, for a noise that lies at
+# offset (unwrapped, so it stays put relative to the clouds) with this tile. The offset is wrapped to the texture here.
+static func tilted_noise_rows(amount : float, offset : Vector3, tile : float) -> Array[Vector4]:
+	var tilt := Basis(Quaternion.IDENTITY.slerp(REPEAT_BREAK_TILT.normalized(), clampf(amount, 0.0, 1.0)))
+	var at := tilt * offset / tile
+	var rows : Array[Vector4] = []
+	for i in 3:
+		var row := Vector3(tilt.x[i], tilt.y[i], tilt.z[i]) / tile
+		rows.append(Vector4(row.x, row.y, row.z, -fposmod(at[i], 1.0)))
+	return rows
 
 
 # Meadow patch (origin shift): how far the wind moved the base noise since the last frame, for the reprojection. The
@@ -1449,7 +1472,7 @@ func _create_shaders() -> bool:
 
 	for pipelines : Array[RID] in [raymarch_pipelines, resolve_pipelines, shadow_pipelines, skybox_pipelines, sample_pipelines, precompute_pipelines]:
 		pipelines.clear()
-	raymarch_pipelines.resize((MAX_LAYERS + 1) * 3 * 2 * 2) # Layer count x interlace pass x MSAA off/on x heightmap off/on.
+	raymarch_pipelines.resize((MAX_LAYERS + 1) * 3 * 2 * 2 * SHAPES_VERSIONS) # Layer count x interlace pass x MSAA off/on x heightmap off/on x shapes (Meadow patch).
 	resolve_pipelines.resize(32) # Atmosphere x MSAA x glow shadows x far pass x sturdy history (Meadow patches), each off/on.
 	# Layer count x heightmap off/on.
 	shadow_pipelines.resize((MAX_LAYERS + 1) * 2)
@@ -1898,7 +1921,7 @@ func _ensure_light_cache_shaders() -> bool:
 	light_cache_pipelines.resize(MAX_LAYERS + 1)
 	light_grid_shaders = shaders.slice(1)
 	light_grid_pipelines.clear()
-	light_grid_pipelines.resize((MAX_LAYERS + 1) * 3 * 2)
+	light_grid_pipelines.resize((MAX_LAYERS + 1) * 3 * 2 * SHAPES_VERSIONS)
 	return true
 
 
@@ -2328,9 +2351,11 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		var noise_origin_shift := unapplied_noise_shift
 		unapplied_noise_shift = Vector3.ZERO
 		origin_shift_mutex.unlock()
+		shapes_used = 0
 		for i in layer_count:
 			var layer := frame_layers[i]
 			var offset := i * LAYER_BYTES
+			shapes_used |= int(layer.repeat_break > 0.0)
 			var wind_delta := noise_wind_delta(layer.noise_offset, layer.prev_noise_offset, noise_origin_shift, layer.noise_scale * cloud_scale)
 			layer.prev_noise_offset = layer.noise_offset
 			_encode_vec4(layers_bytes, offset, layer.noise_offset, layer.noise_scale * cloud_scale)
@@ -2365,6 +2390,12 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			layers_bytes.encode_float(offset + 144, layer.shape_offset.x)
 			layers_bytes.encode_float(offset + 148, layer.shape_offset.z)
 			layers_bytes.encode_float(offset + 152, layer.base_undulation * cloud_scale)
+			# Meadow patch (no repeat): the coverage's bend, the base noise's tilt and the bias that keeps the share of sky covered.
+			layers_bytes.encode_float(offset + 156, layer.repeat_break * REPEAT_BREAK_BEND * cloud_scale)
+			layers_bytes.encode_float(offset + 104, layer.repeat_break * REPEAT_BREAK_BIAS)
+			var noise_rows := tilted_noise_rows(layer.repeat_break, layer.shape_offset, layer.noise_scale * cloud_scale)
+			for row in 3:
+				_encode_vec4(layers_bytes, offset + 160 + row * 16, Vector3(noise_rows[row].x, noise_rows[row].y, noise_rows[row].z), noise_rows[row].w)
 		if layer_count > 0:
 			rd.buffer_update(layers_buffer, 0, layer_count * LAYER_BYTES, layers_bytes)
 		if lifted:
@@ -2919,7 +2950,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 		rd.capture_timestamp("Sunshine Clouds Raymarch")
 		var list := rd.compute_list_begin()
 		var raymarch_set := state.raymarch_sets[view * 2 + parity]
-		var raymarch_base := (MAX_LAYERS + 1) * 3 * (int(msaa) + 2 * int(lifted)) + layer_count * 3
+		var raymarch_base := (MAX_LAYERS + 1) * 3 * (int(msaa) + 2 * int(lifted)) + layer_count * 3 \
+				+ shapes_used * (view_pipelines.size() / SHAPES_VERSIONS) # Meadow patch (shapes)
 		if interlace > 1 && history_valid:
 			# Traced texels, then the reprojected rest (INTERLACE_PASS 1 and 2), each 4x4 tile as a thread block.
 			var tiles := Vector2i(ceili(size.x / (4.0 * raymarch_resolution)), ceili(size.y / (4.0 * raymarch_resolution)))
@@ -2927,11 +2959,11 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			for interlace_pass in 2:
 				var count := per_tile if interlace_pass == 0 else 16 - per_tile
 				var block_width := 4 if count % 4 == 0 else (count / 2 if count % 2 == 0 else count)
-				rd.compute_list_bind_compute_pipeline(list, _pipeline(view_pipelines, raymarch_base + interlace_pass + 1, raymarch_shader, layer_count, interlace_pass + 1))
+				rd.compute_list_bind_compute_pipeline(list, _pipeline(view_pipelines, raymarch_base + interlace_pass + 1, raymarch_shader, layer_count, interlace_pass + 1, shapes_used))
 				rd.compute_list_bind_uniform_set(list, raymarch_set, 0)
 				rd.compute_list_dispatch(list, ceili(tiles.x * block_width / 8.0), ceili(tiles.y * (count / block_width) / 8.0), 1)
 		else:
-			rd.compute_list_bind_compute_pipeline(list, _pipeline(view_pipelines, raymarch_base, raymarch_shader, layer_count, 0))
+			rd.compute_list_bind_compute_pipeline(list, _pipeline(view_pipelines, raymarch_base, raymarch_shader, layer_count, 0, shapes_used))
 			rd.compute_list_bind_uniform_set(list, raymarch_set, 0)
 			rd.compute_list_dispatch(list, ceili(size.x / (8.0 * raymarch_resolution)), ceili(size.y / (8.0 * raymarch_resolution)), 1)
 		rd.compute_list_end()

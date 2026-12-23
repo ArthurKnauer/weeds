@@ -38,3 +38,40 @@ Cost (`--bench=5 --bench-quick --clouds=on`, GPU ms, two runs):
 difference of the two coverage reads (+0.27, +0.17 off: the profile read then waits for the coverage's).
 
 `base-undulation-before-after.jpg`: golden, from 1500 m, golden with seed 496.
+
+## 2. No repeating pattern (`repeat_break`, 0 to 1, off)
+
+What repeats today: the base noise that shapes the clouds every **16.6 km** (its tile), the coverage's first read every 68.1 km, its
+second (evolution) every 56.5 km along its own axes, so the coverage as a whole never quite. From the ground a tile is hardly ever
+seen twice; from high up it is. At 1:
+- the base noise is read tilted (one matrix instead of a scale), its axes at odd angles to the ground: a level layer then cuts a
+  plane through it that does not come back to within 1 km of the same place for 62 km (searched over 20 000 turns), and then only once;
+- both coverage reads and the cells are bent by up to 5 km by two slow waves (71 and 74 km), so a tile away they read elsewhere.
+  Both ride on the shapes' unwrapped offset: seed, drift and origin shift move the whole field rigidly (unit test).
+
+| correlation of the cloud pattern with itself (model, 332 km square, coverage 0.65) | before | after |
+|---|---|---|
+| puffs (under ~5 km), mean over ten shifts by whole 16.6 km tiles | 0.166 | -0.001 |
+| puffs, other shifts (chance) | -0.001 | -0.003 |
+| coverage, 68.1 km / 56.5 km | 0.50 / 0.51 | 0.10 / 0.05 |
+
+**Same amount of cloud.** An upright layer cuts the noise where it runs above its mean, so the tilt alone covered 4 points less sky;
+a bias of 0.0133 on the noise makes up for it. Share of sky at coverage 0.30 / 0.45 / 0.581 / 0.65 / 0.80 (3 x 200 km squares):
+0.019 / 0.161 / 0.480 / 0.668 / 0.933 -> 0.021 / 0.167 / 0.479 / 0.667 / 0.929.
+
+**0 is the old image:** 0 px differ (noon, golden, h1500). At 1 every seed is another sky, so single poses can't be compared.
+Undersides over 8 seeds (noon, pitch 35, coverage 0.65), cloud pixels: mean 164.7 -> 176.9, darkest 5 % 109.1 -> 116.0,
+darkest quarter 134.5 -> 141.6. Not darker.
+
+| cost, two runs | frame without grass | with grass | grass |
+|---|---|---|---|
+| 0 | 3.345, 3.335 | 3.847, 3.839 | 0.502, 0.504 |
+| 1 | 3.522, 3.524 | 4.026, 4.025 | 0.504, 0.500 |
+
+**+0.18 ms** on this pose, partly the other clouds in view; none when off (the view march leaves the code out by a
+specialization constant; as a runtime branch it cost 0.04 ms).
+
+**Off by default:** it shows only from high up, costs more than the 0.15 ms set for all three, and changes the sky of every seed
+picked so far.
+
+`no-repeat-before-after.jpg`: from 70 km down, from 14 km with seed 542, golden with seed 496.

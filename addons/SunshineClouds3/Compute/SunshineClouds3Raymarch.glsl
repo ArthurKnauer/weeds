@@ -37,6 +37,10 @@ VERSION_DEFINES
 
 layout(constant_id = 0) const uint LAYER_COUNT_U = 1u;
 #define LAYER_COUNT int(LAYER_COUNT_U)
+// Meadow patch (shapes): which shapes any layer may use, bit 0 = no repeat. Only the view raymarch's pipelines leave unused
+// ones out (as runtime branches they cost 0.04 ms while off); all others keep the default, where the layers' values decide.
+layout(constant_id = 2) const uint SHAPES_U = 3u;
+#define SHAPE_NO_REPEAT ((SHAPES_U & 1u) != 0u)
 // Meadow patch (adaptive step), docs/perf/2026-12-21-clouds3-adaptive-step/: the in-cloud step grows by
 // ADAPTIVE_STEP_OPACITY x the opacity in front, to at most ADAPTIVE_STEP_MAX times (Tailfin: 0.92, 2.85x), and a view
 // ray stops at OPAQUE_EXIT opacity (Tailfin 0.981, upstream 0.995). Tuned against stills (low-sun rims included)
@@ -187,8 +191,15 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 	// noise (and the seed). Linear in the uniform, which changes slowly, so the history still reprojects.
 	// Meadow patch (undulating base): in the same cells the floor rises by up to shape.z, fading out to the ceiling, so the
 	// bases undulate. Only up: everything that clips to the layer's floor (rays, shadow map, light grid) still holds.
-	if (vec4(layer.evolution_flow.xyz, layer.shape.z) != vec4(0.0)) {
+	// Meadow patch (no repeat): the coverage reads bent by slow waves 71 and 74 km long, no fraction of its tiles (68 and
+	// 57 km), so a tile away it reads another place; the cells bend along.
+	vec2 bend = vec2(0.0);
+	if (SHAPE_NO_REPEAT && layer.shape.w > 0.0) {
 		vec2 q = p.xz - layer.shape.xy;
+		bend = layer.shape.w * sin(vec2(dot(q, vec2(3.1e-5, 8.3e-5)), dot(q, vec2(7.7e-5, -3.7e-5)) + 1.7));
+	}
+	if (vec4(layer.evolution_flow.xyz, layer.shape.z) != vec4(0.0)) {
+		vec2 q = p.xz - layer.shape.xy + bend;
 		float cells = sin(dot(q, vec2(8.2e-4, 4.1e-4)) + layer.evolution_flow.w)
 				* cos(dot(q, vec2(-2.9e-4, 9.5e-4)) - 0.7 * layer.evolution_flow.w);
 		float lift = layer.evolution_flow.z * 4.0 * height_fraction * (1.0 - height_fraction) * cells;
@@ -206,7 +217,7 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 	// towards a uniform cloud_coverage; at 1 the noise isn't sampled.
 	coverage = layer.cloud_coverage;
 	if (layer.coverage_noise_strength != 1.0) {
-		float coverage_noise = textureLod(coverage_texture, (p.xz - layer.coverage_noise_offset) / layer.coverage_noise_scale, 0.0).r;
+		float coverage_noise = textureLod(coverage_texture, (p.xz + bend - layer.coverage_noise_offset) / layer.coverage_noise_scale, 0.0).r;
 		// Meadow patch (evolution): a second read of the coverage noise, rotated and drifting at another speed, adds
 		// to the first's deviation: whole clouds form where the two line up and fade where they part (over tens of
 		// minutes), while the base noise stays locked to the first read (no boiling). Normalised so the mean and
@@ -214,7 +225,8 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 		float evolution = layer.evolution_coverage.w;
 		if (evolution > 0.0) {
 			// In a rotated frame, where the driver wraps its offset (SunshineClouds3Driver._evolution_frame).
-			vec2 r = vec2(p.x * EVOLUTION_COS - p.z * EVOLUTION_SIN, p.x * EVOLUTION_SIN + p.z * EVOLUTION_COS) - layer.evolution_coverage.xy;
+			vec2 b = p.xz + bend;
+			vec2 r = vec2(b.x * EVOLUTION_COS - b.y * EVOLUTION_SIN, b.x * EVOLUTION_SIN + b.y * EVOLUTION_COS) - layer.evolution_coverage.xy;
 			float second = textureLod(coverage_texture, r / layer.evolution_coverage.z, 0.0).r;
 			coverage_noise = COVERAGE_MEAN + ((coverage_noise - COVERAGE_MEAN) + evolution * (second - COVERAGE_MEAN))
 					* inversesqrt(1.0 + evolution * evolution);
@@ -235,7 +247,16 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 			p += flow * vec3(1.0, 0.2, 1.0) * curl_amount;
 		}
 	}
-	float cloud_noise_composite = textureLod(noise_texture, (p - layer.noise_offset) / layer.noise_scale, 0.0).r;
+	// Meadow patch (no repeat): the base noise read tilted (its texture's axes at odd angles to the ground), so a level layer
+	// cuts it along a plane that nowhere repeats it nearby; upright it did every tile, 16.6 km.
+	vec3 noise_uv = (p - layer.noise_offset) / layer.noise_scale;
+	float noise_bias = 0.0;
+	if (SHAPE_NO_REPEAT && layer.shape.w > 0.0) {
+		noise_bias = layer.noise_bias;
+		noise_uv = vec3(dot(layer.noise_rows[0].xyz, p), dot(layer.noise_rows[1].xyz, p), dot(layer.noise_rows[2].xyz, p))
+				+ vec3(layer.noise_rows[0].w, layer.noise_rows[1].w, layer.noise_rows[2].w);
+	}
+	float cloud_noise_composite = textureLod(noise_texture, noise_uv, 0.0).r + noise_bias;
 	float threshold = 1.0 - dimensional_profile;
 	// Detail noise: the composite at detail scale, centred on its mean and scaled by its deviation, applied before
 	// the cut so it reshapes the surface. detail_power masks it by shape (0 at the base surface, 1 in puff cores):

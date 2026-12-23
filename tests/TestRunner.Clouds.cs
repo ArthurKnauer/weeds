@@ -254,6 +254,71 @@ public partial class TestRunner
         }
     }
 
+    [Test("Cloud repeat: the upright noise repeats after a tile, the tilted one not within 60 km, with the same mean and fixed to the clouds")]
+    private static void CloudRepeatBreak()
+    {
+        var effect = GD.Load<GDScript>("res://addons/SunshineClouds3/SunshineClouds3.gd");
+        const float tile = 16592f;
+        Vector4[] Rows(float amount, Vector3 offset) => effect.Call("tilted_noise_rows", amount, offset, tile).AsGodotArray<Vector4>().ToArray();
+        static Vector3 Uv(Vector4[] rows, Vector3 p) => new(rows[0].Dot(new Vector4(p.X, p.Y, p.Z, 1f)), rows[1].Dot(new Vector4(p.X, p.Y, p.Z, 1f)), rows[2].Dot(new Vector4(p.X, p.Y, p.Z, 1f)));
+        // Metres from the same place in the endlessly repeated noise.
+        static float Off(Vector3 uv) => (uv - uv.Round()).Length() * tile;
+
+        // The shortest level shift that brings the noise back to within 1 km: around every whole number of tiles, turned back to the world.
+        float Repeat(float amount)
+        {
+            Vector4[] rows = Rows(amount, Vector3.Zero);
+            var turn = new Basis(new Vector3(rows[0].X, rows[1].X, rows[2].X), new Vector3(rows[0].Y, rows[1].Y, rows[2].Y), new Vector3(rows[0].Z, rows[1].Z, rows[2].Z));
+            Basis back = turn.Inverse();
+            float nearest = float.MaxValue;
+            for (int x = -7; x <= 7; x++)
+                for (int y = -7; y <= 7; y++)
+                    for (int z = -7; z <= 7; z++)
+                    {
+                        Vector3 shift = back * new Vector3(x, y, z);
+                        if ((x, y, z) != (0, 0, 0) && Mathf.Abs(shift.Y) < 1000f)
+                            nearest = Mathf.Min(nearest, new Vector2(shift.X, shift.Z).Length());
+                    }
+            return nearest;
+        }
+        Check(Mathf.Abs(Repeat(0f) - tile) < 1f, $"upright it repeats after a tile, got {Repeat(0f)}");
+        Check(Repeat(1f) > 60000f, $"tilted it must not come back within 60 km, got {Repeat(1f)}");
+
+        // It stays put relative to the clouds: a point that moves with the offset (drift, seed, origin shift) reads the same noise.
+        var p = new Vector3(5200f, 3100f, -20100f);
+        Vector3 at = Uv(Rows(1f, Vector3.Zero), p);
+        foreach (Vector3 move in new Vector3[] { new(1024f, 0f, -256f), new(50767f, 0f, 91033f), new(-tile, 0f, 0f), new(400000f, 0f, 300000f) })
+            Check(Off(Uv(Rows(1f, move), p + move) - at) < 1f, $"moved by {move}: {Off(Uv(Rows(1f, move), p + move) - at)} m off");
+
+        // As much cloud: the bias makes up for the mean of the slab an upright layer cuts out of the noise (weighted to its
+        // thick lower part, 2 to 5.5 km).
+        var noise = GD.Load<ImageTexture3D>("res://addons/SunshineClouds3/Compute/NoiseTextures/NoiseComposite.res");
+        using var slices = new System.Collections.Generic.List<Image>(noise.GetData()).GetEnumerator();
+        double all = 0, slab = 0;
+        int rowsInSlab = 0, count = 0, size = noise.GetHeight();
+        while (slices.MoveNext())
+        {
+            byte[] bytes = slices.Current.GetData();
+            count++;
+            for (int y = 0; y < size; y++)
+            {
+                double row = 0;
+                for (int x = 0; x < size; x++)
+                    row += bytes[y * size + x] / 255.0;
+                all += row;
+                float height = (y + 0.5f) / size * tile;
+                if (height > 2000f && height < 5500f)
+                {
+                    slab += row;
+                    rowsInSlab++;
+                }
+            }
+        }
+        double gap = slab / (rowsInSlab * size) - all / ((double)count * size * size);
+        double bias = effect.GetScriptConstantMap()["REPEAT_BREAK_BIAS"].AsDouble();
+        Check(Math.Abs(gap - bias) < 0.003, $"the slab is {gap:0.0000} above the noise's mean, the bias {bias:0.0000}: measure it again");
+    }
+
     [Test("An origin shift takes the cloud shadow map's light space along: the ground keeps its shadows until the next render")]
     private static void OriginShiftKeepsCloudShadows()
     {

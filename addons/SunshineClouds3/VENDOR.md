@@ -206,3 +206,10 @@ Each is marked "Meadow patch" in the code.
   (`sample_layer_density()`, `cloud_ambient()`), `Compute/SunshineClouds3Common.glslinc` (`CloudLayer` 144 -> 160 bytes:
   `shape`), `Resources/CloudLayer.gd` (Shapes group), `SunshineClouds3Driver.gd`, `SunshineClouds3.gd` (`LAYER_BYTES`).
   Off +0.02 ms, 400 m +0.06 ms.
+- **No repeat** (2026-12-23, same notes). `repeat_break` (0..1, on the layer; 0 = off = upstream) reads the base noise through
+  a tilted matrix (`tilted_noise_rows()`, `REPEAT_BREAK_TILT`), bends both coverage reads by up to 5 km on slow waves and adds
+  `REPEAT_BREAK_BIAS` to the noise so the same share of sky stays covered. Files: `Compute/SunshineClouds3Raymarch.glsl`
+  (`sample_layer_density()`), `Compute/SunshineClouds3Common.glslinc` (`CloudLayer` 160 -> 208 bytes: `noise_bias`, `shape.w`,
+  `noise_rows`), `Resources/CloudLayer.gd`, `SunshineClouds3.gd`. The specialization constant `SHAPES_U` (id 2) leaves unused
+  shapes out of the view raymarch's pipelines (`shapes_used`, `SHAPES_VERSIONS`); all other passes compile them in and go by
+  the layers' values. On +0.18 ms.

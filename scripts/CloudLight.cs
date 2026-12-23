@@ -48,6 +48,15 @@ public static class CloudLight
         return (1 - fit.W) * Draine(cosTheta, fit.X, 0) + fit.W * Draine(cosTheta, fit.Y, fit.Z);
     }
 
+    /// <summary>cloud_light's <c>cloud_backlit_glow()</c>: the glow of a cloud with the light behind it, at an optical depth
+    /// <paramref name="tau"/> toward the light, whose peak toward the light a thick cloud loses.</summary>
+    public static double BacklitGlow(double lobe, double silver, double even, double tau)
+    {
+        const double diffuseDepth = 12;
+        double peak = tau * (1 + tau / diffuseDepth * (tau / diffuseDepth)), forward = System.Math.Exp(-0.3 * peak);
+        return (System.Math.Min(lobe, even) * (1 - forward) + lobe * forward) / (1 + 0.3 * tau) + lobe * forward + silver * System.Math.Exp(-0.35 * peak);
+    }
+
     /// <summary>The body that lights the clouds: toward it, and its light above the air (colour × energy, before the
     /// exposure). The sun until its last light on the tops of the farthest clouds is weaker than the moon's: later than on
     /// the ground, so the switch falls where neither shows against the twilight.</summary>

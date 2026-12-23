@@ -138,6 +138,39 @@ public partial class TestRunner
         });
     }
 
+    [Test("The glow of a backlit cloud: a thin one keeps its peak toward the light, a thick one shows no spot, and the shader agrees")]
+    private async Task BacklitGlow()
+    {
+        // As scattering_phases() has them toward the light, and 90 degrees off it.
+        const double weight = 0.06, even = weight / (4 * Math.PI);
+        static double Hg(double cos, double g) => (1 - g * g) / (4 * Math.PI * Math.Pow(1 + g * g - 2 * g * cos, 1.5));
+        static double At(double cos, double tau) => CloudLight.BacklitGlow(weight * Hg(cos, 0.85), 0.5 * Hg(cos, 0.9), even, tau);
+        Check(Math.Abs(At(1, 0) / (2 * weight * Hg(1, 0.85) + 0.5 * Hg(1, 0.9)) - 1) < 1e-9, "all of it at the cloud's edge");
+        Check(At(1, 1) > 0.65 * At(1, 0), $"thin cloud must keep its glow: {At(1, 1)} of {At(1, 0)}");
+        Check(At(1, 4) > 20 * At(0, 4), "at an optical depth of 4 there is still a bright patch in front of the sun");
+        // The round spot over a dark cloud (docs/visual/2026-12-23-glow-through-clouds): it was 17 times what lies 90 degrees off.
+        Check(At(1, 20) < even, $"an opaque cloud must not glow in front of the light: {At(1, 20)}, evenly spread {even}");
+        for (double tau = 0; tau < 40; tau += 0.1)
+            Check(At(1, tau + 0.1) < At(1, tau) && At(1, tau) >= At(0.5, tau), $"must fall with the depth and away from the light, at {tau}");
+
+        float[] depths = Enumerable.Range(0, Grid).Select(i => i * 0.4f).ToArray();
+        float[] lobes = Enumerable.Range(0, Grid / 3).Select(i => 0.001f + i * 0.0125f).ToArray();
+        await GpuFloatGrid("res://tests/cloud_light_parity.gdshader", new Action<ShaderMaterial>[] { m =>
+        {
+            m.SetShaderParameter("glow", true);
+            m.SetShaderParameter("sines", depths);
+            m.SetShaderParameter("heights", lobes);
+        } }, (_, values) =>
+        {
+            for (int y = 0; y < Grid; y++)
+                for (int x = 0; x < Grid; x++)
+                {
+                    double expected = CloudLight.BacklitGlow(lobes[y / 3], 19 * lobes[y / 3], 0.005, depths[x]);
+                    Check(Math.Abs(values[y * Grid + x] - expected) < 1e-4 * expected + 1e-7, $"lobe {lobes[y / 3]}, depth {depths[x]}: shader {values[y * Grid + x]}, C# {expected}");
+                }
+        });
+    }
+
     [Test("F7: the clouds' low-sun tint is on and the droplet phase off by default, both reach the clouds and are saved")]
     private async Task CloudLightRows()
     {

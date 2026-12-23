@@ -494,6 +494,10 @@ against today's look, unit tests where there is logic.
   `--volumetric3=meadow.droplet_diameter=20`. Clouds beside and opposite the sun get darker, undersides too; it wants the
   postponed indirect light first. No cost. Open: the user decides on the default.*
 
+- [x] **Sun and moon glowed through opaque clouds** (user, 2026-12-23; `docs/visual/2026-12-23-glow-through-clouds/`): about 90 % the
+  clouds' backlit glow, about 10 % the haze in their shadow; not the disk or the bloom. Both now lose their peak toward the light
+  behind thick cloud; silver linings and thin cloud stay. No cost. Smoke step `glow`.
+
 - [ ] **Postponed (user, 2026-12-22): indirect light in the clouds**, needed before
   the long sun path can be the default: `docs/clouds-indirect-light-todo.md`.
 

@@ -32,4 +32,18 @@ float cloud_droplet_phase(float cos_theta, vec4 droplet) {
 	return mix(cloud_draine_phase(cos_theta, droplet.x, 0.0), cloud_draine_phase(cos_theta, droplet.y, droplet.z), droplet.w);
 }
 
+// The glow of a cloud with the light behind it, after FableFlight's cloud_glow: lobe, its share of light scattered a few
+// times (weight * phase), silver, that of the silver lining, both peaking toward the light; even: lobe's weight spread
+// evenly over the sphere; tau: the cloud's optical depth toward the light. Its slow term, 1 / (1 + 0.3 tau), is what gets
+// through a thick cloud, and that is scattered so often that it comes from everywhere: so with tau it loses its peak, and
+// past CLOUD_DIFFUSE_DEPTH the peaks go ever faster, or the sun and moon show as a round glow through any cloud.
+// Only the peak: where the lobe is under even the slow term stays.
+const float CLOUD_DIFFUSE_DEPTH = 12.0;
+float cloud_backlit_glow(float lobe, float silver, float even, float tau) {
+	float depth = tau / CLOUD_DIFFUSE_DEPTH;
+	float peak = tau * (1.0 + depth * depth);
+	float forward = exp(-0.3 * peak);
+	return mix(min(lobe, even), lobe, forward) / (1.0 + 0.3 * tau) + lobe * forward + silver * exp(-0.35 * peak);
+}
+
 #endif

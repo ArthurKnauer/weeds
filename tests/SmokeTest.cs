@@ -160,6 +160,7 @@ public partial class SmokeTest : Node
         ("menu", Menu),                    // pause menu widgets
         ("tuning", TuningCursor),          // tuning panel cursor, number fields and Esc order
         ("audio", AudioSurvivesHitch),     // wind audio keeps playing through a main-thread hitch
+        ("glow", GlowThroughClouds),       // no glow of the sun or moon through an opaque cloud
         ("time", StopTime),                // T stops the sun, Shift+T freezes the world, the player still moves
     };
 
@@ -243,6 +244,70 @@ public partial class SmokeTest : Node
     }
 
     private Image Frame() => GetViewport().GetTexture().GetImage();
+
+    /// <summary>An opaque cloud in front of the sun or the moon hides it, disk and glow: the picture there is no brighter
+    /// than the same cloud 8 to 12 degrees beside it, and the same without the disk. Skies picked for an even cloud there.</summary>
+    private async Task GlowThroughClouds()
+    {
+        var clouds = _settings.GetParent().GetNode<Clouds>("Clouds").Volumetric3;
+        var sky = (ShaderMaterial)_settings.WorldEnvironment.Environment.Sky.SkyMaterial;
+        var was = (_settings.SunHours, _settings.SunMonth, _settings.SunLatitude, _settings.MoonAge, _settings.DayLength,
+            clouds.Seed, clouds.DriftSpeed, _player.Rotation, Head: _player.Head.Rotation);
+        Variant coverage = clouds.Get(VolumetricClouds3.CoverageKey);
+        _hud.Visible = false;
+        clouds.DriftSpeed = 0f; // the cloud stays in front
+        _settings.DayLength = 0f;
+        var report = new List<string>();
+        foreach (var (name, hours, month, seed, disk) in new[]
+                 {
+                     ("sun", 17f, 6f, 542, "physical_sun_disk_intensity"), ("moon", 19.5f, 12f, 2, "moon_disk_max"),
+                 })
+        {
+            (_settings.SunHours, _settings.SunMonth, _settings.SunLatitude, _settings.MoonAge) = (hours, month, 52f, SkyEphemeris.FullMoonAge);
+            clouds.Set(VolumetricClouds3.CoverageKey, 0.65f);
+            clouds.Seed = seed;
+            await Frames(3);
+            Vector3 toward = (name == "sun" ? NightSky.SunDirection : AtmosphereLuts.CurrentMoon).Normalized();
+            _player.Rotation = new Vector3(0f, Mathf.Atan2(-toward.X, -toward.Z), 0f);
+            _player.Head.Rotation = new Vector3(Mathf.Asin(toward.Y), 0f, 0f);
+            await Frames(150); // the clouds' history
+            Image shown = Frame();
+            Variant intensity = sky.GetShaderParameter(disk);
+            sky.SetShaderParameter(disk, 1e-6f);
+            await Frames(5);
+            Image without = Frame();
+            sky.SetShaderParameter(disk, intensity);
+            float middle = Around(shown, toward, 0f, 2f), beside = Around(shown, toward, 8f, 12f), noDisk = Around(without, toward, 0f, 2f);
+            report.Add($"{name} {middle:0.0} against {beside:0.0} beside it, {noDisk:0.0} without its disk");
+            Check(middle < beside * 1.1f, $"the {name} glows through an opaque cloud: brightness {middle:0.0}, {beside:0.0} beside it");
+            Check(Mathf.Abs(middle - noDisk) < 0.5f, $"the {name}'s disk shows through an opaque cloud: {middle:0.0}, {noDisk:0.0} without it");
+        }
+        (_settings.SunHours, _settings.SunMonth, _settings.SunLatitude, _settings.MoonAge, _settings.DayLength,
+            clouds.Seed, clouds.DriftSpeed, _player.Rotation, _player.Head.Rotation) = was;
+        clouds.Set(VolumetricClouds3.CoverageKey, coverage);
+        _hud.Visible = true;
+        await Frames(100);
+        Step($"no glow through opaque clouds: {string.Join("; ", report)}");
+    }
+
+    /// <summary>Mean brightness (0-255) of the picture between two angles (degrees) from a direction near its middle.</summary>
+    private float Around(Image image, Vector3 toward, float from, float to)
+    {
+        Camera3D camera = GetViewport().GetCamera3D();
+        Vector2 centre = camera.UnprojectPosition(camera.GlobalPosition + toward * 100f) * image.GetSize() / GetViewport().GetVisibleRect().Size;
+        float perRadian = image.GetHeight() * 0.5f / Mathf.Tan(Mathf.DegToRad(camera.Fov) * 0.5f);
+        float inner = perRadian * Mathf.Tan(Mathf.DegToRad(from)), outer = perRadian * Mathf.Tan(Mathf.DegToRad(to));
+        double sum = 0;
+        int count = 0;
+        for (int y = Mathf.Max(0, (int)(centre.Y - outer)); y < Mathf.Min(image.GetHeight(), centre.Y + outer); y++)
+            for (int x = Mathf.Max(0, (int)(centre.X - outer)); x < Mathf.Min(image.GetWidth(), centre.X + outer); x++)
+                if (new Vector2(x + 0.5f, y + 0.5f).DistanceTo(centre) is var d && d >= inner && d < outer)
+                {
+                    sum += image.GetPixel(x, y).Luminance * 255f;
+                    count++;
+                }
+        return (float)(sum / count);
+    }
 
     // Timers stop with time (their default), so this step counts frames.
     private async Task StopTime()

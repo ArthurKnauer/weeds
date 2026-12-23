@@ -313,20 +313,28 @@ float aerial_test_opacity(vec2 uv, float mode) {
 // The share of the direct sun the clouds let through at scene point p (m), height h (km):
 // cloud_shadow.gdshaderinc's cloud_sun(), lit outside the map's one tile (it repeats) and above
 // the clouds' floor.
-float aerial_cloud_sun(vec3 p, float h) {
+// x: the light that comes straight from the sun, y: what the shadows' strength leaves in them, which came through the
+// clouds and so is scattered: no glow around the sun (aerial_shadowed_phase()).
+vec2 aerial_cloud_sun(vec3 p, float h) {
 	if (aerial.mist.w <= 0.0 || h >= aerial.mist.z) {
-		return 1.0;
+		return vec2(1.0, 0.0);
 	}
 	vec2 uv = vec2(dot(aerial.shadow_x.xyz, p) + aerial.shadow_x.w, dot(aerial.shadow_y.xyz, p) + aerial.shadow_y.w);
 	if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
-		return 1.0;
+		return vec2(1.0, 0.0);
 	}
 	float opacity = 1.0 - clamp(textureLod(cloud_shadow_map, uv, 0.0).r, 0.0, 1.0);
 	if (aerial.shadow.z > 0.0) {
 		opacity = aerial_test_opacity(uv, aerial.shadow.z);
 	}
 	float s = clamp(aerial.shadow.y, 0.01, 1.0) * 0.5;
-	return 1.0 - aerial.shadow.x * smoothstep(0.5 - s, 0.5 + s, opacity);
+	float shadow = smoothstep(0.5 - s, 0.5 + s, opacity);
+	return vec2(1.0 - shadow, (1.0 - aerial.shadow.x) * shadow);
+}
+
+// The haze's phase for light from all over a cloud instead of the sun's disk: without its peak, else as it is.
+float aerial_shadowed_phase(float mie_phase) {
+	return min(mie_phase, 1.0 / (4.0 * ATMO_PI));
 }
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
@@ -379,19 +387,23 @@ void main() {
 			vec3 sample_t = exp(-extinction * dt);
 			float sun_mu = dot(sun_dir, up);
 			float earth = atmo_ray_sphere(p - up * 0.01, sun_dir, ATMO_BOTTOM_KM) >= 0.0 ? 0.0 : 1.0;
-			float clouds = aerial_cloud_sun(aerial.camera.xyz + dir * (t * 1000.0), h);
+			vec2 clouds = aerial_cloud_sun(aerial.camera.xyz + dir * (t * 1000.0), h);
 			vec3 ms = textureLod(multiscatter_lut, atmo_multiscatter_uv(pr, sun_mu), 0.0).rgb;
-			vec3 sun_term = transmittance_to(pr, sun_mu) * (rayleigh * rayleigh_phase + vec3(mie * mie_phase));
-			vec3 S = (earth * clouds) * sun_term + ms * scattering;
+			vec3 sun_t = transmittance_to(pr, sun_mu);
+			vec3 sun_term = sun_t * (rayleigh * rayleigh_phase + vec3(mie * mie_phase));
+			vec3 sun_shadowed = sun_t * (rayleigh * rayleigh_phase + vec3(mie * aerial_shadowed_phase(mie_phase)));
+			vec3 S = (earth * clouds.x) * sun_term + (earth * clouds.y) * sun_shadowed + ms * scattering;
 			vec3 S_lit = earth * sun_term + ms * scattering;
 #ifdef ATMO_MOON
 			{
 				float moon_mu = dot(moon_dir, up);
 				float moon_earth = atmo_ray_sphere(p - up * 0.01, moon_dir, ATMO_BOTTOM_KM) >= 0.0 ? 0.0 : 1.0;
 				vec3 moon_ms = textureLod(multiscatter_lut, atmo_multiscatter_uv(pr, moon_mu), 0.0).rgb;
-				vec3 moon_term = transmittance_to(pr, moon_mu) * (rayleigh * moon_rayleigh_phase + vec3(mie * moon_mie_phase));
+				vec3 moon_t = transmittance_to(pr, moon_mu);
+				vec3 moon_term = moon_t * (rayleigh * moon_rayleigh_phase + vec3(mie * moon_mie_phase));
+				vec3 moon_shadowed = moon_t * (rayleigh * moon_rayleigh_phase + vec3(mie * aerial_shadowed_phase(moon_mie_phase)));
 				vec3 moon_ms_s = moon_ms * scattering * aerial.moon_light.rgb;
-				S += (moon_earth * clouds) * moon_term * aerial.moon_light.rgb + moon_ms_s;
+				S += moon_earth * (clouds.x * moon_term + clouds.y * moon_shadowed) * aerial.moon_light.rgb + moon_ms_s;
 				S_lit += moon_earth * moon_term * aerial.moon_light.rgb + moon_ms_s;
 			}
 #endif

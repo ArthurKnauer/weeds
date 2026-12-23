@@ -370,11 +370,12 @@ float henyey_greenstein(float cos_angle, float g) {
 // cloudRadiance) and FableFlight's backlit glow (clouds.wgsl, cloud_glow), per directional light. Phases per view ray:
 // x = single scattering (three lobes, the forward one clamped), y = second order (broad: isotropic and g 0.3),
 // z = FableFlight's glow lobe, w = its silver lobe.
+#define GLOW_WEIGHT 0.06
 vec4 scattering_phases(float cos_angle) {
 	float single = 0.38 * min(henyey_greenstein(cos_angle, 0.83), 4.85) + 0.36 * henyey_greenstein(cos_angle, 0.44)
 			+ 0.26 * henyey_greenstein(cos_angle, -0.33);
 	float second = mix(1.0 / (4.0 * 3.14159265359), henyey_greenstein(cos_angle, 0.3), 0.61);
-	vec4 phases = vec4(single, second, 0.06 * henyey_greenstein(cos_angle, 0.85), 0.5 * henyey_greenstein(cos_angle, 0.9));
+	vec4 phases = vec4(single, second, GLOW_WEIGHT * henyey_greenstein(cos_angle, 0.85), 0.5 * henyey_greenstein(cos_angle, 0.9));
 	// Meadow patch (droplet phase): single scattering as droplets do it. Its forward peak is the silver lining, so the
 	// glow's silver lobe goes; the glow through thick cloud is light scattered many times, and stays.
 	if (params.droplet.w > 0.0) {
@@ -408,7 +409,8 @@ float sun_scattering(float attenuated_light, float ms_shape, float height_fracti
 		light = mix(light, orders, params.cloud_scattering_orders);
 	}
 	if (params.backlit_glow > 0.0) {
-		light += params.backlit_glow * (phases.z * (1.0 / (1.0 + 0.3 * tau) + exp(-0.3 * tau)) + phases.w * exp(-0.35 * tau));
+		// Meadow patch (glow through clouds): the host's, whose peak toward the light goes in thick cloud.
+		light += params.backlit_glow * cloud_backlit_glow(phases.z, phases.w, GLOW_WEIGHT / (4.0 * 3.14159265359), tau);
 	}
 	return light;
 }

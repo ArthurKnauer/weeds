@@ -252,10 +252,10 @@ public partial class SmokeTest : Node
         var clouds = _settings.GetParent().GetNode<Clouds>("Clouds").Volumetric3;
         var sky = (ShaderMaterial)_settings.WorldEnvironment.Environment.Sky.SkyMaterial;
         var was = (_settings.SunHours, _settings.SunMonth, _settings.SunLatitude, _settings.MoonAge, _settings.DayLength,
-            clouds.Seed, clouds.DriftSpeed, _player.Rotation, Head: _player.Head.Rotation);
+            clouds.Seed, clouds.DriftBase, _player.Rotation, Head: _player.Head.Rotation);
         Variant coverage = clouds.Get(VolumetricClouds3.CoverageKey);
         _hud.Visible = false;
-        clouds.DriftSpeed = 0f; // the cloud stays in front
+        clouds.DriftBase = 0f; // the cloud stays in front
         _settings.DayLength = 0f;
         var report = new List<string>();
         foreach (var (name, hours, month, seed, disk) in new[]
@@ -283,7 +283,7 @@ public partial class SmokeTest : Node
             Check(Mathf.Abs(middle - noDisk) < 0.5f, $"the {name}'s disk shows through an opaque cloud: {middle:0.0}, {noDisk:0.0} without it");
         }
         (_settings.SunHours, _settings.SunMonth, _settings.SunLatitude, _settings.MoonAge, _settings.DayLength,
-            clouds.Seed, clouds.DriftSpeed, _player.Rotation, _player.Head.Rotation) = was;
+            clouds.Seed, clouds.DriftBase, _player.Rotation, _player.Head.Rotation) = was;
         clouds.Set(VolumetricClouds3.CoverageKey, coverage);
         _hud.Visible = true;
         await Frames(100);

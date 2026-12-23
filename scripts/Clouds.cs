@@ -17,6 +17,8 @@ public partial class Clouds : Node
     [Export] public DirectionalLight3D Sun { get; set; } = null!;
     /// <summary>Owns the sun's total energy when it is split. Optional.</summary>
     [Export] public CanopyShadow? CanopyShadow { get; set; }
+    /// <summary>Its strength carries the clouds; without one they are in still air.</summary>
+    [Export] public WindController? Wind { get; set; }
 
     // Shown everywhere but the grass bench, which runs under a clear sky (steadier grass
     // numbers; `--clouds=on` measures the clouds against it).
@@ -87,6 +89,7 @@ public partial class Clouds : Node
 
     public override void _Process(double delta)
     {
+        _volumetric3.WindStrength = Wind?.Strength ?? 0f;
         if (_shown && _advance != 0f && _volumetric3.Created)
         {
             _volumetric3.Advance(_advance, CommandLine.Has("--cloud-time-aligned"));

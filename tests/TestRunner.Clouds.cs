@@ -254,6 +254,23 @@ public partial class TestRunner
         }
     }
 
+    [Test("Cloud speeds: drift 20 to 100 m/s and morphing 4 to 20 from no wind to the strongest, even in between; an old saved drift is left alone")]
+    private static void CloudSpeedsInWind()
+    {
+        var clouds = new VolumetricClouds3();
+        foreach (var (wind, drift, morph) in new[] { (0f, 20f, 4f), (1.5f, 60f, 12f), (3f, 100f, 20f), (9f, 100f, 20f) })
+        {
+            clouds.WindStrength = wind;
+            Check(Mathf.IsEqualApprox(clouds.DriftSpeed, drift) && Mathf.IsEqualApprox(clouds.MorphSpeed, morph), $"wind {wind}: {clouds.DriftSpeed} m/s, x{clouds.MorphSpeed}");
+        }
+        clouds.Set("meadow.drift_wind_factor", 1f);
+        Check(clouds.DriftSpeed == 20f, "factor 1: the wind doesn't matter");
+        clouds.Set("meadow.drift_base", -1f);
+        Check(clouds.DriftSpeed < 0f, "negative: the addon's own wind");
+        // F7 has no row for the old key, so a file with it loads and the value goes.
+        Check(VolumetricClouds3.Default("meadow.drift_speed").VariantType == Variant.Type.Nil, "the old key names nothing");
+    }
+
     [Test("Cloud morphing: its speed changes the shapes alone, not where the clouds are, without a jump at a change, a wrap or an origin shift")]
     private static void CloudMorphSpeed()
     {

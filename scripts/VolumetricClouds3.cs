@@ -98,20 +98,31 @@ public sealed class VolumetricClouds3
     private static readonly string[] EvolutionAmounts =
         [LayerPrefix + "evolution_strength", LayerPrefix + "evolution_shear", LayerPrefix + "evolution_lift"];
 
-    /// <summary>The clouds' drift speed in m/s along our wind's direction (<c>meadow.drift_speed</c>;
-    /// real cumulus drift at about 5-15 m/s). Negative: the addon's own wind_direction and wind_scale
-    /// (unnormalised (1,0,1) at scale 1: 71 m/s).</summary>
-    public float DriftSpeed { get; set; } = DefaultDriftSpeed;
-    /// <summary>The upper end of real cumulus: seen from the ground they clearly move, about 24 degrees a minute overhead.</summary>
-    private const float DefaultDriftSpeed = 15f;
+    /// <summary>The wind's strength now (<see cref="WindController.Strength"/>, 0 to 3): the clouds drift and change with it.
+    /// Its breathing and gusts are left out, a cloud layer does not follow them.</summary>
+    public float WindStrength { get; set; }
+    /// <summary>The clouds' drift speed (m/s) along our wind's direction without wind, and how many times as fast it is in the
+    /// strongest (<c>meadow.drift_base</c>, <c>meadow.drift_wind_factor</c>): 20 to 100 m/s, the user's. Real cumulus drift
+    /// at 5 to 15. A negative base: the addon's own wind_direction and wind_scale.</summary>
+    public float DriftBase { get; set; } = DefaultDriftBase;
+    public float DriftWindFactor { get; set; } = DefaultWindFactor;
+    /// <summary>The same of the speed the clouds change shape at (<c>meadow.morph_base</c>, <c>meadow.morph_wind_factor</c>).</summary>
+    public float MorphBase { get => _morphBase; set => _morphBase = Mathf.Max(value, 0f); }
+    private float _morphBase = DefaultMorphBase;
+    public float MorphWindFactor { get; set; } = DefaultWindFactor;
+    private const float DefaultDriftBase = 20f, DefaultMorphBase = 4f, DefaultWindFactor = 5f;
 
-    /// <summary>How fast the clouds change shape (<c>meadow.morph_speed</c>: whole clouds form and fade, lean, swell and sink), apart
+    /// <summary>A speed in a wind of <paramref name="strength"/>: <paramref name="calm"/> without any, <paramref name="factor"/>
+    /// times that in the strongest, even in between.</summary>
+    internal static float SpeedInWind(float calm, float factor, float strength) =>
+        calm * Mathf.Lerp(1f, Mathf.Max(factor, 0f), Mathf.Clamp(strength / WindController.MaxStrength, 0f, 1f));
+
+    /// <summary>The drift speed now (m/s).</summary>
+    public float DriftSpeed => DriftBase < 0f ? -1f : SpeedInWind(DriftBase, DriftWindFactor, WindStrength);
+    /// <summary>How fast the clouds change shape now (whole clouds form and fade, lean, swell and sink), apart
     /// from the drift that carries them: 0 not at all, 1 as they did while it followed a drift of <see cref="MorphUnit"/>
-    /// (15 to 30 minutes for a cloud). With the addon's own wind (<see cref="DriftSpeed"/> negative) it follows that.</summary>
-    public float MorphSpeed { get => _morphSpeed; set => _morphSpeed = Mathf.Max(value, 0f); }
-    private float _morphSpeed = DefaultMorphSpeed;
-    /// <summary>A change in the sky shows within a minute, without boiling (docs/visual/2026-12-23-cloud-motion).</summary>
-    private const float DefaultMorphSpeed = 4f;
+    /// (15 to 30 minutes for a cloud). With the addon's own wind (<see cref="DriftBase"/> negative) it follows that.</summary>
+    public float MorphSpeed => SpeedInWind(MorphBase, MorphWindFactor, WindStrength);
     /// <summary>The evolution's speed (m/s) at <see cref="MorphSpeed"/> 1: the drift it was tuned at.</summary>
     internal const float MorphUnit = 8f;
 
@@ -320,8 +331,10 @@ public sealed class VolumetricClouds3
             case "sky_ambient": SkyAmbient = value.AsBool(); break;
             case "ambient_scale": AmbientScale = value.AsSingle(); break;
             case "sun_color": SunColor = value.AsBool(); break;
-            case "drift_speed": DriftSpeed = value.AsSingle(); break;
-            case "morph_speed": MorphSpeed = value.AsSingle(); break;
+            case "drift_base": DriftBase = value.AsSingle(); break;
+            case "drift_wind_factor": DriftWindFactor = value.AsSingle(); break;
+            case "morph_base": MorphBase = value.AsSingle(); break;
+            case "morph_wind_factor": MorphWindFactor = value.AsSingle(); break;
             case "shadows": MeadowShadows = value.AsBool(); break;
             case "turn_interlace": TurnInterlaceValue = value.AsInt32(); break;
             case "curvature": Curvature = value.AsBool(); break;
@@ -329,14 +342,15 @@ public sealed class VolumetricClouds3
             case "evolution": Evolution = value.AsBool(); break;
             case "low_sun_tint": LowSunTint = value.AsSingle(); break;
             case "droplet_diameter": DropletDiameter = value.AsSingle(); break;
-            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_speed, morph_speed, shadows, turn_interlace, curvature, seed, evolution, low_sun_tint, droplet_diameter)."); break;
+            default: GD.PushWarning($"Clouds: no setting '{OurPrefix}{key}' (have sky_ambient, ambient_scale, sun_color, drift_base, drift_wind_factor, morph_base, morph_wind_factor, shadows, turn_interlace, curvature, seed, evolution, low_sun_tint, droplet_diameter)."); break;
         }
     }
 
     /// <summary>Defaults of our own settings (<c>meadow.</c>), as the properties start.</summary>
     private static readonly Dictionary<string, Variant> OurSettingDefaults = new()
     {
-        ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["drift_speed"] = DefaultDriftSpeed, ["morph_speed"] = DefaultMorphSpeed, ["shadows"] = true,
+        ["sky_ambient"] = true, ["ambient_scale"] = 1f, ["sun_color"] = true, ["shadows"] = true,
+        ["drift_base"] = DefaultDriftBase, ["drift_wind_factor"] = DefaultWindFactor, ["morph_base"] = DefaultMorphBase, ["morph_wind_factor"] = DefaultWindFactor,
         ["turn_interlace"] = 0, ["curvature"] = true, ["seed"] = 0, ["evolution"] = true, ["low_sun_tint"] = 1f, ["droplet_diameter"] = 0f,
     };
 
@@ -349,8 +363,10 @@ public sealed class VolumetricClouds3
                 "sky_ambient" => SkyAmbient,
                 "ambient_scale" => AmbientScale,
                 "sun_color" => SunColor,
-                "drift_speed" => DriftSpeed,
-                "morph_speed" => MorphSpeed,
+                "drift_base" => DriftBase,
+                "drift_wind_factor" => DriftWindFactor,
+                "morph_base" => MorphBase,
+                "morph_wind_factor" => MorphWindFactor,
                 "shadows" => MeadowShadows,
                 "turn_interlace" => TurnInterlaceValue,
                 "curvature" => Curvature,

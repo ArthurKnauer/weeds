@@ -467,8 +467,10 @@
         {
           "title": "Clouds: drift and morphing", "folded": true,
           "rows": [
-            { "label": "drift speed (m/s, along our wind)", "path": "clouds3:meadow.drift_speed", "min": -1, "max": 50, "step": 0.5, "tooltip": "how fast the wind carries the clouds; real cumulus drift at about 5-15 m/s; negative: the addon's own wind. Also --volumetric3=meadow.drift_speed=8" },
-            { "label": "morphing speed (x)", "path": "clouds3:meadow.morph_speed", "min": 0, "max": 20, "step": 0.1, "tooltip": "how fast the clouds change shape, whatever their drift: whole clouds form and fade, lean, swell and sink. 1: 15 to 30 minutes for a cloud, 4: a few minutes, 0: they only drift. Also --volumetric3=meadow.morph_speed=1" },
+            { "label": "drift without wind (m/s)", "path": "clouds3:meadow.drift_base", "min": 0, "max": 100, "step": 0.5, "tooltip": "how fast the clouds move along our wind at wind 0; in stronger wind faster, by the factor below. Also --volumetric3=meadow.drift_base=8" },
+            { "label": "drift in full wind (x)", "path": "clouds3:meadow.drift_wind_factor", "min": 0, "max": 10, "step": 0.05, "tooltip": "times that drift at wind 3, even in between: 5 makes 20 m/s into 100; 1: the wind doesn't matter" },
+            { "label": "morphing without wind (x)", "path": "clouds3:meadow.morph_base", "min": 0, "max": 20, "step": 0.1, "tooltip": "how fast the clouds change shape at wind 0, whatever their drift: whole clouds form and fade, lean, swell and sink. 1: 15 to 30 minutes for a cloud, 4: a few minutes, 0: they only drift" },
+            { "label": "morphing in full wind (x)", "path": "clouds3:meadow.morph_wind_factor", "min": 0, "max": 10, "step": 0.05, "tooltip": "times that morphing at wind 3, even in between: 5 makes 4 into 20; 1: the wind doesn't matter" },
             { "label": "coverage drift", "path": "clouds3:layer.coverage_wind_speed", "min": 0, "max": 4000, "step": 10, "tooltip": "drift of the coverage noise relative to the base noise (1000: together)" }
           ]
         },

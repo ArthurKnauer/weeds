@@ -289,8 +289,9 @@ Sun = NodePath("..")
 Terrain = NodePath("../../Terrain")
 Factor = 0.6
 
-[node name="Clouds" type="Node" parent="." unique_id=1508267431 node_paths=PackedStringArray("Camera", "Sun", "CanopyShadow")]
+[node name="Clouds" type="Node" parent="." unique_id=1508267431 node_paths=PackedStringArray("Camera", "Sun", "CanopyShadow", "Wind")]
 script = ExtResource("42_clouds_mode")
+Wind = NodePath("../Wind")
 Camera = NodePath("../Player/Head/Camera3D")
 Sun = NodePath("../Sun")
 CanopyShadow = NodePath("../Sun/CanopySun")

@@ -80,7 +80,7 @@ moved the base noise at 71 m/s, coverage 141, curl 35, detail 18 (+12.5
 rising): far past real cumulus drift (5-15 m/s), and coverage outrunning
 the base made the clouds boil. VolumetricClouds3 now aims the driver along
 our wind's direction (`wind_direction` global, wandering) at
-`meadow.drift_speed` m/s (default 8; measured ~7 m/s while easing in), with
+`meadow.drift_base` m/s without wind, times `meadow.drift_wind_factor` in the strongest (20 to 100; at the former 8 measured ~7 m/s while easing in), with
 coverage at the base's speed (`layer.coverage_wind_speed=1000`). Negative
 drift_speed keeps the addon's own wind; `layer.coverage_wind_speed=2000`
 restores its coverage speed. No cost (C# only, no shader change).

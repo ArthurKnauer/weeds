@@ -80,6 +80,7 @@ public sealed class GrassBench
     private const string ApShadowName = "Aerial perspective cloud shadows";
     private const string WeatherName = "Weather changing every frame";
     private const string AdaptationName = "Eye adaptation";
+    private const string BouncedName = "Bounced light in the clouds";
     private const string SunSweepName = "Sun moving every frame";
     /// <summary>The directional soft-shadow filter quality the breakdown's step drops to (the project uses 3, soft medium).</summary>
     private const RenderingServer.ShadowQuality LowShadowFilter = RenderingServer.ShadowQuality.SoftVeryLow;
@@ -96,7 +97,7 @@ public sealed class GrassBench
     public static readonly IReadOnlyList<string> StepNames = new[]
     {
         "shadows", "canopy", "wind", "fade", "tufts", "occlusion", "shafts", "halfscale",
-    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "glow", "ring", "atmoluts", "aerial", "apshadow", "weather", "sunsweep", "purkinje", "torch", "torchshadows", "milkyway", "adaptation" }).ToArray();
+    }.Concat(BladeTerms.Select(t => t.Step)).Concat(new[] { "flowers", "terrain", "shadowfilter", "bloom", "glow", "ring", "atmoluts", "aerial", "apshadow", "weather", "sunsweep", "purkinje", "torch", "torchshadows", "milkyway", "adaptation", "bounced" }).ToArray();
 
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
@@ -225,6 +226,13 @@ public sealed class GrassBench
                     s.EyeAdaptation = true;
                 },
                 () => { if (Settings() is { } s) s.EyeAdaptation = false; })));
+        }
+        // The clouds' bounced light (F7, off by default): switched on, or off if the run has it on (`--cloud-bounced-light=1`). Needs `--clouds=on`.
+        if (only != null && (grass.GetTree().Root.FindChild("Clouds", true, false) as Clouds)?.Volumetric3 is { } clouds)
+        {
+            float strength = clouds.Get(VolumetricClouds3.BouncedLightKey).AsSingle();
+            steps.Add(("bounced", new GpuCostProbe.Feature(BouncedName,
+                () => clouds.Set(VolumetricClouds3.BouncedLightKey, strength > 0f ? 0f : 1f), () => clouds.Set(VolumetricClouds3.BouncedLightKey, strength))));
         }
         features.AddRange(steps.Where(s => only == null || only.Contains(s.Step)).Select(s => s.Feature));
         return new GrassBench(grass, Probe(features, seconds), shaftsOn, glowOn);
@@ -378,6 +386,9 @@ public sealed class GrassBench
         if (bench.Results.FirstOrDefault(r => r.Name == GlowName) is { } glowCost)
             text += string.Format(inv, "\nGodot's glow (not part of the grass cost): {0:0.000} (frame {1} it {2:0.000})",
                 glowOn ? glowCost.CostMs : -glowCost.CostMs, glowOn ? "without" : "with", bench.BaselineMs - glowCost.CostMs);
+        if (bench.Results.FirstOrDefault(r => r.Name == BouncedName) is { } bounced)
+            text += string.Format(inv, "\nbounced light in the clouds, switched (not part of the grass cost): {0:0.000} (frame {1:0.000}, else {2:0.000})",
+                Math.Abs(bounced.CostMs), bench.BaselineMs - bounced.CostMs, bench.BaselineMs);
         foreach (string name in new[] { TorchName, TorchShadowsName })
             if (bench.Results.FirstOrDefault(r => r.Name == name) is { } torch)
                 text += string.Format(inv, "\n{0} (not part of the grass cost): {1:0.000} (frame with it {2:0.000})", name, -torch.CostMs, bench.BaselineMs - torch.CostMs);

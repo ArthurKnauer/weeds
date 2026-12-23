@@ -1,6 +1,6 @@
 # Postponed: indirect light in the clouds
 
-Postponed by the user on 2026-12-22; not started. The clouds' long sun path
+Postponed by the user on 2026-12-22; steps 1 and 4 done on 2026-12-23. The clouds' long sun path
 (`light_cache`, f8f19bb) stays off by default until this is done.
 
 ## Why
@@ -45,18 +45,19 @@ the game's own simplified scattering, so they don't show how a real cloud looks.
 | Path tracing | Far too slow for the game; good as an offline reference |
 | SDFGI, voxel GI, screen-space GI | Made for surfaces, not clouds kilometres across |
 
-Fit and cost here are estimates; nothing has been built or measured.
+Fit and cost here were estimates from before steps 1 and 4 were built.
 
 ## Steps
 
-1. [ ] **Gentler fade** for the bounced light, with an F7 strength (0 = today's
-   image, pixel-identical).
+1. [x] **Gentler fade:** part of step 4, not a step of its own. The bounced light there fades as
+   1 / (1 + 0.11 tau). In the march it would follow the sun's path only, and lift the same shaded parts twice.
 2. [ ] **F7 strength for the long shadows**, to blend between the 2 km march and
    the long path.
 3. [ ] **Path-traced reference:** a few offline stills with all the bounces, for
    the same cloud, sun and camera; tune steps 1 and 4 against them.
-4. [ ] **Sideways light through the grid**, spread over the bake's frames, with
-   an F7 strength. State the cost and check a running day for pops.
+4. [x] **Sideways light through the grid** (2026-12-23), spread over the bake's frames: F7 "bounced light in the
+   clouds", `--cloud-bounced-light=`, 0 (off) by default until **the user picks the strength**. 0.07 ms; no pops on a
+   running day or in fast drift. `docs/perf/2026-12-23-cloud-bounced-light/`
    Tailfin does this with a coarse second grid read once per pixel; how it works and how it
    would fit our grid without the long sun path: `docs/tailfin-update-2026-12-23.md`, item 1.
 5. [ ] **Comparison for the user:** 2 km march, long path, and long path with

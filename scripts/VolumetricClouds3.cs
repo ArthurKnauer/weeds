@@ -159,6 +159,9 @@ public sealed class VolumetricClouds3
     public const int MaxSeed = 9999;
     /// <summary>The coverage key the settings menu drives (one layer, so one value): F7 shows the same.</summary>
     public const string CoverageKey = LayerPrefix + "cloud_coverage";
+    /// <summary>The strength of the sunlight the clouds scatter onto each other, 0 = off (F7, <c>--cloud-bounced-light=</c>,
+    /// the bench; docs/perf/2026-12-23-cloud-bounced-light).</summary>
+    public const string BouncedLightKey = "bounced_light";
     /// <summary>Seed offsets fall in [0, this) metres on each axis: past the largest noise tile
     /// (the coverage noise, 68 km), so the base, coverage, detail and curl noises all land elsewhere.</summary>
     internal const float SeedRange = 100000f;

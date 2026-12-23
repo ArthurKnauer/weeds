@@ -15,6 +15,10 @@ sample_points_heightmap = "#define SAMPLE_POINTS\n#define HEIGHTMAP";
 light_cache = "#define LIGHT_CACHE_BAKE";
 raymarch_light_grid = "#define RAYMARCH\n#define LIGHT_GRID";
 raymarch_msaa_light_grid = "#define RAYMARCH\n#define MSAA\n#define LIGHT_GRID";
+raymarch_bounced = "#define RAYMARCH\n#define BOUNCED_LIGHT";
+raymarch_msaa_bounced = "#define RAYMARCH\n#define MSAA\n#define BOUNCED_LIGHT";
+raymarch_light_grid_bounced = "#define RAYMARCH\n#define LIGHT_GRID\n#define BOUNCED_LIGHT";
+raymarch_msaa_light_grid_bounced = "#define RAYMARCH\n#define MSAA\n#define LIGHT_GRID\n#define BOUNCED_LIGHT";
 
 #[compute]
 #version 450
@@ -26,6 +30,8 @@ VERSION_DEFINES
 // used while SunshineClouds3.gd's heightmap is on, lift the layers over the terrain.
 // Meadow patch (light grid): the _light_grid versions, used while light_cache is on, read the sun light past its first
 // step from the grid light_cache bakes; the plain ones carry none of it (as a runtime branch it cost 0.018 ms off).
+// Meadow patch (bounced light): the _bounced versions, used while bounced_light is above 0, add the light other parts of
+// the clouds scatter here, from the grid SunshineClouds3BouncedLight.glsl gathers.
 
 #ifdef SHADOW_MAP
 #define CLOUD_SHADOWS
@@ -522,7 +528,7 @@ float light_transmittance(vec3 p, vec3 direction, float max_distance, float laye
 	return exp(-optical_depth);
 }
 
-#ifdef LIGHT_GRID
+#if defined(LIGHT_GRID) || defined(BOUNCED_LIGHT)
 // The outer share of the light grid (of its width, on each side) over which it blends into the march.
 const float LIGHT_CACHE_FADE = 0.075;
 
@@ -598,6 +604,12 @@ layout(set = 0, binding = 17) uniform sampler2D history_b_texture;
 #ifdef LIGHT_GRID
 // Meadow patch (light grid): optical depth towards the first directional light, from its first step on.
 layout(set = 0, binding = 36) uniform sampler3D light_cache_texture;
+#endif
+#ifdef BOUNCED_LIGHT
+// Meadow patch (bounced light): SunshineClouds3BouncedLight.glsl's grid, over the light grid's box.
+layout(set = 0, binding = 43) uniform sampler3D bounced_light_texture;
+// The outer share of the grid (of its width, on each side) over which the bounced light fades out.
+const float BOUNCED_LIGHT_FADE = 0.15;
 #endif
 
 #include "atmosphere/AtmosphereHeader.glslinc"
@@ -865,6 +877,29 @@ void main() {
 			break;
 		}
 	}
+#ifdef BOUNCED_LIGHT
+	// Meadow patch (bounced light): one read for the whole pixel, where its cloud is on average. The light has been
+	// scattered so often that it goes on evenly in all directions (1 / 4 pi of the sun's). A ray that stopped early has
+	// weights of between OPAQUE_EXIT and 1 behind its distance: the middle (summing them up in the march cost 0.15 ms).
+	float distance_weight = min(light_absorption, 0.5 * (OPAQUE_EXIT + 1.0));
+	if (distance_weight > 0.0 && lights.directional_count > 0 && params.light_cache_origin.w > 0.0) {
+		vec3 p = ray_origin + ray_direction * (weighted_distance / distance_weight);
+		vec3 bounced_uvw = light_cache_uvw(p);
+		vec2 from_side = min(bounced_uvw.xy, 1.0 - bounced_uvw.xy) / BOUNCED_LIGHT_FADE;
+		vec3 to_light = lights.directional[0].xyz;
+		vec3 radiance = lights.directional[1].rgb;
+		if (params.low_sun.w > 0.0) {
+			radiance = low_sun_radiance(p, to_light, radiance);
+		}
+		if (lights.atmosphere_enabled) {
+			vec3 point = atmosphere_position(p);
+			float r = length(point);
+			radiance *= GetTransmittanceToSun(ATMOSPHERE, transmittance_texture, r, dot(point, to_light) / r);
+		}
+		direct_light += radiance * (params.bounced_light.x * light_absorption / (4.0 * PI)
+				* textureLod(bounced_light_texture, bounced_uvw, 0.0).r * smoothstep(0.0, 1.0, min(from_side.x, from_side.y)));
+	}
+#endif
 	imageStore(current_image, texel, vec4(light_absorption, direct_light));
 	imageStore(current_b_image, texel, vec4(amb_intensity.x, weighted_distance * 0.001, amb_intensity.y, 0.0));
 }
@@ -1201,16 +1236,17 @@ void main() {
 // voxel's width as the footprint (the detail noise fades out, as in Tailfin's coarse field).
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 
-layout(r16f, set = 0, binding = 37) uniform restrict writeonly image3D light_cache_image;
+// r = the optical depth, g = the extinction in the voxel (1/m), for the bounced light.
+layout(rg16f, set = 0, binding = 37) uniform restrict writeonly image3D light_cache_image;
 
 // A bake may be spread over frames: its corner and sun stay as they were at its first slab.
 layout(push_constant, std430) uniform BakeConstants {
-	vec4 corner; // xyz = the grid's lower corner, w = step growth
-	vec4 sun; // xyz = towards the light, w = path length
-	int first_slab; // workgroups along y
-	int steps;
-	int pad0;
-	int pad1;
+	vec4 corner; // 0, xyz = the grid's lower corner, w = step growth
+	vec4 sun; // 16, xyz = towards the light, w = path length
+	int first_slab; // 32, workgroups along y
+	int steps; // 36
+	int with_density; // 40, 0: g stays 0 (only the bounced light needs it)
+	int pad1; // 44
 } bake;
 
 void main() {
@@ -1248,6 +1284,12 @@ void main() {
 			step_length *= growth;
 		}
 	}
-	imageStore(light_cache_image, id, vec4(optical_depth));
+	float density = 0.0;
+	if (bake.with_density != 0) {
+		float unused_profile, unused_height, unused_coverage;
+		effector_mask = 0u;
+		density = sample_density(p, false, unused_profile, unused_height, unused_coverage);
+	}
+	imageStore(light_cache_image, id, vec4(optical_depth, density, 0.0, 0.0));
 }
 #endif

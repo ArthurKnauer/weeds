@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dargfaqdwp8j0"
+path="res://.godot/imported/SunshineClouds3BouncedLight.glsl-49aec852f6752bb229b15dddc3e95749.res"
+
+[deps]
+
+source_file="res://addons/SunshineClouds3/Compute/SunshineClouds3BouncedLight.glsl"
+dest_files=["res://.godot/imported/SunshineClouds3BouncedLight.glsl-49aec852f6752bb229b15dddc3e95749.res"]
+
+[params]
+

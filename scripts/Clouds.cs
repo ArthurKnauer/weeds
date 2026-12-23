@@ -60,6 +60,8 @@ public partial class Clouds : Node
         // After --volumetric3=, so these win: the same values the settings menu sets.
         if (CommandLine.Float("--cloud-coverage") is float coverage)
             _volumetric3.Set(VolumetricClouds3.CoverageKey, VolumetricClouds3.ClampCoverage(coverage));
+        if (CommandLine.Float("--cloud-bounced-light") is float bounced)
+            _volumetric3.Set(VolumetricClouds3.BouncedLightKey, Mathf.Max(bounced, 0f));
         if (CommandLine.Float("--cloud-seed") is float seed)
             _volumetric3.Seed = Mathf.RoundToInt(seed);
         _advance = CommandLine.Float("--cloud-time") ?? 0f;

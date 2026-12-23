@@ -59,6 +59,7 @@ public static class CommandLine
         // clouds (Clouds)
         new("--clouds", "on,none", "show the clouds in a bench, or hide them in any run (also volumetric3, off)"),
         new("--cloud-coverage", "0..1", "the clouds' coverage, as the settings menu sets it"),
+        new("--cloud-bounced-light", "0..4", "sunlight scattered from lit parts of the clouds onto shaded ones, 0 (the default) off"),
         new("--cloud-seed", "0..9999", "the clouds' pattern"),
         new("--cloud-time", "S", "start this many seconds of drift later"),
         new("--cloud-time-aligned", "", "with --cloud-time: move the field back by the drift, so only the change of shape shows"),

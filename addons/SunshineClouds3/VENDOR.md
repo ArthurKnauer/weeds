@@ -136,7 +136,7 @@ Each is marked "Meadow patch" in the code.
   clouds; the image moves by under 1 % in a few px.
 - **Light grid** (`light_cache`, off by default): the first directional
   light's sun march past its first step can come from a 256×256×64 R16F
-  world-aligned grid of optical depth, 82 km wide around the camera
+  world-aligned grid of optical depth (RG16F since the bounced light), 82 km wide around the camera
   (`LIGHT_CACHE_SPAN`). Its sun path is longer the lower the sun
   (`light_grid_path()`: `light_march_distance` under a high sun, up to
   `light_cache_distance` 16 km, `light_cache_steps` 16 growing by
@@ -156,6 +156,14 @@ Each is marked "Meadow patch" in the code.
   36, bake image binding 37, `SET_INPUT_COUNT` + 1. Measured in
   docs/perf/2026-12-21-clouds3-light-grid/ (2 km prototype) and
   docs/perf/2026-12-22-clouds3-long-sun-path/.
+- **Bounced light** (2026-12-23, `docs/perf/2026-12-23-cloud-bounced-light/`; `bounced_light`, 0 = off by default),
+  our own code after an idea of Tailfin's and Cloud Lab's: sunlight that lit parts of the clouds scatter onto shaded ones
+  near them. `Compute/SunshineClouds3BouncedLight.glsl` gathers it from the light grid into a 128x128x32 R16F grid over
+  the same box, at `bounced_light_near` and `bounced_light_far` metres; the view reads it once per pixel at the cloud's mean
+  distance (raymarch versions `..._bounced`, define `BOUNCED_LIGHT`, binding 43). The light grid is baked for it alone
+  along `light_march_distance`, whatever `light_cache` says, and is RG16F now: g = the extinction. The grids move by whole
+  voxels of the coarser one. Param `bounced_light` (592), `SET_INPUT_COUNT` + 2, `_light_grid_version()`. Off, nothing is
+  baked and the plain raymarch runs. Not with the heightmap, not in the panorama.
 - **Curvature** (2026-12-21, `docs/perf/2026-12-21-clouds3-curvature/`),
   Tailfin's paraboloid (`cloud-raymarch-shader.ts:58`): export `curvature`
   (Params `planet.w = -1`), heights `y + d²/(2 planet_radius)` from the

@@ -81,7 +81,7 @@ soft-shadow filter at quality 1 instead of the project's 3.
 without the grass and with it again; names in `GrassBench.StepNames`:
 `shadows`, `canopy`, `wind`, `fade`, `tufts`, `occlusion`, `shafts`,
 `halfscale`, `unshaded`, `anisotropy`, `transmission`, `fuzz`, `glints`, `received`, `nodiscard`,
-`flowers`, `terrain`, `shadowfilter`, `bloom`, `glow`, `ring`, `purkinje`, `torch`, `torchshadows`; `bloom` hides our bloom (scripts/Bloom.cs), `glow` Godot's, `torch` lights the torch (scripts/Torch.cs), `purkinje` the night's Purkinje shift (scripts/PurkinjeShift.cs; it runs only with the sun below 2°, so bench it with `--sun=23,6,52`) and `ring` the terrain's far ring only
+`flowers`, `terrain`, `shadowfilter`, `bloom`, `glow`, `ring`, `purkinje`, `torch`, `torchshadows`, `bounced`; `bloom` hides our bloom (scripts/Bloom.cs), `glow` Godot's, `torch` lights the torch (scripts/Torch.cs), `bounced` switches the clouds' bounced light (needs `--clouds=on`), `purkinje` the night's Purkinje shift (scripts/PurkinjeShift.cs; it runs only with the sun below 2°, so bench it with `--sun=23,6,52`) and `ring` the terrain's far ring only
 when named, as it is no part of the grass);
 `--segment-tiers=10@6,4@25,2` (segments@end m, …, segments) and
 `--tier-height=<m>` override the blades' segment tiers, `--grass-distance=<m>`

@@ -152,6 +152,15 @@ public partial class TestRunner
                 Check(offset == noted, $"{block}: {field} is at {offset}, noted {noted}");
             Check(bytes == Constant(constant), $"{block} is {bytes} bytes, {constant} says {Constant(constant)}");
         }
+        // The light grid's and the bounced light's push constants (std430, the same as std140 for their fields).
+        const string compute = "res://addons/SunshineClouds3/Compute/SunshineClouds3";
+        foreach (var (file, block, constant, fewest) in new[] { ("Raymarch.glsl", "uniform BakeConstants", "LIGHT_CACHE_BYTES", 6), ("BouncedLight.glsl", "uniform GatherConstants", "BOUNCED_LIGHT_BYTES", 2) })
+        {
+            var (fields, bytes) = BlockFields(FileAccess.GetFileAsString(compute + file), block, Constant);
+            Check(fields.Count == fewest && fields.All(f => f.Offset == f.Noted), $"{block}: an offset differs from the one noted, or a field is missing");
+            Check(bytes == Constant(constant), $"{block} is {bytes} bytes, {constant} says {Constant(constant)}");
+        }
+        Check(glsl.Contains("vec4 bounced_light; // 592") && addon.Contains("params_bytes.encode_float(592, bounced_light)"), "the bounced light's strength is written elsewhere than the shader reads it");
     }
 
     /// <summary>The fields of a GLSL block with their std140 offset (<see cref="Std140"/>) and the one its comment notes
@@ -204,9 +213,11 @@ public partial class TestRunner
     {
         // As a runtime branch the grid cost the march 0.018 ms while off: it belongs behind LIGHT_GRID.
         string raymarch = FileAccess.GetFileAsString("res://addons/SunshineClouds3/Compute/SunshineClouds3Raymarch.glsl");
-        string plain = System.Text.RegularExpressions.Regex.Replace(raymarch, @"#ifdef LIGHT_(GRID|CACHE_BAKE)\n.*?#endif\n", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+        string plain = System.Text.RegularExpressions.Regex.Replace(raymarch, @"#(ifdef (LIGHT_(GRID|CACHE_BAKE)|BOUNCED_LIGHT)|if defined\(LIGHT_GRID\) \|\| defined\(BOUNCED_LIGHT\))\n.*?#endif\n", "", System.Text.RegularExpressions.RegexOptions.Singleline);
         Check(raymarch.Contains("light_cache_texture") && raymarch.Contains("raymarch_msaa_light_grid = "), "the light grid's raymarch versions are gone");
         Check(!plain.Contains("light_cache_") && !plain.Contains("params.light_cache"), "light grid code outside LIGHT_GRID slows the default clouds");
+        Check(raymarch.Contains("bounced_light_texture") && raymarch.Contains("raymarch_msaa_bounced = ") && !plain.Contains("bounced_light_texture") && !plain.Contains("params.bounced_light"), "the bounced light belongs behind BOUNCED_LIGHT");
+        Check(VolumetricClouds3.Default(VolumetricClouds3.BouncedLightKey).AsSingle() == 0f, "the bounced light is off by default: the plain raymarch");
     }
 
     [Test("The light grid's sun path grows as the sun sinks, its corner stays on the world's voxels, and jumps rebake it")]

@@ -8,35 +8,38 @@ namespace Meadow;
 /// night; the exposure opens as the sun sinks, as an eye would, but by less than the light falls, so the picture
 /// darkens steadily into a dim, readable night (tested against the model's own light, tests/TestRunner.Exposure.cs).
 ///
-/// Two gains make it up and exactly one moves at any time: by day the camera's exposure multiplier
-/// (<see cref="Camera"/>), from the horizon down, where that stands still, the pre-exposure of the light sources
-/// (<see cref="PreExposure"/>). Twilight belongs to the pre-exposure for two reasons. Moonlight unscaled would sink
-/// below what the half-float LUTs and buffers hold. And the pre-exposure scales everything alike, while Godot 4.8's
-/// multiplier does not: it counts twice in the sky's ambient light and reflections (baked into the sky's radiance map,
-/// then applied again as <c>IBL_exposure_normalization</c>), once in lights, sky and emission, and not at all in what
-/// writes scene radiance itself (the clouds, the haze's in-scatter). Moving it changes the ground against the sky.
-/// (Until 2026-12-22 both moved in twilight: docs/visual/2026-12-22-exposure-adaptation.) Pure logic, no Node.
+/// Two gains make it up. The camera's exposure multiplier (<see cref="Camera"/>) opens by day and stands still from the
+/// horizon down; the pre-exposure of the light sources (<see cref="PreExposure"/>) opens from a low sun on. Most of
+/// it is the pre-exposure's, as moonlight unscaled would sink below what the half-float LUTs and buffers hold. Both scale
+/// the whole picture alike: Godot 4.8 counts the multiplier twice in the sky's ambient light and reflections (baked into
+/// the sky's radiance map, applied again as <c>IBL_exposure_normalization</c>) and not at all in what writes scene radiance
+/// itself (clouds, the haze's in-scatter); the sky shader and <see cref="SceneSettings.OwnRadianceExposure"/> make up for it.
+/// Until 2026-12-23 the double count lit the sky-lit meadow up to 3.2 times too much against the sky; now the picture as a
+/// whole opens further from a low sun down, so the meadow stays about as bright and the sky is brighter
+/// (docs/visual/2026-12-23-ambient-exposure). Pure logic, no Node.
 /// </summary>
 public static class DayExposure
 {
     public enum Mode { Fixed, Curve, Auto }
 
     /// <summary>The camera's exposure multiplier by day: (sun elevation in degrees, multiplier), elevation rising,
-    /// linear between, held flat outside: from the horizon down the pre-exposure takes over.</summary>
+    /// linear between, held flat outside: from the horizon down only the pre-exposure moves.</summary>
     public static readonly (float ElevationDeg, float Exposure)[] CameraTable =
     {
         (0f, 3.2f), (2f, 2.5f), (5f, 2.0f), (8f, 1.7f), (12f, 1.45f), (20f, 1.25f), (40f, 1.1f), (90f, 1.1f),
     };
 
-    /// <summary>The pre-exposure by twilight and night: (sun elevation in degrees, gain), linear in log between, held
-    /// flat outside, 1 by day. Each knot is what a sky-lit ground should show there over the light the model gives it
+    /// <summary>The pre-exposure: (sun elevation in degrees, gain), linear in log between, held flat outside, 1 under a high
+    /// sun. Below the horizon each knot is what a sky-lit ground should show there over the light the model gives it
     /// under a full moon (which stands as high as the sun is low). The close knots, −8.5° to −10°, are where the last
-    /// sunlit air sets; below it the moon's sky takes over.</summary>
+    /// sunlit air sets; below it the moon's sky takes over. Above it, a low sun: between keeping the meadow and keeping the
+    /// sky as they were with the double count, more to the meadow's side the lower the sun.</summary>
     public static readonly (float ElevationDeg, float Gain)[] PreExposureTable =
     {
-        (-13.5f, 15900f), (-13f, 15000f), (-12f, 9050f), (-11f, 5850f), (-10f, 3540f), (-9.6f, 2800f), (-9.35f, 2200f),
-        (-9.1f, 1210f), (-8.8f, 681f), (-8.5f, 478f), (-8f, 318f), (-7f, 157f), (-6f, 73.2f), (-5.5f, 43.4f),
-        (-5f, 21.2f), (-4.5f, 12.7f), (-4f, 8.31f), (-3f, 4.12f), (-2f, 2.29f), (-1f, 1.39f), (0f, 1f),
+        (-13.5f, 34200f), (-13f, 33000f), (-12f, 21300f), (-11f, 15200f), (-10f, 9910f), (-9.6f, 7840f), (-9.35f, 6160f),
+        (-9.1f, 3390f), (-8.8f, 1910f), (-8.5f, 1340f), (-8f, 890f), (-7f, 440f), (-6f, 205f), (-5.5f, 122f),
+        (-5f, 59.4f), (-4.5f, 35.6f), (-4f, 23.3f), (-3f, 11.5f), (-2f, 6.41f), (-1f, 3.61f), (0f, 2.19f), (2f, 1.72f),
+        (5.5f, 1.42f), (12f, 1.1f), (20f, 1f),
     };
 
     /// <summary>From here down <c>nightBrightness</c> counts in full.</summary>
@@ -48,8 +51,7 @@ public static class DayExposure
     /// <summary>The light sources' pre-exposure (<see cref="AtmosphereLuts.PreExposure"/>). <paramref name="nightBrightness"/>
     /// scales the night (a taste setting, 1 the default), coming in between the horizon and <see cref="NightDeg"/>.</summary>
     public static float PreExposure(float elevationDeg, float nightBrightness = 1f) =>
-        elevationDeg >= 0f ? 1f
-            : Interpolate(PreExposureTable, elevationDeg, true) * NightGain(elevationDeg, nightBrightness);
+        Interpolate(PreExposureTable, elevationDeg, true) * NightGain(elevationDeg, nightBrightness);
 
     /// <summary><paramref name="nightBrightness"/>'s share at this height: 1 by day, all of it from <see cref="NightDeg"/> down.</summary>
     internal static float NightGain(float elevationDeg, float nightBrightness) =>
@@ -72,7 +74,7 @@ public static class DayExposure
     internal const float TwilightOnGrass = 3f;
 
     /// <summary>How far the eye opens beyond the table under the stars alone.</summary>
-    public const float MaxDarkAdaptation = 20f;
+    public const float MaxDarkAdaptation = 26f;
     /// <summary>The light the table is made for over the light of the stars alone, late at night in the default air.</summary>
     internal const float DarkestRatio = 58f;
 
@@ -98,7 +100,7 @@ public static class DayExposure
         float always = TwilightOnGrass * Interpolate(SkyLuxTable, elevationDeg, true) + NightSky.StarlightLux;
         // In stops, a little less at first than near the end: the table itself already opens for the last twilight.
         float x = Mathf.Min(Mathf.Log((tableMoonLux + always) / (Mathf.Max(moonLux, 0f) + always)) / Mathf.Log(DarkestRatio), 1f);
-        return Mathf.Pow(MaxDarkAdaptation, x * (0.675f + 0.325f * x) * strength);
+        return Mathf.Pow(MaxDarkAdaptation, x * (0.78f + 0.22f * x) * strength);
     }
 
     /// <summary>The table's value at <paramref name="elevationDeg"/>, linear or log-linear between knots, flat outside.</summary>

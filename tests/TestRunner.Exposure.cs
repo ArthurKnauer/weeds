@@ -61,10 +61,10 @@ public partial class TestRunner
         return hours;
     }
 
-    /// <summary>What a white ground shows, lit by <paramref name="skyLight"/>: Godot counts the camera's multiplier
-    /// twice in the sky's ambient (see <see cref="DayExposure"/>).</summary>
+    /// <summary>What a white ground shows, lit by <paramref name="skyLight"/>: both gains once
+    /// (<see cref="SurfaceAmbientOnce"/> checks that Godot shows it so).</summary>
     private static float ShownInSkyLight(float skyLight, float elevation) =>
-        skyLight * DayExposure.PreExposure(elevation) * DayExposure.Camera(elevation) * DayExposure.Camera(elevation);
+        skyLight * DayExposure.PreExposure(elevation) * DayExposure.Camera(elevation);
 
     [Test("Exposure: from sunset the sky-lit ground only darkens, without a cliff, to a dim night (the model's light x the curve)")]
     private static void ExposureEveningFalls()
@@ -103,7 +103,7 @@ public partial class TestRunner
             DayExposure.TwilightOnGrass * DayExposure.Interpolate(DayExposure.SkyLuxTable, e, true) + SceneSettings.MoonGroundLux(moon, moonOverSun, AtmosphereLook.Default) + NightSky.StarlightLux);
     }
 
-    [Test("Dark adaptation: 1 in full moonlight, 20 under the stars, monotonic in the moonlight, off at 0 and by day")]
+    [Test("Dark adaptation: 1 in full moonlight, 26 under the stars, monotonic in the moonlight, off at 0 and by day")]
     private static void DarkAdaptationGain()
     {
         const float night = -30f, stars = NightSky.StarlightLux;
@@ -187,8 +187,8 @@ public partial class TestRunner
         Check(Mathf.IsEqualApprox(NightSky.StarlightRadiance * Purkinje.CdPerUnit(1f) * Mathf.Pi, NightSky.StarlightLux), "in the Purkinje shift's units");
     }
 
-    [Test("Exposure: monotonic, without jumps, and only one of the camera and the pre-exposure moves at a time")]
-    private static void ExposureOneAtATime()
+    [Test("Exposure: monotonic, without jumps; the camera moves by day only, the pre-exposure from a low sun down")]
+    private static void ExposureMonotonic()
     {
         float camera = float.PositiveInfinity, pre = float.PositiveInfinity;
         for (float e = -40f; e <= 90f; e += 0.1f)
@@ -199,12 +199,95 @@ public partial class TestRunner
                 Check(c <= camera + 1e-5f && p <= pre * 1.00001f, $"exposure must not rise with the sun: at {e} deg {camera} x {pre} -> {c} x {p}");
                 Check(c > camera - 0.08f && p > pre * 0.75f, $"exposure jumps at {e} deg: {camera} x {pre} -> {c} x {p}");
             }
-            Check(e >= 0f ? p == 1f : c == DayExposure.CameraTable[0].Exposure, $"camera {c} and pre-exposure {p} both at work at {e} deg");
-            Check(e < 0f || DayExposure.PreExposure(e, 2f) == 1f, "the night's brightness must not touch the day");
+            Check(e < 20f || p == 1f, $"pre-exposure {p} under a high sun ({e} deg)");
+            Check(e > 0f || c == DayExposure.CameraTable[0].Exposure, $"the camera {c} moves below the horizon ({e} deg)");
+            Check(e < 0f || DayExposure.PreExposure(e, 2f) == p, "the night's brightness must not touch the day");
             (camera, pre) = (c, p);
         }
         Check(Mathf.Abs(DayExposure.PreExposure(-20f, 2f) / DayExposure.PreExposure(-20f) - 2f) < 1e-4f, "night brightness in full by night");
         Check(Mathf.IsEqualApprox(DayExposure.Elevation(SunAt(30f)), 30f), "elevation of a direction");
+    }
+
+    [Test("Camera exposure: a surface's sky light and reflections count it once, and match the far ground's light")]
+    private async Task SurfaceAmbientOnce()
+    {
+        // Godot 4.8 counts the multiplier twice; the sky shader divides one out (camera_exposure). Rendered: a white matt
+        // floor and a metal one under the scene's own sky, in a world without lights, tonemap linear, read as half floats.
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        AddChild(main);
+        try
+        {
+            var settings = main.GetNode<SceneSettings>("SceneSettings");
+            var sky = (ShaderMaterial)main.GetNode<WorldEnvironment>("WorldEnvironment").Environment.Sky.SkyMaterial;
+            (settings.SunMonth, settings.SunLatitude, settings.Exposure) = (6f, 52f, DayExposure.Mode.Fixed);
+            foreach (float hours in new[] { 13f, 20.5f, 23f })
+            {
+                settings.SunHours = hours;
+                float mattAtOne = 0f, metalAtOne = 0f;
+                foreach (float m in new[] { 1f, 2f, 3.2f })
+                {
+                    settings.FixedExposure = m;
+                    settings.SunHours = hours; // applies it
+                    for (int i = 0; i < 8; i++)
+                        await NextFrame();
+                    Check(Mathf.IsEqualApprox(SceneSettings.CameraExposure, m), $"camera_exposure {SceneSettings.CameraExposure}, the camera has {m}");
+                    float matt = await FloorUnderSky(sky, m, 0f), metal = await FloorUnderSky(sky, m, 1f);
+                    float far = Atmosphere.Luminance(AtmosphereLuts.SkyLight!.Value.GroundIrradiance / Mathf.Pi) * m;
+                    GD.Print($"    {hours} h, multiplier {m}: matt floor {matt:0.00000}, far ground {far:0.00000}, metal {metal:0.00000}");
+                    if (m == 1f)
+                        (mattAtOne, metalAtOne) = (matt, metal);
+                    Check(matt > 1e-5f && Mathf.Abs(matt / mattAtOne / m - 1f) < 0.02f, $"ambient at {hours} h: {mattAtOne} -> {matt} for a multiplier of {m}");
+                    Check(metal > 1e-5f && Mathf.Abs(metal / metalAtOne / m - 1f) < 0.02f, $"reflections at {hours} h: {metalAtOne} -> {metal} for a multiplier of {m}");
+                    // By night the last twilight is a thin band on the horizon, which Godot's blurred radiance map spreads: +20 % at 23 h.
+                    Check(Mathf.Abs(matt / far - 1f) < (hours > 22f ? 0.25f : 0.1f), $"near and far ground differ at {hours} h, multiplier {m}: {matt} vs {far}");
+                }
+            }
+        }
+        finally
+        {
+            RemoveChild(main);
+            main.Free();
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+    }
+
+    /// <summary>The luminance of a white floor (matt, or metal at <paramref name="metallic"/> 1) seen from above in a
+    /// world of its own with nothing but <paramref name="skyMaterial"/>, at a camera multiplier.</summary>
+    private async Task<float> FloorUnderSky(ShaderMaterial skyMaterial, float multiplier, float metallic)
+    {
+        var viewport = new SubViewport
+        {
+            OwnWorld3D = true, Size = new Vector2I(64, 64), UseHdr2D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+        };
+        using var environment = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = skyMaterial, ProcessMode = Sky.ProcessModeEnum.Quality },
+            AmbientLightSource = Godot.Environment.AmbientSource.Sky, ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
+            TonemapMode = Godot.Environment.ToneMapper.Linear,
+        };
+        viewport.AddChild(new WorldEnvironment { Environment = environment, CameraAttributes = new CameraAttributesPractical { ExposureMultiplier = multiplier } });
+        viewport.AddChild(new MeshInstance3D
+        {
+            Mesh = new PlaneMesh { Size = new Vector2(100f, 100f) },
+            // Godot fades reflections where the ambient light is dim, by its absolute value: off, to see the map itself.
+            MaterialOverride = new StandardMaterial3D { DisableSpecularOcclusion = true, AlbedoColor = Colors.White, Roughness = metallic > 0f ? 0.3f : 1f, Metallic = metallic, MetallicSpecular = metallic },
+        });
+        viewport.AddChild(new Camera3D { Position = new Vector3(0f, 5f, 0f), RotationDegrees = new Vector3(-90f, 0f, 0f), Current = true });
+        AddChild(viewport);
+        try
+        {
+            for (int i = 0; i < 6; i++)
+                await NextFrame();
+            using Image image = viewport.GetTexture().GetImage();
+            Check(image.GetFormat() is Image.Format.Rgbah or Image.Format.Rgbh, $"not an HDR image: {image.GetFormat()}");
+            Color c = image.GetPixel(32, 32);
+            return Atmosphere.Luminance(new Vector3(c.R, c.G, c.B));
+        }
+        finally
+        {
+            RemoveChild(viewport);
+            viewport.Free();
+        }
     }
 
     [Test("Clouds and haze: the camera's exposure in full at 1, none at 0, in stops between; both read the one value")]

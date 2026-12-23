@@ -154,7 +154,7 @@ public partial class SceneSettings : Node
     /// <summary>The dark adaptation's gain now, a part of <see cref="AtmosphereLuts.PreExposure"/>.</summary>
     private float _darkGain = 1f;
     /// <summary>How much the night's exposure opens as the moonlight goes (<see cref="DayExposure.DarkAdaptation"/>): 0 not at all,
-    /// 1 up to 20 times under the stars alone. `-- --dark-adaptation=0..1`, F7.</summary>
+    /// 1 up to 26 times under the stars alone. `-- --dark-adaptation=0..1`, F7.</summary>
     [Export(PropertyHint.Range, "0,1,0.01")] public float DarkAdaptation { get => _darkAdaptation; set { _darkAdaptation = Mathf.Clamp(value, 0f, 1f); ApplySun(); } }
     private float _darkAdaptation = 1f;
     /// <summary>The starlight and airglow on the ground, times the physical <see cref="NightSky.StarlightLux"/> (0 none).
@@ -169,6 +169,13 @@ public partial class SceneSettings : Node
     /// <summary>The gain the clouds' resolve and the haze apply themselves (<c>own_radiance_exposure</c>).</summary>
     public static float OwnRadianceExposure { get; private set; } = 1f;
     private static readonly StringName OwnRadianceExposureGlobal = "own_radiance_exposure";
+    /// <summary>The camera's exposure multiplier in effect. The sky divides it out of the radiance map it gives Godot
+    /// (<c>camera_exposure</c>, sky.gdshader), which would otherwise count it twice in the ambient light and reflections.</summary>
+    public static float CameraExposure { get; private set; } = 1f;
+    private static readonly StringName CameraExposureGlobal = "camera_exposure";
+    /// <summary>The multiplier Godot renders with: the camera's own attributes (<see cref="ShaftDebug"/>'s) win over the world's.</summary>
+    private float ActiveMultiplier() =>
+        Mathf.Max((GetViewport().GetCamera3D()?.Attributes ?? WorldEnvironment.CameraAttributes)?.ExposureMultiplier ?? 1f, 1e-3f);
     /// <summary><paramref name="amount"/> of <paramref name="multiplier"/>, in stops: 1 at 0, all of it at 1.</summary>
     public static float OwnRadianceExposureOf(float multiplier, float amount) => amount <= 0f ? 1f : amount >= 1f ? multiplier : Mathf.Pow(multiplier, amount);
     /// <summary>The eye adapts to what the view shows, within <see cref="AdaptationRange"/> stops of the day's curve
@@ -395,7 +402,7 @@ public partial class SceneSettings : Node
     {
         bool shadingView = GetViewport().GetCamera3D()?.Environment != null;
         _frames++;
-        if (shadingView != _shadingView || _frames == Meadow.EyeAdaptation.WarmUpFrames)
+        if (shadingView != _shadingView || _frames == Meadow.EyeAdaptation.WarmUpFrames || ActiveMultiplier() != CameraExposure)
         {
             _shadingView = shadingView;
             ApplySun();
@@ -491,7 +498,11 @@ public partial class SceneSettings : Node
         if (Luts == null)
             return;
         ApplyExposure(sun);
-        OwnRadianceExposure = OwnRadianceExposureOf(WorldEnvironment.CameraAttributes?.ExposureMultiplier ?? 1f, _cloudHazeExposure);
+        CameraExposure = ActiveMultiplier();
+        // Only on a change: the sky shader reads it, so setting it redraws the sky's radiance map.
+        if (ShaderGlobals.Get(CameraExposureGlobal).AsSingle() != CameraExposure)
+            ShaderGlobals.Publish(CameraExposureGlobal, CameraExposure);
+        OwnRadianceExposure = OwnRadianceExposureOf(CameraExposure, _cloudHazeExposure);
         ShaderGlobals.Publish(OwnRadianceExposureGlobal, OwnRadianceExposure);
         AtmosphereLook look = _air.Current;
         Luts.Air = AtmosphereParams.FromLook(look);

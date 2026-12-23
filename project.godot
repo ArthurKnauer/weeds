@@ -120,6 +120,10 @@ own_radiance_exposure={
 "type": "float",
 "value": 1.0
 }
+camera_exposure={
+"type": "float",
+"value": 1.0
+}
 atmo_starlight={
 "type": "vec3",
 "value": Vector3(0, 0, 0)

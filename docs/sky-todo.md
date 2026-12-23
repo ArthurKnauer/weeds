@@ -189,14 +189,16 @@ against today's look, unit tests where there is logic.
   moonlit meadow; `--night-brightness=`, F7. Found: Godot 4.8 counts the camera's multiplier twice in the sky's
   ambient, and the clouds and the haze's in-scatter not at all (at sunset the clouds are 3.2x too dark against the
   sky). The clouds and haze fixed 2026-12-23 (docs/visual/2026-12-22-exposure-controls, `--cloud-haze-exposure=`, F7);
-  the double ambient left as is.*
+  the double ambient fixed 2026-12-23 (docs/visual/2026-12-23-ambient-exposure): the sky shader divides one multiplier out
+  of the radiance map, and the pre-exposure opens further from a low sun down, so the meadow stays about as bright and the
+  evening and night sky is brighter.*
 - [x] **Eye adaptation** *Done 2026-12-22 (same folder): Godot's auto exposure within ±0.6 stops of the day curve
   (`EyeAdaptation`), 0.01 ms; off in benches, screenshots and tests (`--eye-adaptation=on`), Esc menu and F7.
   Limits: its key is set for 1080 lines (Godot's metering skips part of the picture at other sizes).*
 - [x] **Milky Way** *Done 2026-12-22 (docs/visual/2026-12-22-milky-way): NASA's Deep Star Maps scaled to the
   Pioneer 10/11 photometry (20.35 mag/arcsec² in Sagittarius), the catalogue's stars cut out, 0 ms by day, ≤ 0.015 ms
   at night. Visible on moonless nights since the dark adaptation (next item).*
-- [x] **Moonless nights** *Done 2026-12-23 (docs/visual/2026-12-22-exposure-controls): the pre-exposure opens up to 20x as
+- [x] **Moonless nights** *Done 2026-12-23 (docs/visual/2026-12-22-exposure-controls): the pre-exposure opens up to 26x (20x until the ambient fix) as
   the moonlight goes, 0.8 millilux of starlight on the ground; `--dark-adaptation=`, `--starlight=`, F7; a full moon's
   night keeps its exposure. The moon's age: `--moon=` and F7 (Sky, Sun position).*
   *Idea (2026-12-22, not built): when the moon's ground irradiance beats the sun's, dispatch the
@@ -282,7 +284,9 @@ against today's look, unit tests where there is logic.
      invisible); the addon's reflection clouds are unused. Horizon check 2026-12-23, eye height to 1500 m, noon to
      moonless (docs/visual/2026-12-23-haze-check/): fixed a black band past 32 km under a full moon and a step there at
      low sun. Left, not the haze: the ground past the ring (2.4 km) is too dark at dusk and on moonless nights, as
-     Godot counts the camera's exposure twice in the ambient light on the ring.* The addon's skybox/reflection clouds,
+     Godot counts the camera's exposure twice in the ambient light on the ring. (Fixed the same day,
+     docs/visual/2026-12-23-ambient-exposure; what is left there is direct light: the ring takes 0.7 to 0.9 of the
+     plane's under a high sun or a full moon.)* The addon's skybox/reflection clouds,
      the motes and the fade ball still use Godot's fog: move them onto
      `haze_of()` so nothing pops out of the haze. Done when: a horizon
      pose shows no object with a different haze.

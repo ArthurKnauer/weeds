@@ -26,12 +26,13 @@ public static class EyeAdaptation
 
     /// <summary>What a level view across the meadow meters: (sun elevation in degrees, mean of the pixels' largest
     /// channel after the day's exposure), log-linear between. Measured in June at 1920x1080
-    /// (docs/visual/2026-12-22-exposure-adaptation). The size matters: Godot averages in steps of 8 rounding down and
+    /// (docs/visual/2026-12-22-exposure-adaptation; from 13.5° down again with the opened low sun and night,
+    /// docs/visual/2026-12-23-ambient-exposure). The size matters: Godot averages in steps of 8 rounding down and
     /// so leaves out the bottom and right edge: at 1080 lines 5 %, at 1440 29 %, at 900 (`--windowed`) 43 %, where a
     /// level view meters mostly sky and shows up to the whole range darker by day.</summary>
     public static readonly (float ElevationDeg, float Mean)[] KeyTable =
     {
-        (-13.5f, 0.024f), (-7.3f, 0.026f), (-2f, 0.03f), (5.5f, 0.16f), (33f, 0.41f), (61f, 0.35f),
+        (-13.5f, 0.046f), (-7.3f, 0.0624f), (-2f, 0.068f), (5.5f, 0.219f), (13.5f, 0.224f), (33f, 0.41f), (61f, 0.35f),
     };
 
     /// <summary>How much more the same view meters once the clouds and the haze take the camera's exposure

@@ -22,6 +22,8 @@ global uniform vec3 atmo_starlight; // the moonless night sky's light on the sce
 global uniform vec3 atmo_ground_radiance; // the meadow lit by the model's sun and sky (AtmosphereSkyLight.GroundRadiance)
 global uniform vec3 atmo_ground_sun; // the sun's light on the flat ground per unit albedo (colour × energy × cos)
 global uniform vec3 atmo_ground_sky;  // the sky's light on it per unit albedo (irradiance / π)
+// The camera's exposure multiplier (SceneSettings.CameraExposure).
+global uniform float camera_exposure;
 #include "res://shaders/aerial.gdshaderinc"
 #include "res://shaders/world.gdshaderinc"
 #include "res://shaders/meadow.gdshaderinc"
@@ -224,7 +226,10 @@ vec3 physical_sky(vec3 dir, float pixel_angle, vec3 camera) {
 	if (AT_CUBEMAP_PASS) {
 		// The radiance cubemap (Godot's ambient and reflections): no sun disk (the light is the
 		// sun), and below the horizon the meadow lit by the model's sun and sky.
-		col = mix(sky + atmo_starlight, atmo_ground_radiance, smoothstep(0.0, -0.06, dir.y));
+		// Godot 4.8 bakes the camera's exposure into this map and multiplies by it again where a surface reads the map
+		// (IBL_exposure_normalization): divide it out here, so ambient and reflections count it once, as lights,
+		// sky and emission do (tested: "Camera exposure" in tests/TestRunner.Exposure.cs).
+		col = mix(sky + atmo_starlight, atmo_ground_radiance, smoothstep(0.0, -0.06, dir.y)) / camera_exposure;
 	}
 	return col;
 }

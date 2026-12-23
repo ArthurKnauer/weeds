@@ -7,6 +7,12 @@ one), commit the finished previous work first, then start the new task.
 Iterations on the same task stay uncommitted until the task changes or a
 commit is asked for. Never push: the user does that.
 
+## Subagents: fresh, with a short brief
+
+Start subagents without the conversation's history: give them the task, the
+files to read and the rules that matter. Copy the whole conversation (a fork)
+only when the task really needs it.
+
 ## Performance changes: measure before and after
 
 **The target is the RX 6800 (Linux, Vulkan), nothing else.**

@@ -134,6 +134,16 @@ public partial class TestRunner
         main.Free();
     }
 
+    [Test("Bloom: ours alone, round, with the tight ring; Godot's glow off")]
+    private static void BloomDefaults()
+    {
+        Node main = GD.Load<PackedScene>("res://scenes/main.tscn").Instantiate();
+        var bloom = main.GetNode<Bloom>("Player/Head/Camera3D/Bloom");
+        Check(bloom.Visible && bloom.Spread == 1f && bloom.Tight > 1f, $"on, round, small sizes weighed up: {bloom.Spread}, {bloom.Tight}");
+        Check(!main.GetNode<WorldEnvironment>("WorldEnvironment").Environment.GlowEnabled, "Godot's glow must be off");
+        main.Free();
+    }
+
     [Test("Purkinje: dim colours turn the rods' blue; white keeps its luminance; gold moonlight is no longer gold")]
     private static void PurkinjeColour()
     {

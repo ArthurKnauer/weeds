@@ -59,7 +59,6 @@ sky = SubResource("Sky_main")
 ambient_light_source = 3
 reflected_light_source = 2
 tonemap_mode = 4
-glow_enabled = true
 glow_hdr_threshold = 1.2
 fog_enabled = true
 fog_light_color = Color(0.86, 0.76, 0.62, 1)

@@ -392,7 +392,7 @@
           "title": "Sun position",
           "rows": [
             { "label": "time of day (h, solar)", "path": "SceneSettings:SunHours", "tooltip": "local solar time (12: the sun due south, or north in the south)" },
-            { "label": "day length", "path": "SceneSettings:DayLength", "tooltip": "real time per 24 h of the time of day, 0.5 min to 24 h (logarithmic); at the left end it stops (the default). Typed in minutes: 0 stops, 1440 is 24 h; T stops sun, moon and stars too" },
+            { "label": "day length", "path": "SceneSettings:DayLength", "tooltip": "real time per 24 h of the time of day, 0.5 min to 24 h (logarithmic); at the left end it stops (the default). Typed in minutes: 0 stops, 1440 is 24 h; Ctrl+T stops sun, moon and stars too" },
             { "label": "month (0: Jan 1, 12: Dec 24)", "path": "SceneSettings:SunMonth", "tooltip": "0 is January 1st, 12 December 24th, linear in between" },
             { "label": "moon age (days, 0 new, 14.8 full)", "path": "SceneSettings:MoonAge", "tooltip": "days since the new moon: 7.4 first quarter (evening), 14.8 full (all night, the default), 22.1 last quarter (morning), 29.5 new again; without a moon the night has starlight and the Milky Way" },
             { "label": "latitude (°, N +, S −)", "path": "SceneSettings:SunLatitude", "tooltip": "degrees, 52 is 52 N, -52 is 52 S" },
@@ -558,17 +558,18 @@
           ]
         },
         {
-          "title": "Our bloom (wider across than down)",
+          "title": "Our bloom",
           "rows": [
             { "label": "on", "path": "Player/Head/Camera3D/Bloom:visible" },
             { "label": "intensity", "path": "Player/Head/Camera3D/Bloom:Intensity", "min": 0, "max": 4, "step": 0.01, "tooltip": "share of the light above the threshold that glows; the threshold is Godot's glow's, 'glows above (HDR)' below" },
             { "label": "knee", "path": "Player/Head/Camera3D/Bloom:Knee", "min": 0, "max": 4, "step": 0.01, "tooltip": "how softly the glow sets in around the threshold" },
             { "label": "brightness cap", "path": "Player/Head/Camera3D/Bloom:MaxBrightness", "min": 1, "max": 100, "step": 0.5, "tooltip": "the brightest a pixel glows with; keeps the sun from flooding the picture" },
-            { "label": "sideways spread (x)", "path": "Player/Head/Camera3D/Bloom:Spread", "min": 1, "max": 6, "step": 0.05, "tooltip": "how many times wider across than up and down; 1: round" }
+            { "label": "sideways spread (x)", "path": "Player/Head/Camera3D/Bloom:Spread", "min": 1, "max": 6, "step": 0.05, "tooltip": "how many times wider across than up and down; 1: round" },
+            { "label": "tight ring (x)", "path": "Player/Head/Camera3D/Bloom:Tight", "min": 0, "max": 8, "step": 0.05, "tooltip": "weight of the three smallest sizes: the bright ring close around the sun, moon and glints; 1: all sizes the same" }
           ]
         },
         {
-          "title": "Godot's glow (round, on top of our bloom)",
+          "title": "Godot's glow (off by default; on top of our bloom)",
           "rows": [
             { "label": "on", "path": "WorldEnvironment:environment:glow_enabled" },
             { "label": "intensity", "path": "WorldEnvironment:environment:glow_intensity", "min": 0, "max": 4, "step": 0.01 },

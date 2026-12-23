@@ -104,13 +104,14 @@ public sealed class GrassBench
     private readonly GrassField _grass;
     private readonly GpuCostProbe _probe;
 
-    private readonly bool _shaftsOn;
+    private readonly bool _shaftsOn, _glowOn;
 
-    private GrassBench(GrassField grass, GpuCostProbe probe, bool shaftsOn)
+    private GrassBench(GrassField grass, GpuCostProbe probe, bool shaftsOn, bool glowOn)
     {
         _grass = grass;
         _probe = probe;
         _shaftsOn = shaftsOn;
+        _glowOn = glowOn;
     }
 
     /// <summary>The bench `--bench=SECONDS` asks for, or null without (or with a bad) flag.</summary>
@@ -128,7 +129,7 @@ public sealed class GrassBench
         var features = new List<GpuCostProbe.Feature> { GpuCostFeatures.Hide("Grass", grass) };
         string[]? only = StepFilter();
         if (only == null && CommandLine.Has("--bench-quick"))
-            return new GrassBench(grass, Probe(features, seconds), false);
+            return new GrassBench(grass, Probe(features, seconds), false, false);
         // Every step with its --bench-steps name, filtered below.
         var steps = new List<(string Step, GpuCostProbe.Feature Feature)>
         {
@@ -155,9 +156,10 @@ public sealed class GrassBench
         // Not a grass feature: only when named (`--bench-steps=bloom`).
         if (only != null && bloom != null)
             steps.Add(("bloom", GpuCostFeatures.Hide(BloomName, bloom)));
-        // Godot's glow, beside our bloom.
+        // Godot's glow beside our bloom, switched the other way (off by default).
+        bool glowOn = grass.GetWorld3D()?.Environment?.GlowEnabled ?? false;
         if (only != null && grass.GetWorld3D()?.Environment is { } environment)
-            steps.Add(("glow", new GpuCostProbe.Feature(GlowName, () => environment.GlowEnabled = false, () => environment.GlowEnabled = true)));
+            steps.Add(("glow", new GpuCostProbe.Feature(GlowName, () => environment.GlowEnabled = !glowOn, () => environment.GlowEnabled = glowOn)));
         // The terrain's coarse far ring (Terrain.CreateRingMesh), only when named (`--bench-steps=ring`).
         // Found when the step starts: the terrain may add it after the bench is made.
         if (only != null)
@@ -234,7 +236,7 @@ public sealed class GrassBench
                 () => { if (Settings() is { } s) s.EyeAdaptation = false; })));
         }
         features.AddRange(steps.Where(s => only == null || only.Contains(s.Step)).Select(s => s.Feature));
-        return new GrassBench(grass, Probe(features, seconds), shaftsOn);
+        return new GrassBench(grass, Probe(features, seconds), shaftsOn, glowOn);
     }
 
     /// <summary>The steps `--bench-steps=a,b` names (unknown ones warned about and left out), or null without the flag.</summary>
@@ -337,7 +339,7 @@ public sealed class GrassBench
         else if (!_probe.Running && _probe.Results.Count > 0)
         {
             GameTime.Frozen = false;
-            var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage, _shaftsOn, _computeMs, _hzbMs);
+            var (text, withinBudget) = Text(_probe, _grass, _grass.NearFadeCoverage, _shaftsOn, _glowOn, _computeMs, _hzbMs);
             text += SkyText(_probe, _airMs, _skyViewMs, _aerialMs);
             GD.Print(text);
             return withinBudget ? 0 : 1;
@@ -345,7 +347,7 @@ public sealed class GrassBench
         return null;
     }
 
-    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, GrassField grass, bool coverage, bool shaftsOn, List<double> computeMs, List<double> hzbMs)
+    private static (string Text, bool WithinBudget) Text(GpuCostProbe bench, GrassField grass, bool coverage, bool shaftsOn, bool glowOn, List<double> computeMs, List<double> hzbMs)
     {
         var inv = CultureInfo.InvariantCulture;
         IReadOnlyList<double> m = bench.StepMedians;
@@ -384,7 +386,8 @@ public sealed class GrassBench
         if (bench.Results.FirstOrDefault(r => r.Name == BloomName) is { } bloomCost)
             text += string.Format(inv, "\nbloom (not part of the grass cost): {0:0.000} (frame without it {1:0.000})", bloomCost.CostMs, bench.BaselineMs - bloomCost.CostMs);
         if (bench.Results.FirstOrDefault(r => r.Name == GlowName) is { } glowCost)
-            text += string.Format(inv, "\nGodot's glow (not part of the grass cost): {0:0.000} (frame without it {1:0.000})", glowCost.CostMs, bench.BaselineMs - glowCost.CostMs);
+            text += string.Format(inv, "\nGodot's glow (not part of the grass cost): {0:0.000} (frame {1} it {2:0.000})",
+                glowOn ? glowCost.CostMs : -glowCost.CostMs, glowOn ? "without" : "with", bench.BaselineMs - glowCost.CostMs);
         foreach (string name in new[] { TorchName, TorchShadowsName })
             if (bench.Results.FirstOrDefault(r => r.Name == name) is { } torch)
                 text += string.Format(inv, "\n{0} (not part of the grass cost): {1:0.000} (frame with it {2:0.000})", name, -torch.CostMs, bench.BaselineMs - torch.CostMs);

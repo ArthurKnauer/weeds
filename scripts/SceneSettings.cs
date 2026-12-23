@@ -448,7 +448,7 @@ public partial class SceneSettings : Node
             _shadingView = shadingView;
             ApplySun();
         }
-        // The day runs on the scaled step: DayStopped (T) stops it alone, GameTime.Frozen with everything else. ApplySun below or here, once.
+        // The day runs on the scaled step: DayStopped (Ctrl+T) stops it alone, GameTime.Frozen with everything else. ApplySun below or here, once.
         bool sunMoved = false;
         if (_dayLength > 0f && !DayStopped && !DayHeld)
         {

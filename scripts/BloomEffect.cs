@@ -9,7 +9,7 @@ namespace Meadow;
 /// pass, last in the camera's list (after the motion blur, as Godot's glow was), on the HDR
 /// image before tonemapping. <c>shaders/bloom_prefilter.glsl</c> keeps what is brighter than
 /// the threshold at half resolution; <c>bloom_down.glsl</c> halves it <see cref="Levels"/> − 1
-/// times; <c>bloom_up.glsl</c> adds the levels back up, each blurred wider across than down;
+/// times; <c>bloom_up.glsl</c> adds the levels back up, each weighed and blurred (round, or wider across);
 /// <c>bloom_composite.glsl</c> adds the sum to the image (a raster pass, as in
 /// <see cref="SunShaftsEffect"/>: with MSAA the resolved image is only a colour attachment).
 ///
@@ -20,12 +20,14 @@ public partial class BloomEffect : CompositorEffect
 {
     /// <summary>Levels from half resolution down: the last is 1/64 of the image's width.</summary>
     public const int Levels = 6;
+    /// <summary>The levels <see cref="Bloom.Tight"/> weighs, from the finest: their glow stays within some 20 pixels.</summary>
+    public const int TightLevels = 3;
     private const int Group = 8;
     private static readonly StringName Context = "bloom", RenderBuffers = "render_buffers", ColorName = "color";
     private static readonly StringName[] DownNames = Names("down", Levels), UpNames = Names("up", Levels - 1);
 
     /// <summary>One frame's bloom, as <see cref="Bloom"/> sets it.</summary>
-    public readonly record struct Frame(float Threshold, float Knee, float Clamp, float Intensity, float Spread);
+    public readonly record struct Frame(float Threshold, float Knee, float Clamp, float Intensity, float Spread, float Tight);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct PrefilterPush
@@ -44,7 +46,7 @@ public partial class BloomEffect : CompositorEffect
     private struct UpPush
     {
         public Vector2 InvCoarseSize;
-        public float Spread, Pad;
+        public float Spread, Weight;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -206,10 +208,10 @@ public partial class BloomEffect : CompositorEffect
         for (int i = 0; i + 1 < Levels; i++)
         {
             Vector2I coarse = _levelSizes[i + 1];
-            Write(_upPushes[i], new UpPush { InvCoarseSize = new Vector2(1f / coarse.X, 1f / coarse.Y), Spread = frame.Spread });
+            Write(_upPushes[i], new UpPush { InvCoarseSize = new Vector2(1f / coarse.X, 1f / coarse.Y), Spread = frame.Spread, Weight = i < TightLevels ? frame.Tight : 1f });
         }
         // The up chain sums every level: divided by their number, the intensity is the share of
-        // a bright texel's excess that glows.
+        // a bright texel's excess that glows (at Tight 1; more or less with the small levels' weight).
         Write(_compositePush, new CompositePush { InvSize = new Vector2(1f / size.X, 1f / size.Y), Intensity = frame.Intensity / Levels });
 
         int views = (int)buffers.GetViewCount();

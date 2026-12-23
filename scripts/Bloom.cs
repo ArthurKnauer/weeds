@@ -3,11 +3,10 @@ using Godot;
 namespace Meadow;
 
 /// <summary>
-/// Bloom: what is brighter than the threshold glows, spreading <see cref="Spread"/> times
-/// farther sideways than up and down (an anamorphic look: the eyes, sun glints and the sun
-/// streak across). A compositor effect on the camera (<see cref="BloomEffect"/>), last after
-/// the motion blur, on the HDR image before tonemapping. It came to replace Godot's glow; since
-/// 2026-12-23 that is on again beside it, at the user's wish (F7, Glow). The threshold is still the Environment's <c>glow_hdr_threshold</c>, which
+/// Bloom: what is brighter than the threshold glows, evenly to all sides (<see cref="Spread"/> stretches it sideways,
+/// for an anamorphic look), with a tight ring close around it (<see cref="Tight"/>). A compositor effect on the camera
+/// (<see cref="BloomEffect"/>), last after the motion blur, on the HDR image before tonemapping. It replaces Godot's glow,
+/// which F7 can still switch on beside it. The threshold is the Environment's <c>glow_hdr_threshold</c>, which
 /// the motion blur tames highlights by too (<see cref="MotionBlur.GlowThreshold"/>). Off in the
 /// shading views (their own environment shows values as they are). Hide the node to switch it off.
 /// </summary>
@@ -15,13 +14,15 @@ public partial class Bloom : Node3D
 {
     [Export] public Camera3D Camera { get; set; } = null!;
     /// <summary>Share of a bright pixel's excess over the threshold that glows around it.</summary>
-    [Export(PropertyHint.Range, "0,4,0.01")] public float Intensity { get; set; } = 0.5f;
+    [Export(PropertyHint.Range, "0,4,0.01")] public float Intensity { get; set; } = 0.7f;
     /// <summary>How far below (and above) the threshold the glow fades in, in luminance.</summary>
     [Export(PropertyHint.Range, "0,4,0.01")] public float Knee { get; set; } = 0.5f;
     /// <summary>Brightest a pixel blooms with, so the sun disc doesn't flood the screen.</summary>
     [Export(PropertyHint.Range, "1,100,0.5")] public float MaxBrightness { get; set; } = 20f;
     /// <summary>How many times wider the glow reaches across than up and down (1: round).</summary>
-    [Export(PropertyHint.Range, "1,6,0.05")] public float Spread { get; set; } = 2.5f;
+    [Export(PropertyHint.Range, "1,6,0.05")] public float Spread { get; set; } = 1f;
+    /// <summary>Weight of the small sizes (<see cref="BloomEffect.TightLevels"/>) against the wide ones: the bright ring close around the sun, moon and glints.</summary>
+    [Export(PropertyHint.Range, "0,8,0.05")] public float Tight { get; set; } = 2f;
 
     private BloomEffect? _effect;
 
@@ -64,6 +65,6 @@ public partial class Bloom : Node3D
         if (_effect.Enabled != enabled)
             _effect.Enabled = enabled;
         if (enabled)
-            _effect.SetFrame(new BloomEffect.Frame(environment!.GlowHdrThreshold, Knee, MaxBrightness, Intensity, Spread));
+            _effect.SetFrame(new BloomEffect.Frame(environment!.GlowHdrThreshold, Knee, MaxBrightness, Intensity, Spread, Tight));
     }
 }

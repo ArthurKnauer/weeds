@@ -5,7 +5,7 @@
 When a new prompt starts a different task (not an iteration on the previous
 one), commit the finished previous work first, then start the new task.
 Iterations on the same task stay uncommitted until the task changes or a
-commit is asked for. Don't push unless asked.
+commit is asked for. Never push: the user does that.
 
 ## Performance changes: measure before and after
 

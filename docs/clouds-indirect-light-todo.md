@@ -57,6 +57,8 @@ Fit and cost here are estimates; nothing has been built or measured.
    the same cloud, sun and camera; tune steps 1 and 4 against them.
 4. [ ] **Sideways light through the grid**, spread over the bake's frames, with
    an F7 strength. State the cost and check a running day for pops.
+   Tailfin does this with a coarse second grid read once per pixel; how it works and how it
+   would fit our grid without the long sun path: `docs/tailfin-update-2026-12-23.md`, item 1.
 5. [ ] **Comparison for the user:** 2 km march, long path, and long path with
    the fill light, at low-sun poses and noon. The long path becomes the default
    only if the user prefers it.

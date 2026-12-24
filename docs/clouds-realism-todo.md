@@ -1,6 +1,6 @@
 # Realistic clouds: reference image and cauliflower detail
 
-Agreed with the user on 2026-12-23. **Nothing here is started; the user gives the go.** The index is
+Agreed with the user on 2026-12-23. **Started 2026-12-24 with step 2.1; the rest is open.** The index is
 `docs/tasks-2026-12-23.md` (section G); the older light notes are in `docs/clouds-indirect-light-todo.md`.
 
 Goal: large cumulus with crisp, cauliflower-like detail down to metres, and lighting we can check against a
@@ -30,8 +30,8 @@ the reference exists.
 - The "octave warp" (2026-12-23, `docs/visual/2026-12-23-cloud-shapes/`) is our code after an idea of Tailfin's: each
   size of noise bends the next, plus a finer layer near the camera (lumps of about 40 m). On by default. It was added
   for "finer, frayed edges" and listed in `docs/sky-todo.md`.
-- So round cells are in the texture already. That warp, curl and a soft density edge are what hides them is a **guess**;
-  step 2.1 tests it before a new texture is made.
+- So round cells are in the texture already. **Tested in step 2.1:** the soft density edge hides them, not the warp;
+  the curl is already 0 by default.
 
 **Both looks are real.** Fresh, growing cumulus has crisp, bulging tops, small fair-weather ones too; dissolving cumulus
 is frayed and wispy. The user sees the wispy kind day to day and likes it. It **stays**: cauliflower is an addition that
@@ -76,12 +76,22 @@ For the shapes, photos of real clouds are the judge.
 In the density, not as post-processing: then each bump gets its own light and shadow and the outline turns lumpy too. A
 pattern on the finished picture has no depth and would slide over the clouds.
 
-- [ ] 2.1 **Look at what we have:** one nearby cumulus with octave warp and curl off, a sharper density edge and short
-  steps. How much cauliflower is already in the noise?
-- [ ] 2.2 **Texture:** a 3D one that tiles, round bulges with sharp creases, smaller ones on the big ones, slightly
-  swirled. Made by our own script in `tools/`, listed in `docs/licences.md`.
-- [ ] 2.3 **Prototype, cost ignored:** the texture pushes the surface outwards. Two sizes, about 150 m and 30 m, at
-  unrelated scales so the tiling doesn't show. Strongest on the tops; bases and thin edges stay soft.
+- [x] 2.1 **Look at what we have** (2026-12-24, `docs/visual/2026-12-24-cloud-cauliflower-test/`): round bulges of about
+  80 to 240 m are in the noise, hidden by the soft density edge. Closest to cauliflower: a much steeper edge, short steps,
+  finer sun samples (today's first reaches 260 m, longer than the bulges) and the warp's third octave without its bending.
+  Sharp creases and anything below about 40 m need the new texture (2.2). A steep edge is needed with either texture. It
+  also makes clouds denser, with hard dark blue shadows; the light isn't tuned for it. Cost and flicker not looked at.
+**The user's verdict on 2.1 (2026-12-24), from two photos** (`docs/visual/reference-photos-cumulus/`, local only): shape and
+light are both wrong. Ours is one smooth body with pimples of nearly one size scattered on it. Real cumulus is recursive:
+fine plumes on larger plumes on still larger ones, four or five sizes, each swelling outwards from its parent; plumes
+overlap with creases between them; tops crisp, shaded middle and base soft; shaded parts light to mid grey, not navy.
+Independent noise layers can't give that, nor can a bump texture pressed onto the same body, so the old 2.2 and 2.3
+(texture, two sizes) are replaced:
+
+- [ ] 2.2 **One recursive cumulus:** our own script in `tools/` grows a few large plumes, smaller ones on their outer sides,
+  over 4 to 5 sizes, joined with creases, on a flat soft base. Stored as a 3D volume.
+- [ ] 2.3 **Prototype, cost and light ignored:** our cloud renderer draws that one volume, off by default. Judged beside the
+  photos: outline, number of sizes, creases. If it looks like stacked balls: simulate rising air offline instead.
 - [ ] 2.4 **Switch:** F7 choice *wispy* (today, the default, pixel-identical) / *cauliflower* / *mixed*, with strength
   and size, saved, with a command-line flag. Mixed: growing, dense clouds get cauliflower, thin and dissolving ones stay
   wispy.
@@ -100,6 +110,6 @@ pattern on the finished picture has no depth and would slide over the clouds.
 
 ## Order
 
-Part 1 with picture A first (1.1 to 1.6, 1.8, 1.9), then 2.1 to 2.6, then picture B (1.7) with the new shapes, then 3 and 2.7.
-2.1 is short and needs nothing else, so it can go first.
+Changed on 2026-12-24: the shape first (2.2, 2.3), as perfect light on the wrong shape tells little. Then part 1 with picture A,
+2.4 to 2.6, picture B (1.7), then 3 and 2.7.
 Eye adaptation weighted to the centre and the bench at fixed headings (`docs/handoff-2026-12-23-evening.md`) wait.

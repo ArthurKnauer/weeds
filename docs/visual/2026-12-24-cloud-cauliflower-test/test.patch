@@ -1,0 +1,59 @@
+--- a/addons/SunshineClouds3/Compute/SunshineClouds3Raymarch.glsl
++++ b/addons/SunshineClouds3/Compute/SunshineClouds3Raymarch.glsl
+@@ -306,7 +306,7 @@
+ 	if (SHAPE_OCTAVE_WARP && layer.octave_warp > 0.0) {
+ 		// View samples only, as the curl: 40 m lumps are finer than a light march's steps and the shadow map's texels, and
+ 		// their mean is 0. Gone at twice the footprint they'd still show at (about 15 km away).
+-		fine_weight = apply_curl ? OCTAVE_WARP_FINE * layer.octave_warp * detail_lod_fade(layer.detail_noise_scale / 6.0) : 0.0;
++		fine_weight = apply_curl ? OCTAVE_WARP_FINE * (layer.octave_warp >= 10.0 ? 1.0 : layer.octave_warp) * detail_lod_fade(layer.detail_noise_scale / 6.0) : 0.0;
+ 		detail_reach *= (1.0 + fine_weight) * inversesqrt(1.0 + fine_weight * fine_weight);
+ 	}
+ 	if (cloud_noise_composite + detail_reach <= threshold) {
+@@ -319,12 +319,18 @@
+ 	if (detail_amount != 0.0) {
+ 		vec3 detail_uv = (p - layer.detail_noise_offset) / layer.detail_noise_scale;
+ 		if (SHAPE_OCTAVE_WARP && layer.octave_warp > 0.0) {
+-			cloud_noise_composite += warped_detail(detail_uv, (cloud_noise_composite - params.noise_mean) / params.noise_deviation, layer.octave_warp, fine_weight)
++			cloud_noise_composite += warped_detail(detail_uv, (cloud_noise_composite - params.noise_mean) / params.noise_deviation, layer.octave_warp >= 10.0 ? 0.0 : layer.octave_warp, fine_weight) // TEST: 10 = third octave without bending
++				
+ 					* detail_amount;
+ 		} else {
+ 			cloud_noise_composite += (textureLod(noise_texture, detail_uv, 0.0).r - params.noise_mean) * detail_amount;
+ 		}
+ 	}
++	// TEST (cauliflower, step 2.1): a curl_noise_scale below 1000 (unused, curl is off) asks for a sharper edge: its whole
++	// part = how many times steeper the density rises, its fraction = where it starts.
++	if (layer.curl_noise_scale < 1000.0) {
++		return clamp((cloud_noise_composite - threshold - fract(layer.curl_noise_scale)) * floor(layer.curl_noise_scale), 0.0, 1.0);
++	}
+ 	return clamp(cloud_noise_composite - threshold, 0.0, 1.0);
+ }
+ 
+@@ -769,7 +775,8 @@
+ 		coarse_step = max(coarse_step, min_step);
+ 		// Meadow patch (adaptive step), after Tailfin's cloud-raymarch-shader.ts:354-366: in cloud the step grows with
+ 		// the opacity in front of it, up to ADAPTIVE_STEP_MAX times, as what lies behind counts less and less.
+-		float grow = 1.0 + min(ADAPTIVE_STEP_MAX - 1.0, ADAPTIVE_STEP_OPACITY * light_absorption);
++		// TEST: in-cloud steps below 10 m don't grow, and the light is shaped as at 10 m.
++		float grow = params.cloud_step_size < 10.0 ? 1.0 : 1.0 + min(ADAPTIVE_STEP_MAX - 1.0, ADAPTIVE_STEP_OPACITY * light_absorption);
+ 		float step_size = min(in_cloud ? min(cloud_step, coarse_step) * grow : coarse_step, span_end - t);
+ 		float sample_t = t + step_size * jitter.x;
+ 		vec3 p = ray_origin + ray_direction * sample_t;
+@@ -804,7 +811,7 @@
+ 		float r = length(point);
+ 		// Meadow patch (distance LOD): shaped at most at cloud_step_size (as the skybox does), so grown steps don't
+ 		// brighten far clouds.
+-		float ms_shape = clamp((dimensional_profile * min(step_size, params.cloud_step_size) - 0.1) / 0.9, 0.0, 1.0) * pow(coverage, 0.25)
++		float ms_shape = clamp((dimensional_profile * (params.cloud_step_size < 10.0 ? 10.0 : min(step_size, params.cloud_step_size)) - 0.1) / 0.9, 0.0, 1.0) * pow(coverage, 0.25)
+ 				* pow(height_fraction, params.multiple_scattering_height_power);
+ 		vec3 light_energy = vec3(0.0);
+ 		for (int l = 0; l < lights.directional_count; l++) {
+@@ -1080,7 +1087,7 @@
+ 		// As the view raymarch, its multiple scattering shaped at most at the view's cloud step.
+ 		vec3 point = atmosphere_position(p);
+ 		float r = length(point);
+-		float ms_shape = clamp((dimensional_profile * min(step_size, params.cloud_step_size) - 0.1) / 0.9, 0.0, 1.0) * pow(coverage, 0.25)
++		float ms_shape = clamp((dimensional_profile * (params.cloud_step_size < 10.0 ? 10.0 : min(step_size, params.cloud_step_size)) - 0.1) / 0.9, 0.0, 1.0) * pow(coverage, 0.25)
+ 				* pow(height_fraction, params.multiple_scattering_height_power);
+ 		vec3 light_energy = vec3(0.0);
+ 		for (int l = 0; l < lights.directional_count; l++) {

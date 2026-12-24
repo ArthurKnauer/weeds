@@ -314,6 +314,19 @@ public sealed class VolumetricClouds3
             Apply(key, value);
     }
 
+    private CloudPrototype? _prototype;
+
+    /// <summary>Draws the one cloud of this file in place of the noise clouds (<see cref="CloudPrototype"/>). Before the clouds are
+    /// created; settings set later win.</summary>
+    public void UsePrototype(string path)
+    {
+        _prototype = CloudPrototype.Load(path);
+        if (_prototype == null)
+            return;
+        foreach (var (key, value) in _prototype.Settings())
+            Set(key, value);
+    }
+
     public void SetFromCommandLine(string settings)
     {
         foreach (string pair in settings.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -433,6 +446,8 @@ public sealed class VolumetricClouds3
         // The seed's offset rides on it: the driver moves every noise offset along with it.
         Vector2 seed = SeedOffset(_seed);
         _driver.Set("origin_offset", new Vector3(seed.X - origin.X, 0f, seed.Y - origin.Y));
+        if (_prototype != null)
+            _effect!.Set("prototype_corner", _prototype.Corner(origin));
         UpdateWind();
         _lightSettings!.Set("energy_multiplier", energyMultiplier);
         UpdateSkyLight(sunColor, sunEnergy);
@@ -676,6 +691,8 @@ public sealed class VolumetricClouds3
     {
         _effect = (CompositorEffect)GD.Load<GDScript>(EffectScript).New().AsGodotObject();
         _effect.Enabled = false;
+        if (_prototype != null)
+            _effect.Call("set_prototype", _prototype.Texture, _prototype.Voxel);
         _driver = (Node)GD.Load<GDScript>(DriverScript).New().AsGodotObject();
         _driver.Name = "Volumetric3";
         _sun = sun;

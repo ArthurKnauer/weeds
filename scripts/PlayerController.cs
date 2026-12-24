@@ -141,6 +141,8 @@ public partial class PlayerController : Node3D
         }
         _ground = ground;
         _eyeHeight = EyeHeight;
+        if (CommandLine.Float("--fov") is float fov)
+            BaseFov = Mathf.Clamp(fov, 5f, 120f);
         if (Head != null)
             Head.Position = new Vector3(0f, _eyeHeight, 0f);
         if (Camera != null)

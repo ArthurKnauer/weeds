@@ -55,6 +55,8 @@ public partial class Clouds : Node
                 default: GD.PushWarning($"Clouds: '--clouds={name}' is none of on, volumetric3, off, none."); break;
             }
         }
+        if (CommandLine.Value("--cloud-prototype") is string prototype)
+            _volumetric3.UsePrototype(prototype);
         if (CommandLine.Value("--volumetric3") is string settings3)
             _volumetric3.SetFromCommandLine(settings3);
         // After --volumetric3=, so these win: the same values the settings menu sets.

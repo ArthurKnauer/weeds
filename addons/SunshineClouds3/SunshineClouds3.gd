@@ -1131,6 +1131,23 @@ func _write_reflection(color_layer : RID, depth_layer : RID, msaa : bool, size :
 	rd.compute_list_end()
 
 
+# Meadow patch (prototype): one cloud read from a volume of signed distances in place of the noise (tools/build_cumulus.py). Null: off,
+# and nothing of it is compiled. Its low corner in the scene, y above the first layer's floor, and its voxel (m).
+var prototype_texture : Texture3D
+var prototype_corner := Vector3.ZERO
+var prototype_voxel := 1.0
+
+func set_prototype(texture : Texture3D, voxel : float) -> void:
+	prototype_texture = texture
+	prototype_voxel = voxel
+	RenderingServer.call_on_render_thread(_reload_shaders)
+
+
+## The version of the raymarch shader's pass to load: its _prototype one while there is a volume.
+func _density_version(version : StringName) -> StringName:
+	return version if prototype_texture == null else StringName(version + "_prototype")
+
+
 func _init() -> void:
 	effect_callback_type = CompositorEffect.EFFECT_CALLBACK_TYPE_PRE_TRANSPARENT
 	lights_bytes.resize(144 + MAX_OMNI_LIGHTS * 48) # 144 byte header + directional lights, then 48 bytes per omni light (effectors follow). Must match the Lights block in SunshineClouds3Raymarch.glsl.
@@ -1462,10 +1479,10 @@ func _initialize() -> void:
 ## Compiles the shaders, freeing those replaced (and with them their pipelines and uniform sets).
 ## Returns false, keeping the old ones, if a draw shader fails; without the sample shader, samples stay queued.
 func _create_shaders() -> bool:
-	var new_shaders : Array[RID] = [_load_shader(SHADER_PATH, &"raymarch"), _load_shader(RESOLVE_SHADER_PATH, &"resolve"),
-		_load_shader(SHADER_PATH, &"shadow_map"), _load_shader(SHADER_PATH, &"shadow_blend"),
-		_load_shader(SHADER_PATH, &"skybox"), _load_shader(SHADER_PATH, &"skybox_blend"),
-		_load_shader(SHADER_PATH, &"raymarch_msaa"), _load_shader(RESOLVE_SHADER_PATH, &"msaa"), _load_shader(MSAA_COMPOSITE_SHADER_PATH)]
+	var new_shaders : Array[RID] = [_load_shader(SHADER_PATH, _density_version(&"raymarch")), _load_shader(RESOLVE_SHADER_PATH, &"resolve"),
+		_load_shader(SHADER_PATH, _density_version(&"shadow_map")), _load_shader(SHADER_PATH, &"shadow_blend"),
+		_load_shader(SHADER_PATH, _density_version(&"skybox")), _load_shader(SHADER_PATH, &"skybox_blend"),
+		_load_shader(SHADER_PATH, _density_version(&"raymarch_msaa")), _load_shader(RESOLVE_SHADER_PATH, &"msaa"), _load_shader(MSAA_COMPOSITE_SHADER_PATH)]
 	for version : String in PRECOMPUTE_VERSIONS:
 		new_shaders.append(_load_shader(ATMOSPHERE_PRECOMPUTE_PATH, version))
 	if new_shaders.has(RID()):
@@ -1473,7 +1490,7 @@ func _create_shaders() -> bool:
 			if s.is_valid():
 				rd.free_rid(s)
 		return false
-	var new_sample_shader := _load_shader(SHADER_PATH, &"sample_points")
+	var new_sample_shader := _load_shader(SHADER_PATH, _density_version(&"sample_points"))
 	for s : RID in [shader, resolve_shader, shadow_shader, shadow_blend_shader, skybox_shader, skybox_blend_shader, sample_shader,
 			raymarch_msaa_shader, resolve_msaa_shader, msaa_composite_shader] + precompute_shaders:
 		if s.is_valid():
@@ -1952,7 +1969,7 @@ func _next_point(size : int, nearest : bool) -> int:
 # while light_cache is on, the bounced light's while bounced_light is above 0. Neither with the heightmap (its lift isn't baked).
 func _light_grid_version(lifted : bool) -> int:
 	var version := int(light_cache) + 2 * int(bounced_light > 0.0) - 1
-	return version if version >= 0 && !lifted && _ensure_light_cache_shaders(version) else -1
+	return version if version >= 0 && !lifted && prototype_texture == null && _ensure_light_cache_shaders(version) else -1
 
 
 # Meadow patch (light grid): the bakes' shaders and the raymarch version that reads the grids, compiled the first time
@@ -2249,7 +2266,7 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 	if !shader.is_valid() || noise_texture == null || profile_texture == null:
 		return
 	# Invalid while a NoiseTexture3D is still generating.
-	var noise_rid := RenderingServer.texture_get_rd_texture(noise_texture.get_rid())
+	var noise_rid := RenderingServer.texture_get_rd_texture((noise_texture if prototype_texture == null else prototype_texture).get_rid())
 	var profile_rid := RenderingServer.texture_get_rd_texture(profile_texture.get_rid())
 	var coverage_rid := RenderingServer.texture_get_rd_texture(coverage_noise.get_rid()) if coverage_noise else RID()
 	var curl_rid := RenderingServer.texture_get_rd_texture(curl_noise.get_rid()) if curl_noise else RID()
@@ -2449,6 +2466,8 @@ func _render_callback(_callback_type : int, render_data : RenderData) -> void:
 			_encode_vec4(layers_bytes, offset, layer.noise_offset, layer.noise_scale * cloud_scale)
 			_encode_vec4(layers_bytes, offset + 16, layer.detail_noise_offset, layer.detail_noise_scale * cloud_scale)
 			_encode_vec4(layers_bytes, offset + 32, layer.curl_noise_offset, layer.curl_noise_scale * cloud_scale)
+			if prototype_texture != null: # Meadow patch (prototype): these two aren't read then.
+				_encode_vec4(layers_bytes, offset + 32, prototype_corner, prototype_voxel)
 			_encode_vec4(layers_bytes, offset + 48, wind_delta, layer.cloud_floor * cloud_scale)
 			layers_bytes.encode_float(offset + 64, layer.coverage_noise_offset.x)
 			layers_bytes.encode_float(offset + 68, layer.coverage_noise_offset.z)

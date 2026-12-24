@@ -19,6 +19,11 @@ raymarch_bounced = "#define RAYMARCH\n#define BOUNCED_LIGHT";
 raymarch_msaa_bounced = "#define RAYMARCH\n#define MSAA\n#define BOUNCED_LIGHT";
 raymarch_light_grid_bounced = "#define RAYMARCH\n#define LIGHT_GRID\n#define BOUNCED_LIGHT";
 raymarch_msaa_light_grid_bounced = "#define RAYMARCH\n#define MSAA\n#define LIGHT_GRID\n#define BOUNCED_LIGHT";
+raymarch_prototype = "#define RAYMARCH\n#define PROTOTYPE";
+raymarch_msaa_prototype = "#define RAYMARCH\n#define MSAA\n#define PROTOTYPE";
+shadow_map_prototype = "#define SHADOW_MAP\n#define PROTOTYPE";
+skybox_prototype = "#define SKYBOX\n#define PROTOTYPE";
+sample_points_prototype = "#define SAMPLE_POINTS\n#define PROTOTYPE";
 
 #[compute]
 #version 450
@@ -32,6 +37,8 @@ VERSION_DEFINES
 // step from the grid light_cache bakes; the plain ones carry none of it (as a runtime branch it cost 0.018 ms off).
 // Meadow patch (bounced light): the _bounced versions, used while bounced_light is above 0, add the light other parts of
 // the clouds scatter here, from the grid SunshineClouds3BouncedLight.glsl gathers.
+// Meadow patch (prototype): the _prototype versions, used while prototype_texture is set, draw one cloud from a volume of
+// signed distances (tools/build_cumulus.py) in place of the noise. A look test: cost ignored.
 
 #ifdef SHADOW_MAP
 #define CLOUD_SHADOWS
@@ -328,8 +335,40 @@ float sample_layer_density(vec3 p, float height, int index, bool apply_curl, flo
 	return clamp(cloud_noise_composite - threshold, 0.0, 1.0);
 }
 
+#ifdef PROTOTYPE
+#define PROTOTYPE_BAND 24.0 // BAND of tools/build_cumulus.py: metres either side of the surface the volume holds
+#define PROTOTYPE_BASE 60.0 // BASE there: height of the cloud's base in the volume
+// Metres over which the density rises: crisp heads, a soft base.
+#define PROTOTYPE_EDGE_TOP 8.0
+#define PROTOTYPE_EDGE_BASE 24.0
+
+// noise_texture is the volume here; the first layer's curl_noise_offset holds its low corner (y: from the layer's floor),
+// curl_noise_scale its voxel (m).
+float sample_prototype(vec3 p, out float dimensional_profile, out float height_fraction, out float coverage) {
+	CloudLayer layer = cloud_layers.layers[0];
+	float height = planet_height(p) - layer.cloud_floor;
+	vec3 size = vec3(textureSize(noise_texture, 0)) * layer.curl_noise_scale;
+	vec3 uvw = vec3(p.x - layer.curl_noise_offset.x, height, p.z - layer.curl_noise_offset.z) / size;
+	dimensional_profile = 0.0;
+	height_fraction = clamp(height / (layer.cloud_ceiling - layer.cloud_floor), 0.0, 1.0);
+	coverage = 1.0;
+	if (any(lessThan(uvw, vec3(0.0))) || any(greaterThan(uvw, vec3(1.0)))) {
+		return 0.0;
+	}
+	float inside = (1.0 - 2.0 * textureLod(noise_texture, uvw, 0.0).r) * PROTOTYPE_BAND;
+	float edge = mix(PROTOTYPE_EDGE_BASE, PROTOTYPE_EDGE_TOP, smoothstep(0.0, 500.0, height - PROTOTYPE_BASE));
+	dimensional_profile = clamp(inside / edge, 0.0, 1.0);
+	// Condensing upwards from the base: thin at first, so it is soft and shows no floor.
+	dimensional_profile *= mix(0.08, 1.0, smoothstep(0.0, 260.0, height - PROTOTYPE_BASE));
+	return dimensional_profile * layer.density;
+}
+#endif
+
 // Extinction (per metre) at p summed over its layers; profile, height fraction and coverage are extinction-weighted.
 float sample_density(vec3 p, bool apply_curl, out float dimensional_profile, out float height_fraction, out float coverage) {
+#ifdef PROTOTYPE
+	return sample_prototype(p, dimensional_profile, height_fraction, coverage);
+#else
 	float total = 0.0;
 	dimensional_profile = 0.0;
 	height_fraction = 0.0;
@@ -376,6 +415,7 @@ float sample_density(vec3 p, bool apply_curl, out float dimensional_profile, out
 		coverage /= total;
 	}
 	return total;
+#endif
 }
 
 float henyey_greenstein(float cos_angle, float g) {
@@ -770,6 +810,9 @@ void main() {
 		// Meadow patch (adaptive step), after Tailfin's cloud-raymarch-shader.ts:354-366: in cloud the step grows with
 		// the opacity in front of it, up to ADAPTIVE_STEP_MAX times, as what lies behind counts less and less.
 		float grow = 1.0 + min(ADAPTIVE_STEP_MAX - 1.0, ADAPTIVE_STEP_OPACITY * light_absorption);
+#ifdef PROTOTYPE
+		grow = 1.0;
+#endif
 		float step_size = min(in_cloud ? min(cloud_step, coarse_step) * grow : coarse_step, span_end - t);
 		float sample_t = t + step_size * jitter.x;
 		vec3 p = ray_origin + ray_direction * sample_t;

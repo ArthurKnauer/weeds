@@ -31,6 +31,7 @@ public static class CommandLine
         new("--yaw", "DEG", "start looking this way"),
         new("--pitch", "DEG", "start looking up (+) or down (-)"),
         new("--height", "M", "start flying this high above the ground (PlayerController)"),
+        new("--fov", "DEG", "the camera's vertical field of view, for framing a picture"),
         new("--turn", "DEG", "turn left at this many degrees a second, to see flicker and smearing in motion"),
         new("--preset", "NAME", "start with a tuning preset, e.g. large-rocks (the presets of scenes/main_tuning.json)"),
 
@@ -60,6 +61,7 @@ public static class CommandLine
         new("--clouds", "on,none", "show the clouds in a bench, or hide them in any run (also volumetric3, off)"),
         new("--cloud-coverage", "0..1", "the clouds' coverage, as the settings menu sets it"),
         new("--cloud-bounced-light", "0..4", "sunlight scattered from lit parts of the clouds onto shaded ones, 0 (the default) off"),
+        new("--cloud-prototype", "PATH", "one cumulus from a volume of tools/build_cumulus.py in place of the clouds, a slow look test (CloudPrototype)"),
         new("--cloud-seed", "0..9999", "the clouds' pattern"),
         new("--cloud-time", "S", "start this many seconds of drift later"),
         new("--cloud-time-aligned", "", "with --cloud-time: move the field back by the drift, so only the change of shape shows"),

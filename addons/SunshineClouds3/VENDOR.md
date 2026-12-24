@@ -247,3 +247,7 @@ Each is marked "Meadow patch" in the code.
   transmittance where that is low: the sun's and moon's disks (`meadow_disks`, their radii as drawn, Params `disks`, 576) fade out between 60 and
   8 % of the light coming through, the stars below 8 % (`cloud_sky_visibility()` in the host's `shaders/cloud_light.gdshaderinc`). Zero = off
   = upstream. Files: `Compute/SunshineClouds3Resolve.glsl` (`composite()`), `Compute/SunshineClouds3Common.glslinc`, `SunshineClouds3.gd`. No cost.
+- **Prototype cloud** (2026-12-24, `docs/visual/2026-12-24-recursive-cumulus/`). `set_prototype(texture, voxel)`: one cloud read from a volume of
+  signed distances in place of the noise, a look test behind the host's `--cloud-prototype`. Only the `_prototype` shader versions
+  (`PROTOTYPE`, `sample_prototype()`) carry it; unset, the plain versions load as before. Files: `Compute/SunshineClouds3Raymarch.glsl`,
+  `SunshineClouds3.gd`.

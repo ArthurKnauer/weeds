@@ -7,4 +7,6 @@ obj/
 __pycache__/
 # Full-frame screenshots stay local (CLAUDE.md, perf rule); commit JPEGs or crops.
 docs/**/*.png
+# Comparisons that contain other people's photos.
+docs/**/local-*
 *.rgp

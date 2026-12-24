@@ -1,6 +1,6 @@
 # Realistic clouds: reference image and cauliflower detail
 
-Agreed with the user on 2026-12-23. **Started 2026-12-24 with step 2.1; the rest is open.** The index is
+Agreed with the user on 2026-12-23. **Started 2026-12-24: 2.1 to 2.3 are done, the rest is open.** The index is
 `docs/tasks-2026-12-23.md` (section G); the older light notes are in `docs/clouds-indirect-light-todo.md`.
 
 Goal: large cumulus with crisp, cauliflower-like detail down to metres, and lighting we can check against a
@@ -88,10 +88,15 @@ overlap with creases between them; tops crisp, shaded middle and base soft; shad
 Independent noise layers can't give that, nor can a bump texture pressed onto the same body, so the old 2.2 and 2.3
 (texture, two sizes) are replaced:
 
-- [ ] 2.2 **One recursive cumulus:** our own script in `tools/` grows a few large plumes, smaller ones on their outer sides,
+- [x] 2.2 **One recursive cumulus:** our own script in `tools/` grows a few large plumes, smaller ones on their outer sides,
   over 4 to 5 sizes, joined with creases, on a flat soft base. Stored as a 3D volume.
-- [ ] 2.3 **Prototype, cost and light ignored:** our cloud renderer draws that one volume, off by default. Judged beside the
+- [x] 2.3 **Prototype, cost and light ignored:** our cloud renderer draws that one volume, off by default. Judged beside the
   photos: outline, number of sizes, creases. If it looks like stacked balls: simulate rising air offline instead.
+  **Done in two rounds** (`docs/visual/2026-12-24-recursive-cumulus/`, `--cloud-prototype=`); the user: "this is great".
+  Left: larger soft areas, wisps, lobes at the base's rim. One cloud is 446 MB; speed and flicker not looked at.
+- [ ] 2.3b **Rules place the towers** (today a table of 13 in `tools/build_cumulus.py`): number, height and clustering, so
+  seeds give different clouds, small fair-weather ones too.
+- [ ] 2.3c **A sky of them:** a small set of volumes, turned and scaled, coarser with full detail only nearby. Not designed.
 - [ ] 2.4 **Switch:** F7 choice *wispy* (today, the default, pixel-identical) / *cauliflower* / *mixed*, with strength
   and size, saved, with a command-line flag. Mixed: growing, dense clouds get cauliflower, thin and dissolving ones stay
   wispy.
@@ -110,6 +115,6 @@ Independent noise layers can't give that, nor can a bump texture pressed onto th
 
 ## Order
 
-Changed on 2026-12-24: the shape first (2.2, 2.3), as perfect light on the wrong shape tells little. Then part 1 with picture A,
-2.4 to 2.6, picture B (1.7), then 3 and 2.7.
+Changed on 2026-12-24: the shape first (2.2, 2.3, done), as perfect light on the wrong shape tells little. Then part 1 with picture A,
+of the recursive cumulus, beside the photos; 2.3b and 2.3c, 2.4 to 2.6, picture B (1.7), then 3 and 2.7.
 Eye adaptation weighted to the centre and the bench at fixed headings (`docs/handoff-2026-12-23-evening.md`) wait.

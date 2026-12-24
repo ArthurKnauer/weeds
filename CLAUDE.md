@@ -109,6 +109,18 @@ screenshots, not only the diff: a moved camera differs everywhere.
 
 ## Launching the game: say why
 
+**Agents launch through `tools/godot_offscreen.sh`**, never the Godot binary
+directly: wherever this file says `<godot>` for a bench, screenshot, unit test
+or recording, use the script with the same arguments. It runs the game in a
+headless gamescope on the real GPU, so no window opens on the desktop and the
+user keeps keyboard and mouse focus (`--background` alone still takes focus
+for a moment at startup). It passes on Godot's exit code and sets a data
+folder of its own. Still pass `--windowed --background` (size, muted sound).
+Launch directly only when the user is to watch or play. The banner is needed
+only then. If the script fails, say so; don't fall back to a direct launch.
+
+For direct launches:
+
 The game opens a window in front of the user's work, so every launch made
 for them (bench, screenshot, smoke or unit test, recording, a look at a
 change) passes a banner saying why and for how long:
